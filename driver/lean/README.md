@@ -67,7 +67,7 @@ Refused at the span: recursion, a closure that changes what it captures or is ca
 
 - `WithinCredit`: `Session::step`, from any session that is well formed, within its credit, and has `arrivals` and `opened` below `u8::MAX`, either is refused or keeps both properties, with no panic or overflow, for every `S <= 255` and `G <= 16`. This is kio's Kani harness `keeps_invariant`, generalized from `Session<2, 3>`. The bounds are the machine's own: `poll` and `taken` shift a `u16` by a group's index, and `placed` counts in a `u8`.
 - `options_rank_below`, with [compare/Ranked.lean](compare/Ranked.lean)'s statement: under `Numbered` and `Routed`, `mine` and `options` return without a panic, and every warm copy among the choices ranks below `mine`.
-- Neither uses an `assume` or an `external_body`. They trust vstd's specs of `Vec::new`, `push`, and `extend_from_slice`, `Option::is_some` and `is_none`, and `PartialEq::eq`.
+- Neither uses an `assume` or an `external_body`. They trust vstd's specs of `Vec::new`, `push`, and `extend_from_slice`, `Option::is_some` and `is_none`, and `PartialEq::eq`; "no panic" covers the verified bodies' arithmetic and indexing, not an allocation failure inside `push` or `extend_from_slice`.
 
 Verus measured on one 32-core x86_64 Linux host. The rust2-lean and Aeneas columns are [#1061](https://github.com/kixel-ai/rust2/pull/1061)'s, from a 24-core host; rust2-lean's rerun on this host agrees. Line counts are non-blank lines outside comments, by the same counter.
 
