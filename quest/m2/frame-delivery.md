@@ -5,6 +5,8 @@
 Measure the cost a moq caller pays to deliver frames through generated
 bindings and to process them with the generated browser codec. Aim for 100×
 on the end-to-end workloads under the [performance plan](/quest/README.md#plan).
+Finish at 100× or after shipping the worthwhile gain and recording the
+measured costs that still limit frame delivery and codec performance.
 
 ## Plan
 

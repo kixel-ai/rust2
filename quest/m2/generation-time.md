@@ -5,6 +5,8 @@
 A Rust edit reaches a working FFI caller, TypeScript caller, or checked Lean
 translation sooner. Measure each independently and aim for 100× under the
 [performance plan](/quest/README.md#plan).
+For each route, finish at 100× or after shipping the worthwhile gain and
+measuring which stage still determines the time to usable output.
 
 ## Plan
 

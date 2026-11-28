@@ -4,6 +4,8 @@
 
 After a representative edit, a developer gets the affected checks' verdict sooner.
 Aim for 100× on warm edits under the [performance plan](/quest/README.md#plan).
+Finish at 100× or when the worthwhile improvement has shipped and timings
+show which checks account for the remaining wait.
 
 ## Plan
 
