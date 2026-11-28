@@ -23,7 +23,7 @@ Landing as a sequence of PRs, each standing on its own; the first added the rout
 - Model the iterator adaptors above as list functions, as `map` and `any` are, and drive a translated iterator's `next` to a list for a consumer that makes every item, such as `count`.
 - Model the `Option` and collection methods above.
 - Compose a lens through a closure that returns one, as `get_mut(&a).and_then(|m| m.get_mut(&b))` does at 4 sites, by translating the closure to a lens step rather than a function.
-- Add a `Spec` tactic to the prelude that steps through `Rust.M` binds, as Aeneas's `step*` does. kio's `Ranked.lean` port spent most of its 141 lines driving binds by hand.
+- Add a `Spec` tactic to the prelude that steps through `Rust.M` binds, as Aeneas's `step*` does. kio's `Ranked.lean` port spent most of its 141 lines driving binds by hand. Verus proved the same statement on the Rust in 107 lines, with no binds to drive: 77 are a contract per helper and loop, and the rest restate `mine` as a spec ([README](/driver/lean/README.md#kio-comparison)). The tactic's target is a proof whose lines are the helpers' `_ok` facts alone.
 
 `BTreeMap` and `BTreeSet` are sorted association lists over a key whose `Ord` is derived, not Mathlib's finite maps, so translations stay core-only.
 
@@ -41,5 +41,4 @@ Decided 2026-11-27 (maintainer, /quest-run): ✅ model `Path` as a Lean `String`
 
 ## Related
 
-- [Verus proves kio's WithinCredit on the Rust](/quest/m2/lean-verus.md) - measures Verus's proof lines on `options_rank_below` against this quest's 141
 - [rust2-ts model epic](/quest/m2/ts-model/README.md) - shares `rust2/driver` and moq-net's `Router` as its consumer

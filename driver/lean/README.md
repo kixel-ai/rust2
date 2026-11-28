@@ -62,6 +62,25 @@ Refused at the span: recursion, a closure that changes what it captures or is ca
 - [compare/Ranked.lean](compare/Ranked.lean) proves kio's `options_rank_below` on it, with the statement kio's Aeneas proof uses.
 - [compare/lean_diff.rs](compare/lean_diff.rs) records native Rust's outcomes on every reachable state of kio's seven `SendCredit` configs, sampled, and on random relays and events, panics and their messages included. [compare/Diff.lean](compare/Diff.lean) replays them on the translation and fails on any difference.
 
+[compare/verus-kio.sh](compare/verus-kio.sh) proves two lemmas with Verus on the same machines' Rust, with no extraction step, at kio `8013885`, whose `lab/pure-machine` is identical: `just driver verus-kio`, which enters kio's own `.#verus` shell (Linux only).
+[compare/verus.patch](compare/verus.patch) writes the specs and proofs in Verus's attribute syntax, as kio's `src/log.rs` does, so the files stay plain Rust, which kio's tests and rust2-lean still build; only the `verify/` package it adds depends on `vstd`.
+
+- `WithinCredit`: `Session::step`, from any session that is well formed, within its credit, and has `arrivals` and `opened` below `u8::MAX`, either is refused or keeps both properties, with no panic or overflow, for every `S <= 255` and `G <= 16`. This is kio's Kani harness `keeps_invariant`, generalized from `Session<2, 3>`. The bounds are the machine's own: `poll` and `taken` shift a `u16` by a group's index, and `placed` counts in a `u8`.
+- `options_rank_below`, with [compare/Ranked.lean](compare/Ranked.lean)'s statement: under `Numbered` and `Routed`, `mine` and `options` return without a panic, and every warm copy among the choices ranks below `mine`.
+- Neither uses an `assume` or an `external_body`. They trust vstd's specs of `Vec::new`, `push`, and `extend_from_slice`, `Option::is_some` and `is_none`, and `PartialEq::eq`.
+
+Verus measured on one 32-core x86_64 Linux host. The rust2-lean and Aeneas columns are [#1061](https://github.com/kixel-ai/rust2/pull/1061)'s, from a 24-core host; rust2-lean's rerun on this host agrees. Line counts are non-blank lines outside comments, by the same counter.
+
+| | rust2-lean | Aeneas | Verus 0.2026.11.22 |
+|---|---|---|---|
+| Source changes on kio's machines | 0 | 5 rewrites ([kio#9](https://github.com/kixel-ai/kio/pull/9)) | 1: a `let` chain in a condition, nested as `if`s at 4 sites (`leave`, `mine`, `options` twice), which clippy's `collapsible_if` then flags |
+| `options_rank_below` proof | 141 lines, about 20 min of agent work | 116 lines (kio#9: about 35 min) | 107 lines: 77 of contracts on 8 functions and loop invariants, 30 of specs; about 3 min |
+| `WithinCredit` proof | none | none | 628 lines: 368 of contracts on 30 functions, loop invariants, and hints, 260 of specs and lemmas, among them a counting argument that `make_room` never owes more resets than there are opens in line; about 12 min |
+| Shared setup | none | none | 12 lines in `lib.rs`, and a 26-line `verify/Cargo.toml` |
+| Check, warm | 2.7 s extract, 6.3 s Lean | 9.3 s extract, 95.9 s `lake build` | 3.9 s for both lemmas, no extract: rustc 0.8 s, SMT 1.3 s |
+| Cold, end to end | about 75 s for `lean-kio`, differential test included | 4 min 46 s, Mathlib's cache on disk | 112 s for `verus-kio`: the shell from this host's binary cache, then building and verifying `vstd` |
+| Toolchain | rust2's nightly and nixpkgs `lean4` (3.4 GB closure) | Charon, Aeneas, a nightly (2.6 GB), elan's Lean, and a 7.7 GB `.lake` | Verus with Rust 1.100.0 and `rustc-dev` (2.1 GiB closure), and 148 MB of `vstd` build |
+
 ## moq comparison
 
 [compare/moq.sh](compare/moq.sh) runs the translation on the route algebra of moq-net's `Router` at the revision its census was taken at, the functions moq-net's `route/tests/algebra.rs` binds to its Agda proof, on `debounce`, the reader's time arithmetic, and on the `Path` methods `head`, `has_prefix`, and `is_empty`: `nix develop .#lean --command just driver lean-moq`.
