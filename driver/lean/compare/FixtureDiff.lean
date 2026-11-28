@@ -5,7 +5,7 @@ import Std.Data.HashMap
 open fixture
 
 -- The widest cases' tuples need more than the default to find their `DecidableEq`.
-set_option synthInstance.maxSize 1024
+set_option synthInstance.maxSize 4096
 
 abbrev D := StateT (List Int) (Except String)
 
@@ -21,9 +21,16 @@ def u8 : D UInt8 := bounded 8 Nat.toUInt8
 def u16 : D UInt16 := bounded 16 Nat.toUInt16
 def u32 : D UInt32 := bounded 32 Nat.toUInt32
 def u64 : D UInt64 := bounded 64 Nat.toUInt64
+def u128 : D Rust.UInt128 := bounded 128 Rust.UInt128.ofNat
 def i8 : D Int8 := do
   let x ← int
   if -128 ≤ x ∧ x < 128 then pure (Int8.ofInt x) else throw "past i8"
+def i64 : D Int64 := do
+  let x ← int
+  if -2 ^ 63 ≤ x ∧ x < 2 ^ 63 then pure (Int64.ofInt x) else throw "past i64"
+def i128 : D Rust.Int128 := do
+  let x ← int
+  if -2 ^ 127 ≤ x ∧ x < 2 ^ 127 then pure (Rust.Int128.ofInt x) else throw "past i128"
 def boolean : D Bool := (· != 0) <$> int
 def opt (d : D α) : D (Option α) := do if (← int) == 0 then pure none else some <$> d
 def pair (a : D α) (b : D β) : D (α × β) := do let x ← a; pure (x, ← b)
@@ -42,6 +49,16 @@ def ordering : D Ordering := do
   | _ => throw "an ordering"
 def ledger : D cases.Ledger := do
   pure { m := ⟨(← arr (pair rank u16)).toList⟩, s := ⟨(← arr u8).toList⟩, q := ⟨(← arr u8).toList⟩ }
+def tally : D cases.lenses.Tally := do pure { hits := ← u16, last := ← u8 }
+def book : D cases.lenses.Book := do
+  let tallies ← arr (pair u8 tally)
+  let nested ← arr (pair u8 (do pure (⟨(← arr (pair u8 u16)).toList⟩ : Rust.BTreeMap UInt8 UInt16)))
+  let seeds ← arr (pair u8 (do pure (⟨← u16⟩ : cases.lenses.Seeded)))
+  pure { tallies := ⟨tallies.toList⟩, nested := ⟨nested.toList⟩, seeds := ⟨seeds.toList⟩, log := ← opt (arr u8) }
+def result (a : D α) (e : D ε) : D (Except ε α) := do
+  if (← int) == 0 then .error <$> e else .ok <$> a
+def instant : D kio.clock.instant.Instant := do pure ⟨← u64⟩
+def step : D cases.Step := do if (← int) == 0 then pure .Back else .Ahead <$> u16
 
 /-- A panic's message, as its length and bytes. -/
 def str : D String := do
@@ -63,8 +80,17 @@ def expect [DecidableEq α] (what : String) (got : Rust.M α) (d : D α) : D (Li
   | some (.error e), .ok _ => pure [s!"{what}: Lean threw {e}, Rust returned"]
   | none, _ => pure [s!"{what}: Lean diverged"]
 
+def char : D Char := do
+  let n ← nat
+  if n.isValidChar then pure (Char.ofNat n) else throw "not a char"
+def queue (d : D α) : D (Rust.VecDeque α) := do pure ⟨(← arr d).toList⟩
+
+open cases.text in
 def case : D (List String) := do
   match (← nat) with
+  | 0 =>
+    let rs ← arr (pair nat nat)
+    pure (if rs.toList = Rust.debugEscaped.toList then ["+debugEscaped"] else ["debugEscaped: differs from Rust's"])
   | 1 => let v ← arr u8; let x ← u8; expect "shifted" (cases.shifted v x) (arr u8)
   | 2 => let v ← arr u8; let x ← u8; expect "reaches" (cases.reaches v x) boolean
   | 3 => let a ← arr u8; let b ← arr u8; expect "rising" (pure (cases.rising a b)) boolean
@@ -110,6 +136,66 @@ def case : D (List String) := do
     expect "peeks" (cases.peeks l r)
       (pair (opt (pair rank u16)) (pair (arr rank) (pair (arr u16) (pair (arr (pair rank u16))
         (pair (opt u8) (pair (arr u8) (pair (arr u8) u16)))))))
+  | 20 =>
+    let b ← book; let k ← u8; let n ← u16
+    expect "bump" (b.bump k n) (pair (opt u16) book)
+  | 21 =>
+    let b ← book; let k ← u8; let j ← u8
+    expect "touch" (b.touch k j) (pair (result u8 u8) book)
+  | 22 => let b ← book; let k ← u8; expect "moved_key" (pure (b.moved_key k)) (pair (opt u8) book)
+  | 23 =>
+    let b ← book; let k ← u8; let j ← u8
+    expect "count" (b.count k j) (pair (pair u16 u16) book)
+  | 24 =>
+    let b ← book; let x ← u8
+    expect "logs" (pure (b.logs x)) (pair (pair (arr u8) (pair (opt (arr u8)) tally)) book)
+  | 25 =>
+    let b ← book; let k ← u8; let f ← opt u16; let named ← boolean
+    expect "eager" (b.eager k f named) (pair (pair u16 u8) book)
+  | 26 =>
+    let i ← instant; let d ← dur; let j ← u64
+    expect "ticks" (pure (cases.ticks i d j)) (pair (opt u64) (pair u64 (pair dur u64)))
+  | 27 =>
+    let o ← opt u16; let n ← opt u64
+    expect "passed" (cases.passed o n)
+      (pair (opt (do pure (⟨← u16⟩ : cases.lenses.Seeded))) (pair (opt dur) (pair (opt (opt u16))
+        (pair (opt (result u16 u8)) (pair (opt step) (opt u16))))))
+  | 28 => let d ← dur; expect "nanos" (pure (cases.nanos d)) (pair u128 (pair u128 u128))
+  | 29 =>
+    let a ← u128; let b ← u128; let s ← u32
+    expect "wide_bits" (cases.wide_bits a b s) (pair u128 (pair u128 (pair u128 (pair u128 (pair u128 (pair u128 u128))))))
+  | 30 =>
+    let a ← u128; let b ← u128
+    expect "wide_order" (pure (cases.wide_order a b))
+      (pair (opt u128) (pair (opt u128) (pair u128 (pair u128 (pair u128 (pair u128 (pair boolean ordering)))))))
+  | 31 => let a ← u128; let b ← u128; let op ← u8; expect "wide_arith" (cases.wide_arith a b op) u128
+  | 32 => let x ← i128; let y ← i128; let op ← u8; expect "signed_arith" (cases.signed_arith x y op) i128
+  | 33 =>
+    let x ← i128; let y ← i128; let s ← u32
+    expect "signed_bits" (cases.signed_bits x y s)
+      (pair i128 (pair i128 (pair i128 (pair i128 (pair boolean (pair ordering (pair i128 i128)))))))
+  | 34 =>
+    let a ← u128; let x ← i128
+    expect "wide_casts" (pure (cases.wide_casts a x))
+      (pair u64 (pair i64 (pair i128 (pair u128 (pair (opt u64) (pair (opt i64) (pair (opt u128)
+        (pair (opt i128) (pair u128 i128)))))))))
+  | 35 => let s ← str; expect "measure" (pure (measure s)) (pair u64 (pair boolean (arr u8)))
+  | 36 =>
+    let s ← str; let b ← u64; let e ← u64; let how ← u8
+    expect "cut" (cut s b e how) str
+  | 37 =>
+    let s ← str; let c ← char; let p ← str; let i ← u64
+    expect "search" (pure (search s c p i)) (pair (opt u64) (pair boolean (pair boolean (opt u8))))
+  | 38 => let v ← arr u8; let x ← u8; expect "tails" (tails v x) (pair u64 u64)
+  | 39 =>
+    let v ← arr u8; let x ← u8
+    expect "bumped" (do pure (← last_bumped v, ← find_bumped v x)) (pair (opt u8) (opt u8))
+  | 40 =>
+    let n ← u8; let v ← arr u8; let m ← arr (pair u8 u16); let s ← arr u8; let o ← opt u8; let q ← queue u8
+    expect "loops" (loops n v ⟨m.toList⟩ ⟨s.toList⟩ o q) (pair u16 (pair u16 (pair u16 (pair u16 u16))))
+  | 41 => let n ← u8; expect "countdown" (countdown n) u16
+  | 42 => let c ← char; expect "classify" (pure (classify c)) (pair u8 (pair u32 (pair u8 (pair i8 (pair i64 char)))))
+  | 43 => let s ← str; let b ← u8; expect "shadowed" (pure (shadowed s b () () () ⟨b⟩)) (pair boolean (pair char u8))
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

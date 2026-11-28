@@ -1,6 +1,6 @@
 //! Models of `std` calls that take closures or make iterators, and of the `Option`, slice,
-//! integer, `Ord`, `Arc`, `BTreeMap`/`BTreeSet`, `VecDeque`, `Duration`, and kio `Instant`
-//! functions beside them.
+//! integer, `Ord`, `Arc`, `BTreeMap`/`BTreeSet`, `VecDeque`, and `Duration` functions beside
+//! them, and of the calls that make a lens.
 //!
 //! An iterator is the list of its items ([`Cx::iterator`]): pure, or each item the action
 //! that makes it when a closure that may panic maps it, so a consumer meets a panic only at
@@ -43,7 +43,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 			.filter(|t| self.cx.is_std(*t))
 			.map(|t| format!("{}::{}", tcx.item_name(t), tcx.item_name(call.callee)));
 		let key = match trait_key.as_deref() {
-			Some(t) if ["Iterator::", "Ord::", "PartialOrd::"].iter().any(|p| t.starts_with(p)) => t,
+			Some(t)
+				if ["Iterator::", "IntoIterator::", "Ord::", "PartialOrd::"]
+					.iter()
+					.any(|p| t.starts_with(p)) =>
+			{
+				t
+			}
 			_ => key,
 		};
 		// `&a + b` on integers, which std forwards to `a + b`, overflow check and all.
@@ -54,6 +60,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 			&& ta.peel_refs() == tb.peel_refs()
 			&& (ta.is_ref() || tb.is_ref())
 		{
+			// std checks it as the calling crate's build does, which is the package's alone.
+			if !self.did.is_local() {
+				return refuse(
+					span,
+					"`&a + b` in a dependency, whose overflow checks the translation cannot see, is not supported",
+				);
+			}
 			let x = self.operand(&a.node, span)?;
 			let y = self.operand(&b.node, span)?;
 			let (x, y) = strip_lits(x, y);
@@ -106,6 +119,117 @@ impl<'tcx> Fx<'_, 'tcx> {
 						))
 					}
 				}
+			}
+			"Iterator::next" => {
+				let place = self.mutable_arg(&call.args[0].node, span)?;
+				let ty = place.ty(self.body, tcx).ty;
+				let (f, monadic) = match self.cx.iterator(ty) {
+					Some((_, false)) => ("listNext", false),
+					Some((_, true)) => ("listNextM", true),
+					// An integer range; a `char` range's stepping skips the surrogates, which
+					// `rangeNext` does not model.
+					None if matches!(ty.kind(), ty::Adt(d, a) if self.cx.ops_range(d.did()) == Some("Range")
+						&& a.type_at(0).is_integral()) =>
+					{
+						("rangeNext", false)
+					}
+					None => return refuse(span, format!("`{ty}` has no Lean model")),
+				};
+				self.mutate(f, monadic, call, ops)?;
+				return Ok(true);
+			}
+			// The blanket impl for an iterator, a range, or a translated iterator, which is itself;
+			// a collection's, which is the list of its items.
+			"IntoIterator::into_iter" => {
+				let op = &call.args[0].node;
+				let from = op.ty(self.body, tcx);
+				let into = call.destination.ty(self.body, tcx).ty;
+				if tcx.erase_and_anonymize_regions(from) == tcx.erase_and_anonymize_regions(into) {
+					self.operand(op, span)?
+				} else {
+					let it = self.iterated(op, span)?;
+					self.same_list(call, it.deferred)?;
+					it.ex
+				}
+			}
+			"Iterator::rev" => {
+				let it = self.list(call, 0)?;
+				self.same_list(call, it.deferred)?;
+				compound(format!("{}.reverse", it.ex.paren()), &[&it.ex])
+			}
+			"Iterator::take_while" => {
+				let it = self.list(call, 0)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				// Which items it keeps is decided as a consumer reaches them, which a list of items
+				// made ahead cannot wait for when deciding may panic.
+				if it.deferred || f.monadic {
+					return refuse(
+						span,
+						"`take_while` where an item or the closure may panic is not supported",
+					);
+				}
+				self.same_list(call, false)?;
+				compound(format!("{}.takeWhile {}", it.ex.paren(), f.f.paren()), &[&it.ex, &f.f])
+			}
+			"Iterator::count" => {
+				let it = self.list(call, 0)?;
+				// Counting makes every item, as Rust's `fold` does.
+				let items = match it.deferred {
+					true => bound(compound(format!("Rust.run {}", it.ex.paren()), &[&it.ex])),
+					false => it.ex,
+				};
+				compound(format!("{}.length.toUInt64", items.paren()), &[&items])
+			}
+			"str::len" | "str::is_empty" | "str::as_bytes" => {
+				let s = self.operand(&call.args[0].node, span)?;
+				let text = match key {
+					"str::len" => format!("Rust.strLen {}", s.paren()),
+					"str::is_empty" => format!("{}.isEmpty", s.paren()),
+					_ => format!("Rust.asBytes {}", s.paren()),
+				};
+				compound(text, &[&s])
+			}
+			"str::find" | "str::starts_with" => {
+				let pat = call.gargs.type_at(0);
+				let s = self.operand(&call.args[0].node, span)?;
+				let p = self.operand(&call.args[1].node, span)?;
+				let text = match (key, pat.kind()) {
+					("str::find", ty::Char) => format!("Rust.strFind {} {}", s.paren(), p.paren()),
+					("str::starts_with", ty::Char) => format!("{}.toList.head? == some {}", s.paren(), p.paren()),
+					("str::starts_with", ty::Ref(_, t, _)) if t.is_str() => {
+						format!("{}.isPrefixOf {}", p.paren(), s.paren())
+					}
+					_ => return refuse(span, format!("`{key}` of a `{pat}` pattern has no Lean model")),
+				};
+				compound(text, &[&s, &p])
+			}
+			"Index::index for str" => {
+				let s = self.operand(&call.args[0].node, span)?;
+				let range = call.gargs.type_at(1);
+				let r = self.operand(&call.args[1].node, span)?;
+				let ty::Adt(def, _) = range.kind() else {
+					return refuse(span, format!("indexing a `str` by `{range}` is not supported"));
+				};
+				let text = match self.cx.ops_range(def.did()).unwrap_or_default() {
+					"RangeTo" => format!("Rust.strSliceTo {} {}", s.paren(), r.paren()),
+					"RangeFrom" => format!("Rust.strSliceFrom {} {}", s.paren(), r.paren()),
+					"Range" => format!("Rust.strSlice {} {}.1 {}.2", s.paren(), r.paren(), r.paren()),
+					"RangeFull" if !r.monadic => {
+						self.assign(call.destination, s, span, ops)?;
+						return Ok(true);
+					}
+					_ => return refuse(span, format!("indexing a `str` by `{range}` is not supported")),
+				};
+				bound(compound(text, &[&s, &r]))
+			}
+			"slice::get" => {
+				let index = call.gargs.type_at(1);
+				if !matches!(index.kind(), ty::Uint(ty::UintTy::Usize)) {
+					return refuse(span, format!("`slice::get` by `{index}` is not supported"));
+				}
+				let s = self.operand(&call.args[0].node, span)?;
+				let i = self.operand(&call.args[1].node, span)?;
+				compound(format!("{}[{}.toNat]?", s.paren(), i.paren()), &[&s, &i])
 			}
 			"Iterator::copied" | "Iterator::cloned" => {
 				let item = self.cx.iterator(call.gargs.type_at(0)).map(|(t, _)| t);
@@ -250,7 +374,58 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let v = self.operand(&call.args[1].node, span)?;
 				compound(format!("{}.getD {}", o.paren(), v.paren()), &[&o, &v])
 			}
+			"Option::ok_or" => {
+				let o = self.operand(&call.args[0].node, span)?;
+				let e = self.operand(&call.args[1].node, span)?;
+				compound(format!("Rust.okOr {} {}", o.paren(), e.paren()), &[&o, &e])
+			}
+			"Option::unwrap_or_default" => {
+				let o = self.operand(&call.args[0].node, span)?;
+				let d = self.default_value(call.gargs.type_at(0), span)?;
+				if d.monadic {
+					bound(compound(
+						format!("Rust.getDM {} (fun _ => do pure {})", o.paren(), d.text),
+						&[&o, &d],
+					))
+				} else {
+					compound(format!("{}.getD {}", o.paren(), d.paren()), &[&o, &d])
+				}
+			}
+			"std::mem::replace" | "core::mem::replace" => {
+				let place = self.mutable_arg(&call.args[0].node, span)?;
+				let cur = self.read_place(place, span)?;
+				let v = self.operand(&call.args[1].node, span)?;
+				self.assign(call.destination, cur, span, ops)?;
+				self.assign(place, v, span, ops)?;
+				return Ok(true);
+			}
+			"std::mem::take" | "core::mem::take" => {
+				let place = self.mutable_arg(&call.args[0].node, span)?;
+				let cur = self.read_place(place, span)?;
+				let d = self.default_value(call.gargs.type_at(0), span)?;
+				self.assign(call.destination, cur, span, ops)?;
+				self.assign(place, d, span, ops)?;
+				return Ok(true);
+			}
 			"Option::copied" => self.operand(&call.args[0].node, span)?,
+			"Result::ok" => {
+				let r = self.operand(&call.args[0].node, span)?;
+				compound(format!("{}.toOption", r.paren()), &[&r])
+			}
+			// Between integers, failing with a `TryFromIntError`, which holds nothing.
+			k if k.starts_with("TryFrom::try_from for ")
+				&& call.args[0].node.ty(self.body, tcx).is_integral()
+				&& matches!(call.destination.ty(self.body, tcx).ty.kind(),
+					ty::Adt(_, a) if a.type_at(0).is_integral()
+						&& matches!(a.type_at(1).kind(), ty::Adt(e, _) if self.cx.std_name(e.did()) == "TryFromIntError")) =>
+			{
+				let ty::Adt(_, a) = call.destination.ty(self.body, tcx).ty.kind() else {
+					unreachable!("matched")
+				};
+				let to = self.cx.ty(a.type_at(0), span)?;
+				let v = self.operand(&call.args[0].node, span)?;
+				compound(format!("Rust.tryFrom {to} {}", v.paren()), &[&v])
+			}
 			"Option::cloned" => {
 				let t = call.gargs.type_at(0);
 				if !self.clones(t) {
@@ -314,7 +489,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				ex.prop = Some(prop);
 				ex
 			}
-			// On an integer: `Duration`'s and kio `Instant`'s have models of their own.
+			// On an integer: `Duration`'s have models of their own.
 			k if (k.ends_with("::saturating_add") || k.ends_with("::saturating_sub"))
 				&& call.args[0].node.ty(self.body, tcx).is_integral() =>
 			{
@@ -361,7 +536,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"BTreeMap::get" | "BTreeMap::get_key_value" | "BTreeMap::contains_key" | "BTreeSet::contains" => {
 				let n = call.gargs.len();
 				let (k, q) = (call.gargs.type_at(0), call.gargs.type_at(n - 1));
-				if tcx.erase_and_anonymize_regions(k) != tcx.erase_and_anonymize_regions(q) {
+				if !self.same_key(k, q) {
 					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
 				}
 				self.ordered(k, span)?;
@@ -385,7 +560,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					_ => call.gargs.type_at(1),
 				};
 				let k = margs.type_at(0);
-				if tcx.erase_and_anonymize_regions(k) != tcx.erase_and_anonymize_regions(q) {
+				if !self.same_key(k, q) {
 					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
 				}
 				self.ordered(k, span)?;
@@ -407,7 +582,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				// A lookup by a borrowed form of the key, such as `str` for `String`, has no model.
 				if method == "remove" {
 					let q = call.gargs.type_at(call.gargs.len() - 1);
-					if tcx.erase_and_anonymize_regions(k) != tcx.erase_and_anonymize_regions(q) {
+					if !self.same_key(k, q) {
 						return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
 					}
 				}
@@ -419,11 +594,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 					"remove" => "remove",
 					_ => "popFirst",
 				};
-				self.mutate(&format!("{ns}.{f}"), call, ops)?;
+				self.mutate(&format!("{ns}.{f}"), false, call, ops)?;
 				return Ok(true);
 			}
 			"VecDeque::pop_front" => {
-				self.mutate("VecDeque.popFront", call, ops)?;
+				self.mutate("VecDeque.popFront", false, call, ops)?;
 				return Ok(true);
 			}
 			"VecDeque::new" => {
@@ -454,30 +629,26 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let s = self.operand(&call.args[0].node, span)?;
 				compound(format!("{}.items.head?", s.paren()), &[&s])
 			}
-			"BTreeMap::keys" | "BTreeMap::values" | "BTreeMap::iter" | "BTreeSet::iter" => {
+			"BTreeMap::keys"
+			| "BTreeMap::values"
+			| "BTreeMap::into_keys"
+			| "BTreeMap::into_values"
+			| "BTreeMap::iter"
+			| "BTreeSet::iter" => {
 				let m = self.operand(&call.args[0].node, span)?;
 				self.same_list(call, false)?;
 				let text = match key {
-					"BTreeMap::keys" => format!("{}.entries.map (·.1)", m.paren()),
-					"BTreeMap::values" => format!("{}.entries.map (·.2)", m.paren()),
+					"BTreeMap::keys" | "BTreeMap::into_keys" => format!("{}.entries.map (·.1)", m.paren()),
+					"BTreeMap::values" | "BTreeMap::into_values" => format!("{}.entries.map (·.2)", m.paren()),
 					"BTreeMap::iter" => format!("{}.entries", m.paren()),
 					_ => format!("{}.items", m.paren()),
 				};
 				compound(text, &[&m])
 			}
-			"Duration::from_secs" | "Duration::from_millis" | "Duration::from_nanos" => {
+			k if unary_model(k).is_some() => {
 				let n = self.operand(&call.args[0].node, span)?;
-				let f = match key {
-					"Duration::from_secs" => "fromSecs",
-					"Duration::from_millis" => "fromMillis",
-					_ => "fromNanos",
-				};
-				compound(format!("Rust.Duration.{f} {}", n.paren()), &[&n])
-			}
-			// `Instant - Duration`, which an older kio also has, would take the model's `Instant`.
-			"Sub::sub for kio::Instant" if !matches!(call.args[1].node.ty(self.body, tcx).kind(), ty::Adt(d, _) if self.cx.kio_instant(d.did())) =>
-			{
-				return refuse(span, "subtracting a `Duration` from an `Instant` has no Lean model");
+				let f = unary_model(k).expect("matched");
+				compound(format!("{f} {}", n.paren()), &[&n])
 			}
 			k if duration_model(k).is_some() => {
 				let a = self.operand(&call.args[0].node, span)?;
@@ -504,10 +675,148 @@ impl<'tcx> Fx<'_, 'tcx> {
 		Ok(true)
 	}
 
+	/// Lower `call` if it makes a lens, or a value holding one: `false` if no model does.
+	/// `get_mut` and `entry` point at the value at a key of a map, and `get_or_insert_default`
+	/// at what an `Option` holds; `expect` and `unwrap` take the `&mut` out of an `Option`.
+	pub(super) fn lens_model(&mut self, key: &str, call: &Call<'_, 'tcx>, ops: &mut Vec<Op>) -> R<bool> {
+		let tcx = self.cx.tcx;
+		let span = call.span;
+		let dest = call.destination;
+		if !dest.projection.is_empty() {
+			return Ok(false);
+		}
+		match key {
+			"BTreeMap::get_mut" | "BTreeMap::entry" => {
+				let k = call.gargs.type_at(0);
+				if key == "BTreeMap::get_mut" {
+					let q = call.gargs.type_at(call.gargs.len() - 1);
+					if !self.same_key(k, q) {
+						return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
+					}
+				}
+				self.ordered(k, span)?;
+				let base = self.mutable_arg(&call.args[0].node, span)?;
+				let lean_k = self.cx.ty(k, span)?;
+				let x = self.operand(&call.args[1].node, span)?;
+				let x = self.capture(x, lean_k, ops);
+				let m = self.read_place(base, span)?;
+				let value = compound(format!("{}.get {}", m.paren(), x.paren()), &[&m, &x]);
+				self.hold(
+					dest.local,
+					Lens {
+						base,
+						steps: vec![Proj::At(x)],
+					},
+					span,
+				)?;
+				self.assign(dest, value, span, ops)?;
+			}
+			"Entry::or_default" | "Entry::or_insert" | "Entry::or_insert_with" | "VacantEntry::insert" => {
+				let Some(lens) = self.carrier_arg(&call.args[0].node) else {
+					return refuse(span, "this map entry is not supported");
+				};
+				let [Proj::At(k)] = lens.steps.as_slice() else {
+					return refuse(span, "this map entry is not supported");
+				};
+				let k = k.clone();
+				let m = self.read_place(lens.base, span)?;
+				// The value an absent key gets, as a thunk, since Rust makes it only then.
+				let (v, monadic) = match key {
+					"Entry::or_default" => {
+						let ty = dest.ty(self.body, tcx).ty.peel_refs();
+						let d = self.default_value(ty, span)?;
+						let m = d.monadic;
+						(
+							if m {
+								compound(format!("do pure {}", d.text), &[&d])
+							} else {
+								d
+							},
+							m,
+						)
+					}
+					"Entry::or_insert_with" => {
+						let f = self.closure(&call.args[1].node, span)?;
+						(f.f, f.monadic)
+					}
+					// Made whether the key is there or not, as Rust evaluates it first.
+					_ => {
+						let v = self.operand(&call.args[1].node, span)?;
+						let ty = call.args[1].node.ty(self.body, tcx);
+						(self.eager(v, ty, span, ops)?, false)
+					}
+				};
+				let new = match (key, monadic) {
+					("VacantEntry::insert", _) => compound(
+						format!("{}.setAt {} {}", m.paren(), k.paren(), v.paren()),
+						&[&m, &k, &v],
+					),
+					(_, true) => bound(compound(
+						format!(
+							"Rust.BTreeMap.orInsertWithM {} {} (fun _ => {})",
+							m.paren(),
+							k.paren(),
+							v.text
+						),
+						&[&m, &k, &v],
+					)),
+					(_, false) => compound(
+						format!("{}.orInsertWith {} (fun _ => {})", m.paren(), k.paren(), v.text),
+						&[&m, &k, &v],
+					),
+				};
+				self.assign(lens.base, new, span, ops)?;
+				self.lenses.insert(dest.local, lens);
+			}
+			"Option::get_or_insert_default" => {
+				let base = self.mutable_arg(&call.args[0].node, span)?;
+				let ty = dest.ty(self.body, tcx).ty.peel_refs();
+				let d = self.default_value(ty, span)?;
+				let o = self.read_place(base, span)?;
+				let new = if d.monadic {
+					bound(compound(
+						format!("Rust.getOrInsertWithM {} (fun _ => do pure {})", o.paren(), d.text),
+						&[&o, &d],
+					))
+				} else {
+					compound(format!("some ({}.getD {})", o.paren(), d.paren()), &[&o, &d])
+				};
+				self.assign(base, new, span, ops)?;
+				self.lenses.insert(
+					dest.local,
+					Lens {
+						base,
+						steps: vec![Proj::Some],
+					},
+				);
+			}
+			"Option::expect" | "Option::unwrap" if matches!(self.mutable.get(&dest.local), Some(Mutable::Lens)) => {
+				let Some(lens) = self.carrier_arg(&call.args[0].node) else {
+					return refuse(span, "this mutable reference is not supported");
+				};
+				let o = self.operand(&call.args[0].node, span)?;
+				let msg = if key == "Option::unwrap" {
+					atom(lean_string("called `Option::unwrap()` on a `None` value"))
+				} else {
+					// Made whether the value is there or not, as Rust evaluates it first.
+					let m = self.operand(&call.args[1].node, span)?;
+					let ty = call.args[1].node.ty(self.body, tcx);
+					self.eager(m, ty, span, ops)?
+				};
+				let cond = compound(format!("{}.isSome", o.paren()), &[&o, &msg]);
+				self.before(ops, None, true);
+				ops.push(Op::Check { cond, msg: msg.text });
+				self.lenses.insert(dest.local, lens);
+			}
+			_ => return Ok(false),
+		}
+		Ok(true)
+	}
+
 	/// Lower a collection's method that changes it through `&mut self` as the runtime's `f`,
 	/// which returns the new collection and the result, for the borrowed place and the
-	/// destination.
-	fn mutate(&mut self, f: &str, call: &Call<'_, 'tcx>, ops: &mut Vec<Op>) -> R<()> {
+	/// destination, in `Rust.M` if `monadic`.
+	fn mutate(&mut self, f: &str, monadic: bool, call: &Call<'_, 'tcx>, ops: &mut Vec<Op>) -> R<()> {
 		let span = call.span;
 		let place = self.mutable_arg(&call.args[0].node, span)?;
 		let cur = self.read_place(place, span)?;
@@ -521,11 +830,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 		}
 		let refs: Vec<&Ex> = reads.iter().collect();
 		let r = self.var("r", String::new(), false);
-		self.before(ops, None, false);
+		self.before(ops, None, monadic);
+		let value = compound(text, &refs);
 		ops.push(Op::Set {
 			var: r,
-			value: compound(text, &refs),
-			bind: false,
+			value: Ex { monadic, ..value },
+			bind: monadic,
 		});
 		for (i, target) in [place, call.destination].into_iter().enumerate() {
 			let mut ex = atom(tuple_field(&self.vars[r].name, i, 2));
@@ -536,6 +846,14 @@ impl<'tcx> Fx<'_, 'tcx> {
 			self.written.insert(var);
 		}
 		Ok(())
+	}
+
+	/// Whether a lookup of a `K` key by a `Q` finds what a lookup by the same key does: `Q` is
+	/// `K`, or `str` for moq-net's `Path`, whose `Borrow<str>` is the string the model holds.
+	fn same_key(&self, k: Ty<'tcx>, q: Ty<'tcx>) -> bool {
+		let tcx = self.cx.tcx;
+		tcx.erase_and_anonymize_regions(k) == tcx.erase_and_anonymize_regions(q)
+			|| (self.cx.moq_path_ty(k) && q.is_str())
 	}
 
 	/// Refuse a key type whose `Ord` the translation's `Ord` may not match.
@@ -554,10 +872,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 		}
 	}
 
-	/// The closure operand `op` as a Lean function.
+	/// The closure operand `op` as a Lean function, or a function item passed in its place.
 	fn closure(&mut self, op: &Operand<'tcx>, span: Span) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
+		if let ty::FnDef(f, args) = *ty.kind() {
+			return self.fn_value(f, args.skip_binder(), span);
+		}
 		let ty::Closure(did, cargs) = *ty.kind() else {
 			return refuse(
 				span,
@@ -566,6 +887,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 		};
 		// Refuses a closure that changes what it captures.
 		self.cx.ty(ty, span)?;
+		// One that takes a `&mut`, such as `Option::map` on `get_mut`'s result, returns what it
+		// wrote beside its result, which no model takes.
+		if self.cx.holds_mut(cargs.as_closure().sig().skip_binder().inputs()[0]) {
+			return refuse(span, "a closure taking a mutable reference is not supported");
+		}
 		let env = self.operand(op, span)?;
 		let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
 		let mut text = self.cx.fn_name(did);
@@ -575,13 +901,71 @@ impl<'tcx> Fx<'_, 'tcx> {
 				(ty::GenericParamDefKind::Const { .. }, _, Some(c)) => self.cx.const_value(c, span)?,
 				_ => continue,
 			};
-			text += &format!(" ({} := {value})", structure::ident(param.name.as_str()));
+			text += &format!(" ({} := {value})", structure::param(param.name.as_str()));
 		}
 		text += &format!(" {}", env.paren());
 		Ok(Lambda {
 			f: atom_of(format!("({text})"), &[&env]),
 			monadic,
 		})
+	}
+
+	/// Function item `f` passed as a value, as a Lean function: a translated function, a
+	/// constructor, or a `std` function a model applies alike.
+	fn fn_value(&mut self, f: DefId, args: GenericArgsRef<'tcx>, span: Span) -> R<Lambda> {
+		let tcx = self.cx.tcx;
+		let sig = tcx.fn_sig(f).instantiate(tcx, args).skip_norm_wip().skip_binder();
+		if sig.inputs().iter().any(|t| self.cx.holds_mut(*t)) {
+			return refuse(span, "passing a function taking a mutable reference is not supported");
+		}
+		// What it returns, refused if it has no model, and queued if it is translated.
+		self.cx.ty(sig.output(), span)?;
+		if let DefKind::Ctor(of, rustc_hir::def::CtorKind::Fn) = tcx.def_kind(f) {
+			let variant = tcx.parent(f);
+			let adt = match of {
+				rustc_hir::def::CtorOf::Struct => variant,
+				rustc_hir::def::CtorOf::Variant => tcx.parent(variant),
+			};
+			let name = tcx.item_name(variant);
+			let ctor = match (self.cx.translated(adt), self.cx.std_name(adt).as_str(), name.as_str()) {
+				(true, _, _) if tcx.adt_def(adt).is_struct() => format!("{}.mk", self.cx.adt_name(adt)),
+				(true, _, name) => format!("{}.{}", self.cx.adt_name(adt), structure::ident(name)),
+				(false, "Option", "Some") => "some".into(),
+				(false, "Result", "Ok") => "Except.ok".into(),
+				(false, "Result", "Err") => "Except.error".into(),
+				_ => {
+					return refuse(
+						span,
+						format!("passing `{}` as a function has no Lean model", tcx.def_path_str(f)),
+					);
+				}
+			};
+			return Ok(Lambda {
+				f: atom(ctor),
+				monadic: false,
+			});
+		}
+		if let Some((callee, gargs)) = resolve_local(tcx, self.env, f, args) {
+			let text = self.callee_text(callee, gargs, span)?;
+			return Ok(Lambda {
+				f: atom(format!("({text})")),
+				monadic: self.cx.shapes.get(&callee).is_none_or(|s| s.monadic || s.failed),
+			});
+		}
+		let did = ty::Instance::try_resolve(tcx, self.env, f, args)
+			.ok()
+			.flatten()
+			.map_or(f, |i| i.def_id());
+		match unary_model(&self.std_key(did)) {
+			Some(model) => Ok(Lambda {
+				f: atom(model.into()),
+				monadic: false,
+			}),
+			None => refuse(
+				span,
+				format!("passing `{}` as a function has no Lean model", tcx.def_path_str(f)),
+			),
+		}
 	}
 
 	/// Argument `i` of `call`, an iterator taken by value.
@@ -646,8 +1030,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 		false
 	}
 
-	/// What `op` iterates as a list, for `IntoIterator`: an array, a `Vec`, an `Option`, or an
-	/// iterator.
+	/// What `op` iterates as a list, for `IntoIterator`: an iterator, or an array, a slice, a
+	/// `Vec`, an `Option`, a `VecDeque`, a `BTreeMap`, or a `BTreeSet`, or a reference to one.
 	fn iterated(&mut self, op: &Operand<'tcx>, span: Span) -> R<List> {
 		let ty = op.ty(self.body, self.cx.tcx);
 		if let Some((_, deferred)) = self.cx.iterator(ty) {
@@ -657,16 +1041,23 @@ impl<'tcx> Fx<'_, 'tcx> {
 			});
 		}
 		let v = self.operand(op, span)?;
-		let pure = match ty.kind() {
-			ty::Array(..) => true,
-			ty::Adt(def, _) => matches!(self.cx.std_name(def.did()).as_str(), "Vec" | "Option"),
-			_ => false,
+		// By reference, the same items, borrowed.
+		let collection = match ty.kind() {
+			ty::Ref(_, inner, _) => *inner,
+			_ => ty,
 		};
-		if !pure {
-			return refuse(span, format!("iterating `{ty}` is not supported"));
-		}
+		let text = match collection.kind() {
+			ty::Array(..) | ty::Slice(_) => format!("{}.toList", v.paren()),
+			ty::Adt(def, _) => match self.cx.std_name(def.did()).as_str() {
+				"Vec" | "Option" => format!("{}.toList", v.paren()),
+				"VecDeque" | "BTreeSet" => format!("{}.items", v.paren()),
+				"BTreeMap" => format!("{}.entries", v.paren()),
+				_ => return refuse(span, format!("iterating `{ty}` is not supported")),
+			},
+			_ => return refuse(span, format!("iterating `{ty}` is not supported")),
+		};
 		Ok(List {
-			ex: compound(format!("{}.toList", v.paren()), &[&v]),
+			ex: compound(text, &[&v]),
 			deferred: false,
 		})
 	}
@@ -681,7 +1072,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 	}
 }
 
-/// The runtime's model of a two-argument `Duration` or kio `Instant` method.
+/// The runtime's model of a two-argument `Duration` method.
 fn duration_model(key: &str) -> Option<&'static str> {
 	Some(match key {
 		"Duration::checked_add" => "Duration.checkedAdd",
@@ -690,14 +1081,20 @@ fn duration_model(key: &str) -> Option<&'static str> {
 		"Duration::saturating_add" => "Duration.saturatingAdd",
 		"Duration::saturating_sub" => "Duration.saturatingSub",
 		"Duration::saturating_mul" => "Duration.saturatingMul",
-		"kio::Instant::checked_add" => "kio.Instant.checkedAdd",
-		"kio::Instant::checked_sub" => "kio.Instant.checkedSub",
-		"kio::Instant::saturating_add" => "kio.Instant.saturatingAdd",
-		"kio::Instant::saturating_sub" => "kio.Instant.saturatingSub",
-		"kio::Instant::checked_duration_since" => "kio.Instant.checkedDurationSince",
-		"kio::Instant::saturating_duration_since" | "kio::Instant::duration_since" | "Sub::sub for kio::Instant" => {
-			"kio.Instant.saturatingDurationSince"
-		}
+		_ => return None,
+	})
+}
+
+/// The runtime's model of a one-argument `std` function that cannot panic, as a Lean function,
+/// which a call applies and a function argument passes as it is.
+fn unary_model(key: &str) -> Option<&'static str> {
+	Some(match key {
+		"Duration::from_secs" => "Rust.Duration.fromSecs",
+		"Duration::from_millis" => "Rust.Duration.fromMillis",
+		"Duration::from_nanos" => "Rust.Duration.fromNanos",
+		"Duration::as_nanos" => "Rust.Duration.asNanos",
+		"Duration::as_micros" => "Rust.Duration.asMicros",
+		"Duration::as_millis" => "Rust.Duration.asMillis",
 		_ => return None,
 	})
 }

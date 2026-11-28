@@ -337,6 +337,128 @@ pub mod cases {
 		(a < b, a <= b, a > b, a >= b, a.max(b), a.min(b), a.cmp(&b), p < q, p >= q)
 	}
 
+	/// A dependency's code, translated from its MIR, and its generic function instantiated
+	/// with its own type, from a crate further down.
+	pub fn ticks(i: kio::clock::instant::Instant, d: Duration, j: u64) -> (Option<u64>, u64, Duration, u64) {
+		let t = fixture_dep::Ticks::of(i);
+		let u = fixture_dep::Ticks::of(kio::clock::instant::Instant(j));
+		(
+			t.checked_add(d).map(fixture_dep::Ticks::get),
+			t.saturating_add(d).get(),
+			t.since(u),
+			fixture_dep::larger(t, u).get(),
+		)
+	}
+
+	#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+	pub enum Step {
+		Back,
+		Ahead(u16),
+	}
+
+	/// Functions passed where a closure is taken: constructors, a `std` function, and one of
+	/// the crate's that nothing else reaches.
+	#[allow(clippy::type_complexity, reason = "one of each kind passed")]
+	pub fn passed(
+		o: Option<u16>,
+		n: Option<u64>,
+	) -> (
+		Option<lenses::Seeded>,
+		Option<Duration>,
+		Option<Option<u16>>,
+		Option<Result<u16, u8>>,
+		Option<Step>,
+		Option<u16>,
+	) {
+		(
+			o.map(lenses::Seeded),
+			n.map(Duration::from_nanos),
+			o.map(Some),
+			o.map(Ok),
+			o.map(Step::Ahead),
+			o.map(super::elsewhere::doubled),
+		)
+	}
+
+	/// `Duration` in `u128`s.
+	pub fn nanos(d: Duration) -> (u128, u128, u128) {
+		(d.as_nanos(), d.as_micros(), d.as_millis())
+	}
+
+	/// `u128`'s bitwise operations, and shifts by an amount of another type, literal or not.
+	pub fn wide_bits(a: u128, b: u128, s: u32) -> (u128, u128, u128, u128, u128, u128, u128) {
+		(a & b, a | b, a ^ b, !a, a << (s % 128), a >> (s % 128), (a << 1) | (b >> 3u8))
+	}
+
+	pub fn wide_order(a: u128, b: u128) -> (Option<u128>, Option<u128>, u128, u128, u128, u128, bool, std::cmp::Ordering) {
+		(
+			a.checked_add(b),
+			a.checked_sub(b),
+			a.saturating_add(b),
+			a.saturating_sub(b),
+			a.min(b),
+			a.max(b),
+			a < b,
+			a.cmp(&b),
+		)
+	}
+
+	/// Arithmetic whose overflow, or division by zero, panics.
+	pub fn wide_arith(a: u128, b: u128, op: u8) -> u128 {
+		match op % 5 {
+			0 => a + b,
+			1 => a - b,
+			2 => a * b,
+			3 => a / b,
+			_ => a % b,
+		}
+	}
+
+	pub fn signed_arith(x: i128, y: i128, op: u8) -> i128 {
+		match op % 6 {
+			0 => x + y,
+			1 => x - y,
+			2 => x * y,
+			3 => x / y,
+			4 => x % y,
+			_ => -x,
+		}
+	}
+
+	/// An arithmetic shift, and `i128`'s order.
+	pub fn signed_bits(x: i128, y: i128, s: u32) -> (i128, i128, i128, i128, bool, std::cmp::Ordering, i128, i128) {
+		(
+			x >> (s % 128),
+			x << (s % 128),
+			x.saturating_add(y),
+			x.saturating_sub(y),
+			x <= y,
+			x.cmp(&y),
+			x.min(y),
+			!x,
+		)
+	}
+
+	/// Casts, which wrap, and conversions, which fail where the target cannot hold the value.
+	#[allow(clippy::cast_possible_truncation, reason = "the casts under test")]
+	pub fn wide_casts(
+		a: u128,
+		x: i128,
+	) -> (u64, i64, i128, u128, Option<u64>, Option<i64>, Option<u128>, Option<i128>, u128, i128) {
+		(
+			a as u64,
+			x as i64,
+			a as i128,
+			x as u128,
+			u64::try_from(a).ok(),
+			i64::try_from(x).ok(),
+			u128::try_from(x).ok(),
+			i128::try_from(a).ok(),
+			u128::from(a as u64),
+			i128::from(x as i64),
+		)
+	}
+
 	/// Collections changed in place through a field of `&mut self`.
 	pub struct Ledger {
 		pub m: BTreeMap<Rank, u16>,
@@ -390,7 +512,278 @@ pub mod cases {
 			l.m[&r],
 		)
 	}
+
+	/// `&mut`s into a map or an `Option`, from `get_mut`, `entry`, and `get_or_insert_default`,
+	/// which a write through changes in place.
+	pub mod lenses {
+		use std::collections::BTreeMap;
+		use std::collections::btree_map::Entry;
+
+		#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+		pub struct Tally {
+			pub hits: u16,
+			pub last: u8,
+		}
+
+		/// A `Default` written by hand, which `or_default` calls.
+		#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+		pub struct Seeded(pub u16);
+
+		impl Default for Seeded {
+			fn default() -> Self {
+				Seeded(7)
+			}
+		}
+
+		pub struct Book {
+			pub tallies: BTreeMap<u8, Tally>,
+			pub nested: BTreeMap<u8, BTreeMap<u8, u16>>,
+			pub seeds: BTreeMap<u8, Seeded>,
+			pub log: Option<Vec<u8>>,
+		}
+
+		impl Book {
+			/// `?` on `get_mut`, then writes through it, whose overflow panics.
+			pub fn bump(&mut self, k: u8, by: u16) -> Option<u16> {
+				let t = self.tallies.get_mut(&k)?;
+				t.hits += by;
+				t.last = k;
+				Some(t.hits)
+			}
+
+			/// `if let` and `let`-`else` on `get_mut`, `ok_or` and `?`, and `expect`.
+			pub fn touch(&mut self, k: u8, j: u8) -> Result<u8, u8> {
+				if let Some(t) = self.tallies.get_mut(&k) {
+					t.last = j;
+				}
+				let Some(t) = self.tallies.get_mut(&j) else {
+					return Err(0);
+				};
+				t.hits = t.hits.saturating_add(1);
+				let t = self.tallies.get_mut(&k).ok_or(1)?;
+				t.hits ^= 1;
+				Ok(self.tallies.get_mut(&(k ^ j)).expect("a tally").last)
+			}
+
+			/// A key that changes while its `&mut` lives, which keeps the key it was made with.
+			pub fn moved_key(&mut self, mut k: u8) -> Option<u8> {
+				let t = self.tallies.get_mut(&k)?;
+				k ^= 1;
+				t.last = k;
+				Some(k)
+			}
+
+			/// `entry` with `or_default`, nested, `or_insert`, `or_insert_with`, a `Default` written by
+			/// hand, and a match on `Entry`.
+			pub fn count(&mut self, k: u8, j: u8) -> (u16, u16) {
+				*self.nested.entry(k).or_default().entry(j).or_insert(0) += 1;
+				let t = self.tallies.entry(k).or_default();
+				t.hits = t.hits.saturating_add(1);
+				let s = self.seeds.entry(j).or_default();
+				s.0 += 1;
+				let w = self.tallies.entry(j).or_insert_with(|| Tally { hits: 100, last: j });
+				w.last ^= k;
+				if let Entry::Vacant(e) = self.seeds.entry(k ^ 1) {
+					e.insert(Seeded(k as u16));
+				}
+				(self.nested[&k][&j], self.seeds[&j].0)
+			}
+
+			/// Arguments that may panic, which Rust evaluates whether or not the key is there.
+			pub fn eager(&mut self, k: u8, f: Option<u16>, named: bool) -> (u16, u8) {
+				let s = self.seed::<3, 2>(k, f);
+				let name = if named { Some("a tally") } else { None };
+				(s, self.tallies.get_mut(&k).expect(name.unwrap()).last)
+			}
+
+			/// Const parameters named as the variables a panicking argument and a loop's result
+			/// are bound to, and two locals named as a Lean keyword.
+			#[allow(non_upper_case_globals)]
+			fn seed<const arg: usize, const r: usize>(&mut self, k: u8, f: Option<u16>) -> u16 {
+				let mut s = self.seeds.entry(k).or_insert(Seeded(f.unwrap())).0;
+				let mut i = 0;
+				while i < arg {
+					s ^= 1 << i;
+					i += 1;
+				}
+				let mut by = r;
+				while by > 0 {
+					s ^= 0x100 << by;
+					by -= 1;
+				}
+				let by = s;
+				by
+			}
+
+			/// `get_or_insert_default` on an `Option`, `mem::take` through it, `mem::replace`, and
+			/// a derived `Default`.
+			pub fn logs(&mut self, x: u8) -> (Vec<u8>, Option<Vec<u8>>, Tally) {
+				self.log.get_or_insert_default().push(x);
+				let taken = std::mem::take(self.log.get_or_insert_default());
+				self.log.get_or_insert_default().push(x ^ 1);
+				let old = std::mem::replace(&mut self.log, None);
+				(taken, old, Tally::default())
+			}
+		}
+	}
+
+	/// `str`'s models, and `for` loops over each iterator source.
+	pub mod text {
+		use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+		/// Its length in bytes, whether it is empty, and its bytes.
+		pub fn measure(s: &str) -> (usize, bool, &[u8]) {
+			(s.len(), s.is_empty(), s.as_bytes())
+		}
+
+		/// Slicing by each kind of range, panicking where Rust does, inside a character too.
+		pub fn cut(s: &str, b: usize, e: usize, how: u8) -> &str {
+			match how % 4 {
+				0 => &s[..e],
+				1 => &s[b..],
+				2 => &s[b..e],
+				_ => &s[..],
+			}
+		}
+
+		/// Where `c` first is, whether `s` starts with `p` or with `c`, and its byte at `i`.
+		pub fn search(s: &str, c: char, p: &str, i: usize) -> (Option<usize>, bool, bool, Option<u8>) {
+			(
+				s.find(c),
+				s.starts_with(p),
+				s.starts_with(c),
+				s.as_bytes().get(i).copied(),
+			)
+		}
+
+		/// How many `x` end `v`, and how many items a map whose closure may panic counts, which
+		/// makes every one.
+		pub fn tails(v: &[u8], x: u8) -> (usize, usize) {
+			(
+				v.iter().rev().take_while(|&&b| b == x).count(),
+				v.iter().map(|b| b + 1).count(),
+			)
+		}
+
+		/// The last item of a map whose closure may panic, which makes only that one.
+		pub fn last_bumped(v: &[u8]) -> Option<u8> {
+			let mut it = v.iter().map(|b| b + 1).rev();
+			it.next()
+		}
+
+		/// Where `x` is among `v`'s items plus one, making them only up to it.
+		pub fn find_bumped(v: &[u8], x: u8) -> Option<u8> {
+			let mut n = 0;
+			for b in v.iter().map(|b| b + 1) {
+				if b == x {
+					return Some(n);
+				}
+				n += 1;
+			}
+			None
+		}
+
+		/// A `for` loop over each source: a range, a `Vec` and a slice, a map by value and by
+		/// reference, its keys, a set, an `Option`, and a `VecDeque`.
+		#[allow(for_loops_over_fallibles)]
+		pub fn loops(
+			n: u8,
+			v: Vec<u8>,
+			m: &BTreeMap<u8, u16>,
+			s: BTreeSet<u8>,
+			o: Option<u8>,
+			q: &VecDeque<u8>,
+		) -> (u16, u16, u16, u16, u16) {
+			let mut range = 0u16;
+			for i in 0..n {
+				range += i as u16;
+			}
+			let mut items = 0u16;
+			for x in v.iter() {
+				items = (items * 3 + *x as u16) % 1000;
+			}
+			for x in &v {
+				items ^= *x as u16;
+			}
+			for x in v {
+				items = (items + x as u16) % 1000;
+			}
+			let mut map = 0u16;
+			for (k, x) in m {
+				map = (map * 7 ^ *k as u16 ^ *x) % 1000;
+			}
+			for k in m.keys() {
+				map += *k as u16;
+			}
+			for (k, x) in m.clone() {
+				map = (map ^ x) % 1000 + k as u16;
+			}
+			for k in m.clone().into_keys() {
+				map ^= k as u16;
+			}
+			let mut set = 0u16;
+			for k in &s {
+				set = (set * 5 + *k as u16) % 1000;
+			}
+			for k in s {
+				set ^= k as u16;
+			}
+			for x in o {
+				set += x as u16;
+			}
+			for x in &o {
+				set ^= *x as u16;
+			}
+			for x in q {
+				set = (set * 3 ^ *x as u16) % 1000;
+			}
+			(range, items, map, set, q.len() as u16)
+		}
+
+		/// Which class a character's `match` puts it in, by ASCII and non-ASCII patterns, and its
+		/// code point cast to each width, truncated and sign-extended as Rust does, and its low
+		/// byte cast back to a `char`.
+		pub fn classify(c: char) -> (u8, u32, u8, i8, i64, char) {
+			let class = match c {
+				'a' => 1,
+				'/' | '\\' => 2,
+				'é' => 3,
+				'\u{10ffff}' => 4,
+				_ => 0,
+			};
+			(class, c as u32, c as u8, c as i8, c as i64, c as u8 as char)
+		}
+
+		/// Type parameters named as Lean types the output uses, beside a byte cast to a `char`,
+		/// and one named as the crate's `Int`, which is named as a Lean type too.
+		pub fn shadowed<Char, UInt8, Int>(s: &str, b: u8, _: Char, _: UInt8, _: Int, x: crate::Int) -> (bool, char, u8) {
+			(s.starts_with(b as char), b as char, x.0)
+		}
+
+		/// An iterator written here, which a `for` loop drives through its translated `next`.
+		pub struct Countdown(pub u8);
+
+		impl Iterator for Countdown {
+			type Item = u8;
+
+			fn next(&mut self) -> Option<u8> {
+				self.0 = self.0.checked_sub(1)?;
+				Some(self.0)
+			}
+		}
+
+		pub fn countdown(n: u8) -> u16 {
+			let mut t = 0;
+			for x in Countdown(n) {
+				t += x as u16 * 2;
+			}
+			t
+		}
+	}
 }
+
+/// A type named as a Lean type the output uses.
+pub struct Int(pub u8);
 
 /// An inherent `impl` outside its type's module, which `--start-from crate::cases` reaches.
 mod elsewhere {
@@ -398,6 +791,11 @@ mod elsewhere {
 		pub fn raw(self) -> u64 {
 			self.0
 		}
+	}
+
+	/// Twice `x`, which `cases::passed` reaches only by passing it, panicking on overflow.
+	pub fn doubled(x: u16) -> u16 {
+		x * 2
 	}
 }
 
@@ -742,12 +1140,102 @@ pub mod refused {
 		m.remove(k)
 	}
 
-	/// A `u128`, which has no Lean model.
-	pub fn millis(d: std::time::Duration) -> u128 {
-		d.as_millis()
+	/// A `u128` method without a model.
+	pub fn spread(a: u128) -> u32 {
+		a.count_ones()
 	}
 
-	/// Another crate's trait named `Sub` on kio's `Instant`, which kio's model does not cover.
+	/// A closure returning a `&mut` into a map, which its caller would take for a copy.
+	pub fn nested_mut(m: &mut std::collections::BTreeMap<u8, std::collections::BTreeMap<u8, u8>>, a: u8, b: u8) {
+		if let Some(v) = m.get_mut(&a).and_then(|n| n.get_mut(&b)) {
+			*v = 0;
+		}
+	}
+
+	/// A type parameter's `Default`, which Lean's `Inhabited` need not match.
+	pub fn fresh<T: Default>(m: &mut std::collections::BTreeMap<u8, T>, k: u8) {
+		m.entry(k).or_default();
+	}
+
+	/// `?` converting its error through `From`.
+	pub fn widened(m: &std::collections::BTreeMap<u8, u8>) -> Result<u8, u16> {
+		Ok(*m.get(&0).ok_or(0u8)?)
+	}
+
+	/// A closure that writes through the `&mut` it is passed.
+	pub fn map_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> Option<u8> {
+		m.get_mut(&k).map(|v| {
+			*v = 0;
+			1
+		})
+	}
+
+	/// A value holding a `&mut` from either of two `get_mut`s, whose lens differs by path.
+	pub fn either_mut(m: &mut std::collections::BTreeMap<u8, u8>, c: bool) {
+		let o = if c { m.get_mut(&0) } else { m.get_mut(&1) };
+		if let Some(v) = o {
+			*v = 0;
+		}
+	}
+
+	/// A write through a `&mut` that replaces the lens a value holds.
+	pub fn swap_lens(
+		a: &mut std::collections::BTreeMap<u8, u8>,
+		b: &mut std::collections::BTreeMap<u8, u8>,
+	) {
+		let mut slot = a.get_mut(&0);
+		let _ = std::mem::replace(&mut slot, b.get_mut(&0));
+		if let Some(v) = slot {
+			*v = 1;
+		}
+	}
+
+	/// An entry's handle passed to a function, which receives no lens with it.
+	pub fn vacate(e: std::collections::btree_map::VacantEntry<'_, u8, u8>) {
+		e.insert(0);
+	}
+
+	/// A `&mut` that no lens model makes.
+	pub fn last_mut(v: &mut Vec<u8>) {
+		if let Some(x) = v.last_mut() {
+			*x = 0;
+		}
+	}
+
+	/// Which items `take_while` keeps is decided as they are made, which may panic here.
+	pub fn take_bumped(v: &[u8]) -> usize {
+		v.iter().map(|b| b + 1).take_while(|b| *b > 1).count()
+	}
+
+	/// A range of characters, whose stepping skips the surrogates.
+	pub fn char_range() -> Option<char> {
+		('a'..'d').next()
+	}
+
+	/// A string pattern, where only a character's has a model.
+	pub fn find_str(s: &str) -> Option<usize> {
+		s.find("ab")
+	}
+
+	pub fn cut_inclusive(s: &str) -> &str {
+		&s[0..=1]
+	}
+
+	pub fn get_range(v: &[u8]) -> Option<&[u8]> {
+		v.get(0..1)
+	}
+
+	/// moq-net's `Path` read through its representation, which its model replaces.
+	pub fn path_rest(p: &moq_net::path::Path) -> moq_net::path::Path {
+		p.slice_from(1)
+	}
+
+	/// `Path::head`, whose model reads a `head_len` this `Path` lacks.
+	pub fn path_head(p: &moq_net::path::Path) -> Option<moq_net::path::Path> {
+		p.head(0)
+	}
+
+	/// A dependency's function, refused at its span in the dependency.
 	pub fn elapsed(a: kio::clock::instant::Instant, b: kio::clock::instant::Instant) -> std::time::Duration {
 		fixture_dep::Sub::sub(a, b)
 	}

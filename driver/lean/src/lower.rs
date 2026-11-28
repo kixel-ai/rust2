@@ -3,13 +3,14 @@
 //!
 //! The subset is value-style code: a shared reference is the value it points to, and a
 //! mutable reference is the place it borrows, written back after each call it is passed
-//! to. Borrowck's exclusivity makes both exact. Anything else is refused with its span.
+//! to, or a [`Lens`] into it, such as the value at a map's key. Borrowck's exclusivity makes
+//! all three exact. Anything else is refused with its span.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_hir::def::DefKind;
-use rustc_hir::def_id::DefId;
+use rustc_hir::def_id::{CrateNum, DefId, DefIndex, LOCAL_CRATE};
 use rustc_hir::definitions::DefPathData;
 use rustc_middle::mir::interpret::GlobalId;
 use rustc_middle::mir::{
@@ -25,6 +26,7 @@ use rustc_span::Span;
 use crate::structure::{self, Ex, Node, Op, Term, Var};
 
 mod model;
+mod path;
 
 /// A construct outside the subset, at its span.
 pub struct Refusal {
@@ -40,10 +42,8 @@ fn refuse<T>(span: Span, msg: impl Into<String>) -> R<T> {
 
 /// What a crate's translation found.
 pub struct Extraction {
-	/// Their Lean definitions.
-	pub types: Vec<String>,
-	/// The functions it translated, each after those it calls, as Lean definitions.
-	pub fns: Vec<String>,
+	/// Each crate it reached, after the crates it calls.
+	pub crates: Vec<Module>,
 	/// How many functions it reached.
 	pub reached: usize,
 	/// Each reached function's Rust path, and whether it translated.
@@ -53,38 +53,66 @@ pub struct Extraction {
 	pub unmatched: Vec<String>,
 }
 
-/// Translate every function `roots` names in the local crate, and what they reach.
+/// One crate's translation, written to its own file.
+pub struct Module {
+	/// The crate's name, which its items are named under.
+	pub krate: String,
+	/// Whether it is the package's.
+	pub local: bool,
+	/// The crates whose items it names.
+	pub imports: Vec<String>,
+	/// Its types' and traits' Lean definitions.
+	pub types: Vec<String>,
+	/// The functions it translated, each after those it calls, as Lean definitions.
+	pub fns: Vec<String>,
+}
+
+/// Translate every function `roots` names, in the package as `crate::path` or in a
+/// dependency as `dep::path`, and what they reach.
 pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 	let mut cx = Cx {
 		tcx,
+		krate: LOCAL_CRATE,
 		adts: Vec::new(),
 		adt_seen: HashSet::new(),
 		adt_visiting: HashSet::new(),
 		traits: HashMap::new(),
-		classes: Vec::new(),
-		root_names: tcx
-			.hir_crate_items(())
-			.definitions()
-			.filter_map(|d| tcx.def_path(d.to_def_id()).data.first()?.data.get_opt_name())
-			.map(|n| n.to_string())
-			.collect(),
+		modules: HashMap::new(),
+		classes: HashMap::new(),
+		imports: Default::default(),
+		root_names: HashMap::new(),
 		shapes: HashMap::new(),
 		refusals: Vec::new(),
 		recursive: HashSet::new(),
 		clone_params: HashMap::new(),
 		env: TypingEnv::fully_monomorphized(),
 	};
+	// The package's functions, and each dependency's a root names by its crate.
+	let mut candidates: Vec<DefId> = tcx.hir_body_owners().map(|d| d.to_def_id()).collect();
+	for &krate in tcx.crates(()) {
+		let name = tcx.crate_name(krate);
+		if sysroot(tcx, krate) || !roots.iter().any(|r| r.split("::").next() == Some(name.as_str())) {
+			continue;
+		}
+		let n = rustc_metadata::creader::CStore::from_tcx(tcx).num_def_ids_untracked(krate);
+		candidates.extend((0..n).map(|i| DefId {
+			krate,
+			index: DefIndex::from_usize(i),
+		}));
+	}
 	let mut start = Vec::new();
 	let mut matched = vec![false; roots.len()];
-	for def in tcx.hir_body_owners() {
-		let did = def.to_def_id();
+	for did in candidates {
 		if !matches!(tcx.def_kind(did), DefKind::Fn | DefKind::AssocFn) {
 			continue;
 		}
 		if cx.skipped(did) {
 			continue;
 		}
-		let path = cx.rust_path(did);
+		let path = match did.is_local() {
+			true => format!("crate::{}", cx.rust_path(did)),
+			false => cx.rust_path(did),
+		};
 		let mut hit = false;
 		for (root, m) in roots.iter().zip(&mut matched) {
 			if path == *root || path.starts_with(&format!("{root}::")) {
@@ -98,7 +126,6 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 	}
 	// Callees first, so each caller knows which calls can fail.
 	let order = cx.call_order(&start);
-	let mut fns = Vec::new();
 	let mut outcomes = Vec::new();
 	let mut failed_closures = HashSet::new();
 	for &did in &order {
@@ -107,7 +134,7 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		} else {
 			match cx.function(did) {
 				Ok(text) => {
-					fns.push(text);
+					cx.module(did.krate).fns.push(text);
 					true
 				}
 				Err(refusal) => {
@@ -128,22 +155,49 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		}
 		outcomes.push((cx.rust_path(did), ok && !failed_closures.contains(&did)));
 	}
-	for (did, refusal) in cx.clone_instantiations() {
+	for (did, refusal) in cx.clone_instantiations(&order) {
 		cx.refusals.push(refusal);
 		let path = cx.rust_path(did);
 		outcomes.iter_mut().filter(|o| o.0 == path).for_each(|o| o.1 = false);
 	}
-	let mut types = Vec::new();
 	for did in cx.adts.clone() {
+		cx.krate = did.krate;
 		match cx.adt_text(did) {
-			Ok(text) => types.push(text),
+			Ok(text) => cx.module(did.krate).types.push(text),
 			Err(refusal) => cx.refusals.push(refusal),
 		}
 	}
-	types.append(&mut cx.classes);
+	// Classes after the types they name, which a crate's own types are.
+	let mut modules: Vec<(CrateNum, Module)> = cx.modules.drain().collect();
+	modules.sort_by(|a, b| a.1.krate.cmp(&b.1.krate));
+	for (krate, module) in &mut modules {
+		module.types.extend(cx.classes.remove(krate).unwrap_or_default());
+	}
+	let imports = cx.imports.into_inner();
+	let mut crates = Vec::new();
+	// Each after the crates it names, which name no crate that names them.
+	while !modules.is_empty() {
+		let ready = modules
+			.iter()
+			.position(|(krate, _)| {
+				imports
+					.get(krate)
+					.is_none_or(|i| i.iter().all(|d| !modules.iter().any(|(k, _)| k == d)))
+			})
+			.expect("crates name each other acyclically");
+		let (krate, mut module) = modules.remove(ready);
+		let mut names: Vec<String> = imports
+			.get(&krate)
+			.into_iter()
+			.flatten()
+			.map(|d| tcx.crate_name(*d).to_string())
+			.collect();
+		names.sort();
+		module.imports = names;
+		crates.push(module);
+	}
 	Extraction {
-		types,
-		fns,
+		crates,
 		reached: outcomes.len(),
 		outcomes,
 		refusals: cx.refusals,
@@ -165,6 +219,8 @@ struct Shape {
 
 pub(crate) struct Cx<'tcx> {
 	pub tcx: TyCtxt<'tcx>,
+	/// The crate whose file is being written, which names its own items without its name.
+	krate: CrateNum,
 	adts: Vec<DefId>,
 	/// Types queued with every field checked.
 	adt_seen: HashSet<DefId>,
@@ -174,12 +230,17 @@ pub(crate) struct Cx<'tcx> {
 	refusals: Vec<Refusal>,
 	/// Functions that call themselves, which are refused.
 	recursive: HashSet<DefId>,
-	/// Local traits a bound names, each translated to a Lean class, or refused.
+	/// Translated traits a bound names, each translated to a Lean class, or refused.
 	traits: HashMap<DefId, bool>,
-	/// The classes' Lean definitions, after the types they name.
-	classes: Vec<String>,
-	/// The names of the crate root's items, which begin the Lean names of everything else.
-	root_names: HashSet<String>,
+	/// Each crate's translation so far.
+	modules: HashMap<CrateNum, Module>,
+	/// Each crate's classes, after its types, which they name.
+	classes: HashMap<CrateNum, Vec<String>>,
+	/// The crates each crate's file names items of, which it imports.
+	imports: std::cell::RefCell<HashMap<CrateNum, BTreeSet<CrateNum>>>,
+	/// Each crate's names a variable would shadow: its root's items', which begin the Lean
+	/// names of its other items, and every dependency's, which begins the names of its items.
+	root_names: HashMap<CrateNum, HashSet<String>>,
 	/// For each function, the indices of the type parameters it relies on cloning by copy,
 	/// each with the translated function whose `clone` relies on it.
 	clone_params: HashMap<DefId, BTreeMap<u32, DefId>>,
@@ -193,7 +254,75 @@ impl<'tcx> Cx<'tcx> {
 		skipped(self.tcx, did)
 	}
 
-	/// The item's Rust path within its crate, as `--start-from` names it.
+	/// Whether `did` is translated from its MIR rather than modeled.
+	fn translated(&self, did: DefId) -> bool {
+		translated(self.tcx, did)
+	}
+
+	/// The translation of crate `krate` so far.
+	fn module(&mut self, krate: CrateNum) -> &mut Module {
+		let tcx = self.tcx;
+		self.modules.entry(krate).or_insert_with(|| Module {
+			krate: tcx.crate_name(krate).to_string(),
+			local: krate == LOCAL_CRATE,
+			imports: Vec::new(),
+			types: Vec::new(),
+			fns: Vec::new(),
+		})
+	}
+
+	/// `name`, of an item of crate `krate`, as the crate being written names it: under the
+	/// crate's name from the root namespace, if it is another's, which its file then imports.
+	/// From the root, since a module of the writing crate may share the crate's name.
+	fn qualify(&self, krate: CrateNum, name: String) -> String {
+		if krate == self.krate {
+			return name;
+		}
+		self.imports.borrow_mut().entry(self.krate).or_default().insert(krate);
+		format!(
+			"_root_.{}.{name}",
+			structure::ident(self.tcx.crate_name(krate).as_str())
+		)
+	}
+
+	/// The names a variable in crate `krate`'s translation would shadow.
+	fn root_names(&mut self, krate: CrateNum) -> HashSet<String> {
+		let tcx = self.tcx;
+		self.root_names
+			.entry(krate)
+			.or_insert_with(|| {
+				let first = |did: DefId| Some(tcx.def_path(did).data.first()?.data.get_opt_name()?.to_string());
+				let mut names: HashSet<String> = match krate == LOCAL_CRATE {
+					true => tcx
+						.hir_crate_items(())
+						.definitions()
+						.filter_map(|d| first(d.to_def_id()))
+						.collect(),
+					false => {
+						let n = rustc_metadata::creader::CStore::from_tcx(tcx).num_def_ids_untracked(krate);
+						(0..n)
+							.filter_map(|i| {
+								first(DefId {
+									krate,
+									index: DefIndex::from_usize(i),
+								})
+							})
+							.collect()
+					}
+				};
+				names.extend(
+					tcx.crates(())
+						.iter()
+						.filter(|&&k| !sysroot(tcx, k))
+						.map(|&k| structure::ident(tcx.crate_name(k).as_str())),
+				);
+				names
+			})
+			.clone()
+	}
+
+	/// The item's Rust path, as `--start-from` names it: within the package for the package's,
+	/// and from its crate's name for a dependency's.
 	fn rust_path(&self, did: DefId) -> String {
 		if self.tcx.is_closure_like(did) {
 			let n = self.tcx.def_key(did).disambiguated_data.disambiguator;
@@ -203,14 +332,17 @@ impl<'tcx> Cx<'tcx> {
 		if let Some(impl_id) = self.tcx.impl_of_assoc(did) {
 			let self_ty = self.tcx.type_of(impl_id).instantiate_identity().skip_norm_wip();
 			if let ty::Adt(def, _) = self_ty.kind() {
-				// A method is named under its type, wherever its `impl` is written.
-				if def.did().is_local() {
+				// A method is named under its type, wherever in the type's crate its `impl` is.
+				if def.did().krate == did.krate {
 					parts = self.module_path(def.did());
 				}
 				parts.push(self.tcx.item_name(def.did()).to_string());
 			}
 		}
 		parts.push(self.tcx.item_name(did).to_string());
+		if !did.is_local() {
+			parts.insert(0, self.tcx.crate_name(did.krate).to_string());
+		}
 		parts.join("::")
 	}
 
@@ -228,8 +360,13 @@ impl<'tcx> Cx<'tcx> {
 		parts
 	}
 
-	/// The Lean name of a local type.
+	/// The Lean name of a translated type or trait, as the crate being written names it.
 	pub fn adt_name(&self, did: DefId) -> String {
+		self.qualify(did.krate, self.crate_adt_name(did))
+	}
+
+	/// The Lean name of a translated type or trait within its crate.
+	fn crate_adt_name(&self, did: DefId) -> String {
 		let mut parts: Vec<String> = self.module_path(did).iter().map(|p| structure::ident(p)).collect();
 		let item = self.tcx.item_name(did);
 		let mut last = structure::ident(item.as_str());
@@ -242,7 +379,7 @@ impl<'tcx> Cx<'tcx> {
 		parts.join(".")
 	}
 
-	/// The Lean name of a local function.
+	/// The Lean name of a translated function, as the crate being written names it.
 	pub fn fn_name(&self, did: DefId) -> String {
 		let tcx = self.tcx;
 		if tcx.is_closure_like(did) {
@@ -253,7 +390,7 @@ impl<'tcx> Cx<'tcx> {
 			Some(impl_id) => {
 				let self_ty = tcx.type_of(impl_id).instantiate_identity().skip_norm_wip();
 				let mut base = match self_ty.kind() {
-					ty::Adt(def, _) if def.did().is_local() => self.adt_name(def.did()),
+					ty::Adt(def, _) if def.did().krate == did.krate => self.crate_adt_name(def.did()),
 					_ => self.module_path(did).join("."),
 				};
 				if tcx.trait_impl_of_assoc(did).is_some() {
@@ -293,10 +430,10 @@ impl<'tcx> Cx<'tcx> {
 		if clash {
 			name.push('\'');
 		}
-		name
+		self.qualify(did.krate, name)
 	}
 
-	/// The local functions reachable from `start`, each after its callees.
+	/// The translated functions reachable from `start`, each after its callees.
 	fn call_order(&mut self, start: &[DefId]) -> Vec<DefId> {
 		let mut order = Vec::new();
 		let mut state: HashMap<DefId, bool> = HashMap::new();
@@ -337,32 +474,134 @@ impl<'tcx> Cx<'tcx> {
 		order.push(did);
 	}
 
-	/// The local functions `did`'s body calls.
+	/// The translated functions `did`'s body calls: none if it has no body to translate,
+	/// which [`Self::function`] refuses.
 	fn callees(&self, did: DefId) -> Vec<DefId> {
 		let tcx = self.tcx;
+		if let Some(model) = self.path_model(did) {
+			return self.path_model_callees(did, model);
+		}
+		if !tcx.is_mir_available(did) {
+			return Vec::new();
+		}
 		let body = tcx.optimized_mir(did);
 		let env = TypingEnv::post_analysis(tcx, did);
-		let mut out = Vec::new();
+		// Every function the body names, called or passed by name, as `o.map(helper)` does.
+		let mut named = FnUses {
+			tcx,
+			env,
+			out: Vec::new(),
+		};
+		mir::visit::Visitor::visit_body(&mut named, body);
+		let mut out: Vec<DefId> = named.out.into_iter().map(|(did, _, _)| did).collect();
 		for bb in body.basic_blocks.iter() {
 			// A closure's body is a function of its own, which the function hands on.
 			for stmt in &bb.statements {
 				if let StatementKind::Assign(assign) = &stmt.kind
 					&& let Rvalue::Aggregate(kind, _) = &assign.1
 					&& let AggregateKind::Closure(closure, _) = **kind
-					&& closure.is_local()
+					&& self.translated(closure)
 				{
 					out.push(closure);
 				}
 			}
-			if let TerminatorKind::Call { func, .. } = &bb.terminator().kind
+			if let TerminatorKind::Call { func, destination, .. } = &bb.terminator().kind
 				&& let ty::FnDef(callee, args) = *func.ty(body, tcx).kind()
-				&& let args = args.skip_binder()
-				&& let Some((local, _)) = resolve_local(tcx, env, callee, args)
+				&& resolve_local(tcx, env, callee, args.skip_binder()).is_none()
+				&& self.makes_default(callee)
 			{
-				out.push(local);
+				// `or_default` and the like call the `Default` of what they return.
+				let ty = destination.ty(body, tcx).ty;
+				let ty = match ty.kind() {
+					ty::Ref(_, inner, _) => *inner,
+					_ => ty,
+				};
+				self.default_callees(env, ty, &mut out, &mut HashSet::new());
 			}
 		}
 		out
+	}
+
+	/// Whether `callee` is a `std` function that makes a `Default` of what it returns, which a
+	/// local impl may write by hand: `Default::default` itself, or one that calls it.
+	fn makes_default(&self, callee: DefId) -> bool {
+		let tcx = self.tcx;
+		let default = tcx.get_diagnostic_item(rustc_span::sym::Default);
+		(default.is_some() && tcx.trait_of_assoc(callee) == default)
+			|| (self.is_std(callee)
+				&& matches!(
+					tcx.item_name(callee).as_str(),
+					"or_default" | "unwrap_or_default" | "get_or_insert_default"
+				)
+				|| matches!(tcx.def_path_str(callee).as_str(), "std::mem::take" | "core::mem::take"))
+	}
+
+	/// The translated `Default` impls written by hand that a `Default` of `ty` calls, through
+	/// derived ones and tuples.
+	fn default_callees(&self, env: TypingEnv<'tcx>, ty: Ty<'tcx>, out: &mut Vec<DefId>, seen: &mut HashSet<Ty<'tcx>>) {
+		if !seen.insert(ty) {
+			return;
+		}
+		match ty.kind() {
+			ty::Tuple(tys) => tys.iter().for_each(|t| self.default_callees(env, t, out, seen)),
+			ty::Adt(def, args) if self.translated(def.did()) => {
+				if let Some((did, _)) = self.default_impl(env, ty) {
+					out.push(did);
+				} else if self.derives(def.did(), self.tcx.get_diagnostic_item(rustc_span::sym::Default)) {
+					for f in def.all_fields() {
+						self.default_callees(env, f.ty(self.tcx, *args).skip_norm_wip(), out, seen);
+					}
+				}
+			}
+			_ => {}
+		}
+	}
+
+	/// The translated `Default::default` written by hand for `ty`, and its generic arguments.
+	fn default_impl(&self, env: TypingEnv<'tcx>, ty: Ty<'tcx>) -> Option<(DefId, GenericArgsRef<'tcx>)> {
+		let tcx = self.tcx;
+		let default = tcx.get_diagnostic_item(rustc_span::sym::Default)?;
+		let method = tcx
+			.associated_items(default)
+			.filter_by_name_unhygienic(rustc_span::Symbol::intern("default"))
+			.next()?
+			.def_id;
+		resolve_local(tcx, env, method, tcx.mk_args(&[ty.into()]))
+	}
+
+	/// Whether a value of `ty` holds a `&mut`, or a map's entry, which is one. A closure holds
+	/// what it captures, not the types its signature names.
+	fn holds_mut(&self, ty: Ty<'tcx>) -> bool {
+		let mut walk = ty.walk();
+		while let Some(arg) = walk.next() {
+			let Some(t) = arg.as_type() else { continue };
+			match t.kind() {
+				ty::Ref(_, _, ty::Mutability::Mut) => return true,
+				ty::Closure(_, args) => {
+					walk.skip_current_subtree();
+					if args.as_closure().upvar_tys().iter().any(|u| self.holds_mut(u)) {
+						return true;
+					}
+				}
+				ty::Adt(def, _)
+					if self.entry_handle(t)
+						|| (self.std_name(def.did()) == "Entry"
+							&& self.tcx.def_path_str(def.did()).contains("btree_map::")) =>
+				{
+					return true;
+				}
+				_ => {}
+			}
+		}
+		false
+	}
+
+	/// Whether `ty` is a `btree_map::VacantEntry` or `OccupiedEntry`, which a match on an
+	/// `Entry` takes out: a handle on the map, whose lens is all it is.
+	fn entry_handle(&self, ty: Ty<'tcx>) -> bool {
+		matches!(ty.kind(), ty::Adt(def, _)
+			if matches!(self.std_name(def.did()).as_str(), "VacantEntry" | "OccupiedEntry")
+				&& self.tcx.def_path_str(def.did()).contains("btree_map::"))
 	}
 
 	/// Whether the type's `PartialEq` is structural equality, which Lean's derived
@@ -377,11 +616,14 @@ impl<'tcx> Cx<'tcx> {
 			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Char | ty::Param(_) => true,
 			ty::Tuple(tys) => tys.iter().all(|t| self.structural_eq_in(t, seen)),
 			ty::Array(t, _) | ty::Slice(t) | ty::Ref(_, t, _) => self.structural_eq_in(*t, seen),
+			// Its `PartialEq` compares the strings the model holds.
+			ty::Str => true,
+			ty::Adt(..) if self.moq_path_ty(ty) => true,
 			ty::Adt(def, args) => {
 				if !seen.insert(ty) {
 					return true;
 				}
-				if def.did().is_local() {
+				if self.translated(def.did()) {
 					// A derived `PartialEq` calls each field's, which must be structural too.
 					self.derives_partial_eq(def.did())
 						&& def
@@ -407,12 +649,16 @@ impl<'tcx> Cx<'tcx> {
 			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Char | ty::Param(_) => true,
 			ty::Tuple(tys) => tys.iter().all(|t| self.structural_ord_in(t, seen)),
 			ty::Array(t, _) | ty::Slice(t) | ty::Ref(_, t, _) => self.structural_ord_in(*t, seen),
+			// Byte order on UTF-8, which is Lean's code point order on a `String`; `Path`'s
+			// `Ord` orders its strings so.
+			ty::Str => true,
+			ty::Adt(..) if self.moq_path_ty(ty) => true,
 			ty::Adt(def, args) => {
 				if !seen.insert(ty) {
 					return true;
 				}
 				let tcx = self.tcx;
-				if def.did().is_local() {
+				if self.translated(def.did()) {
 					self.derives(def.did(), tcx.get_diagnostic_item(rustc_span::sym::Ord))
 						&& self.derives(def.did(), tcx.lang_items().partial_ord_trait())
 						&& self.discriminants_in_order(*def)
@@ -507,12 +753,14 @@ impl<'tcx> Cx<'tcx> {
 			ty::Tuple(tys) => tys.iter().all(|t| self.clone_copies_in(t, active, params)),
 			// Cloning an `Arc` shares what it holds, which nothing writes in place.
 			ty::Adt(def, args) if self.std_name(def.did()) == "Arc" && self.global_at(args, 1) => true,
+			// Its derived `Clone` copies the string the model holds.
+			ty::Adt(..) if self.moq_path_ty(ty) => true,
 			ty::Array(t, _) => self.clone_copies_in(*t, active, params),
 			ty::Adt(def, args) => {
 				if !active.insert(ty) {
 					return false;
 				}
-				let copies = if def.did().is_local() {
+				let copies = if self.translated(def.did()) {
 					let lang = self.tcx.lang_items();
 					// `#[derive(Clone, Copy)]` on a type without type parameters derives a `clone`
 					// that copies, whatever the fields' `Clone` does, and marks it `TrivialClone`.
@@ -536,19 +784,21 @@ impl<'tcx> Cx<'tcx> {
 		}
 	}
 
-	/// Refuses each translated function that clones a type parameter by copy where the crate
-	/// instantiates it with a type whose `clone` may not copy, at that instantiation. A generic
-	/// function passing its own parameter on relies on it in turn, so its instantiations are
-	/// checked too. Only the crate's own instantiations are seen: another crate's are not.
-	fn clone_instantiations(&mut self) -> Vec<(DefId, Refusal)> {
+	/// Refuses each translated function that clones a type parameter by copy where the package
+	/// or a translated function instantiates it with a type whose `clone` may not copy, at that
+	/// instantiation. A generic function passing its own parameter on relies on it in turn, so
+	/// its instantiations are checked too. A crate depending on the package is not seen.
+	fn clone_instantiations(&mut self, order: &[DefId]) -> Vec<(DefId, Refusal)> {
 		if self.clone_params.is_empty() {
 			return Vec::new();
 		}
 		let tcx = self.tcx;
-		// Every use of a local function in the crate, by the function it is written in.
+		// Every use of a translated function in the package or a translated function, by the
+		// function it is written in.
 		let mut uses = Vec::new();
-		for def in tcx.hir_body_owners() {
-			let did = def.to_def_id();
+		let bodies = tcx.hir_body_owners().map(|d| d.to_def_id());
+		let reached = order.iter().copied().filter(|d| !d.is_local());
+		for did in bodies.chain(reached) {
 			let body = match tcx.def_kind(did) {
 				DefKind::Fn | DefKind::AssocFn | DefKind::Closure if tcx.is_mir_available(did) => {
 					tcx.optimized_mir(did)
@@ -614,9 +864,6 @@ impl<'tcx> Cx<'tcx> {
 		if self.allocator(did).is_some_and(|i| !self.global_at(args, i)) {
 			return None;
 		}
-		if self.kio_instant(did) {
-			return Some(args.types().take(0));
-		}
 		let n = match self.std_name(did).as_str() {
 			// Seconds and nanoseconds, with a derived `Clone`, `PartialEq`, and `Ord`.
 			"Duration" => 0,
@@ -652,24 +899,6 @@ impl<'tcx> Cx<'tcx> {
 		self.tcx.item_name(did).to_string()
 	}
 
-	/// Whether `did` is `kio::clock::Instant`, a `u64` of nanoseconds with derived `Clone`,
-	/// `PartialEq`, and `Ord`, which `Rust.kio.Instant` models. Matched by where kio defines
-	/// it, since a crate that sees it only through a re-export prints another path.
-	fn kio_instant(&self, did: DefId) -> bool {
-		let tcx = self.tcx;
-		let names: Vec<String> = tcx
-			.def_path(did)
-			.data
-			.iter()
-			.filter_map(|d| d.data.get_opt_name())
-			.map(|n| n.to_string())
-			.collect();
-		!did.is_local()
-			&& tcx.crate_name(did.krate).as_str() == "kio"
-			&& matches!(tcx.def_kind(did), DefKind::Struct)
-			&& names == ["clock", "instant", "Instant"]
-	}
-
 	/// Whether the item is from the sysroot's `core` or `alloc`, found by their lang items, so a
 	/// crate that only shares their names is not.
 	fn is_std(&self, did: DefId) -> bool {
@@ -680,16 +909,18 @@ impl<'tcx> Cx<'tcx> {
 			.any(|lang| lang.krate == did.krate)
 	}
 
-	/// The Lean type of `ty`, queueing each local type it names.
+	/// The Lean type of `ty`, queueing each translated type it names.
 	pub fn ty(&mut self, ty: Ty<'tcx>, span: Span) -> R<String> {
 		let tcx = self.tcx;
 		Ok(match ty.kind() {
 			ty::Bool => "Bool".into(),
+			ty::Char => "Char".into(),
 			ty::Uint(u) => match u.bit_width().unwrap_or(self.pointer_bits()) {
 				8 => "UInt8".into(),
 				16 => "UInt16".into(),
 				32 => "UInt32".into(),
 				64 => "UInt64".into(),
+				128 => "Rust.UInt128".into(),
 				_ => return refuse(span, format!("`{ty}` has no Lean model")),
 			},
 			ty::Int(i) => match i.bit_width().unwrap_or(self.pointer_bits()) {
@@ -697,6 +928,7 @@ impl<'tcx> Cx<'tcx> {
 				16 => "Int16".into(),
 				32 => "Int32".into(),
 				64 => "Int64".into(),
+				128 => "Rust.Int128".into(),
 				_ => return refuse(span, format!("`{ty}` has no Lean model")),
 			},
 			ty::Tuple(tys) if tys.is_empty() => "Unit".into(),
@@ -708,8 +940,9 @@ impl<'tcx> Cx<'tcx> {
 			ty::Slice(elem) => format!("(Array {})", self.ty(*elem, span)?),
 			ty::Str => "String".into(),
 			ty::Ref(_, inner, _) => self.ty(*inner, span)?,
-			ty::Param(p) => structure::ident(p.name.as_str()),
-			ty::Adt(def, args) if def.did().is_local() => {
+			ty::Param(p) => structure::param(p.name.as_str()),
+			ty::Adt(..) if self.moq_path_ty(ty) => "String".into(),
+			ty::Adt(def, args) if self.translated(def.did()) => {
 				if def.is_union() {
 					return refuse(span, format!("union `{ty}` is not supported"));
 				}
@@ -742,7 +975,6 @@ impl<'tcx> Cx<'tcx> {
 					format!("`{ty}` has an allocator other than `Global`, which is not supported"),
 				);
 			}
-			ty::Adt(def, _) if self.kio_instant(def.did()) => "Rust.kio.Instant".into(),
 			ty::Adt(..) if self.iterator(ty).is_some() => {
 				let (item, deferred) = self.iterator(ty).expect("checked");
 				let item = self.ty(item, span)?;
@@ -765,6 +997,12 @@ impl<'tcx> Cx<'tcx> {
 				),
 				"BTreeSet" => format!("(Rust.BTreeSet {})", self.ty(args.type_at(0), span)?),
 				"Duration" => "Rust.Duration".into(),
+				// A map's entry, as a copy of the value at its key, which only a match reads; its
+				// lens writes the map.
+				"Entry" if tcx.def_path_str(def.did()).contains("btree_map::") => {
+					format!("(Option {})", self.ty(args.type_at(1), span)?)
+				}
+				"VacantEntry" | "OccupiedEntry" if self.entry_handle(ty) => "Unit".into(),
 				"VecDeque" => format!("(Rust.VecDeque {})", self.ty(args.type_at(0), span)?),
 				"Ordering" if self.is_cmp_ordering(def.did()) => "Ordering".into(),
 				// UTF-8 text, which a Lean `String` holds exactly.
@@ -789,9 +1027,13 @@ impl<'tcx> Cx<'tcx> {
 					self.ty(args.type_at(1), span)?
 				),
 				"Infallible" => "Empty".into(),
+				// What a failed integer conversion holds: nothing.
+				"TryFromIntError" => "Unit".into(),
 				_ => return refuse(span, format!("`{ty}` has no Lean model")),
 			},
 			ty::Never => "Empty".into(),
+			// A function item is its type alone: [`Fx::closure`] reads which function it is.
+			ty::FnDef(..) => "Unit".into(),
 			// A closure is what it captures; its body is a function of its own.
 			ty::Closure(_, args) => {
 				let closure = args.as_closure();
@@ -866,21 +1108,22 @@ impl<'tcx> Cx<'tcx> {
 		let path = tcx.def_path_str(def.did());
 		let inner: &[usize] = match self.std_name(def.did()).as_str() {
 			"Iter" | "Windows" if path.contains("slice::") => &[],
-			"Iter" if path.contains("btree_set::") || path.contains("btree_map::") => &[],
-			"Keys" | "Values" if path.contains("btree_map::") => &[],
-			"Iter" if path.contains("vec_deque::") => &[],
+			"Iter" | "IntoIter" if path.contains("btree_set::") || path.contains("btree_map::") => &[],
+			"Keys" | "Values" | "IntoKeys" | "IntoValues" if path.contains("btree_map::") => &[],
+			"Iter" | "IntoIter" if path.contains("vec_deque::") => &[],
+			"Iter" if path.contains("option::") => &[],
 			"IntoIter" if ["vec::", "option::", "array::"].iter().any(|m| path.contains(m)) => &[],
-			"Map" | "Copied" | "Cloned" | "Enumerate" => &[0],
+			"Map" | "Copied" | "Cloned" | "Enumerate" | "Rev" | "TakeWhile" => &[0],
 			"Chain" => &[0, 1],
 			_ => return None,
 		};
 		if inner.iter().any(|&i| self.iterator(args.type_at(i)).is_none()) {
 			return None;
 		}
-		// A `Map`'s mapper must be a closure here, whose panics the list's shape records.
-		if inner == [0]
-			&& self.std_name(def.did()) == "Map"
-			&& !matches!(args.type_at(1).kind(), ty::Closure(did, _) if did.is_local())
+		// A `Map`'s mapper and a `TakeWhile`'s predicate must be closures here, whose panics the
+		// list's shape records.
+		if matches!(self.std_name(def.did()).as_str(), "Map" | "TakeWhile")
+			&& !matches!(args.type_at(1).kind(), ty::Closure(did, _) if self.translated(*did))
 		{
 			return None;
 		}
@@ -910,7 +1153,7 @@ impl<'tcx> Cx<'tcx> {
 	/// An array length as a Lean `Nat`.
 	fn len(&self, len: ty::Const<'tcx>, span: Span) -> R<String> {
 		match len.kind() {
-			ty::ConstKind::Param(p) => Ok(format!("{}.toNat", structure::ident(p.name.as_str()))),
+			ty::ConstKind::Param(p) => Ok(format!("{}.toNat", structure::param(p.name.as_str()))),
 			_ => {
 				// A named constant, evaluated.
 				let len = self
@@ -928,7 +1171,7 @@ impl<'tcx> Cx<'tcx> {
 	/// A const generic argument as a Lean value.
 	fn const_value(&self, c: ty::Const<'tcx>, span: Span) -> R<String> {
 		match c.kind() {
-			ty::ConstKind::Param(p) => Ok(structure::ident(p.name.as_str())),
+			ty::ConstKind::Param(p) => Ok(structure::param(p.name.as_str())),
 			_ => match c.try_to_target_usize(self.tcx) {
 				Some(n) => Ok(n.to_string()),
 				None => refuse(span, format!("const argument `{c}` is not supported")),
@@ -978,7 +1221,7 @@ impl<'tcx> Cx<'tcx> {
 		let args = ty::GenericArgs::identity_for_item(tcx, did);
 		let mut params = String::new();
 		for param in &tcx.generics_of(did).own_params {
-			let name = structure::ident(param.name.as_str());
+			let name = structure::param(param.name.as_str());
 			match param.kind {
 				ty::GenericParamDefKind::Lifetime => {}
 				ty::GenericParamDefKind::Const { .. } => {
@@ -1043,7 +1286,7 @@ impl<'tcx> Cx<'tcx> {
 					&& !matches!(self_ty.kind(), ty::Param(_))
 					&& tcx
 						.supertrait_def_ids(t.def_id())
-						.any(|s| s.is_local() || instanced.contains(&Some(s)))
+						.any(|s| self.translated(s) || instanced.contains(&Some(s)))
 				{
 					return refuse(
 						*span,
@@ -1056,7 +1299,7 @@ impl<'tcx> Cx<'tcx> {
 			owner = clauses.parent;
 		}
 		for param in params {
-			let name = structure::ident(param.name.as_str());
+			let name = structure::param(param.name.as_str());
 			match param.kind {
 				ty::GenericParamDefKind::Lifetime => {}
 				ty::GenericParamDefKind::Const { .. } => {
@@ -1084,7 +1327,7 @@ impl<'tcx> Cx<'tcx> {
 						out += &format!(" [Ord {name}]");
 					}
 					for b in bounds {
-						if b.is_local() && self.class(b, tcx.def_span(did))? {
+						if self.translated(b) && self.class(b, tcx.def_span(did))? {
 							out += &format!(" [{} {name}]", self.adt_name(b));
 						}
 					}
@@ -1094,9 +1337,17 @@ impl<'tcx> Cx<'tcx> {
 		Ok(out)
 	}
 
-	/// Translate local trait `did` to a Lean class once, each method a field in `Rust.M`,
-	/// since an impl may panic; `false` for a trait with no methods, which needs none.
+	/// Translate trait `did` to a Lean class once, each method a field in `Rust.M`, since an
+	/// impl may panic; `false` for a trait with no methods, which needs none.
 	fn class(&mut self, did: DefId, span: Span) -> R<bool> {
+		// Named as the trait's own crate names it, in whose file it is written.
+		let outer = std::mem::replace(&mut self.krate, did.krate);
+		let class = self.class_in(did, span);
+		self.krate = outer;
+		class
+	}
+
+	fn class_in(&mut self, did: DefId, span: Span) -> R<bool> {
 		let tcx = self.tcx;
 		let methods: Vec<DefId> = tcx
 			.associated_items(did)
@@ -1146,15 +1397,29 @@ impl<'tcx> Cx<'tcx> {
 			out += &format!("  {field} : {}\n", parts.join(" → "));
 		}
 		self.traits.insert(did, true);
-		self.classes.push(out);
+		self.module(did.krate);
+		self.classes.entry(did.krate).or_default().push(out);
 		Ok(true)
 	}
 
 	/// Translate one function to its Lean definitions.
 	fn function(&mut self, did: DefId) -> R<String> {
 		let tcx = self.tcx;
-		let body = tcx.optimized_mir(did);
 		let span = tcx.def_span(did);
+		if let Some(model) = self.path_model(did) {
+			return self.path_model_text(did, model);
+		}
+		if !tcx.is_mir_available(did) {
+			return refuse(
+				span,
+				format!(
+					"`{}` has no MIR to translate, as in a crate built without rust2-lean's profile",
+					self.rust_path(did)
+				),
+			);
+		}
+		let body = tcx.optimized_mir(did);
+		self.krate = did.krate;
 		if body.coroutine.is_some() {
 			return refuse(span, "async functions and coroutines are not supported");
 		}
@@ -1179,6 +1444,8 @@ impl<'tcx> Cx<'tcx> {
 			ret_value: sig.ret_value,
 			vars: fx.vars,
 			nodes,
+			reserved: fx.reserved,
+			generics: generic_names(fx.cx.tcx, did),
 		};
 		let (text, monadic) = structure::emit(lowered).map_err(|msg| Refusal { span, msg })?;
 		self.shapes
@@ -1205,6 +1472,15 @@ fn all_params(tcx: TyCtxt<'_>, did: DefId) -> Vec<ty::GenericParamDef> {
 	params
 }
 
+/// The Lean names of the type and const parameters [`Cx::binders`] binds at `did`, in order.
+fn generic_names(tcx: TyCtxt<'_>, did: DefId) -> Vec<String> {
+	all_params(tcx, did)
+		.iter()
+		.filter(|p| !matches!(p.kind, ty::GenericParamDefKind::Lifetime))
+		.map(|p| structure::param(p.name.as_str()))
+		.collect()
+}
+
 /// A field's Lean name: a tuple field `0` is `x0`.
 fn field_ident(field: &ty::FieldDef) -> String {
 	match field.name.as_str() {
@@ -1213,7 +1489,7 @@ fn field_ident(field: &ty::FieldDef) -> String {
 	}
 }
 
-/// The local function a call of `callee` with `args` runs, if it resolves to one.
+/// The translated function a call of `callee` with `args` runs, if it resolves to one.
 fn resolve_local<'tcx>(
 	tcx: TyCtxt<'tcx>,
 	env: TypingEnv<'tcx>,
@@ -1222,14 +1498,14 @@ fn resolve_local<'tcx>(
 ) -> Option<(DefId, GenericArgsRef<'tcx>)> {
 	let instance = ty::Instance::try_resolve(tcx, env, callee, args).ok().flatten()?;
 	let did = instance.def_id();
-	(did.is_local()
+	(translated(tcx, did)
 		&& matches!(instance.def, ty::InstanceKind::Item(_))
 		&& matches!(tcx.def_kind(did), DefKind::Fn | DefKind::AssocFn)
 		&& !skipped(tcx, did))
 	.then_some((did, instance.args))
 }
 
-/// The local functions a body names, called or not, with the generic arguments it passes.
+/// The translated functions a body names, called or not, with the generic arguments it passes.
 struct FnUses<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	env: TypingEnv<'tcx>,
@@ -1246,6 +1522,20 @@ impl<'tcx> mir::visit::Visitor<'tcx> for FnUses<'tcx> {
 	}
 }
 
+/// Whether `did` is translated from its MIR: the package's, or a dependency's outside the
+/// sysroot, whose `core`, `alloc`, and `std` keep their models.
+fn translated(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	did.is_local() || !sysroot(tcx, did.krate)
+}
+
+/// Whether crate `krate` came prebuilt with the toolchain, so its MIR was not kept.
+fn sysroot(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
+	let roots: Vec<&std::path::Path> = tcx.sess.opts.sysroot.all_paths().collect();
+	tcx.used_crate_source(krate)
+		.paths()
+		.any(|p| roots.iter().any(|r| p.starts_with(r)))
+}
+
 /// Whether a function is left out of the translation: a derived impl's, which is modeled
 /// structurally where it is called, or `Debug` formatting, which the translation leaves out.
 fn skipped(tcx: TyCtxt<'_>, did: DefId) -> bool {
@@ -1257,6 +1547,9 @@ fn skipped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 		})
 }
 
+/// The refusal of a function that reads `Path`'s representation without a model of its own.
+const PATH_REPR: &str = "reading moq-net's `Path` representation is not supported: its model holds the string alone";
+
 /// What a mutable reference local stands for.
 #[derive(Clone, Copy)]
 enum Mutable<'tcx> {
@@ -1264,6 +1557,18 @@ enum Mutable<'tcx> {
 	Param,
 	/// A borrow of this place, written to directly.
 	Borrow(Place<'tcx>),
+	/// A `&mut` a call returned, or taken out of a value that holds one: a [`Lens`], which
+	/// the call's model fills in [`Fx::lenses`].
+	Lens,
+}
+
+/// Where a `&mut` that no MIR place names points: a place, then steps no place has, such as
+/// the value at a key of a map. Reading through it is the steps' getters, and writing is
+/// their setters, back into the place, so value semantics hold without backward functions.
+#[derive(Clone)]
+struct Lens<'tcx> {
+	base: Place<'tcx>,
+	steps: Vec<Proj>,
 }
 
 /// A function's Lean signature.
@@ -1308,6 +1613,15 @@ struct Fx<'a, 'tcx> {
 	pending: HashMap<Local, Ex>,
 	/// The node being lowered, and the place writes so far in it.
 	written: HashSet<usize>,
+	/// What each [`Mutable::Lens`] local points at, once its call is lowered.
+	lenses: HashMap<Local, Lens<'tcx>>,
+	/// Values holding a `&mut` that a lens model made, such as `get_mut`'s `Option<&mut V>`
+	/// or `entry`'s `Entry`: the lens a `&mut` taken out of each is. The value itself is a
+	/// copy of what it points at, which only a match reads.
+	carriers: HashMap<Local, Lens<'tcx>>,
+	/// Names a variable would shadow: the first part of a qualified name the emitted code uses,
+	/// and the generic parameters in scope.
+	reserved: HashSet<String>,
 }
 
 impl<'a, 'tcx> Fx<'a, 'tcx> {
@@ -1328,6 +1642,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	fn new(cx: &'a mut Cx<'tcx>, did: DefId, body: &'tcx Body<'tcx>) -> R<Self> {
 		let tcx = cx.tcx;
 		let n = body.local_decls.len();
+		let mut reserved = cx.root_names(did.krate);
+		reserved.extend(generic_names(tcx, did));
 		let mut fx = Fx {
 			cx,
 			did,
@@ -1348,6 +1664,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			checked: HashMap::new(),
 			pending: HashMap::new(),
 			written: HashSet::new(),
+			lenses: HashMap::new(),
+			carriers: HashMap::new(),
+			reserved,
 		};
 		fx.count();
 		fx.find_mutable()?;
@@ -1425,6 +1744,24 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	/// Find what each mutable reference local stands for.
 	fn find_mutable(&mut self) -> R<()> {
 		let body = self.body;
+		// A `&mut` inside what the function returns, such as `get_mut`'s `Option<&mut V>`, which
+		// a caller would take for a copy.
+		let ret = &body.local_decls[mir::RETURN_PLACE];
+		if self.cx.holds_mut(ret.ty) {
+			// A closure's return place has no span of its own.
+			let span = match ret.source_info.span.is_empty() {
+				true => self.cx.tcx.def_span(self.did),
+				false => ret.source_info.span,
+			};
+			return refuse(span, "returning a mutable reference is not supported");
+		}
+		// An entry's handle is only its lens, which a parameter arrives without.
+		for local in body.args_iter() {
+			let decl = &body.local_decls[local];
+			if self.cx.entry_handle(decl.ty) {
+				return refuse(decl.source_info.span, "passing a map entry's handle is not supported");
+			}
+		}
 		for (local, decl) in body.local_decls.iter_enumerated() {
 			if !matches!(decl.ty.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
 				continue;
@@ -1440,9 +1777,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				}
 				self.mutable.insert(local, Mutable::Param);
 				continue;
-			}
-			if local == mir::RETURN_PLACE {
-				return refuse(decl.source_info.span, "returning a mutable reference is not supported");
 			}
 		}
 		for bb in body.basic_blocks.iter() {
@@ -1467,9 +1801,36 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 							"a closure that changes what it captures is not supported",
 						);
 					}
+					// A write through it could replace the lens the value holds, such as
+					// `mem::replace(&mut slot, other.get_mut(&k))`, which lowering cannot follow.
+					Rvalue::Ref(_, BorrowKind::Mut { .. }, borrowed)
+						if self.cx.holds_mut(borrowed.ty(body, self.cx.tcx).ty) =>
+					{
+						return refuse(
+							stmt.source_info.span,
+							"borrowing a value that holds a mutable reference mutably is not supported",
+						);
+					}
 					Rvalue::Ref(_, BorrowKind::Mut { .. }, borrowed) => *borrowed,
 					Rvalue::Use(Operand::Move(from) | Operand::Copy(from), _) if from.projection.is_empty() => {
 						Place::from(from.local).project_deeper(&[ProjectionElem::Deref], self.cx.tcx)
+					}
+					// Out of a value that holds it, such as `Some(r)` of `get_mut`'s result:
+					// a lens if a lens model made that value, which lowering checks.
+					Rvalue::Use(Operand::Move(from) | Operand::Copy(from), _)
+						if matches!(
+							from.projection.as_slice(),
+							[ProjectionElem::Downcast(..), ProjectionElem::Field(..)]
+						) =>
+					{
+						if self.defs[place.local.as_usize()] != 1 {
+							return refuse(
+								stmt.source_info.span,
+								"a mutable reference assigned twice is not supported",
+							);
+						}
+						self.mutable.insert(place.local, Mutable::Lens);
+						continue;
 					}
 					_ => return refuse(stmt.source_info.span, "this mutable reference is not supported"),
 				};
@@ -1491,6 +1852,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				}
 				self.mutable.insert(place.local, Mutable::Borrow(target));
 			}
+			// A lens, if a lens model covers the call, which lowering checks.
 			if let TerminatorKind::Call {
 				destination, fn_span, ..
 			} = &bb.terminator().kind
@@ -1498,7 +1860,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					body.local_decls[destination.local].ty.kind(),
 					ty::Ref(_, _, ty::Mutability::Mut)
 				) {
-				return refuse(*fn_span, "a call returning a mutable reference is not supported");
+				if !destination.projection.is_empty() || self.defs[destination.local.as_usize()] != 1 {
+					return refuse(*fn_span, "a call returning a mutable reference is not supported");
+				}
+				self.mutable.insert(destination.local, Mutable::Lens);
 			}
 		}
 		Ok(())
@@ -1569,7 +1934,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 		for (local, decl) in body.local_decls.iter_enumerated() {
 			let i = local.as_usize();
-			if matches!(self.mutable.get(&local), Some(Mutable::Borrow(_))) || self.copies.contains_key(&local) {
+			if matches!(self.mutable.get(&local), Some(Mutable::Borrow(_) | Mutable::Lens))
+				|| self.copies.contains_key(&local)
+				|| self.cx.entry_handle(decl.ty)
+			{
 				continue;
 			}
 			let (name, user) = match (&names[i], i) {
@@ -1613,14 +1981,12 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	}
 
 	fn var(&mut self, name: &str, ty: String, user: bool) -> usize {
-		let base = structure::ident(name);
-		let mut unique = base.clone();
+		let raw = name.strip_prefix("r#").unwrap_or(name);
+		let mut unique = structure::ident(raw);
 		let mut n = 1;
-		// A name the emitted code uses unqualified, or the first part of a qualified one, which
-		// the variable would shadow.
-		let reserved = |u: &str| structure::LEAN_NAMES.contains(&u) || self.cx.root_names.contains(u);
-		while self.vars.iter().any(|v| v.name == unique) || reserved(&unique) {
-			unique = format!("{base}{n}");
+		// Numbered before escaping, as `«by»1` is two tokens.
+		while self.vars.iter().any(|v| v.name == unique) || structure::shadows(&unique, &self.reserved) {
+			unique = structure::ident(&format!("{raw}{n}"));
 			n += 1;
 		}
 		self.vars.push(Var { name: unique, ty, user });
@@ -1801,10 +2167,22 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			StatementKind::Assign(assign) => {
 				let (place, rvalue) = &**assign;
 				if place.projection.is_empty() {
+					if matches!(self.mutable.get(&place.local), Some(Mutable::Lens))
+						|| self.cx.entry_handle(place.ty(self.body, self.cx.tcx).ty)
+					{
+						return self.take_lens(place.local, rvalue, span);
+					}
 					if matches!(self.mutable.get(&place.local), Some(Mutable::Borrow(_)))
 						|| self.copies.contains_key(&place.local)
 					{
 						return Ok(());
+					}
+					// A value holding a `&mut` moved whole keeps its lens.
+					if let Rvalue::Use(Operand::Move(from) | Operand::Copy(from), _) = rvalue
+						&& from.projection.is_empty()
+						&& let Some(lens) = self.carriers.get(&from.local).cloned()
+					{
+						self.hold(place.local, lens, span)?;
 					}
 					match rvalue {
 						Rvalue::Discriminant(p) => {
@@ -1891,6 +2269,18 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				projs = p;
 				(b, rest)
 			}
+			Some(Mutable::Lens) => {
+				let [ProjectionElem::Deref, rest @ ..] = place.projection.as_slice() else {
+					return refuse(span, "a mutable reference used as a value is not supported");
+				};
+				let Some(lens) = self.lenses.get(&place.local).cloned() else {
+					return refuse(span, "this mutable reference is not supported");
+				};
+				let (b, mut p, _) = self.resolve(lens.base, span, write)?;
+				p.extend(lens.steps);
+				projs = p;
+				(b, rest)
+			}
 			Some(Mutable::Param) => {
 				let [ProjectionElem::Deref, rest @ ..] = place.projection.as_slice() else {
 					return refuse(span, "a mutable reference used as a value is not supported");
@@ -1929,10 +2319,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 						local: place.local,
 						projection: tcx.mk_place_elems(&place.projection[..consumed]),
 					};
-					let Some(vars) = self.pattern.get(&(prefix, v)) else {
+					let Some(&var) = self.pattern.get(&(prefix, v)).and_then(|vars| vars.get(f.as_usize())) else {
 						return refuse(span, "a variant's field read away from its match is not supported");
 					};
-					base = vars[f.as_usize()];
+					base = var;
 					projs.clear();
 					if self.written.contains(&base) {
 						return refuse(span, "a variant's field read after its place changed is not supported");
@@ -1965,11 +2355,14 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 
 	/// A field projection from a value of type `ty`.
 	fn field(&mut self, ty: Ty<'tcx>, variant: Option<VariantIdx>, f: FieldIdx, span: Span) -> R<Proj> {
+		if self.cx.moq_path_ty(ty) {
+			return refuse(span, PATH_REPR);
+		}
 		match ty.kind() {
 			ty::Tuple(tys) => Ok(Proj::Tuple(f.as_usize(), tys.len())),
 			// What a closure captures, in its body.
 			ty::Closure(_, args) => Ok(Proj::Tuple(f.as_usize(), args.as_closure().upvar_tys().len())),
-			ty::Adt(def, _) if def.is_struct() && variant.is_none() && def.did().is_local() => {
+			ty::Adt(def, _) if def.is_struct() && variant.is_none() && self.cx.translated(def.did()) => {
 				Ok(Proj::Field(field_ident(&def.non_enum_variant().fields[f])))
 			}
 			ty::Adt(def, _) if variant.is_none() => {
@@ -2007,6 +2400,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		if self.mutable.contains_key(&local) {
 			return refuse(span, "a mutable reference used as a value is not supported");
 		}
+		if self.local_var[local.as_usize()].is_none() {
+			return refuse(span, "a map's entry used as a value is not supported");
+		}
 		if let Some(ex) = self.pending.remove(&local) {
 			return Ok(ex);
 		}
@@ -2041,9 +2437,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		if let mir::Const::Ty(_, ct) = c.const_
 			&& let ty::ConstKind::Param(p) = ct.kind()
 		{
-			return Ok(atom(structure::ident(p.name.as_str())));
+			return Ok(atom(structure::param(p.name.as_str())));
 		}
-		if ty.is_unit() {
+		if ty.is_unit() || matches!(ty.kind(), ty::FnDef(..)) {
 			return Ok(atom("()".into()));
 		}
 		if ty.peel_refs().is_str()
@@ -2056,10 +2452,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			};
 		}
 		let lean_ty = self.cx.ty(ty, span)?;
-		// A one-field struct, such as kio's `Instant`, evaluates to a scalar too.
-		let scalar = (ty.is_integral() || ty.is_bool())
+		// A one-field struct evaluates to a scalar too.
+		let scalar = (ty.is_integral() || ty.is_bool() || ty.is_char())
 			.then(|| c.const_.try_eval_scalar_int(tcx, self.env))
 			.flatten();
+		if ty.is_char()
+			&& let Some(c) = scalar.and_then(|i| char::from_u32(i.to_u32()))
+		{
+			return Ok(atom(char_lit(c)));
+		}
 		let Some(int) = scalar else {
 			let valtree = match c.const_ {
 				mir::Const::Ty(_, ct) => match ct.kind() {
@@ -2177,10 +2578,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				},
 				_ => refuse(span, format!("a constant of type `{ty}` is not supported")),
 			},
-			ty::Adt(def, _) if self.cx.kio_instant(def.did()) => match leaf(vt) {
-				Some(n) => Ok(atom(format!("(⟨{n}⟩ : Rust.kio.Instant)"))),
-				None => refuse(span, format!("a constant of type `{ty}` is not supported")),
-			},
 			ty::Adt(def, _) => {
 				let fields = children(vt);
 				let (variant, fields) = if def.is_enum() {
@@ -2221,16 +2618,32 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				))
 			}
 			Rvalue::Cast(CastKind::IntToInt, op, to) => {
-				let v = self.operand(op, span)?;
-				let from = op.ty(self.body, tcx);
+				let mut v = self.operand(op, span)?;
+				let mut from = op.ty(self.body, tcx);
 				let to_lean = self.cx.ty(*to, span)?;
+				// A `char` casts as its code point, which a Lean `Char` holds as a `UInt32`.
+				if from.is_char() {
+					v = compound(format!("{}.val", v.paren()), &[&v]);
+					from = tcx.types.u32;
+				}
+				// Only a `u8` casts to a `char`, and every one is a code point.
+				if to.is_char() {
+					return Ok(compound(format!("Char.ofNat {}.toNat", v.paren()), &[&v]));
+				}
 				if from.is_bool() {
 					return Ok(compound(format!("if {} then (1 : {to_lean}) else 0", v.text), &[&v]));
 				}
 				if from == *to {
 					return Ok(v);
 				}
-				if from.is_integral() && !from.is_signed() && !to.is_signed() {
+				// Between Lean's own unsigned integers, its conversion; the runtime's 128-bit ones
+				// convert through `Rust.cast`.
+				if from.is_integral()
+					&& !from.is_signed()
+					&& !to.is_signed()
+					&& builtin(&to_lean)
+					&& builtin(&self.cx.ty(from, span)?)
+				{
 					return Ok(compound(format!("{}.to{to_lean}", v.paren()), &[&v]));
 				}
 				Ok(compound(format!("Rust.cast {to_lean} {}", v.paren()), &[&v]))
@@ -2284,6 +2697,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	}
 
 	fn binop(&mut self, op: BinOp, a: Ex, b: Ex, ta: Ty<'tcx>, tb: Ty<'tcx>, span: Span) -> R<Ex> {
+		// A shift's amount may differ in type from what it shifts, where a literal keeps its own.
+		let amount = b.clone();
 		let (a, b) = strip_lits(a, b);
 		let infix = |sym: &str| compound(format!("{} {sym} {}", a.paren(), b.paren()), &[&a, &b]);
 		let cmp = |sym: &str| {
@@ -2311,13 +2726,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					">>>"
 				};
 				let lean_a = self.cx.ty(ta, span)?;
+				let lean_b = self.cx.ty(tb, span)?;
 				let a = match &a.lit {
 					Some(l) => atom(format!("({l} : {lean_a})")),
 					None => a.clone(),
 				};
+				let b = if ta == tb { b.clone() } else { amount };
 				let amount = if ta == tb {
 					b.paren()
-				} else if !tb.is_signed() {
+				} else if !tb.is_signed() && builtin(&lean_a) && builtin(&lean_b) {
 					format!("{}.to{lean_a}", b.paren())
 				} else {
 					format!("(Rust.cast {lean_a} {})", b.paren())
@@ -2359,10 +2776,13 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			)),
 			AggregateKind::Adt(did, variant, _, _, None) => {
 				let tcx = self.cx.tcx;
+				if self.cx.moq_path(*did) {
+					return refuse(span, PATH_REPR);
+				}
 				let def = tcx.adt_def(*did);
 				let lean_ty = self.cx.ty(ty, span)?;
 				let var = def.variant(*variant);
-				if def.is_struct() && !did.is_local() {
+				if def.is_struct() && !self.cx.translated(*did) {
 					let name = self.cx.std_name(*did);
 					return match (self.cx.ops_range(*did).unwrap_or(&name), vals.as_slice()) {
 						("Reverse", [v]) => Ok(atom_of(format!("({{ x0 := {} }} : {lean_ty})", v.text), &refs)),
@@ -2384,7 +2804,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					}
 					return Ok(atom_of(format!("({{ {} }} : {lean_ty})", fields.join(", ")), &refs));
 				}
-				let ctor = match (did.is_local(), self.cx.std_name(*did).as_str(), var.name.as_str()) {
+				let ctor = match (
+					self.cx.translated(*did),
+					self.cx.std_name(*did).as_str(),
+					var.name.as_str(),
+				) {
 					(false, "Option", "Some") => "some".to_string(),
 					(false, "Option", "None") => return Ok(atom(format!("(none : {lean_ty})"))),
 					(false, "Result", "Ok") => "Except.ok".to_string(),
@@ -2437,7 +2861,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	fn drop(&mut self, place: Place<'tcx>, span: Span) -> R<()> {
 		let ty = place.ty(self.body, self.cx.tcx).ty;
 		if let ty::Adt(def, _) = ty.kind()
-			&& def.did().is_local()
+			&& self.cx.translated(def.did())
 			&& self.cx.tcx.adt_destructor(def.did()).is_some()
 		{
 			return refuse(
@@ -2590,15 +3014,26 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			self.assign(*destination, ex, span, ops)?;
 			return Ok(false);
 		}
+		let lens = matches!(self.mutable.get(&destination.local), Some(Mutable::Lens));
 		if let Some((local, gargs)) = resolve_local(tcx, self.env, callee, gargs) {
+			if lens {
+				return refuse(span, "a call returning a mutable reference is not supported");
+			}
 			return self
 				.local_call(local, gargs, args, *destination, span, ops)
 				.map(|_| target.is_none());
 		}
+		// A derived `Default`, which is left out like every derived impl, as its fields' defaults.
+		let default = tcx.get_diagnostic_item(rustc_span::sym::Default);
+		if default.is_some() && tcx.trait_of_assoc(callee) == default {
+			let v = self.default_value(gargs.type_at(0), span)?;
+			self.assign(*destination, v, span, ops)?;
+			return Ok(target.is_none());
+		}
 		if let Some(tr) = tcx.trait_of_assoc(callee)
-			&& tr.is_local()
+			&& self.cx.translated(tr)
 		{
-			// A local trait's method on a type parameter: its class's field.
+			// A translated trait's method on a type parameter: its class's field.
 			self.cx.class(tr, span)?;
 			return self
 				.local_call(callee, gargs, args, *destination, span, ops)
@@ -2615,7 +3050,14 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			span,
 			block: bb,
 		};
+		if self.lens_model(&key, &call, ops)? {
+			return Ok(target.is_none());
+		}
+		if lens {
+			return refuse(span, "a call returning a mutable reference is not supported");
+		}
 		if self.model(&key, &call, ops)? {
+			self.carry(args, *destination, span)?;
 			return Ok(target.is_none());
 		}
 		let arg = |fx: &mut Self, i: usize| fx.operand(&args[i].node, span);
@@ -2663,9 +3105,38 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				let lean_ty = self.cx.ty(destination.ty(self.body, tcx).ty, span)?;
 				self.assign(*destination, atom(format!("(none : {lean_ty})")), span, ops)?;
 			}
-			"u8::checked_add" | "u16::checked_add" | "u32::checked_add" | "u64::checked_add" | "usize::checked_add"
-			| "u8::checked_sub" | "u16::checked_sub" | "u32::checked_sub" | "u64::checked_sub"
-			| "usize::checked_sub" => {
+			"Try::branch for Result" => {
+				let v = arg(self, 0)?;
+				self.assign(
+					*destination,
+					compound(format!("Rust.branchExcept {}", v.paren()), &[&v]),
+					span,
+					ops,
+				)?;
+			}
+			// `Err(From::from(e))`, where `From` of the same type is all that is modeled.
+			"FromResidual::from_residual for Result" => {
+				let to = destination.ty(self.body, tcx).ty;
+				let from = args[0].node.ty(self.body, tcx);
+				let (ty::Adt(_, to_args), ty::Adt(_, from_args)) = (to.kind(), from.kind()) else {
+					return refuse(span, format!("`?` into `{to}` is not supported"));
+				};
+				let (e, f) = (from_args.type_at(1), to_args.type_at(1));
+				if tcx.erase_and_anonymize_regions(e) != tcx.erase_and_anonymize_regions(f) {
+					return refuse(span, format!("converting `{e}` to `{f}` with `?` is not supported"));
+				}
+				let v = arg(self, 0)?;
+				let lean_ty = self.cx.ty(to, span)?;
+				self.assign(
+					*destination,
+					atom_of(format!("(Rust.fromResidualExcept {} : {lean_ty})", v.paren()), &[&v]),
+					span,
+					ops,
+				)?;
+			}
+			"u8::checked_add" | "u16::checked_add" | "u32::checked_add" | "u64::checked_add" | "u128::checked_add"
+			| "usize::checked_add" | "u8::checked_sub" | "u16::checked_sub" | "u32::checked_sub"
+			| "u64::checked_sub" | "u128::checked_sub" | "usize::checked_sub" => {
 				let (a, b) = (arg(self, 0)?, arg(self, 1)?);
 				let f = if key.ends_with("add") {
 					"checkedAdd"
@@ -2705,7 +3176,211 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			}
 			_ => return refuse(span, format!("`{}` has no Lean model", tcx.def_path_str(did))),
 		}
+		self.carry(args, *destination, span)?;
 		Ok(target.is_none())
+	}
+
+	/// A value holding a `&mut` that a model made from another, such as `ok_or` or `?` of
+	/// `get_mut`'s result, holds its lens.
+	fn carry(&mut self, args: &[rustc_span::Spanned<Operand<'tcx>>], destination: Place<'tcx>, span: Span) -> R<()> {
+		let ty = destination.ty(self.body, self.cx.tcx).ty;
+		if let Some(first) = args.first()
+			&& destination.projection.is_empty()
+			&& let Some(lens) = self.carrier_arg(&first.node)
+			&& self.cx.holds_mut(ty)
+		{
+			self.hold(destination.local, lens, span)?;
+		}
+		Ok(())
+	}
+
+	/// Record that `local` holds `lens`, which lowering knows once: a local set twice could
+	/// hold another lens on each path, as two branches' `get_mut`s.
+	fn hold(&mut self, local: Local, lens: Lens<'tcx>, span: Span) -> R<()> {
+		if self.defs[local.as_usize()] != 1 {
+			return refuse(span, "a value holding a mutable reference set twice is not supported");
+		}
+		self.carriers.insert(local, lens);
+		Ok(())
+	}
+
+	/// Fill the lens of `local`, a `&mut` or an entry's handle, from the value holding it that
+	/// `rvalue` takes it out of, which a lens model made.
+	fn take_lens(&mut self, local: Local, rvalue: &Rvalue<'tcx>, span: Span) -> R<()> {
+		if let Rvalue::Use(Operand::Move(from) | Operand::Copy(from), _) = rvalue
+			&& matches!(
+				from.projection.as_slice(),
+				[] | [ProjectionElem::Downcast(..), ProjectionElem::Field(..)]
+			)
+			&& let Some(lens) = self.carriers.get(&from.local).cloned()
+		{
+			if matches!(self.mutable.get(&local), Some(Mutable::Lens)) {
+				self.lenses.insert(local, lens);
+			} else {
+				self.hold(local, lens, span)?;
+			}
+			return Ok(());
+		}
+		refuse(span, "this mutable reference is not supported")
+	}
+
+	/// The lens of the value holding a `&mut` that `op` moves, if a lens model made it.
+	fn carrier_arg(&self, op: &Operand<'tcx>) -> Option<Lens<'tcx>> {
+		match op {
+			Operand::Move(p) | Operand::Copy(p) if p.projection.is_empty() => self.carriers.get(&p.local).cloned(),
+			_ => None,
+		}
+	}
+
+	/// `key` as a lens holds it: as it is if it reads only parameters that never change, else in
+	/// a variable of its own, since the place it was read from may change while the lens lives.
+	fn capture(&mut self, key: Ex, ty: String, ops: &mut Vec<Op>) -> Ex {
+		if !key.monadic
+			&& key.reads.iter().all(|&v| {
+				(0..self.body.local_decls.len())
+					.any(|i| self.local_var[i] == Some(v) && self.stable(Local::from_usize(i), 0))
+			}) {
+			return key;
+		}
+		let v = self.var("key", ty, false);
+		self.before(ops, Some(v), key.monadic);
+		push_set(ops, v, key);
+		self.written.insert(v);
+		var_ex(&self.vars, v)
+	}
+
+	/// `ex` as a value read once, here: bound to a variable of Lean type `ty` if it may panic,
+	/// so a branch or thunk it lands in does not move or skip its panic.
+	fn eager(&mut self, ex: Ex, ty: Ty<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<Ex> {
+		if !ex.monadic {
+			return Ok(ex);
+		}
+		let lean = self.cx.ty(ty, span)?;
+		let v = self.var("arg", lean, false);
+		self.before(ops, Some(v), true);
+		push_set(ops, v, ex);
+		self.written.insert(v);
+		Ok(var_ex(&self.vars, v))
+	}
+
+	/// Whether `local` always holds what it held when last set: a parameter nothing changes, or
+	/// a temporary set once from stable ones alone.
+	fn stable(&self, local: Local, depth: usize) -> bool {
+		let i = local.as_usize();
+		if self.defs[i] > 1
+			|| self.partial[i] > 0
+			|| self.mutable.contains_key(&local)
+			|| self
+				.mutable
+				.values()
+				.any(|m| matches!(m, Mutable::Borrow(b) if b.local == local))
+		{
+			return false;
+		}
+		if i >= 1 && i <= self.body.arg_count {
+			return self.defs[i] == 0;
+		}
+		if depth > 4 {
+			return false;
+		}
+		let place = |p: &Place<'tcx>| {
+			p.projection
+				.iter()
+				.all(|e| matches!(e, ProjectionElem::Field(..) | ProjectionElem::Deref))
+				&& self.stable(p.local, depth + 1)
+		};
+		let operand = |op: &Operand<'tcx>| match op {
+			Operand::Copy(p) | Operand::Move(p) => place(p),
+			Operand::Constant(_) => true,
+			Operand::RuntimeChecks(_) => false,
+		};
+		self.body.basic_blocks.iter().any(|bb| {
+			bb.statements.iter().any(|s| match &s.kind {
+				StatementKind::Assign(a) if a.0.local == local && a.0.projection.is_empty() => match &a.1 {
+					Rvalue::Ref(_, BorrowKind::Shared, p) | Rvalue::CopyForDeref(p) => place(p),
+					Rvalue::Use(op, _) | Rvalue::Cast(_, op, _) | Rvalue::UnaryOp(_, op) => operand(op),
+					Rvalue::BinaryOp(op, ops) => {
+						op.overflowing_to_wrapping().is_none() && operand(&ops.0) && operand(&ops.1)
+					}
+					Rvalue::Aggregate(_, ops) => ops.iter().all(operand),
+					_ => false,
+				},
+				_ => false,
+			})
+		})
+	}
+
+	/// What `Default::default` makes for `ty`: a `std` type's empty or zero value, a derived
+	/// impl's fields' defaults, or a call of a local impl written by hand.
+	fn default_value(&mut self, ty: Ty<'tcx>, span: Span) -> R<Ex> {
+		let tcx = self.cx.tcx;
+		let none = || refuse(span, format!("the `Default` of `{ty}` has no Lean model"));
+		let lean = self.cx.ty(ty, span)?;
+		Ok(match ty.kind() {
+			ty::Bool => atom("false".into()),
+			ty::Int(_) | ty::Uint(_) => lit("0".into(), &lean),
+			ty::Tuple(tys) if tys.is_empty() => atom("()".into()),
+			ty::Tuple(tys) => {
+				let parts = tys.iter().map(|t| self.default_value(t, span)).collect::<R<Vec<_>>>()?;
+				let refs: Vec<&Ex> = parts.iter().collect();
+				atom_of(
+					format!(
+						"({})",
+						parts.iter().map(|p| p.text.clone()).collect::<Vec<_>>().join(", ")
+					),
+					&refs,
+				)
+			}
+			ty::Adt(def, args) if self.cx.translated(def.did()) => {
+				if let Some((did, gargs)) = self.cx.default_impl(self.env, ty) {
+					let text = self.callee_text(did, gargs, span)?;
+					let call = atom(format!("({text})"));
+					match self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed) {
+						true => bound(Ex { monadic: true, ..call }),
+						false => call,
+					}
+				} else if def.is_struct()
+					&& self
+						.cx
+						.derives(def.did(), tcx.get_diagnostic_item(rustc_span::sym::Default))
+				{
+					let fields = def
+						.non_enum_variant()
+						.fields
+						.iter()
+						.map(|f| {
+							Ok((
+								field_ident(f),
+								self.default_value(f.ty(tcx, *args).skip_norm_wip(), span)?,
+							))
+						})
+						.collect::<R<Vec<_>>>()?;
+					if fields.is_empty() {
+						return Ok(atom(format!("({{}} : {lean})")));
+					}
+					let refs: Vec<&Ex> = fields.iter().map(|f| &f.1).collect();
+					let text = fields
+						.iter()
+						.map(|(n, v)| format!("{n} := {}", v.text))
+						.collect::<Vec<_>>()
+						.join(", ");
+					atom_of(format!("({{ {text} }} : {lean})"), &refs)
+				} else {
+					return none();
+				}
+			}
+			ty::Adt(def, _) => match self.cx.std_name(def.did()).as_str() {
+				"Option" => atom(format!("(none : {lean})")),
+				"Vec" => atom(format!("(#[] : {lean})")),
+				"String" => atom("\"\"".into()),
+				"BTreeMap" | "BTreeSet" | "VecDeque" => {
+					atom(format!("(Rust.{}.empty : {lean})", self.cx.std_name(def.did())))
+				}
+				"Duration" => atom("Rust.Duration.ZERO".into()),
+				_ => return none(),
+			},
+			_ => return none(),
+		})
 	}
 
 	/// The place a `&mut` argument borrows.
@@ -2718,7 +3393,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 		match self.mutable.get(&p.local) {
 			Some(Mutable::Borrow(target)) => Ok(*target),
-			Some(Mutable::Param) => Ok(Place::from(p.local).project_deeper(&[ProjectionElem::Deref], self.cx.tcx)),
+			Some(Mutable::Param | Mutable::Lens) => {
+				Ok(Place::from(p.local).project_deeper(&[ProjectionElem::Deref], self.cx.tcx))
+			}
 			None => refuse(span, "this mutable argument is not supported"),
 		}
 	}
@@ -2736,23 +3413,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			return "Clone::clone".into();
 		}
 		let name = tcx.item_name(did);
-		// kio's `Instant`, by its own methods, or `Trait::method for kio::Instant` for a sysroot
-		// trait; another crate's trait of the same name has no model, so no key.
-		if let Some(impl_id) = tcx.impl_of_assoc(did)
-			&& let ty::Adt(def, _) = tcx.type_of(impl_id).instantiate_identity().skip_norm_wip().kind()
-			&& self.cx.kio_instant(def.did())
-		{
-			return match tcx.trait_impl_of_assoc(did) {
-				Some(imp) => {
-					let t = tcx.impl_trait_ref(imp).instantiate_identity().skip_norm_wip().def_id;
-					if !self.cx.is_std(t) {
-						return String::new();
-					}
-					format!("{}::{name} for kio::Instant", tcx.item_name(t))
-				}
-				None => format!("kio::Instant::{name}"),
-			};
-		}
 		if !self.cx.is_std(did) {
 			return String::new();
 		}
@@ -2765,6 +3425,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let head = match tcx.type_of(impl_id).instantiate_identity().skip_norm_wip().kind() {
 			ty::Adt(def, _) => tcx.item_name(def.did()).to_string(),
 			ty::Slice(_) => "slice".into(),
+			ty::Str => "str".into(),
 			ty::Array(..) => "array".into(),
 			ty::Bool => "bool".into(),
 			ty::Uint(_) | ty::Int(_) => self_ty_name(tcx.type_of(impl_id).instantiate_identity().skip_norm_wip()),
@@ -2780,19 +3441,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 	}
 
-	fn local_call(
-		&mut self,
-		callee: DefId,
-		gargs: GenericArgsRef<'tcx>,
-		args: &[rustc_span::Spanned<Operand<'tcx>>],
-		destination: Place<'tcx>,
-		span: Span,
-		ops: &mut Vec<Op>,
-	) -> R<()> {
+	/// The Lean name of translated function `callee`, with each generic argument Lean cannot infer
+	/// from its arguments' Lean types, refusing an argument its bounds cannot take.
+	fn callee_text(&mut self, callee: DefId, gargs: GenericArgsRef<'tcx>, span: Span) -> R<String> {
 		let tcx = self.cx.tcx;
-		let shape = self.cx.shapes.get(&callee);
-		let monadic = shape.is_none_or(|s| s.monadic || s.failed);
-		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
 		// A generic argument Lean cannot infer from the arguments' Lean types.
 		let mut text = self.cx.fn_name(callee);
 		let generics = tcx.generics_of(callee);
@@ -2808,16 +3460,12 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			let arg = gargs[param.index as usize];
 			if let ty::GenericParamDefKind::Type { .. } = param.kind
 				&& let Some(t) = arg.as_type()
-				&& eq.is_some()
-				&& !self.cx.structural_eq(t)
-			{
-				return refuse(span, format!("`{t}` passed where `PartialEq` must be structural"));
-			}
-			if let ty::GenericParamDefKind::Type { .. } = param.kind
-				&& let Some(t) = arg.as_type()
 			{
 				let bounds = self.cx.param_bounds(callee, param.index);
-				// A local trait's Lean class needs an instance: only a parameter of this
+				if eq.is_some_and(|eq| bounds.contains(&eq)) && !self.cx.structural_eq(t) {
+					return refuse(span, format!("`{t}` passed where `PartialEq` must be structural"));
+				}
+				// A translated trait's Lean class needs an instance: only a parameter of this
 				// function bounded by it has one, as its own binder.
 				let ours = match t.kind() {
 					ty::Param(p) => self.cx.param_bounds(self.did, p.index),
@@ -2825,7 +3473,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				};
 				if let Some(tr) = bounds
 					.iter()
-					.find(|b| b.is_local() && self.cx.traits.get(b) == Some(&true) && !ours.contains(b))
+					.find(|b| self.cx.translated(**b) && self.cx.traits.get(b) == Some(&true) && !ours.contains(b))
 				{
 					return refuse(
 						span,
@@ -2843,7 +3491,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(span, format!("`{t}` passed where `Ord` must match a Lean order"));
 				}
 			}
-			if shown.contains(&structure::ident(param.name.as_str())) {
+			if shown.contains(&structure::param(param.name.as_str())) {
 				continue;
 			}
 			let value = match (&param.kind, arg.as_type(), arg.as_const()) {
@@ -2851,8 +3499,25 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				(ty::GenericParamDefKind::Const { .. }, _, Some(c)) => self.cx.const_value(c, span)?,
 				_ => continue,
 			};
-			text += &format!(" ({} := {value})", structure::ident(param.name.as_str()));
+			text += &format!(" ({} := {value})", structure::param(param.name.as_str()));
 		}
+		Ok(text)
+	}
+
+	fn local_call(
+		&mut self,
+		callee: DefId,
+		gargs: GenericArgsRef<'tcx>,
+		args: &[rustc_span::Spanned<Operand<'tcx>>],
+		destination: Place<'tcx>,
+		span: Span,
+		ops: &mut Vec<Op>,
+	) -> R<()> {
+		let tcx = self.cx.tcx;
+		let shape = self.cx.shapes.get(&callee);
+		let monadic = shape.is_none_or(|s| s.monadic || s.failed);
+		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
+		let mut text = self.callee_text(callee, gargs, span)?;
 		let mut reads = Vec::new();
 		let mut writebacks = Vec::new();
 		for (arg, pty) in args.iter().zip(sig.inputs()) {
@@ -2875,7 +3540,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			&& tcx.trait_impl_of_assoc(callee).is_none()
 			&& !text.contains(":=")
 			&& reads.first().is_some_and(|r| r.atom && !r.text.starts_with('('))
-			&& matches!(sig.inputs().first().map(|t| t.peel_refs().kind()), Some(ty::Adt(d, _)) if d.did().is_local());
+			&& matches!(sig.inputs().first().map(|t| t.peel_refs().kind()), Some(ty::Adt(d, _)) if self.cx.translated(d.did()) && !self.cx.moq_path(d.did()));
 		let text = if method {
 			let name = self.cx.fn_name(callee);
 			let short = name.rsplit('.').next().expect("names have parts");
@@ -2977,6 +3642,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		scrut: &str,
 		span: Span,
 	) -> R<(String, Vec<usize>)> {
+		// A map's entry is a copy of the value at its key: `Occupied` where there is one. What
+		// a variant holds is a handle, whose lens is all it is.
+		if !self.cx.translated(def.did()) && self.cx.std_name(def.did()) == "Entry" {
+			let pat = match def.variant(v).name.as_str() {
+				"Occupied" => "some _",
+				_ => "none",
+			};
+			return Ok((pat.into(), Vec::new()));
+		}
 		let fields = def.variant(v).fields.len();
 		let vars = match self.pattern.get(&(place, v)) {
 			Some(vars) => vars.clone(),
@@ -3000,7 +3674,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		};
 		let names: Vec<String> = vars.iter().map(|&x| self.vars[x].name.clone()).collect();
 		let ctor = match (
-			def.did().is_local(),
+			self.cx.translated(def.did()),
 			self.cx.std_name(def.did()).as_str(),
 			def.variant(v).name.as_str(),
 		) {
@@ -3092,8 +3766,17 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				default: self.target(els),
 			});
 		}
+		// A `char`'s values are its code points, which a Lean `Char` matches as literals.
+		let chars = discr.ty(self.body, tcx).is_char();
 		let mut arms = Vec::new();
 		for (value, target) in targets.iter() {
+			let value = match chars {
+				true => {
+					let c = u32::try_from(value).ok().and_then(char::from_u32);
+					char_lit(c.expect("a `char` switch's values are code points"))
+				}
+				false => value.to_string(),
+			};
 			let prop = format!("{} = {value}", d.paren());
 			let mut c = compound(format!("decide ({prop})"), &[&d]);
 			c.prop = Some(prop);
@@ -3130,6 +3813,10 @@ enum Proj {
 		to: u64,
 		from_end: bool,
 	},
+	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it.
+	At(Ex),
+	/// What an `Option` holds, which is `Some` wherever a lens reads it.
+	Some,
 }
 
 fn project(base: &Ex, proj: &Proj) -> Ex {
@@ -3151,6 +3838,8 @@ fn project(base: &Ex, proj: &Proj) -> Ex {
 			};
 			compound(format!("{}.extract {from} {end}", base.paren()), &[base])
 		}
+		Proj::At(k) => compound(format!("{}.valueAt {}", base.paren(), k.paren()), &[base, k]),
+		Proj::Some => atom_of(format!("{}.get!", base.paren()), &[base]),
 	}
 }
 
@@ -3178,6 +3867,11 @@ fn update(container: &Ex, proj: &Proj, value: Ex) -> Ex {
 			format!("{}.set! {}.toNat {}", container.paren(), i.paren(), value.paren()),
 			&[container, i, &value],
 		),
+		Proj::At(k) => compound(
+			format!("{}.setAt {} {}", container.paren(), k.paren(), value.paren()),
+			&[container, k, &value],
+		),
+		Proj::Some => compound(format!("some {}", value.paren()), &[&value]),
 	}
 }
 
@@ -3307,6 +4001,20 @@ fn bound(action: Ex) -> Ex {
 		reads: action.reads,
 		prop: None,
 		lit: None,
+	}
+}
+
+/// Whether a Lean integer type is Lean's own, with its `toUInt64` and the like, rather than
+/// the runtime's.
+fn builtin(lean: &str) -> bool {
+	!lean.starts_with("Rust.")
+}
+
+/// `c` as a Lean `Char`: a literal for a printable ASCII character, else by its code point.
+fn char_lit(c: char) -> String {
+	match c {
+		' '..='~' if c != '\'' && c != '\\' => format!("'{c}'"),
+		_ => format!("(Char.ofNat {})", c as u32),
 	}
 }
 
