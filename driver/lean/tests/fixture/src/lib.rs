@@ -994,6 +994,81 @@ pub mod cases {
 			r.iter().map(|k| k.0).collect()
 		}
 	}
+
+	/// `Option`'s and `bool`'s methods that take a closure, and the collection methods beside
+	/// them.
+	pub mod options {
+		use std::collections::BTreeSet;
+
+		/// Each with a closure that cannot panic.
+		pub fn chained(o: Option<u8>, p: Option<u8>, x: u8) -> (Option<u8>, bool, u16, Option<u8>, Option<u8>) {
+			(
+				o.and_then(|a| a.checked_add(x)),
+				o.is_none_or(|a| a > x),
+				o.map_or(7, |a| a as u16 * 3),
+				o.or_else(|| p),
+				(x > 9).then(|| x / 2),
+			)
+		}
+
+		/// Each with a closure that may panic, which runs only where Rust runs it.
+		pub fn chained_panics(o: Option<u8>, p: Option<u8>, x: u8, op: u8) -> Option<u8> {
+			match op % 5 {
+				0 => o.and_then(|a| Some(a + x)),
+				1 => Some(o.is_none_or(|a| a + x > 9) as u8),
+				2 => Some(o.map_or(x, |a| a + x)),
+				3 => o.or_else(|| p.map(|b| b + x)),
+				_ => (x > 9).then(|| x + 200),
+			}
+		}
+
+		/// `Option::is_some` and `Option::as_ref` passed by name, and `as_ref` called.
+		pub fn nested(o: Option<Option<u8>>) -> (bool, Option<u8>, Option<u8>) {
+			let first = o.as_ref().and_then(|i| i.as_ref()).copied();
+			(o.as_ref().is_none_or(Option::is_some), o.as_ref().and_then(Option::as_ref).copied(), first)
+		}
+
+		/// A closure value from a call that may panic, which Rust makes before `then` decides
+		/// whether to call it.
+		pub fn made_then(b: bool, ready: bool, n: u8) -> Option<u8> {
+			b.then(ready.then_some(move || n).unwrap())
+		}
+
+		/// The same before `or_else` decides.
+		pub fn made_or_else(o: Option<u8>, ready: bool, n: u8) -> Option<u8> {
+			o.or_else(ready.then_some(move || Some(n)).unwrap())
+		}
+
+		/// `filter`, `zip`, and `flatten`.
+		pub fn paired(o: Option<u8>, p: Option<u8>, x: u8) -> (Option<u8>, Option<(u8, u8)>, Option<u8>) {
+			(o.filter(|a| *a > x), o.zip(p), Some(o).filter(|_| x > 5).flatten())
+		}
+
+		pub fn filter_panics(o: Option<u8>, x: u8) -> Option<u8> {
+			o.filter(|a| a + x > 100)
+		}
+
+		/// `position` by a closure that cannot panic, by one that may, and over items that may,
+		/// which it makes only until one passes.
+		pub fn positions(v: &[u8], x: u8, op: u8) -> Option<usize> {
+			match op % 3 {
+				0 => v.iter().position(|a| *a == x),
+				1 => v.iter().position(|a| a + x > 200),
+				_ => v.iter().flat_map(|a| [*a, a + x]).position(|a| a > 200),
+			}
+		}
+
+		/// `retain`, by a closure that cannot panic and one that may, `is_empty`, and the item a
+		/// set holds equal to a key.
+		pub fn kept(mut v: Vec<u8>, w: &[u8], s: &BTreeSet<u8>, x: u8) -> (Vec<u8>, bool, bool, Option<u8>) {
+			v.retain(|a| *a != x);
+			let empty = v.is_empty();
+			if x == 3 {
+				v.retain(|a| a + x > 100);
+			}
+			(v, empty, w.is_empty(), s.get(&x).copied())
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1579,6 +1654,17 @@ pub mod refused {
 	}
 
 	/// moq-net's `Path` read through its representation, which its model replaces.
+	/// A reference into an `Option` that holds a lens.
+	pub fn peek_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
+		let o = m.get_mut(&k);
+		o.as_ref().is_some_and(|v| **v > 1)
+	}
+
+	/// A lens paired with another value.
+	pub fn zip_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
+		m.get_mut(&k).zip(Some(k)).is_some()
+	}
+
 	pub fn path_rest(p: &moq_net::path::Path) -> moq_net::path::Path {
 		p.slice_from(1)
 	}
