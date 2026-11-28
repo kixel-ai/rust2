@@ -2,7 +2,7 @@
 
 ## Goal
 
-Verus proves, on kio's `lab/pure-machine` Rust at `8013885` with no extraction step, that one `send_credit::Session::step` from any session that is well formed and within its credit either is refused or keeps both properties, without a panic or overflow, for every `S` and `G`.
+Verus proves, on kio's `lab/pure-machine` Rust at `8013885` with no extraction step, that one `send_credit::Session::step` from any session that is well formed, within its credit, and has `arrivals` and `opened` below `u8::MAX` either is refused or keeps both properties, without a panic or overflow, for every `S` and `G`.
 It also proves `warm_settle`'s `options_rank_below` with the statement [compare/Ranked.lean](/driver/lean/compare/Ranked.lean) proves.
 `just driver verus-kio` reruns both proofs in kio's own `.#verus` shell at the pin, and [driver/lean/README.md](/driver/lean/README.md)'s kio comparison gains a table: rust2-lean, Aeneas, and Verus, each with the source changes it needed, proof lines per lemma, check time warm and cold, and toolchain size.
 
@@ -12,7 +12,7 @@ Non-goals: a Verus proof on moq-net's code, which [moq-dev/moq's quest/m5/verus-
 
 Decided 2026-11-27 (maintainer, [kixel-ai/rust2#1061](https://github.com/kixel-ai/rust2/pull/1061)): ✅ prove `WithinCredit` over one step of `SendCredit` with Verus as a third reference point (rejected: no), first placed in kixel-ai/kio's quest tree.
 
-Decided 2026-11-28 (maintainer, /quest-run, [kixel-ai/rust2#1088](https://github.com/kixel-ai/rust2/pull/1088)): ✅ this quest lives in rust2's m2 (rejected: moq-dev/moq, extending `quest/m4/send-credit-machine.md` to prove the ported machine; reopening kixel-ai/kio). kio was archived the same day it moved into moq as `rs/kio`, leaving `lab/pure-machine` as a read-only record. The measurement only compares if it runs on the source the Lean spike ran on. Proving moq-net's port instead would mix the port's changes into Verus's count and wait behind m4's release cut. rust2 already checks kio out at the pin in [compare/kio.sh](/driver/lean/compare/kio.sh). [kixel-ai/kio#26](https://github.com/kixel-ai/kio/pull/26) first proposed Verus as a reference point for rust2's verdict, and the result steers [lean-router.md](/quest/m2/lean-router.md)'s `Spec` tactic.
+Decided 2026-11-28 (maintainer, /quest-run, [kixel-ai/rust2#1088](https://github.com/kixel-ai/rust2/pull/1088)): ✅ this quest lives in rust2's m2 (rejected: moq-dev/moq, extending `quest/m4/send-credit-machine.md` to prove the ported machine; reopening kixel-ai/kio). kio was archived the same day it moved into moq as `rs/kio`, leaving `lab/pure-machine` as a read-only record. The measurement only compares if it runs on the source the Lean spike ran on. Proving moq-net's port instead would mix the port's changes into Verus's count and wait behind m4's release cut. [compare/kio.sh](/driver/lean/compare/kio.sh) already checks kio out, at `073df54`, the revision kio's Aeneas proof uses; Verus runs at `8013885`, whose `lab/pure-machine` is the same source. [kixel-ai/kio#26](https://github.com/kixel-ai/kio/pull/26) first proposed Verus as a reference point for rust2's verdict, and the result steers [lean-router.md](/quest/m2/lean-router.md)'s `Spec` tactic.
 
 Decided 2026-11-28 (maintainer, /quest-run, [kixel-ai/rust2#1088](https://github.com/kixel-ai/rust2/pull/1088)): ✅ pin kio `8013885` (rejected: `073df54`). `lab/pure-machine` is identical at both, and `8013885` is the revision whose `nix develop .#verus` packages the Verus release that its `verify/` package pins.
 
