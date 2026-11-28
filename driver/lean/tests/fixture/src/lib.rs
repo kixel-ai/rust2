@@ -1263,7 +1263,7 @@ pub mod refused {
 	}
 
 	/// An iterator written here whose `next` clones its `T`, which only `Skipped`'s
-	/// `FromIterator` reads at `Reset`, and never calls it, so `next` translates.
+	/// `FromIterator` reads at a `T` that may not copy, and never calls it, so `next` translates.
 	pub struct Twice<T> {
 		pub item: T,
 		pub left: u8,
@@ -1288,6 +1288,11 @@ pub mod refused {
 
 	pub fn twice_skipped(r: Reset) -> Skipped {
 		Twice { item: r, left: 2 }.collect()
+	}
+
+	/// `Option`'s `FromIterator` hands a lazy adaptor to `Skipped`'s, which never reads it.
+	pub fn twice_optional(r: Reset) -> Option<Skipped> {
+		Twice { item: Some(r), left: 2 }.collect()
 	}
 
 	pub fn twice_bytes(b: u8) -> Vec<u8> {

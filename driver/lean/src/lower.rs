@@ -1746,17 +1746,27 @@ fn drained_next<'tcx>(
 	resolve_local(tcx, env, next, tcx.mk_args(&[args[0]]))
 }
 
-/// Whether consumer `callee` hands its iterator to an impl a translated crate writes, as
-/// `collect` does to its target's `FromIterator` and `sum` to its `Sum`, which may never call
-/// `next`. An impl that does not resolve counts as one.
+/// Whether consumer `callee` hands its iterator to an impl that may never call `next`, as
+/// `collect` does to its target's `FromIterator` and `sum` to its `Sum`: any but `std`'s for the
+/// targets the models drain, a `Vec`, an `Arc`, or a `BTreeSet`, or an integer. Another target's,
+/// such as `Option`'s, hands a lazy adaptor on to its own target's, and one a translated crate
+/// writes, or one that does not resolve, may ignore it.
 fn delegates_translated<'tcx>(
 	tcx: TyCtxt<'tcx>,
 	env: TypingEnv<'tcx>,
 	callee: DefId,
 	args: GenericArgsRef<'tcx>,
 ) -> bool {
-	if !matches!(tcx.item_name(callee).as_str(), "collect" | "sum") {
-		return false;
+	// `count`, `min`, and `min_by_key` read every item themselves.
+	let drained = match tcx.item_name(callee).as_str() {
+		"collect" => matches!(args.type_at(1).kind(), ty::Adt(def, _)
+			if tcx.lang_items().owned_box().is_some_and(|b| b.krate == def.did().krate)
+				&& matches!(tcx.item_name(def.did()).as_str(), "Vec" | "Arc" | "BTreeSet")),
+		"sum" => args.type_at(1).is_integral(),
+		_ => return false,
+	};
+	if !drained {
+		return true;
 	}
 	// The bound on the consumer's own parameter, `B: FromIterator<Self::Item>` or
 	// `S: Sum<Self::Item>`, with the trait's one method.
