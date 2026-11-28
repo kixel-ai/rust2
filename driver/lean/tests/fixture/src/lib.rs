@@ -686,14 +686,26 @@ pub mod cases {
 
 			/// `as_mut` and `mem::take` passed by name, of a `Default` written by hand too, and
 			/// `retain` whose closure writes each value and may panic partway.
-			pub fn drain(&mut self, k: u8) -> (Vec<u8>, Option<Seeded>) {
+			pub fn drain(&mut self, k: u8) -> ((Vec<u8>, Option<Seeded>), (Option<u8>, Option<u8>)) {
 				let log = self.log.as_mut().map(std::mem::take).unwrap_or_default();
 				let seed = self.seeds.get_mut(&k).map(std::mem::take);
+				let mut primed = Some(Primed(k));
+				let was = primed.as_mut().map(std::mem::take).map(|p| p.0);
 				self.peers.retain(|&j, p| {
 					p.answering = !p.answering;
 					j * 90 + p.sent.len() as u8 > k
 				});
-				(log, seed)
+				((log, seed), (was, primed.map(|p| p.0)))
+			}
+		}
+
+		/// A `Default` written by hand that only a `mem::take` passed by name makes, after
+		/// its caller so that only that call orders it first.
+		pub struct Primed(pub u8);
+
+		impl Default for Primed {
+			fn default() -> Self {
+				Primed(9)
 			}
 		}
 	}

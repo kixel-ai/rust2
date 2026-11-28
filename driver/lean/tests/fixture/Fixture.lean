@@ -103,6 +103,11 @@ structure cases.lenses.Book where
   peers : (Rust.BTreeMap UInt8 cases.lenses.Peer)
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::lenses::Primed` -/
+structure cases.lenses.Primed where
+  x0 : UInt8
+deriving Repr, DecidableEq, Inhabited
+
 /-- `Int` -/
 structure Int' where
   x0 : UInt8
@@ -844,7 +849,10 @@ def cases.lenses.Book.retell (self : cases.lenses.Book) (k : UInt8) (j : UInt8) 
   | .Break residual =>
     return ((Rust.fromResidualExcept residual : (Except UInt8 Bool)), self)
 
-def cases.lenses.Book.drain.closure0 (arg1 : UInt8) (arg2 : UInt8) (p : cases.lenses.Peer) : Rust.M (Bool × cases.lenses.Peer) := do
+def cases.lenses.Book.drain.closure0 (arg1 : Unit) (p : cases.lenses.Primed) : UInt8 :=
+  p.x0
+
+def cases.lenses.Book.drain.closure1 (arg1 : UInt8) (arg2 : UInt8) (p : cases.lenses.Peer) : Rust.M (Bool × cases.lenses.Peer) := do
   let mut p := p
   let j := arg2
   p := { p with answering := !p.answering }
@@ -853,7 +861,13 @@ def cases.lenses.Book.drain.closure0 (arg1 : UInt8) (arg2 : UInt8) (p : cases.le
   let t15 := arg1
   return (decide ((← t7 +? t10) > t15), p)
 
-def cases.lenses.Book.drain (self : cases.lenses.Book) (k : UInt8) : Rust.M (((Array UInt8) × (Option cases.lenses.Seeded)) × cases.lenses.Book) := do
+def cases.lenses.Book.drain.closure2 (arg1 : Unit) (p : cases.lenses.Primed) : UInt8 :=
+  p.x0
+
+def cases.lenses.Primed.Default.default' : cases.lenses.Primed :=
+  ({ x0 := (9 : UInt8) } : cases.lenses.Primed)
+
+def cases.lenses.Book.drain (self : cases.lenses.Book) (k : UInt8) : Rust.M ((((Array UInt8) × (Option cases.lenses.Seeded)) × ((Option UInt8) × (Option UInt8))) × cases.lenses.Book) := do
   let mut self := self
   let r := self.log.map (fun x => (x, (#[] : (Array UInt8))))
   self := if r.isSome then { self with log := some r.get!.2 } else self
@@ -862,8 +876,12 @@ def cases.lenses.Book.drain (self : cases.lenses.Book) (k : UInt8) : Rust.M (((A
   let r1 := (self.seeds.get t11).map (fun x => (x, (cases.lenses.Seeded.Default.default')))
   self := if r1.isSome then { self with seeds := self.seeds.setAt t11 r1.get!.2 } else self
   let seed := r1.map Prod.fst
-  self := { self with peers := (← Rust.BTreeMap.retainM self.peers (cases.lenses.Book.drain.closure0 k)) }
-  return ((log, seed), self)
+  let mut primed := (some ({ x0 := k } : cases.lenses.Primed) : (Option cases.lenses.Primed))
+  let r2 := primed.map (fun x => (x, (cases.lenses.Primed.Default.default')))
+  primed := if r2.isSome then some r2.get!.2 else primed
+  let was := (r2.map Prod.fst).map (cases.lenses.Book.drain.closure0 ())
+  self := { self with peers := (← Rust.BTreeMap.retainM self.peers (cases.lenses.Book.drain.closure1 k)) }
+  return (((log, seed), (was, primed.map (cases.lenses.Book.drain.closure2 ()))), self)
 
 def cases.text.measure (s : String) : (UInt64 × Bool × (Array UInt8)) := Id.run do
   let t7 := Rust.asBytes s

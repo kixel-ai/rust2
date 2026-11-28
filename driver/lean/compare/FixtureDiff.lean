@@ -276,7 +276,7 @@ def case : D (List String) := do
     let unsent ← expect "unsend" (b.unsend k j)
       (pair (pair (opt u16) (pair (opt u16) (pair (opt (pure ())) (opt u8)))) book)
     let retold ← expect "retell" (b.retell k j x) (pair (result boolean u8) book)
-    pure (ended ++ raised ++ unsent ++ retold ++ (← expect "drain" (b.drain k) (pair (pair (arr u8) (opt (do pure (⟨← u16⟩ : cases.lenses.Seeded)))) book)))
+    pure (ended ++ raised ++ unsent ++ retold ++ (← expect "drain" (b.drain k) (pair (pair (pair (arr u8) (opt (do pure (⟨← u16⟩ : cases.lenses.Seeded)))) (pair (opt u8) (opt u8))) book)))
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do
