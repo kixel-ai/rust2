@@ -26,7 +26,24 @@ Speed ranks above API ergonomics, Rust's correctness is kept wherever the target
 it, and what is unsupported fails the export, not the run. The
 [exporter](/ffi/README.md) is the product, WebAssembly its browser
 target, the translator an experiment against that, and build speed a side track that
-keeps only what costs nothing.
+keeps only what costs nothing, except for the four performance quests decided below.
+
+Decided with the maintainer on 2026-11-28 for the 100× performance work:
+
+- ✅ Cover all four workflows: [warm Rust edits](/quest/m2/warm-edit.md),
+  [test verdicts](/quest/m0/test-verdict.md), [generating usable output](/quest/m2/generation-time.md),
+  and [generated-code runtime](/quest/m2/frame-delivery.md). Each has a different
+  consumer-visible result and its own baseline (rejected: picking just one or dropping the work).
+- The test verdict joins m0 because every developer pays for checks. The other
+  three join m2 as experiments with moq as their first consumer.
+- ✅ Aim for 100× on each. Ship worthwhile smaller gains and record the measured
+  remaining limit, since a common edit falling from 10 s to 0.5 s is worth delivering
+  (rejected: holding every quest open until it reaches 100×).
+- ✅ Prototype across compiler, cache, API, and moq boundaries where measurements justify
+  it. Weigh the end-to-end gain against migration and upkeep before adopting the change
+  (rejected: restricting experiments to today's toolchains and APIs). This opens build
+  experiments beyond cost-free settings. A maintained compiler fork still needs the
+  evidence and decision in [the fork ledger](/quest/m4/fork.md).
 
 Decided with the maintainer on 2026-11-23, in kixel-ai/kixel.quest's `/quest-plan`
 ([kixel-ai/kixel.quest#113](https://github.com/kixel-ai/kixel.quest/pull/113)): benchmarking
