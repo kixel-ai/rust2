@@ -25,7 +25,7 @@ Landing as a sequence of PRs, each standing on its own; the first added the rout
 - Step an integer range on demand, which clears the 6 refusals `ancestors(path)` makes in `connect`, `watched`, `exports`, and `rewatch`: a range source kept as its bounds through the adaptors, stepped one item at a time by `next`, `any`, a fold, and the like, rather than refusing every wide range whose bound the translation cannot see.
 - `BTreeMap::range`: moq's two `hops_of` ranges never put their bounds out of order, but the model cannot tell a map that held an entry, whose out-of-order range panics, from a fresh one, whose range is empty. Recommended: a moq follow-up keying `live` and `rx_hops` so a node's hops are one lookup, rather than recording in `Rust.BTreeMap` whether it held an entry, which Lean's structural equality would then compare where Rust's does not.
 - `scan`, by translating a closure that takes a `&mut` as one returning what it wrote beside its result.
-- Add a `Spec` tactic to the prelude that steps through `Rust.M` binds, as Aeneas's `step*` does. kio's `Ranked.lean` port spent most of its 141 lines driving binds by hand.
+- Add a `Spec` tactic to the prelude that steps through `Rust.M` binds, as Aeneas's `step*` does. kio's `Ranked.lean` port spent most of its 141 lines driving binds by hand. Verus proved the same statement on the Rust in 107 lines, with no binds to drive: 77 are a contract per helper and loop, and the rest restate `mine` as a spec ([README](/driver/lean/README.md#kio-comparison)). The tactic's target is a proof whose lines are the helpers' `_ok` facts alone.
 
 `BTreeMap` and `BTreeSet` are sorted association lists over a key whose `Ord` is derived, not Mathlib's finite maps, so translations stay core-only.
 
@@ -43,5 +43,4 @@ Decided 2026-11-27 (maintainer, /quest-run): ✅ model `Path` as a Lean `String`
 
 ## Related
 
-- [Verus proves kio's WithinCredit on the Rust](/quest/m2/lean-verus.md) - measures Verus's proof lines on `options_rank_below` against this quest's 141
 - [rust2-ts model epic](/quest/m2/ts-model/README.md) - shares `rust2/driver` and moq-net's `Router` as its consumer
