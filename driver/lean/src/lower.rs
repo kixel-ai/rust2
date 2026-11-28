@@ -1768,13 +1768,18 @@ fn delegates_translated<'tcx>(
 		.filter_map(|c| c.as_trait_clause())
 		.filter(|t| matches!(t.self_ty().skip_binder().kind(), ty::Param(p) if p.index == 1))
 		.find_map(|t| {
-			let method = tcx.associated_items(t.def_id()).in_definition_order().find(|i| i.is_fn())?;
+			let method = tcx
+				.associated_items(t.def_id())
+				.in_definition_order()
+				.find(|i| i.is_fn())?;
 			Some((t.skip_binder().trait_ref, method.def_id))
 		})
 	else {
 		return true;
 	};
-	let trait_args = ty::EarlyBinder::bind(tcx, bound.args).instantiate(tcx, args).skip_norm_wip();
+	let trait_args = ty::EarlyBinder::bind(tcx, bound.args)
+		.instantiate(tcx, args)
+		.skip_norm_wip();
 	// The method's own parameter is the iterator.
 	let method_args = tcx.mk_args_from_iter(trait_args.iter().chain([args[0]]));
 	let Ok(method_args) = tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(method_args)) else {
