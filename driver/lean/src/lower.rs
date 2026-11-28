@@ -1251,15 +1251,21 @@ impl<'tcx> Cx<'tcx> {
 	}
 
 	/// Whether an iterator of type `ty` iterates an integer range of a type wider than 16 bits,
-	/// as a source or a flat map's inner iterator, whose list holds every item at once, where
-	/// Rust steps the range only as far as a consumer reads. A narrower range's list is at most
-	/// 65,536 items.
+	/// or any range a flat map makes, as a source or a flat map's inner iterator, whose list
+	/// holds every item at once, where Rust steps the range only as far as a consumer reads. A
+	/// narrower source range's list is at most 65,536 items, where a flat map may make one such
+	/// range per item.
 	fn ranged(&self, ty: Ty<'tcx>) -> bool {
+		self.ranged_in(ty, false)
+	}
+
+	/// [`Self::ranged`], where `flat` says whether a flat map makes `ty` for each item.
+	fn ranged_in(&self, ty: Ty<'tcx>, flat: bool) -> bool {
 		let ty::Adt(def, args) = ty.kind() else {
 			return false;
 		};
 		if self.ops_range(def.did()).is_some() {
-			let wide = |bits: Option<u64>| bits.is_none_or(|b| b > 16);
+			let wide = |bits: Option<u64>| flat || bits.is_none_or(|b| b > 16);
 			return match args.type_at(0).kind() {
 				ty::Int(t) => wide(t.bit_width()),
 				ty::Uint(t) => wide(t.bit_width()),
@@ -1271,13 +1277,14 @@ impl<'tcx> Cx<'tcx> {
 		}
 		match self.std_name(def.did()).as_str() {
 			"Map" | "Filter" | "FilterMap" | "Peekable" | "Copied" | "Cloned" | "Enumerate" | "Rev" | "TakeWhile" => {
-				self.ranged(args.type_at(0))
+				self.ranged_in(args.type_at(0), flat)
 			}
-			"Chain" | "FlatMap" => self.ranged(args.type_at(0)) || self.ranged(args.type_at(1)),
+			"Chain" => self.ranged_in(args.type_at(0), flat) || self.ranged_in(args.type_at(1), flat),
+			"FlatMap" => self.ranged_in(args.type_at(0), flat) || self.ranged_in(args.type_at(1), true),
 			// Its inner iterators are its source's items.
 			"Flatten" => {
 				let source = args.type_at(0);
-				self.ranged(source) || self.item(source).is_some_and(|t| self.ranged(t))
+				self.ranged_in(source, flat) || self.item(source).is_some_and(|t| self.ranged_in(t, true))
 			}
 			_ => false,
 		}
@@ -1728,7 +1735,7 @@ fn drained_next<'tcx>(
 	let ty::Adt(def, _) = args.type_at(0).kind() else {
 		return None;
 	};
-	if !translated(tcx, def.did()) {
+	if !translated(tcx, def.did()) || delegates_translated(tcx, env, callee, args) {
 		return None;
 	}
 	let next = tcx
@@ -1737,6 +1744,46 @@ fn drained_next<'tcx>(
 		.next()?
 		.def_id;
 	resolve_local(tcx, env, next, tcx.mk_args(&[args[0]]))
+}
+
+/// Whether consumer `callee` hands its iterator to an impl a translated crate writes, as
+/// `collect` does to its target's `FromIterator` and `sum` to its `Sum`, which may never call
+/// `next`. An impl that does not resolve counts as one.
+fn delegates_translated<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	env: TypingEnv<'tcx>,
+	callee: DefId,
+	args: GenericArgsRef<'tcx>,
+) -> bool {
+	if !matches!(tcx.item_name(callee).as_str(), "collect" | "sum") {
+		return false;
+	}
+	// The bound on the consumer's own parameter, `B: FromIterator<Self::Item>` or
+	// `S: Sum<Self::Item>`, with the trait's one method.
+	let Some((bound, method)) = tcx
+		.param_env(callee)
+		.caller_bounds()
+		.all_clauses(tcx)
+		.iter()
+		.filter_map(|c| c.as_trait_clause())
+		.filter(|t| matches!(t.self_ty().skip_binder().kind(), ty::Param(p) if p.index == 1))
+		.find_map(|t| {
+			let method = tcx.associated_items(t.def_id()).in_definition_order().find(|i| i.is_fn())?;
+			Some((t.skip_binder().trait_ref, method.def_id))
+		})
+	else {
+		return true;
+	};
+	let trait_args = ty::EarlyBinder::bind(tcx, bound.args).instantiate(tcx, args).skip_norm_wip();
+	// The method's own parameter is the iterator.
+	let method_args = tcx.mk_args_from_iter(trait_args.iter().chain([args[0]]));
+	let Ok(method_args) = tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(method_args)) else {
+		return true;
+	};
+	ty::Instance::try_resolve(tcx, env, method, method_args)
+		.ok()
+		.flatten()
+		.is_none_or(|i| translated(tcx, i.def_id()))
 }
 
 /// A method the `Iterator` impl of translated `next` writes beside it, such as `fold`, which a

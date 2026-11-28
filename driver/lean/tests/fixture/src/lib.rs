@@ -1262,6 +1262,44 @@ pub mod refused {
 		Again { item: r, left: 2 }.collect()
 	}
 
+	/// An iterator written here whose `next` clones its `T`, which only `Skipped`'s
+	/// `FromIterator` reads at `Reset`, and never calls it, so `next` translates.
+	pub struct Twice<T> {
+		pub item: T,
+		pub left: u8,
+	}
+
+	impl<T: Clone> Iterator for Twice<T> {
+		type Item = T;
+
+		fn next(&mut self) -> Option<T> {
+			self.left = self.left.checked_sub(1)?;
+			Some(self.item.clone())
+		}
+	}
+
+	pub struct Skipped;
+
+	impl FromIterator<Reset> for Skipped {
+		fn from_iter<I: IntoIterator<Item = Reset>>(_: I) -> Self {
+			Skipped
+		}
+	}
+
+	pub fn twice_skipped(r: Reset) -> Skipped {
+		Twice { item: r, left: 2 }.collect()
+	}
+
+	pub fn twice_bytes(b: u8) -> Vec<u8> {
+		Twice { item: b, left: 2 }.collect()
+	}
+
+	/// A checked sum over ranges a flat map makes, each 16 bits, which panics on the second
+	/// item where the list makes up to 65,536 of them per source item first.
+	pub fn flat_small_ranges(xs: &[u8]) -> u8 {
+		xs.iter().flat_map(|_| 0u16..=u16::MAX).map(|_| 255u8).sum()
+	}
+
 	/// `next` over a range's items, which Rust steps once and the list makes all of.
 	pub fn range_first(n: u64) -> Option<u64> {
 		(0..n).map(|x| x ^ 1).next()
