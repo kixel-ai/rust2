@@ -332,6 +332,13 @@ def getDM {α : Type} (o : Option α) (f : Unit → M α) : M α :=
 def getOrInsertWithM {α : Type} (o : Option α) (f : Unit → M α) : M (Option α) :=
   some <$> getDM o f
 
+/-- `Option::and_then` with a closure that may panic and returns a `&mut` into what `o` points
+at: its value and the keys its lens reads, or `default` for `none`, whose lens is never read. -/
+def lensM {α β : Type} [Inhabited β] (o : Option α) (f : α → M β) : M β :=
+  match o with
+  | some x => f x
+  | none => pure default
+
 /-- `Option::is_some_and` with a closure that may panic. -/
 def isSomeAndM {α : Type} (o : Option α) (f : α → M Bool) : M Bool :=
   match o with
@@ -656,6 +663,41 @@ def lazyAll {α : Type} (g : α → M Bool) : List (Lazy α) → M Bool
   | [] => pure true
   | t :: r => do if ← (← t ()).allM g then lazyAll g r else pure false
 
+/-- `Iterator::any` with a closure that changes what it captures, `s`, which it returns after
+its result: whether an item passed, and `s` after the last call. -/
+def anyState {α σ : Type} (f : σ → α → Bool × σ) (s : σ) : List α → Bool × σ
+  | [] => (false, s)
+  | x :: r => let p := f s x; if p.1 then (true, p.2) else anyState f p.2 r
+
+/-- `Iterator::all` with a closure that changes what it captures, as `anyState`. -/
+def allState {α σ : Type} (f : σ → α → Bool × σ) (s : σ) : List α → Bool × σ
+  | [] => (true, s)
+  | x :: r => let p := f s x; if p.1 then allState f p.2 r else (false, p.2)
+
+/-- `anyState` with a closure that may panic. -/
+def anyStateM {α σ : Type} (f : σ → α → M (Bool × σ)) (s : σ) : List α → M (Bool × σ)
+  | [] => pure (false, s)
+  | x :: r => do let p ← f s x; if p.1 then pure (true, p.2) else anyStateM f p.2 r
+
+/-- `allState` with a closure that may panic. -/
+def allStateM {α σ : Type} (f : σ → α → M (Bool × σ)) (s : σ) : List α → M (Bool × σ)
+  | [] => pure (true, s)
+  | x :: r => do let p ← f s x; if p.1 then allStateM f p.2 r else pure (false, p.2)
+
+/-- `anyStateM` over lazy items, making them only until one passes. -/
+def lazyAnyState {α σ : Type} (f : σ → α → M (Bool × σ)) (s : σ) : List (Lazy α) → M (Bool × σ)
+  | [] => pure (false, s)
+  | t :: r => do
+    let p ← anyStateM f s (← t ())
+    if p.1 then pure p else lazyAnyState f p.2 r
+
+/-- `allStateM` over lazy items, making them only until one fails. -/
+def lazyAllState {α σ : Type} (f : σ → α → M (Bool × σ)) (s : σ) : List (Lazy α) → M (Bool × σ)
+  | [] => pure (true, s)
+  | t :: r => do
+    let p ← allStateM f s (← t ())
+    if p.1 then lazyAllState f p.2 r else pure p
+
 /-- `Iterator::find`, making items only until one passes. -/
 def lazyFind {α : Type} (g : α → M Bool) : List (Lazy α) → M (Option α)
   | [] => pure none
@@ -830,6 +872,18 @@ def orInsertWith {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) (f : Unit
 /-- `orInsertWith` with an `f` that may panic, run only if `k` is absent. -/
 def orInsertWithM {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) (f : Unit → M ν) : M (BTreeMap κ ν) :=
   if m.containsKey k then pure m else m.setAt k <$> f ()
+
+/-- `BTreeMap::retain`, whose `f` returns whether to keep an entry and the value it wrote there,
+called on each entry in ascending order. -/
+def retain {κ ν : Type} (m : BTreeMap κ ν) (f : κ → ν → Bool × ν) : BTreeMap κ ν :=
+  ⟨m.entries.filterMap fun e => let r := f e.1 e.2; if r.1 then some (e.1, r.2) else none⟩
+
+/-- `retain` with an `f` that may panic. -/
+def retainM {κ ν : Type} (m : BTreeMap κ ν) (f : κ → ν → M (Bool × ν)) : M (BTreeMap κ ν) := do
+  let entries ← m.entries.filterMapM fun e => do
+    let r ← f e.1 e.2
+    pure (if r.1 then some (e.1, r.2) else none)
+  pure ⟨entries⟩
 
 /-- `BTreeMap::pop_first`: the map, and its first entry. -/
 def popFirst {κ ν : Type} (m : BTreeMap κ ν) : BTreeMap κ ν × Option (κ × ν) :=

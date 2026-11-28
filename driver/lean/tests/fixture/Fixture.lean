@@ -88,12 +88,24 @@ structure cases.lenses.Tally where
   last : UInt8
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::lenses::Peer` -/
+structure cases.lenses.Peer where
+  sent : (Rust.BTreeMap UInt8 (Option UInt16))
+  answering : Bool
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::lenses::Book` -/
 structure cases.lenses.Book where
   tallies : (Rust.BTreeMap UInt8 cases.lenses.Tally)
   nested : (Rust.BTreeMap UInt8 (Rust.BTreeMap UInt8 UInt16))
   seeds : (Rust.BTreeMap UInt8 cases.lenses.Seeded)
   log : (Option (Array UInt8))
+  peers : (Rust.BTreeMap UInt8 cases.lenses.Peer)
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::lenses::Primed` -/
+structure cases.lenses.Primed where
+  x0 : UInt8
 deriving Repr, DecidableEq, Inhabited
 
 /-- `Int` -/
@@ -681,6 +693,195 @@ def cases.lenses.Book.logs (self : cases.lenses.Book) (x : UInt8) : (((Array UIn
   let old := self.log
   self := { self with log := (none : (Option (Array UInt8))) }
   return ((taken, old, ({ hits := (0 : UInt16), last := (0 : UInt8) } : cases.lenses.Tally)), self)
+
+def cases.lenses.Book.«end».closure0 (arg1 : UInt8) (n : (Rust.BTreeMap UInt8 UInt16)) : ((Option UInt16) × UInt8) := Id.run do
+  let t6 := arg1
+  let t5 := t6
+  return (n.get t5, t5)
+
+def cases.lenses.Book.«end».closure1 (arg1 : Unit) (n : UInt16) : Bool :=
+  decide (n ≠ 0)
+
+def cases.lenses.Book.«end» (self : cases.lenses.Book) (k : UInt8) (j : UInt8) : Rust.M (Bool × cases.lenses.Book) := do
+  let mut self := self
+  let t8 := k
+  let r := ((self.nested.get t8).map (cases.lenses.Book.«end».closure0 j)).getD default
+  let n := r.1
+  let t13 := n.filter (cases.lenses.Book.«end».closure1 ())
+  match t13 with
+  | some t13_0 =>
+    self := { self with nested := self.nested.setAt t8 ((self.nested.valueAt t8).setAt r.2 (← ((self.nested.valueAt t8).valueAt r.2) -? 1)) }
+    return (true, self)
+  | none =>
+    return (false, self)
+
+def cases.lenses.Book.raise.closure0 (arg1 : UInt8) (n : (Rust.BTreeMap UInt8 UInt16)) : Rust.M ((Option UInt16) × UInt8) := do
+  let t9 := arg1
+  let t7 := t9
+  let t5 := (← t7 +? 1)
+  let key := t5
+  return (n.get key, key)
+
+def cases.lenses.Book.raise_loop (self : cases.lenses.Book) (t12 : UInt8) (iter : (List UInt16)) (r : ((Option UInt16) × UInt8)) : Rust.M ((Except UInt8 UInt16) × cases.lenses.Book) := do
+  let mut self := self
+  let mut iter := iter
+  let r1 := Rust.listNext iter
+  iter := r1.1
+  let t26 := r1.2
+  match id t26 with
+  | none =>
+    return (((Except.ok ((self.nested.valueAt t12).valueAt r.2) : (Except UInt8 UInt16)), self))
+  | some t26_0 =>
+    let t35 := t26_0
+    let b := t35
+    self := { self with nested := self.nested.setAt t12 ((self.nested.valueAt t12).setAt r.2 (← ((self.nested.valueAt t12).valueAt r.2) +? b)) }
+    return (← cases.lenses.Book.raise_loop self t12 iter r)
+partial_fixpoint
+
+def cases.lenses.Book.raise (self : cases.lenses.Book) (k : UInt8) (j : UInt8) («by» : (Array UInt16)) : Rust.M ((Except UInt8 UInt16) × cases.lenses.Book) := do
+  let t12 := k
+  let r ← Rust.lensM (self.nested.get t12) (cases.lenses.Book.raise.closure0 j)
+  let t6 := Rust.branchExcept (Rust.okOr r.1 (0 : UInt8))
+  match t6 with
+  | .Continue t6_0 =>
+    let iter := «by».toList
+    let r2 ← cases.lenses.Book.raise_loop self t12 iter r
+    return r2
+  | .Break residual =>
+    return ((Rust.fromResidualExcept residual : (Except UInt8 UInt16)), self)
+
+def cases.lenses.Book.unsend.closure0 (arg1 : UInt8) (p : cases.lenses.Peer) : ((Option (Option UInt16)) × UInt8) := Id.run do
+  let t6 := arg1
+  let t5 := t6
+  return (p.sent.get t5, t5)
+
+def cases.lenses.Book.unsend.closure1 (arg1 : UInt8) (p : cases.lenses.Peer) : ((Option (Option UInt16)) × UInt8) := Id.run do
+  let t6 := arg1
+  let t5 := t6
+  return (p.sent.get t5, t5)
+
+def cases.lenses.Book.unsend.closure2 (arg1 : Unit) (s : (Option UInt16)) : ((Option UInt16) × (Option UInt16)) := Id.run do
+  let mut s := s
+  let ret := s
+  s := (none : (Option UInt16))
+  return (ret, s)
+
+def cases.lenses.Book.unsend.closure3 (arg1 : UInt8) (p : cases.lenses.Peer) : ((Option (Option UInt16)) × cases.lenses.Peer) := Id.run do
+  let mut p := p
+  let t6 := arg1
+  let t5 := t6
+  let r := Rust.BTreeMap.remove p.sent t5
+  p := { p with sent := r.1 }
+  return (r.2, p)
+
+def cases.lenses.Book.unsend.closure4 (arg1 : Unit) (p : cases.lenses.Peer) : cases.lenses.Peer := Id.run do
+  let mut p := p
+  p := { p with answering := !p.answering }
+  return p
+
+def cases.lenses.Book.unsend.closure5 (arg1 : Unit) (t : cases.lenses.Tally) : Rust.M (UInt8 × cases.lenses.Tally) := do
+  let mut t := t
+  t := { t with hits := (← t.hits +? 1) }
+  return (t.last, t)
+
+def cases.lenses.Book.unsend (self : cases.lenses.Book) (k : UInt8) (j : UInt8) : Rust.M (((Option UInt16) × (Option UInt16) × (Option Unit) × (Option UInt8)) × cases.lenses.Book) := do
+  let mut self := self
+  let t9 := k
+  let r := ((self.peers.get t9).map (cases.lenses.Book.unsend.closure0 j)).getD default
+  let r1 := r.1.map (fun x => (x, (none : (Option UInt16))))
+  self := if r1.isSome then { self with peers := self.peers.setAt t9 { self.peers.valueAt t9 with sent := (self.peers.valueAt t9).sent.setAt r.2 r1.get!.2 } } else self
+  let mut taken := r1.bind Prod.fst
+  if taken.isNone then
+    let t20 := j
+    let r2 := ((self.peers.get t20).map (cases.lenses.Book.unsend.closure1 j)).getD default
+    let r3 := r2.1.map (cases.lenses.Book.unsend.closure2 ())
+    self := if r3.isSome then { self with peers := self.peers.setAt t20 { self.peers.valueAt t20 with sent := (self.peers.valueAt t20).sent.setAt r2.2 r3.get!.2 } } else self
+    taken := r3.bind Prod.fst
+  let t28 := j
+  let r4 := (self.peers.get t28).map (cases.lenses.Book.unsend.closure3 k)
+  self := if r4.isSome then { self with peers := self.peers.setAt t28 r4.get!.2 } else self
+  let removed := r4.bind Prod.fst
+  let t35 := k
+  let r5 := (self.peers.get t35).map (cases.lenses.Book.unsend.closure4 ())
+  self := if r5.isSome then { self with peers := self.peers.setAt t35 r5.get! } else self
+  let flipped := r5.map (fun _ => ())
+  let t41 := k
+  let r6 ← Rust.mapM (self.tallies.get t41) (cases.lenses.Book.unsend.closure5 ())
+  self := if r6.isSome then { self with tallies := self.tallies.setAt t41 r6.get!.2 } else self
+  let hit := r6.map Prod.fst
+  return ((taken, removed.join, flipped, hit), self)
+
+def cases.lenses.Book.retell.closure0 (arg1 : Unit) (s : (Option UInt16)) : (Option UInt16) :=
+  s
+
+def cases.lenses.Book.retell.closure1 (arg1 : Bool) (arg2 : (Option UInt16)) : Bool := Id.run do
+  let t3 := arg1
+  return t3
+
+def cases.lenses.Book.retell.closure2 (arg1 : Unit) (t : cases.lenses.Tally) : Bool :=
+  decide (t.hits > 1)
+
+def cases.lenses.Book.retell (self : cases.lenses.Book) (k : UInt8) (j : UInt8) (x : UInt16) : Rust.M ((Except UInt8 Bool) × cases.lenses.Book) := do
+  let mut self := self
+  let t9 := k
+  let t11 := "a peer"
+  unless (self.peers.get t9).isSome do throw t11
+  let t16 := j
+  if (self.peers.valueAt t9).sent.containsKey t16 then
+    let t21 := j
+    let s := ((self.peers.valueAt t9).sent.get t21).bind (cases.lenses.Book.retell.closure0 ())
+    let t27 := "sent"
+    unless s.isSome do throw t27
+    self := { self with peers := self.peers.setAt t9 { self.peers.valueAt t9 with sent := (self.peers.valueAt t9).sent.setAt t21 (some x) } }
+  let t34 := j
+  let t29 := Rust.branchExcept (Rust.okOr (self.peers.get t34) (0 : UInt8))
+  match t29 with
+  | .Continue t29_0 =>
+    let t47 := k
+    let t41 := Rust.branchExcept (Rust.okOr (((self.peers.valueAt t34).sent.get t47).filter (cases.lenses.Book.retell.closure1 (self.peers.valueAt t34).answering)) (1 : UInt8))
+    match t41 with
+    | .Continue t41_0 =>
+      self := { self with peers := self.peers.setAt t34 { self.peers.valueAt t34 with sent := (self.peers.valueAt t34).sent.setAt t47 (none : (Option UInt16)) } }
+      let t62 := k
+      return ((Except.ok (Option.any (cases.lenses.Book.retell.closure2 ()) (self.tallies.get t62)) : (Except UInt8 Bool)), self)
+    | .Break residual1 =>
+      return ((Rust.fromResidualExcept residual1 : (Except UInt8 Bool)), self)
+  | .Break residual =>
+    return ((Rust.fromResidualExcept residual : (Except UInt8 Bool)), self)
+
+def cases.lenses.Book.drain.closure0 (arg1 : Unit) (p : cases.lenses.Primed) : UInt8 :=
+  p.x0
+
+def cases.lenses.Book.drain.closure1 (arg1 : UInt8) (arg2 : UInt8) (p : cases.lenses.Peer) : Rust.M (Bool × cases.lenses.Peer) := do
+  let mut p := p
+  let j := arg2
+  p := { p with answering := !p.answering }
+  let t7 := (← j *? 90)
+  let t10 := (p.sent.len).toUInt8
+  let t15 := arg1
+  return (decide ((← t7 +? t10) > t15), p)
+
+def cases.lenses.Book.drain.closure2 (arg1 : Unit) (p : cases.lenses.Primed) : UInt8 :=
+  p.x0
+
+def cases.lenses.Primed.Default.default' : cases.lenses.Primed :=
+  ({ x0 := (9 : UInt8) } : cases.lenses.Primed)
+
+def cases.lenses.Book.drain (self : cases.lenses.Book) (k : UInt8) : Rust.M ((((Array UInt8) × (Option cases.lenses.Seeded)) × ((Option UInt8) × (Option UInt8))) × cases.lenses.Book) := do
+  let mut self := self
+  let r := self.log.map (fun x => (x, (#[] : (Array UInt8))))
+  self := if r.isSome then { self with log := some r.get!.2 } else self
+  let log := (r.map Prod.fst).getD (#[] : (Array UInt8))
+  let t11 := k
+  let r1 := (self.seeds.get t11).map (fun x => (x, (cases.lenses.Seeded.Default.default')))
+  self := if r1.isSome then { self with seeds := self.seeds.setAt t11 r1.get!.2 } else self
+  let seed := r1.map Prod.fst
+  let mut primed := (some ({ x0 := k } : cases.lenses.Primed) : (Option cases.lenses.Primed))
+  let r2 := primed.map (fun x => (x, (cases.lenses.Primed.Default.default')))
+  primed := if r2.isSome then some r2.get!.2 else primed
+  let was := (r2.map Prod.fst).map (cases.lenses.Book.drain.closure0 ())
+  self := { self with peers := (← Rust.BTreeMap.retainM self.peers (cases.lenses.Book.drain.closure1 k)) }
+  return (((log, seed), (was, primed.map (cases.lenses.Book.drain.closure2 ()))), self)
 
 def cases.text.measure (s : String) : (UInt64 × Bool × (Array UInt8)) := Id.run do
   let t7 := Rust.asBytes s
@@ -1570,6 +1771,54 @@ def cases.options.kept (v : (Array UInt8)) (w : (Array UInt8)) (s : (Rust.BTreeS
     v := (← v.filterM (cases.options.kept.closure1 x))
   let t26 := x
   return (v, empty, w.isEmpty, s.get t26)
+
+def cases.options.distinct.closure0 (arg1 : (Rust.BTreeSet UInt8)) (arg2 : (UInt8 × UInt8)) : (Bool × (Rust.BTreeSet UInt8)) := Id.run do
+  let mut arg1 := arg1
+  let a := arg2.1
+  let b := arg2.2
+  if b < 200 then
+    let r := Rust.BTreeSet.insert arg1 a
+    arg1 := r.1
+    return (r.2, arg1)
+  else
+    return (false, arg1)
+
+def cases.options.distinct.closure1 (arg1 : (UInt8 × UInt8)) (arg2 : (UInt8 × UInt8)) : Rust.M (Bool × (UInt8 × UInt8)) := do
+  let mut arg1 := arg1
+  let a := arg2.1
+  arg1 := ((← arg1.1 +? 1), arg1.2)
+  if a = arg1.2 then
+    return ((decide (arg1.1 > 1)), arg1)
+  else
+    return (false, arg1)
+
+def cases.options.distinct.closure2 (arg1 : Unit) (arg2 : (UInt8 × UInt8)) : Rust.M UInt8 := do
+  let a := arg2.1
+  let b := arg2.2
+  return (← a +? b)
+
+def cases.options.distinct.closure3 (arg1 : (UInt8 × UInt8)) (s : UInt8) : Rust.M (Bool × (UInt8 × UInt8)) := do
+  let mut arg1 := arg1
+  arg1 := ((← arg1.1 +? s), arg1.2)
+  let t10 := arg1.2
+  return (decide (s = t10), arg1)
+
+def cases.options.distinct (v : (Array (UInt8 × UInt8))) (x : UInt8) : Rust.M (Bool × UInt64 × Bool × Bool × UInt8) := do
+  let mut seen := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))
+  let t6 := v.toList
+  let r := Rust.allState (cases.options.distinct.closure0) seen t6
+  seen := r.2
+  let fresh := r.1
+  let n : UInt8 := 0
+  let t13 := v.toList
+  let r1 ← Rust.anyStateM (cases.options.distinct.closure1) (n, x) t13
+  let found := r1.1
+  let mut hits : UInt8 := 0
+  let t19 := Rust.lazyMap (cases.options.distinct.closure2 ()) (Rust.lazy (v.toList))
+  let r2 ← Rust.lazyAnyState (cases.options.distinct.closure3) (hits, x) t19
+  hits := r2.2.1
+  let summed := r2.1
+  return (fresh, seen.len, found, summed, hits)
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0
