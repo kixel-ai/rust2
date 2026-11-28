@@ -222,6 +222,20 @@ impl<'tcx> Fx<'_, 'tcx> {
 					)),
 				}
 			}
+			"Iterator::position" => {
+				let it = self.list_mut(call)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				match it.deferred || f.monadic {
+					false => compound(
+						format!("({}.findIdx? {}).map Nat.toUInt64", it.ex.paren(), f.f.paren()),
+						&[&it.ex, &f.f],
+					),
+					true => bound(compound(
+						format!("Rust.lazyPosition {} {}", f.action(), it.lazy()),
+						&[&it.ex, &f.f],
+					)),
+				}
+			}
 			"Iterator::next" => {
 				let place = self.mutable_arg(&call.args[0].node, span)?;
 				let ty = place.ty(self.body, tcx).ty;
@@ -602,6 +616,100 @@ impl<'tcx> Fx<'_, 'tcx> {
 					compound(format!("{}.map {}", o.paren(), f.f.paren()), &[&o, &f.f])
 				}
 			}
+			"Option::and_then" | "Option::is_none_or" => {
+				let o = self.operand(&call.args[0].node, span)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				let text = match (key, f.monadic) {
+					("Option::and_then", false) => format!("{}.bind {}", o.paren(), f.f.paren()),
+					("Option::and_then", true) => format!("Rust.bindM {} {}", o.paren(), f.f.paren()),
+					(_, false) => format!("Option.all {} {}", f.f.paren(), o.paren()),
+					(_, true) => format!("Rust.isNoneOrM {} {}", o.paren(), f.f.paren()),
+				};
+				let ex = compound(text, &[&o, &f.f]);
+				if f.monadic { bound(ex) } else { ex }
+			}
+			"Option::filter" => {
+				let o = self.operand(&call.args[0].node, span)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				match f.monadic {
+					true => bound(compound(
+						format!("Rust.filterM {} {}", o.paren(), f.f.paren()),
+						&[&o, &f.f],
+					)),
+					false => compound(format!("{}.filter {}", o.paren(), f.f.paren()), &[&o, &f.f]),
+				}
+			}
+			"Option::zip" | "Option::flatten" if self.cx.holds_mut(call.destination.ty(self.body, tcx).ty) => {
+				return refuse(
+					span,
+					"an `Option` holding a mutable reference through `zip` or `flatten` is not supported",
+				);
+			}
+			"Option::zip" => {
+				let a = self.operand(&call.args[0].node, span)?;
+				let b = self.operand(&call.args[1].node, span)?;
+				compound(format!("Rust.zip {} {}", a.paren(), b.paren()), &[&a, &b])
+			}
+			"Option::flatten" => {
+				let o = self.operand(&call.args[0].node, span)?;
+				compound(format!("{}.join", o.paren()), &[&o])
+			}
+			"Option::map_or" => {
+				// The default is an argument, so Rust makes it whatever the option holds.
+				let o = self.operand(&call.args[0].node, span)?;
+				let d = self.operand(&call.args[1].node, span)?;
+				let f = self.closure(&call.args[2].node, span)?;
+				let text = match f.monadic {
+					true => format!("Rust.mapOrM {} {} {}", o.paren(), d.paren(), f.f.paren()),
+					false => format!("{}.elim {} {}", o.paren(), d.paren(), f.f.paren()),
+				};
+				let ex = compound(text, &[&o, &d, &f.f]);
+				if f.monadic { bound(ex) } else { ex }
+			}
+			// A closure of no arguments is its definition applied to what it captures: a thunk
+			// makes it only on the branch that calls it.
+			"Option::or_else" | "bool::then" => {
+				let x = self.operand(&call.args[0].node, span)?;
+				let f = self.thunk(&call.args[1].node, span, ops)?;
+				let text = match (key, f.monadic) {
+					("Option::or_else", false) => format!("{}.orElse (fun _ => {})", x.paren(), f.f.text),
+					("Option::or_else", true) => format!("Rust.orElseM {} (fun _ => {})", x.paren(), f.f.text),
+					(_, false) => format!("if {} then some {} else none", x.text, f.f.paren()),
+					(_, true) => format!("Rust.thenM {} (fun _ => {})", x.paren(), f.f.text),
+				};
+				let ex = compound(text, &[&x, &f.f]);
+				if f.monadic { bound(ex) } else { ex }
+			}
+			// A reference to what the option holds is that value, as `&T` is.
+			"Option::as_ref" => {
+				let t = call.gargs.type_at(0);
+				if self.cx.holds_mut(t) {
+					return refuse(span, format!("borrowing `{t}` inside an `Option` is not supported"));
+				}
+				self.operand(&call.args[0].node, span)?
+			}
+			"Vec::is_empty" | "slice::is_empty" => {
+				let v = self.operand(&call.args[0].node, span)?;
+				compound(format!("{}.isEmpty", v.paren()), &[&v])
+			}
+			"Vec::retain" => {
+				let place = self.mutable_arg(&call.args[0].node, span)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				let cur = self.read_place(place, span)?;
+				// Each item once, in order, as Rust's `retain` calls its closure.
+				let new = compound(
+					format!(
+						"{}.filter{} {}",
+						cur.paren(),
+						if f.monadic { "M" } else { "" },
+						f.f.paren()
+					),
+					&[&cur, &f.f],
+				);
+				let new = if f.monadic { bound(new) } else { new };
+				self.assign(place, new, span, ops)?;
+				return Ok(true);
+			}
 			"Option::expect" | "Option::unwrap" => {
 				let o = self.operand(&call.args[0].node, span)?;
 				let msg = if key == "Option::unwrap" {
@@ -778,7 +886,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				atom(format!("(Rust.{ns}.empty : {ty})"))
 			}
-			"BTreeMap::get" | "BTreeMap::get_key_value" | "BTreeMap::contains_key" | "BTreeSet::contains" => {
+			"BTreeMap::get"
+			| "BTreeMap::get_key_value"
+			| "BTreeMap::contains_key"
+			| "BTreeSet::contains"
+			| "BTreeSet::get" => {
 				let n = call.gargs.len();
 				let (k, q) = (call.gargs.type_at(0), call.gargs.type_at(n - 1));
 				if !self.same_key(k, q) {
@@ -788,7 +900,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let m = self.operand(&call.args[0].node, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
 				let f = match key {
-					"BTreeMap::get" => "get",
+					"BTreeMap::get" | "BTreeSet::get" => "get",
 					"BTreeMap::get_key_value" => "getKeyValue",
 					"BTreeMap::contains_key" => "containsKey",
 					_ => "contains",
@@ -981,7 +1093,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 						)
 					}
 					"Entry::or_insert_with" => {
-						let f = self.closure(&call.args[1].node, span)?;
+						let f = self.thunk(&call.args[1].node, span, ops)?;
 						(f.f, f.monadic)
 					}
 					// Made whether the key is there or not, as Rust evaluates it first.
@@ -1119,6 +1231,17 @@ impl<'tcx> Fx<'_, 'tcx> {
 
 	/// The closure operand `op` as a Lean function, or a function item passed in its place.
 	fn closure(&mut self, op: &Operand<'tcx>, span: Span) -> R<Lambda> {
+		self.closure_in(op, span, None)
+	}
+
+	/// The closure operand `op` of no arguments as a thunk's body. What it captures is made
+	/// here, before the call, as Rust makes it, so a bind in it never sits in the branch or
+	/// `fun` that calls it, where Lean cannot lift it.
+	fn thunk(&mut self, op: &Operand<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<Lambda> {
+		self.closure_in(op, span, Some(ops))
+	}
+
+	fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
 		if let ty::FnDef(f, args) = *ty.kind() {
@@ -1138,6 +1261,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 			return refuse(span, "a closure taking a mutable reference is not supported");
 		}
 		let env = self.operand(op, span)?;
+		let env = match ops {
+			Some(ops) => self.eager(env, ty, span, ops)?,
+			None => env,
+		};
 		let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
 		let mut text = self.cx.fn_name(did);
 		for (param, arg) in all_params(tcx, did).iter().zip(cargs.as_closure().parent_args()) {
@@ -1432,6 +1559,8 @@ pub(super) fn passed_model(key: &str) -> Option<&'static str> {
 		"BTreeMap::values" => "Rust.BTreeMap.values",
 		"BTreeMap::len" => "Rust.BTreeMap.len",
 		"BTreeMap::is_empty" => "Rust.BTreeMap.isEmpty",
+		"Option::is_some" => "Option.isSome",
+		"Option::as_ref" => "id",
 		_ => return None,
 	})
 }
