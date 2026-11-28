@@ -535,11 +535,19 @@ pub mod cases {
 			}
 		}
 
+		#[derive(Clone, Default, PartialEq, Eq, Debug)]
+		pub struct Peer {
+			pub sent: BTreeMap<u8, Option<u16>>,
+			pub answering: bool,
+		}
+
+		#[derive(Clone)]
 		pub struct Book {
 			pub tallies: BTreeMap<u8, Tally>,
 			pub nested: BTreeMap<u8, BTreeMap<u8, u16>>,
 			pub seeds: BTreeMap<u8, Seeded>,
 			pub log: Option<Vec<u8>>,
+			pub peers: BTreeMap<u8, Peer>,
 		}
 
 		impl Book {
@@ -623,6 +631,81 @@ pub mod cases {
 				self.log.get_or_insert_default().push(x ^ 1);
 				let old = std::mem::replace(&mut self.log, None);
 				(taken, old, Tally::default())
+			}
+
+			/// A closure returning a `&mut` into what `get_mut` points at, which extends its lens,
+			/// then `filter` reading through it.
+			pub fn end(&mut self, k: u8, j: u8) -> bool {
+				let n = self.nested.get_mut(&k).and_then(|n| n.get_mut(&j));
+				let Some(n) = n.filter(|n| **n != 0) else {
+					return false;
+				};
+				*n -= 1;
+				true
+			}
+
+			/// `ok_or` and `?` on a composed lens whose key the closure computes, panicking only if
+			/// it runs, and writes through it in a loop, whose overflow panics.
+			pub fn raise(&mut self, k: u8, j: u8, by: &[u16]) -> Result<u16, u8> {
+				let n = self.nested.get_mut(&k).and_then(|n| n.get_mut(&(j + 1))).ok_or(0)?;
+				for &b in by {
+					*n += b;
+				}
+				Ok(*n)
+			}
+
+			/// Closures that write through the `&mut` an option holds: removing through a field,
+			/// `Option::take` passed by name and called, and a write returning `()`.
+			pub fn unsend(&mut self, k: u8, j: u8) -> (Option<u16>, Option<u16>, Option<()>, Option<u8>) {
+				let mut taken = self.peers.get_mut(&k).and_then(|p| p.sent.get_mut(&j)).and_then(Option::take);
+				if taken.is_none() {
+					taken = self.peers.get_mut(&j).and_then(|p| p.sent.get_mut(&j)).and_then(|s| s.take());
+				}
+				let removed = self.peers.get_mut(&j).and_then(|p| p.sent.remove(&k));
+				let flipped = self.peers.get_mut(&k).map(|p| p.answering = !p.answering);
+				let hit = self.tallies.get_mut(&k).map(|t| {
+					t.hits += 1;
+					t.last
+				});
+				(taken, removed.flatten(), flipped, hit)
+			}
+
+			/// A composed lens from a `&mut` that `expect` took out, written through `expect`, and
+			/// `filter` on `get_mut` by a flag beside the map.
+			pub fn retell(&mut self, k: u8, j: u8, x: u16) -> Result<bool, u8> {
+				let p = self.peers.get_mut(&k).expect("a peer");
+				if p.sent.contains_key(&j) {
+					let s = p.sent.get_mut(&j).and_then(|s| s.as_mut());
+					*s.expect("sent") = x;
+				}
+				let p = self.peers.get_mut(&j).ok_or(0)?;
+				let s = p.sent.get_mut(&k).filter(|_| p.answering).ok_or(1)?;
+				*s = None;
+				Ok(self.tallies.get_mut(&k).as_ref().is_some_and(|t| t.hits > 1))
+			}
+
+			/// `as_mut` and `mem::take` passed by name, of a `Default` written by hand too, and
+			/// `retain` whose closure writes each value and may panic partway.
+			pub fn drain(&mut self, k: u8) -> ((Vec<u8>, Option<Seeded>), (Option<u8>, Option<u8>)) {
+				let log = self.log.as_mut().map(std::mem::take).unwrap_or_default();
+				let seed = self.seeds.get_mut(&k).map(std::mem::take);
+				let mut primed = Some(Primed(k));
+				let was = primed.as_mut().map(std::mem::take).map(|p| p.0);
+				self.peers.retain(|&j, p| {
+					p.answering = !p.answering;
+					j * 90 + p.sent.len() as u8 > k
+				});
+				((log, seed), (was, primed.map(|p| p.0)))
+			}
+		}
+
+		/// A `Default` written by hand that only a `mem::take` passed by name makes, after
+		/// its caller so that only that call orders it first.
+		pub struct Primed(pub u8);
+
+		impl Default for Primed {
+			fn default() -> Self {
+				Primed(9)
 			}
 		}
 	}
@@ -1068,6 +1151,25 @@ pub mod cases {
 			}
 			(v, empty, w.is_empty(), s.get(&x).copied())
 		}
+
+		/// Closures that change what they capture, which `all` and `any` thread from item to
+		/// item: a set captured by `&mut` and read after, a count kept by value, and a sum over
+		/// items a closure that may panic makes, whose own overflow may panic.
+		pub fn distinct(v: &[(u8, u8)], x: u8) -> (bool, usize, bool, bool, u8) {
+			let mut seen = BTreeSet::new();
+			let fresh = v.iter().all(|(a, b)| *b < 200 && seen.insert(a));
+			let mut n = 0u8;
+			let found = v.iter().any(move |&(a, _)| {
+				n += 1;
+				a == x && n > 1
+			});
+			let mut hits = 0u8;
+			let summed = v.iter().map(|&(a, b)| a + b).any(|s| {
+				hits += s;
+				s == x
+			});
+			(fresh, seen.len(), found, summed, hits)
+		}
 	}
 }
 
@@ -1485,10 +1587,16 @@ pub mod refused {
 		f(1)
 	}
 
+	/// A closure that changes what it captures, passed where no model threads it.
 	pub fn counts(v: &[u8]) -> usize {
 		let mut n = 0;
-		v.iter().for_each(|_| n += 1);
-		n
+		v.iter()
+			.filter(|_| {
+				n += 1;
+				true
+			})
+			.count()
+			+ n
 	}
 
 	/// `any` consumes what it reads, which the next `any` then skips.
@@ -1552,9 +1660,21 @@ pub mod refused {
 		a.count_ones()
 	}
 
-	/// A closure returning a `&mut` into a map, which its caller would take for a copy.
+	/// A closure writing through its `&mut` argument before returning a `&mut` into it, which
+	/// its caller would write back before the lens.
 	pub fn nested_mut(m: &mut std::collections::BTreeMap<u8, std::collections::BTreeMap<u8, u8>>, a: u8, b: u8) {
-		if let Some(v) = m.get_mut(&a).and_then(|n| n.get_mut(&b)) {
+		let n = m.get_mut(&a).and_then(|n| {
+			n.remove(&a);
+			n.get_mut(&b)
+		});
+		if let Some(v) = n {
+			*v = 0;
+		}
+	}
+
+	/// A closure returning a bare `&mut`, which no model composes.
+	pub fn field_mut(m: &mut std::collections::BTreeMap<u8, (u8, u8)>, a: u8) {
+		if let Some(v) = m.get_mut(&a).map(|n| &mut n.0) {
 			*v = 0;
 		}
 	}
@@ -1569,11 +1689,11 @@ pub mod refused {
 		Ok(*m.get(&0).ok_or(0u8)?)
 	}
 
-	/// A closure that writes through the `&mut` it is passed.
-	pub fn map_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> Option<u8> {
-		m.get_mut(&k).map(|v| {
+	/// A closure that writes through the `&mut` it is passed, where no model writes it back.
+	pub fn map_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
+		m.get_mut(&k).is_some_and(|v| {
 			*v = 0;
-			1
+			true
 		})
 	}
 
@@ -1654,12 +1774,6 @@ pub mod refused {
 	}
 
 	/// moq-net's `Path` read through its representation, which its model replaces.
-	/// A reference into an `Option` that holds a lens.
-	pub fn peek_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
-		let o = m.get_mut(&k);
-		o.as_ref().is_some_and(|v| **v > 1)
-	}
-
 	/// A lens paired with another value.
 	pub fn zip_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
 		m.get_mut(&k).zip(Some(k)).is_some()
