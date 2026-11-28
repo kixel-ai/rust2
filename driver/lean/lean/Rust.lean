@@ -344,6 +344,45 @@ def mapM {α β : Type} (o : Option α) (f : α → M β) : M (Option β) :=
   | some x => some <$> f x
   | none => pure none
 
+/-- `Option::and_then` with a closure that may panic. -/
+def bindM {α β : Type} (o : Option α) (f : α → M (Option β)) : M (Option β) :=
+  match o with
+  | some x => f x
+  | none => pure none
+
+/-- `Option::is_none_or` with a closure that may panic. -/
+def isNoneOrM {α : Type} (o : Option α) (f : α → M Bool) : M Bool :=
+  match o with
+  | some x => f x
+  | none => pure true
+
+/-- `Option::map_or` with a closure that may panic. -/
+def mapOrM {α β : Type} (o : Option α) (d : β) (f : α → M β) : M β :=
+  match o with
+  | some x => f x
+  | none => pure d
+
+/-- `Option::or_else` with a closure that may panic, run only for `none`. -/
+def orElseM {α : Type} (o : Option α) (f : Unit → M (Option α)) : M (Option α) :=
+  match o with
+  | some x => pure (some x)
+  | none => f ()
+
+/-- `Option::filter` with a closure that may panic. -/
+def filterM {α : Type} (o : Option α) (f : α → M Bool) : M (Option α) :=
+  match o with
+  | some x => do pure (if ← f x then some x else none)
+  | none => pure none
+
+/-- `Option::zip`. -/
+def zip {α β : Type} : Option α → Option β → Option (α × β)
+  | some a, some b => some (a, b)
+  | _, _ => none
+
+/-- `bool::then` with a closure that may panic, run only for `true`. -/
+def thenM {α : Type} (b : Bool) (f : Unit → M α) : M (Option α) :=
+  if b then some <$> f () else pure none
+
 /-- `&s[..e]`, panicking as Rust's range index does. -/
 def sliceTo {α : Type} (s : Array α) (e : UInt64) : M (Array α) :=
   if e.toNat ≤ s.size then pure (s.extract 0 e.toNat)
@@ -633,6 +672,18 @@ def lazyFindMap {α β : Type} (f : α → M (Option β)) : List (Lazy α) → M
     | some x => pure (some x)
     | none => lazyFindMap f r
 
+/-- `Iterator::position` from the `n`th item, the rest of a run `xs` first, making items only
+until one passes. -/
+def lazyPositionFrom {α : Type} (g : α → M Bool) : Nat → List α → List (Lazy α) → M (Option UInt64)
+  | n, x :: xs, r => do if ← g x then pure (some n.toUInt64) else lazyPositionFrom g (n + 1) xs r
+  | n, [], t :: r => do lazyPositionFrom g n (← t ()) r
+  | _, [], [] => pure none
+termination_by _ xs r => (r.length, xs.length)
+
+/-- `Iterator::position`, making items only until one passes. -/
+def lazyPosition {α : Type} (g : α → M Bool) (l : List (Lazy α)) : M (Option UInt64) :=
+  lazyPositionFrom g 0 [] l
+
 /-- A fold over every item, each made as the fold reaches it. -/
 def lazyFold {α β : Type} (f : β → α → M β) (b : β) : List (Lazy α) → M β
   | [] => pure b
@@ -799,6 +850,10 @@ def empty {κ : Type} : BTreeSet κ := ⟨[]⟩
 /-- `BTreeSet::contains`. -/
 def contains {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : Bool :=
   s.items.any fun x => compare x k == .eq
+
+/-- `BTreeSet::get`: the item equal to `k`. -/
+def get {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : Option κ :=
+  s.items.find? fun x => compare x k == .eq
 
 /-- `BTreeSet::len`. -/
 def len {κ : Type} (s : BTreeSet κ) : UInt64 :=

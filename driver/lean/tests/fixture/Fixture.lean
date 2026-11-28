@@ -1419,6 +1419,144 @@ def cases.adaptors.held (v : (Array cases.adaptors.Kept)) (x : cases.adaptors.Ke
   let t13 := r
   return ((t13.toList).map (cases.adaptors.held.closure0 ())).toArray
 
+def cases.options.chained.closure0 (arg1 : UInt8) (a : UInt8) : (Option UInt8) := Id.run do
+  let t5 := arg1
+  return Rust.checkedAdd a t5
+
+def cases.options.chained.closure1 (arg1 : UInt8) (a : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (a > t5)
+
+def cases.options.chained.closure2 (arg1 : Unit) (a : UInt8) : Rust.M UInt16 := do
+  let t3 := a.toUInt16
+  return (← t3 *? 3)
+
+def cases.options.chained.closure3 (arg1 : (Option UInt8)) : (Option UInt8) := Id.run do
+  let t2 := arg1
+  return t2
+
+def cases.options.chained.closure4 (arg1 : UInt8) : Rust.M UInt8 := do
+  let t4 := arg1
+  let t2 := t4
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  return t2 / 2
+
+def cases.options.chained (o : (Option UInt8)) (p : (Option UInt8)) (x : UInt8) : Rust.M ((Option UInt8) × Bool × UInt16 × (Option UInt8) × (Option UInt8)) := do
+  let t12 := (← Rust.mapOrM o (7 : UInt16) (cases.options.chained.closure2 ()))
+  return (o.bind (cases.options.chained.closure0 x), Option.all (cases.options.chained.closure1 x) o, t12, o.orElse (fun _ => (cases.options.chained.closure3 p)), (← Rust.thenM (decide (x > 9)) (fun _ => (cases.options.chained.closure4 x))))
+
+def cases.options.chained_panics.closure4 (arg1 : UInt8) : Rust.M UInt8 := do
+  let t4 := arg1
+  let t2 := t4
+  return (← t2 +? 200)
+
+def cases.options.chained_panics.closure3.closure0 (arg1 : UInt8) (b : UInt8) : Rust.M UInt8 := do
+  let t6 := arg1
+  let t4 := t6
+  return (← b +? t4)
+
+def cases.options.chained_panics.closure3 (arg1 : ((Option UInt8) × UInt8)) : Rust.M (Option UInt8) := do
+  let t5 := arg1.1
+  let t6 := arg1.2
+  return (← Rust.mapM t5 (cases.options.chained_panics.closure3.closure0 t6))
+
+def cases.options.chained_panics.closure2 (arg1 : UInt8) (a : UInt8) : Rust.M UInt8 := do
+  let t6 := arg1
+  let t4 := t6
+  return (← a +? t4)
+
+def cases.options.chained_panics.closure1 (arg1 : UInt8) (a : UInt8) : Rust.M Bool := do
+  let t7 := arg1
+  let t5 := t7
+  return decide ((← a +? t5) > 9)
+
+def cases.options.chained_panics.closure0 (arg1 : UInt8) (a : UInt8) : Rust.M (Option UInt8) := do
+  let t7 := arg1
+  let t5 := t7
+  return (some (← a +? t5) : (Option UInt8))
+
+def cases.options.chained_panics (o : (Option UInt8)) (p : (Option UInt8)) (x : UInt8) (op : UInt8) : Rust.M (Option UInt8) := do
+  unless ¬((5 : UInt8) = (0 : UInt8)) do throw "attempt to calculate the remainder with a divisor of zero"
+  if (op % 5) = 0 then
+    return (← Rust.bindM o (cases.options.chained_panics.closure0 x))
+  else if (op % 5) = 1 then
+    return (some (if (← Rust.isNoneOrM o (cases.options.chained_panics.closure1 x)) then (1 : UInt8) else 0) : (Option UInt8))
+  else if (op % 5) = 2 then
+    return (some (← Rust.mapOrM o x (cases.options.chained_panics.closure2 x)) : (Option UInt8))
+  else if (op % 5) = 3 then
+    return (← Rust.orElseM o (fun _ => (cases.options.chained_panics.closure3 (p, x))))
+  else
+    return (← Rust.thenM (decide (x > 9)) (fun _ => (cases.options.chained_panics.closure4 x)))
+
+def cases.options.nested.closure0 (arg1 : Unit) (i : (Option UInt8)) : (Option UInt8) :=
+  i
+
+def cases.options.nested (o : (Option (Option UInt8))) : (Bool × (Option UInt8) × (Option UInt8)) := Id.run do
+  let first := o.bind (cases.options.nested.closure0 ())
+  return (Option.all Option.isSome o, o.bind id, first)
+
+def cases.options.paired.closure0 (arg1 : UInt8) (a : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (a > t5)
+
+def cases.options.paired.closure1 (arg1 : UInt8) (arg2 : (Option UInt8)) : Bool := Id.run do
+  let t4 := arg1
+  return decide (t4 > 5)
+
+def cases.options.paired (o : (Option UInt8)) (p : (Option UInt8)) (x : UInt8) : ((Option UInt8) × (Option (UInt8 × UInt8)) × (Option UInt8)) :=
+  (o.filter (cases.options.paired.closure0 x), Rust.zip o p, ((some o : (Option (Option UInt8))).filter (cases.options.paired.closure1 x)).join)
+
+def cases.options.filter_panics.closure0 (arg1 : UInt8) (a : UInt8) : Rust.M Bool := do
+  let t6 := arg1
+  return decide ((← a +? t6) > 100)
+
+def cases.options.filter_panics (o : (Option UInt8)) (x : UInt8) : Rust.M (Option UInt8) := do
+  return (← Rust.filterM o (cases.options.filter_panics.closure0 x))
+
+def cases.options.positions.closure0 (arg1 : UInt8) (a : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (a = t5)
+
+def cases.options.positions.closure1 (arg1 : UInt8) (a : UInt8) : Rust.M Bool := do
+  let t6 := arg1
+  return decide ((← a +? t6) > 200)
+
+def cases.options.positions.closure2 (arg1 : UInt8) (a : UInt8) : Rust.M (Vector UInt8 2) := do
+  let t7 := arg1
+  return #v[a, (← a +? t7)]
+
+def cases.options.positions.closure3 (arg1 : Unit) (a : UInt8) : Bool :=
+  decide (a > 200)
+
+def cases.options.positions (v : (Array UInt8)) (x : UInt8) (op : UInt8) : Rust.M (Option UInt64) := do
+  unless ¬((3 : UInt8) = (0 : UInt8)) do throw "attempt to calculate the remainder with a divisor of zero"
+  if (op % 3) = 0 then
+    let t8 := v.toList
+    return (t8.findIdx? (cases.options.positions.closure0 x)).map Nat.toUInt64
+  else if (op % 3) = 1 then
+    let t13 := v.toList
+    return (← Rust.lazyPosition (cases.options.positions.closure1 x) (Rust.lazy t13))
+  else
+    let t18 := Rust.lazyFlatMap (cases.options.positions.closure2 x) Vector.toList (Rust.lazy (v.toList))
+    return (← Rust.lazyPosition (pure ∘ (cases.options.positions.closure3 ())) t18)
+
+def cases.options.kept.closure0 (arg1 : UInt8) (a : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (a ≠ t5)
+
+def cases.options.kept.closure1 (arg1 : UInt8) (a : UInt8) : Rust.M Bool := do
+  let t6 := arg1
+  return decide ((← a +? t6) > 100)
+
+def cases.options.kept (v : (Array UInt8)) (w : (Array UInt8)) (s : (Rust.BTreeSet UInt8)) (x : UInt8) : Rust.M ((Array UInt8) × Bool × Bool × (Option UInt8)) := do
+  let mut v := v
+  v := v.filter (cases.options.kept.closure0 x)
+  let empty := v.isEmpty
+  if x = 3 then
+    v := (← v.filterM (cases.options.kept.closure1 x))
+  let t26 := x
+  return (v, empty, w.isEmpty, s.get t26)
+
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0
 

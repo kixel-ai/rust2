@@ -244,6 +244,20 @@ def case : D (List String) := do
         let rs ← (List.replicate n ()).toArray.mapM fun _ => pair u64 u64
         pure ((← expect "first_range" (pure (first_range rs)) (opt u64))
           ++ (← expect "held" (pure (held (v.map (⟨·⟩)) ⟨k⟩)) (arr u8))))))
+  | 51 =>
+    let o ← opt u8; let p ← opt u8; let x ← u8; let op ← u8
+    let chained ← expect "chained" (cases.options.chained o p x)
+      (pair (opt u8) (pair boolean (pair u16 (pair (opt u8) (opt u8)))))
+    let panics ← expect "chained_panics" (cases.options.chained_panics o p x op) (opt u8)
+    let paired ← expect "paired" (pure (cases.options.paired o p x)) (pair (opt u8) (pair (opt (pair u8 u8)) (opt u8)))
+    let filtered ← expect "filter_panics" (cases.options.filter_panics o x) (opt u8)
+    let pv ← arr u8
+    let positions ← expect "positions" (cases.options.positions pv x op) (opt u64)
+    let n ← opt (opt u8)
+    let nested ← expect "nested" (pure (cases.options.nested n)) (pair boolean (pair (opt u8) (opt u8)))
+    let v ← arr u8; let w ← arr u8; let s ← set u8; let k ← u8
+    pure (chained ++ panics ++ paired ++ filtered ++ positions ++ nested
+      ++ (← expect "kept" (cases.options.kept v w s k) (pair (arr u8) (pair boolean (pair boolean (opt u8))))))
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

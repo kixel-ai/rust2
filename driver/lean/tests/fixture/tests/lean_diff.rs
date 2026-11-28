@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use fixture::cases::lenses::{Book, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, text};
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -310,7 +310,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(50);
+	let kind = 1 + rng.below(51);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -689,6 +689,38 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || adaptors::first_range(&rs));
 			let v: Vec<adaptors::Kept> = v.iter().map(|&b| adaptors::Kept(b)).collect();
 			outcome(&mut w, || adaptors::held(&v, &adaptors::Kept(k)));
+		}
+		51 => {
+			let opt = |rng: &mut Rng| (!rng.one_in(3)).then(|| rng.byte());
+			let (o, p, x, op) = (opt(rng), opt(rng), rng.byte(), rng.below(5) as u8);
+			w.put(o).put(p).put(x).put(op);
+			outcome(&mut w, || {
+				let (a, b, c, d, e) = options::chained(o, p, x);
+				(a, (b, (c, (d, e))))
+			});
+			outcome(&mut w, || options::chained_panics(o, p, x, op));
+			outcome(&mut w, || {
+				let (a, b, c) = options::paired(o, p, x);
+				(a, (b, c))
+			});
+			outcome(&mut w, || options::filter_panics(o, x));
+			let v = rng.bytes();
+			w.put(&v);
+			outcome(&mut w, || options::positions(&v, x, op));
+			let nested = (!rng.one_in(3)).then_some(o);
+			w.put(nested);
+			outcome(&mut w, || {
+				let (a, b, c) = options::nested(nested);
+				(a, (b, c))
+			});
+			let (v, u) = (rng.bytes(), rng.bytes());
+			let s: BTreeSet<u8> = (0..rng.below(4)).map(|_| rng.byte()).collect();
+			let k = if rng.one_in(3) { 3 } else { rng.byte() };
+			w.put(&v).put(&u).put(&s).put(k);
+			outcome(&mut w, || {
+				let (a, b, c, d) = options::kept(v, &u, &s, k);
+				(a, (b, (c, d)))
+			});
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();
