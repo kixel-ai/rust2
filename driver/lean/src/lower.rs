@@ -85,6 +85,8 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		refusals: Vec::new(),
 		recursive: HashSet::new(),
 		clone_params: HashMap::new(),
+		lens_closures: HashMap::new(),
+		stateful: HashSet::new(),
 		env: TypingEnv::fully_monomorphized(),
 	};
 	// The package's functions, and each dependency's a root names by its crate.
@@ -256,6 +258,12 @@ pub(crate) struct Cx<'tcx> {
 	/// Each crate's names a variable would shadow: its root's items', which begin the Lean
 	/// names of its other items, and every dependency's, which begins the names of its items.
 	root_names: std::cell::RefCell<HashMap<CrateNum, HashSet<String>>>,
+	/// For each closure that returns a `&mut` into its `&mut` argument, the steps from that
+	/// argument to what it returns, as [`Lens::steps`], each key one the closure returns.
+	lens_closures: HashMap<DefId, Vec<Proj>>,
+	/// The closures that change what they capture, whose definitions return what they capture
+	/// after their result, as a function's `&mut` parameters.
+	stateful: HashSet<DefId>,
 	/// For each function, the indices of the type parameters it relies on cloning by copy,
 	/// each with the translated function whose `clone` relies on it.
 	clone_params: HashMap<DefId, BTreeMap<u32, DefId>>,
@@ -632,6 +640,11 @@ impl<'tcx> Cx<'tcx> {
 			}
 		}
 		false
+	}
+
+	/// Whether `ty` is a closure that changes what it captures, which [`Cx::stateful`] records.
+	fn stateful_closure(&self, ty: Ty<'tcx>) -> bool {
+		matches!(ty.kind(), ty::Closure(did, _) if self.stateful.contains(did))
 	}
 
 	/// Whether `ty` is a `btree_map::VacantEntry` or `OccupiedEntry`, which a match on an
@@ -1123,14 +1136,12 @@ impl<'tcx> Cx<'tcx> {
 			ty::Never => "Empty".into(),
 			// A function item is its type alone: [`Fx::closure`] reads which function it is.
 			ty::FnDef(..) => "Unit".into(),
-			// A closure is what it captures; its body is a function of its own.
+			// A closure is what it captures, a `&mut` as the value it points at; its body is a
+			// function of its own.
 			ty::Closure(_, args) => {
 				let closure = args.as_closure();
 				let mut parts = Vec::new();
 				for up in closure.upvar_tys() {
-					if matches!(up.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
-						return refuse(span, "a closure that changes what it captures is not supported");
-					}
 					parts.push(self.ty(up, span)?);
 				}
 				match parts.as_slice() {
@@ -1659,7 +1670,13 @@ impl<'tcx> Cx<'tcx> {
 		let binders = self.binders(did)?;
 		let mut fx = Fx::new(self, did, body)?;
 		let nodes = fx.nodes()?;
-		let sig = fx.signature()?;
+		if fx.stateful() {
+			fx.cx.stateful.insert(did);
+		}
+		let sig = match fx.lens_closure() {
+			true => fx.lens_signature(&nodes)?,
+			false => fx.signature()?,
+		};
 		let lowered = structure::Function {
 			name: fx.cx.fn_name(did),
 			binders,
@@ -2060,7 +2077,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		// A `&mut` inside what the function returns, such as `get_mut`'s `Option<&mut V>`, which
 		// a caller would take for a copy.
 		let ret = &body.local_decls[mir::RETURN_PLACE];
-		if self.cx.holds_mut(ret.ty) {
+		if self.cx.holds_mut(ret.ty) && !self.lens_closure() {
 			// A closure's return place has no span of its own.
 			let span = match ret.source_info.span.is_empty() {
 				true => self.cx.tcx.def_span(self.did),
@@ -2080,14 +2097,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				continue;
 			}
 			if local.as_usize() >= 1 && local.as_usize() <= body.arg_count {
-				// A closure's environment, mutable when it is passed where a `FnMut` is taken,
-				// is read only: what it captures is a value the caller keeps.
-				if self.closure_env(local) && self.partial[local.as_usize()] > 0 {
-					return refuse(
-						decl.source_info.span,
-						"a closure that changes what it captures is not supported",
-					);
-				}
 				self.mutable.insert(local, Mutable::Param);
 				continue;
 			}
@@ -2108,12 +2117,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(stmt.source_info.span, "storing a mutable reference is not supported");
 				}
 				let target = match rvalue {
-					Rvalue::Ref(_, BorrowKind::Mut { .. }, borrowed) if self.closure_env(borrowed.local) => {
-						return refuse(
-							stmt.source_info.span,
-							"a closure that changes what it captures is not supported",
-						);
-					}
 					// A write through it could replace the lens the value holds, such as
 					// `mem::replace(&mut slot, other.get_mut(&k))`, which lowering cannot follow.
 					Rvalue::Ref(_, BorrowKind::Mut { .. }, borrowed)
@@ -2127,6 +2130,23 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					Rvalue::Ref(_, BorrowKind::Mut { .. }, borrowed) => *borrowed,
 					Rvalue::Use(Operand::Move(from) | Operand::Copy(from), _) if from.projection.is_empty() => {
 						Place::from(from.local).project_deeper(&[ProjectionElem::Deref], self.cx.tcx)
+					}
+					// A `&mut` copied out from behind a shared reference, as `**r` of an `r: &&mut V`
+					// reads it, which only a read goes through, or out of what a closure captures,
+					// which its environment holds the value of.
+					Rvalue::Use(Operand::Copy(from), _) | Rvalue::CopyForDeref(from)
+						if (matches!(from.projection.last(), Some(ProjectionElem::Deref))
+							&& matches!(
+								place_ty(body, self.cx.tcx, *from, from.projection.len() - 1).ty.kind(),
+								ty::Ref(_, _, ty::Mutability::Not)
+							))
+							|| (self.closure_env(from.local)
+								&& matches!(
+									from.projection.as_slice(),
+									[ProjectionElem::Deref, ProjectionElem::Field(..)]
+								)) =>
+					{
+						from.project_deeper(&[ProjectionElem::Deref], self.cx.tcx)
 					}
 					// Out of a value that holds it, such as `Some(r)` of `get_mut`'s result:
 					// a lens if a lens model made that value, which lowering checks.
@@ -2279,6 +2299,108 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		Ok(())
 	}
 
+	/// Whether this is a closure returning an `Option<&mut W>` into its one argument, a `&mut V`,
+	/// which lowers to the steps from that argument to what it returns, for `Option::and_then` to
+	/// add to its argument's lens.
+	fn lens_closure(&self) -> bool {
+		let tcx = self.cx.tcx;
+		let lone_mut =
+			|ty: Ty<'tcx>| matches!(ty.kind(), ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner));
+		tcx.is_closure_like(self.did)
+			&& self.body.arg_count == 2
+			&& lone_mut(self.body.local_decls[Local::from_usize(2)].ty)
+			&& matches!(self.body.local_decls[mir::RETURN_PLACE].ty.kind(),
+				ty::Adt(def, args) if self.cx.std_name(def.did()) == "Option" && lone_mut(args.type_at(0)))
+	}
+
+	/// A lens closure's signature: what it returns, a copy of what it points at, then each key its
+	/// steps read, which [`Cx::lens_closures`] records the steps of. The steps start at its
+	/// argument, which it may not write, since its caller writes nothing back.
+	fn lens_signature(&mut self, nodes: &[Node]) -> R<Signature> {
+		let span = self.cx.tcx.def_span(self.did);
+		let Some(lens) = self.carriers.get(&mir::RETURN_PLACE).cloned() else {
+			return refuse(span, "returning this mutable reference is not supported");
+		};
+		let arg = self.local_var[2].expect("parameters have variables");
+		if nodes
+			.iter()
+			.any(|n| n.ops.iter().any(|op| matches!(op, Op::Set { var, .. } if *var == arg)))
+		{
+			return refuse(
+				span,
+				"a closure that writes through its argument and returns a mutable reference into it is not supported",
+			);
+		}
+		let (base, mut steps, _) = self.resolve(lens.base, span, false)?;
+		if base != arg || steps.iter().any(|p| !matches!(p, Proj::Field(_) | Proj::Tuple(..))) {
+			return refuse(
+				span,
+				"returning a mutable reference other than into the closure's argument is not supported",
+			);
+		}
+		steps.extend(lens.steps);
+		let ret = self.local_var[0].expect("the return place has a variable");
+		let mut tys = vec![self.vars[ret].ty.clone()];
+		let mut texts = vec![self.vars[ret].name.clone()];
+		let mut reads: BTreeSet<usize> = [ret].into();
+		for step in &steps {
+			if let Proj::At(k, ty) = step {
+				tys.push(ty.clone());
+				texts.push(k.text.clone());
+				reads.extend(&k.reads);
+			}
+		}
+		self.cx.lens_closures.insert(self.did, steps);
+		let mut sig = self.signature()?;
+		let one = tys.len() == 1;
+		sig.ret = if one {
+			tys.remove(0)
+		} else {
+			format!("({})", tys.join(" × "))
+		};
+		sig.ret_value = Ex {
+			text: if one {
+				texts.remove(0)
+			} else {
+				format!("({})", texts.join(", "))
+			},
+			atom: true,
+			monadic: false,
+			reads,
+			prop: None,
+			lit: None,
+		};
+		Ok(sig)
+	}
+
+	/// Whether this is a closure that changes what it captures: it captures a `&mut`, or writes
+	/// or mutably borrows what it holds, so its definition returns its environment after its
+	/// result, recorded in [`Cx::stateful`].
+	fn stateful(&self) -> bool {
+		let env = Local::from_usize(1);
+		if !self.closure_env(env) || !matches!(self.body.local_decls[env].ty.kind(), ty::Ref(_, _, ty::Mutability::Mut))
+		{
+			return false;
+		}
+		let ty::Ref(_, closure, _) = self.body.local_decls[env].ty.kind() else {
+			unreachable!("matched")
+		};
+		let ty::Closure(_, args) = closure.kind() else {
+			return false;
+		};
+		args.as_closure()
+			.upvar_tys()
+			.iter()
+			.any(|u| matches!(u.kind(), ty::Ref(_, _, ty::Mutability::Mut)))
+			|| self.partial[1] > 0
+			|| self.body.basic_blocks.iter().any(|bb| {
+				bb.statements.iter().any(|s| {
+					matches!(&s.kind, StatementKind::Assign(a)
+						if matches!(a.1, Rvalue::Ref(_, BorrowKind::Mut { .. }, p) if p.local == env))
+				})
+			})
+	}
+
 	/// Whether `local` is a closure body's environment.
 	fn closure_env(&self, local: Local) -> bool {
 		local.as_usize() == 1 && self.cx.tcx.is_closure_like(self.did)
@@ -2313,7 +2435,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		for local in body.args_iter() {
 			let v = self.local_var[local.as_usize()].expect("parameters have variables");
 			params.push((self.vars[v].name.clone(), self.vars[v].ty.clone()));
-			if matches!(self.mutable.get(&local), Some(Mutable::Param)) && !self.closure_env(local) {
+			if matches!(self.mutable.get(&local), Some(Mutable::Param)) && (!self.closure_env(local) || self.stateful())
+			{
 				mutated.push(v);
 			}
 		}
@@ -2493,7 +2616,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					// A value holding a `&mut` moved whole keeps its lens.
 					if let Rvalue::Use(Operand::Move(from) | Operand::Copy(from), _) = rvalue
 						&& from.projection.is_empty()
-						&& let Some(lens) = self.carriers.get(&from.local).cloned()
+						&& let Some(lens) = self.carrier(from.local)
 					{
 						self.hold(place.local, lens, span)?;
 					}
@@ -2547,25 +2670,23 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 
 	/// The variable a write to `place` changes, and its value after.
 	fn write(&mut self, place: Place<'tcx>, value: Ex, span: Span) -> R<(usize, Ex)> {
-		let (base, projs, base_ty) = self.resolve(place, span, true)?;
+		let (base, projs, _) = self.resolve(place, span, true)?;
+		Ok((base, self.update_at(base, projs, value)))
+	}
+
+	/// Variable `base` with `value` written at the end of `projs` from it.
+	fn update_at(&self, base: usize, projs: Vec<Proj>, value: Ex) -> Ex {
 		let mut steps: Vec<(Ex, Proj)> = Vec::new();
 		let mut cur = var_ex(&self.vars, base);
-		let mut ty = base_ty;
 		for proj in projs {
-			let next_ty = self.proj_ty(ty, &proj);
 			steps.push((cur.clone(), proj.clone()));
 			cur = project(&cur, &proj);
-			ty = next_ty;
 		}
 		let mut new = value;
 		for (container, proj) in steps.into_iter().rev() {
 			new = update(&container, &proj, new);
 		}
-		Ok((base, new))
-	}
-
-	fn proj_ty(&self, ty: Ty<'tcx>, _proj: &Proj) -> Ty<'tcx> {
-		ty
+		new
 	}
 
 	/// A place as a variable and the projections from it. A write may not go through a
@@ -2612,14 +2733,24 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			}
 		};
 		let mut ty = place_ty(self.body, tcx, place, place.projection.len() - rest.len());
+		// Behind a shared reference, a `&mut` is read alone, as the value it points at: a value
+		// holding one is a copy that nothing writes while it can be read.
+		let mut shared = false;
+		// A `&mut` a closure captures, which its environment holds the value of.
+		let mut captured = false;
 		while let [elem, tail @ ..] = rest {
 			rest = tail;
+			let capture = std::mem::take(&mut captured);
 			match *elem {
 				ProjectionElem::Deref => match ty.ty.kind() {
-					ty::Ref(_, _, ty::Mutability::Not) => {}
+					ty::Ref(_, _, ty::Mutability::Not) => shared = true,
+					ty::Ref(_, _, ty::Mutability::Mut) if (shared && !write) || capture => {}
 					_ => return refuse(span, format!("dereferencing `{}` is not supported", ty.ty)),
 				},
-				ProjectionElem::Field(f, _) => projs.push(self.field(ty.ty, ty.variant_index, f, span)?),
+				ProjectionElem::Field(f, _) => {
+					captured = matches!(ty.ty.kind(), ty::Closure(..));
+					projs.push(self.field(ty.ty, ty.variant_index, f, span)?)
+				}
 				ProjectionElem::Downcast(_, v) => {
 					if write {
 						return refuse(span, "writing a variant's field in place is not supported");
@@ -3065,7 +3196,19 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	}
 
 	fn aggregate(&mut self, kind: &AggregateKind<'tcx>, ops: &[Operand<'tcx>], ty: Ty<'tcx>, span: Span) -> R<Ex> {
-		let vals = ops.iter().map(|op| self.operand(op, span)).collect::<R<Vec<_>>>()?;
+		let tcx = self.cx.tcx;
+		let vals = ops
+			.iter()
+			.map(|op| match (kind, op.ty(self.body, tcx).kind()) {
+				// A closure's `&mut` capture holds the value it borrows, which a model that calls
+				// the closure writes back.
+				(AggregateKind::Closure(..), ty::Ref(_, _, ty::Mutability::Mut)) => {
+					let place = self.mutable_arg(op, span)?;
+					self.read_place(place, span)
+				}
+				_ => self.operand(op, span),
+			})
+			.collect::<R<Vec<_>>>()?;
 		self.aggregate_values(kind, vals, ty, span)
 	}
 
@@ -3136,7 +3279,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				Ok(atom_of(format!("({ctor} {} : {lean_ty})", args.join(" ")), &refs))
 			}
 			AggregateKind::Closure(..) => {
-				// Refuses one that changes what it captures.
 				self.cx.ty(ty, span)?;
 				Ok(match vals.as_slice() {
 					[] => atom("()".into()),
@@ -3525,7 +3667,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				from.projection.as_slice(),
 				[] | [ProjectionElem::Downcast(..), ProjectionElem::Field(..)]
 			)
-			&& let Some(lens) = self.carriers.get(&from.local).cloned()
+			&& let Some(lens) = self.carrier(from.local)
 		{
 			if matches!(self.mutable.get(&local), Some(Mutable::Lens)) {
 				self.lenses.insert(local, lens);
@@ -3540,9 +3682,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	/// The lens of the value holding a `&mut` that `op` moves, if a lens model made it.
 	fn carrier_arg(&self, op: &Operand<'tcx>) -> Option<Lens<'tcx>> {
 		match op {
-			Operand::Move(p) | Operand::Copy(p) if p.projection.is_empty() => self.carriers.get(&p.local).cloned(),
+			Operand::Move(p) | Operand::Copy(p) if p.projection.is_empty() => self.carrier(p.local),
 			_ => None,
 		}
+	}
+
+	/// The lens `local` holds, or the local it copies.
+	fn carrier(&self, local: Local) -> Option<Lens<'tcx>> {
+		let local = self.copies.get(&local).copied().unwrap_or(local);
+		self.carriers.get(&local).cloned()
 	}
 
 	/// `key` as a lens holds it: as it is if it reads only parameters that never change, else in
@@ -4086,8 +4234,9 @@ enum Proj {
 		to: u64,
 		from_end: bool,
 	},
-	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it.
-	At(Ex),
+	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it, and the
+	/// key's Lean type.
+	At(Ex, String),
 	/// What an `Option` holds, which is `Some` wherever a lens reads it.
 	Some,
 }
@@ -4111,7 +4260,7 @@ fn project(base: &Ex, proj: &Proj) -> Ex {
 			};
 			compound(format!("{}.extract {from} {end}", base.paren()), &[base])
 		}
-		Proj::At(k) => compound(format!("{}.valueAt {}", base.paren(), k.paren()), &[base, k]),
+		Proj::At(k, _) => compound(format!("{}.valueAt {}", base.paren(), k.paren()), &[base, k]),
 		Proj::Some => atom_of(format!("{}.get!", base.paren()), &[base]),
 	}
 }
@@ -4140,7 +4289,7 @@ fn update(container: &Ex, proj: &Proj, value: Ex) -> Ex {
 			format!("{}.set! {}.toNat {}", container.paren(), i.paren(), value.paren()),
 			&[container, i, &value],
 		),
-		Proj::At(k) => compound(
+		Proj::At(k, _) => compound(
 			format!("{}.setAt {} {}", container.paren(), k.paren(), value.paren()),
 			&[container, k, &value],
 		),

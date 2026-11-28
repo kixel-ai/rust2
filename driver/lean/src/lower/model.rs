@@ -24,6 +24,29 @@ pub(super) struct Call<'a, 'tcx> {
 struct Lambda {
 	f: Ex,
 	monadic: bool,
+	/// Whether it takes a `&mut`, so returns the value it wrote there after its result, or alone
+	/// when the result is `()`.
+	writes: bool,
+	/// Whether its result is `()`.
+	unit: bool,
+	/// What it captures, if it changes it: then `f` takes it first and returns it after its
+	/// result, as [`Takes::State`] models thread it.
+	state: Option<Ex>,
+}
+
+/// What a model takes a closure for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Takes {
+	/// Values and shared references alone.
+	Values,
+	/// One `&mut` too, which the closure returns the value of after its result.
+	Mut,
+	/// A closure returning an `Option<&mut W>` into its `&mut` argument, as the steps between
+	/// them, for `Option::and_then` to add to its argument's lens.
+	Lens,
+	/// Values, by a closure that may change what it captures, which the model threads from
+	/// call to call and writes back to each place a `&mut` it captures borrows.
+	State,
 }
 
 impl Lambda {
@@ -199,6 +222,53 @@ impl<'tcx> Fx<'_, 'tcx> {
 				self.whole(ty, span)?;
 				let f = if deferred { "lazyPeek" } else { "listPeek" };
 				self.mutate(f, deferred, call, ops)?;
+				return Ok(true);
+			}
+			"Iterator::any" | "Iterator::all" if self.cx.stateful_closure(call.args[1].node.ty(self.body, tcx)) => {
+				let it = self.list_mut(call)?;
+				let op = &call.args[1].node;
+				let f = self.closure_in(op, span, None, Takes::State)?;
+				let state = f.state.clone().expect("a stateful closure");
+				let name = if key == "Iterator::any" { "any" } else { "all" };
+				let action = match f.monadic {
+					true => f.f.paren(),
+					false => format!("(fun s x => pure ({} s x))", f.f.text),
+				};
+				let (text, monadic) = match (it.deferred, f.monadic) {
+					(false, false) => (
+						format!("Rust.{name}State {} {} {}", f.f.paren(), state.paren(), it.ex.paren()),
+						false,
+					),
+					(false, true) => (
+						format!("Rust.{name}StateM {action} {} {}", state.paren(), it.ex.paren()),
+						true,
+					),
+					(true, _) => {
+						let lazy = if name == "any" { "lazyAnyState" } else { "lazyAllState" };
+						(
+							format!("Rust.{lazy} {action} {} {}", state.paren(), it.ex.paren()),
+							true,
+						)
+					}
+				};
+				let env = self.cx.ty(op.ty(self.body, tcx), span)?;
+				let r = self.var("r", format!("(Bool × {env})"), false);
+				self.before(ops, None, monadic);
+				ops.push(Op::Set {
+					var: r,
+					value: Ex {
+						monadic,
+						..compound(text, &[&it.ex, &f.f, &state])
+					},
+					bind: monadic,
+				});
+				let name = self.vars[r].name.clone();
+				let mut after = atom(format!("{name}.2"));
+				after.reads.insert(r);
+				self.write_captures(op, after, span, ops)?;
+				let mut result = atom(format!("{name}.1"));
+				result.reads.insert(r);
+				self.assign(call.destination, result, span, ops)?;
 				return Ok(true);
 			}
 			"Iterator::any" | "Iterator::all" | "Iterator::find" | "Iterator::find_map" => {
@@ -605,8 +675,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 			}
 			"Option::map" => {
+				let f = self.closure_in(&call.args[1].node, span, None, Takes::Mut)?;
+				if f.writes {
+					return self.through_lens(key, call, f, ops);
+				}
 				let o = self.operand(&call.args[0].node, span)?;
-				let f = self.closure(&call.args[1].node, span)?;
 				if f.monadic {
 					bound(compound(
 						format!("Rust.mapM {} {}", o.paren(), f.f.paren()),
@@ -617,8 +690,16 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 			}
 			"Option::and_then" | "Option::is_none_or" => {
+				let takes = if key == "Option::and_then" {
+					Takes::Mut
+				} else {
+					Takes::Values
+				};
+				let f = self.closure_in(&call.args[1].node, span, None, takes)?;
+				if f.writes {
+					return self.through_lens(key, call, f, ops);
+				}
 				let o = self.operand(&call.args[0].node, span)?;
-				let f = self.closure(&call.args[1].node, span)?;
 				let text = match (key, f.monadic) {
 					("Option::and_then", false) => format!("{}.bind {}", o.paren(), f.f.paren()),
 					("Option::and_then", true) => format!("Rust.bindM {} {}", o.paren(), f.f.paren()),
@@ -683,7 +764,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 			// A reference to what the option holds is that value, as `&T` is.
 			"Option::as_ref" => {
 				let t = call.gargs.type_at(0);
-				if self.cx.holds_mut(t) {
+				// A `&mut`'s copy, which only a shared reference reads now.
+				if self.cx.holds_mut(t) && !matches!(t.kind(), ty::Ref(_, inner, _) if !self.cx.holds_mut(*inner)) {
 					return refuse(span, format!("borrowing `{t}` inside an `Option` is not supported"));
 				}
 				self.operand(&call.args[0].node, span)?
@@ -691,6 +773,31 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"Vec::is_empty" | "slice::is_empty" => {
 				let v = self.operand(&call.args[0].node, span)?;
 				compound(format!("{}.isEmpty", v.paren()), &[&v])
+			}
+			// Each entry once, in ascending order, its value as the closure wrote it.
+			"BTreeMap::retain" => {
+				let place = self.mutable_arg(&call.args[0].node, span)?;
+				let f = self.closure_in(&call.args[1].node, span, None, Takes::Mut)?;
+				if !f.writes {
+					return refuse(span, "`BTreeMap::retain` of this closure is not supported");
+				}
+				let cur = self.read_place(place, span)?;
+				let m = if f.monadic { "M" } else { "" };
+				let new = compound(
+					format!("Rust.BTreeMap.retain{m} {} {}", cur.paren(), f.f.paren()),
+					&[&cur, &f.f],
+				);
+				let new = if f.monadic { bound(new) } else { new };
+				self.assign(place, new, span, ops)?;
+				return Ok(true);
+			}
+			"Option::take" => {
+				let place = self.mutable_arg(&call.args[0].node, span)?;
+				let cur = self.read_place(place, span)?;
+				let ty = self.cx.ty(call.destination.ty(self.body, tcx).ty, span)?;
+				self.assign(call.destination, cur, span, ops)?;
+				self.assign(place, atom(format!("(none : {ty})")), span, ops)?;
+				return Ok(true);
 			}
 			"Vec::retain" => {
 				let place = self.mutable_arg(&call.args[0].node, span)?;
@@ -1055,14 +1162,14 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let base = self.mutable_arg(&call.args[0].node, span)?;
 				let lean_k = self.cx.ty(k, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
-				let x = self.capture(x, lean_k, ops);
+				let x = self.capture(x, lean_k.clone(), ops);
 				let m = self.read_place(base, span)?;
 				let value = compound(format!("{}.get {}", m.paren(), x.paren()), &[&m, &x]);
 				self.hold(
 					dest.local,
 					Lens {
 						base,
-						steps: vec![Proj::At(x)],
+						steps: vec![Proj::At(x, lean_k)],
 					},
 					span,
 				)?;
@@ -1072,7 +1179,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let Some(lens) = self.carrier_arg(&call.args[0].node) else {
 					return refuse(span, "this map entry is not supported");
 				};
-				let [Proj::At(k)] = lens.steps.as_slice() else {
+				let [Proj::At(k, _)] = lens.steps.as_slice() else {
 					return refuse(span, "this map entry is not supported");
 				};
 				let k = k.clone();
@@ -1124,6 +1231,82 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				self.assign(lens.base, new, span, ops)?;
 				self.lenses.insert(dest.local, lens);
+			}
+			"Option::as_mut" => {
+				let base = self.mutable_arg(&call.args[0].node, span)?;
+				let o = self.read_place(base, span)?;
+				self.hold(
+					dest.local,
+					Lens {
+						base,
+						steps: vec![Proj::Some],
+					},
+					span,
+				)?;
+				self.assign(dest, o, span, ops)?;
+			}
+			// A closure returning a `&mut` into what the option points at: its lens is the
+			// option's, then the closure's steps, whose keys the closure returns after its value.
+			"Option::and_then" if self.cx.holds_mut(dest.ty(self.body, tcx).ty) => {
+				let Some(mut lens) = self.carrier_arg(&call.args[0].node) else {
+					return refuse(span, "this mutable reference is not supported");
+				};
+				let ty::Closure(did, _) = *call.args[1].node.ty(self.body, tcx).kind() else {
+					return refuse(
+						span,
+						"passing a function returning a mutable reference is not supported",
+					);
+				};
+				let f = self.closure_in(&call.args[1].node, span, None, Takes::Lens)?;
+				// A closure that failed has no steps, and its refusal fails this function too.
+				let steps = self.cx.lens_closures.get(&did).cloned().unwrap_or_default();
+				let n = 1 + steps.iter().filter(|p| matches!(p, Proj::At(..))).count();
+				let o = self.operand(&call.args[0].node, span)?;
+				let text = match (n, f.monadic) {
+					(1, false) => format!("{}.bind {}", o.paren(), f.f.paren()),
+					(1, true) => format!("Rust.bindM {} {}", o.paren(), f.f.paren()),
+					(_, false) => format!("({}.map {}).getD default", o.paren(), f.f.paren()),
+					(_, true) => format!("Rust.lensM {} {}", o.paren(), f.f.paren()),
+				};
+				let value = compound(text, &[&o, &f.f]);
+				if n == 1 {
+					lens.steps.extend(steps);
+					self.hold(dest.local, lens, span)?;
+					let value = if f.monadic { bound(value) } else { value };
+					self.assign(dest, value, span, ops)?;
+					return Ok(true);
+				}
+				let mut tys = vec![self.cx.ty(dest.ty(self.body, tcx).ty, span)?];
+				tys.extend(steps.iter().filter_map(|p| match p {
+					Proj::At(_, ty) => Some(ty.clone()),
+					_ => None,
+				}));
+				let r = self.var("r", format!("({})", tys.join(" × ")), false);
+				self.before(ops, None, f.monadic);
+				ops.push(Op::Set {
+					var: r,
+					value: Ex {
+						monadic: f.monadic,
+						..value
+					},
+					bind: f.monadic,
+				});
+				let name = self.vars[r].name.clone();
+				let field = |i: usize| {
+					let mut ex = atom(tuple_field(&name, i, n));
+					ex.reads.insert(r);
+					ex
+				};
+				let mut i = 0;
+				lens.steps.extend(steps.into_iter().map(|p| match p {
+					Proj::At(_, ty) => {
+						i += 1;
+						Proj::At(field(i), ty)
+					}
+					p => p,
+				}));
+				self.hold(dest.local, lens, span)?;
+				self.assign(dest, field(0), span, ops)?;
 			}
 			"Option::get_or_insert_default" => {
 				let base = self.mutable_arg(&call.args[0].node, span)?;
@@ -1205,6 +1388,69 @@ impl<'tcx> Fx<'_, 'tcx> {
 		Ok(())
 	}
 
+	/// `Option::map` or `and_then` of `f`, which writes through the `&mut` the option holds, as
+	/// that `&mut`'s lens: `f` returns the value it wrote after its result, which is written back
+	/// at the lens if the option held one.
+	fn through_lens(&mut self, key: &str, call: &Call<'_, 'tcx>, f: Lambda, ops: &mut Vec<Op>) -> R<bool> {
+		let span = call.span;
+		let Some(lens) = self.carrier_arg(&call.args[0].node) else {
+			return refuse(span, "this mutable reference is not supported");
+		};
+		let o = self.operand(&call.args[0].node, span)?;
+		let value = match f.monadic {
+			true => compound(format!("Rust.mapM {} {}", o.paren(), f.f.paren()), &[&o, &f.f]),
+			false => compound(format!("{}.map {}", o.paren(), f.f.paren()), &[&o, &f.f]),
+		};
+		// What `f` returns: its result unless `()`, then the value it wrote.
+		let tcx = self.cx.tcx;
+		let pointee = |ty: Ty<'tcx>| match ty.kind() {
+			ty::Adt(_, args) => args.type_at(0).peel_refs(),
+			_ => ty,
+		};
+		let wrote = self.cx.ty(pointee(call.args[0].node.ty(self.body, tcx)), span)?;
+		let dest = call.destination.ty(self.body, tcx).ty;
+		let ty = match (key, f.unit) {
+			(_, true) => format!("Option {wrote}"),
+			("Option::map", false) => format!("Option ({} × {wrote})", self.cx.ty(pointee(dest), span)?),
+			_ => format!("Option ({} × {wrote})", self.cx.ty(dest, span)?),
+		};
+		let r = self.var("r", ty, false);
+		self.before(ops, None, f.monadic);
+		ops.push(Op::Set {
+			var: r,
+			value: Ex {
+				monadic: f.monadic,
+				..value
+			},
+			bind: f.monadic,
+		});
+		let name = self.vars[r].name.clone();
+		let (result, wrote) = match (key, f.unit) {
+			("Option::map", true) => (format!("{name}.map (fun _ => ())"), format!("{name}.get!")),
+			("Option::map", false) => (format!("{name}.map Prod.fst"), format!("{name}.get!.2")),
+			(_, false) => (format!("{name}.bind Prod.fst"), format!("{name}.get!.2")),
+			_ => unreachable!("`and_then`'s closure returns an `Option`"),
+		};
+		let mut wrote = atom(wrote);
+		wrote.reads.insert(r);
+		let (b, mut projs, _) = self.resolve(lens.base, span, true)?;
+		projs.extend(lens.steps);
+		let update = self.update_at(b, projs, wrote);
+		let base = var_ex(&self.vars, b);
+		let mut guarded = compound(
+			format!("if {name}.isSome then {} else {}", update.text, base.text),
+			&[&update, &base],
+		);
+		guarded.reads.insert(r);
+		self.before(ops, Some(b), false);
+		push_set(ops, b, guarded);
+		self.written.insert(b);
+		let mut result = compound(result, &[]);
+		result.reads.insert(r);
+		self.assign(call.destination, result, span, ops)?;
+		Ok(true)
+	}
+
 	/// Whether a lookup of a `K` key by a `Q` finds what a lookup by the same key does: `Q` is
 	/// `K`, or `str` for moq-net's `Path`, whose `Borrow<str>` is the string the model holds.
 	fn same_key(&self, k: Ty<'tcx>, q: Ty<'tcx>) -> bool {
@@ -1231,21 +1477,21 @@ impl<'tcx> Fx<'_, 'tcx> {
 
 	/// The closure operand `op` as a Lean function, or a function item passed in its place.
 	fn closure(&mut self, op: &Operand<'tcx>, span: Span) -> R<Lambda> {
-		self.closure_in(op, span, None)
+		self.closure_in(op, span, None, Takes::Values)
 	}
 
 	/// The closure operand `op` of no arguments as a thunk's body. What it captures is made
 	/// here, before the call, as Rust makes it, so a bind in it never sits in the branch or
 	/// `fun` that calls it, where Lean cannot lift it.
 	fn thunk(&mut self, op: &Operand<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<Lambda> {
-		self.closure_in(op, span, Some(ops))
+		self.closure_in(op, span, Some(ops), Takes::Values)
 	}
 
-	fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>) -> R<Lambda> {
+	fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>, takes: Takes) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
 		if let ty::FnDef(f, args) = *ty.kind() {
-			return self.fn_value(f, args.skip_binder(), span);
+			return self.fn_value(f, args.skip_binder(), span, takes);
 		}
 		let ty::Closure(did, cargs) = *ty.kind() else {
 			return refuse(
@@ -1253,12 +1499,33 @@ impl<'tcx> Fx<'_, 'tcx> {
 				format!("passing `{ty}` where a closure is taken is not supported"),
 			);
 		};
-		// Refuses a closure that changes what it captures.
 		self.cx.ty(ty, span)?;
-		// One that takes a `&mut`, such as `Option::map` on `get_mut`'s result, returns what it
-		// wrote beside its result, which no model takes.
-		if self.cx.holds_mut(cargs.as_closure().sig().skip_binder().inputs()[0]) {
+		let stateful = self.cx.stateful.contains(&did);
+		if stateful && takes != Takes::State {
+			return refuse(span, "a closure that changes what it captures is not supported");
+		}
+		let sig = cargs.as_closure().sig().skip_binder();
+		// A `&mut` argument, which the closure's definition returns the value of after its result,
+		// as a function's: only a model that writes it back takes one. Behind a shared reference,
+		// a `&mut` is only read.
+		let mut writes = 0;
+		for input in sig.inputs()[0].tuple_fields() {
+			match input.kind() {
+				ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner) => writes += 1,
+				_ if self.mut_by_value(input) => {
+					return refuse(
+						span,
+						"a closure taking a value that holds a mutable reference is not supported",
+					);
+				}
+				_ => {}
+			}
+		}
+		if writes > 0 && (matches!(takes, Takes::Values | Takes::State) || writes > 1) {
 			return refuse(span, "a closure taking a mutable reference is not supported");
+		}
+		if self.cx.holds_mut(sig.output()) && takes != Takes::Lens {
+			return refuse(span, "a closure returning a mutable reference is not supported");
 		}
 		let env = self.operand(op, span)?;
 		let env = match ops {
@@ -1275,20 +1542,130 @@ impl<'tcx> Fx<'_, 'tcx> {
 			};
 			text += &format!(" ({} := {value})", self.cx.param(did.krate, param.name));
 		}
+		if stateful {
+			return Ok(Lambda {
+				f: atom(format!("({text})")),
+				monadic,
+				writes: false,
+				unit: false,
+				state: Some(env),
+			});
+		}
 		text += &format!(" {}", env.paren());
 		Ok(Lambda {
 			f: atom_of(format!("({text})"), &[&env]),
 			monadic,
+			writes: writes > 0,
+			unit: sig.output().is_unit(),
+			state: None,
 		})
+	}
+
+	/// Write each `&mut` that the closure `op` captures back from `state`, what it captures after
+	/// its last call: to the place the `&mut` borrows, which the closure's own value names.
+	fn write_captures(&mut self, op: &Operand<'tcx>, state: Ex, span: Span, ops: &mut Vec<Op>) -> R<()> {
+		let tcx = self.cx.tcx;
+		let ty::Closure(_, cargs) = *op.ty(self.body, tcx).kind() else {
+			return refuse(span, "this closure is not supported");
+		};
+		let n = cargs.as_closure().upvar_tys().len();
+		if !cargs
+			.as_closure()
+			.upvar_tys()
+			.iter()
+			.any(|u| matches!(u.kind(), ty::Ref(_, _, ty::Mutability::Mut)))
+		{
+			return Ok(());
+		}
+		let made = match op {
+			Operand::Move(p) | Operand::Copy(p) if p.projection.is_empty() => {
+				let local = self.copies.get(&p.local).copied().unwrap_or(p.local);
+				self.body
+					.basic_blocks
+					.iter()
+					.flat_map(|bb| &bb.statements)
+					.find_map(|s| match &s.kind {
+						StatementKind::Assign(a) if a.0.local == local && a.0.projection.is_empty() => match &a.1 {
+							Rvalue::Aggregate(kind, ops) if matches!(**kind, AggregateKind::Closure(..)) => {
+								Some(ops.clone())
+							}
+							_ => None,
+						},
+						_ => None,
+					})
+			}
+			_ => None,
+		};
+		let Some(captures) = made else {
+			return refuse(
+				span,
+				"a closure capturing a mutable reference made elsewhere is not supported",
+			);
+		};
+		for (i, capture) in captures.iter().enumerate() {
+			if !matches!(capture.ty(self.body, tcx).kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
+				continue;
+			}
+			let place = self.mutable_arg(capture, span)?;
+			let mut value = atom_of(tuple_field(&state.paren(), i, n), &[&state]);
+			value.atom = true;
+			self.assign(place, value, span, ops)?;
+		}
+		Ok(())
+	}
+
+	/// Whether `ty` holds a `&mut` other than behind a shared reference, which a copy of it
+	/// would have to write through.
+	fn mut_by_value(&self, ty: Ty<'tcx>) -> bool {
+		let mut walk = ty.walk();
+		while let Some(arg) = walk.next() {
+			let Some(t) = arg.as_type() else { continue };
+			match t.kind() {
+				ty::Ref(_, _, ty::Mutability::Not) => walk.skip_current_subtree(),
+				ty::Ref(_, _, ty::Mutability::Mut) => return true,
+				ty::Closure(..) => {
+					walk.skip_current_subtree();
+					if self.cx.holds_mut(t) {
+						return true;
+					}
+				}
+				// A map's entry, which is a `&mut` itself.
+				ty::Adt(_, args) if self.cx.holds_mut(t) && !args.types().any(|a| self.cx.holds_mut(a)) => {
+					return true;
+				}
+				_ => {}
+			}
+		}
+		false
 	}
 
 	/// Function item `f` passed as a value, as a Lean function: a translated function, a
 	/// constructor, or a `std` function a model applies alike.
-	fn fn_value(&mut self, f: DefId, args: GenericArgsRef<'tcx>, span: Span) -> R<Lambda> {
+	fn fn_value(&mut self, f: DefId, args: GenericArgsRef<'tcx>, span: Span, takes: Takes) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(f).instantiate(tcx, args).skip_norm_wip());
 		if sig.inputs().iter().any(|t| self.cx.holds_mut(*t)) {
-			return refuse(span, "passing a function taking a mutable reference is not supported");
+			// `Option::take` and `mem::take`, which leave `None` or the `Default` behind.
+			let key = self.cx.std_key(f);
+			let left = match (takes, sig.inputs(), key.as_str()) {
+				(Takes::Mut, [t], "Option::take") => {
+					let ty = self.cx.ty(t.peel_refs(), span)?;
+					atom(format!("(none : {ty})"))
+				}
+				(Takes::Mut, [t], "std::mem::take" | "core::mem::take") => self.default_value(t.peel_refs(), span)?,
+				_ => return refuse(span, "passing a function taking a mutable reference is not supported"),
+			};
+			let (text, monadic) = match left.monadic {
+				true => (format!("(fun x => do pure (x, {}))", left.text), true),
+				false => (format!("(fun x => (x, {}))", left.text), false),
+			};
+			return Ok(Lambda {
+				f: atom(text),
+				monadic,
+				writes: true,
+				unit: false,
+				state: None,
+			});
 		}
 		// What it returns, refused if it has no model, and queued if it is translated.
 		self.cx.ty(sig.output(), span)?;
@@ -1315,6 +1692,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 			return Ok(Lambda {
 				f: atom(ctor),
 				monadic: false,
+				writes: false,
+				unit: false,
+				state: None,
 			});
 		}
 		if let Some((callee, gargs)) = resolve_local(tcx, self.env, f, args) {
@@ -1322,6 +1702,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 			return Ok(Lambda {
 				f: atom(format!("({text})")),
 				monadic: self.cx.shapes.get(&callee).is_none_or(|s| s.monadic || s.failed),
+				writes: false,
+				unit: sig.output().is_unit(),
+				state: None,
 			});
 		}
 		let did = ty::Instance::try_resolve(tcx, self.env, f, args)
@@ -1333,6 +1716,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 			Some(model) => Ok(Lambda {
 				f: atom(model.into()),
 				monadic: false,
+				writes: false,
+				unit: false,
+				state: None,
 			}),
 			None => refuse(
 				span,

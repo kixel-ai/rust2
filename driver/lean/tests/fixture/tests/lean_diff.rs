@@ -9,7 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use std::time::Duration;
 
-use fixture::cases::lenses::{Book, Seeded, Tally};
+use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
 use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, text};
 use kio::clock::instant::Instant;
 
@@ -91,6 +91,14 @@ impl Rng {
 				.collect(),
 			seeds: (0..self.below(3)).map(|_| (self.key(), Seeded(self.wide()))).collect(),
 			log: (!self.one_in(3)).then(|| self.bytes()),
+			peers: (0..self.below(4))
+				.map(|_| {
+					let sent = (0..self.below(3))
+						.map(|_| (self.key(), (!self.one_in(3)).then(|| self.wide())))
+						.collect();
+					(self.key(), Peer { sent, answering: self.one_in(2) })
+				})
+				.collect(),
 		}
 	}
 
@@ -143,6 +151,10 @@ macro_rules! ints {
 	($($t:ty),*) => {$(impl Enc for $t { fn enc(&self, w: &mut W) { w.0.push((*self as i128).to_string()) } })*};
 }
 ints!(u8, u16, u32, u64, usize, i8, i64, i128, bool);
+
+impl Enc for () {
+	fn enc(&self, _: &mut W) {}
+}
 
 impl Enc for char {
 	fn enc(&self, w: &mut W) {
@@ -216,9 +228,15 @@ impl Enc for Seeded {
 	}
 }
 
+impl Enc for Peer {
+	fn enc(&self, w: &mut W) {
+		w.put(&self.sent).put(self.answering);
+	}
+}
+
 impl Enc for Book {
 	fn enc(&self, w: &mut W) {
-		w.put(&self.tallies).put(&self.nested).put(&self.seeds).put(&self.log);
+		w.put(&self.tallies).put(&self.nested).put(&self.seeds).put(&self.log).put(&self.peers);
 	}
 }
 
@@ -310,7 +328,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(51);
+	let kind = 1 + rng.below(52);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -725,6 +743,31 @@ fn case(rng: &mut Rng) -> W {
 				let (a, b, c, d) = options::kept(v, &u, &s, k);
 				(a, (b, (c, d)))
 			});
+			let pairs: Vec<(u8, u8)> = (0..rng.below(5)).map(|_| (rng.key(), rng.byte())).collect();
+			w.put(&pairs).put(x);
+			outcome(&mut w, || {
+				let (a, b, c, d, e) = options::distinct(&pairs, x);
+				(a, (b, (c, (d, e))))
+			});
+		}
+		52 => {
+			let mut b = rng.book();
+			let (k, j) = (rng.key(), if rng.one_in(4) { u8::MAX } else { rng.key() });
+			let by: Vec<u16> = (0..rng.below(3)).map(|_| rng.wide()).collect();
+			let x = rng.wide();
+			w.put(&b).put(k).put(j).put(&by).put(x);
+			let mut c = b.clone();
+			outcome(&mut w, || (c.end(k, j), c));
+			let mut c = b.clone();
+			outcome(&mut w, || (c.raise(k, j, &by), c));
+			let mut c = b.clone();
+			outcome(&mut w, || {
+				let (t, r, f, h) = c.unsend(k, j);
+				((t, (r, (f, h))), c)
+			});
+			let mut c = b.clone();
+			outcome(&mut w, || (c.retell(k, j, x), c));
+			outcome(&mut w, || (b.drain(k), b));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

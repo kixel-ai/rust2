@@ -50,11 +50,16 @@ def ordering : D Ordering := do
 def ledger : D cases.Ledger := do
   pure { m := ⟨(← arr (pair rank u16)).toList⟩, s := ⟨(← arr u8).toList⟩, q := ⟨(← arr u8).toList⟩ }
 def tally : D cases.lenses.Tally := do pure { hits := ← u16, last := ← u8 }
+def peer : D cases.lenses.Peer := do
+  let sent ← arr (pair u8 (opt u16))
+  pure { sent := ⟨sent.toList⟩, answering := ← boolean }
 def book : D cases.lenses.Book := do
   let tallies ← arr (pair u8 tally)
   let nested ← arr (pair u8 (do pure (⟨(← arr (pair u8 u16)).toList⟩ : Rust.BTreeMap UInt8 UInt16)))
   let seeds ← arr (pair u8 (do pure (⟨← u16⟩ : cases.lenses.Seeded)))
-  pure { tallies := ⟨tallies.toList⟩, nested := ⟨nested.toList⟩, seeds := ⟨seeds.toList⟩, log := ← opt (arr u8) }
+  let log ← opt (arr u8)
+  let peers ← arr (pair u8 peer)
+  pure { tallies := ⟨tallies.toList⟩, nested := ⟨nested.toList⟩, seeds := ⟨seeds.toList⟩, log, peers := ⟨peers.toList⟩ }
 def result (a : D α) (e : D ε) : D (Except ε α) := do
   if (← int) == 0 then .error <$> e else .ok <$> a
 def instant : D kio.clock.instant.Instant := do pure ⟨← u64⟩
@@ -259,8 +264,19 @@ def case : D (List String) := do
     let n ← opt (opt u8)
     let nested ← expect "nested" (pure (cases.options.nested n)) (pair boolean (pair (opt u8) (opt u8)))
     let v ← arr u8; let w ← arr u8; let s ← set u8; let k ← u8
-    pure (chained ++ panics ++ paired ++ filtered ++ positions ++ madeThen ++ madeOrElse ++ nested
-      ++ (← expect "kept" (cases.options.kept v w s k) (pair (arr u8) (pair boolean (pair boolean (opt u8))))))
+    let kept ← expect "kept" (cases.options.kept v w s k) (pair (arr u8) (pair boolean (pair boolean (opt u8))))
+    let pairs ← arr (pair u8 u8); let y ← u8
+    pure (chained ++ panics ++ paired ++ filtered ++ positions ++ madeThen ++ madeOrElse ++ nested ++ kept
+      ++ (← expect "distinct" (cases.options.distinct pairs y)
+        (pair boolean (pair u64 (pair boolean (pair boolean u8))))))
+  | 52 =>
+    let b ← book; let k ← u8; let j ← u8; let by_ ← arr u16; let x ← u16
+    let ended ← expect "end" (b.«end» k j) (pair boolean book)
+    let raised ← expect "raise" (b.raise k j by_) (pair (result u16 u8) book)
+    let unsent ← expect "unsend" (b.unsend k j)
+      (pair (pair (opt u16) (pair (opt u16) (pair (opt (pure ())) (opt u8)))) book)
+    let retold ← expect "retell" (b.retell k j x) (pair (result boolean u8) book)
+    pure (ended ++ raised ++ unsent ++ retold ++ (← expect "drain" (b.drain k) (pair (arr u8) book)))
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do
