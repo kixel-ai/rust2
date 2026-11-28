@@ -565,6 +565,13 @@ impl<'tcx> Cx<'tcx> {
 				self.default_callees(env, ty, &mut out, &mut HashSet::new());
 			}
 		}
+		// `mem::take`, called or passed by name as `o.as_mut().map(mem::take)` does, makes the
+		// `Default` of what it takes.
+		let mut taken = TakenByName { tcx, tys: Vec::new() };
+		mir::visit::Visitor::visit_body(&mut taken, body);
+		for ty in taken.tys {
+			self.default_callees(env, ty, &mut out, &mut HashSet::new());
+		}
 		out
 	}
 
@@ -578,8 +585,7 @@ impl<'tcx> Cx<'tcx> {
 				&& matches!(
 					tcx.item_name(callee).as_str(),
 					"or_default" | "unwrap_or_default" | "get_or_insert_default"
-				)
-				|| matches!(tcx.def_path_str(callee).as_str(), "std::mem::take" | "core::mem::take"))
+				))
 	}
 
 	/// The translated `Default` impls written by hand that a `Default` of `ty` calls, through
@@ -1848,6 +1854,24 @@ impl<'tcx> mir::visit::Visitor<'tcx> for FnUses<'tcx> {
 			&& beside_next(self.tcx, next).is_none()
 		{
 			self.out.push((next, args, c.span));
+		}
+	}
+}
+
+/// The types each `mem::take` a body names takes, called or passed by name.
+struct TakenByName<'tcx> {
+	tcx: TyCtxt<'tcx>,
+	tys: Vec<Ty<'tcx>>,
+}
+
+impl<'tcx> mir::visit::Visitor<'tcx> for TakenByName<'tcx> {
+	fn visit_const_operand(&mut self, c: &mir::ConstOperand<'tcx>, _: mir::Location) {
+		if let ty::FnDef(callee, args) = *c.ty().kind()
+			&& matches!(
+				self.tcx.def_path_str(callee).as_str(),
+				"std::mem::take" | "core::mem::take"
+			) {
+			self.tys.push(args.skip_binder().type_at(0));
 		}
 	}
 }

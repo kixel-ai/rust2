@@ -853,13 +853,17 @@ def cases.lenses.Book.drain.closure0 (arg1 : UInt8) (arg2 : UInt8) (p : cases.le
   let t15 := arg1
   return (decide ((← t7 +? t10) > t15), p)
 
-def cases.lenses.Book.drain (self : cases.lenses.Book) (k : UInt8) : Rust.M ((Array UInt8) × cases.lenses.Book) := do
+def cases.lenses.Book.drain (self : cases.lenses.Book) (k : UInt8) : Rust.M (((Array UInt8) × (Option cases.lenses.Seeded)) × cases.lenses.Book) := do
   let mut self := self
   let r := self.log.map (fun x => (x, (#[] : (Array UInt8))))
   self := if r.isSome then { self with log := some r.get!.2 } else self
   let log := (r.map Prod.fst).getD (#[] : (Array UInt8))
+  let t11 := k
+  let r1 := (self.seeds.get t11).map (fun x => (x, (cases.lenses.Seeded.Default.default')))
+  self := if r1.isSome then { self with seeds := self.seeds.setAt t11 r1.get!.2 } else self
+  let seed := r1.map Prod.fst
   self := { self with peers := (← Rust.BTreeMap.retainM self.peers (cases.lenses.Book.drain.closure0 k)) }
-  return (log, self)
+  return ((log, seed), self)
 
 def cases.text.measure (s : String) : (UInt64 × Bool × (Array UInt8)) := Id.run do
   let t7 := Rust.asBytes s

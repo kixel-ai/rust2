@@ -227,7 +227,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"Iterator::any" | "Iterator::all" if self.cx.stateful_closure(call.args[1].node.ty(self.body, tcx)) => {
 				let it = self.list_mut(call)?;
 				let op = &call.args[1].node;
-				let f = self.closure_in(op, span, None, Takes::State)?;
+				let f = self.closure_in(op, span, Some(ops), Takes::State)?;
 				let state = f.state.clone().expect("a stateful closure");
 				let name = if key == "Iterator::any" { "any" } else { "all" };
 				let action = match f.monadic {
@@ -675,11 +675,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 			}
 			"Option::map" => {
-				let f = self.closure_in(&call.args[1].node, span, None, Takes::Mut)?;
+				let (o, f) = self.option_closure(call, Takes::Mut, ops)?;
 				if f.writes {
-					return self.through_lens(key, call, f, ops);
+					return self.through_lens(key, call, o, f, ops);
 				}
-				let o = self.operand(&call.args[0].node, span)?;
 				if f.monadic {
 					bound(compound(
 						format!("Rust.mapM {} {}", o.paren(), f.f.paren()),
@@ -695,11 +694,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 				} else {
 					Takes::Values
 				};
-				let f = self.closure_in(&call.args[1].node, span, None, takes)?;
+				let (o, f) = self.option_closure(call, takes, ops)?;
 				if f.writes {
-					return self.through_lens(key, call, f, ops);
+					return self.through_lens(key, call, o, f, ops);
 				}
-				let o = self.operand(&call.args[0].node, span)?;
 				let text = match (key, f.monadic) {
 					("Option::and_then", false) => format!("{}.bind {}", o.paren(), f.f.paren()),
 					("Option::and_then", true) => format!("Rust.bindM {} {}", o.paren(), f.f.paren()),
@@ -1257,11 +1255,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 						"passing a function returning a mutable reference is not supported",
 					);
 				};
-				let f = self.closure_in(&call.args[1].node, span, None, Takes::Lens)?;
+				let (o, f) = self.option_closure(call, Takes::Lens, ops)?;
 				// A closure that failed has no steps, and its refusal fails this function too.
 				let steps = self.cx.lens_closures.get(&did).cloned().unwrap_or_default();
 				let n = 1 + steps.iter().filter(|p| matches!(p, Proj::At(..))).count();
-				let o = self.operand(&call.args[0].node, span)?;
 				let text = match (n, f.monadic) {
 					(1, false) => format!("{}.bind {}", o.paren(), f.f.paren()),
 					(1, true) => format!("Rust.bindM {} {}", o.paren(), f.f.paren()),
@@ -1391,12 +1388,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 	/// `Option::map` or `and_then` of `f`, which writes through the `&mut` the option holds, as
 	/// that `&mut`'s lens: `f` returns the value it wrote after its result, which is written back
 	/// at the lens if the option held one.
-	fn through_lens(&mut self, key: &str, call: &Call<'_, 'tcx>, f: Lambda, ops: &mut Vec<Op>) -> R<bool> {
+	fn through_lens(&mut self, key: &str, call: &Call<'_, 'tcx>, o: Ex, f: Lambda, ops: &mut Vec<Op>) -> R<bool> {
 		let span = call.span;
 		let Some(lens) = self.carrier_arg(&call.args[0].node) else {
 			return refuse(span, "this mutable reference is not supported");
 		};
-		let o = self.operand(&call.args[0].node, span)?;
 		let value = match f.monadic {
 			true => compound(format!("Rust.mapM {} {}", o.paren(), f.f.paren()), &[&o, &f.f]),
 			false => compound(format!("{}.map {}", o.paren(), f.f.paren()), &[&o, &f.f]),
@@ -1473,6 +1469,16 @@ impl<'tcx> Fx<'_, 'tcx> {
 			Some(t) => refuse(span, format!("ordering `{t}` needs an `Ord` bound on it")),
 			None => Ok(()),
 		}
+	}
+
+	/// An `Option` method's receiver and closure, each made here, in Rust's order, so that only
+	/// the closure's own body decides whether the call binds.
+	fn option_closure(&mut self, call: &Call<'_, 'tcx>, takes: Takes, ops: &mut Vec<Op>) -> R<(Ex, Lambda)> {
+		let arg = &call.args[0].node;
+		let o = self.operand(arg, call.span)?;
+		let o = self.eager(o, arg.ty(self.body, self.cx.tcx), call.span, ops)?;
+		let f = self.closure_in(&call.args[1].node, call.span, Some(ops), takes)?;
+		Ok((o, f))
 	}
 
 	/// The closure operand `op` as a Lean function, or a function item passed in its place.
