@@ -709,7 +709,8 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || options::positions(&v, x, op));
 			let (b, ready) = (rng.one_in(2), !rng.one_in(4));
 			w.put(b).put(ready);
-			outcome(&mut w, || options::made_first(o, b, ready, x));
+			outcome(&mut w, || options::made_then(b, ready, x));
+			outcome(&mut w, || options::made_or_else(o, ready, x));
 			let nested = (!rng.one_in(3)).then_some(o);
 			w.put(nested);
 			outcome(&mut w, || {
