@@ -253,10 +253,12 @@ def case : D (List String) := do
     let filtered ← expect "filter_panics" (cases.options.filter_panics o x) (opt u8)
     let pv ← arr u8
     let positions ← expect "positions" (cases.options.positions pv x op) (opt u64)
+    let b ← boolean; let ready ← boolean
+    let madeFirst ← expect "made_first" (cases.options.made_first o b ready x) (pair (opt u8) (opt u8))
     let n ← opt (opt u8)
     let nested ← expect "nested" (pure (cases.options.nested n)) (pair boolean (pair (opt u8) (opt u8)))
     let v ← arr u8; let w ← arr u8; let s ← set u8; let k ← u8
-    pure (chained ++ panics ++ paired ++ filtered ++ positions ++ nested
+    pure (chained ++ panics ++ paired ++ filtered ++ positions ++ madeFirst ++ nested
       ++ (← expect "kept" (cases.options.kept v w s k) (pair (arr u8) (pair boolean (pair boolean (opt u8))))))
   | _ => throw "kind"
 

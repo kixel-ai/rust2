@@ -1028,6 +1028,13 @@ pub mod cases {
 			(o.as_ref().is_none_or(Option::is_some), o.as_ref().and_then(Option::as_ref).copied(), first)
 		}
 
+		/// A closure value from a call that may panic, which Rust makes before `then` and
+		/// `or_else` decide whether to call it.
+		pub fn made_first(o: Option<u8>, b: bool, ready: bool, n: u8) -> (Option<u8>, Option<u8>) {
+			let then = b.then(ready.then_some(move || n).unwrap());
+			(then, o.or_else(ready.then_some(move || Some(n)).unwrap()))
+		}
+
 		/// `filter`, `zip`, and `flatten`.
 		pub fn paired(o: Option<u8>, p: Option<u8>, x: u8) -> (Option<u8>, Option<(u8, u8)>, Option<u8>) {
 			(o.filter(|a| *a > x), o.zip(p), Some(o).filter(|_| x > 5).flatten())

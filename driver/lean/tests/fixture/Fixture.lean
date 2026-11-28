@@ -1495,6 +1495,18 @@ def cases.options.nested (o : (Option (Option UInt8))) : (Bool × (Option UInt8)
   let first := o.bind (cases.options.nested.closure0 ())
   return (Option.all Option.isSome o, o.bind id, first)
 
+def cases.options.made_first.closure0 (arg1 : UInt8) : UInt8 :=
+  arg1
+
+def cases.options.made_first.closure1 (arg1 : UInt8) : (Option UInt8) :=
+  (some arg1 : (Option UInt8))
+
+def cases.options.made_first (o : (Option UInt8)) (b : Bool) (ready : Bool) (n : UInt8) : Rust.M ((Option UInt8) × (Option UInt8)) := do
+  let arg := (← Rust.expect (if ready then some n else none) "called `Option::unwrap()` on a `None` value")
+  let «then» := if b then some (cases.options.made_first.closure0 arg) else none
+  let arg1 := (← Rust.expect (if ready then some n else none) "called `Option::unwrap()` on a `None` value")
+  return («then», o.orElse (fun _ => (cases.options.made_first.closure1 arg1)))
+
 def cases.options.paired.closure0 (arg1 : UInt8) (a : UInt8) : Bool := Id.run do
   let t5 := arg1
   return decide (a > t5)

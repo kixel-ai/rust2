@@ -670,7 +670,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			// makes it only on the branch that calls it.
 			"Option::or_else" | "bool::then" => {
 				let x = self.operand(&call.args[0].node, span)?;
-				let f = self.closure(&call.args[1].node, span)?;
+				let f = self.thunk(&call.args[1].node, span, ops)?;
 				let text = match (key, f.monadic) {
 					("Option::or_else", false) => format!("{}.orElse (fun _ => {})", x.paren(), f.f.text),
 					("Option::or_else", true) => format!("Rust.orElseM {} (fun _ => {})", x.paren(), f.f.text),
@@ -1093,7 +1093,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 						)
 					}
 					"Entry::or_insert_with" => {
-						let f = self.closure(&call.args[1].node, span)?;
+						let f = self.thunk(&call.args[1].node, span, ops)?;
 						(f.f, f.monadic)
 					}
 					// Made whether the key is there or not, as Rust evaluates it first.
@@ -1231,6 +1231,17 @@ impl<'tcx> Fx<'_, 'tcx> {
 
 	/// The closure operand `op` as a Lean function, or a function item passed in its place.
 	fn closure(&mut self, op: &Operand<'tcx>, span: Span) -> R<Lambda> {
+		self.closure_in(op, span, None)
+	}
+
+	/// The closure operand `op` of no arguments as a thunk's body. What it captures is made
+	/// here, before the call, as Rust makes it, so a bind in it never sits in the branch or
+	/// `fun` that calls it, where Lean cannot lift it.
+	fn thunk(&mut self, op: &Operand<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<Lambda> {
+		self.closure_in(op, span, Some(ops))
+	}
+
+	fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
 		if let ty::FnDef(f, args) = *ty.kind() {
@@ -1250,6 +1261,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 			return refuse(span, "a closure taking a mutable reference is not supported");
 		}
 		let env = self.operand(op, span)?;
+		let env = match ops {
+			Some(ops) => self.eager(env, ty, span, ops)?,
+			None => env,
+		};
 		let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
 		let mut text = self.cx.fn_name(did);
 		for (param, arg) in all_params(tcx, did).iter().zip(cargs.as_closure().parent_args()) {
