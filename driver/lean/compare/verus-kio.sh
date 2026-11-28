@@ -24,7 +24,7 @@ if [ "$(git -C "$kio" rev-parse HEAD 2>/dev/null)" != "$rev" ]; then
 	git -C "$kio" checkout --quiet "$rev"
 fi
 # Patch a clean tree, so an edit to the patch always lands and Verus always reruns.
-git -C "$kio" reset --quiet --hard
+git -C "$kio" restore --source="$rev" --staged --worktree -- lab/pure-machine
 git -C "$kio" clean --quiet -fd -- lab/pure-machine
 git -C "$kio" apply "$here/verus.patch"
 
