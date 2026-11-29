@@ -26,6 +26,9 @@ pub(crate) fn glue(
 	frees: &BTreeSet<String>,
 	kinds: &[String],
 ) -> String {
+	// The glue's own C functions, `{space}_*`, which the web's wasm exports for its host to
+	// call, are reached here through the tables below, so they export under `c_abi` alone.
+	let rust = &rust.replace("#[unsafe(no_mangle)]\n", crate::glue::C_EXPORT);
 	let mut calls = calls.clone();
 	// What the runtime calls of every API's C ABI. All but a buffer's free, which may drop
 	// what JavaScript lent, wait on nothing JavaScript serves, so each runs at once: a call

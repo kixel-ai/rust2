@@ -287,6 +287,8 @@ fn api() -> &'static Api {
 		// package across its features, and each build would make the other's stale.
 		let python = scratch().join("api").join("glue-python");
 		build(&python, "python");
+		#[cfg(not(windows))]
+		assert_only_entries(&python.join("debug").join(PYTHON_LIB), &["PyInit__api", "PyModExport__api"]);
 		step::copy(
 			&python.join("debug").join(PYTHON_LIB),
 			&out.join("python").join(PYTHON_LIB),
@@ -359,6 +361,68 @@ fn api_c_exe(api: &Api) -> PathBuf {
 	exe
 }
 
+/// The sorted, deduplicated symbols a shared library defines for others to bind, as the object
+/// format spells them.
+#[cfg(not(windows))]
+fn exported_symbols(lib: &Path) -> Vec<String> {
+	let nm = llvm_objcopy().with_file_name(format!("llvm-nm{EXE_SUFFIX}"));
+	let dynamic = if cfg!(target_os = "macos") {
+		None
+	} else {
+		Some("--dynamic")
+	};
+	let found = run(Command::new(nm)
+		.args(dynamic)
+		.args(["--defined-only", "--extern-only", "--format=just-symbols"])
+		.arg(lib));
+	let mut found: Vec<String> = String::from_utf8_lossy(&found.stdout)
+		.lines()
+		.map(str::to_string)
+		.collect();
+	found.sort();
+	found.dedup();
+	found
+}
+
+/// That a binding's library, built with its feature alone, exports none of the C ABI, which
+/// the runtime never calls by name, and exports `entries`, which it does.
+#[cfg(not(windows))]
+fn assert_only_entries(lib: &Path, entries: &[&str]) {
+	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
+	let found = exported_symbols(lib);
+	let c: Vec<&String> = found.iter().filter(|s| s.starts_with(&format!("{mangle}api_"))).collect();
+	assert!(c.is_empty(), "{} exports the C ABI: {c:?}", lib.display());
+	for entry in entries {
+		assert!(
+			found.contains(&format!("{mangle}{entry}")),
+			"{} lacks {entry}: {found:?}",
+			lib.display()
+		);
+	}
+}
+
+/// Kotlin's library, built with its feature alone, exports its JNI entry points and none of the
+/// C ABI, which Dart and the C programs call by name.
+#[test]
+#[cfg(not(windows))]
+fn api_kotlin_exports_no_c_abi() {
+	let api = api();
+	let target = scratch().join("api").join("glue-kotlin");
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(api.out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&target)
+		.args(["--features", "kotlin"])
+		.env("RUSTFLAGS", "-D warnings"));
+	let lib = target.join("debug").join(shared("api"));
+	assert_only_entries(&lib, &[]);
+	assert!(
+		exported_symbols(&lib).iter().any(|s| s.starts_with("Java_") || s.starts_with("_Java_")),
+		"the Kotlin library exports no JNI entry point"
+	);
+}
+
 /// The C functions `exports.txt` lists for the features the shared library builds with are
 /// exactly those it exports, as the release builder keeps them global in a static library.
 #[test]
@@ -378,22 +442,7 @@ fn api_exports() {
 		})
 		.collect();
 	want.sort();
-	let nm = llvm_objcopy().with_file_name(format!("llvm-nm{EXE_SUFFIX}"));
-	let dynamic = if cfg!(target_os = "macos") {
-		None
-	} else {
-		Some("--dynamic")
-	};
-	let found = run(Command::new(nm)
-		.args(dynamic)
-		.args(["--defined-only", "--extern-only", "--format=just-symbols"])
-		.arg(api.lib.join(shared("api"))));
-	let mut found: Vec<String> = String::from_utf8_lossy(&found.stdout)
-		.lines()
-		.map(str::to_string)
-		.collect();
-	found.sort();
-	found.dedup();
+	let found = exported_symbols(&api.lib.join(shared("api")));
 	assert_eq!(
 		found, want,
 		"the shared library exports other C functions than exports.txt lists"
@@ -2107,6 +2156,8 @@ fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
 		None => target,
 	};
 	let dir = scratch().join("api").join(name);
+	#[cfg(not(windows))]
+	assert_only_entries(&built.join("debug").join(PYTHON_LIB), &["PyModExport__api"]);
 	step::copy(&built.join("debug").join(PYTHON_LIB), &dir.join(PYTHON_LIB));
 	step::copy(&api.out.join("python").join("api.py"), &dir.join("api.py"));
 	dir
@@ -3218,6 +3269,8 @@ fn node_dir() -> &'static Path {
 		step::mirror(&api.out.join("node"), &dir.join("node"));
 		step::mirror(&api.out.join("node"), &dir.join("copy"));
 		// The library cargo builds, which Node loads by its name.
+		#[cfg(not(windows))]
+		assert_only_entries(&target.join("debug").join(PYTHON_LIB), &["napi_register_module_v1"]);
 		step::copy(
 			&target.join("debug").join(PYTHON_LIB),
 			&dir.join("node").join("api.node"),
