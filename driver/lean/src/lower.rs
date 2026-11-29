@@ -1203,6 +1203,10 @@ impl<'tcx> Cx<'tcx> {
 					format!("`{ty}` has an allocator other than `Global`, which is not supported"),
 				);
 			}
+			ty::Adt(..) if self.iter_item(ty).is_some() => {
+				let item = self.iter_item(ty).expect("checked");
+				format!("(Rust.Iter {} {})", self.iter_state(ty, span)?, self.ty(item, span)?)
+			}
 			ty::Adt(..) if self.iterator(ty).is_some() => {
 				let (item, deferred) = self.iterator(ty).expect("checked");
 				let item = self.ty(item, span)?;
@@ -1454,6 +1458,73 @@ impl<'tcx> Cx<'tcx> {
 			"Chain" => self.stepped(args.type_at(0)) || self.stepped(args.type_at(1)),
 			_ => false,
 		}
+	}
+
+	/// The item of an iterator of type `ty` that is a `Rust.Iter`, stepped by its `next` as Rust
+	/// steps it: a `scan`, whose closure decides as it goes where the items end, and a `map` or a
+	/// `chain` over one or over an iterator written in a translated crate, whose `next` may never
+	/// return `None`, so no list of its items can be made ahead. `None` for any other type.
+	fn iter_item(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+		let ty::Adt(def, args) = ty.kind() else {
+			return None;
+		};
+		if !self.is_std(def.did()) {
+			return None;
+		}
+		let driven = |t: Ty<'tcx>| self.iter_item(t).is_some() || self.own_iter(t);
+		let source = |t: Ty<'tcx>| driven(t) || self.iterable(t).is_some();
+		let modeled = match self.std_name(def.did()).as_str() {
+			"Scan" => source(args.type_at(0)) && self.adaptor_fn(args.type_at(2)),
+			"Map" => driven(args.type_at(0)) && self.adaptor_fn(args.type_at(1)),
+			"Chain" => {
+				let (a, b) = (args.type_at(0), args.type_at(1));
+				source(a) && source(b) && (driven(a) || driven(b))
+			}
+			_ => false,
+		};
+		modeled.then(|| self.item(ty)).flatten()
+	}
+
+	/// Whether `ty` is an iterator written in a translated crate whose impl writes no method but
+	/// `next`, which an adaptor's `Rust.Iter` steps it by.
+	fn own_iter(&self, ty: Ty<'tcx>) -> bool {
+		own_next(self.tcx, self.env, ty).is_some_and(|(next, _)| beside_next(self.tcx, next).is_none())
+	}
+
+	/// The Lean type of the state of [`Self::iter_item`] iterator `ty`, or of a source it steps:
+	/// a translated iterator's own value, and a list's or steps', as `Rust.Iter.ofList` and the
+	/// like make it.
+	fn iter_state(&mut self, ty: Ty<'tcx>, span: Span) -> R<String> {
+		if self.iter_item(ty).is_some() {
+			let ty::Adt(def, args) = ty.kind() else {
+				unreachable!("a `Rust.Iter` is a std adaptor");
+			};
+			return Ok(match self.std_name(def.did()).as_str() {
+				"Scan" => format!(
+					"({} × {})",
+					self.iter_state(args.type_at(0), span)?,
+					self.ty(args.type_at(1), span)?
+				),
+				"Map" => self.iter_state(args.type_at(0), span)?,
+				_ => format!(
+					"(Option {} × {})",
+					self.iter_state(args.type_at(0), span)?,
+					self.iter_state(args.type_at(1), span)?
+				),
+			});
+		}
+		if self.own_iter(ty) {
+			return self.ty(ty, span);
+		}
+		let (Some((_, deferred)), Some(item)) = (self.iterable(ty), self.item(ty)) else {
+			return refuse(span, format!("`{ty}` has no Lean model"));
+		};
+		let item = self.ty(item, span)?;
+		Ok(match (self.stepped(ty), deferred) {
+			(true, _) => format!("(Rust.Steps {item})"),
+			(false, true) => format!("(List (Rust.Lazy {item}))"),
+			(false, false) => format!("(List {item})"),
+		})
 	}
 
 	/// Whether a [`Self::stepped`] iterator of type `ty` hints its wide range's length as its
@@ -1945,18 +2016,55 @@ fn drained_next<'tcx>(
 	if tcx.trait_of_assoc(callee) != Some(iterator) || !DRAINS.contains(&tcx.item_name(callee).as_str()) {
 		return None;
 	}
-	let ty::Adt(def, _) = args.type_at(0).kind() else {
+	if delegates_translated(tcx, env, callee, args) {
+		return None;
+	}
+	own_next(tcx, env, args.type_at(0))
+}
+
+/// The translated `next` of `ty`, an iterator written in a translated crate, with its generic
+/// arguments.
+fn own_next<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, ty: Ty<'tcx>) -> Option<(DefId, GenericArgsRef<'tcx>)> {
+	let iterator = tcx.get_diagnostic_item(rustc_span::sym::Iterator)?;
+	let ty::Adt(def, _) = ty.kind() else {
 		return None;
 	};
-	if !translated(tcx, def.did()) || delegates_translated(tcx, env, callee, args) {
+	if !translated(tcx, def.did()) {
 		return None;
 	}
 	let next = tcx
 		.associated_items(iterator)
-		.filter_by_name_unhygienic(rustc_span::Symbol::intern("next"))
+		.filter_by_name_unhygienic(rustc_span::sym::next)
 		.next()?
 		.def_id;
-	resolve_local(tcx, env, next, tcx.mk_args(&[args[0]]))
+	resolve_local(tcx, env, next, tcx.mk_args(&[ty.into()]))
+}
+
+/// The translated `next` of each iterator written in a translated crate that `Iterator` method
+/// `callee` adapts into a `Rust.Iter`, which steps it by that `next`: `scan`'s, `map`'s, and
+/// `chain`'s sources.
+fn adapted_nexts<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	env: TypingEnv<'tcx>,
+	callee: DefId,
+	args: GenericArgsRef<'tcx>,
+) -> Vec<(DefId, GenericArgsRef<'tcx>)> {
+	let Some(iterator) = tcx.get_diagnostic_item(rustc_span::sym::Iterator) else {
+		return Vec::new();
+	};
+	if tcx.trait_of_assoc(callee) != Some(iterator) {
+		return Vec::new();
+	}
+	let sources: &[usize] = match tcx.item_name(callee).as_str() {
+		"scan" | "map" => &[0],
+		"chain" => &[0, 1],
+		_ => &[],
+	};
+	sources
+		.iter()
+		.filter_map(|&i| own_next(tcx, env, args.type_at(i)))
+		.filter(|(next, _)| beside_next(tcx, *next).is_none())
+		.collect()
 }
 
 /// Whether consumer `callee` hands its iterator to an impl that may never call `next`, as
@@ -2044,6 +2152,11 @@ impl<'tcx> mir::visit::Visitor<'tcx> for FnUses<'tcx> {
 			&& beside_next(self.tcx, next).is_none()
 		{
 			self.out.push((next, args, c.span));
+		}
+		if let ty::FnDef(callee, args) = *c.ty().kind() {
+			for (next, args) in adapted_nexts(self.tcx, self.env, callee, args.skip_binder()) {
+				self.out.push((next, args, c.span));
+			}
 		}
 	}
 }
