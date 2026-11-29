@@ -213,8 +213,9 @@ bench-android rounds="3" checkout="":
     dir=target/bench-android
     rm -rf "$dir"
     mkdir -p "$dir/dex"
-    # Apart from the library the other bindings load, which this one has no C function for.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/kotlin" --features kotlin
+    # In a directory of its own: this export adds the device's target, so its contract is not
+    # the one `bench-run`'s Kotlin, built from the host's alone, loads.
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/android-host" --features kotlin
     cargo ndk --target "$abi" --platform 24 --output-dir "$dir/lib" build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin
     # One jar for both VMs, the Kotlin standard library inside, as R8 reads an app's.
     JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/bench/export.kt -include-runtime -d "$dir/bench.jar"
@@ -249,7 +250,7 @@ bench-android rounds="3" checkout="":
             "$dir/run.tsv" >> "$raw"
     }
     for r in $(seq {{ rounds }}); do
-        run kotlin java -Djava.library.path="$out/target/kotlin/release" -cp "$dir/bench.jar:$KOTLINX_COROUTINES" ExportKt
+        run kotlin java -Djava.library.path="$out/target/android-host/release" -cp "$dir/bench.jar:$KOTLINX_COROUTINES" ExportKt
         # dalvikvm interprets on Android 9 unless told to JIT, as an app's runtime does.
         run kotlin-art "$adb" shell "ANDROID_DATA=$device dalvikvm -Xusejit:true -Djava.library.path=$device -cp $device/classes.dex ExportKt"
     done
