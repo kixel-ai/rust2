@@ -3,7 +3,7 @@
 ## Goal
 
 [rust2-ts](/ts/README.md) translates moq-net's model layer, with the workspace crates it
-calls (kio, with its clock, and moq-pattern), as it translates the codec today, so moq can ship
+calls (kio, with its clock), as it translates the codec today, so moq can ship
 `@moq/net` as JavaScript translated from its Rust, in place of the handwritten package.
 
 ## Plan
@@ -57,12 +57,11 @@ Decided with the maintainer on 2026-10-27, from a census of the model's 22 publi
 - The end-to-end work stays here: the model's roots, its differential harness, and the
   `frames.ts` workload. moq writes the binding files `model.toml` names, in its own tree.
 
-The census at the pin on 2026-11-29 (moq `860db61`): 60 refusals, every one moq's, for its research quest.
+The census at the pin on 2026-11-29 (moq `860db61`): 60 refusals: 47 are moq's, for its research quest, and 13 are translation's own.
 `Timestamp` alone refuses nothing, and the [model fixture](/ts/README.md#tests)'s harness
 runs it against native moq-net at the pin; each case it adds as a type translates. Every
-other root reaches the rest of the model: kio's `log.rs` reads bytes as its segments,
-writes them by `NonNull::write`, which translation doesn't map yet, and retires them
-through crossbeam-epoch, whose tagged pointers and inline closures translation refuses for
+other root reaches the rest of the model: kio's `log.rs` casts pointers to bytes and back as its segments (4 refusals), and retires
+them through crossbeam-epoch, whose tagged pointers and inline closures translation refuses for
 good (31 refusals, all of crossbeam-epoch's), so moq rewrites or drops them; and moq reads seven addresses as integers (`model/cache.rs`, `model/frame.rs`,
 `model/track/admits.rs`), which it keys by an explicit id instead, as decided below.
 Five more are moq's own `unsafe` in `model/track.rs`'s `Slot`, for the same moq quest. The last
