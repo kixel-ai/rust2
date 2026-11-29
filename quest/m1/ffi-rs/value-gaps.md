@@ -1,0 +1,37 @@
+# [L] Export std values rust2-ffi refuses today
+
+## Goal
+
+rust2-ffi exports, in every binding, the std values it refuses today: `HashMap`,
+`HashSet`, `VecDeque`, `BinaryHeap`, and `SmallVec` as the language's own collections;
+`Arc<T>` of an exported type as that type's handle; `i128`, `NonZero<u128>`, and
+`NonZero<i128>`; a `[T; N]` parameter of any element; `Option<Option<T>>`; a `Result` inside
+another type and `Result<T, ()>`; and `&mut self` on an all-`pub` record or data enum.
+
+## Plan
+
+From the [rs.* spike](/bench/ffi/rs.md)'s answers: a value Rust passes by value or returns
+crosses as the language's own type, eagerly, as a record's fields do today, so none of
+these needs a handle or disposal.
+
+- Collections copy as their nearest native type (a map, a set, a list), and a `BTreeMap`
+  and `BTreeSet` keep their order; only a `&mut` of one crosses as a handle, under
+  [mut-containers](/quest/m1/ffi-rs/mut-containers.md).
+- `i128` and the 128-bit `NonZero`s cross as `rs.I128` and `rs.U128` where no native type is
+  128-bit, beside today's `u128`.
+- A `[T; N]` parameter is checked for its length once, where it converts.
+- `Option<Option<T>>` is a nullable of `rs.Option<T>`, so only the inner level wraps.
+- A `Result` at a function's top stays as each language does today (thrown in Kotlin,
+  Python, Swift, Dart, and C#; Go's `error`; a value in C, C++, and TypeScript); a `Result`
+  inside another type is `rs.Result<T, E>`, and `Result<T, ()>` throws or returns the
+  runtime's unit error.
+- `&mut self` on a record writes back the caller's copy, as an opaque value's does.
+- Differential tests against native Rust for each, in the api fixture.
+
+## Audit
+
+- deps
+
+## Related
+
+- [Spike shared rs runtime](/quest/m1/ffi-rs/multi-package-spike.md) - where `rs.Option`, `rs.Result`, and `rs.I128` live

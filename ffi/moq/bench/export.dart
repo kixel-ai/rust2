@@ -329,159 +329,6 @@ Future<Map<String, Span>> round() async {
   return out;
 }
 
-/// bench/ffi/README.md's rs.* spike: each container as today's copied value, then as a
-/// handle a newtype object stands in for, in ns per op, per element for the sized cases.
-Future<Map<String, Span>> spike() async {
-  final out = <String, Span>{};
-  var sum = 0;
-  final hundred = moq.U64(100);
-
-  final cur8 = moq.Mut(Uint8List(0));
-  var start = begin();
-  for (var i = 0; i < n; i++) {
-    moq.spikeFillU8(cur8, hundred);
-    sum += cur8.value[0];
-  }
-  out['rs:fill8:copy'] = end(start, 'rs:fill8:copy');
-  final v8 = moq.SpikeVecU8();
-  start = begin();
-  for (var i = 0; i < n; i++) {
-    moq.spikeFillU8In(v8, hundred);
-    sum += v8.get(moq.U64(0));
-  }
-  out['rs:fill8:handle'] = end(start, 'rs:fill8:handle');
-  start = begin();
-  for (var i = 0; i < n; i++) {
-    moq.spikeFillU8In(v8, hundred);
-    sum += v8.toVec()[0];
-  }
-  out['rs:fill8:bulk'] = end(start, 'rs:fill8:bulk');
-  v8.close();
-
-  final cur32 = moq.Mut(Uint32List(0));
-  start = begin();
-  for (var i = 0; i < n; i++) {
-    moq.spikeFillU32(cur32, hundred);
-    sum += cur32.value[0];
-  }
-  out['rs:fill32:copy'] = end(start, 'rs:fill32:copy');
-  final v32 = moq.SpikeVecU32();
-  start = begin();
-  for (var i = 0; i < n; i++) {
-    moq.spikeFillU32In(v32, hundred);
-    sum += v32.get(moq.U64(0));
-  }
-  out['rs:fill32:handle'] = end(start, 'rs:fill32:handle');
-  start = begin();
-  for (var i = 0; i < n; i++) {
-    moq.spikeFillU32In(v32, hundred);
-    sum += v32.toVec()[0];
-  }
-  out['rs:fill32:bulk'] = end(start, 'rs:fill32:bulk');
-  v32.close();
-
-  for (final len in [10, 100, 10000]) {
-    final reps = n ~/ len;
-    final elems = reps * len;
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      for (final x in moq.spikeMakeU32(moq.U64(len))) {
-        sum += x;
-      }
-    }
-    out['rs:iter:$len:list'] = end(start, 'rs:iter:$len:list', elems);
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      final h = moq.spikeMakeU32Vec(moq.U64(len));
-      final size = h.len().bits;
-      for (var i = 0; i < size; i++) {
-        sum += h.get(moq.U64(i));
-      }
-      h.close();
-    }
-    out['rs:iter:$len:get'] = end(start, 'rs:iter:$len:get', elems);
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      final h = moq.spikeMakeU32Vec(moq.U64(len));
-      for (final x in h.toVec()) {
-        sum += x;
-      }
-      h.close();
-    }
-    out['rs:iter:$len:bulk'] = end(start, 'rs:iter:$len:bulk', elems);
-  }
-
-  for (final len in [100, 10000]) {
-    final reps = n ~/ len;
-    final elems = reps * len;
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      final v = moq.Mut(moq.spikeMakeU32(moq.U64(len)));
-      moq.spikeBumpU32(v);
-      sum += moq.spikeSumU32(v.value).bits;
-    }
-    out['rs:pass:vec:$len:copy'] = end(start, 'rs:pass:vec:$len:copy', elems);
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      final h = moq.spikeMakeU32Vec(moq.U64(len));
-      moq.spikeBumpU32Vec(h);
-      sum += moq.spikeSumU32Vec(h).bits;
-      h.close();
-    }
-    out['rs:pass:vec:$len:handle'] = end(start, 'rs:pass:vec:$len:handle', elems);
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      final m = moq.Mut(moq.spikeMakeMap(moq.U64(len)));
-      moq.spikeBumpMap(m);
-      sum += moq.spikeSumMap(m.value).bits;
-    }
-    out['rs:pass:map:$len:copy'] = end(start, 'rs:pass:map:$len:copy', elems);
-    start = begin();
-    for (var r = 0; r < reps; r++) {
-      final h = moq.spikeMakeMapHandle(moq.U64(len));
-      moq.spikeBumpMapHandle(h);
-      sum += moq.spikeSumMapHandle(h).bits;
-      h.close();
-    }
-    out['rs:pass:map:$len:handle'] = end(start, 'rs:pass:map:$len:handle', elems);
-  }
-
-  final batches = n ~/ 32;
-  final frames = batches * 32;
-  final reader = moq.SpikeReader(hundred);
-  final max = moq.U64(32);
-  start = begin();
-  for (var b = 0; b < batches; b++) {
-    for (final (_, payload, _) in await reader.readBatch(max)) {
-      sum += payload[0];
-    }
-  }
-  out['rs:batch:owned'] = end(start, 'rs:batch:owned', frames);
-  final batch = moq.SpikeBatch();
-  start = begin();
-  for (var b = 0; b < batches; b++) {
-    await reader.readBatchInto(batch, max);
-    final size = batch.len().bits;
-    for (var i = 0; i < size; i++) {
-      batch.timestamp(moq.U64(i));
-      sum += batch.payload(moq.U64(i))[0];
-    }
-  }
-  out['rs:batch:get'] = end(start, 'rs:batch:get', frames);
-  start = begin();
-  for (var b = 0; b < batches; b++) {
-    await reader.readBatchInto(batch, max);
-    for (final (_, payload, _) in batch.toVec()) {
-      sum += payload[0];
-    }
-  }
-  out['rs:batch:bulk'] = end(start, 'rs:batch:bulk', frames);
-  batch.close();
-  reader.close();
-  sink += sum;
-  return out;
-}
-
 Future<void> main(List<String> args) async {
   final hooks = ffi.DynamicLibrary.open(args.single);
   _hooksInit = hooks
@@ -496,14 +343,10 @@ Future<void> main(List<String> args) async {
   if (measured) {
     groups ~/= 10;
     await round();
-    await spike();
     return;
   }
   await round();
-  await spike();
-  final rounds = await round();
-  rounds.addAll(await spike());
-  for (final MapEntry(:key, :value) in rounds.entries) {
+  for (final MapEntry(:key, :value) in (await round()).entries) {
     print('$key\t${value.wall}\t${value.cpu}');
   }
 }

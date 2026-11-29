@@ -399,159 +399,6 @@ func round(measured bool) []result {
 	return out
 }
 
-// spike is bench/ffi/README.md's rs.* spike: each container as today's copied value, then
-// as a handle a newtype object stands in for, in ns per op, per element for the sized cases.
-func spike() []result {
-	var out []result
-	sum := 0
-	record := func(name string, start span, calls int) {
-		out = append(out, result{name, end(start, name, calls)})
-	}
-
-	var cur8 rt.Bytes
-	start := begin()
-	for i := 0; i < n; i++ {
-		net.SpikeFillU8(&cur8, 100)
-		sum += int(cur8.At(0))
-	}
-	record("rs:fill8:copy", start, n)
-	v8 := net.NewSpikeVecU8()
-	start = begin()
-	for i := 0; i < n; i++ {
-		check(net.SpikeFillU8In(v8, 100))
-		sum += int(must(v8.Get(0)))
-	}
-	record("rs:fill8:handle", start, n)
-	start = begin()
-	for i := 0; i < n; i++ {
-		check(net.SpikeFillU8In(v8, 100))
-		sum += int(must(v8.ToVec()).At(0))
-	}
-	record("rs:fill8:bulk", start, n)
-	v8.Close()
-
-	var cur32 []uint32
-	start = begin()
-	for i := 0; i < n; i++ {
-		net.SpikeFillU32(&cur32, 100)
-		sum += int(cur32[0])
-	}
-	record("rs:fill32:copy", start, n)
-	v32 := net.NewSpikeVecU32()
-	start = begin()
-	for i := 0; i < n; i++ {
-		check(net.SpikeFillU32In(v32, 100))
-		sum += int(must(v32.Get(0)))
-	}
-	record("rs:fill32:handle", start, n)
-	start = begin()
-	for i := 0; i < n; i++ {
-		check(net.SpikeFillU32In(v32, 100))
-		sum += int(must(v32.ToVec())[0])
-	}
-	record("rs:fill32:bulk", start, n)
-	v32.Close()
-
-	for _, l := range []int{10, 100, 10000} {
-		reps := n / l
-		prefix := fmt.Sprintf("rs:iter:%d", l)
-		start = begin()
-		for r := 0; r < reps; r++ {
-			for _, x := range net.SpikeMakeU32(uint(l)) {
-				sum += int(x)
-			}
-		}
-		record(prefix+":list", start, reps*l)
-		start = begin()
-		for r := 0; r < reps; r++ {
-			h := net.SpikeMakeU32Vec(uint(l))
-			size := must(h.Len())
-			for i := uint(0); i < size; i++ {
-				sum += int(must(h.Get(i)))
-			}
-			h.Close()
-		}
-		record(prefix+":get", start, reps*l)
-		start = begin()
-		for r := 0; r < reps; r++ {
-			h := net.SpikeMakeU32Vec(uint(l))
-			for _, x := range must(h.ToVec()) {
-				sum += int(x)
-			}
-			h.Close()
-		}
-		record(prefix+":bulk", start, reps*l)
-	}
-
-	for _, l := range []int{100, 10000} {
-		reps := n / l
-		start = begin()
-		for r := 0; r < reps; r++ {
-			v := net.SpikeMakeU32(uint(l))
-			net.SpikeBumpU32(&v)
-			sum += int(net.SpikeSumU32(v))
-		}
-		record(fmt.Sprintf("rs:pass:vec:%d:copy", l), start, reps*l)
-		start = begin()
-		for r := 0; r < reps; r++ {
-			h := net.SpikeMakeU32Vec(uint(l))
-			check(net.SpikeBumpU32Vec(h))
-			sum += int(must(net.SpikeSumU32Vec(h)))
-			h.Close()
-		}
-		record(fmt.Sprintf("rs:pass:vec:%d:handle", l), start, reps*l)
-		start = begin()
-		for r := 0; r < reps; r++ {
-			m := net.SpikeMakeMap(uint(l))
-			net.SpikeBumpMap(&m)
-			sum += int(net.SpikeSumMap(m))
-		}
-		record(fmt.Sprintf("rs:pass:map:%d:copy", l), start, reps*l)
-		start = begin()
-		for r := 0; r < reps; r++ {
-			h := net.SpikeMakeMapHandle(uint(l))
-			check(net.SpikeBumpMapHandle(h))
-			sum += int(must(net.SpikeSumMapHandle(h)))
-			h.Close()
-		}
-		record(fmt.Sprintf("rs:pass:map:%d:handle", l), start, reps*l)
-	}
-
-	ctx := context.Background()
-	batches := n / 32
-	reader := net.NewSpikeReader(100)
-	start = begin()
-	for b := 0; b < batches; b++ {
-		for _, f := range must(reader.ReadBatch(ctx, 32)) {
-			sum += int(f.V1.At(0))
-		}
-	}
-	record("rs:batch:owned", start, batches*32)
-	batch := net.NewSpikeBatch()
-	start = begin()
-	for b := 0; b < batches; b++ {
-		check(reader.ReadBatchInto(ctx, batch, 32))
-		size := must(batch.Len())
-		for i := uint(0); i < size; i++ {
-			must(batch.Timestamp(i))
-			sum += int(must(batch.Payload(i)).At(0))
-		}
-	}
-	record("rs:batch:get", start, batches*32)
-	start = begin()
-	for b := 0; b < batches; b++ {
-		check(reader.ReadBatchInto(ctx, batch, 32))
-		for _, f := range must(batch.ToVec()) {
-			sum += int(f.V1.At(0))
-		}
-	}
-	record("rs:batch:bulk", start, batches*32)
-	batch.Close()
-	reader.Close()
-	sink += sum
-	return out
-}
-
 func main() {
 	bench := C.CString("ffi/moq/bench/export.go::go")
 	measured := bool(C.hooks_init(bench))
@@ -561,12 +408,10 @@ func main() {
 		groups /= 10
 		n = groups * frames
 		round(true)
-		spike()
 		return
 	}
 	round(false)
-	spike()
-	for _, r := range append(round(false), spike()...) {
+	for _, r := range round(false) {
 		fmt.Printf("%s\t%f\t%f\n", r.name, r.value.wall, r.value.cpu)
 	}
 }
