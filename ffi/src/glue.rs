@@ -4022,7 +4022,12 @@ fn unwinding_exports_each_c_function_under_c_abi_alone() {
 	let lib = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn api_a() {\n}\n#[unsafe(no_mangle)]\npub extern \"C\" fn api_b() {}\n";
 	let out = unwinding(lib, "api_");
 	assert!(!out.contains("#[unsafe(no_mangle)]\npub"), "{out}");
-	assert_eq!(out.matches("#[cfg_attr(c_abi, unsafe(no_mangle))]\npub extern \"C\" fn api_b").count(), 1, "{out}");
+	assert_eq!(
+		out.matches("#[cfg_attr(c_abi, unsafe(no_mangle))]\npub extern \"C\" fn api_b")
+			.count(),
+		1,
+		"{out}"
+	);
 	assert!(out.contains("fn api_a(") && out.contains("export! {"), "{out}");
 }
 

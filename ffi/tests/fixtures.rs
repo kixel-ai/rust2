@@ -288,7 +288,10 @@ fn api() -> &'static Api {
 		let python = scratch().join("api").join("glue-python");
 		build(&python, "python");
 		#[cfg(not(windows))]
-		assert_only_entries(&python.join("debug").join(PYTHON_LIB), &["PyInit__api", "PyModExport__api"]);
+		assert_only_entries(
+			&python.join("debug").join(PYTHON_LIB),
+			&["PyInit__api", "PyModExport__api"],
+		);
 		step::copy(
 			&python.join("debug").join(PYTHON_LIB),
 			&out.join("python").join(PYTHON_LIB),
@@ -390,7 +393,10 @@ fn exported_symbols(lib: &Path) -> Vec<String> {
 fn assert_only_entries(lib: &Path, entries: &[&str]) {
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
 	let found = exported_symbols(lib);
-	let c: Vec<&String> = found.iter().filter(|s| s.starts_with(&format!("{mangle}api_"))).collect();
+	let c: Vec<&String> = found
+		.iter()
+		.filter(|s| s.starts_with(&format!("{mangle}api_")))
+		.collect();
 	assert!(c.is_empty(), "{} exports the C ABI: {c:?}", lib.display());
 	for entry in entries {
 		assert!(
@@ -418,7 +424,9 @@ fn api_kotlin_exports_no_c_abi() {
 	let lib = target.join("debug").join(shared("api"));
 	assert_only_entries(&lib, &[]);
 	assert!(
-		exported_symbols(&lib).iter().any(|s| s.starts_with("Java_") || s.starts_with("_Java_")),
+		exported_symbols(&lib)
+			.iter()
+			.any(|s| s.starts_with("Java_") || s.starts_with("_Java_")),
 		"the Kotlin library exports no JNI entry point"
 	);
 }
@@ -5790,8 +5798,7 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 			let error = errors.last_mut().expect("a note follows its error");
 			*error += &format!("\n\t{}: note: {note}", at(i));
 		} else if helps
-			&& ours
-			&& let Some(help) = line.trim_start().strip_prefix("= help: ")
+			&& ours && let Some(help) = line.trim_start().strip_prefix("= help: ")
 		{
 			let error = errors.last_mut().expect("a help follows its error");
 			*error += &format!("\n\thelp: {help}");
