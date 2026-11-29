@@ -1270,6 +1270,93 @@ pub mod cases {
 			(twice(|y| y / 2 + k, x), twice(halved, x), made(|| x * 2, k), made(|| k / 3, x))
 		}
 	}
+
+	/// Iterators over integer ranges wider than 16 bits, which Rust steps only as far as a
+	/// consumer reads. Every item past the 256th panics, so a bound near `usize::MAX` costs only
+	/// the items read.
+	pub mod steps {
+		/// `next`, which steps once.
+		pub fn first(n: u64) -> Option<u64> {
+			(0..n).map(|x| x ^ 1).next()
+		}
+
+		/// A checked sum, which panics on the second item.
+		pub fn sum(n: u64) -> u8 {
+			(0..n).map(|_| 255u8).sum()
+		}
+
+		/// Item `i`, from 1 to 128, which overflows past index 255.
+		fn item(i: usize, x: u8) -> u8 {
+			let past = if i > 255 { 255 } else { 0 };
+			(i as u8 ^ x) / 2 + 1 + past
+		}
+
+		/// An item at each index up to `n` not divisible by 3, through a function returning it,
+		/// as moq-net's `ancestors` does.
+		fn heads(n: usize, x: u8) -> impl DoubleEndedIterator<Item = u8> {
+			(0..=n).filter_map(move |i| if i % 3 != 0 { Some(item(i, x)) } else { None })
+		}
+
+		/// `any`, and `filter` then `all`, through `heads`.
+		pub fn any_all(n: usize, x: u8, y: u8) -> (bool, bool) {
+			let found = heads(n, x).any(|a| a == y);
+			(found, heads(n, x).filter(|a| *a != y).all(|a| a < 100))
+		}
+
+		/// A closure that changes what it captures, and `position`, `find`, and `find_map`, the
+		/// last over a 32-bit range from the back.
+		pub fn searched(n: usize, x: u8, y: u8) -> ((bool, u8), Option<usize>, Option<u8>, Option<u32>) {
+			let mut seen = 0u8;
+			let found = (0..n).map(|i| item(i, x)).any(|a| {
+				seen += 1;
+				a == y
+			});
+			(
+				(found, seen),
+				(0..n).map(|i| item(i, x)).position(|a| a == y),
+				(0..n).map(|i| item(i, x)).find(|a| *a > y),
+				(0..n as u32).rev().find_map(|i| if i % 7 == y as u32 % 7 { Some(i / 7) } else { None }),
+			)
+		}
+
+		/// `rev` through `heads`, read by a `for` loop that stops after two, and from the back of
+		/// a range whose odd indices make nothing.
+		pub fn backwards(n: usize, x: u8) -> (Vec<u8>, Vec<u8>) {
+			let mut last = Vec::new();
+			for a in heads(n, x).rev() {
+				last.push(a);
+				if last.len() == 2 {
+					break;
+				}
+			}
+			let evens = (0..=n).rev().filter_map(|i| if i % 2 == 0 { Some(item(i, x)) } else { None });
+			(last, evens.collect())
+		}
+
+		/// `chain` with a list on either side, `flat_map` to a pair per index, and `flatten`,
+		/// each collected after something that hints no least size, which a `Vec` would reserve.
+		pub fn gathered(n: usize, x: u8, w: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+			let chained = w.iter().copied().chain((0..n).map(|i| item(i, x))).chain(w.iter().copied());
+			let chained = chained.filter(|a| *a != x);
+			let runs = (0..n).flat_map(|i| [item(i, x), i as u8]);
+			let flat = (0..n).map(|i| if i % 2 == 0 { Some(item(i, x)) } else { None }).flatten();
+			(chained.collect(), runs.collect(), flat.collect())
+		}
+
+		/// `peek` then `next`, and the consumers that read every item: `count`, `min`,
+		/// `min_by_key`, and a checked `sum`, which may overflow partway.
+		pub fn read(n: usize, x: u8) -> ((Option<u8>, Option<u8>), usize, Option<u8>, Option<u8>, u8) {
+			let mut it = (0..n).map(|i| item(i, x)).peekable();
+			let peeked = (it.peek().copied(), it.next());
+			(
+				peeked,
+				(0..n).map(|i| item(i, x)).count(),
+				(0..n).map(|i| item(i, x)).min(),
+				(0..n).map(|i| item(i, x)).min_by_key(|a| *a ^ 3),
+				(0..n).map(|i| item(i, x)).sum(),
+			)
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1581,15 +1668,35 @@ pub mod refused {
 		xs.iter().flat_map(|_| 0u16..=u16::MAX).map(|_| 255u8).sum()
 	}
 
-	/// `next` over a range's items, which Rust steps once and the list makes all of.
-	pub fn range_first(n: u64) -> Option<u64> {
-		(0..n).map(|x| x ^ 1).next()
+	/// `take_while` over a wide range, which decides as a consumer steps it.
+	pub fn range_while(n: u64) -> usize {
+		(0..n).take_while(|x| *x < 3).count()
 	}
 
-	/// A checked sum over a range's items, which panics on the second where the list makes
-	/// all of them first.
-	pub fn range_sum(n: u64) -> u8 {
-		(0..n).map(|_| 255u8).sum()
+	/// `enumerate` over a wide range, which counts as a consumer steps it.
+	pub fn range_enumerated(n: u64) -> Option<(usize, u64)> {
+		(0..n).enumerate().find(|(i, _)| *i > 2)
+	}
+
+	/// Two wide ranges chained.
+	pub fn ranges_chained(n: u64) -> Option<u64> {
+		(0..n).chain(0..n).find(|x| *x > 2)
+	}
+
+	/// A wide range collected, whose length Rust reserves first, failing before the first item.
+	pub fn range_collected(n: u64) -> Vec<u64> {
+		(0..n).map(|x| x + 1).collect()
+	}
+
+	/// A `Vec` extended by a wide range, whose length Rust reserves first.
+	pub fn range_extended(mut v: Vec<u64>, n: u64) -> Vec<u64> {
+		v.extend((0..n).rev());
+		v
+	}
+
+	/// A wide range per item, flattened.
+	pub fn ranges_flattened(v: &[u64]) -> Option<u64> {
+		v.iter().flat_map(|n| (0..*n).map(|x| x + 1)).find(|x| *x > 2)
 	}
 
 	/// An iterator whose own `fold`, which `count` calls, never calls `next`.

@@ -816,7 +816,9 @@ impl<'tcx> Cx<'tcx> {
 	fn fn_param_of(&self, did: DefId, index: u32) -> Option<(Vec<Ty<'tcx>>, Ty<'tcx>)> {
 		let tcx = self.tcx;
 		let root = tcx.typeck_root_def_id(did);
-		if !matches!(tcx.def_kind(root), DefKind::Fn | DefKind::AssocFn) || (index as usize) < tcx.generics_of(root).parent_count {
+		if !matches!(tcx.def_kind(root), DefKind::Fn | DefKind::AssocFn)
+			|| (index as usize) < tcx.generics_of(root).parent_count
+		{
 			return None;
 		}
 		let bound = self.fn_bound(tcx.param_env(root), index)?;
@@ -1183,7 +1185,9 @@ impl<'tcx> Cx<'tcx> {
 			ty::Adt(..) if self.iterator(ty).is_some() => {
 				let (item, deferred) = self.iterator(ty).expect("checked");
 				let item = self.ty(item, span)?;
-				if deferred {
+				if self.stepped(ty) {
+					format!("(Rust.Steps {item})")
+				} else if deferred {
 					format!("(List (Rust.Lazy {item}))")
 				} else {
 					format!("(List {item})")
@@ -1353,7 +1357,8 @@ impl<'tcx> Cx<'tcx> {
 		if made.is_some_and(|t| self.iterable(t).is_none()) {
 			return None;
 		}
-		let deferred = ty.walk().any(|a| a.as_type().is_some_and(|t| self.may_panic(t)));
+		// Steps make each item only when a consumer reaches it, as lazy items do.
+		let deferred = self.stepped(ty) || ty.walk().any(|a| a.as_type().is_some_and(|t| self.may_panic(t)));
 		Some((item, deferred))
 	}
 
@@ -1371,11 +1376,10 @@ impl<'tcx> Cx<'tcx> {
 			.ok()
 	}
 
-	/// Whether an iterator of type `ty` iterates an integer range of a type wider than 16 bits,
-	/// or any range a flat map makes, as a source or a flat map's inner iterator, whose list
-	/// holds every item at once, where Rust steps the range only as far as a consumer reads. A
-	/// narrower source range's list is at most 65,536 items, where a flat map may make one such
-	/// range per item.
+	/// Whether an iterator of type `ty` iterates any range a flat map makes, as its inner
+	/// iterator, whose list holds every item at once, where Rust steps the range only as far as a
+	/// consumer reads: a flat map may make one per item. A source range wider than 16 bits is
+	/// [`Self::stepped`] instead, and a narrower one's list is at most 65,536 items.
 	fn ranged(&self, ty: Ty<'tcx>) -> bool {
 		self.ranged_in(ty, false)
 	}
@@ -1386,12 +1390,7 @@ impl<'tcx> Cx<'tcx> {
 			return false;
 		};
 		if self.ops_range(def.did()).is_some() {
-			let wide = |bits: Option<u64>| flat || bits.is_none_or(|b| b > 16);
-			return match args.type_at(0).kind() {
-				ty::Int(t) => wide(t.bit_width()),
-				ty::Uint(t) => wide(t.bit_width()),
-				_ => true,
-			};
+			return flat;
 		}
 		if !self.is_std(def.did()) {
 			return false;
@@ -1407,6 +1406,51 @@ impl<'tcx> Cx<'tcx> {
 				let source = args.type_at(0);
 				self.ranged_in(source, flat) || self.item(source).is_some_and(|t| self.ranged_in(t, true))
 			}
+			_ => false,
+		}
+	}
+
+	/// Whether an iterator of type `ty` has an integer range of a type wider than 16 bits as its
+	/// source, through any adaptors, which its Lean value keeps as its bounds, a `Rust.Steps`, so
+	/// a consumer steps it only as far as Rust's does.
+	fn stepped(&self, ty: Ty<'tcx>) -> bool {
+		let ty::Adt(def, args) = ty.kind() else {
+			return false;
+		};
+		if let Some("Range" | "RangeInclusive") = self.ops_range(def.did()) {
+			return match args.type_at(0).kind() {
+				ty::Int(t) => t.bit_width().is_none_or(|b| b > 16),
+				ty::Uint(t) => t.bit_width().is_none_or(|b| b > 16),
+				_ => false,
+			};
+		}
+		if !self.is_std(def.did()) {
+			return false;
+		}
+		match self.std_name(def.did()).as_str() {
+			"Map" | "Filter" | "FilterMap" | "FlatMap" | "Flatten" | "Peekable" | "Copied" | "Cloned" | "Enumerate"
+			| "Rev" | "TakeWhile" => self.stepped(args.type_at(0)),
+			"Chain" => self.stepped(args.type_at(0)) || self.stepped(args.type_at(1)),
+			_ => false,
+		}
+	}
+
+	/// Whether a [`Self::stepped`] iterator of type `ty` hints its wide range's length as its
+	/// least size, which a `Vec` collecting or extended by it reserves before the first item, so
+	/// Rust may panic or abort on the allocation where Lean would step.
+	fn reserves(&self, ty: Ty<'tcx>) -> bool {
+		let ty::Adt(def, args) = ty.kind() else {
+			return false;
+		};
+		if self.ops_range(def.did()).is_some() {
+			return self.stepped(ty);
+		}
+		if !self.is_std(def.did()) {
+			return false;
+		}
+		match self.std_name(def.did()).as_str() {
+			"Map" | "Peekable" | "Copied" | "Cloned" | "Enumerate" | "Rev" => self.reserves(args.type_at(0)),
+			"Chain" => self.reserves(args.type_at(0)) || self.reserves(args.type_at(1)),
 			_ => false,
 		}
 	}
@@ -4248,17 +4292,14 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 		let f = self.closure_in(op, span, Some(ops), model::Takes::Fn)?;
 		// Names no Rust identifier takes, so the function's own text never names them.
-		let xs: Vec<String> = (1..=arity).map(|i| format!("a{}", char::from_u32(0x2080 + i as u32).unwrap_or('_'))).collect();
+		let xs: Vec<String> = (1..=arity)
+			.map(|i| format!("a{}", char::from_u32(0x2080 + i as u32).unwrap_or('_')))
+			.collect();
 		let text = match (arity, f.monadic) {
 			(0, true) => format!("(fun _ => {})", f.f.text),
 			(0, false) => format!("(fun _ => pure {})", f.f.paren()),
 			(_, true) => return Ok(f.f),
-			(_, false) => format!(
-				"(fun {} => pure ({} {}))",
-				xs.join(" "),
-				f.f.text,
-				xs.join(" ")
-			),
+			(_, false) => format!("(fun {} => pure ({} {}))", xs.join(" "), f.f.text, xs.join(" ")),
 		};
 		Ok(atom_of(text, &[&f.f]))
 	}
@@ -4310,11 +4351,16 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			ty::Param(p) if self.cx.fn_bound(self.env.param_env, p.index).is_some() => {
 				return refuse(
 					span,
-					format!("calling `{callee}`, which the function takes other than as an argument of its own, is not supported"),
+					format!(
+						"calling `{callee}`, which the function takes other than as an argument of its own, is not supported"
+					),
 				);
 			}
 			ty::Param(_) => {
-				return refuse(span, format!("calling `{callee}`, bounded by `FnMut` or `FnOnce` but not `Fn`, is not supported"));
+				return refuse(
+					span,
+					format!("calling `{callee}`, bounded by `FnMut` or `FnOnce` but not `Fn`, is not supported"),
+				);
 			}
 			_ => return refuse(span, format!("calling `{callee}` is not supported")),
 		};

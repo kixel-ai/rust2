@@ -61,14 +61,16 @@ impl Lambda {
 	}
 }
 
-/// An iterator's list, and whether its items are lazy.
+/// An iterator's list, and whether its items are lazy, or the `Rust.Steps` of a wide integer
+/// range, whose items are lazy too.
 struct List {
 	ex: Ex,
 	deferred: bool,
+	steps: bool,
 }
 
 impl List {
-	/// The list as lazy items, lifting made ones.
+	/// The list as lazy items, lifting made ones, or the steps.
 	fn lazy(&self) -> String {
 		match self.deferred {
 			true => self.ex.paren(),
@@ -76,10 +78,21 @@ impl List {
 		}
 	}
 
+	/// The runtime's function `name` over lazy items of this shape: a list's, or the steps'.
+	fn lazy_fn(&self, name: &str) -> String {
+		match self.steps {
+			true => format!("Rust.Steps.{name}"),
+			false => format!("Rust.{name}"),
+		}
+	}
+
 	/// Every item made, in order, as a consumer that reads each makes them.
 	fn made(self) -> Ex {
 		match self.deferred {
-			true => bound(compound(format!("Rust.run {}", self.ex.paren()), &[&self.ex])),
+			true => bound(compound(
+				format!("{} {}", self.lazy_fn("run"), self.ex.paren()),
+				&[&self.ex],
+			)),
 			false => self.ex,
 		}
 	}
@@ -152,7 +165,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					self.no_runs(call)?;
 				}
 				let deferred = it.deferred || f.monadic;
-				self.same_list(call, deferred)?;
+				self.same_shape(call, deferred, it.steps)?;
 				let (eager, lazy) = match key {
 					"Iterator::map" => ("map", "lazyMap"),
 					"Iterator::filter" => ("filter", "lazyFilter"),
@@ -160,7 +173,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				let text = match deferred {
 					false => format!("{}.{eager} {}", it.ex.paren(), f.f.paren()),
-					true => format!("Rust.{lazy} {} {}", f.action(), it.lazy()),
+					true => format!("{} {} {}", it.lazy_fn(lazy), f.action(), it.lazy()),
 				};
 				compound(text, &[&it.ex, &f.f])
 			}
@@ -179,6 +192,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let Some((items, inner)) = self.cx.iterable(made) else {
 					return refuse(span, format!("iterating `{made}` is not supported"));
 				};
+				if self.cx.stepped(made) {
+					return refuse(
+						span,
+						"flattening iterators over a wide integer range, one per item, is not supported",
+					);
+				}
 				let monadic = f.as_ref().is_some_and(|f| f.monadic);
 				// An item's lazy items would be made in the action that makes the item.
 				if inner && (it.deferred || monadic) {
@@ -190,7 +209,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				if monadic {
 					self.no_runs(call)?;
 				}
-				self.same_list(call, it.deferred || monadic || inner)?;
+				self.same_shape(call, it.deferred || monadic || inner, it.steps)?;
 				let into = match items {
 					Items::Same => None,
 					Items::Range(into) | Items::Collection(_, into) => Some(into),
@@ -198,7 +217,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let text = match (&f, into) {
 					_ if it.deferred || monadic => {
 						let f = f.as_ref().map_or("pure".into(), Lambda::action);
-						format!("Rust.lazyFlatMap {f} {} {}", into.unwrap_or("id"), it.lazy())
+						format!(
+							"{} {f} {} {}",
+							it.lazy_fn("lazyFlatMap"),
+							into.unwrap_or("id"),
+							it.lazy()
+						)
 					}
 					(None, None) => format!("{}.flatten", it.ex.paren()),
 					(None, Some(into)) => format!("{}.flatMap {into}", it.ex.paren()),
@@ -212,7 +236,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			}
 			"Iterator::peekable" => {
 				let it = self.list(call, 0)?;
-				self.same_list(call, it.deferred)?;
+				self.same_shape(call, it.deferred, it.steps)?;
 				it.ex
 			}
 			"Peekable::peek" => {
@@ -222,7 +246,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 					return refuse(span, format!("`{ty}` has no Lean model"));
 				};
 				self.whole(ty, span)?;
-				let f = if deferred { "lazyPeek" } else { "listPeek" };
+				let f = match (self.cx.stepped(ty), deferred) {
+					(true, _) => "Steps.lazyPeek",
+					(false, true) => "lazyPeek",
+					(false, false) => "listPeek",
+				};
 				self.mutate(f, deferred, call, ops)?;
 				return Ok(true);
 			}
@@ -248,7 +276,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					(true, _) => {
 						let lazy = if name == "any" { "lazyAnyState" } else { "lazyAllState" };
 						(
-							format!("Rust.{lazy} {action} {} {}", state.paren(), it.ex.paren()),
+							format!("{} {action} {} {}", it.lazy_fn(lazy), state.paren(), it.ex.paren()),
 							true,
 						)
 					}
@@ -277,11 +305,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let it = self.list_mut(call)?;
 				let f = self.closure(&call.args[1].node, span)?;
 				let (eager, monadic, lazy) = match key {
-					"Iterator::any" => ("any", "List.anyM", "Rust.lazyAny"),
-					"Iterator::all" => ("all", "List.allM", "Rust.lazyAll"),
-					"Iterator::find" => ("find?", "List.findM?", "Rust.lazyFind"),
-					_ => ("findSome?", "List.findSomeM?", "Rust.lazyFindMap"),
+					"Iterator::any" => ("any", "List.anyM", "lazyAny"),
+					"Iterator::all" => ("all", "List.allM", "lazyAll"),
+					"Iterator::find" => ("find?", "List.findM?", "lazyFind"),
+					_ => ("findSome?", "List.findSomeM?", "lazyFindMap"),
 				};
+				let lazy = it.lazy_fn(lazy);
 				match (it.deferred, f.monadic) {
 					(false, false) => compound(format!("{}.{eager} {}", it.ex.paren(), f.f.paren()), &[&it.ex, &f.f]),
 					(false, true) => bound(compound(
@@ -303,7 +332,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 						&[&it.ex, &f.f],
 					),
 					true => bound(compound(
-						format!("Rust.lazyPosition {} {}", f.action(), it.lazy()),
+						format!("{} {} {}", it.lazy_fn("lazyPosition"), f.action(), it.lazy()),
 						&[&it.ex, &f.f],
 					)),
 				}
@@ -315,6 +344,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					self.whole(ty, span)?;
 				}
 				let (f, monadic) = match self.cx.iterator(ty) {
+					Some(_) if self.cx.stepped(ty) => ("Steps.listNextM", true),
 					Some((_, false)) => ("listNext", false),
 					Some((_, true)) => ("listNextM", true),
 					// An integer range; a `char` range's stepping skips the surrogates, which
@@ -339,22 +369,25 @@ impl<'tcx> Fx<'_, 'tcx> {
 					self.operand(op, span)?
 				} else {
 					let it = self.iterated(op, span)?;
-					self.same_list(call, it.deferred)?;
+					self.same_shape(call, it.deferred, it.steps)?;
 					it.ex
 				}
 			}
 			"Iterator::rev" => {
 				let it = self.list(call, 0)?;
-				self.same_list(call, it.deferred)?;
+				self.same_shape(call, it.deferred, it.steps)?;
 				let text = match it.deferred {
 					false => format!("{}.reverse", it.ex.paren()),
-					true => format!("Rust.lazyRev {}", it.ex.paren()),
+					true => format!("{} {}", it.lazy_fn("lazyRev"), it.ex.paren()),
 				};
 				compound(text, &[&it.ex])
 			}
 			"Iterator::take_while" => {
 				self.whole(call.args[0].node.ty(self.body, tcx), span)?;
 				let it = self.list(call, 0)?;
+				if it.steps {
+					return refuse(span, "`take_while` over a wide integer range is not supported");
+				}
 				let f = self.closure(&call.args[1].node, span)?;
 				// Which items it keeps is decided as a consumer reaches them, which a list of items
 				// made ahead cannot wait for when deciding may panic.
@@ -442,19 +475,33 @@ impl<'tcx> Fx<'_, 'tcx> {
 					}
 				}
 				let it = self.list(call, 0)?;
-				self.same_list(call, it.deferred)?;
+				self.same_shape(call, it.deferred, it.steps)?;
 				it.ex
 			}
 			"Iterator::chain" => {
 				let a = self.list(call, 0)?;
 				let b = self.iterated(&call.args[1].node, span)?;
 				let deferred = a.deferred || b.deferred;
-				self.same_list(call, deferred)?;
+				self.same_shape(call, deferred, a.steps || b.steps)?;
 				let lift = |l: &List| if deferred { l.lazy() } else { l.ex.paren() };
-				compound(format!("{} ++ {}", lift(&a), lift(&b)), &[&a.ex, &b.ex])
+				let text = match (a.steps, b.steps) {
+					(false, false) => format!("{} ++ {}", lift(&a), lift(&b)),
+					(true, false) => format!("Rust.Steps.append {} {}", a.ex.paren(), b.lazy()),
+					(false, true) => format!("Rust.Steps.prepend {} {}", a.lazy(), b.ex.paren()),
+					(true, true) => {
+						return refuse(span, "chaining two iterators over wide integer ranges is not supported");
+					}
+				};
+				compound(text, &[&a.ex, &b.ex])
 			}
 			"Iterator::enumerate" => {
 				let it = self.list(call, 0)?;
+				if it.steps {
+					return refuse(
+						span,
+						"enumerating an iterator over a wide integer range is not supported",
+					);
+				}
 				if it.deferred {
 					return refuse(span, "enumerating items that may panic is not supported");
 				}
@@ -468,7 +515,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 					return refuse(span, format!("collecting into `{into}` is not supported"));
 				};
 				let set = match self.cx.std_name(def.did()).as_str() {
-					"Vec" | "Arc" => false,
+					"Vec" | "Arc" => {
+						self.unreserved(call.args[0].node.ty(self.body, tcx), span)?;
+						false
+					}
 					"BTreeSet" => {
 						self.ordered(args.type_at(0), span)?;
 						true
@@ -512,7 +562,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 							(false, true) => bound(compound(format!("Rust.sum {}", it.ex.paren()), &[&it.ex])),
 							(false, false) => compound(format!("Rust.sumWrapping {}", it.ex.paren()), &[&it.ex]),
 							(true, _) => bound(compound(
-								format!("Rust.lazyFold {add} (Rust.Scalar.ofInt 0) {}", it.ex.paren()),
+								format!(
+									"{} {add} (Rust.Scalar.ofInt 0) {}",
+									it.lazy_fn("lazyFold"),
+									it.ex.paren()
+								),
 								&[&it.ex],
 							)),
 						}
@@ -535,7 +589,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 								&[&it.ex, &f.f],
 							),
 							true => bound(compound(
-								format!("Rust.lazyMinByKey {} {}", f.action(), it.lazy()),
+								format!("{} {} {}", it.lazy_fn("lazyMinByKey"), f.action(), it.lazy()),
 								&[&it.ex, &f.f],
 							)),
 						}
@@ -556,7 +610,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 						let it = self.consumed(call, false)?;
 						match it.deferred {
 							false => compound(format!("Rust.minByKey id {}", it.ex.paren()), &[&it.ex]),
-							true => bound(compound(format!("Rust.lazyMinByKey pure {}", it.ex.paren()), &[&it.ex])),
+							true => bound(compound(
+								format!("{} pure {}", it.lazy_fn("lazyMinByKey"), it.ex.paren()),
+								&[&it.ex],
+							)),
 						}
 					}
 				}
@@ -594,6 +651,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let place = self.mutable_arg(&call.args[0].node, span)?;
 				let source = &call.args[1].node;
 				self.through(source.ty(self.body, tcx), span, false)?;
+				if key == "Extend::extend for Vec" {
+					self.unreserved(source.ty(self.body, tcx), span)?;
+				}
 				let it = self.iterated(source, span)?;
 				let cur = self.read_place(place, span)?;
 				let items = it.made();
@@ -1495,7 +1555,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 		self.closure_in(op, span, Some(ops), Takes::Values)
 	}
 
-	pub(super) fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>, takes: Takes) -> R<Lambda> {
+	pub(super) fn closure_in(
+		&mut self,
+		op: &Operand<'tcx>,
+		span: Span,
+		ops: Option<&mut Vec<Op>>,
+		takes: Takes,
+	) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
 		if let ty::FnDef(f, args) = *ty.kind() {
@@ -1565,7 +1631,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 	/// Lean cannot infer from what it captures.
 	pub(super) fn closure_name(&mut self, did: DefId, cargs: GenericArgsRef<'tcx>, span: Span) -> R<String> {
 		let mut text = self.cx.fn_name(did);
-		for (param, arg) in all_params(self.cx.tcx, did).iter().zip(cargs.as_closure().parent_args()) {
+		for (param, arg) in all_params(self.cx.tcx, did)
+			.iter()
+			.zip(cargs.as_closure().parent_args())
+		{
 			if self.cx.fn_param(did, param) {
 				continue;
 			}
@@ -1664,7 +1733,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(f).instantiate(tcx, args).skip_norm_wip());
 		// A translated function's definition returns what it wrote through each `&mut` after its
 		// result, as a parameter bounded by `Fn` returns it.
-		let lone_mut = |t: &Ty<'tcx>| matches!(t.kind(), ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner));
+		let lone_mut =
+			|t: &Ty<'tcx>| matches!(t.kind(), ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner));
 		let written = takes == Takes::Fn
 			&& resolve_local(tcx, self.env, f, args).is_some()
 			&& sig.inputs().iter().all(|t| lone_mut(t) || !self.cx.holds_mut(*t));
@@ -1759,9 +1829,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 		match self.cx.iterable(ty) {
 			Some((items @ (Items::Same | Items::Range(_)), deferred)) => {
 				let v = self.operand(op, call.span)?;
+				let steps = self.cx.stepped(ty);
 				Ok(List {
-					ex: items_of(items, v),
-					deferred,
+					ex: items_of(items, steps, v),
+					deferred: deferred || steps,
+					steps,
 				})
 			}
 			_ => refuse(call.span, format!("`{ty}` has no Lean model")),
@@ -1775,6 +1847,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			Some((step, it)) => Ok(List {
 				ex: bound(compound(format!("Rust.drain {step} {}", it.paren()), &[&it])),
 				deferred: false,
+				steps: false,
 			}),
 			None => self.consumed(call, false),
 		}
@@ -1844,30 +1917,43 @@ impl<'tcx> Fx<'_, 'tcx> {
 		Ok(List {
 			ex: self.read_place(place, call.span)?,
 			deferred,
+			steps: self.cx.stepped(ty),
 		})
 	}
 
-	/// Refuse a consumer that may stop before the end of an iterator of type `ty` over a wide
-	/// integer range, whose list makes every item however far Rust steps it.
+	/// Refuse a consumer that may stop before the end of an iterator of type `ty` over integer
+	/// ranges a flat map makes, whose list makes every item however far Rust steps it.
 	fn whole(&self, ty: Ty<'tcx>, span: Span) -> R<()> {
 		match self.cx.ranged(ty) {
 			true => refuse(
 				span,
-				"stopping early in an iterator over a wide integer range is not supported, since its list makes every item",
+				"stopping early in an iterator over integer ranges a flat map makes is not supported, since its list makes every item",
 			),
 			false => Ok(()),
 		}
 	}
 
-	/// Refuse a consumer that reads every item of an iterator of type `ty` over a wide integer
-	/// range where an item, or the consumer itself if it `panics`, may panic partway, which its
+	/// Refuse filling a `Vec` from an iterator of type `ty` that hints a wide range's length as
+	/// its least size, which Rust reserves first.
+	fn unreserved(&self, ty: Ty<'tcx>, span: Span) -> R<()> {
+		match self.cx.reserves(ty) {
+			true => refuse(
+				span,
+				"filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first",
+			),
+			false => Ok(()),
+		}
+	}
+
+	/// Refuse a consumer that reads every item of an iterator of type `ty` over integer ranges a
+	/// flat map makes where an item, or the consumer itself if it `panics`, may panic partway, which its
 	/// list would reach only after making every item.
 	fn through(&self, ty: Ty<'tcx>, span: Span, panics: bool) -> R<()> {
 		let deferred = self.cx.iterator(ty).is_some_and(|(_, d)| d);
 		match self.cx.ranged(ty) && (deferred || panics) {
 			true => refuse(
 				span,
-				"a panic partway through an iterator over a wide integer range is not supported, since its list makes every item first",
+				"a panic partway through an iterator over integer ranges a flat map makes is not supported, since its list makes every item first",
 			),
 			false => Ok(()),
 		}
@@ -1909,26 +1995,37 @@ impl<'tcx> Fx<'_, 'tcx> {
 			return refuse(span, format!("iterating `{ty}` is not supported"));
 		};
 		let v = self.operand(op, span)?;
+		let steps = self.cx.stepped(ty);
 		Ok(List {
-			ex: items_of(items, v),
-			deferred,
+			ex: items_of(items, steps, v),
+			deferred: deferred || steps,
+			steps,
 		})
 	}
 
-	/// Refuse a call whose result is an iterator of another shape than the model makes.
+	/// Refuse a call whose result is an iterator of another shape than the model makes: a list.
 	fn same_list(&mut self, call: &Call<'_, 'tcx>, deferred: bool) -> R<()> {
+		self.same_shape(call, deferred, false)
+	}
+
+	/// Refuse a call whose result is an iterator of another shape than the model makes: a list,
+	/// its items lazy if `deferred`, or steps.
+	fn same_shape(&mut self, call: &Call<'_, 'tcx>, deferred: bool, steps: bool) -> R<()> {
 		let ty = call.destination.ty(self.body, self.cx.tcx).ty;
 		match self.cx.iterator(ty) {
-			Some((_, d)) if d == deferred => Ok(()),
+			Some((_, d)) if self.cx.stepped(ty) == steps && (steps || d == deferred) => Ok(()),
 			_ => refuse(call.span, format!("`{ty}` has no Lean model")),
 		}
 	}
 }
 
-/// The list of the items of `v`, which `items` iterates.
-fn items_of(items: Items, v: Ex) -> Ex {
+/// The list of the items of `v`, which `items` iterates, or, for a wide integer range, its
+/// `steps`.
+fn items_of(items: Items, steps: bool, v: Ex) -> Ex {
 	match items {
 		Items::Same => v,
+		Items::Range("Rust.rangeItems") if steps => compound(format!("Rust.Steps.ofRange {}", v.paren()), &[&v]),
+		Items::Range(_) if steps => compound(format!("Rust.Steps.ofRangeInclusive {}", v.paren()), &[&v]),
 		Items::Range(f) => compound(format!("{f} {}", v.paren()), &[&v]),
 		Items::Collection(method, _) => compound(format!("{}{method}", v.paren()), &[&v]),
 	}

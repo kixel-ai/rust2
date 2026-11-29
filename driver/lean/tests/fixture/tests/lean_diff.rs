@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use fixture::cases::calls::{self, Held};
 use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, steps, text};
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -342,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(53);
+	let kind = 1 + rng.below(54);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -807,6 +807,32 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || {
 				let (p, q, r, s) = calls::applied(a, b);
 				(p, (q, (r, s)))
+			});
+		}
+		54 => {
+			// A bound near the top, which Lean must step only as far as Rust does.
+			let n = match rng.below(2) {
+				0 => rng.below(12),
+				_ => u64::MAX - rng.below(12),
+			};
+			let (x, y, ws) = (rng.byte(), rng.byte(), rng.bytes());
+			w.put(n).put(x).put(y).put(&ws);
+			let i = n as usize;
+			outcome(&mut w, || steps::first(n));
+			outcome(&mut w, || steps::sum(n));
+			outcome(&mut w, || steps::any_all(i, x, y));
+			outcome(&mut w, || {
+				let ((p, q), r, s, t) = steps::searched(i, x, y);
+				((p, q), (r, (s, t)))
+			});
+			outcome(&mut w, || steps::backwards(i, x));
+			outcome(&mut w, || {
+				let (p, q, r) = steps::gathered(i, x, &ws);
+				(p, (q, r))
+			});
+			outcome(&mut w, || {
+				let (p, q, r, s, t) = steps::read(i, x);
+				(p, (q, (r, (s, t))))
 			});
 		}
 		_ => {
