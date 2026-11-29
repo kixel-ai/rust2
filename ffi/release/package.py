@@ -3659,8 +3659,10 @@ def symbolicates(libraries, symbols):
                                         (None, None, None))
             if function is None:
                 raise SystemExit(f"{name} exports no JNI function")
-            # Thumb sets the lowest bit of a 32-bit Arm function's address.
-            where = output(bin_dir / "llvm-addr2line", "-e", whole, f"0x{int(address, 16) & ~1:x}")
+            # Thumb sets the lowest bit of a 32-bit Arm function's address; an x86 function's
+            # may be odd itself at a size opt-level.
+            start = int(address, 16) & ~1 if name.startswith("jni/armeabi-v7a/") else int(address, 16)
+            where = output(bin_dir / "llvm-addr2line", "-e", whole, f"0x{start:x}")
             # Line 0 is DWARF's for an address no source line holds.
             if not re.search(r"\.rs:[1-9][0-9]*", where):
                 raise SystemExit(f"{symbols} maps {name}'s {function} to no Rust source line: {where.strip()}")
