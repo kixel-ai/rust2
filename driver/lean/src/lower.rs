@@ -3322,7 +3322,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 		// Only a `match` reads it, by its variant; no variable holds it.
 		if self.discr.contains_key(&local) {
-			return refuse(span, "an enum's discriminant read as a value, as an `as` cast reads it, is not supported");
+			return refuse(
+				span,
+				"an enum's discriminant read as a value, as an `as` cast reads it, is not supported",
+			);
 		}
 		if let Some((op, a, b)) = self.checked.get(&local) {
 			let _ = (op, a, b);
