@@ -6,7 +6,7 @@ rust2-ffi exports a `&mut` of a `Vec<T>`, `String`, `Bytes`, `BytesMut`, or `Box
 `&mut [T]` borrowing one, in every position (a sync call, an `async fn` or `Poll`, an
 `Option<&mut>`, a callback, and a returned borrow tied to it) and in every binding, as a
 runtime handle the caller makes once and reuses, instead of copying it in and writing it
-back or refusing it. moq-net's `read_batch(&mut Vec<(Timestamp, Bytes, Instant)>, max)` and
+back or refusing it. moq-net's `read_batch(&mut Vec<Frame>, max)` and
 moq's eight `&mut` byte-buffer cursors export through it, and Rust's semantics hold: the
 call or future borrows the handle exclusively, keeps its capacity, and leaves what it changed,
 a cancelled future's partial changes included.
@@ -35,15 +35,16 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 - Differential tests against native Rust in the api fixture: a future that pends after
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
   write visible in the vector.
-- Replaces [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)'s
-  `quest/m2/future-mut-value.md`: retire it when either lands.
 
 ## Audit
 
 - deps
 
+## Required
+
+- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` container handles live
+
 ## Related
 
 - [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this
-- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` types live
 - [Shrink generated glue](/quest/m1/ffi-size/codegen-size.md) - the glue budget per-`T` exports spend
