@@ -18,10 +18,11 @@ Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230
 813 s in lanes. What remains:
 
 - **The stand-in facade's check.** `moq-write`'s export of `.work/moq-ffi` took 6.4 to
-  10.8 s in 5 of 14 runs and 40 s to 7 minutes in the other 9. The slow runs include
-  standalone and serial ones, and a fixture-only edit that left both rust2-ffi and moq unchanged. Its rustc runs
-  under the rust2-ffi wrapper and never goes through mbx's scheduler, so the wait is
-  inside the check. It now bounds the export lane. Sample that run's own rustc with `perf`
+  10.8 s in 6 of 15 runs and 40 s to 7 minutes in the other 9. The slow runs include
+  standalone and serial ones, and a fixture-only edit that left both rust2-ffi and moq
+  unchanged. A fast run is compute-bound (9.5 s wall, 9.1 CPU s). Its rustc runs under the
+  rust2-ffi wrapper, and no entry in mbx's scheduler log names it. It now bounds the export
+  lane. Record CPU time beside wall time on a slow run, and sample its rustc with `perf`,
   to tell computation from a wait, then fix the cause.
 - **What reruns with unchanged inputs.** A no-op `just ffi test` still takes 64 s wall and
   about 210 CPU seconds. The longest tests are `lock` (38 s, about ten sequential exports),
