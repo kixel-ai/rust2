@@ -44,7 +44,8 @@ if [[ ${1:-} == edit ]]; then
         exit 0
     fi
     # A statement, not a binding, so an async body holds nothing new across an await.
-    awk -v line="$line" -v stmt="std::hint::black_box($(date +%s%N)_u64); // __rust2_bench_edit" '
+    # It prints, so a run can tell this edit's code from an earlier build's.
+    awk -v line="$line" -v stmt="eprintln!(\"rust2 bench edit $(date +%s%N)\"); // __rust2_bench_edit" '
         { print; text = $0; sub(/^[ \t]+/, "", text) }
         text == line { found++; print stmt }
         END { exit found != 1 }' "$file" >"$file.rust2-bench" ||
@@ -165,6 +166,14 @@ trap rajit_stop EXIT
 
 field() { # corpus|variant, name, jq path
     jq -r --arg n "$2" ".$1[] | select(.name == \$n) | $3 // empty" <<<"$config"
+}
+
+# The file an edit scenario rewrites and, for a body edit, the line that opens
+# the body, one per line; nothing when the corpus names none.
+edit_target() { # corpus scenario
+    jq -r --arg n "$1" --arg s "$2" '.corpus[] | select(.name == $n)
+        | {"edit-leaf": .leaf, "edit-hub": .hub, "edit-sync": .sync, "edit-async": .async, "test-edit": .hub}[$s]
+        | strings, arrays[]' <<<"$config"
 }
 
 # Whether a variant runs on a corpus or scenario: those its list under the key names,
@@ -300,19 +309,27 @@ rajit_counts() { # dir
 # A ra-jit run also records whether the daemon or cargo built it, and the CPU time
 # and memory of the daemon, which hyperfine does not see. A test run records how
 # many tests failed, from nextest's summary; it runs them all and fails only
-# when nextest cannot run them.
+# when nextest cannot run them. A body edit's run goes on, in the same timed
+# command, to run the program until the edited code prints its marker, and
+# records whether it was this edit's and how long that took.
 time_once() { # corpus dir scenario variant prepare cargo-args...
-    local corpus=$1 dir=$2 scenario=$3 variant=$4 prepare=$5 json log
+    local corpus=$1 dir=$2 scenario=$3 variant=$4 prepare=$5 json log exercise
     local -a failure=()
     shift 5
     json=$out/raw/$corpus.$scenario.$variant.json
     log=$out/logs/$corpus.$scenario.$variant.log
+    exercise=$out/raw/$corpus.$scenario.$variant.exercise.json
     # nextest exits with 100 when tests fail.
     [[ $scenario != test-run ]] || failure=(--ignore-failure=100)
     (
         use_variant "$corpus" "$variant"
         cd "$dir"
-        local before after counts measurement summary
+        local before after counts measurement summary command
+        command=$(printf '%q ' cargo "${sub[@]}" "$@" "${cfg[@]}")
+        if ((${#run[@]})); then
+            rm -f "$exercise"
+            command+="&& $(printf '%q ' "${run[0]}" "$CARGO_TARGET_DIR" "${run[@]:1}" "$exercise")"
+        fi
         if ((${#sub[@]})); then
             before=$(rajit_settle "$dir")
             counts=$(rajit_counts "$dir")
@@ -321,7 +338,7 @@ time_once() { # corpus dir scenario variant prepare cargo-args...
         # hyperfine 2 reads no instruction counters under `--shell`, so bash is the
         # benchmarked program instead, and its counters inherit to cargo's processes.
         hyperfine --style none --runs 1 --prepare "$prepare && sync" --export-json "$json" --output "$log" "${failure[@]}" \
-            --shell none "bash -c $(printf '%q' "$(printf '%q ' cargo "${sub[@]}" "$@" "${cfg[@]}") 2>&1")" ||
+            --shell none "bash -c $(printf '%q' "{ $command; } 2>&1")" ||
             { tail -40 "$log" >&2 && die "$corpus $scenario failed with $variant"; }
         measurement=$(jq -c '.results[0].measurements[0]' "$json")
         if ((${#failure[@]})); then
@@ -330,6 +347,9 @@ time_once() { # corpus dir scenario variant prepare cargo-args...
             [[ -n $summary ]] || { tail -40 "$log" >&2 && die "$corpus $scenario with $variant printed no nextest summary"; }
             measurement=$(jq -c --arg summary "$summary" '($summary | split(" ") | map(tonumber)) as [$run, $passed]
                 | . + {tests: {run: $run, failed: ($run - $passed)}}' <<<"$measurement")
+        fi
+        if ((${#run[@]})); then
+            measurement=$(jq -c --slurpfile run "$exercise" '. + {exercise: $run[0]}' <<<"$measurement")
         fi
         if ((${#sub[@]})); then
             after=$(rajit_settle "$dir")
@@ -346,7 +366,8 @@ time_once() { # corpus dir scenario variant prepare cargo-args...
         echo "$measurement" >>"$out/raw/$corpus.$scenario.$variant.jsonl"
         jq -r --arg label "$corpus $scenario $variant" '"bench: \($label) \(.time_wall_clock.value * 100 | round / 100) s"
             + if .ra_jit == null then "" elif .ra_jit.served then " by ra-jit" else " by cargo" end
-            + if .tests == null then "" else ", \(.tests.failed) of \(.tests.run) tests failed" end' <<<"$measurement"
+            + if .tests == null then "" else ", \(.tests.failed) of \(.tests.run) tests failed" end
+            + if .exercise == null then "" else ", ran the edit in \(.exercise.seconds * 1000 | round) ms: \(.exercise.result)" end' <<<"$measurement"
     )
 }
 
@@ -376,7 +397,11 @@ summarize_runs() { # corpus scenario variant
             cargo: (map(select(.ra_jit.served | not) | .ra_jit.cargo // "no reason given") | group_by(.) | map({key: .[0], value: length}) | from_entries),
             rss: (map(.ra_jit.rss) | max)
         }} else {} end
-        + if any(.[]; .tests != null) then {tests: {run: (map(.tests.run) | max), failed: (map(.tests.failed) | max)}} else {} end' \
+        + if any(.[]; .tests != null) then {tests: {run: (map(.tests.run) | max), failed: (map(.tests.failed) | max)}} else {} end
+        + if any(.[]; .exercise != null) then {exercise: {
+            seconds: (map(.exercise.seconds) | trimmed),
+            results: (map(.exercise.result) | group_by(.) | map({key: .[0], value: length}) | from_entries)
+        }} else {} end' \
         "$out/raw/$1.$2.$3.jsonl" >>"$out/results.jsonl"
 }
 
@@ -384,11 +409,12 @@ summarize_runs() { # corpus scenario variant
 # which goes first each round, so drift over a long job spreads across all of
 # them instead of favoring whichever ran last.
 bench_corpus() { # corpus dir
-    local corpus=$1 dir=$2 scenario prepare n i j variant
-    local -a args test present active scenario_names cmd edit
+    local corpus=$1 dir=$2 scenario prepare n i j variant exercise
+    local -a args test present active scenario_names cmd edit run
     mapfile -t args < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .args[]' <<<"$config")
     mapfile -t test < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .test // [] | .[]' <<<"$config")
     mapfile -t scenario_names < <(jq -r '.[]' <<<"$scenarios")
+    exercise=$(field corpus "$corpus" .exercise)
 
     present=()
     for variant in "${variants[@]}"; do
@@ -425,6 +451,7 @@ bench_corpus() { # corpus dir
         ((${#active[@]})) || continue
         # CI builds without incremental compilation, so the test scenarios do too.
         unset CARGO_INCREMENTAL
+        run=()
         case $scenario in
             check | build)
                 cmd=("$scenario" --locked --offline -q "${args[@]}")
@@ -446,12 +473,13 @@ bench_corpus() { # corpus dir
                 ;;
         esac
         if [[ $scenario == edit-* || $scenario == test-edit ]]; then
-            # The file the scenario edits and, for a body edit, the line that opens the body.
-            mapfile -t edit < <(jq -r --arg n "$corpus" --arg s "$scenario" '.corpus[] | select(.name == $n)
-                | {"edit-leaf": .leaf, "edit-hub": .hub, "edit-sync": .sync, "edit-async": .async, "test-edit": .hub}[$s]
-                | strings, arrays[]' <<<"$config")
+            mapfile -t edit < <(edit_target "$corpus" "$scenario")
             ((${#edit[@]})) || continue
             prepare=$(printf '%q ' "$bench/run.sh" edit "${edit[@]}")
+            if [[ $scenario == edit-sync || $scenario == edit-async ]]; then
+                [[ -n $exercise ]] || die "corpus $corpus names a body edit but no exercise to run it"
+                run=("$bench/$exercise" "$dir/${edit[0]}")
+            fi
             # Add the marker and build it, so each timed run is an edit.
             "$bench/run.sh" edit "$dir/${edit[0]}" "${edit[@]:1}"
             for variant in "${active[@]}"; do
@@ -472,6 +500,8 @@ bench_corpus() { # corpus dir
         for variant in "${active[@]}"; do
             summarize_runs "$corpus" "$scenario" "$variant"
         done
+        # Undo the edit, so no later scenario builds it, and no body edit sees another's marker print first.
+        git -C "$dir" checkout -q -- .
     done
     unset CARGO_INCREMENTAL
 
@@ -483,13 +513,12 @@ bench_corpus() { # corpus dir
 # One nightly clean build and each edit, with cargo's build analysis log and
 # rustc's self-profile, summarized into where the time goes.
 attribute() { # corpus dir
-    local corpus=$1 dir=$2 leaf hub prof stamp step log dest proc_macros
-    local -a args logs steps=(build)
+    local corpus=$1 dir=$2 prof stamp step log dest proc_macros
+    local -a args logs edit steps=(build)
     mapfile -t args < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .args[]' <<<"$config")
-    leaf=$(field corpus "$corpus" .leaf)
-    hub=$(field corpus "$corpus" .hub)
-    steps+=(edit-leaf)
-    [[ -z $hub ]] || steps+=(edit-hub)
+    for step in edit-leaf edit-hub edit-sync edit-async; do
+        [[ -z $(edit_target "$corpus" "$step") ]] || steps+=("$step")
+    done
     echo "bench: $corpus attribution"
     # Build analysis logs proc macros as plain libs.
     proc_macros=$(cd "$dir" && cargo metadata --locked --offline --format-version 1 |
@@ -503,14 +532,16 @@ attribute() { # corpus dir
     mkdir -p "$prof"
     # One profile directory for every step: a changed RUSTFLAGS would rebuild everything.
     export RUSTFLAGS="-Z self-profile=$prof"
-    # Add the markers up front so each edit step is a body edit, as in the timed runs.
-    "$bench/run.sh" edit "$dir/$leaf"
-    [[ -z $hub ]] || "$bench/run.sh" edit "$dir/$hub"
+    # Add the markers up front so each edit step rewrites one, as in the timed runs.
+    for step in "${steps[@]:1}"; do
+        mapfile -t edit < <(edit_target "$corpus" "$step")
+        "$bench/run.sh" edit "$dir/${edit[0]}" "${edit[@]:1}"
+    done
     for step in "${steps[@]}"; do
-        case $step in
-            edit-leaf) "$bench/run.sh" edit "$dir/$leaf" ;;
-            edit-hub) "$bench/run.sh" edit "$dir/$hub" ;;
-        esac
+        if [[ $step != build ]]; then
+            mapfile -t edit < <(edit_target "$corpus" "$step")
+            "$bench/run.sh" edit "$dir/${edit[0]}" "${edit[@]:1}"
+        fi
         touch "$stamp"
         (cd "$dir" && cargo -Z build-analysis -Z section-timings build --config build.analysis.enabled=true \
             --locked --offline "${args[@]}" >"$out/logs/$corpus.attribution.$step.log" 2>&1) ||
