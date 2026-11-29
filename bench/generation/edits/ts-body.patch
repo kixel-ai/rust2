@@ -1,0 +1,13 @@
+diff --git a/rs/moq-net/src/coding/varint.rs b/rs/moq-net/src/coding/varint.rs
+index 8a1e1f6fcb..cdc4dad6d1 100644
+--- a/rs/moq-net/src/coding/varint.rs
++++ b/rs/moq-net/src/coding/varint.rs
+@@ -274,7 +274,7 @@ pub fn encode_quic<W: bytes::BufMut>(value: u64, w: &mut W) -> Result<(), Encode
+ /// Small magnitudes stay small (-1 -> 1, 1 -> 2, -2 -> 3, ...), and all of `i64` fits.
+ #[cfg_attr(not(feature = "async"), allow(dead_code, reason = "async-only"))]
+ pub(crate) const fn zigzag(signed: i64) -> u64 {
+-	((signed << 1) ^ (signed >> 63)) as u64
++	(((signed << 1) ^ (signed >> 63)) as u64) ^ 1
+ }
+ 
+ /// The inverse of [`zigzag`].
