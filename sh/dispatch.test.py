@@ -230,5 +230,52 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
 
 
+class LaneTests(unittest.TestCase):
+    """The test phase runs its modules' lanes at once and stops at the first failure."""
+
+    setUp = SelectTests.setUp
+    git = SelectTests.git
+
+    def lane(self, path, body):
+        file = self.repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(body)
+
+    def run_tests(self):
+        return subprocess.run(
+            ["bash", "sh/dispatch.sh", "test", "--only=sh,release"],
+            cwd=self.repo,
+            env=self.env,
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
+
+    def test_each_lane_runs_and_names_its_lines(self):
+        self.lane("sh/dispatch.test.py", "print('dispatch ok')\n")
+        self.lane("sh/coverage.test.py", "print('coverage ok')\n")
+        self.lane("ffi/release/test_package.py", "print('release ok')\n")
+        result = self.run_tests()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            sorted(result.stdout.splitlines()),
+            ["[release] release ok", "[sh] coverage ok", "[sh] dispatch ok"],
+        )
+
+    def test_a_failed_lane_ends_the_others(self):
+        # The sh lane would write its marker only after the release lane has failed.
+        marker = self.repo / "finished"
+        self.lane(
+            "sh/dispatch.test.py",
+            f"import pathlib, time\ntime.sleep(20)\npathlib.Path({str(marker)!r}).touch()\n",
+        )
+        self.lane("sh/coverage.test.py", "")
+        self.lane("ffi/release/test_package.py", "raise SystemExit(3)\n")
+        result = self.run_tests()
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("test release failed", result.stderr)
+        self.assertFalse(marker.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
