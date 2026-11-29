@@ -11,8 +11,8 @@ language beside today's call per frame.
 ## Plan
 
 [Frame delivery](/bench/ffi/README.md#frame-delivery) measured what limits the frame path
-and prototyped a batch call each way in moq-net: 2.5x in C and 1.5 to 3x elsewhere, with no
-cost at the live edge. 100x is out of reach on any shape, since moq-net's own write costs
+and prototyped a batch call each way in moq-net: 2.5x in C and 1.4 to 3x elsewhere, for 9
+to 11 ns a call more than `read_frame` at the live edge. 100x is out of reach on any shape, since moq-net's own write costs
 131 ns of Rust's 199 ns a 100 B frame, and no binding change moves that. What remains here
 waits for moq-net's group API to have that batch call at the pin.
 
@@ -20,32 +20,40 @@ Decided 2026-11-29 by the coordinator while the maintainer was away, open to the
 at review, on [#1112](https://github.com/kixel-ai/rust2/pull/1112):
 
 - ✅ Tuples: `group::Producer::write_batch(Vec<(Timestamp, Bytes)>)` and
-  `group::Consumer::read_batch(max) -> Vec<(Timestamp, Bytes)>`, a short read that returns
-  once one frame is ready, since tuples cross every binding by value, as measured (rejected:
-  `Vec<Frame>`, whose private `arrived` makes each frame a handle in every binding, so each
-  pays an object's ownership; no batch call, which keeps today's per-frame cost).
+  `group::Consumer::read_batch(max) -> Vec<(Timestamp, Bytes, Instant)>`, a short read that
+  returns once one frame is ready, since tuples cross every binding by value, as measured
+  (rejected: `Vec<Frame>`, whose private `arrived` makes each frame a handle in every
+  binding, so each pays an object's ownership; no batch call, which keeps today's per-frame
+  cost). The read carries each frame's `arrived`, which `Frame::arrived` gives a reader to
+  judge lateness by and every binding exposes, so a batch loses nothing a frame read has;
+  review added it to the prototype's pairs, and it crosses by value as `clock::Instant`.
 
 Once it does:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, with
   a live-edge case reading one frame a call, and check each language's batch against its
   frame-at-a-time read of the same group: contents, order, and an error after the first
-  frame of a batch surfacing on the next call.
+  frame of a batch surfacing on the next call; and that a rejected batch write leaves the
+  group as it was, where a frame-at-a-time loop keeps the frames before the rejected one.
 - Go: lift a returned list's copied buffers without a cgo free each, freeing the list and
   its items in one call, and pin a passed buffer once however many items view it.
-- TypeScript: copy a returned list's payloads past 64 B into one `ArrayBuffer`, viewed by
-  each item, instead of one each, as V8 gives each its own backing store (732 to 613 ns a
-  frame in the prototype). Items of one return then share `.buffer`, as Node's own
-  `Buffer` pool shares it; document it beside `rt.Bytes`.
+- TypeScript: time copying returned payloads of 65 B to a few KiB into a shared slab,
+  as Node's own `Buffer` pool does under 4 KiB, against one `ArrayBuffer` each, in Chromium
+  and Firefox as well as Node: in V8 a module-wide 8 KiB slab cut the batch from 732 to 613
+  ns a frame, as V8 gives each copy past 64 B its own backing store, but SpiderMonkey's
+  copies stay cheap to 1 KiB. Adopt it only where it wins, capped so a larger payload keeps
+  a buffer of its own, and document beside `rt.Bytes` that slab neighbours share `.buffer`,
+  so transferring one detaches the rest.
 - Kotlin: pass and return the batch without the byte codec, as a record return does.
 
 moq-net's own per-frame write (its lock, `commit`, wakes, the track's `largest`, and a
 clock read) is moq's to cut, in its tree.
 
 The browser codec needs nothing here: through rust2-wasm it decodes a frame header within
-3 ns of the hand-boundary wasm build, and only a call of one item pays the binding's 76 to
-172 ns, which a call per frame already pays and a batch amortizes.
+3 ns of the hand-boundary wasm build, amortized over the 50 to 60 headers a call decodes,
+and a call of one group header pays the binding's 76 to 172 ns, which a call per frame
+already pays and a batch amortizes.
 
 ## Waiting
 
-- moq-dev/moq: moq-net's group API gains `write_batch(Vec<(Timestamp, Bytes)>)` and `read_batch(max) -> Vec<(Timestamp, Bytes)>`; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: moq-net's group API gains `write_batch(Vec<(Timestamp, Bytes)>)` and `read_batch(max) -> Vec<(Timestamp, Bytes, Instant)>`; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.

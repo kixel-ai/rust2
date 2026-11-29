@@ -540,13 +540,14 @@ at rust2 `3289a18b`, moq `1aa86d5e6`, each program pinned to one core, 5 rounds 
 at a load average of 8.5 to 9.7; median wall ns per 100 B frame, written and read, its
 payload's first byte touched. Kotlin and Python ran in earlier rounds at a load of about 20,
 so read their rows against each other only. Node runs the wasm32 stand-in, as
-[TypeScript](#typescript) does.
+[TypeScript](#typescript) does, in 5 rounds of its own at a load of 11.8 to 12, each read
+awaiting `readFrame` directly as the `throughput` case does.
 
 | shape | Rust | C | Go | Kotlin | Python | Node |
 |---|---|---|---|---|---|---|
-| each frame written, then read: the `throughput` case | 199 | 285 | 643 | 680 | 1,170 | 1,100 |
-| a group's 100 frames written, then read one at a time | 171 | 260 | 544 | 600 | 860 | 957 |
-| the same through a batch call each way, a prototype | 107 | 115 | 298 | 365 | 390 | 732 |
+| each frame written, then read: the `throughput` case | 199 | 285 | 643 | 680 | 1,170 | 1,083 |
+| a group's 100 frames written, then read one at a time | 171 | 260 | 544 | 600 | 860 | 933 |
+| the same through a batch call each way, a prototype | 107 | 115 | 298 | 365 | 390 | 751 |
 | a batch read at the live edge, a frame per call | 208 | 296 |  |  |  |  |
 | the group's frames packed into one frame, Rust only | 30 |  |  |  |  |  |
 
@@ -554,8 +555,10 @@ The batch prototype patches moq-net's `group::Producer` with
 `write_batch(Vec<(Timestamp, Bytes)>)`, which takes the private `write_frames`' one lock per
 32 frames, and `group::Consumer` with `read_batch(max) -> Vec<(Timestamp, Bytes)>`, a short
 read: it waits for the first frame only, then takes what the prefetch and the group's log
-hold without a lock or a waiter, so a reader at the live edge gets one frame a call for 9 ns
-more in Rust and 11 in C, and waits for nothing to fill a batch. The export takes both
+hold without a lock or a waiter, so it never waits to fill a batch: a read of a frame
+already written costs 9 ns more a call than `read_frame` in Rust and 11 in C. A read that
+suspends wakes as `read_frame`'s does, which no row here times. The prototype drops each
+frame's `arrived`, which a batch the bindings ship must carry; it crosses by value too. The export takes both
 unchanged, and their tuples cross by value: a C caller passes the batch as an array of
 views and frees what it reads in one call.
 
@@ -577,19 +580,21 @@ What limits each shape:
    tuple, a `bytes`, and a `Timestamp` a frame. Node copies each 100 B payload
    into an `ArrayBuffer` of its own, which V8 gives its own backing store past 64 B
    ([Lending returned bytes](#lending-returned-bytes)): 28% of the batch's profile. Copying
-   a list's small payloads into one shared `ArrayBuffer` instead cut Node's batch from 732
-   to 613 ns, and a 100 B copy alone from 218 to 55.
+   each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
+   `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
+   100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
 4. **`Frame` is a handle.** Its private `arrived` keeps it opaque, so a `Vec<Frame>` would
    cross as a handle a frame and pay item 2's ownership in every language; the prototype's
    tuples cross by value.
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
-managed languages, and 1.5x in Node, and what remains is item 1, then item 3. The browser
+managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
 codec is no part of the gap: [`just ts bench`](../../ts/README.md#bench) on the same host
 decoded a frame header in 22 to 30 ns through rust2-wasm in Node, Chromium, and Firefox,
-within 3 ns of the hand-boundary wasm build with its copies, and a one-header call, such
-as `group/lite-07`, paid 76 to 172 ns more than that build, the generated binding's own
-per-call cost.
+amortized over the 50 to 60 headers one call decodes, within 3 ns of the hand-boundary wasm
+build with its copies, and a call of one group header, `group/lite-07`, paid 76 to 172 ns
+more than that build, the generated binding's own per-call cost. A call per arriving frame
+header is untimed.
 
 ## Long-lived reader measurement
 
