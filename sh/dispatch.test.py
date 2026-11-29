@@ -231,58 +231,67 @@ class SelectTests(unittest.TestCase):
 
 
 class LaneTests(unittest.TestCase):
-    """The test phase runs its modules' lanes at once and stops at the first failure."""
+    """A module's lanes run at once, and the first failure ends the others."""
 
     setUp = SelectTests.setUp
     git = SelectTests.git
 
-    def lane(self, path, body):
+    def write(self, path, body):
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(body)
+        return file
 
-    def run_tests(self):
+    def run_ffi(self, surface, tests, exports):
+        # ffi's lanes: the surface script and `just ffi moq-c ...` for its exports, and
+        # `just ffi test` for its tests, through a `just` that runs scripts instead.
+        self.write("ffi/surface/test_surface.py", surface)
+        self.write("tests.sh", tests)
+        self.write("exports.sh", exports)
+        just = self.write(
+            "bin/just",
+            '#!/usr/bin/env bash\nif [ "$*" = "ffi test" ]; then exec bash tests.sh; fi\nexec bash exports.sh\n',
+        )
+        just.chmod(0o755)
+        env = {**self.env, "PATH": f"{just.parent}:{self.env['PATH']}"}
         return subprocess.run(
-            ["bash", "sh/dispatch.sh", "test", "--only=sh,release"],
+            ["bash", "sh/dispatch.sh", "test", "--only=ffi"],
             cwd=self.repo,
-            env=self.env,
+            env=env,
             text=True,
             capture_output=True,
             timeout=60,
         )
 
     def test_each_lane_runs_and_names_its_lines(self):
-        self.lane("sh/dispatch.test.py", "print('dispatch ok')\n")
-        self.lane("sh/coverage.test.py", "print('coverage ok')\n")
-        self.lane("ffi/release/test_package.py", "print('release ok')\n")
-        result = self.run_tests()
+        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[release] release ok", "[sh] coverage ok", "[sh] dispatch ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ok", "[ffi_exports] surface ok"],
         )
 
     def test_a_lane_fails_at_any_of_its_commands(self):
-        self.lane("sh/dispatch.test.py", "raise SystemExit(3)\n")
-        self.lane("sh/coverage.test.py", "")
-        self.lane("ffi/release/test_package.py", "")
-        result = self.run_tests()
+        result = self.run_ffi("raise SystemExit(3)\n", "echo tests ok\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("test sh failed", result.stderr)
+        self.assertIn("test ffi_exports failed", result.stderr)
+        self.assertNotIn("exports ok", result.stdout)
 
-    def test_a_failed_lane_ends_the_others(self):
-        # The sh lane would write its marker only after the release lane has failed.
-        marker = self.repo / "finished"
-        self.lane(
-            "sh/dispatch.test.py",
-            f"import pathlib, time\ntime.sleep(20)\npathlib.Path({str(marker)!r}).touch()\n",
+    def test_a_failed_lane_ends_the_others_before_returning(self):
+        # The tests lane would write `finished` only after the exports lane has failed. Its
+        # child, as a test's program, holds no lane output and takes a second to end.
+        child = "trap 'sleep 1; touch ended; exit' TERM; sleep 20 & echo \\$! > pid; wait"
+        result = self.run_ffi(
+            "",
+            f'bash -c "{child}" >/dev/null &\nwait\ntouch finished\n',
+            "while [ ! -s pid ]; do sleep 0.1; done\nexit 3\n",
         )
-        self.lane("sh/coverage.test.py", "")
-        self.lane("ffi/release/test_package.py", "raise SystemExit(3)\n")
-        result = self.run_tests()
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("test release failed", result.stderr)
-        self.assertFalse(marker.exists())
+        self.assertIn("test ffi_exports failed", result.stderr)
+        self.assertFalse((self.repo / "finished").exists())
+        self.assertTrue((self.repo / "ended").exists(), "the dispatcher returned before the lane ended")
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.repo / "pid").read_text()), 0)
 
 
 if __name__ == "__main__":

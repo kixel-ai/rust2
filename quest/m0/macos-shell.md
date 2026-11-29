@@ -19,9 +19,9 @@ The flake's `nixpkgs` follows kixel-ai/quest's pin.
 - Recommended: override `swift-collections` in `flake.nix` to link with
   `-Wl,-headerpad_max_install_names`, the fix the error names. It is scoped to darwin and
   can be dropped once nixpkgs carries the fix. Report it upstream to nixpkgs with the log.
-- Rejected: leaving Swift out of the darwin shell, as `swiftc.meta.broken` already does.
-  The Swift binding's checks would then have no compiler on the one platform whose
-  Swift users matter most.
+- Rejected: marking swiftc broken on darwin, so that `flake.nix`'s
+  `swiftc.meta.broken` check leaves Swift out of the shell. The Swift binding's checks
+  would then have no compiler on the one platform whose Swift users matter most.
 - Verify by running `nix develop --command just ffi test swift` on mini.
 
 ## Hosts

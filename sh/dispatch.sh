@@ -152,9 +152,10 @@ test_sh() {
 test_release() { python3 -I ffi/release/test_package.py; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
-# surface files lock on x86_64 Linux, the queue's runner. They write only target/export,
+# surface files lock on x86_64 Linux, the queue's runner. They write target/export,
 # target/surface, target/moq-c-*, and .work, apart from the tests' target/tmp, so they run
-# beside the tests.
+# beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
+# --bin` and nextest resolve it alike, so neither relinks the binary the other runs.
 test_ffi_exports() {
     python3 -I ffi/surface/test_surface.py
     if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
@@ -174,15 +175,21 @@ test_ts() {
 }
 
 # Run each function at once, each line it prints led by its name, and fail once the first
-# fails, ending the others: the test phase's lanes read nothing another writes, so the
-# slowest lane, not their sum, is the wait for a verdict.
+# fails, ending the others: a module's lanes read nothing another writes, so the slowest
+# lane, not their sum, is the wait for its verdict. Modules still run one after another,
+# since one module's lanes already fill a 4-core runner.
 declare -A running=()
 # Job control gives each lane its own process group, which ending it ends whole, and which a
-# Ctrl-C to this script's group would miss, so leaving ends whatever still runs.
+# Ctrl-C to this script's group would miss, so leaving ends whatever still runs. Ending waits
+# until each group is empty, as nextest is once it has ended its tests, so no lane's program
+# outlives the verdict.
 end_lanes() {
     local pid
     for pid in "${!running[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done
     wait || true
+    for pid in "${!running[@]}"; do
+        while kill -0 -- "-$pid" 2>/dev/null; do sleep 0.1; done
+    done
     running=()
 }
 trap end_lanes EXIT
@@ -199,12 +206,12 @@ lanes() {
     while ((${#running[@]})); do
         wait -n -p pid "${!running[@]}" || status=$?
         lane=${running[$pid]}
-        unset "running[$pid]"
         if ((status)); then
             echo "==> test ${lane#test_} failed with $status; ending the other lanes" >&2
             end_lanes
             return "$status"
         fi
+        unset "running[$pid]"
     done
 }
 
@@ -224,17 +231,18 @@ for phase in "${phases[@]}"; do
             ;;
         test)
             # A module's lanes are test_<module> and each test_<module>_<lane>.
-            tests=()
+            functions=$(declare -F)
             for module in "${selected[@]}"; do
+                tests=()
                 while read -r _ _ lane; do
                     if [[ "$lane" == "test_$module" || "$lane" == "test_${module}_"* ]]; then
                         tests+=("$lane")
                     fi
-                done < <(declare -F)
+                done <<<"$functions"
+                ((${#tests[@]})) || continue
+                echo "==> test ${tests[*]#test_}" >&2
+                lanes "${tests[@]}"
             done
-            ((${#tests[@]})) || continue
-            echo "==> test ${tests[*]#test_}" >&2
-            lanes "${tests[@]}"
             ;;
     esac
 done

@@ -9,9 +9,11 @@ show which checks account for the remaining wait.
 
 ## Plan
 
-`just ci`'s test phase runs each selected module, and ffi's export checks beside its
-nextest run, as concurrent lanes, and the ffi recipes run the exporter outside cargo's
-build lock, which `cargo run` held for a whole export. Measured on desktop (24 cores,
+`just ci`'s test phase runs ffi's export checks beside its nextest run as concurrent
+lanes. Modules still run one after another, since one module's lanes already fill the
+4-core runner `just gate` uses. On Linux and macOS the ffi recipes run the exporter
+outside cargo's build lock, which `cargo run` held for a whole export; Windows keeps
+`cargo run`. Measured on desktop (24 cores,
 shared with other agent sessions, load 6 to 23), a warm edit to one backend
 (`ffi/src/python.rs`) costs about 530 to 590 CPU seconds through `just ci --only=lint,quest,ffi`.
 Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230 and
@@ -41,7 +43,7 @@ Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230
 - **The queue.** The merge queue runner on `nixos` has not run the lanes yet. Compare its
   `ffi` step's time before and after from the merge groups' logs.
 - **A driver edit.** It selects driver, ffi and ts. A full `just ci` on a shared input
-  (lint, quest, sh, release, driver, ffi and ts in lanes) took 497 s, with ts cold.
+  with every module's lanes at once (since made serial) took 497 s with ts cold.
   Replay a warm driver edit once the facade check is fixed.
 
 Compare verdicts with the full affected suite on passing and deliberately failing edits,
