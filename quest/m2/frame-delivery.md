@@ -27,24 +27,28 @@ at review, on [#1112](https://github.com/kixel-ai/rust2/pull/1112):
   cost). The read carries each frame's `arrived`, which `Frame::arrived` gives a reader to
   judge lateness by and every binding exposes, so a batch loses nothing a frame read has;
   review added it to the prototype's pairs, and it crosses by value as `clock::Instant`.
+  `write_batch` validates the whole batch before it publishes any frame, unlike the
+  prototype, which commits each 32 frames as it goes: a frame the track refuses, such as a
+  mismatched timestamp, fails the call with the group unchanged, and only what fails the
+  group frame at a time too (too large for the cache, or held differently by another copy)
+  fails it from a batch.
 
 Once it does:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, with
   a live-edge case reading one frame a call, and check each language's batch against its
   frame-at-a-time read of the same group: contents, order, and an error after the first
-  frame of a batch surfacing on the next call; and that a rejected batch write leaves the
-  group as it was, where a frame-at-a-time loop keeps the frames before the rejected one.
+  frame of a batch surfacing on the next call; and that a batch write rejected past its first 32
+  frames leaves the group as it was, where a frame-at-a-time loop keeps the frames before
+  the rejected one.
 - Go: lift a returned list's copied buffers without a cgo free each, freeing the list and
   its items in one call, and pin a passed buffer once however many items view it.
-- TypeScript: time copying returned payloads of 65 B to a few KiB into a shared slab,
-  as Node's own `Buffer` pool does under 4 KiB, against one `ArrayBuffer` each, in Chromium
-  and Firefox as well as Node: in V8 a module-wide 8 KiB slab cut the batch from 732 to 613
-  ns a frame, as V8 gives each copy past 64 B its own backing store, but SpiderMonkey's
-  copies stay cheap to 1 KiB. Adopt it only where it wins, capped so a larger payload keeps
-  a buffer of its own, and document beside `rt.Bytes` that slab neighbours share `.buffer`,
-  so transferring one detaches the rest.
 - Kotlin: pass and return the batch without the byte codec, as a record return does.
+
+A shared slab for TypeScript's small payload copies is not planned: in V8 it cut the
+prototype's batch from 732 to 613 ns a frame, in earlier rounds that alternated the two,
+but payloads sharing one `.buffer` are no longer independently owned, so transferring one
+to a worker detaches every other, from any batch, and the slab with them.
 
 moq-net's own per-frame write (its lock, `commit`, wakes, the track's `largest`, and a
 clock read) is moq's to cut, in its tree.
