@@ -18,7 +18,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
-use crate::rt;
+use crate as rt;
 
 /// What an integer posted to an isolate's port asks, in its low two bits.
 const WAKE: i64 = 0;
