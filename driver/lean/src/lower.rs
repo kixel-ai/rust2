@@ -1170,6 +1170,9 @@ impl<'tcx> Cx<'tcx> {
 		// Each body to scan: the instance whose arguments it takes, the span of the use that read
 		// it when it is a constant's, and how many constants deep it is.
 		let mut bodies = vec![(body, instance, None, 0)];
+		// Each constant or promoted body already queued, by its instance: a constant read twice,
+		// or by each of a chain of constants, is scanned once, its uses at the first read's span.
+		let mut queued = HashSet::new();
 		while let Some((body, instance, read_at, depth)) = bodies.pop() {
 			let mut found = Named {
 				tcx,
@@ -1189,12 +1192,18 @@ impl<'tcx> Cx<'tcx> {
 					}
 					// A constant's body is no deeper than a build evaluates.
 					Use::Const(_) if depth >= limit => {}
-					Use::Const(uv) => match uv.promoted {
-						Some(p) => bodies.push((&tcx.promoted_mir(uv.def)[p], instance, read_at, depth + 1)),
-						None => {
-							let Some(args) = self.mono(instance, uv.args) else {
-								continue;
-							};
+					Use::Const(uv) => {
+						let Some(args) = self.mono(instance, uv.args) else {
+							continue;
+						};
+						// A promoted value of the function it names, which inlining may have
+						// brought into another, at that function's arguments.
+						if let Some(p) = uv.promoted {
+							let owner = ty::Instance::new_raw(uv.def, args);
+							if queued.insert((owner, Some(p))) {
+								bodies.push((&tcx.promoted_mir(uv.def)[p], Some(owner), read_at, depth + 1));
+							}
+						} else {
 							let Some(c) = ty::Instance::try_resolve(tcx, env, uv.def, args).ok().flatten() else {
 								continue;
 							};
@@ -1206,13 +1215,16 @@ impl<'tcx> Cx<'tcx> {
 							if !ctfe || !(cdid.is_local() || self.reaches_translated(c)) {
 								continue;
 							}
+							if !queued.insert((c, None)) {
+								continue;
+							}
 							// Another crate keeps a constant this simple as its value alone.
 							match tcx.trivial_const(cdid) {
 								Some((v, _)) => self.alloc_uses(v, span, &mut out),
 								None => bodies.push((tcx.mir_for_ctfe(cdid), Some(c), Some(span), depth + 1)),
 							}
 						}
-					},
+					}
 					Use::Value(v) => self.alloc_uses(v, span, &mut out),
 					Use::Unsize(source, target) => {
 						let (Some(source), Some(target)) = (self.mono(instance, source), self.mono(instance, target))
@@ -2457,8 +2469,6 @@ fn beside_next(tcx: TyCtxt<'_>, next: DefId) -> Option<rustc_span::Symbol> {
 		.map(|i| i.name())
 }
 
-/// The translated functions a body names, called or not, with the generic arguments it passes,
-/// and the `next` of an iterator written in a translated crate that a consumer drains.
 /// What a body uses that monomorphization turns into function instances.
 enum Use<'tcx> {
 	/// A function called or passed as a value.
@@ -2517,6 +2527,8 @@ impl<'tcx> mir::visit::Visitor<'tcx> for Named<'_, 'tcx> {
 	}
 }
 
+/// The translated functions a body names, called or not, with the generic arguments it passes,
+/// and the `next` of an iterator written in a translated crate that a consumer drains.
 struct FnUses<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	env: TypingEnv<'tcx>,
