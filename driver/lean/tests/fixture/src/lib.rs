@@ -1451,6 +1451,87 @@ pub mod cases {
 			)
 		}
 	}
+
+	/// `scan`, whose closure decides where its items end as a consumer steps it, and adaptors
+	/// over an iterator written here, which only its `next` steps: each item is made when a
+	/// consumer asks, so a later panic never happens once `any` stops before it.
+	pub mod scans {
+		use super::adaptors::Fall;
+
+		/// The segments between `/`s, as moq-pattern's `Parts` walks a path.
+		pub struct Split<'a> {
+			pub rest: Option<&'a str>,
+		}
+
+		impl<'a> Iterator for Split<'a> {
+			type Item = &'a str;
+
+			fn next(&mut self) -> Option<&'a str> {
+				let s = self.rest?;
+				match s.find('/') {
+					Some(i) => {
+						self.rest = Some(&s[i + 1..]);
+						Some(&s[..i])
+					}
+					None => {
+						self.rest = None;
+						Some(s)
+					}
+				}
+			}
+		}
+
+		/// `s` and each prefix of it ending before a `/`, the shortest first, as moq-net's
+		/// `route::heads` makes them.
+		fn heads(s: &str) -> impl Iterator<Item = &str> {
+			let ends = Split {
+				rest: (!s.is_empty()).then_some(s),
+			}
+			.scan(0, |end, part| {
+				*end += part.len() + usize::from(*end > 0);
+				Some(*end)
+			});
+			std::iter::once(0).chain(ends).map(move |end| &s[..end])
+		}
+
+		/// Whether a prefix of `s` that `heads` makes is `n` bytes long.
+		pub fn within(s: &str, n: usize) -> bool {
+			heads(s).any(|h| h.len() == n)
+		}
+
+		/// `Fall`'s items plus `x`, which may overflow, until the 20th, where the scan stops, so a
+		/// `Fall` that never ends ends here.
+		fn plus(left: u16, step: u8, x: u8) -> impl Iterator<Item = u8> {
+			Fall { left, step }.scan(0u8, move |n, b| {
+				*n += 1;
+				if *n > 20 { None } else { Some(b + x) }
+			})
+		}
+
+		/// `plus`'s items searched, then behind a first item and doubled, which may overflow, and
+		/// before a last, which `chain` reaches once the scan stops.
+		pub fn fallen(left: u16, step: u8, x: u8, y: u8) -> (bool, bool, bool) {
+			(
+				plus(left, step, x).any(|b| b == y),
+				std::iter::once(y).chain(plus(left, step, x)).map(|b| b * 2).any(|b| b == x),
+				plus(left, step, x).chain(std::iter::once(y)).any(|b| b == y),
+			)
+		}
+
+		/// A scan over items a closure that may panic makes, and over a wide range, which it
+		/// stops once the total passes 1000.
+		pub fn totals(v: &[u8], d: u8, n: u64, y: u64) -> (bool, bool) {
+			let mut shares = v.iter().map(|&b| b / d).scan(0u8, |t, b| {
+				*t += b;
+				Some(*t)
+			});
+			let mut sums = (0..n).scan(0u64, |t, i| {
+				*t += i;
+				(*t <= 1000).then_some(*t)
+			});
+			(shares.any(|t| t == d), sums.any(|t| t == y))
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1826,6 +1907,51 @@ pub mod refused {
 
 	pub fn count_folded() -> usize {
 		Folded.count()
+	}
+
+	/// `Folded` mapped, whose own `fold` an adaptor's `try_fold` may call instead of `next`.
+	pub fn map_folded() -> bool {
+		Folded.map(|x| x + 1).any(|x| x == 2)
+	}
+
+	fn running(v: &[u8]) -> impl Iterator<Item = u8> {
+		v.iter().scan(0u8, |t, b| {
+			*t ^= *b;
+			Some(*t)
+		})
+	}
+
+	/// A scan counted, which reads every item.
+	pub fn scan_counted(v: &[u8]) -> usize {
+		running(v).count()
+	}
+
+	/// A scan stepped by a `for` loop.
+	pub fn scan_looped(v: &[u8]) -> u8 {
+		let mut last = 0;
+		for t in running(v) {
+			last = t;
+		}
+		last
+	}
+
+	/// A scan filtered.
+	pub fn scan_filtered(v: &[u8]) -> bool {
+		running(v).filter(|t| *t > 3).any(|t| t == 9)
+	}
+
+	/// A scan by a closure that changes what it captures.
+	pub fn scan_stateful(v: &[u8]) -> (bool, u8) {
+		let mut seen = 0u8;
+		let found = v
+			.iter()
+			.scan(0u8, |t, b| {
+				seen ^= 1;
+				*t ^= *b;
+				Some(*t)
+			})
+			.any(|t| t == 9);
+		(found, seen)
 	}
 
 	/// An integer summed from items of another type, by an impl written here.

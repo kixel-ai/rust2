@@ -278,7 +278,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let place = self.mutable_arg(&call.args[0].node, span)?;
 				let ty = place.ty(self.body, tcx).ty;
 				let Some((_, deferred)) = self.cx.iterator(ty) else {
-					return refuse(span, format!("`{ty}` has no Lean model"));
+					return self.unmodeled(ty, span);
 				};
 				self.whole(ty, span)?;
 				let f = match (self.cx.stepped(ty), deferred) {
@@ -389,7 +389,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					{
 						("rangeNext", false)
 					}
-					None => return refuse(span, format!("`{ty}` has no Lean model")),
+					None => return self.unmodeled(ty, span),
 				};
 				self.mutate(f, monadic, call, ops)?;
 				return Ok(true);
@@ -1908,8 +1908,29 @@ impl<'tcx> Fx<'_, 'tcx> {
 					steps,
 				})
 			}
-			_ => refuse(call.span, format!("`{ty}` has no Lean model")),
+			_ => self.unmodeled(ty, call.span),
 		}
+	}
+
+	/// Refuse iterator type `ty` where a model takes a list: why it has no model there.
+	fn unmodeled<T>(&self, ty: Ty<'tcx>, span: Span) -> R<T> {
+		let tcx = self.cx.tcx;
+		let ty = ty.peel_refs();
+		if self.cx.iter_item(ty).is_some() {
+			return refuse(
+				span,
+				format!("`{ty}`, stepped by its `next`, is taken only by `map`, `chain`, and `any`"),
+			);
+		}
+		if let Some((next, _)) = super::own_next(tcx, self.env, ty)
+			&& let Some(other) = super::beside_next(tcx, next)
+		{
+			return refuse(
+				span,
+				format!("an iterator whose impl writes `{other}` beside `next` is not supported"),
+			);
+		}
+		refuse(span, format!("`{ty}` has no Lean model"))
 	}
 
 	/// The iterator a consumer that reads every item takes as its first argument: a list, or
@@ -1974,7 +1995,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 		let place = self.mutable_arg(&call.args[0].node, call.span)?;
 		let ty = place.ty(self.body, self.cx.tcx).ty;
 		let Some((_, deferred)) = self.cx.iterator(ty) else {
-			return refuse(call.span, format!("`{ty}` has no Lean model"));
+			return self.unmodeled(ty, call.span);
 		};
 		self.whole(ty, call.span)?;
 		self.consumed_whole(call, place)?;
@@ -2113,6 +2134,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 	fn iterated(&mut self, op: &Operand<'tcx>, span: Span) -> R<List> {
 		let ty = op.ty(self.body, self.cx.tcx);
 		let Some((items, deferred)) = self.cx.iterable(ty) else {
+			if self.cx.iter_item(ty.peel_refs()).is_some() || self.cx.own_iter(ty.peel_refs()) {
+				return self.unmodeled(ty, span);
+			}
 			return refuse(span, format!("iterating `{ty}` is not supported"));
 		};
 		let v = self.operand(op, span)?;

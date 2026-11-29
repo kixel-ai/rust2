@@ -140,6 +140,11 @@ structure cases.calls.Wrap (T : Type) where
   x0 : T
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::scans::Split` -/
+structure cases.scans.Split where
+  rest : (Option String)
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -2330,6 +2335,118 @@ def cases.steps.read (n : UInt64) (x : UInt8) : Rust.M (((Option UInt8) × (Opti
   let t22 := (← Rust.Steps.lazyMinByKey pure (Rust.Steps.lazyMap (cases.steps.read.closure2 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   let t28 := (← Rust.Steps.lazyMinByKey (pure ∘ (cases.steps.read.closure4 ())) (Rust.Steps.lazyMap (cases.steps.read.closure3 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   return (peeked, t16, t22, t28, (← Rust.Steps.lazyFold (· +? ·) (Rust.Scalar.ofInt 0) (Rust.Steps.lazyMap (cases.steps.read.closure5 x) (Rust.Steps.ofRange ((0 : UInt64), n)))))
+
+def cases.scans.Split.Iterator.next (self : cases.scans.Split) : Rust.M ((Option String) × cases.scans.Split) := do
+  let mut self := self
+  let t3 := Rust.branch self.rest
+  match t3 with
+  | .Continue val =>
+    let s := val
+    let t10 := Rust.strFind s '/'
+    match t10 with
+    | none =>
+      self := { self with rest := (none : (Option String)) }
+      return ((some s : (Option String)), self)
+    | some i =>
+      let t17 := (← Rust.strSliceFrom s (← i +? 1))
+      let t16 := t17
+      self := { self with rest := (some t16 : (Option String)) }
+      let t25 := (← Rust.strSliceTo s i)
+      let t24 := t25
+      return ((some t24 : (Option String)), self)
+  | .Break t3_01 =>
+    return ((none : (Option String)), self)
+
+def cases.scans.heads.closure0 (arg1 : Unit) («end» : UInt64) (part : String) : Rust.M ((Option UInt64) × UInt64) := do
+  let mut «end» := «end»
+  let t5 := Rust.strLen part
+  let t7 := if decide («end» > 0) then (1 : UInt64) else 0
+  let t4 := (← t5 +? t7)
+  «end» := (← «end» +? t4)
+  return ((some «end» : (Option UInt64)), «end»)
+
+def cases.scans.heads.closure1 (arg1 : String) («end» : UInt64) : Rust.M String := do
+  let t7 := arg1
+  let t3 := (← Rust.strSliceTo t7 «end»)
+  return t3
+
+def cases.scans.heads (s : String) : (Rust.Iter (Option (List UInt64) × (cases.scans.Split × UInt64)) String) := Id.run do
+  let ends := Rust.Iter.scan (0 : UInt64) (cases.scans.heads.closure0 ()) (Rust.Iter.mk ({ rest := if !(s.isEmpty) then some s else none } : cases.scans.Split) (cases.scans.Split.Iterator.next))
+  return Rust.Iter.map (cases.scans.heads.closure1 s) (Rust.Iter.chain (Rust.Iter.ofList [(0 : UInt64)]) ends)
+
+def cases.scans.within.closure0 (arg1 : UInt64) (h : String) : Bool := Id.run do
+  let t6 := arg1
+  return decide ((Rust.strLen h) = t6)
+
+def cases.scans.within (s : String) (n : UInt64) : Rust.M Bool := do
+  let t4 := cases.scans.heads s
+  return (← Rust.Iter.any (pure ∘ (cases.scans.within.closure0 n)) t4)
+
+def cases.scans.plus.closure0 (arg1 : UInt8) (n : UInt8) (b : UInt8) : Rust.M ((Option UInt8) × UInt8) := do
+  let mut n := n
+  n := (← n +? 1)
+  if n > 20 then
+    return ((none : (Option UInt8)), n)
+  else
+    let t9 := arg1
+    return ((some (← b +? t9) : (Option UInt8)), n)
+
+def cases.scans.plus (left : UInt16) (step : UInt8) (x : UInt8) : (Rust.Iter (cases.adaptors.Fall × UInt8) UInt8) :=
+  Rust.Iter.scan (0 : UInt8) (cases.scans.plus.closure0 x) (Rust.Iter.mk ({ left := left, step := step } : cases.adaptors.Fall) (cases.adaptors.Fall.Iterator.next))
+
+def cases.scans.fallen.closure0 (arg1 : UInt8) (b : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (b = t5)
+
+def cases.scans.fallen.closure1 (arg1 : Unit) (b : UInt8) : Rust.M UInt8 := do
+  return (← b *? 2)
+
+def cases.scans.fallen.closure2 (arg1 : UInt8) (b : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (b = t5)
+
+def cases.scans.fallen.closure3 (arg1 : UInt8) (b : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (b = t5)
+
+def cases.scans.fallen (left : UInt16) (step : UInt8) (x : UInt8) (y : UInt8) : Rust.M (Bool × Bool × Bool) := do
+  let t7 := cases.scans.plus left step x
+  let t15 := Rust.Iter.map (cases.scans.fallen.closure1 ()) (Rust.Iter.chain (Rust.Iter.ofList [y]) (cases.scans.plus left step x))
+  let t5 := (← Rust.Iter.any (pure ∘ (cases.scans.fallen.closure0 y)) t7)
+  let t28 := Rust.Iter.chain (cases.scans.plus left step x) (Rust.Iter.ofList [y])
+  let t13 := (← Rust.Iter.any (pure ∘ (cases.scans.fallen.closure2 x)) t15)
+  return (t5, t13, (← Rust.Iter.any (pure ∘ (cases.scans.fallen.closure3 y)) t28))
+
+def cases.scans.totals.closure0 (arg1 : UInt8) (arg2 : UInt8) : Rust.M UInt8 := do
+  let b := arg2
+  let t7 := arg1
+  let t5 := t7
+  unless ¬(t5 = 0) do throw "attempt to divide by zero"
+  return b / t5
+
+def cases.scans.totals.closure1 (arg1 : Unit) (t : UInt8) (b : UInt8) : Rust.M ((Option UInt8) × UInt8) := do
+  let mut t := t
+  t := (← t +? b)
+  return ((some t : (Option UInt8)), t)
+
+def cases.scans.totals.closure2 (arg1 : Unit) (t : UInt64) (i : UInt64) : Rust.M ((Option UInt64) × UInt64) := do
+  let mut t := t
+  t := (← t +? i)
+  return (if decide (t ≤ 1000) then some t else none, t)
+
+def cases.scans.totals.closure3 (arg1 : UInt8) (t : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (t = t5)
+
+def cases.scans.totals.closure4 (arg1 : UInt64) (t : UInt64) : Bool := Id.run do
+  let t5 := arg1
+  return decide (t = t5)
+
+def cases.scans.totals (v : (Array UInt8)) (d : UInt8) (n : UInt64) (y : UInt64) : Rust.M (Bool × Bool) := do
+  let shares := Rust.Iter.scan (0 : UInt8) (cases.scans.totals.closure1 ()) (Rust.Iter.ofLazy (Rust.lazyMap (cases.scans.totals.closure0 d) (Rust.lazy (v.toList))))
+  let sums := Rust.Iter.scan (0 : UInt64) (cases.scans.totals.closure2 ()) (Rust.Iter.ofSteps (Rust.Steps.ofRange ((0 : UInt64), n)))
+  let t16 := (← Rust.Iter.any (pure ∘ (cases.scans.totals.closure3 d)) shares)
+  return (t16, (← Rust.Iter.any (pure ∘ (cases.scans.totals.closure4 y)) sums))
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0

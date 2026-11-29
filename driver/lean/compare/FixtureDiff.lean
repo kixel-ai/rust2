@@ -305,6 +305,14 @@ def case : D (List String) := do
     let read ← expect "read" (cases.steps.read n x)
       (pair (pair (opt u8) (opt u8)) (pair u64 (pair (opt u8) (pair (opt u8) u8))))
     pure (first ++ sum ++ anyAll ++ searched ++ backwards ++ kept ++ gathered ++ read)
+  | 55 =>
+    let s ← str; let n ← u64
+    let within ← expect "within" (cases.scans.within s n) boolean
+    let left ← u16; let step ← u8; let x ← u8; let y ← u8
+    let fallen ← expect "fallen" (cases.scans.fallen left step x y) (pair boolean (pair boolean boolean))
+    let v ← arr u8; let d ← u8; let n ← u64; let t ← u64
+    let totals ← expect "totals" (cases.scans.totals v d n t) (pair boolean boolean)
+    pure (within ++ fallen ++ totals)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do
