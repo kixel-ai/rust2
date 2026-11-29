@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Runs moq-relay until the body edit's marker prints, so a body edit's time ends
+# when the changed code runs. Usage: moq-relay.sh TARGET-DIR EDITED-FILE RESULT-JSON
+#
+# Two relays share a cluster session over a Unix socket, with no TLS: one dials
+# the other, which then gets a SIGTERM and drains that session. The drain sends
+# a GOAWAY (`goaway::Producer::send`) and both sides await `Session::closed`, so
+# either body edit's marker prints. The first marker decides the result: `ok`
+# when it is the edit's, `stale` when an earlier build's, and `none` when no
+# marker prints within 30 seconds. It writes {result, seconds} to RESULT-JSON,
+# the seconds from starting the first relay to the first marker.
+set -euo pipefail
+
+relay=$1/debug/moq-relay file=$2 result=$3
+want=$(sed -n 's/.*"rust2 bench edit \([0-9]*\)".*/\1/p' "$file")
+[[ -n $want ]] || {
+    echo "moq-relay.sh: $file has no body edit marker" >&2
+    exit 1
+}
+
+tmp=$(mktemp -d)
+pids=()
+cleanup() {
+    ((${#pids[@]} == 0)) || kill -KILL "${pids[@]}" 2>/dev/null || true
+    ((${#pids[@]} == 0)) || wait "${pids[@]}" 2>/dev/null || true
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+# Both relays log to one FIFO, read line by line, so each step follows the log
+# line it waits on instead of a poll.
+mkfifo "$tmp/log"
+exec 3<>"$tmp/log"
+flags=(--auth-public '**' --log-level info)
+start=$EPOCHREALTIME
+"$relay" "${flags[@]}" --listen-unix-bind "$tmp/b.sock" --drain-timeout 1s >/dev/null 2>&3 &
+pids+=($!)
+origin=$!
+outcome=none
+deadline=$((SECONDS + 30))
+while ((SECONDS < deadline)) && IFS= read -r -t 30 line <&3; do
+    case $line in
+        *"rust2 bench edit "*)
+            got=${line##*rust2 bench edit }
+            got=${got%%[!0-9]*}
+            [[ $got == "$want" ]] && outcome=ok || outcome=stale
+            break
+            ;;
+        *"listening (unix)"*"$tmp/b.sock"*)
+            "$relay" "${flags[@]}" --listen-unix-bind "$tmp/a.sock" --cluster-connect "unix://$tmp/b.sock" >/dev/null 2>&3 &
+            pids+=($!)
+            ;;
+        *"session accepted"*) kill -TERM "$origin" ;;
+    esac
+done
+end=$EPOCHREALTIME
+
+jq -n --arg result "$outcome" --argjson seconds "$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f", b - a }')" \
+    '{$result, $seconds}' >"$result"
