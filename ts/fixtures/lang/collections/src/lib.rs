@@ -35,5 +35,7 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("collections::btree_searches", collections::btree_searches),
 		("collections::btree_borrows", collections::btree_borrows),
 		("collections::btree_drops", collections::btree_drops),
+		("collections::btree_eqs", collections::btree_eqs),
+		("collections::btree_appends", collections::btree_appends),
 	]
 }

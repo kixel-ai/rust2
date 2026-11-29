@@ -6,6 +6,20 @@ import type * as RangeInclusiveStartWrapper from "../rangemap/range_wrapper.Rang
 import type * as RangeStartWrapper from "../rangemap/range_wrapper.RangeStartWrapper.ts";
 import type * as Noted from "../small.Noted.ts";
 
+export function isSomeAnd$1s2u5lz(self: rs.u8 | undefined, f: (a0: rs.u8) => boolean): boolean {
+	if (self === undefined) {
+		return false;
+	}
+	return f(self);
+}
+
+export function unwrapOr$0yvilko(self: rs.ByteSlice | undefined, default_: rs.ByteSlice): rs.ByteSlice {
+	if (self === undefined) {
+		return default_;
+	}
+	return self;
+}
+
 export function unwrapOr$1b5hww3(self: rs.u32 | undefined, default_: rs.u32): rs.u32 {
 	if (self === undefined) {
 		return default_;

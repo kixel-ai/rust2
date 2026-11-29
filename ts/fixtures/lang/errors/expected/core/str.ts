@@ -4,9 +4,15 @@ import * as rs from "../rs.ts";
 import { fromStr$1el0yvy as num_fromStr$1el0yvy, fromStr$1amqoj7 as num_fromStr$1amqoj7, fromStr$1qo2o4i as num_fromStr$1qo2o4i, fromStr$1t58fis as num_fromStr$1t58fis } from "../core/num.ts";
 import { fromStr$1qv4pqe as nonzero_fromStr$1qv4pqe } from "../core/num/nonzero.ts";
 import { fromStr$1dw9076 as traits_fromStr$1dw9076 } from "../core/str/traits.ts";
+import * as Tag from "../errors.Tag.ts";
+import type * as TagError from "../errors.TagError.ts";
 
 export function parse$1yfzdza(self: string): rs.Result<boolean, rs.ParseBoolError> {
 	return traits_fromStr$1dw9076(self);
+}
+
+export function parse$11mrjrv(self: string): rs.Result<Tag.Tag, TagError.TagError> {
+	return Tag.fromStr$str_FromStr(self);
 }
 
 export function parse$1kyj9pm(self: string): rs.Result<rs.i128, rs.ParseIntError> {

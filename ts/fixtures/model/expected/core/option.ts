@@ -3,6 +3,8 @@
 import * as rs from "../rs.ts";
 import { from$convert_From_moq_net_Timescale_u64 as time_from$convert_From_moq_net_Timescale_u64 } from "../moq_net/model/time.ts";
 import type * as Timescale from "../moq_net/model/time.Timescale.ts";
+import type * as InvalidPrefix from "../moq_net/path/prefix.InvalidPrefix.ts";
+import type * as prefix_Prefix from "../moq_net/path/prefix.Prefix.ts";
 
 export function unwrapOr$18rai12(self: rs.Ordering | undefined, default_: rs.Ordering): rs.Ordering {
 	if (self === undefined) {
@@ -23,6 +25,23 @@ export function mapOr$1wzirij(self: Timescale.Timescale | undefined, default_: r
 		return default_;
 	}
 	return time_from$convert_From_moq_net_Timescale_u64(self);
+}
+
+export function okOr$058nraz(self: prefix_Prefix.Prefix | undefined, err: InvalidPrefix.InvalidPrefix): rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> {
+	if (self === undefined) {
+		return rs.Err(err);
+	}
+	return rs.Ok(self);
+}
+
+export function filter$1855tjj(self: string | undefined, predicate: (a0: string) => boolean): string | undefined {
+	if (self !== undefined) {
+		const x: string = self;
+		if (predicate(x)) {
+			return x;
+		}
+	}
+	return undefined;
 }
 
 //# sourceMappingURL=option.ts.map
