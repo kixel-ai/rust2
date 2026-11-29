@@ -178,6 +178,14 @@ fn build(api: &crate::ir::Api) -> String {
 		\t\t}}\n\
 		\t}}\n\
 		\tprintln!(\"cargo::rerun-if-env-changed=RUST2_FFI_INSTALL_NAME\");\n\
+		\t// The C ABI's functions are exported unless every binding built is one that calls\n\
+		\t// none of them by name, such as Kotlin's, Python's, and Node's, which the runtime\n\
+		\t// reaches through its own entry points. Dart and the web call them, so they keep them.\n\
+		\tprintln!(\"cargo::rustc-check-cfg=cfg(rust2_ffi_c_abi)\");\n\
+		\tlet inward = cfg!(any(feature = \"kotlin\", feature = \"python\", feature = \"python-abi3t\", feature = \"node\"));\n\
+		\tif !inward || cfg!(any(feature = \"dart\", feature = \"web\")) {{\n\
+		\t\tprintln!(\"cargo::rustc-cfg=rust2_ffi_c_abi\");\n\
+		\t}}\n\
 		\t// pyo3 targets the ABI of the interpreter it finds, whatever the feature asks for, such\n\
 		\t// as a version's own for a 3.14 when `abi3t` needs a 3.15, which would load nowhere else.\n\
 		\t#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\n\
@@ -272,10 +280,15 @@ fn fn_pointer(abi: &str, params: &[Ty], ret: &Ty) -> String {
 
 const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 
-/// The macro [`unwinding`] writes each `unsafe` C function through.
-const EXPORT: &str = "/// A C function, which under `kotlin` calls its body as `C-unwind` by the first name, as the\n/// JNI glue calls it, so a Kotlin closure's failed check unwinds through it to the native\n/// method below: through this one, as C and every other binding call it, any unwinding\n/// aborts, as a panic does.\nmacro_rules! export {\n\t($unwind:ident $(#[$m:meta])* fn $name:ident($($p:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block) => {\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\t#[unsafe(no_mangle)]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? $body\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t#[unsafe(no_mangle)]\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {\n\t\t\tunsafe { $unwind($($p),*) }\n\t\t}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C-unwind\" fn $unwind($($p: $t),*) $(-> $r)? $body\n\t};\n}\n\n";
+/// What [`unwinding`] writes for each [`NO_MANGLE`] of a C function: it is exported only under
+/// `rust2_ffi_c_abi`, which the build script sets unless the build is for bindings that call none of
+/// them, so LLVM drops the thunks and inlines each body into its one caller.
+const C_EXPORT: &str = "#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n";
 
-/// `lib`, the crate's code, with each `unsafe` C function written through [`EXPORT`]'s
+/// The macro [`unwinding`] writes each `unsafe` C function through.
+const EXPORT: &str = "/// A C function, which under `kotlin` calls its body as `C-unwind` by the first name, as the\n/// JNI glue calls it, so a Kotlin closure's failed check unwinds through it to the native\n/// method below: through this one, as C and every other binding call it, any unwinding\n/// aborts, as a panic does.\nmacro_rules! export {\n\t($unwind:ident $(#[$m:meta])* fn $name:ident($($p:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block) => {\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? $body\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {\n\t\t\tunsafe { $unwind($($p),*) }\n\t\t}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C-unwind\" fn $unwind($($p: $t),*) $(-> $r)? $body\n\t};\n}\n\n";
+
+/// `lib`, the crate's code, with each C function exported under `rust2_ffi_c_abi` alone, each `unsafe` one written through [`EXPORT`]'s
 /// macro, defined before the first, its body named in `space`, which no C name is or starts
 /// with and a `_`.
 fn unwinding(lib: &str, space: &str) -> String {
@@ -293,7 +306,7 @@ fn unwinding(lib: &str, space: &str) -> String {
 			attrs.push(attr);
 		}
 		let Some(head) = lines.next_if(|l| l.starts_with(FN)) else {
-			out.push_str(line);
+			out.push_str(C_EXPORT);
 			attrs.iter().for_each(|attr| out.push_str(attr));
 			continue;
 		};
@@ -320,7 +333,8 @@ fn unwinding(lib: &str, space: &str) -> String {
 }
 
 /// `exports.txt`: each C function the crate's `modules` define, a line each, sorted, its name
-/// then the features any of which builds it, none for every build. Each module is its glue,
+/// then the features any of which builds it, none for every build that exports the C ABI.
+/// Each module is its glue,
 /// before [`unwinding`], with the features any of which builds the module; a
 /// `#[cfg(not(feature = ..))]` on a function drops that one. The release builder keeps exactly
 /// these global in a static library.
@@ -331,6 +345,8 @@ fn exports(modules: &[(&str, &[&str])]) -> String {
 		for (i, line) in lines.iter().enumerate() {
 			// The attribute's whole line, as the glue writes it and [`unwinding`] reads it: an
 			// API's own name may hold `no_mangle`.
+			// The node glue's own functions, which `node::glue` leaves unexported, are no
+			// attribute line here, so the list leaves them out.
 			if *line != NO_MANGLE.trim_end() {
 				// Indented, it would be a C function the list leaves out, which every static
 				// library would rename.
@@ -371,7 +387,7 @@ fn exports(modules: &[(&str, &[&str])]) -> String {
 		}
 	}
 	let mut out = String::from(
-		"# Generated by rust2-ffi: each C function the crate exports, then the features any of which\n# builds it, none for every build; `web` builds only for wasm32.\n",
+		"# Generated by rust2-ffi: each C function the crate exports, then the features any of which\n# builds it, none for every build that exports the C ABI, which `kotlin`, `python`, `python-abi3t`,\n# and `node` alone do not; `web` builds only for wasm32.\n",
 	);
 	for (name, features) in found {
 		out.push_str(name);
@@ -663,18 +679,21 @@ impl Crate<'_> {
 			pyo3-build-config = {{ version = \"0.30\", optional = true }}\n\
 			\n\
 			[features]\n\
-			# The JNI functions kotlin/{lib}.kt calls.\n\
+			# The JNI functions kotlin/{lib}.kt calls. Alone, it exports no C function of the header.\n\
 			kotlin = [\"dep:jni-sys\"]\n\
 			# The CPython extension python/{lib}.py loads, on the stable ABI: every CPython from 3.11\n\
-			# with a GIL loads it.\n\
+			# with a GIL loads it. Alone, it exports no C function of the header.\n\
 			python = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3-py311\", \"dep:pyo3-build-config\", \"dep:smallvec\"]\n\
 			# The same extension on abi3t (PEP 803): every CPython from 3.15 loads it, free-threaded or not.\n\
+			# Alone, it exports no C function of the header.\n\
 			python-abi3t = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3t-py315\", \"dep:pyo3-build-config\", \"dep:smallvec\"]\n\
-			# What dart/lib/{lib}.dart calls that `dart:ffi` lacks.\n\
+			# What dart/lib/{lib}.dart calls that `dart:ffi` lacks, beside the C functions it calls, which\n\
+			# the build exports whatever other binding feature is on.\n\
 			dart = []\n\
 			# What web/index.ts calls that the C ABI lacks, built for wasm32-wasip1.\n\
 			web = []\n\
-			# The Node-API addon node/index.ts loads, as node/{lib}.node.\n\
+			# The Node-API addon node/index.ts loads, as node/{lib}.node. Alone, it exports no C function of\n\
+			# the header.\n\
 			node = []\n\
 			\n\
 			{targeted}\
@@ -4001,13 +4020,27 @@ fn manifest_paths_are_relative_to_the_export() {
 }
 
 #[test]
+fn unwinding_exports_each_c_function_under_c_abi_alone() {
+	let lib = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn api_a() {\n}\n#[unsafe(no_mangle)]\npub extern \"C\" fn api_b() {}\n";
+	let out = unwinding(lib, "api_");
+	assert!(!out.contains("#[unsafe(no_mangle)]\npub"), "{out}");
+	assert_eq!(
+		out.matches("#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\npub extern \"C\" fn api_b")
+			.count(),
+		1,
+		"{out}"
+	);
+	assert!(out.contains("fn api_a(") && out.contains("export! {"), "{out}");
+}
+
+#[test]
 fn exports_name_each_function_by_the_features_that_build_it() {
 	let lib = "#[cfg(not(target_os = \"linux\"))]\n#[unsafe(no_mangle)]\n#[allow(unused_variables)]\npub unsafe extern \"C\" fn api_ü̈(a: u8) {\n}\n#[cfg(target_os = \"linux\")]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn api_ü̈(a: u8) {}\n#[unsafe(no_mangle)]\npub extern \"C\" fn api_buf_free() {\n\tapi::is_no_mangle()\n}\n";
 	let python = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn PyModExport__api() {}\n/// Before 3.15.\n#[cfg(not(feature = \"python-abi3t\"))]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn PyInit__api() {}\n";
 	let jni = "#[unsafe(no_mangle)]\npub extern \"system\" fn Java_api() {}\n#[unsafe(no_mangle)]\npub extern \"C\" fn api_buf_free() {}\n";
 	assert_eq!(
 		exports(&[(lib, &[]), (python, &["python", "python-abi3t"]), (jni, &["kotlin"])]),
-		"# Generated by rust2-ffi: each C function the crate exports, then the features any of which\n# builds it, none for every build; `web` builds only for wasm32.\nJava_api kotlin\nPyInit__api python\nPyModExport__api python python-abi3t\napi_buf_free\napi_ü̈\n"
+		"# Generated by rust2-ffi: each C function the crate exports, then the features any of which\n# builds it, none for every build that exports the C ABI, which `kotlin`, `python`, `python-abi3t`,\n# and `node` alone do not; `web` builds only for wasm32.\nJava_api kotlin\nPyInit__api python\nPyModExport__api python python-abi3t\napi_buf_free\napi_ü̈\n"
 	);
 }
 
