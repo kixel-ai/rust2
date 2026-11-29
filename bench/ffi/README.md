@@ -532,6 +532,72 @@ handle call 6.4.
    library 11.6 to 11.8 MB against 11.5; the bench program's own build is unchanged, 1.2 to
    2.1 s.
 
+## Frame delivery
+
+What a caller pays to hand moq a frame and read it back, by the API's shape rather than by
+binding. Measured 2026-11-29 on **desktop**, an Intel Core Ultra 7 270K Plus (24 threads),
+at rust2 `3289a18b`, moq `1aa86d5e6`, each program pinned to one core, 5 rounds alternating
+at a load average of 8.5 to 9.7; median wall ns per 100 B frame, written and read, its
+payload's first byte touched. Kotlin and Python ran in earlier rounds at a load of about 20,
+so read their rows against each other only. Node runs the wasm32 stand-in, as
+[TypeScript](#typescript) does, in 5 rounds of its own at a load of 11.8 to 12, each read
+awaiting `readFrame` directly as the `throughput` case does.
+
+| shape | Rust | C | Go | Kotlin | Python | Node |
+|---|---|---|---|---|---|---|
+| each frame written, then read: the `throughput` case | 199 | 285 | 643 | 680 | 1,170 | 1,083 |
+| a group's 100 frames written, then read one at a time | 171 | 260 | 544 | 600 | 860 | 933 |
+| the same through a batch call each way, a prototype | 107 | 115 | 298 | 365 | 390 | 751 |
+| a batch read at the live edge, a frame per call | 208 | 296 |  |  |  |  |
+| the group's frames packed into one frame, Rust only | 30 |  |  |  |  |  |
+
+The batch prototype patches moq-net's `group::Producer` with
+`write_batch(Vec<(Timestamp, Bytes)>)`, which takes the private `write_frames`' one lock per
+32 frames, and `group::Consumer` with `read_batch(max) -> Vec<(Timestamp, Bytes)>`, a short
+read: it waits for the first frame only, then takes what the prefetch and the group's log
+hold without a lock or a waiter, so it never waits to fill a batch: a read of a frame
+already written costs 9 ns more a call than `read_frame` in Rust and 11 in C. A read that
+suspends wakes as `read_frame`'s does, which no row here times. The prototype drops each
+frame's `arrived`, which a batch the bindings ship must carry. The export takes both calls
+unchanged, and their tuples cross by value: a C caller passes the batch as an array of
+views and frees what it reads in one call. The decided batch carries moq's `Frame`
+instead, which crosses by value only once item 4's quest lands.
+
+What limits each shape:
+
+1. **moq-net's write.** Of Rust's 199 ns, `write_frame` alone costs 131: the group's lock,
+   `commit`, waking readers, the track's `largest`, a clock read, and the payload's copy
+   and allocation. A batch pays the lock and the track's settle once per 32 frames, for
+   107 ns a frame written and read; packing the group into one frame, so moq handles one,
+   leaves 30. This is every binding's floor, and no binding change moves it.
+2. **A call per frame.** C pays 86 ns over Rust a frame on today's API: five crossings
+   (the write, the read's start, the payload, its free, the frame's free), the read's future
+   and the returned frame each boxed and freed, and a borrow of each handle. A batch call
+   leaves C 8 ns over Rust.
+3. **A value per frame in the language.** Batched, each managed binding still makes every
+   frame's payload and `Timestamp` its own: Go copies each payload under 512 B and frees
+   Rust's in a cgo call of its own, and pins each one it passes; Kotlin writes the batch
+   through its byte codec and reads a `ByteArray` and a `Timestamp` a frame; Python makes a
+   tuple, a `bytes`, and a `Timestamp` a frame. Node copies each 100 B payload
+   into an `ArrayBuffer` of its own, which V8 gives its own backing store past 64 B
+   ([Lending returned bytes](#lending-returned-bytes)): 28% of the batch's profile. Copying
+   each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
+   `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
+   100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
+4. **`Frame` is a handle.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
+   cross as a handle a frame and pay item 2's ownership in every language; the prototype's
+   tuples cross by value. [A struct with private fields by
+   value](../../quest/m2/private-field-value.md) plans crossing `Frame` by value.
+
+So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
+managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
+codec is no part of the gap: [`just ts bench`](../../ts/README.md#bench) on the same host
+decoded a frame header in 22 to 30 ns through rust2-wasm in Node, Chromium, and Firefox,
+amortized over the 50 to 60 headers one call decodes, within 3 ns of the hand-boundary wasm
+build with its copies, and a call of one group header, `group/lite-07`, paid 76 to 172 ns
+more than that build, the generated binding's own per-call cost. A call per arriving frame
+header is untimed.
+
 ## Long-lived reader measurement
 
 Measured 2026-11-13 on **nixos**, an AMD Ryzen 9 5900XT (16 cores, 32 threads), after a
