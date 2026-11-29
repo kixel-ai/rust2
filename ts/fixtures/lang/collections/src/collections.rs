@@ -2860,3 +2860,241 @@ pub fn btree_drops(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	}
 	out.extend(log.take().iter().flat_map(|e| e.to_be_bytes()));
 }
+
+/// A B-tree key or value that counts each `eq` of it, compared by its byte, and that sees
+/// only the low nibble of its key's byte but keeps the whole.
+#[derive(Clone, Copy, PartialOrd, Ord)]
+struct Counted(u8);
+
+static EQS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+impl PartialEq for Counted {
+	fn eq(&self, other: &Self) -> bool {
+		EQS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+		self.0 == other.0
+	}
+}
+
+impl Eq for Counted {}
+
+/// How many `eq`s of `Counted` ran since the last, written as a byte.
+fn eqs(out: &mut Vec<u8>) {
+	out.push(EQS.swap(0, std::sync::atomic::Ordering::SeqCst) as u8);
+}
+
+/// `==` and `!=` of B-tree maps and sets, which std compares by length, then each entry in
+/// order, a key by `eq` and then its value by `eq`, to the first that differs. The right is
+/// the left with one edit, picked by the first byte: none, a value, a key, an entry removed,
+/// or one added. Written with how many `eq`s each ran, which a key or a value that counts
+/// them shows, and for a set of keys that are equal while their bytes differ.
+pub fn btree_eqs(kind: u8, data: &[u8], out: &mut Vec<u8>) {
+	let Some((&edit, data)) = data.split_first() else {
+		return;
+	};
+	let at = data.first().map_or(0, |&b| b % 16);
+	match kind % 4 {
+		0 => {
+			let left: BTreeMap<u8, u8> = data.chunks(2).map(|c| (c[0] % 16, c.get(1).copied().unwrap_or(0) % 3)).collect();
+			let mut right = left.clone();
+			match edit % 5 {
+				1 => {
+					right.insert(at, right.get(&at).map_or(9, |v| v + 1));
+				}
+				2 => {
+					right.remove(&at);
+					right.insert(at.wrapping_add(16), 0);
+				}
+				3 => {
+					right.remove(&at);
+				}
+				4 => {
+					right.insert(at.wrapping_add(7), 1);
+				}
+				_ => {}
+			}
+			out.extend([u8::from(left == right), u8::from(left != right), u8::from(left == left.clone())]);
+		}
+		1 => {
+			let left: BTreeMap<Counted, Counted> =
+				data.chunks(2).map(|c| (Counted(c[0] % 16), Counted(c.get(1).copied().unwrap_or(0) % 3))).collect();
+			let mut right = left.clone();
+			match edit % 5 {
+				1 => {
+					right.insert(Counted(at), Counted(right.get(&Counted(at)).map_or(9, |v| v.0 + 1)));
+				}
+				2 => {
+					right.remove(&Counted(at));
+					right.insert(Counted(at.wrapping_add(16)), Counted(0));
+				}
+				3 => {
+					right.remove(&Counted(at));
+				}
+				4 => {
+					right.insert(Counted(at.wrapping_add(7)), Counted(1));
+				}
+				_ => {}
+			}
+			out.push(u8::from(left == right));
+			eqs(out);
+			out.push(u8::from(left != right));
+			eqs(out);
+		}
+		2 => {
+			let left: BTreeSet<Counted> = data.iter().map(|&b| Counted(b % 32)).collect();
+			let mut right = left.clone();
+			match edit % 4 {
+				1 => {
+					right.insert(Counted(at));
+				}
+				2 => {
+					right.remove(&Counted(at));
+				}
+				3 => {
+					right.remove(&Counted(at));
+					right.insert(Counted(at.wrapping_add(32)));
+				}
+				_ => {}
+			}
+			out.push(u8::from(left == right));
+			eqs(out);
+			out.push(u8::from(left != right));
+			eqs(out);
+		}
+		// Keys that are `==` while their bytes differ, which `eq` of the keys decides.
+		_ => {
+			let left: BTreeMap<Nibble, Nibble> = data.iter().map(|&b| (Nibble(b), Nibble(b ^ 0x10))).collect();
+			let right: BTreeMap<Nibble, Nibble> = data.iter().map(|&b| (Nibble(b ^ 0x30), Nibble(b))).collect();
+			let sets = (
+				left.keys().copied().collect::<BTreeSet<_>>(),
+				right.keys().copied().collect::<BTreeSet<_>>(),
+			);
+			out.extend([u8::from(left == right), u8::from(sets.0 == sets.1), u8::from(sets.0 != sets.1)]);
+			// Maps of maps, which compare their values by this `eq`.
+			let nested = (BTreeMap::from([(1u8, left)]), BTreeMap::from([(1u8, right)]));
+			out.push(u8::from(nested.0 == nested.1));
+		}
+	}
+}
+
+/// A key or a value that logs as it drops, as its key and which tree or side it came from,
+/// and whose `cmp` counts and hashes its calls, which `btree_appends` writes. It orders by its
+/// key alone, so keys of two trees can be equal while their `which` differs.
+struct Loud<'a>(u16, u8, &'a std::cell::RefCell<Vec<u32>>);
+
+static CMPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static HASH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+impl Drop for Loud<'_> {
+	fn drop(&mut self) {
+		self.2.borrow_mut().push(u32::from(self.0) << 8 | u32::from(self.1));
+	}
+}
+
+impl PartialEq for Loud<'_> {
+	fn eq(&self, other: &Self) -> bool {
+		self.0 == other.0
+	}
+}
+
+impl Eq for Loud<'_> {}
+
+impl PartialOrd for Loud<'_> {
+	fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+		Some(self.cmp(other))
+	}
+}
+
+impl Ord for Loud<'_> {
+	fn cmp(&self, other: &Self) -> Ordering {
+		use std::sync::atomic::Ordering::SeqCst;
+		CMPS.fetch_add(1, SeqCst);
+		let h = HASH.load(SeqCst);
+		HASH.store(
+			h.wrapping_mul(31).wrapping_add(u32::from(self.0) * 257 + u32::from(other.0)),
+			SeqCst,
+		);
+		self.0.cmp(&other.0)
+	}
+}
+
+/// `append` of B-trees, which std merges by a cursor: nothing for an empty `other`, a swap for
+/// an empty `self`, and else each of `other`'s entries found by walking `self`'s from where the
+/// last went, an equal key staying `self`'s and its value `other`'s. The first byte sets how
+/// many entries `self` has, up to 297 so trees reach height 2, and the rest seed the keys.
+/// Written: what each holds after, how many `cmp`s ran and their hash, then what dropped,
+/// with a mark between the steps.
+pub fn btree_appends(kind: u8, data: &[u8], out: &mut Vec<u8>) {
+	use std::sync::atomic::Ordering::SeqCst;
+	let log = std::cell::RefCell::new(Vec::new());
+	let n = usize::from(data.first().copied().unwrap_or(0)) * 7 / 6;
+	let mut state = data
+		.iter()
+		.fold(0x9e37_79b9u32, |s, &b| s.rotate_left(5) ^ u32::from(b))
+		| 1;
+	let mut random = |count: usize| {
+		(0..count)
+			.map(|_| {
+				state ^= state << 13;
+				state ^= state >> 17;
+				state ^= state << 5;
+				(state % 400) as u16
+			})
+			.collect::<Vec<_>>()
+	};
+	let (mine, theirs): (Vec<u16>, Vec<u16>) = match kind % 5 {
+		// Both of any size, whose keys overlap.
+		0 | 1 => (random(n), random(n / 2 + 1 + usize::from(data.get(1).copied().unwrap_or(0)) % 40)),
+		// An empty `other`, then an empty `self`.
+		2 => (random(n), vec![]),
+		3 => (vec![], random(n)),
+		// Keys all past `self`'s: its tree grows at the right edge, and then at the left.
+		_ if data.get(1).is_some_and(|b| b % 2 == 0) => ((0..n as u16).collect(), (500..500 + n as u16).collect()),
+		_ => ((500..500 + n as u16).collect(), (0..n as u16).collect()),
+	};
+	let loud = |keys: Vec<u16>, which: u8| -> Vec<(Loud, Loud)> {
+		keys.into_iter()
+			.map(|k| (Loud(k, which, &log), Loud(k, which | 0x80, &log)))
+			.collect()
+	};
+	let (first, second) = (loud(mine, 0), loud(theirs, 1));
+	let report = |out: &mut Vec<u8>| {
+		out.extend(CMPS.swap(0, SeqCst).to_be_bytes());
+		out.extend(HASH.swap(0, SeqCst).to_be_bytes());
+	};
+	let probe = u16::from(data.get(2).copied().unwrap_or(0)) % 400;
+	if kind % 2 == 0 {
+		let mut a: BTreeSet<Loud> = first.into_iter().map(|(k, _)| k).collect();
+		let mut b: BTreeSet<Loud> = second.into_iter().map(|(k, _)| k).collect();
+		report(out);
+		log.borrow_mut().push(0xf000_0000);
+		a.append(&mut b);
+		report(out);
+		log.borrow_mut().push(0xf000_0001);
+		out.extend((a.len() as u16).to_be_bytes());
+		out.extend((b.len() as u16).to_be_bytes());
+		out.extend(a.iter().flat_map(|k| [(k.0 >> 8) as u8, k.0 as u8, k.1]));
+		// A lookup walks the merged tree's own path, which shows its shape.
+		report(out);
+		out.push(u8::from(a.contains(&Loud(probe, 9, &log))));
+		report(out);
+		drop(a);
+		drop(b);
+	} else {
+		let mut a: BTreeMap<Loud, Loud> = first.into_iter().collect();
+		let mut b: BTreeMap<Loud, Loud> = second.into_iter().collect();
+		report(out);
+		log.borrow_mut().push(0xf000_0000);
+		a.append(&mut b);
+		report(out);
+		log.borrow_mut().push(0xf000_0001);
+		out.extend((a.len() as u16).to_be_bytes());
+		out.extend((b.len() as u16).to_be_bytes());
+		out.extend(a.iter().flat_map(|(k, v)| [(k.0 >> 8) as u8, k.0 as u8, k.1, v.1]));
+		report(out);
+		out.push(u8::from(a.contains_key(&Loud(probe, 9, &log))));
+		report(out);
+		drop(a);
+		drop(b);
+	}
+	out.extend(log.take().iter().flat_map(|e| e.to_be_bytes()));
+}
