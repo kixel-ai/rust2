@@ -727,8 +727,9 @@ moq-tokio's session side, far more than moq-ffi's UniFFI interface, so its sizes
 compare with the fork's 653 / 914 / 684 KiB below. "Rust glue" is the generated crate's
 source each binding builds with: the C ABI's `src/lib.rs` and runtime, which every binding
 but Python's links, and `src/jni`, `src/python`, and `src/dart`. The native libraries are
-the export's default `release` build, which links all of moq's crates; "stripped" is
-`strip --strip-all` on a copy.
+the export's default `release` build, which links all of moq's crates, and `node/moq.node`
+is the shared library copied where Node's `load` looks; "stripped" is `strip --strip-all`
+on a copy, and "gzip" each gzipped alone at level 6.
 
 The web rows (measured 2026-11-19 on fedora at the same moq pin, with this table's other
 rows from 2026-11-13) are the wasm32 stand-in's export, which leaves out moq-tokio, built

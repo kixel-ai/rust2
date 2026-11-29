@@ -31,6 +31,7 @@ import tomllib
 import urllib.parse
 import uuid
 import zipfile
+import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -838,7 +839,6 @@ def swift(info, export, libs, natives, out):
     if swift_sum != checksum:
         raise SystemExit(f"swift computes {swift_sum}, not {checksum}")
     (out / "checksum.txt").write_text(checksum + "\n", encoding="utf-8")
-    print(f"{archive.name}: {archive.stat().st_size} bytes", file=sys.stderr)
     package = out / "package"
     sources = package / "Sources" / module
     sources.mkdir(parents=True)
@@ -2276,7 +2276,7 @@ def go_files(info, export, libs):
 
 
 def go_module(info, export, libs, out):
-    """The module's .info, .mod, and .zip, laid out as a GOPROXY serves them, under `out`."""
+    """The module's .info, .mod, and .zip, laid out as a GOPROXY serves them, under `out`, and the zip's path."""
     module, version = go_module_path(export), go_version(info["version"])
     check_major(module, version)
     files = go_files(info, export, libs)
@@ -2297,12 +2297,7 @@ def go_module(info, export, libs, out):
     write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], info["epoch"])
     if archive.stat().st_size > GO_ZIP_MAX:
         raise SystemExit(f"the Go module's zip is {archive.stat().st_size >> 20} MiB, over Go's {GO_ZIP_MAX >> 20} MiB")
-    rows = [f"| `{name}` | {len(data) / (1 << 20):.1f} MiB |" for name, data in files.items() if name.endswith(".a")]
-    return "\n".join([
-        f"Go module `{module}` {version}: {size / (1 << 20):.1f} MiB of files, a "
-        f"{archive.stat().st_size / (1 << 20):.1f} MiB zip, of Go's {GO_ZIP_MAX >> 20} MiB limit on each.",
-        "", "| Library | Size |", "| --- | --- |", *rows, "",
-    ])
+    return archive
 
 
 def zip_root(name):
@@ -4321,6 +4316,70 @@ def init(args):
     print(path)
 
 
+# The most of one file each registry or host takes: npm's registry refuses a publish body over
+# 256 MiB, which carries the tarball in base64, so a tarball over three quarters of that; PyPI
+# refuses a file over 100 MiB unless the project asks for more; and GitHub a release asset
+# over 2 GiB. Go's and JSR's are the ones `go_module` and `web_package` check as they write.
+SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "pypi": 100 << 20, "github": 2 << 30, "go": GO_ZIP_MAX, "jsr": JSR_LIMIT}
+# A native library's name, or one a package compresses it under.
+NATIVE_LIBRARY = re.compile(r"\.(so(\.[0-9]+)*|dylib|dll|pyd|lib|a|wasm|node)(\.xz)?$")
+
+
+def mib(size):
+    return f"{size / (1 << 20):.2f} MiB"
+
+
+def bundled_libraries(path, name):
+    """Each native library the file `path` is or holds, as `name`: its name, its bytes, and its
+    bytes compressed, as a ZIP stores it, or else deflated alone, as a gzipped tarball nearly does."""
+    deflated = lambda data: len(zlib.compress(data, 6))  # noqa: E731
+    if path.suffix in {".zip", ".jar", ".aar", ".whl"}:
+        with zipfile.ZipFile(path) as z:
+            return [(f"{name}/{i.filename}", i.file_size, i.compress_size) for i in z.infolist()
+                    if NATIVE_LIBRARY.search(i.filename)]
+    if path.name.endswith((".tgz", ".tar.gz")):
+        with tarfile.open(path) as t:
+            return [(f"{name}/{m.name}", m.size, deflated(t.extractfile(m).read())) for m in t
+                    if m.isfile() and NATIVE_LIBRARY.search(m.name)]
+    if NATIVE_LIBRARY.search(path.name):
+        data = path.read_bytes()
+        return [(name, len(data), deflated(data))]
+    return []
+
+
+def size_report(title, paths, registry=None):
+    """A Markdown table of each package in `paths`, a file or a directory counted whole, with
+    their total, and each native library they hold, raw and compressed; and those over
+    `registry`'s limit."""
+    limit = SIZE_LIMITS[registry] if registry else None
+    packages, libraries = [], []
+    for path in map(Path, paths):
+        if path.is_dir():
+            files = sorted(p for p in path.rglob("*") if p.is_file())
+            size = sum(p.stat().st_size for p in files)
+            for p in files:
+                libraries += bundled_libraries(p, f"{path.name}/{p.relative_to(path).as_posix()}")
+        elif path.is_file():
+            size = path.stat().st_size
+            libraries += bundled_libraries(path, path.name)
+        else:
+            raise SystemExit(f"{path} is no package to report the size of")
+        packages.append((path.name, size))
+    if not packages:
+        raise SystemExit(f"{title}: no package to report the size of")
+    lines = [f"### {title}", ""]
+    if limit:
+        lines += [f"Each against {registry}'s limit of {mib(limit)}.", ""]
+    lines += ["| Package | Size |", "| --- | ---: |", *(f"| `{n}` | {mib(s)} |" for n, s in packages)]
+    if len(packages) > 1:
+        lines.append(f"| **Total** | **{mib(sum(s for _, s in packages))}** |")
+    if libraries:
+        lines += ["", "| Native library | Raw | Compressed |", "| --- | ---: | ---: |",
+                  *(f"| `{n}` | {mib(raw)} | {mib(packed)} |" for n, raw, packed in libraries)]
+    over = [f"{n} is {s} bytes, over {registry}'s {limit}" for n, s in packages if limit and s > limit]
+    return "\n".join(lines) + "\n", over
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -4458,6 +4517,10 @@ def main():
     p = sub.add_parser("compare", help="compare a consumer's output with native Rust's")
     p.add_argument("native")
     p.add_argument("actual")
+    p = sub.add_parser("sizes", help="print a Markdown table of packages' sizes and their native libraries', and fail past a registry's limit")
+    p.add_argument("--title", required=True)
+    p.add_argument("--registry", choices=sorted(SIZE_LIMITS), help="the registry or host whose limit on each package to check")
+    p.add_argument("paths", nargs="+", help="each package, a file or a directory counted whole")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -4544,6 +4607,12 @@ def main():
         compare(Path(args.native).read_bytes(), Path(args.actual).read_bytes(), "installed Swift package")
     elif args.command == "init":
         init(args)
+    elif args.command == "sizes":
+        # Printed first, so the run's summary shows what is over.
+        report, over = size_report(args.title, args.paths, args.registry)
+        print(report)
+        if over:
+            raise SystemExit("\n".join(over))
 
 
 if __name__ == "__main__":
