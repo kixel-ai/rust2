@@ -808,7 +808,7 @@ pub(crate) mod span {
 	use std::path::{Path, PathBuf};
 
 	use rustc_span::source_map::SourceMap;
-	use rustc_span::{BytePos, DUMMY_SP, FileName, Span};
+	use rustc_span::{BytePos, DUMMY_SP, FileName, RealFileName, RemapPathScopeComponents, Span};
 	use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 	/// Each file and directory a session's staged spans name, each looked for once rather
@@ -912,6 +912,26 @@ pub(crate) mod span {
 		})
 	}
 
+	/// What mbx's `share_workspace_root` remaps the workspace's root to, in each crate of it
+	/// mbx compiles.
+	const MBX_WORKSPACE: &str = "${workspace}";
+
+	/// Where `real` is on this host, absolute: its local path, against the working directory
+	/// if relative, or for a file from another crate's metadata, which keeps only the remapped
+	/// name, that name with mbx's workspace placeholder put back as the workspace's root.
+	fn local(real: &RealFileName, spans: &Spans<'_>) -> Option<PathBuf> {
+		let Some(path) = real.local_path() else {
+			// Absolute, as a relative name stays one when only the working directory remaps.
+			let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
+			let rest = remapped.strip_prefix(MBX_WORKSPACE).ok()?;
+			return Some(spans.roots.first()?.join(rest));
+		};
+		match spans.source_map.working_dir().local_path() {
+			Some(dir) if path.is_relative() => Some(dir.join(path)),
+			_ => Some(path.to_path_buf()),
+		}
+	}
+
 	pub(crate) fn serialize<S: Serializer>(span: &Span, s: S) -> Result<S::Ok, S::Error> {
 		let located = context(|spans| {
 			// A staged span whose file was not on this host as it was: no file names it.
@@ -923,10 +943,10 @@ pub(crate) mod span {
 			let FileName::Real(real) = &file.name else {
 				return None;
 			};
-			let path = real.local_path()?;
-			let (root, path) = match relative(path, spans.roots) {
+			let path = local(real, spans)?;
+			let (root, path) = match relative(&path, spans.roots) {
 				Some((root, path)) => (Some(root), path),
-				None => (None, path.to_path_buf()),
+				None => (None, path),
 			};
 			Some(Located {
 				root,
@@ -950,6 +970,13 @@ pub(crate) mod span {
 					None => return DUMMY_SP,
 				},
 				None => located.file,
+			};
+			// One under the working directory loads by its path from there, as cargo names a
+			// workspace crate's files to rustc, so a diagnostic names it as rustc's own do.
+			let dir = spans.source_map.working_dir().local_path();
+			let path = match dir.and_then(|dir| path.strip_prefix(dir).ok()) {
+				Some(rest) => rest.to_path_buf(),
+				None => path,
 			};
 			match spans.load(path) {
 				Some((start, len)) if len == located.len && located.hi <= located.len => {
