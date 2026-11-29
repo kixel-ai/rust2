@@ -11,6 +11,8 @@
 # the seconds from starting the first relay to the first marker, and both
 # relays' log beside it, with a .log extension, to show why a run went wrong.
 set -euo pipefail
+# EPOCHREALTIME's decimal point is the locale's; the deadline below reads it as `.`.
+export LC_ALL=C
 
 relay=$1/debug/moq-relay file=$2 result=$3 log=${3%.json}.log
 want=$(sed -n 's/.*"rust2 bench edit \([0-9]*\)".*/\1/p' "$file")
@@ -41,13 +43,18 @@ start=$EPOCHREALTIME
 pids+=($!)
 origin=$!
 outcome=none
-deadline=$((SECONDS + 30))
+# In microseconds, from EPOCHREALTIME: SECONDS counts whole seconds, so a read
+# timed from it can run up to a second past the deadline.
+deadline=$((${start/./} + 30000000))
 : >"$log"
 # Each read waits only for what is left of the deadline, so no marker counts after it.
-while ((SECONDS < deadline)) && IFS= read -r -t $((deadline - SECONDS)) line <&3; do
+while left=$((deadline - ${EPOCHREALTIME/./})) && ((left > 0)); do
+    printf -v wait '%d.%06d' $((left / 1000000)) $((left % 1000000))
+    IFS= read -r -t "$wait" line <&3 || break
     printf '%s\n' "$line" >>"$log"
     case $line in
         *"rust2 bench edit "*)
+            ((${EPOCHREALTIME/./} < deadline)) || break
             got=${line##*rust2 bench edit }
             got=${got%%[!0-9]*}
             [[ $got == "$want" ]] && outcome=ok || outcome=stale
