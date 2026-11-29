@@ -1531,6 +1531,16 @@ pub mod cases {
 			});
 			(shares.any(|t| t == d), sums.any(|t| t == y))
 		}
+
+		/// A scan of `v` or of `w`, picked on a branch, then searched.
+		pub fn picked(v: &[u8], w: &[u8], up: bool, y: u8) -> bool {
+			let f = |t: &mut u8, b: &u8| {
+				*t += *b;
+				Some(*t)
+			};
+			let mut it = if up { v.iter().scan(0u8, f) } else { w.iter().scan(1u8, f) };
+			it.any(|t| t == y)
+		}
 	}
 }
 

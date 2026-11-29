@@ -860,6 +860,9 @@ fn case(rng: &mut Rng) -> W {
 			let (n, t) = (rng.count(), rng.below(1100));
 			w.put(&v).put(d).put(n).put(t);
 			outcome(&mut w, || scans::totals(&v, d, n, t));
+			let (ws, up, y) = (rng.bytes(), rng.one_in(2), rng.byte());
+			w.put(&ws).put(up).put(y);
+			outcome(&mut w, || scans::picked(&v, &ws, up, y));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

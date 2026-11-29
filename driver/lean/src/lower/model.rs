@@ -2060,6 +2060,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 			};
 			return Ok(compound(format!("Rust.Iter.mk {} {step}", v.paren()), &[&v]));
 		}
+		// `any` may stop early, before a flat map's range ends.
+		self.whole(ty, span)?;
 		let it = self.iterated(op, span)?;
 		let of = match (it.steps, it.deferred) {
 			(true, _) => "ofSteps",

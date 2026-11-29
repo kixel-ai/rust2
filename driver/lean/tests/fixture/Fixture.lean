@@ -2448,6 +2448,25 @@ def cases.scans.totals (v : (Array UInt8)) (d : UInt8) (n : UInt64) (y : UInt64)
   let t16 := (← Rust.Iter.any (pure ∘ (cases.scans.totals.closure3 d)) shares)
   return (t16, (← Rust.Iter.any (pure ∘ (cases.scans.totals.closure4 y)) sums))
 
+def cases.scans.picked.closure0 (arg1 : Unit) (t : UInt8) (b : UInt8) : Rust.M ((Option UInt8) × UInt8) := do
+  let mut t := t
+  let t4 := b
+  t := (← t +? t4)
+  return ((some t : (Option UInt8)), t)
+
+def cases.scans.picked.closure1 (arg1 : UInt8) (t : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (t = t5)
+
+def cases.scans.picked (v : (Array UInt8)) (w : (Array UInt8)) (up : Bool) (y : UInt8) : Rust.M Bool := do
+  let f := ()
+  let mut it : (Rust.Iter ((List UInt8) × UInt8) UInt8) := default
+  if up then
+    it := Rust.Iter.scan (0 : UInt8) (cases.scans.picked.closure0 f) (Rust.Iter.ofList (v.toList))
+  else
+    it := Rust.Iter.scan (1 : UInt8) (cases.scans.picked.closure0 f) (Rust.Iter.ofList (w.toList))
+  return (← Rust.Iter.any (pure ∘ (cases.scans.picked.closure1 y)) it)
+
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0
 

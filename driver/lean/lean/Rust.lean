@@ -957,6 +957,8 @@ structure Iter (σ α : Type) where
   state : σ
   next : σ → M (Option α × σ)
 
+instance {σ α : Type} [Inhabited σ] : Inhabited (Iter σ α) := ⟨⟨default, fun s => pure (none, s)⟩⟩
+
 namespace Iter
 
 /-- A list's items, as made ones. -/

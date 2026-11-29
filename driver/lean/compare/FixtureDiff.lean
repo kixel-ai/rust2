@@ -312,7 +312,9 @@ def case : D (List String) := do
     let fallen ← expect "fallen" (cases.scans.fallen left step x y) (pair boolean (pair boolean boolean))
     let v ← arr u8; let d ← u8; let n ← u64; let t ← u64
     let totals ← expect "totals" (cases.scans.totals v d n t) (pair boolean boolean)
-    pure (within ++ fallen ++ totals)
+    let w ← arr u8; let up ← boolean; let y ← u8
+    let picked ← expect "picked" (cases.scans.picked v w up y) boolean
+    pure (within ++ fallen ++ totals ++ picked)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do
