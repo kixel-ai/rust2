@@ -2292,7 +2292,6 @@ def go_module(info, export, libs, out):
     archive = versions / f"{version}.zip"
     # Stamped as every other ZIP here, so the zip is a function of its files and the commit.
     write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], info["epoch"])
-    # `sizes --registry go` checks Go's limits, after its table.
     return archive
 
 
@@ -2932,7 +2931,6 @@ def web_package(info, web_dir, wasm, scope, out):
         config["license"] = info["license"]
     config["exports"] = exports
     (jsr / "jsr.json").write_text(json.dumps(config, indent="\t") + "\n", newline="\n", encoding="utf-8")
-    # `sizes --registry jsr` checks JSR's limit, after its table.
     return npm, jsr
 
 
@@ -3746,6 +3744,8 @@ def web(args):
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
+    report_sizes("Web npm package", [out / packed], "npm")
+    report_sizes("Web JSR package", [out / "jsr"], "jsr")
     shutil.rmtree(export_dir)
     if args.example:
         if args.example not in info["examples"]:
@@ -4376,8 +4376,8 @@ def size_report(title, paths, registry=None):
         raise SystemExit(f"{title}: no package to report the size of")
     lines = [f"### {title}", ""]
     if limit:
-        what = "packed and unpacked" if registry in UNPACKED_LIMITS else "packed"
-        lines += [f"Each, {what}, against {registry}'s limit of {mib(limit)}.", ""]
+        lines += [f"Each against {registry}'s limit of {mib(limit)}"
+                  f"{', packed and unpacked' if registry in UNPACKED_LIMITS else ''}.", ""]
     lines += ["| Package | Size | Unpacked |", "| --- | ---: | ---: |",
               *(f"| `{n}` | {mib(s)} | {mib(u)} |" for n, s, u in packages)]
     if len(packages) > 1:
@@ -4392,6 +4392,15 @@ def size_report(title, paths, registry=None):
         if registry in UNPACKED_LIMITS and u > limit:
             over.append(f"{n}'s files are {u} bytes unpacked, over {registry}'s {limit}")
     return "\n".join(lines) + "\n", over
+
+
+def report_sizes(title, paths, registry=None):
+    """Print `size_report`'s table, then fail if a package is over `registry`'s limit, so a
+    run's summary shows what is."""
+    report, over = size_report(title, paths, registry)
+    print(report, flush=True)
+    if over:
+        raise SystemExit("\n".join(over))
 
 
 def main():
@@ -4596,7 +4605,7 @@ def main():
     elif args.command == "swift-local":
         local_manifest(args.state, args.package, args.framework)
     elif args.command == "go":
-        print(go_module(facts(args.manifest_path), args.export, args.libs, args.out))
+        report_sizes("Go module", [go_module(facts(args.manifest_path), args.export, args.libs, args.out)], "go")
     elif args.command == "consume-go":
         consume_go(args.proxy, args.check, args.native)
     elif args.command == "maven":
@@ -4622,11 +4631,7 @@ def main():
     elif args.command == "init":
         init(args)
     elif args.command == "sizes":
-        # Printed first, so the run's summary shows what is over.
-        report, over = size_report(args.title, args.paths, args.registry)
-        print(report)
-        if over:
-            raise SystemExit("\n".join(over))
+        report_sizes(args.title, args.paths, args.registry)
 
 
 if __name__ == "__main__":

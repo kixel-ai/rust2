@@ -936,9 +936,7 @@ jobs:
           else
             features=$WEB_FEATURES example=$WEB_EXAMPLE
           fi
-          python3 -I rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web
-          python3 -I rust2/ffi/release/package.py sizes --title "Web npm package" --registry npm web/*.tgz >> "$GITHUB_STEP_SUMMARY"
-          python3 -I rust2/ffi/release/package.py sizes --title "Web JSR package" --registry jsr web/jsr >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web >> "$GITHUB_STEP_SUMMARY"
           # A directory whole, or a file copied into one as check.ts.
           if [[ -n "$WEB_CHECK" && -d "source/$WEB_CHECK" ]]; then
             cp -R "source/$WEB_CHECK" web/check
@@ -1030,8 +1028,7 @@ jobs:
           mkdir libs
           cp builds/*/go/*.a libs/
           cd source
-          archive=$(python3 -I ../rust2/ffi/release/package.py go --manifest-path "$MANIFEST" --export "../builds/$NAME-build-linux-x64/export" --libs ../libs --out ../proxy)
-          python3 -I ../rust2/ffi/release/package.py sizes --title "Go module" --registry go "$archive" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I ../rust2/ffi/release/package.py go --manifest-path "$MANIFEST" --export "../builds/$NAME-build-linux-x64/export" --libs ../libs --out ../proxy >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-go
