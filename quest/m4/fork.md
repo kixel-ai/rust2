@@ -59,9 +59,15 @@ Decided 2026-11-11 (maintainer, /quest-unblock): the reasons above are not yet e
 for a fork; this ledger stays, and the maintainer decides again once a later report adds
 evidence (rejected: fork now; deleting the ledger).
 
+Decided 2026-11-29 (maintainer, /quest-run): the 2026-11-29 measurement (a crate-level
+cutoff saves at most 59% of a body edit's critical path, at best 2.4×) does not yet pay
+for a fork; per-function compilation is the lever warm-edit's 100× needs, and upstream's
+public API hash (rust-lang/rust#156940) and cargo early cutoff (rust-lang/cargo#17439)
+remain open. The ledger stays (rejected: fork now; deleting the ledger).
+
 ## Waiting
 
 - Maintainer: once a report adds a reason or a measured gain to this ledger after the
-  2026-11-11 decision, decide whether the reasons to fork add up to enough to pay for
+  2026-11-29 decision, decide whether the reasons to fork add up to enough to pay for
   maintaining one. An agent can only gather the evidence; the cost of carrying a fork is
   the maintainer's to weigh.
