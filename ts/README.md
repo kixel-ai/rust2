@@ -863,8 +863,12 @@ of them:
 - `rand::rng()` is an `rs.ThreadRng`, whose `random` of an integer or `bool` and
   `random_range` of an integer range map to `rs/rand.ts`. Each value comes from
   `crypto.getRandomValues`, uniform as `rand`'s are, though no seed reproduces them, as
-  none reproduces `rand::rng()`'s. An empty range panics as `rand`'s does. A seeded
-  generator, such as `StdRng`, is refused, since its values would have to be `rand`'s.
+  none reproduces `rand::rng()`'s. An empty range panics as `rand`'s does. Its
+  `TryRng` methods, `try_next_u32`, `try_next_u64`, and `try_fill_bytes`, draw from the same
+  source, as a generator of the crate's own that wraps it, such as kio's, calls them. A
+  generator of the crate's own, seeded, has `random` and `random_range` sampled from its
+  `try_next_u32` and `try_next_u64` as `rand`'s are, bit for bit: `rand`'s own seeded
+  generators, such as `StdRng`, are refused.
 - tokio's `sync::mpsc`, bounded and unbounded, `sync::watch`, and `sync::oneshot` map to
   `rs/tokio.ts`, which keeps each channel's waiters in queues it wakes as tokio's do: a
   bounded channel's senders wait for room in turn, first come first served, each permit

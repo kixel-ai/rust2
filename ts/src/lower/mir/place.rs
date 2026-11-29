@@ -1155,6 +1155,12 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	/// through held where they are now, as the borrow fixes them, for an `rs.Place` that
 	/// reads and writes it later.
 	pub(super) fn stable_target(&mut self, place: Place<'tcx>, target: Expr, span: Span, out: &mut Vec<Stmt>) -> Expr {
+		// `()`, as `&mut ()` borrows, which no variable holds and nothing can change.
+		if matches!(target.unlocated(), Expr::Lit(unit) if unit == "undefined")
+			&& self.b.t.zero_sized(place.ty(&self.mir.local_decls, self.tcx).ty)
+		{
+			return target;
+		}
 		// A store into a `Result`'s value makes the `Result` again, which a path can't.
 		for (base, elem) in self.through_aliases(place).iter_projections() {
 			if let ProjectionElem::Downcast(..) = elem
@@ -1209,8 +1215,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				let i = self.held_now(*i, out);
 				Expr::Index(Box::new(object), Box::new(i))
 			}
-			// `()`, as `&mut ()` borrows, which nothing can change.
-			Expr::Lit(ref unit) if unit == "undefined" => target,
 			_ => self.err(span, "a mutable reference passed on or kept, to a value with no place"),
 		}
 	}

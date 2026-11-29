@@ -2,7 +2,9 @@
 //! case and the rest is its input.
 
 use bytes::Bytes;
-use rand::RngExt;
+use std::convert::Infallible;
+
+use rand::{Rng, RngExt, TryRng};
 
 /// What a case runs on the rest of the input.
 type Case = fn(&[u8], &mut Vec<u8>);
@@ -48,6 +50,7 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("small::zero", crate::small::zero),
 		("small::waiters", crate::small::waiters),
 		("buf::scalar_encodes", crate::buf::scalar_encodes),
+		("seeded", seeded),
 	]
 }
 
@@ -229,4 +232,107 @@ fn random(data: &[u8], out: &mut Vec<u8>) {
 		}
 	};
 	out.push(in_range as u8);
+}
+
+/// A generator of the crate's own, which `rand` samples from its two draws: xorshift64*, whose
+/// `u32` is its high half, so a value is `rand`'s only if the sampling is, bit for bit.
+struct Xorshift(u64);
+
+impl Xorshift {
+	fn step(&mut self) -> u64 {
+		self.0 ^= self.0 >> 12;
+		self.0 ^= self.0 << 25;
+		self.0 ^= self.0 >> 27;
+		self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+	}
+}
+
+impl TryRng for Xorshift {
+	type Error = Infallible;
+
+	fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+		Ok((self.step() >> 32) as u32)
+	}
+
+	fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+		Ok(self.step())
+	}
+
+	fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
+		for byte in dst {
+			*byte = self.step() as u8;
+		}
+		Ok(())
+	}
+}
+
+/// Up to 16 big-endian bytes of `data` from `from` on, zero-padded on the right.
+fn word(data: &[u8], from: usize) -> u128 {
+	let mut buf = [0u8; 16];
+	let part = data.get(from..).unwrap_or(&[]);
+	let n = part.len().min(16);
+	buf[..n].copy_from_slice(&part[..n]);
+	u128::from_be_bytes(buf)
+}
+
+/// Draws of every width and range form of a type, from the bounds `a` and `b`.
+macro_rules! sample {
+	($rng:expr, $out:expr, $a:expr, $b:expr, $t:ty) => {{
+		let (x, y) = ($a as $t, $b as $t);
+		let (lo, hi) = (x.min(y), x.max(y));
+		let near = lo.saturating_add((($b >> 8) % 7) as $t);
+		$out.extend($rng.random::<$t>().to_be_bytes());
+		if lo < hi {
+			$out.extend($rng.random_range(lo..hi).to_be_bytes());
+		}
+		if lo < near {
+			$out.extend($rng.random_range(lo..near).to_be_bytes());
+		}
+		$out.extend($rng.random_range(lo..=hi).to_be_bytes());
+		$out.extend($rng.random_range(lo..=near).to_be_bytes());
+		$out.extend($rng.random_range(<$t>::MIN..=<$t>::MAX).to_be_bytes());
+		$out.extend($rng.random_range(lo..=lo).to_be_bytes());
+	}};
+	// Of an unsigned type, which `..hi` and `..=hi` also sample.
+	($rng:expr, $out:expr, $a:expr, $b:expr, $t:ty, to) => {{
+		sample!($rng, $out, $a, $b, $t);
+		let hi = ($a as $t).max($b as $t);
+		if hi > 0 {
+			$out.extend($rng.random_range(..hi).to_be_bytes());
+		}
+		$out.extend($rng.random_range(..=hi).to_be_bytes());
+	}};
+}
+
+/// `RngExt`'s `random` and `random_range` of a generator of the crate's own, which the
+/// seed in the input picks the stream of: every integer type and `bool`, each form of range,
+/// a range of every value, which takes another draw, and a range that is empty, which panics.
+/// The values agree only if each draw is the next that `rand` takes, in its order.
+fn seeded(data: &[u8], out: &mut Vec<u8>) {
+	let mut rng = Xorshift(word(data, 0) as u64 | 1);
+	let (a, b) = (word(data, 8), word(data, 24));
+	// Bounds of every width: the whole word, and its high bits shifted down by the next byte.
+	let shift = u32::from(data.get(40).copied().unwrap_or(0) % 128);
+	let (a, b) = (a >> shift, b >> shift);
+	out.push(u8::from(rng.random::<bool>()));
+	sample!(rng, out, a, b, u8, to);
+	sample!(rng, out, a, b, u16, to);
+	sample!(rng, out, a, b, u32, to);
+	sample!(rng, out, a, b, u64, to);
+	sample!(rng, out, a, b, u128, to);
+	sample!(rng, out, a, b, i8);
+	sample!(rng, out, a, b, i16);
+	sample!(rng, out, a, b, i32);
+	sample!(rng, out, a, b, i64);
+	sample!(rng, out, a, b, i128);
+	let (lo, hi) = ((a as usize).min(b as usize), (a as usize).max(b as usize));
+	out.extend(rng.random_range(lo..=hi).to_be_bytes());
+	let mut bytes = [0u8; 5];
+	rng.fill_bytes(&mut bytes);
+	out.extend(bytes);
+	out.push(u8::from(rng.random::<bool>()));
+	// An empty range panics before it draws.
+	if data.get(41).is_some_and(|&b| b % 5 == 0) {
+		out.extend(rng.random_range(hi..hi).to_be_bytes());
+	}
 }

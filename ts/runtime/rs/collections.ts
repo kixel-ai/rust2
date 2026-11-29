@@ -2169,12 +2169,13 @@ function flatten<K, V>(n: Node<K, V>, keys: K[], values: V[]): void {
  * end, last. `other` is left empty, as a new map.
  */
 export function btreeAppend<K, V>(m: BTreeMap<K, V>, other: BTreeMap<K, V>, k?: (key: K) => void, v?: (value: V) => void): void {
-	if (other.n === 0) return;
 	const taken: BTreeMap<K, V> = { t: other.t, h: other.h, n: other.n, c: other.c, r: other.r };
+	// std replaces `other` with a new map before it looks at either, so it has no root after.
 	other.t = node();
 	other.h = 0;
 	other.n = 0;
 	other.r = false;
+	if (taken.n === 0) return;
 	if (m.n === 0) {
 		[m.t, m.h, m.n, m.r] = [taken.t, taken.h, taken.n, taken.r];
 		return;

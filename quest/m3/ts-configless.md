@@ -22,12 +22,6 @@ names and defaults.
   model binds DEFLATE, its clock, and its task sets). Rejected: keeping `bind` as the one
   config key.
 
-The clock's mapping covers `kio::clock::rng()` too: its `Rng` is the one refusal of
-`random::<u128>` (`identity.rs`) and `random_range::<u64>` (`model/origin.rs`) in the model's census, which
-a mapping of the clock as `rs.ThreadRng` closes where the runtime already maps those calls
-for it; translating `kio`'s own `Rng` instead needs `rand`'s sampling for any generator, and
-its `StdRng` under the simulator.
-
 Fixtures that name a few roots become crates whose `pub` API is those roots. Split
 into an epic if the binds alone outgrow one PR.
 
