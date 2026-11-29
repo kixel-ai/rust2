@@ -1039,10 +1039,10 @@ namespace Bound
 /-- A `Range`'s bounds. -/
 def range {κ : Type} (r : κ × κ) : Bound κ × Bound κ := (.included r.1, .excluded r.2)
 
-/-- A `RangeInclusive`'s bounds: its end is excluded once a caller stepped it past its last
-item. -/
+/-- A `RangeInclusive`'s bounds: once a caller stepped it past its last item, its start
+excluded, so it holds nothing, as Rust's. -/
 def rangeInclusive {κ : Type} (r : κ × κ × Bool) : Bound κ × Bound κ :=
-  (.included r.1, if r.2.2 then .excluded r.2.1 else .included r.2.1)
+  (.included r.1, if r.2.2 then .excluded r.1 else .included r.2.1)
 
 /-- Whether `k` lies above `lo`. -/
 def above {κ : Type} [Ord κ] (lo : Bound κ) (k : κ) : Bool :=
@@ -1243,8 +1243,8 @@ def extend {κ : Type} [Ord κ] (s : BTreeSet κ) (l : List κ) : BTreeSet κ :=
   l.foldl (fun s k => (s.insert k).1) s
 
 /-- `collect` into a `BTreeSet`, and `BTreeSet::from` an array: a fresh set when there are no
-items, as Rust's. -/
-def ofList {κ : Type} [Ord κ] (l : List κ) : BTreeSet κ := empty.extend l
+items, as Rust's, keeping the last of equal items where `extend` keeps the first. -/
+def ofList {κ : Type} [Ord κ] (l : List κ) : BTreeSet κ := empty.extend l.reverse
 
 /-- `BTreeSet::clone` of a set whose items clone by copy, as `BTreeMap.clone`. -/
 def clone {κ : Type} (s : BTreeSet κ) : BTreeSet κ := if s.items.isEmpty then empty else s

@@ -785,11 +785,18 @@ impl<'tcx> Cx<'tcx> {
 		ty.walk().filter_map(|a| a.as_type()).any(|t| match t.kind() {
 			ty::Adt(def, _) if self.btree(def.did()) => true,
 			ty::Adt(def, _) if self.translated(def.did()) && !self.moq_path_ty(t) => {
-				let args = ty::GenericArgs::identity_for_item(self.tcx, def.did());
+				let tcx = self.tcx;
+				let args = ty::GenericArgs::identity_for_item(tcx, def.did());
+				// A field an associated type names is the type it normalizes to, as Lean's is.
+				let env = TypingEnv::post_analysis(tcx, def.did());
 				seen.insert(def.did())
-					&& def
-						.all_fields()
-						.any(|f| self.holds_map_in(f.ty(self.tcx, args).skip_norm_wip(), seen))
+					&& def.all_fields().any(|f| {
+						let fty = f.ty(tcx, args).skip_norm_wip();
+						let fty = tcx
+							.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(fty))
+							.unwrap_or(fty);
+						self.holds_map_in(fty, seen)
+					})
 			}
 			_ => false,
 		})
@@ -2600,12 +2607,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 							&& matches!(
 								place_ty(body, self.cx.tcx, *from, from.projection.len() - 1).ty.kind(),
 								ty::Ref(_, _, ty::Mutability::Not)
-							))
-							|| (self.closure_env(from.local)
-								&& matches!(
-									from.projection.as_slice(),
-									[ProjectionElem::Deref, ProjectionElem::Field(..)]
-								)) =>
+							)) || (self.closure_env(from.local)
+							&& matches!(
+								from.projection.as_slice(),
+								[ProjectionElem::Deref, ProjectionElem::Field(..)]
+							)) =>
 					{
 						from.project_deeper(&[ProjectionElem::Deref], self.cx.tcx)
 					}
@@ -4208,8 +4214,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			&& matches!(
 				from.projection.as_slice(),
 				[] | [ProjectionElem::Downcast(..), ProjectionElem::Field(..)]
-			)
-			&& let Some(lens) = self.carrier(from.local)
+			) && let Some(lens) = self.carrier(from.local)
 		{
 			if matches!(self.mutable.get(&local), Some(Mutable::Lens)) {
 				self.lenses.insert(local, lens);

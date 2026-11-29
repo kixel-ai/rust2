@@ -342,7 +342,13 @@ def case : D (List String) := do
       ← expect "set_popped" (cases.roots.set_popped s k a b) u64,
       ← expect "set_cloned" (cases.roots.set_cloned s k a b) u64,
       ← expect "set_compared" (pure (cases.roots.set_compared k)) (pair boolean (pair boolean boolean))]
-    pure checks.flatten
+    let r ← pair u8 (pair u8 boolean)
+    let rangeBy ← expect "range_by" (cases.roots.range_by m r) u64
+    let lastKept ← expect "last_kept" (cases.roots.last_kept k a b) u64
+    let projected ← expect "projected" (pure (cases.roots.projected k)) u64
+    let ms ← arr (map u8 u8)
+    let clonedRefs ← expect "cloned_refs" (pure (cases.roots.cloned_refs ms)) u64
+    pure (checks.flatten ++ rangeBy ++ lastKept ++ projected ++ clonedRefs)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

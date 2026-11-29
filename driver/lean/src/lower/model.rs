@@ -517,7 +517,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"Iterator::copied" | "Iterator::cloned" => {
 				let item = self.cx.iterator(call.gargs.type_at(0)).map(|(t, _)| t);
 				if key.ends_with("cloned") {
-					let t = item.map(|t| t.peel_refs());
+					// The item's own reference comes off: a reference beneath it copies.
+					let t = item.map(|t| match t.kind() {
+						ty::Ref(_, inner, _) => *inner,
+						_ => t,
+					});
 					if !t.is_some_and(|t| self.clones(t)) {
 						return refuse(span, "cloning these items may not copy them");
 					}

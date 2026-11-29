@@ -150,6 +150,11 @@ structure cases.roots.Rooted where
   m : (Rust.BTreeMap UInt8 UInt8)
 deriving Repr, BEq, Inhabited, Ord
 
+/-- `cases::roots::Projected` -/
+structure cases.roots.Projected where
+  m : (Rust.BTreeMap UInt8 UInt8)
+deriving Repr, BEq, Inhabited
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -2678,6 +2683,36 @@ def cases.roots.set_cloned (s : (Rust.BTreeSet UInt8)) (k : UInt8) (a : UInt8) (
   let r1 := Rust.BTreeSet.remove s t11
   s := r1.1
   return (← Rust.BTreeSet.range (Rust.BTreeSet.clone s) (Rust.Bound.rangeInclusive (a, b, false))).length.toUInt64
+
+def cases.roots.range_by (m : (Rust.BTreeMap UInt8 UInt8)) (r : (UInt8 × UInt8 × Bool)) : Rust.M UInt64 := do
+  return (← Rust.BTreeMap.range m (Rust.Bound.rangeInclusive r)).length.toUInt64
+
+def cases.roots.last_kept (k : UInt8) (a : UInt8) (b : UInt8) : Rust.M UInt64 := do
+  let mut e := (Rust.BTreeMap.empty : (Rust.BTreeMap UInt8 UInt8))
+  let r := Rust.BTreeMap.insert e k (1 : UInt8)
+  e := r.1
+  let t11 := k
+  let r1 := Rust.BTreeMap.remove e t11
+  e := r1.1
+  let s := Rust.BTreeSet.ofList #v[(Rust.BTreeMap.empty : (Rust.BTreeMap UInt8 UInt8)), e].toList
+  let t16 := (s.items.head?).elim (0 : UInt64) Rust.BTreeMap.len
+  let t26 := "one item"
+  let t22 := (← Rust.expect (s.items.head?) t26)
+  let t19 := (← Rust.BTreeMap.range t22 (Rust.Bound.rangeInclusive (a, b, false))).length.toUInt64
+  return (← t16 +? t19)
+
+def cases.roots.projected (k : UInt8) : UInt64 := Id.run do
+  let mut p := ({ m := (Rust.BTreeMap.empty : (Rust.BTreeMap UInt8 UInt8)) } : cases.roots.Projected)
+  let r := Rust.BTreeMap.insert p.m k (1 : UInt8)
+  p := { p with m := r.1 }
+  return p.m.len
+
+def cases.roots.cloned_refs.closure0 (arg1 : Unit) (m : (Rust.BTreeMap UInt8 UInt8)) : Bool := Id.run do
+  let t4 := m
+  return t4.entries.isEmpty
+
+def cases.roots.cloned_refs (ms : (Array (Rust.BTreeMap UInt8 UInt8))) : UInt64 :=
+  ((ms.toList).filter (cases.roots.cloned_refs.closure0 ())).length.toUInt64
 
 def cases.roots.set_compared (k : UInt8) : (Bool × (Bool × Bool)) := Id.run do
   let mut e := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))

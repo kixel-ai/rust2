@@ -1717,6 +1717,46 @@ pub mod cases {
 			s.clone().range(a..=b).count()
 		}
 
+		/// A range a caller may have stepped past its last item, which then holds nothing.
+		pub fn range_by(m: &BTreeMap<u8, u8>, r: std::ops::RangeInclusive<u8>) -> usize {
+			m.range(r).count()
+		}
+
+		/// A set built from equal maps keeps the last, here the one that held an entry.
+		pub fn last_kept(k: u8, a: u8, b: u8) -> usize {
+			let mut e = BTreeMap::new();
+			e.insert(k, 1u8);
+			e.remove(&k);
+			let s = BTreeSet::from([BTreeMap::new(), e]);
+			s.first().map_or(0, BTreeMap::len) + s.first().expect("one item").range(a..=b).count()
+		}
+
+		pub trait HasMap {
+			type Map;
+		}
+
+		pub struct Marker;
+
+		impl HasMap for Marker {
+			type Map = BTreeMap<u8, u8>;
+		}
+
+		/// A map an associated type names, which Lean holds as a map, with no `DecidableEq`.
+		pub struct Projected {
+			pub m: <Marker as HasMap>::Map,
+		}
+
+		pub fn projected(k: u8) -> usize {
+			let mut p = Projected { m: BTreeMap::new() };
+			p.m.insert(k, 1);
+			p.m.len()
+		}
+
+		/// `cloned` over references to maps, which copies each reference.
+		pub fn cloned_refs(ms: &[&BTreeMap<u8, u8>]) -> usize {
+			ms.iter().cloned().filter(|m| m.is_empty()).count()
+		}
+
 		/// An emptied set against a fresh one, in an `Option`, a `VecDeque`, and a `Reverse`.
 		pub fn set_compared(k: u8) -> (bool, (bool, bool)) {
 			let mut e = BTreeSet::new();
