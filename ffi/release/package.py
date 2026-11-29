@@ -3008,9 +3008,9 @@ def android_check(library, target):
 def build_id(library):
     """The GNU build ID of the ELF `library`, by which Play and ndk-stack pair a stripped library
     with its symbols, or None."""
-    notes = json.loads(output(ndk_prebuilt() / "bin" / "llvm-readobj", "--elf-output-style=JSON", "--notes",
-                              library))[0].get("NoteSections", [])
-    ids = [n["Build ID"] for section in notes for n in section["NoteSection"]["Notes"] if "Build ID" in n]
+    # GNU's style, which spells it alike in every NDK's LLVM, where JSON's nesting changed.
+    ids = re.findall(r"^\s*Build ID: ([0-9a-f]+)$", output(ndk_prebuilt() / "bin" / "llvm-readobj",
+                                                          "--elf-output-style=GNU", "--notes", library), re.M)
     return ids[0] if len(ids) == 1 else None
 
 
