@@ -3,6 +3,7 @@
 # Each case prints its wall time and the process's CPU time, or under Valgrind, runs once
 # for swole to count. Its argument is moq/bench/hooks.h's shared library.
 
+import array
 import asyncio
 import ctypes
 import sys
@@ -281,12 +282,137 @@ def round(loop, measured):
 	return out
 
 
+def spike(loop):
+	"""bench/ffi/README.md's rs.* spike: each container as today's copied value, then as a
+	handle a newtype object stands in for, in ns per op, per element for the sized cases."""
+	out = {}
+	total = 0
+
+	cur = moq.Mut(bytes())
+	start = begin()
+	for _ in range(N):
+		moq.spike_fill_u8(cur, 100)
+		total += cur.value[0]
+	out["rs:fill8:copy"] = end(start, b"rs:fill8:copy")
+	v8 = moq.SpikeVecU8.new()
+	start = begin()
+	for _ in range(N):
+		moq.spike_fill_u8_in(v8, 100)
+		total += v8.get(0)
+	out["rs:fill8:handle"] = end(start, b"rs:fill8:handle")
+	start = begin()
+	for _ in range(N):
+		moq.spike_fill_u8_in(v8, 100)
+		total += v8.to_vec()[0]
+	out["rs:fill8:bulk"] = end(start, b"rs:fill8:bulk")
+
+	cur = moq.Mut(array.array("I"))
+	start = begin()
+	for _ in range(N):
+		moq.spike_fill_u32(cur, 100)
+		total += cur.value[0]
+	out["rs:fill32:copy"] = end(start, b"rs:fill32:copy")
+	v32 = moq.SpikeVecU32.new()
+	start = begin()
+	for _ in range(N):
+		moq.spike_fill_u32_in(v32, 100)
+		total += v32.get(0)
+	out["rs:fill32:handle"] = end(start, b"rs:fill32:handle")
+	start = begin()
+	for _ in range(N):
+		moq.spike_fill_u32_in(v32, 100)
+		total += v32.to_vec()[0]
+	out["rs:fill32:bulk"] = end(start, b"rs:fill32:bulk")
+
+	for n in (10, 100, 10000):
+		reps = N // n
+		name = f"rs:iter:{n}:list"
+		start = begin()
+		for _ in range(reps):
+			total += sum(moq.spike_make_u32(n))
+		out[name] = end(start, name.encode(), reps * n)
+		name = f"rs:iter:{n}:get"
+		start = begin()
+		for _ in range(reps):
+			h = moq.spike_make_u32_vec(n)
+			get = h.get
+			for i in range(h.len()):
+				total += get(i)
+		out[name] = end(start, name.encode(), reps * n)
+		name = f"rs:iter:{n}:bulk"
+		start = begin()
+		for _ in range(reps):
+			h = moq.spike_make_u32_vec(n)
+			total += sum(h.to_vec())
+		out[name] = end(start, name.encode(), reps * n)
+
+	for n in (100, 10000):
+		reps = N // n
+		name = f"rs:pass:vec:{n}:copy"
+		start = begin()
+		for _ in range(reps):
+			v = moq.Mut(moq.spike_make_u32(n))
+			moq.spike_bump_u32(v)
+			total += moq.spike_sum_u32(v.value)
+		out[name] = end(start, name.encode(), reps * n)
+		name = f"rs:pass:vec:{n}:handle"
+		start = begin()
+		for _ in range(reps):
+			h = moq.spike_make_u32_vec(n)
+			moq.spike_bump_u32_vec(h)
+			total += moq.spike_sum_u32_vec(h)
+		out[name] = end(start, name.encode(), reps * n)
+		name = f"rs:pass:map:{n}:copy"
+		start = begin()
+		for _ in range(reps):
+			m = moq.Mut(moq.spike_make_map(n))
+			moq.spike_bump_map(m)
+			total += moq.spike_sum_map(m.value)
+		out[name] = end(start, name.encode(), reps * n)
+		name = f"rs:pass:map:{n}:handle"
+		start = begin()
+		for _ in range(reps):
+			h = moq.spike_make_map_handle(n)
+			moq.spike_bump_map_handle(h)
+			total += moq.spike_sum_map_handle(h)
+		out[name] = end(start, name.encode(), reps * n)
+
+	async def batches():
+		nonlocal total
+		batches = N // 32
+		reader = moq.SpikeReader.new(100)
+		start = begin()
+		for _ in range(batches):
+			for at, payload, _ in await reader.read_batch(32):
+				total += payload[0]
+		out["rs:batch:owned"] = end(start, b"rs:batch:owned", batches * 32)
+		batch = moq.SpikeBatch.new()
+		start = begin()
+		for _ in range(batches):
+			await reader.read_batch_into(batch, 32)
+			for i in range(batch.len()):
+				batch.timestamp(i)
+				total += batch.payload(i)[0]
+		out["rs:batch:get"] = end(start, b"rs:batch:get", batches * 32)
+		start = begin()
+		for _ in range(batches):
+			await reader.read_batch_into(batch, 32)
+			for at, payload, _ in batch.to_vec():
+				total += payload[0]
+		out["rs:batch:bulk"] = end(start, b"rs:batch:bulk", batches * 32)
+
+	loop.run_until_complete(batches())
+	return out
+
+
 # Under Valgrind, one round, which prints nothing: swole counts each case.
 loop = asyncio.new_event_loop()
 if measured:
 	round(loop, True)
+	spike(loop)
 else:
 	round(loop, False)
-	for case, (wall, cpu) in round(loop, False).items():
+	spike(loop)
+	for case, (wall, cpu) in (round(loop, False) | spike(loop)).items():
 		print(f"{case}\t{wall}\t{cpu}")
 loop.close()

@@ -14,6 +14,11 @@ import * as FrameFrame from "./web/FrameFrame.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
 import * as GroupDemand from "./web/GroupDemand.ts";
 import * as GroupProducer from "./web/GroupProducer.ts";
+import * as SpikeBatch from "./web/SpikeBatch.ts";
+import * as SpikeMapU32 from "./web/SpikeMapU32.ts";
+import * as SpikeReader from "./web/SpikeReader.ts";
+import * as SpikeVecU32 from "./web/SpikeVecU32.ts";
+import * as SpikeVecU8 from "./web/SpikeVecU8.ts";
 import * as Timescale from "./web/Timescale.ts";
 import * as Timestamp from "./web/Timestamp.ts";
 import * as TrackConsumer from "./web/TrackConsumer.ts";
@@ -366,6 +371,158 @@ async function round(): Promise<Map<string, Span>> {
 	return out;
 }
 
+/** A u64 Rust returned, as a number while it is a safe integer. */
+function num(x: number | rt.u64): number {
+	return typeof x === "number" ? x : 0;
+}
+
+/**
+ * bench/ffi/README.md's rs.* spike: each container as today's copied value, then as a handle
+ * a newtype object stands in for, in ns per op, per element for the sized cases.
+ */
+async function spike(): Promise<Map<string, Span>> {
+	const out = new Map<string, Span>();
+	let sum = 0;
+
+	const cur8: rt.Place<Uint8Array> = { v: new Uint8Array(0) };
+	let start = begin();
+	for (let i = 0; i < n; i++) {
+		api.spikeFillU8(cur8, 100);
+		sum += cur8.v[0]!;
+	}
+	out.set("rs:fill8:copy", end(start, "rs:fill8:copy"));
+	const v8 = SpikeVecU8.new();
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		api.spikeFillU8In(v8, 100);
+		sum += SpikeVecU8.get(v8, 0);
+	}
+	out.set("rs:fill8:handle", end(start, "rs:fill8:handle"));
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		api.spikeFillU8In(v8, 100);
+		const bytes = SpikeVecU8.toVec(v8);
+		sum += bytes.at(0)!;
+		bytes[Symbol.dispose]();
+	}
+	out.set("rs:fill8:bulk", end(start, "rs:fill8:bulk"));
+	v8[Symbol.dispose]();
+
+	const cur32: rt.Place<Uint32Array> = { v: new Uint32Array(0) };
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		api.spikeFillU32(cur32, 100);
+		sum += cur32.v[0]!;
+	}
+	out.set("rs:fill32:copy", end(start, "rs:fill32:copy"));
+	const v32 = SpikeVecU32.new();
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		api.spikeFillU32In(v32, 100);
+		sum += SpikeVecU32.get(v32, 0);
+	}
+	out.set("rs:fill32:handle", end(start, "rs:fill32:handle"));
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		api.spikeFillU32In(v32, 100);
+		sum += SpikeVecU32.toVec(v32)[0]!;
+	}
+	out.set("rs:fill32:bulk", end(start, "rs:fill32:bulk"));
+	v32[Symbol.dispose]();
+
+	for (const len of [10, 100, 10000]) {
+		const reps = Math.floor(n / len);
+		const elems = reps * len;
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			for (const x of api.spikeMakeU32(len)) sum += x;
+		}
+		out.set(`rs:iter:${len}:list`, end(start, `rs:iter:${len}:list`, elems));
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			const h = api.spikeMakeU32Vec(len);
+			const size = num(SpikeVecU32.len(h));
+			for (let i = 0; i < size; i++) sum += SpikeVecU32.get(h, i);
+			h[Symbol.dispose]();
+		}
+		out.set(`rs:iter:${len}:get`, end(start, `rs:iter:${len}:get`, elems));
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			const h = api.spikeMakeU32Vec(len);
+			for (const x of SpikeVecU32.toVec(h)) sum += x;
+			h[Symbol.dispose]();
+		}
+		out.set(`rs:iter:${len}:bulk`, end(start, `rs:iter:${len}:bulk`, elems));
+	}
+
+	for (const len of [100, 10000]) {
+		const reps = Math.floor(n / len);
+		const elems = reps * len;
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			const v: rt.Place<Uint32Array> = { v: api.spikeMakeU32(len) };
+			api.spikeBumpU32(v);
+			sum += num(api.spikeSumU32(v.v));
+		}
+		out.set(`rs:pass:vec:${len}:copy`, end(start, `rs:pass:vec:${len}:copy`, elems));
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			const h = api.spikeMakeU32Vec(len);
+			api.spikeBumpU32Vec(h);
+			sum += num(api.spikeSumU32Vec(h));
+			h[Symbol.dispose]();
+		}
+		out.set(`rs:pass:vec:${len}:handle`, end(start, `rs:pass:vec:${len}:handle`, elems));
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			const m: rt.Place<[number, number][]> = { v: api.spikeMakeMap(len) };
+			api.spikeBumpMap(m);
+			sum += num(api.spikeSumMap(m.v));
+		}
+		out.set(`rs:pass:map:${len}:copy`, end(start, `rs:pass:map:${len}:copy`, elems));
+		start = begin();
+		for (let r = 0; r < reps; r++) {
+			const h: SpikeMapU32.SpikeMapU32 = api.spikeMakeMapHandle(len);
+			api.spikeBumpMapHandle(h);
+			sum += num(api.spikeSumMapHandle(h));
+			h[Symbol.dispose]();
+		}
+		out.set(`rs:pass:map:${len}:handle`, end(start, `rs:pass:map:${len}:handle`, elems));
+	}
+
+	const batches = Math.floor(n / 32);
+	const frames = batches * 32;
+	const reader = SpikeReader.new(100);
+	start = begin();
+	for (let b = 0; b < batches; b++) {
+		for (const [, payload] of await SpikeReader.readBatch(reader, 32)) sum += payload[0]!;
+	}
+	out.set("rs:batch:owned", end(start, "rs:batch:owned", frames));
+	const batch = SpikeBatch.new();
+	start = begin();
+	for (let b = 0; b < batches; b++) {
+		await SpikeReader.readBatchInto(reader, batch, 32);
+		const size = num(SpikeBatch.len(batch));
+		for (let i = 0; i < size; i++) {
+			SpikeBatch.timestamp(batch, i);
+			const payload = SpikeBatch.payload(batch, i);
+			sum += payload.at(0)!;
+			payload[Symbol.dispose]();
+		}
+	}
+	out.set("rs:batch:get", end(start, "rs:batch:get", frames));
+	start = begin();
+	for (let b = 0; b < batches; b++) {
+		await SpikeReader.readBatchInto(reader, batch, 32);
+		for (const [, payload] of SpikeBatch.toVec(batch)) sum += payload[0]!;
+	}
+	out.set("rs:batch:bulk", end(start, "rs:batch:bulk", frames));
+	batch[Symbol.dispose]();
+	reader[Symbol.dispose]();
+	sink += sum;
+	return out;
+}
+
 /**
  * Under Valgrind, the clock and random bytes the module's WASI imports read through the web
  * APIs: a clock that moves a microsecond each read, from a fixed origin, and the same bytes
@@ -402,9 +559,13 @@ if (measured) {
 	groups /= 10;
 	n = groups * frames;
 	await round();
+	await spike();
 } else {
 	await round();
-	for (const [key, value] of await round()) console.log(`${key}\t${value.wall}\t${value.cpu}`);
+	await spike();
+	const rounds = await round();
+	for (const [key, value] of await spike()) rounds.set(key, value);
+	for (const [key, value] of rounds) console.log(`${key}\t${value.wall}\t${value.cpu}`);
 }
 // Read once, so no engine drops the loops as dead.
 if (sink === -1) console.log("");

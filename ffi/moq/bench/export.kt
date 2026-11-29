@@ -331,13 +331,166 @@ fun round(measured: Boolean): Map<String, Span> {
 	return out
 }
 
+// bench/ffi/README.md's rs.* spike: each container as today's copied value, then as a handle
+// a newtype object stands in for, in ns per op, per element for the sized cases.
+@OptIn(ExperimentalUnsignedTypes::class)
+fun spike(): Map<String, Span> {
+	val out = LinkedHashMap<String, Span>()
+	var sum = 0L
+	val n = N
+
+	val cur8 = Mut(Bytes(ByteArray(0)))
+	var start = begin()
+	repeat(n) {
+		spikeFillU8(cur8, 100u)
+		sum += cur8.value[0]
+	}
+	out["rs:fill8:copy"] = end(start, "rs:fill8:copy")
+	SpikeVecU8.new().use { v ->
+		start = begin()
+		repeat(n) {
+			spikeFillU8In(v, 100u)
+			sum += v.get(0u).toLong()
+		}
+		out["rs:fill8:handle"] = end(start, "rs:fill8:handle")
+		start = begin()
+		repeat(n) {
+			spikeFillU8In(v, 100u)
+			sum += v.toVec()[0]
+		}
+		out["rs:fill8:bulk"] = end(start, "rs:fill8:bulk")
+	}
+
+	val cur32 = Mut(UIntArray(0))
+	start = begin()
+	repeat(n) {
+		spikeFillU32(cur32, 100u)
+		sum += cur32.value[0].toLong()
+	}
+	out["rs:fill32:copy"] = end(start, "rs:fill32:copy")
+	SpikeVecU32.new().use { v ->
+		start = begin()
+		repeat(n) {
+			spikeFillU32In(v, 100u)
+			sum += v.get(0u).toLong()
+		}
+		out["rs:fill32:handle"] = end(start, "rs:fill32:handle")
+		start = begin()
+		repeat(n) {
+			spikeFillU32In(v, 100u)
+			sum += v.toVec()[0].toLong()
+		}
+		out["rs:fill32:bulk"] = end(start, "rs:fill32:bulk")
+	}
+
+	for (len in listOf(10, 100, 10000)) {
+		val reps = n / len
+		val elems = reps.toDouble() * len
+		start = begin()
+		repeat(reps) {
+			for (x in spikeMakeU32(len.toULong())) sum += x.toLong()
+		}
+		out["rs:iter:$len:list"] = end(start, "rs:iter:$len:list", elems)
+		start = begin()
+		repeat(reps) {
+			spikeMakeU32Vec(len.toULong()).use { h ->
+				val l = h.len()
+				var i = 0uL
+				while (i < l) {
+					sum += h.get(i).toLong()
+					i++
+				}
+			}
+		}
+		out["rs:iter:$len:get"] = end(start, "rs:iter:$len:get", elems)
+		start = begin()
+		repeat(reps) {
+			spikeMakeU32Vec(len.toULong()).use { h ->
+				for (x in h.toVec()) sum += x.toLong()
+			}
+		}
+		out["rs:iter:$len:bulk"] = end(start, "rs:iter:$len:bulk", elems)
+	}
+
+	for (len in listOf(100, 10000)) {
+		val reps = n / len
+		val elems = reps.toDouble() * len
+		start = begin()
+		repeat(reps) {
+			val v = Mut(spikeMakeU32(len.toULong()))
+			spikeBumpU32(v)
+			sum += spikeSumU32(v.value).toLong()
+		}
+		out["rs:pass:vec:$len:copy"] = end(start, "rs:pass:vec:$len:copy", elems)
+		start = begin()
+		repeat(reps) {
+			spikeMakeU32Vec(len.toULong()).use { h ->
+				spikeBumpU32Vec(h)
+				sum += spikeSumU32Vec(h).toLong()
+			}
+		}
+		out["rs:pass:vec:$len:handle"] = end(start, "rs:pass:vec:$len:handle", elems)
+		start = begin()
+		repeat(reps) {
+			val m = Mut(spikeMakeMap(len.toULong()))
+			spikeBumpMap(m)
+			sum += spikeSumMap(m.value).toLong()
+		}
+		out["rs:pass:map:$len:copy"] = end(start, "rs:pass:map:$len:copy", elems)
+		start = begin()
+		repeat(reps) {
+			spikeMakeMapHandle(len.toULong()).use { h ->
+				spikeBumpMapHandle(h)
+				sum += spikeSumMapHandle(h).toLong()
+			}
+		}
+		out["rs:pass:map:$len:handle"] = end(start, "rs:pass:map:$len:handle", elems)
+	}
+
+	runBlocking {
+		val batches = n / 32
+		val frames = batches.toDouble() * 32
+		SpikeReader.new(100u).use { reader ->
+			start = begin()
+			repeat(batches) {
+				for ((_, payload, _) in reader.readBatch(32u)) sum += payload[0]
+			}
+			out["rs:batch:owned"] = end(start, "rs:batch:owned", frames)
+			SpikeBatch.new().use { batch ->
+				start = begin()
+				repeat(batches) {
+					reader.readBatchInto(batch, 32u)
+					val l = batch.len()
+					var i = 0uL
+					while (i < l) {
+						batch.timestamp(i)
+						sum += batch.payload(i)[0]
+						i++
+					}
+				}
+				out["rs:batch:get"] = end(start, "rs:batch:get", frames)
+				start = begin()
+				repeat(batches) {
+					reader.readBatchInto(batch, 32u)
+					for ((_, payload, _) in batch.toVec()) sum += payload[0]
+				}
+				out["rs:batch:bulk"] = end(start, "rs:batch:bulk", frames)
+			}
+		}
+	}
+	sink += sum.toInt()
+	return out
+}
+
 fun main() {
 	// Under Valgrind, one round, which prints nothing: swole counts each case.
 	if (counting && Hooks.init("ffi/moq/bench/export.kt::kotlin")) {
 		GROUPS /= 10
 		round(true)
+		spike()
 		return
 	}
 	round(false)
-	for ((case, value) in round(false)) println("$case\t${value.wall}\t${value.cpu}")
+	spike()
+	for ((case, value) in round(false) + spike()) println("$case\t${value.wall}\t${value.cpu}")
 }

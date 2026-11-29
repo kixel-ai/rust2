@@ -341,6 +341,163 @@ void round(bool print) {
 	}
 }
 
+// bench/ffi/README.md's rs.* spike: each container as today's copied value, then as a handle
+// a newtype object stands in for, in ns per op, per element for the sized cases.
+void spike(bool print) {
+	unsigned sum = 0;
+	std::vector<std::pair<std::string, span>> out;
+	auto record = [&](std::string name, span start, double calls) {
+		out.emplace_back(name, end(start, name.c_str(), calls));
+	};
+
+	{
+		moq::buf cur;
+		auto start = begin();
+		for (int i = 0; i < n; i++) {
+			moq::spike_fill_u8(cur, 100);
+			sum += cur.data()[0];
+		}
+		record("rs:fill8:copy", start, n);
+		auto v = moq::spike_VecU8::new_();
+		start = begin();
+		for (int i = 0; i < n; i++) {
+			moq::spike_fill_u8_in(v, 100);
+			sum += v.get(0);
+		}
+		record("rs:fill8:handle", start, n);
+		start = begin();
+		for (int i = 0; i < n; i++) {
+			moq::spike_fill_u8_in(v, 100);
+			sum += v.to_vec().data()[0];
+		}
+		record("rs:fill8:bulk", start, n);
+	}
+	{
+		std::vector<std::uint32_t> cur;
+		auto start = begin();
+		for (int i = 0; i < n; i++) {
+			moq::spike_fill_u32(cur, 100);
+			sum += cur[0];
+		}
+		record("rs:fill32:copy", start, n);
+		auto v = moq::spike_VecU32::new_();
+		start = begin();
+		for (int i = 0; i < n; i++) {
+			moq::spike_fill_u32_in(v, 100);
+			sum += v.get(0);
+		}
+		record("rs:fill32:handle", start, n);
+		start = begin();
+		for (int i = 0; i < n; i++) {
+			moq::spike_fill_u32_in(v, 100);
+			sum += v.to_vec()[0];
+		}
+		record("rs:fill32:bulk", start, n);
+	}
+	for (int len : {10, 100, 10000}) {
+		int reps = n / len;
+		std::string prefix = "rs:iter:" + std::to_string(len);
+		auto start = begin();
+		for (int r = 0; r < reps; r++) {
+			for (auto x : moq::spike_make_u32(len)) {
+				sum += x;
+			}
+		}
+		record(prefix + ":list", start, double(reps) * len);
+		start = begin();
+		for (int r = 0; r < reps; r++) {
+			auto h = moq::spike_make_u32_vec(len);
+			for (std::size_t i = 0, l = h.len(); i < l; i++) {
+				sum += h.get(i);
+			}
+		}
+		record(prefix + ":get", start, double(reps) * len);
+		start = begin();
+		for (int r = 0; r < reps; r++) {
+			auto h = moq::spike_make_u32_vec(len);
+			for (auto x : h.to_vec()) {
+				sum += x;
+			}
+		}
+		record(prefix + ":bulk", start, double(reps) * len);
+	}
+	for (int len : {100, 10000}) {
+		int reps = n / len;
+		std::string prefix = "rs:pass:";
+		std::string size = ":" + std::to_string(len);
+		auto start = begin();
+		for (int r = 0; r < reps; r++) {
+			auto v = moq::spike_make_u32(len);
+			moq::spike_bump_u32(v);
+			sum += static_cast<unsigned>(moq::spike_sum_u32(v));
+		}
+		record(prefix + "vec" + size + ":copy", start, double(reps) * len);
+		start = begin();
+		for (int r = 0; r < reps; r++) {
+			auto h = moq::spike_make_u32_vec(len);
+			moq::spike_bump_u32_vec(h);
+			sum += static_cast<unsigned>(moq::spike_sum_u32_vec(std::move(h)));
+		}
+		record(prefix + "vec" + size + ":handle", start, double(reps) * len);
+		start = begin();
+		for (int r = 0; r < reps; r++) {
+			auto m = moq::spike_make_map(len);
+			moq::spike_bump_map(m);
+			sum += static_cast<unsigned>(moq::spike_sum_map(m));
+		}
+		record(prefix + "map" + size + ":copy", start, double(reps) * len);
+		start = begin();
+		for (int r = 0; r < reps; r++) {
+			auto h = moq::spike_make_map_handle(len);
+			moq::spike_bump_map_handle(h);
+			sum += static_cast<unsigned>(moq::spike_sum_map_handle(std::move(h)));
+		}
+		record(prefix + "map" + size + ":handle", start, double(reps) * len);
+	}
+	{
+		int batches = n / 32;
+		auto reader = moq::spike_Reader::new_(100);
+		auto start = begin();
+		for (int b = 0; b < batches; b++) {
+			for (auto &[at, payload, arrived] : must(reader.read_batch(32).poll(noop()), "read_batch")) {
+				sum += payload.data()[0];
+			}
+		}
+		record("rs:batch:owned", start, double(batches) * 32);
+		auto batch = moq::spike_Batch::new_();
+		start = begin();
+		for (int b = 0; b < batches; b++) {
+			if (!reader.read_batch_into(batch, 32).poll(noop())) {
+				std::fprintf(stderr, "bench: read_batch_into\n");
+				std::exit(1);
+			}
+			for (std::size_t i = 0, l = batch.len(); i < l; i++) {
+				auto at = batch.timestamp(i);
+				(void)at;
+				sum += batch.payload(i).data()[0];
+			}
+		}
+		record("rs:batch:get", start, double(batches) * 32);
+		start = begin();
+		for (int b = 0; b < batches; b++) {
+			if (!reader.read_batch_into(batch, 32).poll(noop())) {
+				std::fprintf(stderr, "bench: read_batch_into\n");
+				std::exit(1);
+			}
+			for (auto &[at, payload, arrived] : batch.to_vec()) {
+				sum += payload.data()[0];
+			}
+		}
+		record("rs:batch:bulk", start, double(batches) * 32);
+	}
+	sink = sum;
+	if (print) {
+		for (auto &[name, ns] : out) {
+			std::printf("%s\t%f\t%f\n", name.c_str(), ns.wall, ns.cpu);
+		}
+	}
+}
+
 } // namespace
 
 int main() {
@@ -351,7 +508,9 @@ int main() {
 		n = groups * frames;
 	} else {
 		round(false);
+		spike(false);
 	}
 	round(!measured);
+	spike(!measured);
 	return 0;
 }

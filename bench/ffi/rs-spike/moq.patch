@@ -1,0 +1,300 @@
+diff --git a/rs/moq-net/src/lib.rs b/rs/moq-net/src/lib.rs
+index b9f9565a2..5229eacdc 100644
+--- a/rs/moq-net/src/lib.rs
++++ b/rs/moq-net/src/lib.rs
+@@ -136,6 +136,7 @@ pub mod server;
+ #[cfg(feature = "async")]
+ pub mod session;
+ pub mod stats;
++pub mod spike;
+ pub mod time;
+ pub mod transport;
+ 
+diff --git a/rs/moq-net/src/spike.rs b/rs/moq-net/src/spike.rs
+new file mode 100644
+index 000000000..338fc545e
+--- /dev/null
++++ b/rs/moq-net/src/spike.rs
+@@ -0,0 +1,282 @@
++//! rust2's `rs.*` std wrapper spike: each container crosses two ways, as today's copied
++//! value and as a handle a newtype object stands in for, the shape a runtime `rs.Vec<T>`
++//! or `rs.BTreeMap<K, V>` would export.
++
++use std::collections::BTreeMap;
++use std::time::Duration;
++
++use bytes::Bytes;
++
++use crate::Timestamp;
++use crate::time::Instant;
++
++/// Clears `out` and pushes `n` bytes: today's `&mut Vec<u8>`, copied in and written back.
++pub fn fill_u8(out: &mut Vec<u8>, n: usize) {
++	out.clear();
++	out.extend((0..n).map(|i| i as u8));
++}
++
++/// Clears `out` and pushes `n` words: today's `&mut Vec<u32>`, copied in and written back.
++pub fn fill_u32(out: &mut Vec<u32>, n: usize) {
++	out.clear();
++	out.extend((0..n).map(|i| i as u32));
++}
++
++/// `n` words, a native list in each language.
++pub fn make_u32(n: usize) -> Vec<u32> {
++	(0..n as u32).collect()
++}
++
++/// Adds one to each word.
++pub fn bump_u32(v: &mut Vec<u32>) {
++	for x in v.iter_mut() {
++		*x = x.wrapping_add(1);
++	}
++}
++
++/// Consumes the words and sums them.
++pub fn sum_u32(v: Vec<u32>) -> u64 {
++	v.into_iter().map(u64::from).sum()
++}
++
++/// `n` keys mapped to themselves.
++pub fn make_map(n: usize) -> BTreeMap<u32, u32> {
++	(0..n as u32).map(|i| (i, i)).collect()
++}
++
++/// Adds one to each value.
++pub fn bump_map(m: &mut BTreeMap<u32, u32>) {
++	for v in m.values_mut() {
++		*v = v.wrapping_add(1);
++	}
++}
++
++/// Consumes the map and sums its values.
++pub fn sum_map(m: BTreeMap<u32, u32>) -> u64 {
++	m.into_values().map(u64::from).sum()
++}
++
++/// A handle-backed `rs.Vec<u8>`.
++pub struct VecU8(Vec<u8>);
++
++impl VecU8 {
++	/// An empty vector.
++	pub fn new() -> Self {
++		Self(Vec::new())
++	}
++
++	/// The vector's length.
++	pub fn len(&self) -> usize {
++		self.0.len()
++	}
++
++	/// Whether the vector is empty.
++	pub fn is_empty(&self) -> bool {
++		self.0.is_empty()
++	}
++
++	/// The byte at `i`, panicking past the end as indexing does.
++	pub fn get(&self, i: usize) -> u8 {
++		self.0[i]
++	}
++
++	/// A copy of the bytes, the bulk `fromNative`.
++	pub fn to_vec(&self) -> Vec<u8> {
++		self.0.clone()
++	}
++
++	/// Appends a copy of `bytes`, the bulk `toNative`.
++	pub fn extend_from_slice(&mut self, bytes: &[u8]) {
++		self.0.extend_from_slice(bytes);
++	}
++}
++
++impl Default for VecU8 {
++	fn default() -> Self {
++		Self::new()
++	}
++}
++
++/// [`fill_u8`] into a handle: no copy either way, and the allocation kept.
++pub fn fill_u8_in(out: &mut VecU8, n: usize) {
++	fill_u8(&mut out.0, n);
++}
++
++/// A handle-backed `rs.Vec<u32>`.
++pub struct VecU32(Vec<u32>);
++
++impl VecU32 {
++	/// An empty vector.
++	pub fn new() -> Self {
++		Self(Vec::new())
++	}
++
++	/// The vector's length.
++	pub fn len(&self) -> usize {
++		self.0.len()
++	}
++
++	/// Whether the vector is empty.
++	pub fn is_empty(&self) -> bool {
++		self.0.is_empty()
++	}
++
++	/// The word at `i`, panicking past the end as indexing does.
++	pub fn get(&self, i: usize) -> u32 {
++		self.0[i]
++	}
++
++	/// A copy of the words, the bulk `fromNative`.
++	pub fn to_vec(&self) -> Vec<u32> {
++		self.0.clone()
++	}
++
++	/// Appends a copy of `words`, the bulk `toNative`.
++	pub fn extend_from_slice(&mut self, words: &[u32]) {
++		self.0.extend_from_slice(words);
++	}
++}
++
++impl Default for VecU32 {
++	fn default() -> Self {
++		Self::new()
++	}
++}
++
++/// [`fill_u32`] into a handle.
++pub fn fill_u32_in(out: &mut VecU32, n: usize) {
++	fill_u32(&mut out.0, n);
++}
++
++/// [`make_u32`] as a handle.
++pub fn make_u32_vec(n: usize) -> VecU32 {
++	VecU32(make_u32(n))
++}
++
++/// [`bump_u32`] in place.
++pub fn bump_u32_vec(v: &mut VecU32) {
++	bump_u32(&mut v.0);
++}
++
++/// [`sum_u32`], moving the vector out of its handle.
++pub fn sum_u32_vec(v: VecU32) -> u64 {
++	sum_u32(v.0)
++}
++
++/// A handle-backed `rs.BTreeMap<u32, u32>`.
++pub struct MapU32(BTreeMap<u32, u32>);
++
++impl MapU32 {
++	/// The map's length.
++	pub fn len(&self) -> usize {
++		self.0.len()
++	}
++
++	/// Whether the map is empty.
++	pub fn is_empty(&self) -> bool {
++		self.0.is_empty()
++	}
++
++	/// The value at `key`.
++	pub fn get(&self, key: u32) -> Option<u32> {
++		self.0.get(&key).copied()
++	}
++}
++
++/// [`make_map`] as a handle.
++pub fn make_map_handle(n: usize) -> MapU32 {
++	MapU32(make_map(n))
++}
++
++/// [`bump_map`] in place.
++pub fn bump_map_handle(m: &mut MapU32) {
++	bump_map(&mut m.0);
++}
++
++/// [`sum_map`], moving the map out of its handle.
++pub fn sum_map_handle(m: MapU32) -> u64 {
++	sum_map(m.0)
++}
++
++/// A frame as moq-net's batch read returns it.
++pub type Entry = (Timestamp, Bytes, Instant);
++
++/// A handle-backed `rs.Vec<(Timestamp, Bytes, Instant)>`.
++pub struct Batch(Vec<Entry>);
++
++impl Batch {
++	/// An empty batch.
++	pub fn new() -> Self {
++		Self(Vec::new())
++	}
++
++	/// The batch's length.
++	pub fn len(&self) -> usize {
++		self.0.len()
++	}
++
++	/// Whether the batch is empty.
++	pub fn is_empty(&self) -> bool {
++		self.0.is_empty()
++	}
++
++	/// The frame at `i`.
++	pub fn get(&self, i: usize) -> (Timestamp, Bytes, Instant) {
++		self.0[i].clone()
++	}
++
++	/// The timestamp at `i`.
++	pub fn timestamp(&self, i: usize) -> Timestamp {
++		self.0[i].0
++	}
++
++	/// The payload at `i`.
++	pub fn payload(&self, i: usize) -> Bytes {
++		self.0[i].1.clone()
++	}
++
++	/// A copy of the frames, the bulk `fromNative`.
++	pub fn to_vec(&self) -> Vec<Entry> {
++		self.0.clone()
++	}
++}
++
++impl Default for Batch {
++	fn default() -> Self {
++		Self::new()
++	}
++}
++
++/// A reader whose every frame is ready, as a group's prefetched frames are.
++pub struct Reader {
++	payload: Bytes,
++	next: u64,
++}
++
++impl Reader {
++	/// A reader of `size`-byte frames.
++	pub fn new(size: usize) -> Self {
++		Self { payload: Bytes::from(vec![1u8; size]), next: 0 }
++	}
++
++	fn entry(&mut self) -> Entry {
++		let at = self.next;
++		self.next += 1;
++		let timestamp = Timestamp::from_micros(at).unwrap_or(Timestamp::ZERO);
++		(timestamp, self.payload.clone(), Instant::ZERO.saturating_add(Duration::from_micros(at)))
++	}
++
++	/// Up to `max` frames, in a `Vec` of their own: the owned-return baseline.
++	pub async fn read_batch(&mut self, max: usize) -> Vec<Entry> {
++		(0..max).map(|_| self.entry()).collect()
++	}
++
++	/// Up to `max` frames into `out`, cleared first, which keeps its allocation.
++	pub async fn read_batch_into(&mut self, out: &mut Batch, max: usize) {
++		out.0.clear();
++		for _ in 0..max {
++			let entry = self.entry();
++			out.0.push(entry);
++		}
++	}
++}
