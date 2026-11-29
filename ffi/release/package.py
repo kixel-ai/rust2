@@ -3019,10 +3019,10 @@ def android_symbols_check(stripped, symbols):
 
 
 def android_library(info, manifest, export_dir, target, out):
-    """`target`'s library for the AAR, the C ABI with its JNI glue, built for its floor once
-    with line tables: stripped of them and its symbol table in the AAR, as the jar's are, and
-    whole in android-symbols/, which the symbols archive gives Play to symbolicate a crash in
-    Rust with."""
+    """`target`'s library for the AAR, its JNI glue, which exports no C function, built for its
+    floor once with line tables: stripped of them and its symbol table in the AAR, as the jar's
+    are, and whole in android-symbols/, which the symbols archive gives Play to symbolicate a
+    crash in Rust with."""
     lib, crate = info["lib"], export_dir / "Cargo.toml"
     env = {**reproducible(info, export_dir, target), **android_toolchain(target, ANDROID_API)}
     built = run("cargo", "rustc", "--color", "never", "--locked", "--release", "--manifest-path", crate,
@@ -3039,14 +3039,14 @@ def android_library(info, manifest, export_dir, target, out):
     symbols.mkdir(parents=True)
     dest.mkdir(parents=True)
     shutil.copy(library, symbols)
-    # The dynamic symbols stay, as JNI and the C ABI bind by them.
+    # The dynamic symbols stay, as JNI binds by them.
     run(ndk_prebuilt() / "bin" / "llvm-strip", "--strip-all", library, "-o", dest / library.name)
     android_check(dest / library.name, target)
     android_symbols_check(dest / library.name, symbols / library.name)
 
 
 def jvm_library(info, manifest, export_dir, target, out):
-    """`target`'s library for the desktop jar, the C ABI with its JNI glue, built as the wheel's
+    """`target`'s library for the desktop jar, its JNI glue, which exports no C function, built as the wheel's
     is: Linux's against the glibc floor, macOS's at the wheels' floor, in SHARED_DIR."""
     env = reproducible(info, export_dir, target)
     if "apple" in target:
