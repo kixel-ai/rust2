@@ -56,7 +56,28 @@
         let
           pkgs = import nixpkgs {
             inherit system;
-            overlays = [ (import rust-overlay) ];
+            overlays = [
+              (import rust-overlay)
+              # This nixpkgs' swift-collections fails on macOS in install_name_tool, which finds
+              # no room in its dylibs' load commands for the rpaths it adds. Link with the
+              # headerpad that newer nixpkgs sets, which also fixes everything Swift built on it.
+              # Drop it once quest's nixpkgs carries that.
+              (final: prev: {
+                swiftPackages =
+                  if prev.stdenv.hostPlatform.isDarwin then
+                    prev.swiftPackages.overrideScope (
+                      _: swift: {
+                        swift-collections = swift.swift-collections.overrideAttrs (old: {
+                          env = (old.env or { }) // {
+                            NIX_LDFLAGS = "-headerpad_max_install_names";
+                          };
+                        });
+                      }
+                    )
+                  else
+                    prev.swiftPackages;
+              })
+            ];
           };
           toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           # Playwright's WPE build of WebKit, headless over Mesa's software EGL, so a host
