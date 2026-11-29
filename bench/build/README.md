@@ -157,7 +157,7 @@ Neither linker belongs in moq's `.cargo/config.toml`:
 ## Blaze before its rename
 
 [Blaze](https://github.com/indexable-inc/blaze) was named ra-jit until its 2026-10-24 rename. Until 2026-11-29 the benchmark measured its pre-rename commit `d4f6027` (compiled from source, pinned in `flake.nix`) as two variants on the moq corpus: `ra-jit`, which builds with `cargo ra-jit`, and its base `ra-jit-baseline`, plain cargo on the one rustc it works with (1.99.0).
-Both skipped `check` (which `cargo ra-jit` fails on moq) and ran moq only, since it needs a program to load. Rerunning them takes rust2 at [`b748552`](https://github.com/kixel-ai/rust2/commit/b748552b) or earlier; current Blaze needs a new variant, and builds no moq-relay yet.
+Both skipped `check` (which `cargo ra-jit` fails on moq) and ran moq only, since it needs a program to load. Rerunning them takes rust2 at [`b748552`](https://github.com/kixel-ai/rust2/commit/b748552b); current Blaze needs a new variant, and builds no moq-relay yet.
 Blaze keeps the workspace loaded in a daemon on rust-analyzer, and after an edit compiles only the changed functions with Cranelift and splices them into the program cargo linked, or hands the build back to cargo.
 The daemon kept working after a build returned, so each run waited for it to go idle before and after, and none of its work overlapped another run.
 Its CPU time added the daemon's, its peak RSS added what the daemon held, and its instructions read `n/a`; the report also said how many runs the daemon built, and why cargo built the rest.
