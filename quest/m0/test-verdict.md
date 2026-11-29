@@ -23,8 +23,8 @@ Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230
   `priority`): the loom models, 10 to 22 s each, had started last, behind every fixture
   test, and ended the run. In nextest, a no-op `just ffi test` took 50 to 52 s, 36 to 44 s
   with the order; a `python.rs` edit 48 to 52 s, 38 to 40 s with it (after a 26 to 33 s
-  rebuild); and a no-op at 4 threads, as `just gate` runs, 212 and 262 s, 111 and 115 s
-  with it. Traced with `strace -f` on desktop, the programs the tests start spend
+  rebuild); and a no-op at `--test-threads 4` on the same 24 cores, 212 and 262 s, 111
+  and 115 s with it. Traced with `strace -f` on desktop, the programs the tests start spend
   about 250 s of wall between them on a no-op run: 140 s in 97 rust2-ffi exports, about 80 s
   in program runs (kotlin 18, python 15, protocol 10, node 9, dotnet 8, deno, dart, bun),
   and 22 s in 40 glue `cargo build`s. A `python.rs` edit adds a 25 s rebuild and the same
@@ -60,13 +60,13 @@ Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230
   and 2 GiB. The log rotates at 8 MB, about a minute on this host, so it must be read during
   the run. nextest waits there too: 106 to 485 s at low priority, untimed by nextest. Each
   nextest run under mbx's test runner holds an `mbx reserve` of the whole pool (18 CPUs,
-  24 GiB) for its whole run, and a compile enqueued after it waits until the run ends.
-  Measured by exporting the facade 15 s into a `just ffi test`: the test run's reservation
+  24 GiB) for its whole run, and a compile enqueued after it waits until the run ends, in
+  the one run measured, exporting the facade 15 s into a `just ffi test`: the test run's reservation
   was enqueued at 0.3 s and admitted at 200 s, its tests ran 39 s, and the export's `moq`
   compile, enqueued at 16 s, was admitted at 242 s, as the run released the pool. So in
   `just ci` the export lane queues behind rust2's own test lane (its `moq-ffi` check took
   1m41s and finished just after the test lane's summary), and every agent's compile on the
-  host queues behind any agent's test run. Its fix is mbx's, decided under `## Waiting`.
+  host queues behind any agent's test run. Its fix is mbx's, decided in [mbx's test pool](/quest/m0/mbx-test-pool.md).
 - **The queue.** The merge queue runner on `nixos` has not run the lanes yet. Compare its
   `ffi` step's time before and after from the merge groups' logs.
 - **A driver edit.** It selects driver, ffi and ts. A full `just ci` on a shared input
@@ -77,10 +77,6 @@ Compare verdicts with the full affected suite on passing and deliberately failin
 including a shared input that affects several backends. Report any work shifted to the
 queue or nightly and its cost.
 
-## Waiting
+## Related
 
-- Maintainer: Under mbx, each nextest run holds the whole scheduler pool (18 CPUs, 24 GiB) for its whole run, so a compile enqueued meanwhile waits until the run ends: in `just ci` the ffi export lane's facade check waits out rust2's own test lane (1m41s), and on the shared host every agent's compile waits out any agent's test run. The Plan asked rust2 to fix the facade check's cause, but the cause is in mbx's configuration (dotfiles' `mbx/config.toml`, `scheduler.tests = true`) and in mbx itself. How should it be fixed?
-  - Ask mbx upstream to admit a test run's tests one at a time without holding the whole pool, tracked by a dotfiles quest (Recommended) - keeps the reason dotfiles turned `scheduler.tests` on (agents' parallel test runs oversubscribing the cores) and ends the stall for every repository, though only once upstream ships it
-  - Turn off `scheduler.tests` in dotfiles now - ends the stall today, but agents' test runs oversubscribe the cores again, bounded only by `quest gate`'s load check when each starts
-  - rust2 turns mbx's test scheduling off for its own nextest runs - unblocks rust2's lanes alone, while its tests skip the pool every other agent respects
-  - Leave it - `just ci`'s lanes stay serialized under mbx, and the facade item stays open
+- [mbx's test pool](/quest/m0/mbx-test-pool.md) - the fix for the scheduler wait above, decided apart so this quest's replay work goes on
