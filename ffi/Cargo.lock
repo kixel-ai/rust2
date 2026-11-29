@@ -1178,6 +1178,7 @@ version = "0.0.0"
 name = "rust2-ffi"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "loom",
  "oxc",
  "proc-macro2",
