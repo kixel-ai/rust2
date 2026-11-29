@@ -7,6 +7,7 @@ names a crate: what Cargo cannot say, such as who may publish, stays in the call
 
 import argparse
 import base64
+import concurrent.futures
 import contextlib
 import csv
 import difflib
@@ -14,6 +15,7 @@ import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 from pathlib import Path
 import posixpath
@@ -176,6 +178,9 @@ ANDROID_COMPILE_SDK = 35
 KOTLIN_API = "2.2"
 # The bytecode the classes hold, which every D8 reads and no consumer's JVM target is below.
 JVM_TARGET = "1.8"
+# XZ for Java, which decompresses the jar's libraries on load: the JVM's runtime dependency,
+# never Android's, whose AAR ships its libraries uncompressed for the app's build to strip.
+XZ_JAVA = ("org.tukaani", "xz", "1.12")
 # What a Maven groupId may be: dotted segments, as Central's namespaces are.
 MAVEN_GROUP = re.compile(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+")
 # The words Java reserves, which no segment of a package name may be.
@@ -3162,6 +3167,9 @@ def pom(info, group, coroutines):
         raise SystemExit("Maven Central requires the source's repository: set Cargo's repository")
     repository = info["repository"].removesuffix("/")
     git = repository if repository.endswith(".git") else f"{repository}.git"
+    # Compile scope: the binding's API names their types. Runtime scope: only the loader names
+    # XZ for Java, by reflection.
+    dependencies = [*((*d, "compile") for d in maven_dependencies(coroutines)), (*XZ_JAVA, "runtime")]
     fields = [
         ("modelVersion", "4.0.0"), ("groupId", group), ("artifactId", info["name"]),
         ("version", maven_version(info["version"])), ("packaging", "jar"), ("name", info["name"]),
@@ -3169,9 +3177,8 @@ def pom(info, group, coroutines):
         ("licenses", [("license", [("name", name), *([("url", url)] if url else [])]) for name, url in maven_licenses(info)]),
         ("developers", [("developer", list(d.items())) for d in maven_developers(info)]),
         ("scm", [("url", repository), ("connection", f"scm:git:{git}"), ("developerConnection", f"scm:git:{git}")]),
-        # Compile scope: the binding's API names their types.
-        ("dependencies", [("dependency", [("groupId", g), ("artifactId", a), ("version", v), ("scope", "compile")])
-                          for g, a, v in maven_dependencies(coroutines)]),
+        ("dependencies", [("dependency", [("groupId", g), ("artifactId", a), ("version", v), ("scope", scope)])
+                          for g, a, v, scope in dependencies]),
     ]
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -3224,7 +3231,8 @@ def gradle_module(group, artifact, version, dependencies, files):
         data = files[name]
         return {"name": name, "url": name, "size": len(data),
                 **{algorithm: hashlib.new(algorithm, data).hexdigest() for algorithm in ("sha512", "sha256", "sha1", "md5")}}
-    requires = [{"group": g, "module": a, "version": {"requires": v}} for g, a, v in dependencies]
+    def requires(dependencies):
+        return [{"group": g, "module": a, "version": {"requires": v}} for g, a, v in dependencies]
     name = f"{artifact}-{version}"
     variants = []
     for platform, environment, kotlin, elements, binary in (
@@ -3234,7 +3242,8 @@ def gradle_module(group, artifact, version, dependencies, files):
             variants.append({"name": f"{platform}{usage.capitalize()}Elements", "attributes": {
                 "org.gradle.category": "library", "org.gradle.jvm.environment": environment, **elements,
                 "org.gradle.usage": f"java-{usage}", "org.jetbrains.kotlin.platform.type": kotlin,
-            }, "dependencies": requires, "files": [file(binary)]})
+            }, "dependencies": requires([*dependencies, *([XZ_JAVA] if (platform, usage) == ("jvm", "runtime") else [])]),
+                "files": [file(binary)]})
     for docs in ("sources", "javadoc"):
         variants.append({"name": f"{docs}Elements", "attributes": {
             "org.gradle.category": "documentation", "org.gradle.dependency.bundling": "external",
@@ -3245,6 +3254,15 @@ def gradle_module(group, artifact, version, dependencies, files):
                             "attributes": {"org.gradle.status": "release"}},
               "variants": variants}
     return (json.dumps(module, indent=2) + "\n").encode()
+
+
+def xz(library, target):
+    """A library XZ-compressed as the jar holds it, the same bytes on every run: liblzma's
+    single-threaded encoder at its strongest preset, behind its branch filter on x86 code."""
+    filters = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME}]
+    if target.startswith("x86_64-"):
+        filters.insert(0, {"id": lzma.FILTER_X86})
+    return lzma.compress(library, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters)
 
 
 def maven(args):
@@ -3277,10 +3295,13 @@ def maven(args):
              for abi in sorted(ANDROID_TARGETS.values()) for p in sorted((libs / "android" / abi).iterdir())),
            # R8 reads an AAR's proguard.txt as the consumer rules of each app that shrinks it.
            ("proguard.txt", (export / "kotlin" / f"{lib}.pro").read_bytes(), 0o644)]
-    # The index the binding's loader reads beside _Native, naming each target's library, and the libraries.
+    # The index the binding's loader reads beside _Native, naming each target's library, and the
+    # libraries, XZ-compressed, which the loader decompresses as it copies one out to load it.
     bundled = [(t, library_name(lib, t)) for t in sorted(JVM_TARGETS)]
-    jar = [*classes, (f"{package}/{lib}.natives", "".join(f"{t} {f}\n" for t, f in bundled).encode(), 0o644),
-           *((f"{package}/native/{t}/{f}", (libs / "jvm" / t / f).read_bytes(), 0o755) for t, f in bundled)]
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        packed = list(pool.map(lambda tf: xz((libs / "jvm" / tf[0] / tf[1]).read_bytes(), tf[0]), bundled))
+    jar = [*classes, (f"{package}/{lib}.natives", "".join(f"{t} {f}.xz\n" for t, f in bundled).encode(), 0o644),
+           *((f"{package}/native/{t}/{f}.xz", data, 0o644) for (t, f), data in zip(bundled, packed))]
     kotlin = (export / "kotlin" / f"{lib}.kt").read_bytes()
     readme = (f"# {artifact} {version}\n\nThe API's documentation is the KDoc in {artifact}-{version}-sources.jar,\n"
               "which an IDE shows beside the classes.\n").encode()
@@ -3453,8 +3474,8 @@ def maven_coordinates(repo):
 
 def consume_android(repo, check, native):
     """A new Gradle app depending on the AAR from the Maven repository `repo`, as an app
-    resolves it from Central, shrunk by R8 with its consumer rules and run on the device adb
-    reaches: the check program, or else a load of the library, in the app's own process. With
+    resolves it from Central, without the jar's XZ for Java, shrunk by R8 with its consumer
+    rules and run on the device adb reaches: the check program, or else a load of the library, in the app's own process. With
     `native`, the example built for the device, the check prints what it prints there."""
     if native and not check:
         raise SystemExit("an example's output is compared with a check's: give a check with it")
@@ -3552,6 +3573,10 @@ dependencies {{
 }}
 """, encoding="utf-8")
         run("gradle", "--no-daemon", "--console", "plain", "--stacktrace", "assembleRelease", "bundleRelease", cwd=app)
+        # XZ for Java is the jar's dependency alone, as the AAR's libraries are uncompressed.
+        resolved = output("gradle", "--no-daemon", "--quiet", "dependencies", "--configuration", "releaseRuntimeClasspath", cwd=app)
+        if f"{group}:{artifact}:{version}" not in resolved or XZ_JAVA[0] in resolved:
+            raise SystemExit(f"the app's release resolves {group}:{artifact} with XZ for Java, or not at all:\n{resolved}")
         bundles = list((app / "build" / "outputs" / "bundle" / "release").glob("*.aab"))
         if len(bundles) != 1:
             raise SystemExit(f"the consumer's build made no single bundle: {bundles}")
@@ -3612,16 +3637,21 @@ KOTLIN_GRADLE = "2.4.21"
 
 def consume_jvm(repo, check, native):
     """A new Gradle JVM app depending on the release from the Maven repository `repo`, as an
-    app resolves it from Central, which must choose the jar, run with the classpath Gradle
-    resolved: the check program, or else a load of this host's library. With `native`,
-    native Rust's output here, the check prints exactly that."""
+    app resolves it from Central, which must choose the jar and XZ for Java, run with the
+    classpath Gradle resolved: the check program, or else a load of this host's library,
+    decompressed from the jar. With `native`, native Rust's output here, the check prints
+    exactly that."""
     if native and not check:
         raise SystemExit("an example's output is compared with a check's: give a check with it")
     group, artifact, version, version_dir = maven_coordinates(repo)
     with zipfile.ZipFile(version_dir / f"{artifact}-{version}.jar") as jar:
         natives = [n for n in jar.namelist() if n.endswith("/_Native.class")]
+        libraries = [i for i in jar.infolist() if "/native/" in i.filename]
     if len(natives) != 1:
         raise SystemExit(f"the jar holds no single _Native: {natives}")
+    unpacked = [i.filename for i in libraries if not i.filename.endswith(".xz") or i.compress_type != zipfile.ZIP_STORED]
+    if not libraries or unpacked:
+        raise SystemExit(f"the jar's libraries are not all XZ streams it stores uncompressed: {unpacked or 'none'}")
     package = natives[0].removesuffix("/_Native.class").replace("/", ".")
     gradle = shutil.which("gradle")
     if not gradle:
@@ -3677,6 +3707,9 @@ tasks.register("classpath") {{
         names = sorted(Path(p).name for p in classpath)
         if f"{artifact}-{version}.jar" not in names or any(n.endswith(".aar") for n in names):
             raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, not its jar")
+        # What the loader decompresses the jar's libraries with.
+        if f"{XZ_JAVA[1]}-{XZ_JAVA[2]}.jar" not in names:
+            raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, without XZ for Java")
         compiled = app / "build" / "classes" / "kotlin" / "main"
         mains = main_classes(output(jdk("javap"), *sorted(str(p) for p in compiled.rglob("*.class"))), "check.kt")
         if len(mains) != 1:

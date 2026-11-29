@@ -289,8 +289,12 @@ the builder unpacks over its checkout before reading the checks.
     never loads `@FastNative`, an annotation only ART reads.
     The jar, `<crate>-<version>.jar`, holds the classes and each wheel target's desktop library
     (glibc Linux on x86_64 and aarch64, macOS on arm64, Windows on x86_64) at
-    `<lib>/native/<target>/`, beside the index `<lib>/<lib>.natives` naming them, from which
-    the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). The AAR,
+    `<lib>/native/<target>/<file>.xz`, beside the index `<lib>/<lib>.natives` naming them, from which
+    the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). Each is XZ-compressed by
+    Python's liblzma at preset 9e, behind the x86 branch filter on x86_64, the same bytes on
+    every run, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
+    AAR's libraries take, and the JVM, which loads only a file, copies one out before loading
+    it anyway, so decompressing costs only that one copy. The AAR,
     `<crate>-<version>.aar`, holds the Android libraries in `jni/`, the classes as
     `classes.jar`, the generated R8 rules as `proguard.txt`, which each app that
     shrinks it applies, and a manifest naming the floor and the namespace `<group>.<lib>`,
@@ -302,7 +306,8 @@ the builder unpacks over its checkout before reading the checks.
     either way; the POM with the crate's name, Cargo's description, homepage or else repository, each of its license's
     alternatives, its authors or else its repository's owner, and source control, each a
     field whose absence fails the build, and the Kotlin standard library and
-    kotlinx-coroutines as dependencies; a sources jar, a javadoc jar pointing at it, as the
+    kotlinx-coroutines as dependencies, with XZ for Java (`org.tukaani:xz`) at run time,
+    which the module metadata gives the JVM's runtime variant alone, so Android never pulls it; a sources jar, a javadoc jar pointing at it, as the
     KDoc an IDE shows is the sources'; a CycloneDX SBOM of the JNI build's crates; and each
     file's MD5 and SHA-1. The caller's release signs each and uploads the bundle.
 11. The release's `api.json`, and `changes.md`, the items removed, changed, and added since
@@ -327,10 +332,11 @@ the builder unpacks over its checkout before reading the checks.
     emulator at API 24, run in debug, then again after a hot restart, which keeps the library
     and Rust's statics but not the isolate;
     and a new Gradle JVM app, Kotlin's Gradle plugin compiling the check, depending on the
-    library through its Maven repository as on Central, which must resolve the jar, run with
-    the classpath Gradle resolved on Linux x64 and arm64, macOS on arm64, and Windows;
+    library through its Maven repository as on Central, which must resolve the jar and XZ
+    for Java, run with the classpath Gradle resolved on Linux x64 and arm64, macOS on arm64,
+    and Windows;
     and a new Gradle app, its Android Gradle Plugin's Kotlin compiling the check, depending
-    on the library through its Maven repository as on Central, which resolves the AAR, shrunk by R8 with the AAR's rules,
+    on the library through its Maven repository as on Central, which resolves the AAR and no XZ for Java, shrunk by R8 with the AAR's rules,
     its libraries stripped by the NDK they were built with,
     whose bundle must hold each library's line tables for Play, run on an x86_64 emulator at
     API 35: an instrumentation in the app's own process and class loader runs the check, or

@@ -762,7 +762,9 @@ packages place it in.
 desktop JVM from a jar bundling it: when the class path holds `<prefix>/<prefix>.natives`,
 whose lines name a Rust target and a library file, the host's `<prefix>/native/<target>/<file>`
 is copied to a private directory under `java.io.tmpdir`, which must allow executing it, and loaded from there, and a host it lacks fails
-the load naming the targets it has. It needs
+the load naming the targets it has. A file ending in `.xz` is decompressed as it is copied, by XZ for Java
+(`org.tukaani:xz`), which the loader reaches by reflection, so the Kotlin compiles without it, and whose
+absence fails the load naming it. It needs
 kotlinx-coroutines. It is not Kotlin Multiplatform, since Swift has its own binding and
 Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field read or write or a derived
 `equals` or `hashCode` the export proves waits on nothing and walks no value of a size the

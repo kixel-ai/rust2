@@ -1607,7 +1607,8 @@ fn kotlin_classes(api: &Api) -> PathBuf {
 /// The classes on `classpath` load the library a desktop jar bundles, as the release's jar
 /// does, with no library path and a relative temporary directory, leaving no copy behind
 /// where the system lets it go, nor of a copy that fails to load, and refuse a jar bundling
-/// none for this host.
+/// none for this host. A library the release XZ-compresses loads through XZ for Java, and
+/// without it fails naming the dependency.
 fn bundled_library(api: &Api, classpath: &[&Path]) {
 	let file = format!("{}api{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
 	let bundled = scratch().join("api").join("bundled");
@@ -1622,33 +1623,74 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 		bundled.join("api").join("native").join(host()).join(&file),
 	)
 	.unwrap();
-	let caller = |index: String| {
+	let xz = PathBuf::from(xz_java());
+	let caller_with = |index: String, extra: &[&Path]| {
 		std::fs::write(bundled.join("api").join("api.natives"), index).unwrap();
 		// A relative temporary directory, which the loader must make absolute for System.load.
 		Command::new("java")
 			.current_dir(scratch().join("api"))
 			.arg("-Djava.io.tmpdir=bundled-temp")
 			.arg("-cp")
-			.arg(std::env::join_paths([bundled.as_path()].iter().chain(classpath)).unwrap())
+			.arg(std::env::join_paths([bundled.as_path()].iter().chain(classpath).chain(extra)).unwrap())
 			.arg("Caller")
 			.output()
 			.expect("java runs")
 	};
+	let caller = |index: String| caller_with(index, &[]);
 	let loaded = caller(format!("aarch64-apple-darwin lib.dylib\n{} {file}\n", host()));
 	assert!(
 		loaded.status.success() && loaded.stdout == b"java\n",
 		"the bundled library loads: {}",
 		String::from_utf8_lossy(&loaded.stderr)
 	);
-	// Windows keeps a loaded library's file: its directory stays, marked for a later load to sweep.
-	let left: Vec<_> = std::fs::read_dir(&temp).unwrap().map(|e| e.unwrap().path()).collect();
-	match cfg!(windows) {
-		true => assert!(
-			left.len() == 1 && left[0].join("stale").is_file(),
-			"one stale copy: {left:?}"
-		),
-		false => assert!(left.is_empty(), "the loaded copy is gone: {left:?}"),
-	}
+	// Windows keeps a loaded library's file: its directory stays, marked for a later load to
+	// sweep once its process ends, as the next load does.
+	let left = || {
+		let left: Vec<_> = std::fs::read_dir(&temp).unwrap().map(|e| e.unwrap().path()).collect();
+		match cfg!(windows) {
+			true => assert!(
+				left.len() == 1 && left[0].join("stale").is_file(),
+				"one stale copy: {left:?}"
+			),
+			false => assert!(left.is_empty(), "the loaded copy is gone: {left:?}"),
+		}
+		left
+	};
+	left();
+	// The library XZ-compressed as release/package.py's `xz` packs it, behind the x86 branch
+	// filter on x86_64, whose decoding XZ for Java must match.
+	let packed = bundled
+		.join("api")
+		.join("native")
+		.join(host())
+		.join(format!("{file}.xz"));
+	run(
+		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
+			.args(["-I", "-c"])
+			.arg(
+				"import lzma, sys; filters = [{'id': lzma.FILTER_LZMA2, 'preset': 9 | lzma.PRESET_EXTREME}]; \
+			filters[:0] = [{'id': lzma.FILTER_X86}] if sys.argv[3].startswith('x86_64-') else []; \
+			data = open(sys.argv[1], 'rb').read(); \
+			open(sys.argv[2], 'wb').write(lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters))",
+			)
+			.arg(api.lib.join(&file))
+			.arg(&packed)
+			.arg(host()),
+	);
+	let index = format!("{} {file}.xz\n", host());
+	let unpacked = caller_with(index.clone(), &[xz.as_path()]);
+	assert!(
+		unpacked.status.success() && unpacked.stdout == b"java\n",
+		"the XZ-compressed library loads: {}",
+		String::from_utf8_lossy(&unpacked.stderr)
+	);
+	let missing = caller(index);
+	let stderr = String::from_utf8_lossy(&missing.stderr);
+	assert!(
+		!missing.status.success() && stderr.contains("put org.tukaani:xz"),
+		"an XZ-compressed library without XZ for Java names it: {stderr}"
+	);
+	let left = left();
 	std::fs::write(
 		bundled.join("api").join("native").join(host()).join("broken"),
 		b"not a library",
@@ -1941,6 +1983,10 @@ fn kotlin_stdlib() -> PathBuf {
 fn coroutines() -> OsString {
 	std::env::var_os("KOTLINX_COROUTINES")
 		.expect("KOTLINX_COROUTINES names kotlinx-coroutines' jar: run this in the dev shell")
+}
+
+fn xz_java() -> OsString {
+	std::env::var_os("XZ_JAVA").expect("XZ_JAVA names XZ for Java's jar: run this in the dev shell")
 }
 
 /// `path` in the entry of `dir` of the highest version that holds it, as the SDK names its
