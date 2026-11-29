@@ -81,6 +81,10 @@ export function shrink(d: rs.Place<rs.Duration>, by: rs.Duration): void {
 }
 
 export function durations(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	let d6!: rs.Duration;
+	let tag!: rs.u8;
+	let guarded!: rs.u8;
+	let held!: rs.u8;
 	const _6: [rs.Duration, rs.ByteSlice] = duration(data);
 	const a: rs.Duration = _6[0];
 	const _9: [rs.Duration, rs.ByteSlice] = duration(_6[1]);
@@ -89,7 +93,7 @@ export function durations(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 	const k: rs.usize = rs.min(_9[1].length, rs.byteSliceFrom(word).length);
 	rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(word), 0, k), rs.byteSliceRange(_9[1], 0, k));
 	const n: rs.u32 = rs.u32FromBeBytes(word);
-	const _24: rs.u8 = rs.u8Rem(kind, 14);
+	const _24: rs.u8 = rs.u8Rem(kind, 15);
 	if (_24 === 0) {
 		const _28: [rs.u64, rs.u32, rs.ByteSlice] = take(data);
 		putDuration(out, rs.durationNew(_28[0], _28[1]));
@@ -336,31 +340,109 @@ export function durations(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 		const parts: rs.Duration[] = [a, b, _346];
 		putDuration(out, rs.durationSum(rs.iterSlice(parts)));
 		putDuration(out, rs.durationSum(rs.iterSlice([b, a])));
-		putDuration(out, rs.durationSum(rs.iterFilter(rs.iterSlice(parts), (d7: rs.Duration): boolean => {
-			return !rs.durationIsZero(d7);
+		putDuration(out, rs.durationSum(rs.iterFilter(rs.iterSlice(parts), (d8: rs.Duration): boolean => {
+			return !rs.durationIsZero(d8);
 		})));
-	} else {
-		const iter5: rs.Iter<rs.Duration> = rs.iterSlice([{ secs: 0, nanos: 0 }, { secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, { secs: 0, nanos: 999 }]);
+	} else if (_24 === 14) {
+		const near: rs.Duration = rs.durationNew({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, rs.u32Sub(999999999, rs.u32Rem(n, 2)));
+		const _371: rs.Duration = rs.durationFromNanos(rs.u32Rem(n, 2) as rs.u64);
+		const _375: rs.Duration = rs.durationAdd({ secs: 1, nanos: 500000000 }, rs.durationFromNanos(rs.u32Rem(n, 2) as rs.u64));
+		const _380: rs.Duration = rs.durationFromSecs(rs.u64Rem(rs.durationAsSecs(a), 2));
+		const iter5: rs.Iter<rs.Duration> = rs.iterSlice([a, b, { secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, near, { secs: 0, nanos: 0 }, _371, { secs: 1, nanos: 500000000 }, _375, _380]);
 		while (true) {
-			const _367: rs.Duration | rs.Done = iter5.next();
-			if (_367 === rs.DONE) {
+			const _387: rs.Duration | rs.Done = iter5.next();
+			if (_387 === rs.DONE) {
 				break;
 			}
-			putDuration(out, _367);
+			b5: {
+				d6 = _387;
+				if (rs.u64Eq(d6.secs, { hi: 0xffffffff, lo: 0xffffffff } as rs.u64)) {
+					if (999999999 === d6.nanos) {
+						tag = 1;
+						break b5;
+					}
+				} else if (d6.secs === 0) {
+					if (0 === d6.nanos) {
+						tag = 2;
+						break b5;
+					}
+				} else if (d6.secs === 1) {
+					if (!(500000000 === d6.nanos)) {
+						if (0 === d6.nanos) {
+							tag = 4;
+							break b5;
+						}
+					} else {
+						tag = 3;
+						break b5;
+					}
+				}
+				tag = 0;
+			}
+			b7: {
+				if (rs.u64Eq(d6.secs, { hi: 0xffffffff, lo: 0xffffffff } as rs.u64)) {
+					if (999999999 === d6.nanos) {
+						if (!(rs.u32Rem(n, 2) === 0)) {
+							guarded = 6;
+							break b7;
+						}
+						guarded = 5;
+						break b7;
+					}
+				} else if (d6.secs === 1) {
+					if (500000000 === d6.nanos) {
+						if (!rs.durationIsZero(d6)) {
+							guarded = 7;
+							break b7;
+						}
+					}
+				}
+				guarded = 8;
+			}
+			b9: {
+				b10: {
+					const _417: rs.Duration | undefined = d6;
+					if (_417 !== undefined) {
+						if (_417.secs === 0) {
+							if (0 === _417.nanos) {
+								held = 9;
+								break b9;
+							}
+						} else if (rs.u64Eq(_417.secs, { hi: 0xffffffff, lo: 0xffffffff } as rs.u64)) {
+							if (999999999 === _417.nanos) {
+								break b10;
+							}
+						}
+						held = 11;
+						break b9;
+					}
+				}
+				held = 10;
+			}
+			rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(tag, guarded, held)), undefined, true);
+		}
+	} else {
+		const iter6: rs.Iter<rs.Duration> = rs.iterSlice([{ secs: 0, nanos: 0 }, { secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, { secs: 0, nanos: 999 }]);
+		while (true) {
+			const _432: rs.Duration | rs.Done = iter6.next();
+			if (_432 === rs.DONE) {
+				break;
+			}
+			putDuration(out, _432);
 		}
 		putDuration(out, { secs: 1, nanos: 500000000 });
 		putDuration(out, { secs: 0, nanos: 0 });
 		putOpt(out, rs.durationCheckedAdd({ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.durationFromNanos(1)));
-		const _379: rs.Duration | undefined = thenSome$00rtwed(rs.durationCmp(b, { secs: 1, nanos: 500000000 }) === 1, b);
-		const w2: Window.Window = { start: a, len: _379 };
-		const _388: Window.Window = Window.default$Default();
-		rs.byteVecPush(out, Window.eq$cmp_PartialEq(w2, _388) ? 1 : 0);
+		const _444: rs.Duration | undefined = thenSome$00rtwed(rs.durationCmp(b, { secs: 1, nanos: 500000000 }) === 1, b);
+		const w2: Window.Window = { start: a, len: _444 };
+		const _453: Window.Window = Window.default$Default();
+		rs.byteVecPush(out, Window.eq$cmp_PartialEq(w2, _453) ? 1 : 0);
 		rs.byteVecPush(out, Window.cmp$cmp_Ord(w2, { start: b, len: undefined }) < 0 ? 1 : 0);
-		const _400: Window.Window = copy$durations_Window(Window.default$Default());
-		const _398: rs.Iter<Window.Window> = rs.iterSlice([copy$durations_Window(w2), copy$durations_Window(w2), _400]);
-		rs.byteVecPush(out, rs.hashLen(rs.hashExtendKeys(rs.hashNew(rs.hashing(Window.hash$Hash_hash_DefaultHasher as (a0: Window.Window, a1: rs.Hasher) => undefined, Window.eq$cmp_PartialEq)) as rs.HashSet<Window.Window>, _398, undefined, undefined, 29360128)) & 0xff);
-		const _413: Window.Window = Window.default$Default();
-		const args9 = [(f: rs.Formatter) => Window.fmt$fmt_Debug(w2, f), (f: rs.Formatter) => Window.fmt$fmt_Debug(_413, f)];
+		const _465: Window.Window = copy$durations_Window(Window.default$Default());
+		const _463: rs.Iter<Window.Window> = rs.iterSlice([copy$durations_Window(w2), copy$durations_Window(w2), _465]);
+		rs.byteVecPush(out, rs.hashLen(rs.hashExtendKeys(rs.hashNew(rs.hashing(Window.hash$Hash_hash_DefaultHasher as (a0: Window.Window, a1: rs.Hasher) => undefined, Window.eq$cmp_PartialEq)) as rs.HashSet<Window.Window>, _463, undefined, undefined, 29360128)) & 0xff);
+		const _478: Window.Window = Window.default$Default();
+		const args9 = [(f: rs.Formatter) => Window.fmt$fmt_Debug(w2, f), (f: rs.Formatter) => Window.fmt$fmt_Debug(_478, f)];
 		put(out, rs.fmtFormat([args9[0], "|", rs.fmtSpec({ alternate: true }, args9[1])]).v);
 	}
 }

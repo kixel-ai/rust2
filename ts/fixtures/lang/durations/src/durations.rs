@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::harness::put;
 
 const TIMEOUT: Duration = Duration::from_millis(1500);
+const ONE: Duration = Duration::from_secs(1);
 const LIMITS: [Duration; 3] = [Duration::ZERO, Duration::MAX, Duration::from_nanos(999)];
 
 /// A `Duration` in a field, through each derived impl.
@@ -72,7 +73,7 @@ pub fn durations(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	let k = rest.len().min(word.len());
 	word[..k].copy_from_slice(&rest[..k]);
 	let n = u32::from_be_bytes(word);
-	match kind % 14 {
+	match kind % 15 {
 		0 => {
 			// `new`, which carries nanoseconds past a second and panics past `u64::MAX`.
 			let (secs, nanos, _) = take(data);
@@ -220,6 +221,43 @@ pub fn durations(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			put_duration(out, parts.iter().sum());
 			put_duration(out, [b, a].into_iter().sum::<Duration>());
 			put_duration(out, parts.iter().filter(|d| !d.is_zero()).copied().sum());
+		}
+		14 => {
+			// Constants as patterns, which match by the fields they hold, and a guard on one,
+			// as moq-net's `Duration::MAX if ...` is.
+			let near = Duration::new(u64::MAX, 999_999_999 - n % 2);
+			let candidates = [
+				a,
+				b,
+				Duration::MAX,
+				near,
+				Duration::ZERO,
+				Duration::from_nanos(u64::from(n % 2)),
+				TIMEOUT,
+				TIMEOUT + Duration::from_nanos(u64::from(n % 2)),
+				Duration::from_secs(a.as_secs() % 2),
+			];
+			for d in candidates {
+				let tag = match d {
+					Duration::MAX => 1,
+					Duration::ZERO => 2,
+					TIMEOUT => 3,
+					ONE => 4,
+					_ => 0,
+				};
+				let guarded = match d {
+					Duration::MAX if n % 2 == 0 => 5,
+					Duration::MAX => 6,
+					TIMEOUT if !d.is_zero() => 7,
+					_ => 8,
+				};
+				let held = match Some(d) {
+					Some(Duration::ZERO) => 9,
+					Some(Duration::MAX) | None => 10,
+					Some(_) => 11,
+				};
+				out.extend([tag, guarded, held]);
+			}
 		}
 		_ => {
 			// Constants, `Default`, and a field.

@@ -141,7 +141,10 @@ pub(crate) fn call<'tcx>(
 					let eq = eq.call(args);
 					return Ok(Some(if name == "eq" { eq } else { eq.not() }));
 				}
-				let comparable = matches!(b.t.std_of(t), Some(Std::ErrorKind | Std::HashMap | Std::HashSet));
+				let comparable = matches!(
+					b.t.std_of(t),
+					Some(Std::ErrorKind | Std::HashMap | Std::HashSet | Std::BTreeMap | Std::BTreeSet)
+				);
 				if matches!(t.kind(), ty::Bool | ty::Int(_) | ty::Uint(_))
 					|| library::nothing(tcx, t)
 					|| bytes(b, t)
@@ -360,6 +363,9 @@ fn discarded(std: Std, owner: &str, name: &str) -> Option<&'static [usize]> {
 		(_, "remove") if std == Std::Entry => &[0],
 		(_, "or_insert") if std == Std::Entry => &[1],
 		(_, "clear" | "retain" | "retain_mut") if map => &[0, 1],
+		// An equal key of `other` drops, and the value of `self`'s that `other`'s replaces.
+		(_, "append") if std == Std::BTreeMap => &[0, 1],
+		(_, "append") if std == Std::BTreeSet => &[0],
 		(_, "clear" | "retain" | "retain_mut") if set => &[0],
 		(
 			_,
@@ -1618,6 +1624,7 @@ fn btree<'tcx>(
 		(_, "range" | "range_mut") => Expr::rs("btreeRange", values),
 		(_, "entry") => Expr::rs("entry", values),
 		(_, "split_off") => Expr::rs("btreeSplitOff", values),
+		(_, "append") => Expr::rs("btreeAppend", values),
 		(_, name) if let Some(f) = set_op("btree", name) => Expr::rs(f, values),
 		("BitOr" | "BitAnd" | "Sub" | "BitXor", _) => {
 			let keys = set_op_keys(b, coll, "btree", owner, values, span)?;
@@ -3196,6 +3203,11 @@ pub(crate) fn eq_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) 
 		// A map compares its values by `==`, and a set holds none.
 		ty::Adt(..) if b.t.std_of(ty) == Some(Std::HashMap) => Expr::rs("hashEq", vec![eq_fn(b, arg(ty, 1), span)]),
 		ty::Adt(..) if b.t.std_of(ty) == Some(Std::HashSet) => Expr::rs("hashEq", vec![]),
+		// A B-tree compares each entry in order, its key by `==` and then its value by `==`.
+		ty::Adt(..) if b.t.std_of(ty) == Some(Std::BTreeMap) => {
+			Expr::rs("btreeEq", vec![eq_fn(b, arg(ty, 0), span), eq_fn(b, arg(ty, 1), span)])
+		}
+		ty::Adt(..) if b.t.std_of(ty) == Some(Std::BTreeSet) => Expr::rs("btreeEq", vec![eq_fn(b, arg(ty, 0), span)]),
 		_ if bytes(b, ty) => Expr::Rs("eqBytes".into()),
 		ty::Adt(..) if let Some(inner) = arc_of(b, ty) => {
 			let eq = eq_fn(b, inner, span);

@@ -340,6 +340,11 @@ pub(crate) fn call<'tcx>(
 		("Default", "default", Some(Std::Bytes)) => Some(Expr::rs("bytesNew", vec![])),
 		("Default", "default", Some(Std::BytesMut)) => Some(Expr::rs("bytesMutWithCapacity", vec![Expr::lit("0")])),
 		("Default", "default", Some(Std::ThreadRng)) => Some(Expr::rs("randRng", vec![])),
+		// The thread's generator, drawn through the trait of `rand_core`, as a generator of the
+		// crate's own wraps it.
+		("TryRng", "try_next_u32" | "try_next_u64" | "try_fill_bytes", Some(Std::ThreadRng)) => {
+			thread_draw(&name, args.collect())
+		}
 		("PartialEq", "eq", _) => {
 			let (l, r) = (targ(call.args, 0).peel_refs(), targ(call.args, 1).peel_refs());
 			let stock = |t: Ty<'tcx>| matches!(b.t.std_of(t), Some(Std::Bytes | Std::BytesMut));
@@ -917,7 +922,9 @@ fn scalar(name: &str) -> (&str, bool) {
 	}
 }
 
-/// A function of `rand`: `rng`, or a method of its `Rng` or `RngExt` on a `ThreadRng`.
+/// A function of `rand`: `rng`, a method of its `Rng` or `RngExt` on a `ThreadRng`, a
+/// `TryRng` method of the `ThreadRng`'s own, or a method of its `RngExt` on a generator of
+/// the crate's own, which samples as `rand` does from the draws of the generator's `TryRng`.
 fn rand<'tcx>(
 	b: &mut Body<'_, '_, 'tcx>,
 	call: &Call<'tcx>,
@@ -930,8 +937,21 @@ fn rand<'tcx>(
 	if tcx.def_kind(call.def_id) == DefKind::Fn && matches!(name, "rng" | "thread_rng") {
 		return Some(Expr::rs("randRng", vec![]));
 	}
-	if !matches!(owner, "Rng" | "RngExt") || b.t.std_of(targ(call.args, 0).peel_refs()) != Some(Std::ThreadRng) {
+	// The thread's own impl of `TryRng`, reached as its resolved method; the arm of `call` above
+	// is the same draws reached as the trait's.
+	if owner == "TryRng" {
+		let imp = tcx.impl_of_assoc(call.def_id)?;
+		let thread = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+		return (b.t.std_of(thread) == Some(Std::ThreadRng))
+			.then(|| thread_draw(name, args))
+			.flatten();
+	}
+	if !matches!(owner, "Rng" | "RngExt") {
 		return None;
+	}
+	let generator = targ(call.args, 0);
+	if b.t.std_of(generator.peel_refs()) != Some(Std::ThreadRng) {
+		return random_with(b, call, generator, name, args, out);
 	}
 	// The generator holds no state, so only the arguments after it are read.
 	let mut args = args.into_iter().skip(1);
@@ -966,6 +986,119 @@ fn rand<'tcx>(
 	})
 }
 
+/// `TryRng`'s `try_next_u32`, `try_next_u64`, or `try_fill_bytes` of the thread's generator,
+/// whose first argument is the generator itself.
+fn thread_draw(name: &str, args: Vec<Expr>) -> Option<Expr> {
+	let mut args = args.into_iter().skip(1);
+	Some(match name {
+		"try_next_u32" => Expr::rs("randNextU32", vec![]),
+		"try_next_u64" => Expr::rs("randNextU64", vec![]),
+		"try_fill_bytes" => Expr::rs("randFill", vec![Expr::rs("byteSliceView", vec![args.next()?])]),
+		_ => return None,
+	})
+}
+
+/// `random` and `random_range` of a generator `generator` of the crate's own, which
+/// `rand` samples from its `next_u32` and `next_u64`, as the runtime's `*With` functions do from
+/// the closures of the generator's `TryRng` that it is given.
+fn random_with<'tcx>(
+	b: &mut Body<'_, '_, 'tcx>,
+	call: &Call<'tcx>,
+	generator: Ty<'tcx>,
+	name: &str,
+	args: Vec<Expr>,
+	out: &mut Vec<Stmt>,
+) -> Option<Expr> {
+	let tcx = b.t.tcx;
+	// A `&mut` to a value JS copies would be a place, which the draws don't read. A generator
+	// of a stock crate, such as `StdRng`, is the crate's own draws, which are not translated.
+	if b.t.needs_place(generator)
+		|| b.t.std_of(generator).is_none()
+			&& generator
+				.peel_refs()
+				.ty_adt_def()
+				.is_some_and(|adt| is_stock(tcx, adt.did()))
+	{
+		return None;
+	}
+	let ty = targ(call.args, 1);
+	let int = match ty.is_bool() {
+		true => None,
+		false => Some(Int::of(ty)?),
+	};
+	// The range's form, which picks the sampler, before anything is emitted.
+	let form = match (name, int) {
+		("random_range", Some(_)) => Some(match b.t.std_of(targ(call.args, 2))? {
+			Std::Range => "randRangeWith",
+			Std::RangeTo => "randRangeWith",
+			Std::RangeInclusive => "randRangeInclusiveWith",
+			// `rand` samples `..=b` only of unsigned integers.
+			Std::RangeToInclusive => "randRangeToInclusiveWith",
+			_ => return None,
+		}),
+		("random", _) => None,
+		_ => return None,
+	};
+	if form.is_some() && unbiased(tcx, call.def_id.krate) {
+		return Some(b.err(
+			call.span,
+			"`random_range` of `rand` built with its `unbiased` feature, which is not supported",
+		));
+	}
+	// The `rand_core` that `rand` reads, when a crate holds others.
+	let try_rng = tcx.crates(()).iter().find_map(|&c| {
+		(tcx.crate_name(c).as_str() == "rand_core")
+			.then(|| {
+				tcx.traits(c)
+					.iter()
+					.copied()
+					.find(|&tr| tcx.item_name(tr).as_str() == "TryRng")
+			})
+			.flatten()
+	})?;
+	let mut args = args.into_iter();
+	let receiver = args.next()?;
+	let receiver = b.spill(receiver, "rng", out);
+	let mut draws = Vec::new();
+	for draw in ["try_next_u32", "try_next_u64"] {
+		let f = tcx
+			.associated_items(try_rng)
+			.in_definition_order()
+			.find(|i| i.is_fn() && i.name().as_str() == draw)?
+			.def_id;
+		let f = b.fn_value(f, tcx.mk_args(&[generator.into()]), call.span);
+		draws.push(Expr::Lambda(Vec::new(), Box::new(f.call(vec![receiver.clone()]))));
+	}
+	let width = |int: Int| (Expr::lit(int.bits.to_string()), Expr::lit(int.signed.to_string()));
+	Some(match (name, int) {
+		("random", None) => Expr::rs("randBoolWith", vec![draws.swap_remove(0)]),
+		("random", Some(int)) => {
+			let (bits, signed) = width(int);
+			let mut values = vec![bits, signed];
+			values.extend(draws);
+			Expr::As(Box::new(Expr::rs("randWith", values)), int.ty())
+		}
+		("random_range", Some(int)) => {
+			let (bits, signed) = width(int);
+			let range = args.next()?;
+			let (f, mut values) = match form? {
+				f @ "randRangeWith" if b.t.std_of(targ(call.args, 2)) == Some(Std::Range) => {
+					let range = b.spill(range, "range", out);
+					let (start, end) = (range.clone().member("start"), range.member("end"));
+					(f, vec![start, end])
+				}
+				f @ "randRangeWith" => (f, vec![int.lit(0), range.member("end")]),
+				f @ "randRangeInclusiveWith" => (f, vec![range]),
+				f => (f, vec![range.member("end")]),
+			};
+			values.extend([bits, signed]);
+			values.extend(draws);
+			Expr::As(Box::new(Expr::rs(f, values)), int.ty())
+		}
+		_ => return None,
+	})
+}
+
 /// The one function of the trait `item` names, such as `AsRef::as_ref`.
 fn trait_fn(tcx: TyCtxt<'_>, item: rustc_span::Symbol) -> Option<DefId> {
 	let tr = tcx.get_diagnostic_item(item)?;
@@ -986,4 +1119,27 @@ fn targ_is_u8(ty: Ty<'_>) -> bool {
 /// Whether `ty` is `&[u8]`.
 fn is_bytes_ref(ty: Ty<'_>) -> bool {
 	matches!(ty.kind(), ty::Ref(_, inner, _) if matches!(inner.kind(), ty::Slice(e) if matches!(e.kind(), ty::Uint(ty::UintTy::U8))))
+}
+
+/// Whether `rand`, the crate `rand` of the call, is built with its `unbiased` feature, which
+/// samples a range of `u32` in a loop where Canon's biased method, the one the runtime mirrors,
+/// has none.
+fn unbiased(tcx: TyCtxt<'_>, rand: CrateNum) -> bool {
+	let Some(sampler) = tcx
+		.traits(rand)
+		.iter()
+		.copied()
+		.find(|&t| tcx.item_name(t).as_str() == "UniformSampler")
+	else {
+		return false;
+	};
+	tcx.all_impls(sampler).filter(|imp| imp.krate == rand).any(|imp| {
+		let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+		matches!(ty.kind(), ty::Adt(adt, args) if tcx.item_name(adt.did()).as_str() == "UniformInt"
+			&& args.types().next().is_some_and(|t| matches!(t.kind(), ty::Uint(ty::UintTy::U32))))
+			&& tcx.associated_item_def_ids(imp).iter().any(|&f| {
+				tcx.item_name(f).as_str() == "sample_single_inclusive"
+					&& rustc_data_structures::graph::is_cyclic(&tcx.optimized_mir(f).basic_blocks)
+			})
+	})
 }

@@ -2,18 +2,24 @@
 
 import * as rs from "./rs.ts";
 import { out$u128, out$u64 } from "./lib.ts";
-import { unwrapOr$18rai12 as option_unwrapOr$18rai12, mapOr$14runhi as option_mapOr$14runhi, mapOr$1wzirij as option_mapOr$1wzirij } from "./core/option.ts";
+import { unwrapOr$18rai12 as option_unwrapOr$18rai12, mapOr$14runhi as option_mapOr$14runhi, mapOr$1wzirij as option_mapOr$1wzirij, okOr$058nraz as option_okOr$058nraz } from "./core/option.ts";
+import { clone$0sz9frv as result_clone$0sz9frv } from "./core/result.ts";
+import { parse$18lk1wc as str_parse$18lk1wc } from "./core/str.ts";
 import { from$convert_From_moq_net_Timescale_u64 as time_from$convert_From_moq_net_Timescale_u64, from$convert_From_moq_net_Timescale_num_NonZero_u64 as time_from$convert_From_moq_net_Timescale_num_NonZero_u64, tryFrom$convert_TryFrom_moq_net_Timestamp_time_Duration as time_tryFrom$convert_TryFrom_moq_net_Timestamp_time_Duration } from "./moq_net/model/time.ts";
 import * as TimeOverflow from "./moq_net/model/time.TimeOverflow.ts";
 import * as Timescale from "./moq_net/model/time.Timescale.ts";
 import * as Timestamp from "./moq_net/model/time.Timestamp.ts";
+import * as InvalidPrefix from "./moq_net/path/prefix.InvalidPrefix.ts";
+import * as prefix_Prefix from "./moq_net/path/prefix.Prefix.ts";
 
 /**
  * Each case's name and what it runs. The first byte picks one modulo their count, so a
  * case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["timescales", timescales as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["timestamps", timestamps as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["conversions", conversions as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["arithmetic", arithmetic as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["durations", durations as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined]]);
+	return rs.vecFrom([["timescales", timescales as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["timestamps", timestamps as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["conversions", conversions as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["arithmetic", arithmetic as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["durations", durations as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["prefixes", (a0: rs.ByteSlice, a1: rs.ByteVec): undefined => {
+		prefixes(a0.data, a0.start, a0.length, a1);
+	}] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined]]);
 }
 
 /** Run one case. */
@@ -400,6 +406,66 @@ export function durations(data: rs.ByteSlice, out: rs.ByteVec): void {
 		putResult$time_Duration_harness_put_duration(out2, time_tryFrom$convert_TryFrom_moq_net_Timestamp_time_Duration(time2), putDuration as (a0: rs.ByteVec, a1: rs.Duration) => undefined);
 	});
 	putResult$time_Duration_harness_put_duration(out, time_tryFrom$convert_TryFrom_moq_net_Timestamp_time_Duration(Timestamp.unscaled(secs)), putDuration as (a0: rs.ByteVec, a1: rs.Duration) => undefined);
+}
+
+/**
+ * Text of the characters a prefix is spelled with, which the input picks: a slash, the escape
+ * before one, a wildcard, and ASCII and not.
+ */
+export function takeText(data: rs.ByteSlice): rs.String {
+	return rs.stringFromChars(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_22: rs.u8): rs.char => {
+		const _5: rs.usize = rs.usizeRem(_22 as rs.usize, rs.sliceFrom([97, 98, 47, 92, 42, 233, 48, 47]).length);
+		if (!(_5 < 8)) {
+			rs.panic("index out of bounds: the len is " + 8 + " but the index is " + _5);
+		}
+		return [97, 98, 47, 92, 42, 233, 48, 47][_5];
+	}));
+}
+
+export function putPrefix(out: rs.ByteVec, prefix: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix>): void {
+	if (prefix.ok) {
+		const prefix2: prefix_Prefix.Prefix = prefix.value;
+		rs.byteVecPush(out, 1);
+		putText(out, rs.stringFrom(prefix_Prefix.asStr(prefix2)));
+		rs.byteVecPush(out, prefix_Prefix.isEmpty(prefix2) ? 1 : 0);
+	} else {
+		const err: InvalidPrefix.InvalidPrefix = prefix.error;
+		rs.byteVecPush(out, 0);
+		putText(out, rs.fmtToString((f: rs.Formatter) => InvalidPrefix.fmt$fmt_Display(err, f)));
+		putText(out, rs.fmtFormat([(f: rs.Formatter) => InvalidPrefix.fmt$fmt_Debug(err, f)]));
+	}
+}
+
+/**
+ * Text parsed as a prefix, which `str::parse` does by the type's own `FromStr`, then placed
+ * beneath another's, seen from a root, matched, and ordered.
+ */
+export function prefixes(dataData: Uint8Array, dataStart: number, dataLen: number, out: rs.ByteVec): void {
+	const mid: number = rs.usizeDiv(dataLen, 2);
+	if (mid > dataLen) {
+		rs.panic("mid > len");
+	}
+	const _11: [rs.String, rs.String] = [takeText(new rs.ByteSlice(dataData, dataStart, mid)), takeText(new rs.ByteSlice(dataData, dataStart + mid, dataLen - mid))];
+	const first2: rs.String = _11[0];
+	const second2: rs.String = _11[1];
+	const parsed: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = str_parse$18lk1wc(first2.v);
+	putPrefix(out, result_clone$0sz9frv(parsed));
+	const other: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = prefix_Prefix.fromStr$str_FromStr(second2.v);
+	putPrefix(out, result_clone$0sz9frv(other));
+	if (parsed.ok) {
+		putPrefix(out, prefix_Prefix.rooted(parsed.value, second2.v));
+		putPrefix(out, option_okOr$058nraz(prefix_Prefix.rebase(parsed.value, second2.v), { tag: "EmptySegment" } as InvalidPrefix.InvalidPrefix));
+		rs.byteVecPush(out, prefix_Prefix.matches(parsed.value, second2.v) ? 1 : 0);
+		rs.byteVecPush(out, prefix_Prefix.overlaps(parsed.value, second2.v) ? 1 : 0);
+	}
+	if (parsed.ok) {
+		if (other.ok) {
+			const a: prefix_Prefix.Prefix = parsed.value;
+			const b: prefix_Prefix.Prefix = other.value;
+			putOrdering(out, prefix_Prefix.partialCmp$cmp_PartialOrd(a, b));
+			rs.byteVecPush(out, prefix_Prefix.eq$cmp_PartialEq(a, b) ? 1 : 0);
+		}
+	}
 }
 
 //# sourceMappingURL=harness.ts.map

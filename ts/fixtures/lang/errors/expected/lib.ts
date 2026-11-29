@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import type * as Error from "./core/error.Error.ts";
-import { eqs, objects } from "./errors.ts";
+import { eqs, objects, parses } from "./errors.ts";
 import * as Failure from "./errors.Failure.ts";
 import * as Leaf from "./errors.Leaf.ts";
 import * as Transported from "./errors.Transported.ts";
@@ -270,6 +270,8 @@ export class ofPlace$num_ParseIntError {
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
 	return rs.vecFrom([["errors::eqs", eqs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["errors::objects", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		objects(data.data, data.start, data.length, out);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["errors::parses", (_23: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
+		parses(data2, out2);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
 }
 

@@ -2151,6 +2151,99 @@ export function btreeSplitOff<K, V>(m: BTreeMap<K, V>, key: K | By<K>): BTreeMap
 	return out;
 }
 
+/** The keys and values of `n` and the nodes below it, in order, pushed on `keys` and `values`. */
+function flatten<K, V>(n: Node<K, V>, keys: K[], values: V[]): void {
+	for (let i = 0; i < n.k.length; i++) {
+		if (n.e !== undefined) flatten(n.e[i], keys, values);
+		keys.push(n.k[i]);
+		values.push(n.v[i]);
+	}
+	if (n.e !== undefined) flatten(n.e[n.k.length], keys, values);
+}
+
+/**
+ * `append` of a map or set, as std's `merge` does it: nothing if `other` is empty, `other`'s
+ * tree taken whole if `m` is, and else a cursor in `m` that finds the first key of `other` by
+ * `lower_bound`, then steps right by `cmp` to each next key's place. An equal key stays
+ * `m`'s, its value `other`'s, and `other`'s key drops: the first, which std holds until the
+ * end, last. `other` is left empty, as a new map.
+ */
+export function btreeAppend<K, V>(m: BTreeMap<K, V>, other: BTreeMap<K, V>, k?: (key: K) => void, v?: (value: V) => void): void {
+	const taken: BTreeMap<K, V> = { t: other.t, h: other.h, n: other.n, c: other.c, r: other.r };
+	// std replaces `other` with a new map before it looks at either, so it has no root after.
+	other.t = node();
+	other.h = 0;
+	other.n = 0;
+	other.r = false;
+	if (taken.n === 0) return;
+	if (m.n === 0) {
+		[m.t, m.h, m.n, m.r] = [taken.t, taken.h, taken.n, taken.r];
+		return;
+	}
+	const keys: K[] = [];
+	const values: V[] = [];
+	flatten(taken.t, keys, values);
+	const cmp = m.c;
+	// The cursor is a leaf edge: `at` is the leaf, and `edge` its index.
+	let at = m.t;
+	let edge = 0;
+	// `lower_bound(Included(first))`: each node's first key not less than it, stopping at an
+	// equal one, below which every edge is the last.
+	let included = true;
+	for (;;) {
+		if (included) {
+			const i = find(cmp, at, keys[0]);
+			edge = i < 0 ? ~i : i;
+			if (i >= 0) included = false;
+		} else {
+			edge = at.k.length;
+		}
+		if (at.e === undefined) break;
+		at = at.e[edge];
+	}
+	let dropFirst = false;
+	for (let j = 0; j < keys.length; j++) {
+		const key = keys[j];
+		for (;;) {
+			// `peek_next`: the key right of the edge, or above it where the leaf's end is.
+			let n = at;
+			let i = edge;
+			while (i === n.k.length && n.p !== undefined) {
+				i = n.i;
+				n = n.p;
+			}
+			if (i === n.k.length) {
+				// The end: `key` goes last.
+				at = insertAt(m, at, edge, key, values[j]);
+				edge = idx + 1;
+				break;
+			}
+			const order = cmp(n.k[i], key);
+			if (order === 0) {
+				// `remove_next`, then `insert_after_unchecked` of the key with `other`'s value.
+				const old = n.v[i];
+				const kept = n.k[i];
+				at = removeAt(m, n, i);
+				edge = idx;
+				v?.(old);
+				at = insertAt(m, at, edge, kept, values[j]);
+				edge = idx;
+				if (j === 0) dropFirst = true;
+				else k?.(key);
+				break;
+			}
+			if (order > 0) {
+				at = insertAt(m, at, edge, key, values[j]);
+				edge = idx + 1;
+				break;
+			}
+			at = nextEdge(n, i);
+			edge = idx;
+		}
+	}
+	if (dropFirst) k?.(keys[0]);
+}
+
 /** How many keys `n` and the nodes below it hold. */
 function count<K, V>(n: Node<K, V>): number {
 	let total = n.k.length;
@@ -2769,6 +2862,24 @@ export function btreeClone<K, V>(m: BTreeMap<K, V>, key: (k: K) => K = itself, v
 	out.n = m.n;
 	out.r = true;
 	return out;
+}
+
+/**
+ * `PartialEq::eq` of B-trees, by their keys' `eq` and, of maps, their values': as std's, equal
+ * lengths, then each entry of `a` against the one of `b` in order, its key and then its
+ * value, to the first that differs.
+ */
+export function btreeEq<K, V>(keyEq: (a: K, b: K) => boolean, valueEq?: (a: V, b: V) => boolean): (a: BTreeMap<K, V>, b: BTreeMap<K, V>) => boolean {
+	return (a, b) => {
+		if (a.n !== b.n) return false;
+		const keys = [btreeKeys(a), btreeKeys(b)];
+		const values = valueEq === undefined ? undefined : [btreeValues(a), btreeValues(b)];
+		for (let i = a.n; i > 0; i--) {
+			if (!keyEq(keys[0].next() as K, keys[1].next() as K)) return false;
+			if (values !== undefined && !(valueEq as (a: V, b: V) => boolean)(values[0].next() as V, values[1].next() as V)) return false;
+		}
+		return true;
+	};
 }
 
 // Set operations of B-trees, as std's: each merges both sets' keys in order, or of sets
