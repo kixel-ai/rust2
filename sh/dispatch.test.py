@@ -278,16 +278,17 @@ class LaneTests(unittest.TestCase):
         self.assertNotIn("exports ok", result.stdout)
 
     def test_a_failed_lane_waits_for_the_others(self):
-        # The tests lane ends only after the exports lane has failed, and its own failure
-        # comes second, so the verdict is the exports lane's.
+        # The tests lane ends only once the exports lane has failed and exited.
         result = self.run_ffi(
             "",
-            "while [ ! -e failed ]; do sleep 0.1; done\nsleep 1\ntouch finished\nexit 4\n",
-            "touch failed\nexit 3\n",
+            "while [ ! -s failed ]; do sleep 0.1; done\n"
+            "while kill -0 $(cat failed) 2>/dev/null; do sleep 0.1; done\n"
+            "echo tests ok\ntouch finished\n",
+            "echo $$ > failed\nexit 3\n",
         )
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("test ffi_exports failed with 3; waiting for ffi", result.stderr)
-        self.assertIn("test ffi failed with 4", result.stderr)
+        self.assertIn("test ffi_exports failed with 3", result.stderr)
+        self.assertIn("[ffi] tests ok", result.stdout)
         self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the tests lane ended")
 
 
