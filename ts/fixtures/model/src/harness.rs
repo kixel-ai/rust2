@@ -90,8 +90,9 @@ fn put_text(out: &mut Vec<u8>, text: String) {
 	out.push(0);
 }
 
-fn put_ordering(out: &mut Vec<u8>, ordering: Ordering) {
-	out.push(ordering as i8 as u8);
+/// An ordering's byte, or a tag past it when the two do not compare.
+fn put_ordering(out: &mut Vec<u8>, ordering: Option<Ordering>) {
+	out.push(ordering.map_or(0x7f, |ordering| ordering as i8 as u8));
 }
 
 /// A result's tag, then the value `ok` records or the error's `Display` and `Debug`.
@@ -112,12 +113,13 @@ fn put_result<T>(out: &mut Vec<u8>, result: Result<T, TimeOverflow>, ok: impl Fn
 /// Everything a timestamp reads back.
 fn put_timestamp(out: &mut Vec<u8>, time: Timestamp) {
 	put_u64(out, time.value());
-	put_u64(out, time.scale().as_u64());
+	out.push(u8::from(time.scale().is_some()));
+	put_u64(out, time.scale().map_or(0, u64::from));
 	out.push(u8::from(time.is_zero()));
-	put_u64(out, time.as_secs());
-	put_u128(out, time.as_millis());
-	put_u128(out, time.as_micros());
-	put_u128(out, time.as_nanos());
+	put_result(out, time.as_secs(), put_u64);
+	put_result(out, time.as_millis(), put_u128);
+	put_result(out, time.as_micros(), put_u128);
+	put_result(out, time.as_nanos(), put_u128);
 	put_text(out, format!("{time:?}"));
 }
 
@@ -147,6 +149,7 @@ fn timestamps(data: &[u8], out: &mut Vec<u8>) {
 	put_result(out, Timestamp::from_micros(value), put_timestamp);
 	put_result(out, Timestamp::from_nanos(value), put_timestamp);
 	put_timestamp(out, Timestamp::ZERO);
+	put_timestamp(out, Timestamp::unscaled(value));
 }
 
 /// A timestamp re-expressed at another scale.
@@ -157,13 +160,18 @@ fn conversions(data: &[u8], out: &mut Vec<u8>) {
 		return out.push(0xee);
 	};
 	put_result(out, Timescale::new(target), |out, target| {
-		put_u128(out, time.as_scale(target));
+		put_result(out, time.as_scale(target), put_u128);
 		put_result(out, time.convert(target), put_timestamp);
 	});
 	put_result(out, time.convert(Timescale::MILLI), put_timestamp);
+	put_result(
+		out,
+		Timestamp::unscaled(time.value()).convert(Timescale::MILLI),
+		put_timestamp,
+	);
 }
 
-/// Two timestamps added, subtracted, compared, and sorted with a third.
+/// Two timestamps added, subtracted, compared, and sorted with a third, and one against an unscaled.
 fn arithmetic(data: &[u8], out: &mut Vec<u8>) {
 	let (a, data) = take_timestamp(data);
 	let (b, data) = take_timestamp(data);
@@ -174,16 +182,24 @@ fn arithmetic(data: &[u8], out: &mut Vec<u8>) {
 	put_result(out, a.checked_add(b), put_timestamp);
 	put_result(out, a.checked_sub(b), put_timestamp);
 	put_result(out, b.checked_sub(a), put_timestamp);
-	put_ordering(out, a.cmp(&b));
+	put_ordering(out, a.partial_cmp(&b));
 	out.push(u8::from(a == b));
 	out.push(u8::from(a < b));
 	out.push(u8::from(a.partial_cmp(&b) == Some(Ordering::Greater)));
-	put_text(out, format!("{:?}", a.max(b)));
+	// A scaled and an unscaled timestamp neither add nor compare.
+	let unscaled = Timestamp::unscaled(a.value());
+	put_result(out, a.checked_add(unscaled), put_timestamp);
+	put_ordering(out, a.partial_cmp(&unscaled));
 	let mut sorted: Vec<Timestamp> = [a, b].into_iter().chain(c).collect();
-	sorted.sort();
+	sorted.sort_by(|x, y| x.partial_cmp(y).unwrap_or(Ordering::Equal));
 	for time in sorted {
 		put_timestamp(out, time);
 	}
+}
+
+fn put_duration(out: &mut Vec<u8>, duration: Duration) {
+	put_u64(out, duration.as_secs());
+	out.extend_from_slice(&duration.subsec_nanos().to_be_bytes());
 }
 
 /// A `Duration` to a timestamp, and a timestamp to a `Duration`.
@@ -194,8 +210,7 @@ fn durations(data: &[u8], out: &mut Vec<u8>) {
 	put_result(out, Timestamp::try_from(duration), put_timestamp);
 	let (time, _) = take_timestamp(data);
 	put_result(out, time, |out, time| {
-		let duration = Duration::from(time);
-		put_u64(out, duration.as_secs());
-		out.extend_from_slice(&duration.subsec_nanos().to_be_bytes());
+		put_result(out, Duration::try_from(time), put_duration);
 	});
+	put_result(out, Duration::try_from(Timestamp::unscaled(secs)), put_duration);
 }
