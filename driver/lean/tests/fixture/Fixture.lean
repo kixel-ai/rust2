@@ -2679,14 +2679,20 @@ def cases.roots.set_cloned (s : (Rust.BTreeSet UInt8)) (k : UInt8) (a : UInt8) (
   s := r1.1
   return (← Rust.BTreeSet.range (Rust.BTreeSet.clone s) (Rust.Bound.rangeInclusive (a, b, false))).length.toUInt64
 
-def cases.roots.set_compared (k : UInt8) : Bool := Id.run do
+def cases.roots.set_compared (k : UInt8) : (Bool × (Bool × Bool)) := Id.run do
   let mut e := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))
-  let r := Rust.BTreeSet.insert e k
-  e := r.1
-  let t9 := k
-  let r1 := Rust.BTreeSet.remove e t9
+  let r1 := Rust.BTreeSet.insert e k
   e := r1.1
-  return (some e : (Option (Rust.BTreeSet UInt8))) == (some (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8)) : (Option (Rust.BTreeSet UInt8)))
+  let t9 := k
+  let r2 := Rust.BTreeSet.remove e t9
+  e := r2.1
+  let t12 := ((Rust.VecDeque.empty : (Rust.VecDeque (Rust.BTreeSet UInt8))), (Rust.VecDeque.empty : (Rust.VecDeque (Rust.BTreeSet UInt8))))
+  let mut q := t12.1
+  let mut r := t12.2
+  q := q.pushBack (Rust.BTreeSet.clone e)
+  r := r.pushBack (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))
+  let o := (some (Rust.BTreeSet.clone e) : (Option (Rust.BTreeSet UInt8))) == (some (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8)) : (Option (Rust.BTreeSet UInt8)))
+  return (o, (q == r, ({ x0 := e } : (Rust.Reverse (Rust.BTreeSet UInt8))) == ({ x0 := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8)) } : (Rust.Reverse (Rust.BTreeSet UInt8)))))
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0

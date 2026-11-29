@@ -1599,9 +1599,9 @@ pub mod cases {
 	/// Whether a map or set has ever held an item, which only `range`'s panic on bounds out of
 	/// order shows: each function readies one a way, then ranges over `a..=b`.
 	pub mod roots {
-		use std::cmp::Ordering;
+		use std::cmp::{Ordering, Reverse};
 		use std::collections::btree_map::Entry;
-		use std::collections::{BTreeMap, BTreeSet};
+		use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 		/// A map in a type whose `==` and order are derived, which skip the flag as the map's do.
 		#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -1717,12 +1717,16 @@ pub mod cases {
 			s.clone().range(a..=b).count()
 		}
 
-		/// An emptied set against a fresh one, in an `Option`.
-		pub fn set_compared(k: u8) -> bool {
+		/// An emptied set against a fresh one, in an `Option`, a `VecDeque`, and a `Reverse`.
+		pub fn set_compared(k: u8) -> (bool, (bool, bool)) {
 			let mut e = BTreeSet::new();
 			e.insert(k);
 			e.remove(&k);
-			Some(e) == Some(BTreeSet::new())
+			let (mut q, mut r) = (VecDeque::new(), VecDeque::new());
+			q.push_back(e.clone());
+			r.push_back(BTreeSet::new());
+			let o = Some(e.clone()) == Some(BTreeSet::new());
+			(o, (q == r, Reverse(e) == Reverse(BTreeSet::new())))
 		}
 	}
 }

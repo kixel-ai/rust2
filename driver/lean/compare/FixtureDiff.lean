@@ -341,7 +341,7 @@ def case : D (List String) := do
       ← expect "set_removed" (cases.roots.set_removed s k a b) u64,
       ← expect "set_popped" (cases.roots.set_popped s k a b) u64,
       ← expect "set_cloned" (cases.roots.set_cloned s k a b) u64,
-      ← expect "set_compared" (pure (cases.roots.set_compared k)) boolean]
+      ← expect "set_compared" (pure (cases.roots.set_compared k)) (pair boolean (pair boolean boolean))]
     pure checks.flatten
   | _ => throw "kind"
 

@@ -175,7 +175,7 @@ end Int128
 inductive ControlFlow (β γ : Type) where
   | Continue (x0 : γ)
   | Break (x0 : β)
-deriving Repr, DecidableEq
+deriving Repr, DecidableEq, BEq
 
 instance {β γ : Type} [Inhabited γ] : Inhabited (ControlFlow β γ) := ⟨.Continue default⟩
 
@@ -203,7 +203,7 @@ def saturatingSub {α : Type} [Scalar α] (a b : α) : α :=
 /-- `std::cmp::Reverse`: the value, ordered the other way. -/
 structure Reverse (α : Type) where
   x0 : α
-deriving Repr, DecidableEq, Inhabited
+deriving Repr, DecidableEq, BEq, Inhabited
 
 instance {α : Type} [Ord α] : Ord (Reverse α) where
   compare a b := compare b.x0 a.x0
@@ -285,7 +285,7 @@ end Duration
 /-- `VecDeque`: its items, front first. -/
 structure VecDeque (α : Type) where
   items : List α
-deriving Repr, DecidableEq, Inhabited, Ord
+deriving Repr, DecidableEq, BEq, Inhabited, Ord
 
 namespace VecDeque
 
