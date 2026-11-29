@@ -221,7 +221,9 @@ fn durations(data: &[u8], out: &mut Vec<u8>) {
 /// before one, a wildcard, and ASCII and not.
 fn take_text(data: &[u8]) -> String {
 	const ALPHABET: [char; 8] = ['a', 'b', '/', '\\', '*', '\u{e9}', '0', '/'];
-	data.iter().map(|&b| ALPHABET[usize::from(b) % ALPHABET.len()]).collect()
+	data.iter()
+		.map(|&b| ALPHABET[usize::from(b) % ALPHABET.len()])
+		.collect()
 }
 
 fn put_prefix(out: &mut Vec<u8>, prefix: Result<Prefix, InvalidPrefix>) {

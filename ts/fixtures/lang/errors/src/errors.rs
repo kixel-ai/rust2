@@ -473,7 +473,10 @@ pub fn parses(data: &[u8], out: &mut Vec<u8>) {
 	let tail: String = input.chars().skip(data.len() / 2).collect();
 	let (head, tail) = (head.as_str(), tail.as_str());
 	put(out, &format!("{:?}", input.parse::<Tag>()));
-	put(out, &format!("{:?}", FromStr::from_str(head).map(|t: Tag| t.segments.len())));
+	put(
+		out,
+		&format!("{:?}", FromStr::from_str(head).map(|t: Tag| t.segments.len())),
+	);
 	put(out, &format!("{:?}", parsed::<Tag>(&[head, tail, ""])));
 	let under = under(head, tail).map_err(|e| match e {
 		Bad::Tag(e) => format!("{e:?}"),

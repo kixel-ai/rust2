@@ -2894,7 +2894,10 @@ pub fn btree_eqs(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	let at = data.first().map_or(0, |&b| b % 16);
 	match kind % 4 {
 		0 => {
-			let left: BTreeMap<u8, u8> = data.chunks(2).map(|c| (c[0] % 16, c.get(1).copied().unwrap_or(0) % 3)).collect();
+			let left: BTreeMap<u8, u8> = data
+				.chunks(2)
+				.map(|c| (c[0] % 16, c.get(1).copied().unwrap_or(0) % 3))
+				.collect();
 			let mut right = left.clone();
 			match edit % 5 {
 				1 => {
@@ -2912,11 +2915,17 @@ pub fn btree_eqs(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 				}
 				_ => {}
 			}
-			out.extend([u8::from(left == right), u8::from(left != right), u8::from(left == left.clone())]);
+			out.extend([
+				u8::from(left == right),
+				u8::from(left != right),
+				u8::from(left == left.clone()),
+			]);
 		}
 		1 => {
-			let left: BTreeMap<Counted, Counted> =
-				data.chunks(2).map(|c| (Counted(c[0] % 16), Counted(c.get(1).copied().unwrap_or(0) % 3))).collect();
+			let left: BTreeMap<Counted, Counted> = data
+				.chunks(2)
+				.map(|c| (Counted(c[0] % 16), Counted(c.get(1).copied().unwrap_or(0) % 3)))
+				.collect();
 			let mut right = left.clone();
 			match edit % 5 {
 				1 => {
@@ -2968,7 +2977,11 @@ pub fn btree_eqs(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 				left.keys().copied().collect::<BTreeSet<_>>(),
 				right.keys().copied().collect::<BTreeSet<_>>(),
 			);
-			out.extend([u8::from(left == right), u8::from(sets.0 == sets.1), u8::from(sets.0 != sets.1)]);
+			out.extend([
+				u8::from(left == right),
+				u8::from(sets.0 == sets.1),
+				u8::from(sets.0 != sets.1),
+			]);
 			// Maps of maps, which compare their values by this `eq`.
 			let nested = (BTreeMap::from([(1u8, left)]), BTreeMap::from([(1u8, right)]));
 			out.push(u8::from(nested.0 == nested.1));
@@ -3010,7 +3023,8 @@ impl Ord for Loud<'_> {
 		CMPS.fetch_add(1, SeqCst);
 		let h = HASH.load(SeqCst);
 		HASH.store(
-			h.wrapping_mul(31).wrapping_add(u32::from(self.0) * 257 + u32::from(other.0)),
+			h.wrapping_mul(31)
+				.wrapping_add(u32::from(self.0) * 257 + u32::from(other.0)),
 			SeqCst,
 		);
 		self.0.cmp(&other.0)
@@ -3043,7 +3057,10 @@ pub fn btree_appends(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	};
 	let (mine, theirs): (Vec<u16>, Vec<u16>) = match kind % 5 {
 		// Both of any size, whose keys overlap.
-		0 | 1 => (random(n), random(n / 2 + 1 + usize::from(data.get(1).copied().unwrap_or(0)) % 40)),
+		0 | 1 => (
+			random(n),
+			random(n / 2 + 1 + usize::from(data.get(1).copied().unwrap_or(0)) % 40),
+		),
 		// An empty `other`, then an empty `self`.
 		2 => (random(n), vec![]),
 		3 => (vec![], random(n)),

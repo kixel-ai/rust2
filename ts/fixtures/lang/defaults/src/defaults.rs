@@ -115,7 +115,11 @@ pub fn defaults(data: &[u8], out: &mut Vec<u8>) {
 				for _ in usizes.clone().chain(0..usize::from(op % 3)) {
 					count += 1;
 				}
-				format!("{usizes:?} {wide:?} {signed:?} {} {:?} {count}", wide.is_empty(), held.span)
+				format!(
+					"{usizes:?} {wide:?} {signed:?} {} {:?} {count}",
+					wide.is_empty(),
+					held.span
+				)
 			}
 			_ => {
 				let made: Made = made();
