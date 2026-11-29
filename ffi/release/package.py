@@ -3258,8 +3258,11 @@ def gradle_module(group, artifact, version, dependencies, files):
 
 def xz(library, target):
     """A library XZ-compressed as the jar holds it, the same bytes on every run: liblzma's
-    single-threaded encoder at its strongest preset, behind its branch filter on x86 code."""
-    filters = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME}]
+    single-threaded encoder at its strongest preset, behind its branch filter on x86 code. Its
+    dictionary, which the loader's decoder allocates whole, is no larger than the library, as
+    any larger finds nothing more."""
+    dictionary = min(max(len(library), 4096), 64 << 20)
+    filters = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": dictionary}]
     if target.startswith("x86_64-"):
         filters.insert(0, {"id": lzma.FILTER_X86})
     return lzma.compress(library, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters)

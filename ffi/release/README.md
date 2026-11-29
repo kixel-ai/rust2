@@ -291,8 +291,8 @@ the builder unpacks over its checkout before reading the checks.
     (glibc Linux on x86_64 and aarch64, macOS on arm64, Windows on x86_64) at
     `<lib>/native/<target>/<file>.xz`, beside the index `<lib>/<lib>.natives` naming them, from which
     the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). Each is XZ-compressed by
-    Python's liblzma at preset 9e, behind the x86 branch filter on x86_64, the same bytes on
-    every run, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
+    Python's liblzma at preset 9e, behind the x86 branch filter on x86_64, with a dictionary no
+    larger than the library, which is all its decoder allocates, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
     AAR's libraries take, and the JVM, which loads only a file, copies one out before loading
     it anyway, so decompressing costs only that one copy. The AAR,
     `<crate>-<version>.aar`, holds the Android libraries in `jni/`, the classes as
@@ -402,7 +402,8 @@ holding exactly the files it would upload, and anyone with the commit can check 
 - **Time.** Every file takes `SOURCE_DATE_EPOCH`, or else the commit's time, whatever its
   archive format: the builder writes each ZIP itself, with sorted entries, fixed modes, and
   no host, umask, or time of its own, and rewrites each repaired wheel the same way, its
-  RECORD rebuilt. Zlib's own output is the one thing a host could still change.
+  RECORD rebuilt. Zlib's own output, and liblzma's for the jar's XZ-compressed libraries,
+  are the one thing a host could still change: a rebuild on another runner image may differ.
 - **Paths.** A checkout at any path builds the same bytes, as long as the export keeps its
   place beside the crate: the exporter writes the crate's facade, and the patches and crates
   it resolves with, relative to the export, and `build` and `web` run cargo through

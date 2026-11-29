@@ -1668,9 +1668,9 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 			.args(["-I", "-c"])
 			.arg(
-				"import lzma, sys; filters = [{'id': lzma.FILTER_LZMA2, 'preset': 9 | lzma.PRESET_EXTREME}]; \
+				"import lzma, sys; data = open(sys.argv[1], 'rb').read(); \
+			filters = [{'id': lzma.FILTER_LZMA2, 'preset': 9 | lzma.PRESET_EXTREME, 'dict_size': min(max(len(data), 4096), 64 << 20)}]; \
 			filters[:0] = [{'id': lzma.FILTER_X86}] if sys.argv[3].startswith('x86_64-') else []; \
-			data = open(sys.argv[1], 'rb').read(); \
 			open(sys.argv[2], 'wb').write(lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters))",
 			)
 			.arg(api.lib.join(&file))
