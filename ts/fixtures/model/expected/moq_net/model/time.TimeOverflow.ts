@@ -13,7 +13,8 @@ export function fmt$fmt_Display(_self: TimeOverflow, __formatter: rs.Formatter):
 /**
  * Returned when a [`Timestamp`] operation would exceed its range (`2^61 - 1`), a
  * [`Timescale`] would exceed the QUIC varint range (`2^62 - 1`), scale conversion or
- * arithmetic would overflow, or arithmetic mixes timestamps with mismatched scales.
+ * arithmetic would overflow, arithmetic mixes timestamps with mismatched scales, or a
+ * conversion needs the scale an unscaled [`Timestamp`] lacks.
  */
 export interface TimeOverflow {
 }
