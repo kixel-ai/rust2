@@ -17,6 +17,7 @@ use rustc_middle::mir::{
 	self, AggregateKind, AssertKind, BasicBlock, BinOp, Body, BorrowKind, CastKind, Local, Operand, Place,
 	ProjectionElem, Rvalue, StatementKind, TerminatorKind, UnOp, VarDebugInfoContents,
 };
+use rustc_middle::mono::{CollectionMode, MonoItem};
 use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{self, CallerBoundsIterator as _, Interner as _, Ty, TyCtxt, TypeVisitableExt, TypingEnv};
 
@@ -129,8 +130,6 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 	}
 	// Callees first, so each caller knows which calls can fail.
 	let order = cx.call_order(&start);
-	let mut outcomes = Vec::new();
-	let mut failed_closures = HashSet::new();
 	for &did in &order {
 		let ok = if cx.recursive.contains(&did) {
 			false
@@ -149,20 +148,35 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		if !ok {
 			cx.shapes.get_mut(&did).expect("ordered functions have shapes").failed = true;
 		}
-		// A closure counts toward the function it is written in.
-		if tcx.is_closure_like(did) {
-			if !ok {
-				failed_closures.insert(tcx.typeck_root_def_id(did));
-			}
-			continue;
-		}
-		outcomes.push((cx.rust_path(did), ok && !failed_closures.contains(&did)));
 	}
 	for (did, refusal) in cx.clone_instantiations(&order) {
 		cx.refusals.push(refusal);
-		let path = cx.rust_path(did);
-		outcomes.iter_mut().filter(|o| o.0 == path).for_each(|o| o.1 = false);
+		if let Some(shape) = cx.shapes.get_mut(&did) {
+			shape.failed = true;
+		}
 	}
+	// A function calling one refused, or one written in it, such as a closure, is refused too,
+	// since its Lean names a definition never written: one in a recursion cycle with it, or
+	// translated before it, is not yet.
+	let callees: HashMap<DefId, Vec<DefId>> = order.iter().map(|&did| (did, cx.callees(did))).collect();
+	loop {
+		let mut changed = false;
+		for &did in &order {
+			if !cx.shapes[&did].failed && callees[&did].iter().any(|c| cx.shapes.get(c).is_some_and(|s| s.failed)) {
+				cx.shapes.get_mut(&did).expect("ordered functions have shapes").failed = true;
+				changed = true;
+			}
+		}
+		if !changed {
+			break;
+		}
+	}
+	// A closure counts toward the function it is written in.
+	let outcomes: Vec<(String, bool)> = order
+		.iter()
+		.filter(|&&did| !tcx.is_closure_like(did))
+		.map(|&did| (cx.rust_path(did), !cx.shapes[&did].failed))
+		.collect();
 	for did in cx.adts.clone() {
 		cx.krate = did.krate;
 		match cx.adt_text(did) {
@@ -453,7 +467,11 @@ impl<'tcx> Cx<'tcx> {
 				}
 				base
 			}
-			None => self.module_path(did).join("."),
+			// A trait's method, under its class's name, which a name Lean takes primes.
+			None => match tcx.trait_of_assoc(did) {
+				Some(trait_id) => self.crate_adt_name(trait_id),
+				None => self.module_path(did).join("."),
+			},
 		};
 		if !name.is_empty() {
 			name.push('.');
@@ -1036,9 +1054,71 @@ impl<'tcx> Cx<'tcx> {
 				}
 			}
 			if !changed {
-				return out;
+				break;
 			}
 		}
+		// An instantiation only monomorphization resolves, such as a translated impl's method a
+		// generic function calls through its parameter's trait bound: every function instance
+		// reached from the package's non-generic functions, expanding only those that can reach
+		// translated code, each at the span of a use in the package. An origin already refused
+		// is not refused again.
+		let mut seen = HashSet::new();
+		let mut stack: Vec<(ty::Instance<'tcx>, Span)> = tcx
+			.hir_body_owners()
+			.map(|d| d.to_def_id())
+			.filter(|&d| {
+				matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn)
+					&& !tcx.generics_of(d).requires_monomorphization(tcx)
+			})
+			.map(|d| (ty::Instance::mono(tcx, d), tcx.def_span(d)))
+			.collect();
+		while let Some((instance, span)) = stack.pop() {
+			if !seen.insert(instance) {
+				continue;
+			}
+			if let Some(relied) = self.clone_params.get(&instance.def_id()).cloned() {
+				for (index, origin) in relied {
+					let t = instance.args.type_at(index as usize);
+					if !self.clone_copies(t, &mut Vec::new())
+						&& !refused.iter().any(|(o, _)| *o == origin)
+						&& refused.insert((origin, span))
+					{
+						let msg = format!("`{}` clones `{t}` here, which may not copy it", self.rust_path(origin));
+						out.push((origin, Refusal { span, msg }));
+					}
+				}
+			}
+			if !self.reaches_translated(instance) {
+				continue;
+			}
+			let Ok((used, _)) = tcx.items_of_instance((instance, CollectionMode::UsedItems)) else {
+				continue;
+			};
+			// A use inside another crate's body, such as `collect` calling `next`, is reported at
+			// the package's use that reached that body.
+			let local = instance.def_id().is_local();
+			for item in used {
+				if let MonoItem::Fn(callee) = item.node {
+					stack.push((callee, if local { item.span } else { span }));
+				}
+			}
+		}
+		out
+	}
+
+	/// Whether `instance`'s body can call translated code: it is translated, or its arguments
+	/// name a translated type or closure, which a `std` function such as `Option::map` may call.
+	fn reaches_translated(&self, instance: ty::Instance<'tcx>) -> bool {
+		self.translated(instance.def_id())
+			|| instance.args.iter().any(|a| {
+				a.walk().any(|g| {
+					g.as_type().is_some_and(|t| match *t.kind() {
+						ty::Adt(def, _) => self.translated(def.did()),
+						ty::Closure(did, _) | ty::FnDef(did, _) => self.translated(did),
+						_ => false,
+					})
+				})
+			})
 	}
 
 	/// The element types of a `std` container whose `Clone` and `PartialEq` are structural, or
@@ -2977,6 +3057,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			&& self.defs[i] == 1
 			&& self.uses[i] == 1
 			&& self.projected[i] == 0
+			// A copy of it is read through its variable, which a held value never sets.
+			&& !self.copies.values().any(|l| *l == local)
 			// A write through a mutable borrow reads and sets the variable itself.
 			&& !self.mutable.values().any(|m| matches!(m, Mutable::Borrow(b) if b.local == local))
 	}
@@ -3237,6 +3319,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 		if let Some(ex) = self.pending.remove(&local) {
 			return Ok(ex);
+		}
+		// Only a `match` reads it, by its variant; no variable holds it.
+		if self.discr.contains_key(&local) {
+			return refuse(span, "an enum's discriminant read as a value, as an `as` cast reads it, is not supported");
 		}
 		if let Some((op, a, b)) = self.checked.get(&local) {
 			let _ = (op, a, b);

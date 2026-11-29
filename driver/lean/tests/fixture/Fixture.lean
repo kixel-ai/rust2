@@ -149,6 +149,10 @@ deriving Repr, DecidableEq, Inhabited
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
 
+/-- `cases::Repr` -/
+class cases.Repr' (Self : Type) where
+  repr : Self → Rust.M UInt8
+
 def Session.opening {S : UInt64} (self : (Session S)) (s : UInt64) : Rust.M UInt8 := do
   unless s < S do throw s!"index out of bounds: the len is {S} but the index is {s}"
   match self.subs[s.toNat]!.opening with
@@ -338,7 +342,8 @@ def cases.ends.closure0 (arg1 : Unit) (f : UInt8) : (UInt8 × UInt8 × UInt8) :=
   (f, f, f)
 
 def cases.ends (v : (Array UInt8)) : (Option (UInt8 × UInt8 × UInt8)) := Id.run do
-  if (UInt64.ofNat v.size) ≥ 2 then
+  let t3 := UInt64.ofNat v.size
+  if t3 ≥ 2 then
     let first := v[(0 : UInt64).toNat]!
     let last := v[v.size - 1]!
     let t13 := Rust.branch (v.back?)
@@ -400,6 +405,11 @@ def cases.severities (s : (Rust.BTreeSet cases.Severity)) : UInt64 :=
 def cases.heavier {W : Type} [Inhabited W] [cases.Weight W] (a : W) (b : W) : Rust.M Bool := do
   let t3 := (← cases.Weight.weight a)
   return decide (t3 > (← cases.Weight.weight b))
+
+def cases.halved {R : Type} [Inhabited R] [cases.Repr' R] (r : R) : Rust.M UInt8 := do
+  let t2 := (← cases.Repr'.repr r)
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  return t2 / 2
 
 def cases.spans (ms : UInt64) (ns : UInt64) (s : UInt64) : (Rust.Duration × Rust.Duration × Rust.Duration × Rust.Duration × Rust.Duration × Rust.Duration) :=
   (Rust.Duration.fromMillis ms, Rust.Duration.fromNanos ns, Rust.Duration.fromSecs s, (⟨0, 0⟩ : Rust.Duration), (⟨18446744073709551615, 999999999⟩ : Rust.Duration), (⟨1, 500000000⟩ : Rust.Duration))

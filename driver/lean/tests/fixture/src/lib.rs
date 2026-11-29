@@ -293,6 +293,15 @@ pub mod cases {
 		a.weight() > b.weight()
 	}
 
+	/// A local trait named as a Lean type, whose class takes a `'`, as its method's path does.
+	pub trait Repr {
+		fn repr(&self) -> u8;
+	}
+
+	pub fn halved<R: Repr>(r: &R) -> u8 {
+		r.repr() / 2
+	}
+
 	use std::collections::{BTreeMap, BTreeSet, VecDeque};
 	use std::time::Duration;
 
@@ -1919,6 +1928,16 @@ pub mod refused {
 		Folded.count()
 	}
 
+	pub enum Shade {
+		Dark,
+		Light,
+	}
+
+	/// An enum cast to its discriminant.
+	pub fn shade_code(s: Shade) -> u8 {
+		s as u8
+	}
+
 	/// `Folded` mapped, whose own `fold` an adaptor's `try_fold` may call instead of `next`.
 	pub fn map_folded() -> bool {
 		Folded.map(|x| x + 1).any(|x| x == 2)
@@ -2006,6 +2025,51 @@ pub mod refused {
 
 	pub fn recursive(n: u8) -> u8 {
 		if n == 0 { 0 } else { recursive(n - 1) }
+	}
+
+	/// Each of two functions calling the other, which neither translates without.
+	pub fn ping(n: u8) -> u8 {
+		if n == 0 { 0 } else { pong(n - 1) }
+	}
+
+	fn pong(n: u8) -> u8 {
+		ping(n)
+	}
+
+	/// A caller of a refused function.
+	pub fn calls_recursive(n: u8) -> u8 {
+		recursive(n) + 1
+	}
+
+	/// A `Clone` written by hand, which does not copy.
+	pub struct Fresh(pub u8);
+
+	impl Clone for Fresh {
+		fn clone(&self) -> Self {
+			Fresh(0)
+		}
+	}
+
+	pub struct Kept<T>(pub T);
+
+	pub trait Renew {
+		fn renew(&self) -> Self;
+	}
+
+	impl<T: Clone> Renew for Kept<T> {
+		fn renew(&self) -> Self {
+			Kept(self.0.clone())
+		}
+	}
+
+	/// `Kept::renew` through a bound, which only monomorphization resolves.
+	pub fn renew_of<G: Renew>(g: &G) -> G {
+		g.renew()
+	}
+
+	/// `renew_of` at `Kept<Fresh>`, whose `clone` does not copy.
+	pub fn renew_fresh() -> u8 {
+		renew_of(&Kept(Fresh(5))).0.0
 	}
 
 	pub fn reborrow(v: &mut [u8]) -> &mut u8 {
