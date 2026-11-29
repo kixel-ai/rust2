@@ -6,7 +6,7 @@ Produce a measured architectural report for extracting a shared `rs` runtime pac
 
 ## Plan
 
-Today every `rust2-ffi` export compiles one monolithic native library and vendors its own copy of `rt.*` under `<prefix>` (`moq.Bytes`, `moq.Duration`, `FastNative.kt`, which already collides under D8 when two exports live in one Android app). In `moq`, both `moq-video` and `moq-audio` depend directly on `moq-net`, `moq-mux`, `hang`, `kio`, `bytes`, and `tokio`, so splitting `moq-ffi` requires sharing both the `rs` runtime and cross-crate Rust types without UB (separate `cdylib`s embed separate copies of `std`, allocators, `TypeId`s, `rt::Borrow` tables, and `tokio` runtimes).
+Today every `rust2-ffi` export compiles one monolithic native library and vendors its own copy of `rt.*` under `<prefix>` (`moq.Bytes`, `moq.Duration`; in raw-source Kotlin builds outside Maven, duplicate `FastNative.kt` fallbacks also collide under D8 when two exports live in one app). In `moq`, both `moq-video` and `moq-audio` depend directly on `moq-net`, `moq-mux`, `hang`, `kio`, `bytes`, and `tokio`, so splitting `moq-ffi` requires sharing both the `rs` runtime and cross-crate Rust types without UB (separate `cdylib`s embed separate copies of `std`, allocators, `TypeId`s, `rt::Borrow` tables, and `tokio` runtimes).
 
 Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 
@@ -16,14 +16,14 @@ Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 ### Two layers to spike
 
 1. **Shared `rs` binding-language package (every target)**:
-   - Design one shared runtime package per language (`@rust2/rs` for web/Node/RN, Maven `rs` holding `FastNative.kt` once, SwiftPM `Rust2RS`, Python `rust2_rs`, Go `rt`, Dart `rust2_rs`, C# `Rust2.Rs`, C/C++ `rs.h`/`rs.hpp`) owning `Bytes`, `Vec`, `String`, `Duration`, `IpAddr`/`SocketAddr`, `U128`, `NonZero`, `Waker`, `Status`, and shared runtime helpers so multiple exported packages interoperate on one type system.
+   - Design one shared runtime package per language (`@rust2/rs` for web/Node/RN, Maven `rs` omitting the `FastNative.kt` fallback as `ffi/release/package.py` already does against `android.jar`, SwiftPM `Rust2RS`, Python `rust2_rs`, Go `rt`, Dart `rust2_rs`, C# `Rust2.Rs`, C/C++ `rs.h`/`rs.hpp`) owning `Bytes`, `Vec`, `String`, `Duration`, `IpAddr`/`SocketAddr`, `U128`, `NonZero`, `Waker`, `Status`, and shared runtime helpers so multiple exported packages interoperate on one type system.
 2. **Native library splitting (prototype on `moq-net` + a dependent crate such as `moq-mux` or `moq-video`)**:
    - **Strategy A: Co-versioned Rust `dylib` on dynamic platforms + unified static/WASM builds elsewhere**:
      - Build one co-versioned workspace release (`libmoq_core.so` / `libmoq_net.so` / `libmoq_video.so` / `libmoq_audio.so` via `dylib` / `-C prefer-dynamic`) on Android, Linux, macOS, Windows, Python, Dart, Node, and C#.
      - Measure total size, net-only download size, startup/load time, symbol visibility, Android AAR multi-library packaging and R8 rules, Python `auditwheel`/`delocate`/`delvewheel` shared-library coordination, and Dart native-asset hooks.
      - On platforms where dynamic linking is non-viable (iOS static XCFrameworks, Go static `cgo` archives, `wasm32-wasip1` where separate `.wasm` modules have separate linear memories), prototype feature-composed single-binary bundles or source/rlib composition.
-   - **Strategy B: Independent C-ABI `cdylib`s (`rust2-ffi --import <dep>/api.json`) + self-freeing `rs` buffers**:
-     - Give `rs.Buf` / `rs.Vec` a `free` function pointer so buffers cross separate allocators safely; import upstream crate types as opaque C-ABI handles from `<dep>/api.json`.
+   - **Strategy B: Independent C-ABI `cdylib`s (`rust2-ffi --import <dep>/api.json`) + owning-library `rs` vtables**:
+     - Give `rs.Buf` a `free` callback and keep foreign `rs.Vec`s opaque, dispatching operations that can grow, reallocate, or drop them back to the allocating library (never reconstructing a foreign `rs.Vec` as a local `Vec` on another allocator); import upstream crate types as opaque C-ABI handles from `<dep>/api.json`.
      - Measure duplicated `std`/`tokio` size per `.so`, cross-crate call overhead, and what breaks when `moq-video`/`moq-audio` directly access `moq-net`/`moq-mux`/`hang` Rust internals rather than their exported C ABI.
 
 ### Open design calls the report must answer

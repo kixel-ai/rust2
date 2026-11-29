@@ -18,7 +18,7 @@ Auditing `rust2-ffi` on 2026-11-29 found that crossing std collections and value
 - `&mut` of a non-object value (`Vec`, `String`, `Bytes`, `BTreeMap`, records, enums) copies in and writes back out in sync calls (losing spare capacity and rebuilding collections on every call) and is refused outright in `async fn` / `Poll`, `Option<&mut T>`, callbacks, `&mut [T]` slices, returned borrows tied to `&mut`, and `&mut self` on all-`pub` structs and enums.
 - `HashMap`, `HashSet`, `VecDeque`, `BinaryHeap`, `BytesMut`, `SmallVec`, `Box<[u8]>`, `Arc<ExportedType>`, `Option<Option<T>>`, `Result<T, ()>`, value-position `Result<T, E>`, `i128`, and non-`u8` `[T; N]` parameters are refused, and `BTreeMap`/`BTreeSet` rebuild `O(N log N)` on every crossing.
 - Kotlin, Python, Go, Dart, and TypeScript still re-validate `String` (lone surrogates or non-UTF-8), `char`, `NonZero<T>`, `usize`/`isize`, and `u128` inside every call instead of once at conversion into a runtime type as [AGENTS.md](/AGENTS.md) requires.
-- Every `rust2-ffi` export duplicates its own `rt.*` runtime types and helpers (including `FastNative.kt`, which collides when two exports live in one Android app), preventing `moq-ffi` from splitting `moq-video` and `moq-audio` out of `moq-net` (both depend directly on `moq-net`, `moq-mux`, `hang`, `kio`, `bytes`, and `tokio`).
+- Every `rust2-ffi` export duplicates its own `rt.*` runtime types and helpers (and raw-source Kotlin builds outside Maven also duplicate `FastNative.kt`), preventing `moq-ffi` from splitting `moq-video` and `moq-audio` out of `moq-net` (both depend directly on `moq-net`, `moq-mux`, `hang`, `kio`, `bytes`, and `tokio`).
 
 Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 

@@ -27,9 +27,11 @@ Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 
 ### Workloads and measurements
 
-Prototype and measure on `just ffi bench` (wall time, CPU time, and instruction counts where supported) across C, Kotlin, Swift, Python, Go, Dart, C#, and TypeScript (Node and wasm32):
+Prototype and measure across the full `just ffi bench` binding list (C, C++, Kotlin, Swift, Python, Go, Dart, C#, and TypeScript over web/wasm32, Node-API, and React Native/Hermes), using `just ffi bench` for wall and CPU times and `just ffi count run` for instruction counts on supported rows:
 
-1. **In-place mutation and async reuse**: `moq-net`'s `read_batch(&mut Vec<(Timestamp, Bytes, Instant)>, max)` and `&mut Vec<u8>` / `&mut Vec<u32>` append loops, comparing handle-backed `rs.Vec` in-place reuse against copy-in/copy-out writeback.
+1. **In-place mutation and async reuse**:
+   - Async batch read: `moq-net`'s `read_batch(&mut Vec<(Timestamp, Bytes, Instant)>, max)` using handle-backed `rs.Vec` reuse against an owned-return async batch baseline (`async fn read_batch(&mut self, max: usize) -> Vec<(Timestamp, Bytes, Instant)>`) that the current exporter can generate (`ffi/src/collect.rs` refuses `&mut` value writeback in futures).
+   - Synchronous append loops: `&mut Vec<u8>` and `&mut Vec<u32>` append loops comparing handle-backed `rs.Vec` in-place reuse against today's copy-in/copy-out writeback.
 2. **Host-side iteration (`N = 10, 100, 10_000`)**: per-element FFI access vs bulk `fromNative()` / `toNative()` / `copyInto()` on `rs.Vec<T>` vs today's native list.
 3. **Rust-to-Rust pass-through**: `a() -> Vec<T>` / `BTreeMap<K, V>` -> `b(&mut ...)` -> `c(...)`, measuring avoided copies and `O(N log N)` map rebuilds.
 4. **Glue binary size on the `moq` stand-in**: compare a minimal monomorphized per-`T` C/JNI/N-API surface against a type-erased element descriptor/vtable over shared runtime code, measured against [codegen size](/quest/m1/ffi-size/codegen-size.md)'s baseline.
