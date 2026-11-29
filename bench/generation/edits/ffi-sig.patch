@@ -1,0 +1,15 @@
+diff --git a/rs/moq-net/src/stats.rs b/rs/moq-net/src/stats.rs
+index 86b1600da9..6fba3d2f1b 100644
+--- a/rs/moq-net/src/stats.rs
++++ b/rs/moq-net/src/stats.rs
+@@ -554,8 +554,8 @@ impl Traffic {
+ 	}
+ 
+ 	/// Distinct sessions currently subscribed (viewers on the egress side).
+-	pub fn active_broadcasts(&self) -> u64 {
+-		self.broadcasts_started.saturating_sub(self.broadcasts_ended)
++	pub fn active_broadcasts(&self, floor: u64) -> u64 {
++		self.broadcasts_started.saturating_sub(self.broadcasts_ended).max(floor)
+ 	}
+ 
+ 	/// Track subscriptions currently open.
