@@ -30,5 +30,5 @@ Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 
 Open overlaps to coordinate when the spikes run:
 
-- [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112) (draft, `quest/m2/frame-delivery`) adds `quest/m2/future-mut-value.md`; update or retire that quest once the `rs.*` spike reports.
+- [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112) (draft, `quest/m2/frame-delivery`) adds `quest/m2/future-mut-value.md`, which [mutable containers](/quest/m1/ffi-rs/mut-containers.md) replaces now that the [rs.* spike](/bench/ffi/rs.md) reported: retire it when either lands.
 - [kixel-ai/rust2#1114](https://github.com/kixel-ai/rust2/pull/1114) (draft, [codegen size](/quest/m1/ffi-size/codegen-size.md)) establishes the glue size baseline that any `rs.*` wrapper ABI must stay within.

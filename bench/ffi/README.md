@@ -29,6 +29,8 @@ warm through mbx, from a store of the round's own that one export filled ([the e
 cache](#the-exports-cache)). Nightly runs it on arm64 Linux into
 the run's summary; nothing fails on a number. [Instruction counts](#instruction-counts)
 count each single-threaded case nightly on main for Kixel Quest.
+[rs.* std wrappers](rs.md) times handle-backed standard-library types against today's
+copied values in these programs.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
