@@ -3564,6 +3564,9 @@ dependencyResolutionManagement {{
 
 rootProject.name = "check"
 """, encoding="utf-8")
+        # Packaging the APK holds its libraries in memory, which outgrows Gradle's default 512 MB
+        # heap for a large crate's, such as moq's.
+        (app / "gradle.properties").write_text("org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\n", encoding="utf-8")
         (app / "build.gradle.kts").write_text(f"""plugins {{
 	id("com.android.application") version "{AGP}"
 }}
