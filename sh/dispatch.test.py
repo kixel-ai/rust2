@@ -277,21 +277,18 @@ class LaneTests(unittest.TestCase):
         self.assertIn("test ffi_exports failed", result.stderr)
         self.assertNotIn("exports ok", result.stdout)
 
-    def test_a_failed_lane_ends_the_others_before_returning(self):
-        # The tests lane would write `finished` only after the exports lane has failed. Its
-        # child, as a test's program, holds no lane output and takes a second to end.
-        child = "trap 'sleep 1; touch ended; exit' TERM; sleep 20 & echo \\$! > pid; wait"
+    def test_a_failed_lane_waits_for_the_others(self):
+        # The tests lane ends only after the exports lane has failed, and its own failure
+        # comes second, so the verdict is the exports lane's.
         result = self.run_ffi(
             "",
-            f'bash -c "{child}" >/dev/null &\nwait\ntouch finished\n',
-            "while [ ! -s pid ]; do sleep 0.1; done\nexit 3\n",
+            "while [ ! -e failed ]; do sleep 0.1; done\nsleep 1\ntouch finished\nexit 4\n",
+            "touch failed\nexit 3\n",
         )
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("test ffi_exports failed", result.stderr)
-        self.assertFalse((self.repo / "finished").exists())
-        self.assertTrue((self.repo / "ended").exists(), "the dispatcher returned before the lane ended")
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int((self.repo / "pid").read_text()), 0)
+        self.assertIn("test ffi_exports failed with 3; waiting for ffi", result.stderr)
+        self.assertIn("test ffi failed with 4", result.stderr)
+        self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the tests lane ended")
 
 
 if __name__ == "__main__":

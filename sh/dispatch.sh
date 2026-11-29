@@ -174,28 +174,25 @@ test_ts() {
     just ts test
 }
 
-# Run each function at once, each line it prints led by its name, and fail once the first
-# fails, ending the others: a module's lanes read nothing another writes, so the slowest
-# lane, not their sum, is the wait for its verdict. Modules still run one after another,
-# since one module's lanes already fill a 4-core runner.
+# Run each function at once, each line it prints led by its name, and return the first
+# failure once all have ended: a module's lanes read nothing another writes, so the slowest
+# lane, not their sum, is the wait for its verdict. A failed lane does not end the others,
+# since a test's program may run in a process group of its own, such as the JVM the
+# protocol fixture's deadline ends, which no signal to the lane would reach. Modules still
+# run one after another, since one module's lanes already fill a 4-core runner.
 declare -A running=()
-# Job control gives each lane its own process group, which ending it ends whole, and which a
-# Ctrl-C to this script's group would miss, so leaving ends whatever still runs. Ending waits
-# until each group is empty, as nextest is once it has ended its tests, so no lane's program
-# outlives the verdict.
+# Job control gives each lane its own process group, which a Ctrl-C to this script's group
+# would miss, so leaving early ends whatever still runs.
 end_lanes() {
     local pid
     for pid in "${!running[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done
     wait || true
-    for pid in "${!running[@]}"; do
-        while kill -0 -- "-$pid" 2>/dev/null; do sleep 0.1; done
-    done
     running=()
 }
 trap end_lanes EXIT
 trap 'end_lanes; exit 130' INT TERM
 lanes() {
-    local lane pid status=0
+    local lane pid status failed=0
     set -m
     for lane in "$@"; do
         # No lane reads the terminal, which would stop a background group that did.
@@ -204,15 +201,16 @@ lanes() {
     done
     set +m
     while ((${#running[@]})); do
+        status=0
         wait -n -p pid "${!running[@]}" || status=$?
         lane=${running[$pid]}
-        if ((status)); then
-            echo "==> test ${lane#test_} failed with $status; ending the other lanes" >&2
-            end_lanes
-            return "$status"
-        fi
         unset "running[$pid]"
+        if ((status)); then
+            echo "==> test ${lane#test_} failed with $status${running[*]:+; waiting for ${running[*]#test_}}" >&2
+            ((failed)) || failed=$status
+        fi
     done
+    return "$failed"
 }
 
 # Every check runs before any test, so within one run a lint fails before the test builds.

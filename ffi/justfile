@@ -25,11 +25,11 @@ exporter_env := "env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote
 # as `just ci`'s tests beside its exports. A failed build fails the recipe at the assignment,
 # which every recipe running it runs under errexit.
 # The shell, not macOS's /usr/bin/env, which drops DYLD_* variables, sets the library path.
-# Run apart from cargo it inherits no $CARGO, which under mbx's shim would name the cargo the
-# shim chains to, so its checks would compile every crate with no cache. Windows keeps
+# It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
+# its checks would compile every crate with no cache. Windows keeps
 # `cargo run`, whose rustc_driver DLL loads through PATH: the nightly's Windows jobs run
 # exporter recipes, but not `just ci`'s lanes.
-exporter := if os_family() == "unix" { "rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + dylib_path + "=\"" + rustc_driver_dirs + "${" + dylib_path + ":+:$" + dylib_path + "}\" \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
+exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + dylib_path + "=\"" + rustc_driver_dirs + "${" + dylib_path + ":+:$" + dylib_path + "}\" \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
