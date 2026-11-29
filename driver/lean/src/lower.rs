@@ -150,13 +150,17 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 	}
 	// The function holding the instantiation, or, where the translation does not reach it, the
 	// one cloning, whose Lean would be wrong at a type Rust is known to pass.
+	// Once per function and span: one call may instantiate several cloning functions.
+	let mut clone_refused = HashSet::new();
 	for (holder, origin, refusal) in cx.clone_instantiations(&order) {
 		let did = if cx.shapes.contains_key(&holder) {
 			holder
 		} else {
 			origin
 		};
-		if let Some(shape) = cx.shapes.get_mut(&did) {
+		if let Some(shape) = cx.shapes.get_mut(&did)
+			&& clone_refused.insert((did, refusal.span))
+		{
 			shape.failed = true;
 			cx.refusals.push(refusal);
 		}
@@ -199,8 +203,17 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		.filter(|&&did| !tcx.is_closure_like(did))
 		.map(|&did| {
 			let path = cx.rust_path(did);
-			// One refused through its own closure has that closure's refusal line instead.
-			match through.get(&did).map(|&c| named(c)).filter(|c| *c != path) {
+			// Through its own closures to the first refused callee outside it; one refused by
+			// its own closure's refusal has that line instead.
+			let mut callee = through.get(&did).copied();
+			let mut seen = HashSet::new();
+			while let Some(c) = callee
+				&& named(c) == path
+				&& seen.insert(c)
+			{
+				callee = through.get(&c).copied();
+			}
+			match callee.map(named).filter(|c| *c != path) {
 				Some(callee) => (format!("{path} (calls {callee})"), false),
 				None => (path, !cx.shapes[&did].failed),
 			}
@@ -1066,7 +1079,7 @@ impl<'tcx> Cx<'tcx> {
 					let t = args.type_at(index as usize);
 					let mut params = Vec::new();
 					if !self.clone_copies(t, &mut params) {
-						if refused.insert((caller, span)) {
+						if refused.insert((caller, origin, span)) {
 							let msg = format!("`{}` clones `{t}` here, which may not copy it", self.rust_path(origin));
 							out.push((caller, origin, Refusal { span, msg }));
 						}

@@ -1674,6 +1674,28 @@ pub mod refused {
 		dup(t)
 	}
 
+	pub fn clone_left<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub fn clone_right<U: Clone>(u: &U) -> U {
+		u.clone()
+	}
+
+	/// Passes both its parameters on, so one instantiation of it relies on two cloning functions.
+	pub fn relay<T: Clone, U: Clone>(t: &T, u: &U) -> (T, U) {
+		(clone_left(t), clone_right(u))
+	}
+
+	/// Instantiates `relay` at `Reset` twice in one place the translation does not reach, so both
+	/// `clone_left` and `clone_right` are refused.
+	pub static RELAYED: fn(&Reset, &Reset) -> (Reset, Reset) = relay::<Reset, Reset>;
+
+	/// Calls a function through a closure, whose refused callee its row names.
+	pub fn left_mapped(o: Option<u8>) -> Option<u8> {
+		o.map(|b| clone_left(&b))
+	}
+
 	pub fn dup_byte(b: &u8) -> u8 {
 		dup(b)
 	}
