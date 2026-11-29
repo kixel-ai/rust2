@@ -1,5 +1,5 @@
 //! A model check of the futures C polls and the wakers it polls them with,
-//! `runtime/rt/future.rs`, under loom: every interleaving of a wake from another thread
+//! `runtime/rs/future.rs`, under loom: every interleaving of a wake from another thread
 //! against a poll, a change of waker, a start, and a free, and of a future that is not
 //! `Send` polled and freed from another thread, and those within a preemption bound of one
 //! made on a home, and of two polls of one future, one of which must be refused. Each C waker

@@ -1,11 +1,11 @@
 //! A buffer crossing between two libraries in one process, as two rust2 exports' do, through
-//! its owner's vtable: the runtime, `runtime/rt.rs`, takes a buffer another library made
+//! its owner's vtable: the runtime, `runtime/rs/lib.rs`, takes a buffer another library made
 //! without a copy, and frees it once, through that library's `free`, when the last `Bytes`
 //! sharing it drops. The other library here is a stand-in that counts its frees.
 
-#[path = "../runtime/rt.rs"]
+#[path = "../runtime/rs/lib.rs"]
 #[allow(dead_code, unused_imports, reason = "the test drives the buffers alone")]
-#[allow(clippy::all, reason = "the runtime is linted as the glue's crate")]
+#[allow(clippy::all, unexpected_cfgs, reason = "the runtime is linted, and its features declared, as the glue's crate")]
 mod rt;
 
 use std::ffi::c_void;

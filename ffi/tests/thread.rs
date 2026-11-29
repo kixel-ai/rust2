@@ -1,4 +1,4 @@
-//! A model check of the threads values that are not `Send` stay on, `runtime/rt/thread.rs`,
+//! A model check of the threads values that are not `Send` stay on, `runtime/rs/thread.rs`,
 //! under loom: every interleaving of a free on another thread against its thread's drain,
 //! check, wake, and exit, and those within a preemption bound of calls lent to homes,
 //! which call each other and go idle once no value lives on them. Each value records the thread

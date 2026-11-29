@@ -272,7 +272,7 @@ fn link(abi: &Abi<'_>) -> Result<(String, String), String> {
 		let mut flags = vec![format!("${{SRCDIR}}/lib{p}_{goos}_{goarch}.a")];
 		flags.extend(libs.iter().cloned());
 		// Then the glue's own, which rustc lists after its dependencies', dropping one that
-		// repeats the last: on Android, the log its abort writes to (`runtime/rt/android.rs`).
+		// repeats the last: on Android, the log its abort writes to (`runtime/rs/android.rs`).
 		if goos == "android" && flags.last().map(String::as_str) != Some("-llog") {
 			flags.push("-llog".to_string());
 		}

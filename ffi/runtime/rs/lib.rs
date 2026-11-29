@@ -651,7 +651,7 @@ impl Buf {
 		Self::owned(string.into())
 	}
 
-	#[cfg_attr(not(feature = "web"), allow(unused_mut))]
+	#[cfg_attr(not(feature = "web"), allow(unused_mut, reason = "only the web shrinks it"))]
 	pub fn vec(mut vec: Vec<u8>) -> Self {
 		// The web binding budgets the bytes it holds lent by their length, so their buffer
 		// keeps no spare capacity; wasi-libc's allocator shrinks it in place.

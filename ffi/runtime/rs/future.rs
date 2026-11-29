@@ -2,7 +2,7 @@
 //! handle, polled one call at a time from any thread, and a waker C gives is wrapped once
 //! and dropped once its last clone drops, on whichever thread that is.
 //!
-//! The runtime compiles this beside `rt.rs`, and `ffi/tests/future.rs` under loom, each
+//! The runtime compiles this beside `lib.rs`, and `ffi/tests/future.rs` under loom, each
 //! with its own `Arc`, `AtomicBool`, `Ordering`, and threads.
 
 use std::ffi::c_void;

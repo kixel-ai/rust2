@@ -20,11 +20,11 @@ use crate::ir::{
 	TaskKind, Traits, Type,
 };
 
-const RUNTIME: &str = include_str!("../runtime/rt.rs");
-const ANDROID: &str = include_str!("../runtime/rt/android.rs");
-const BORROW: &str = include_str!("../runtime/rt/borrow.rs");
-const THREAD: &str = include_str!("../runtime/rt/thread.rs");
-const FUTURE: &str = include_str!("../runtime/rt/future.rs");
+const RUNTIME: &str = include_str!("../runtime/rs/lib.rs");
+const ANDROID: &str = include_str!("../runtime/rs/android.rs");
+const BORROW: &str = include_str!("../runtime/rs/borrow.rs");
+const THREAD: &str = include_str!("../runtime/rs/thread.rs");
+const FUTURE: &str = include_str!("../runtime/rs/future.rs");
 
 /// The `cfg` the crate's build script sets, to [`proven`]'s value for the check's profile,
 /// when it builds under that profile, as cargo tells a build script its own. A leaf is then

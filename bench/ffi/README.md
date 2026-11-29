@@ -236,7 +236,7 @@ What they show:
    borrow at the C ABI was a compare-and-swap in and a `fetch_sub` out of the handle's
    `state`, so 4 threads on one handle cost C's getter 99 ns against 3.8 on a handle each.
    Now, once two borrows meet on the count, the handle is biased, and each later borrow
-   publishes it in its thread's slot of a table instead (`ffi/runtime/rt/borrow.rs`, after
+   publishes it in its thread's slot of a table instead (`ffi/runtime/rs/borrow.rs`, after
    BRAVO, Dice and Kogan, USENIX ATC 2019), so threads sharing it write nothing in common.
    C's shared getter is 6.9 ns, within 2 of a handle each.
 2. **The language hold counts take the same table.** Go's, Kotlin's, and a Swift class's
