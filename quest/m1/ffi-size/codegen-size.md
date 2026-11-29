@@ -18,10 +18,6 @@ Decided 2026-11-28 (maintainer, `/quest-plan` in rust2): ✅ pursue all three le
    - **Important `PROVEN` interaction:** `ffi/src/glue.rs`'s generated `build.rs` compares `OPT_LEVEL` against `check.opt_level` (`ffi/src/glue.rs:153`) to set `cfg(rust2_ffi_proven)`. If only the generated glue crate changes `opt-level` while the facade and its dependencies stay at the check's profile, `PROVEN` must still hold so `@FastNative` (Kotlin), GIL-kept leaves (Python), and isolate leaves (Dart) stay enabled. Verify this in tests (`__proven` / leaf checks).
    - Adopt only if `just ffi bench` (and `just ffi bench-android` if available) shows no throughput regression.
 3. **Glue codegen size audit:**
-   - Profile the generated glue functions (`moq::*`, `Java_*`, PyO3, Node, and C-ABI bodies) after [private-abi](/quest/m1/ffi-size/private-abi.md) lands (which already removes unused C thunks and enables `moq_unwind_*` inlining in Kotlin).
+   - Profile the generated glue functions (`moq::*`, `Java_*`, PyO3, Node, and C-ABI bodies) (Kotlin, Python, and Node builds already export no C functions, so the unused C thunks are gone and `moq_unwind_*` can inline into `Java_*`).
    - Factor repeated per-function boilerplate (handle borrow/check scaffolding, UTF-16/UTF-8 conversion, exception throwing, future poll/start wrappers, record encode/decode helpers) into shared non-generic helpers in `ffi/runtime/` (`rt.rs`, `jni.rs`, `python.rs`, `node.rs`), and check whether `#[inline(always)]` in `rt/borrow.rs` / `rt.rs` inflates cold wrappers more than it helps hot paths.
    - Keep `just ffi bench` flat or faster on every language, and keep every surface and protocol test passing.
-
-## Related
-
-- [Omit C ABI exports in Kotlin, Python, and Node builds](/quest/m1/ffi-size/private-abi.md) - removes unused C thunks and unblocks inlining `moq_unwind_*` into `Java_*`, so profile the glue audit after or alongside it

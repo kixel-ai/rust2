@@ -2998,7 +2998,7 @@ def android_check(library, target):
 
 
 def android_library(info, manifest, export_dir, target, out):
-    """`target`'s library for the AAR, the C ABI with its JNI glue, built for its floor. It keeps its line tables: an app's build strips them, and gives
+    """`target`'s library for the AAR, its JNI glue, which exports no C function, built for its floor. It keeps its line tables: an app's build strips them, and gives
     them to Play, which symbolicates a crash in Rust with them."""
     lib, crate = info["lib"], export_dir / "Cargo.toml"
     env = {**reproducible(info, export_dir, target), **android_toolchain(target, ANDROID_API)}
@@ -3015,7 +3015,7 @@ def android_library(info, manifest, export_dir, target, out):
 
 
 def jvm_library(info, manifest, export_dir, target, out):
-    """`target`'s library for the desktop jar, the C ABI with its JNI glue, built as the wheel's
+    """`target`'s library for the desktop jar, its JNI glue, which exports no C function, built as the wheel's
     is: Linux's against the glibc floor, macOS's at the wheels' floor, in SHARED_DIR."""
     env = reproducible(info, export_dir, target)
     if "apple" in target:
