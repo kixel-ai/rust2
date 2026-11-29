@@ -11,17 +11,18 @@ cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARG
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
 
-# The exporter, built by cargo and run apart from it: `cargo run` would hold the target's lock
-# until the export ends, stalling every other cargo here, such as `just ci`'s tests beside its
-# exports. Building under clippy-driver with build.warnings=deny shares the compiled binary
-# with `test`; the driver itself clears both variables on inner cargo calls so target crates
-# never inherit them. It runs without $CARGO, which under mbx's shim would name the cargo the
-# shim chains to, so its checks would compile every crate with no cache, and with the library
-# paths `cargo run` sets for the nightly's rustc_driver, which the dev shell's `env` keeps and
-# macOS's /usr/bin/env would drop. A failed build prints its errors, then env fails on no program.
-exporter_build := "env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver) + " cargo build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'"
-dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }
-exporter := "env -u CARGO " + dylib_path + "=\"$(rustc --print sysroot)/lib:$(rustc --print target-libdir)${" + dylib_path + ":+:$" + dylib_path + "}\" \"$(" + exporter_build + ")\""
+# The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
+# binary with `test`; the driver itself clears both variables on inner cargo calls so target
+# crates never inherit them. It runs without $CARGO, which under mbx's shim would name the
+# cargo the shim chains to, so its checks would compile every crate with no cache.
+exporter_env := "env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver) + " cargo"
+# On Linux, the queue's platform, cargo builds it and the recipe runs it apart from cargo:
+# `cargo run` would hold the target's lock until the export ends, stalling every other cargo
+# here, such as `just ci`'s tests beside its exports. GNU env keeps the library path
+# rustc_driver loads from, which `cargo run` would set. Elsewhere `cargo run` sets that path
+# its platform's way, which macOS's /usr/bin/env would drop off the nightly's runners. A failed
+# build prints its errors, then env fails on no program.
+exporter := if os() == "linux" { "env -u CARGO LD_LIBRARY_PATH=\"$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" \"$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable')\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.

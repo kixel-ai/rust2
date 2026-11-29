@@ -153,7 +153,8 @@ test_release() { python3 -I ffi/release/test_package.py; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock on x86_64 Linux, the queue's runner. They write only target/export,
-# target/surface, and .work, apart from the tests' target/tmp, so they run beside the tests.
+# target/surface, target/moq-c-*, and .work, apart from the tests' target/tmp, so they run
+# beside the tests.
 test_ffi_exports() {
     python3 -I ffi/surface/test_surface.py
     if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
@@ -190,7 +191,8 @@ lanes() {
     local lane pid status=0
     set -m
     for lane in "$@"; do
-        ("$lane" 2>&1 | sed -u "s/^/[${lane#test_}] /") &
+        # No lane reads the terminal, which would stop a background group that did.
+        ("$lane" </dev/null 2>&1 | sed -u "s/^/[${lane#test_}] /") &
         running[$!]=$lane
     done
     set +m

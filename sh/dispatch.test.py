@@ -262,6 +262,14 @@ class LaneTests(unittest.TestCase):
             ["[release] release ok", "[sh] coverage ok", "[sh] dispatch ok"],
         )
 
+    def test_a_lane_fails_at_any_of_its_commands(self):
+        self.lane("sh/dispatch.test.py", "raise SystemExit(3)\n")
+        self.lane("sh/coverage.test.py", "")
+        self.lane("ffi/release/test_package.py", "")
+        result = self.run_tests()
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("test sh failed", result.stderr)
+
     def test_a_failed_lane_ends_the_others(self):
         # The sh lane would write its marker only after the release lane has failed.
         marker = self.repo / "finished"
