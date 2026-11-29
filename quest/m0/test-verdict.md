@@ -19,14 +19,26 @@ shared with other agent sessions, load 6 to 23), a warm edit to one backend
 Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230 and
 813 s in lanes. What remains:
 
-- **What reruns with unchanged inputs.** A no-op `just ffi test` still takes 64 s wall and
-  about 210 CPU seconds. The longest tests are `lock` (38 s, about ten sequential exports),
-  `api_node` (35 s: node, deno and bun, once per case), `api_kotlin`, and each `shapes::gate`
-  (20 to 25 s each). Exports and program runs sit outside `step::Step`, so nothing replays
-  them. Key them on content as `Step` keys builds, listing in `reads` every file a run loads.
-  A replay is sound only for a deterministic run. Before keying the loom binaries (`hold`,
-  `thread`, `borrow`, `future`) on their own bytes, check that a backend edit leaves those
-  bytes unchanged.
+- **What reruns with unchanged inputs.** The longest tests now start first (nextest
+  `priority`): the loom models, 10 to 22 s each, had started last, behind every fixture
+  test, and ended a no-op `just ffi test` (50 to 52 s in nextest; 36 to 44 s with the order,
+  interleaved runs). Traced with `strace -f` on desktop, the programs the tests start spend
+  about 250 s of wall between them on a no-op run: 140 s in 97 rust2-ffi exports, about 80 s
+  in program runs (kotlin 18, python 15, protocol 10, node 9, dotnet 8, deno, dart, bun),
+  and 22 s in 40 glue `cargo build`s. A `python.rs` edit adds a 25 s rebuild and the same
+  mix (exports 145 s). Exports and program runs sit outside `step::Step`, so nothing replays
+  them. Key them on content as `Step` keys builds:
+  - Exports: `Step` keys a program by path and `--version`, so an export's key must also
+    hold rust2-ffi's bytes, digested once per run (`step::once`), and the fixture's sources,
+    lock, and path dependencies. A backend edit then changes every export's key, so exports
+    replay only on no-op and test-only edits; a backend edit gains nothing from them.
+  - Program runs: a backend edit leaves other languages' bindings and libraries unchanged,
+    so their runs would replay. `node_dir` already stages everything Node loads in one
+    directory, which makes `reads` that directory; build the others the same way, and check
+    each `reads` list against one `strace -e trace=openat` of the run. A replay is sound only
+    for a deterministic run. Before keying the loom binaries (`hold`, `thread`, `borrow`,
+    `future`) on their own bytes, check that a backend edit leaves those bytes unchanged.
+  - `tsc` and `kotlinc` (10 s in 3 runs) run unkeyed each time too.
 - **The surface's second api export.** `just ffi surface` exports the api fixture with the
   same arguments as the tests' `api()`, into another directory. Checking `surface/api`
   against the tests' export would drop one api analysis per edit.
@@ -44,9 +56,13 @@ Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230
   named `moq`, its lib name, which is why no `moq_ffi` entry turned up before. On two slow
   runs it went from `enqueued` to `admitted` in 48 and 96 s at `low` priority, charged 1 CPU
   and 2 GiB. The log rotates at 8 MB, about a minute on this host, so it must be read during
-  the run. nextest waits there too: 106 to 485 s at low priority, untimed by nextest. Neither
-  wait is rust2's work: the scheduler shares the host's capacity among every agent's builds.
-  Each compile rust2 avoids also avoids a turn in that queue.
+  the run. nextest waits there too: 106 to 485 s at low priority, untimed by nextest. Each
+  nextest run under mbx's test runner appears to hold an `mbx reserve` of the whole pool (18
+  CPUs, 24 GiB) to start: one was admitted 27 ms before its run's first test, after waiting
+  52 s, and five came within four minutes, waiting 1 to 52 s each. Whether other builds queue
+  behind that reservation, and so behind every agent's test run on the host, is mbx's to
+  answer in dotfiles. Neither wait is rust2's work, but each compile and test rust2 avoids
+  also avoids a turn in that queue.
 - **The queue.** The merge queue runner on `nixos` has not run the lanes yet. Compare its
   `ffi` step's time before and after from the merge groups' logs.
 - **A driver edit.** It selects driver, ffi and ts. A full `just ci` on a shared input
