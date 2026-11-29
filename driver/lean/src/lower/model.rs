@@ -191,7 +191,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"Iterator::any" if self.iter_place(call).is_some() => {
 				let it = self.iter_mut(call)?;
 				let f = self.closure(&call.args[1].node, span)?;
-				bound(compound(format!("Rust.Iter.any {} {}", f.action(), it.paren()), &[&it, &f.f]))
+				bound(compound(
+					format!("Rust.Iter.any {} {}", f.action(), it.paren()),
+					&[&it, &f.f],
+				))
 			}
 			"Iterator::map" | "Iterator::filter" | "Iterator::filter_map" => {
 				let it = self.list(call, 0)?;
@@ -2031,7 +2034,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 			|| self.uses[place.local.as_usize()] != 1
 			|| self.reruns(call.block, place.local)
 		{
-			true => refuse(call.span, "an iterator read after it is partly consumed is not supported"),
+			true => refuse(
+				call.span,
+				"an iterator read after it is partly consumed is not supported",
+			),
 			false => Ok(()),
 		}
 	}
