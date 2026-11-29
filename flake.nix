@@ -288,6 +288,12 @@
             url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.jar";
             hash = "sha256-XKF1s43zMf1kFVs1zYyuElH6nuNpcJs21C4KKIzM4/0=";
           };
+          # XZ for Java, which decompresses the libraries a release's desktop jar bundles, at
+          # the release's own pin (ffi/release/package.py's XZ_JAVA).
+          xz-java = pkgs.fetchurl {
+            url = "https://repo1.maven.org/maven2/org/tukaani/xz/1.12/xz-1.12.jar";
+            hash = "sha256-PhWKh71z2K+0tugjnAE7fQScSFY/RYYM6ZzS5EjPSms=";
+          };
           # .NET Standard 2.1's reference assemblies, the API Unity's scripts compile
           # against, which rust2-ffi's generated C# also builds for; the SDK has none.
           netstandard-ref = pkgs.fetchzip {
@@ -390,6 +396,7 @@
             # compiler on PATH has.
             RUST2_CLANG = "${pkgs.llvmPackages_23.clang}/bin/clang++";
             KOTLINX_COROUTINES = "${kotlinx-coroutines}";
+            XZ_JAVA = "${xz-java}";
             NETSTANDARD_REF = "${netstandard-ref}/ref/netstandard2.1";
             DOTNET_CLI_TELEMETRY_OPTOUT = "1";
             DOTNET_NOLOGO = "1";
