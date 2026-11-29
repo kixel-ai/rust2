@@ -1595,6 +1595,136 @@ pub mod cases {
 			it.any(|t| t == y)
 		}
 	}
+
+	/// Whether a map or set has ever held an item, which only `range`'s panic on bounds out of
+	/// order shows: each function readies one a way, then ranges over `a..=b`.
+	pub mod roots {
+		use std::cmp::Ordering;
+		use std::collections::btree_map::Entry;
+		use std::collections::{BTreeMap, BTreeSet};
+
+		/// A map in a type whose `==` and order are derived, which skip the flag as the map's do.
+		#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+		pub struct Rooted {
+			pub m: BTreeMap<u8, u8>,
+		}
+
+		/// The keys within `a..=b` of `m`, and within `a..b` of `s`.
+		pub fn ranged(m: &BTreeMap<u8, u8>, s: &BTreeSet<u8>, a: u8, b: u8) -> (Vec<u8>, Vec<u8>) {
+			(m.range(a..=b).map(|(k, _)| *k).collect(), s.range(a..b).copied().collect())
+		}
+
+		pub fn new_map(a: u8, b: u8) -> usize {
+			BTreeMap::<u8, u8>::new().range(a..=b).count()
+		}
+
+		pub fn default_map(a: u8, b: u8) -> usize {
+			let r = Rooted::default();
+			r.m.range(a..=b).count()
+		}
+
+		/// What `mem::take` leaves, and what it takes.
+		pub fn taken(mut m: BTreeMap<u8, u8>, a: u8, b: u8) -> (usize, usize) {
+			let t = std::mem::take(&mut m);
+			(m.range(a..=b).count(), t.range(a..=b).count())
+		}
+
+		pub fn removed(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.remove(&k);
+			m.range(a..=b).count()
+		}
+
+		pub fn popped(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.pop_first();
+			m.range(a..=b).count()
+		}
+
+		pub fn retained(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.retain(|_, v| *v > 1);
+			m.range(a..=b).count()
+		}
+
+		/// A clone, which of an empty map is a fresh one.
+		pub fn cloned(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.remove(&k);
+			m.clone().range(a..=b).count()
+		}
+
+		/// An entry matched, which inserts nothing.
+		pub fn entered(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> (bool, usize) {
+			let vacant = match m.entry(k) {
+				Entry::Vacant(_) => true,
+				Entry::Occupied(_) => false,
+			};
+			(vacant, m.range(a..=b).count())
+		}
+
+		pub fn or_inserted(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			*m.entry(k).or_insert(0) += 1;
+			m.remove(&k);
+			m.range(a..=b).count()
+		}
+
+		/// An emptied map against a fresh one, alone and in a type that derives `==` and `Ord`.
+		pub fn compared(k: u8) -> ((bool, Ordering), (bool, Ordering)) {
+			let mut e = BTreeMap::new();
+			e.insert(k, 1u8);
+			e.remove(&k);
+			let f = BTreeMap::new();
+			let (re, rf) = (Rooted { m: e.clone() }, Rooted { m: f.clone() });
+			((e == f, e.cmp(&f)), (re == rf, re.cmp(&rf)))
+		}
+
+		pub fn new_set(a: u8, b: u8) -> usize {
+			BTreeSet::<u8>::new().range(a..=b).count()
+		}
+
+		pub fn from_none(a: u8, b: u8) -> usize {
+			BTreeSet::<u8>::from([]).range(a..=b).count()
+		}
+
+		/// A set collected from what a filter keeps, which may be nothing.
+		pub fn collected(v: &[u8], a: u8, b: u8) -> usize {
+			let s: BTreeSet<u8> = v.iter().copied().filter(|x| *x > 200).collect();
+			s.range(a..=b).count()
+		}
+
+		pub fn extended(v: &[u8], a: u8, b: u8) -> usize {
+			let mut s = BTreeSet::new();
+			s.extend(v.iter().copied().filter(|x| *x > 200));
+			s.range(a..=b).count()
+		}
+
+		pub fn set_removed(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			s.range(a..=b).count()
+		}
+
+		pub fn set_popped(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.pop_first();
+			s.range(a..=b).count()
+		}
+
+		pub fn set_cloned(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			s.clone().range(a..=b).count()
+		}
+
+		/// An emptied set against a fresh one, in an `Option`.
+		pub fn set_compared(k: u8) -> bool {
+			let mut e = BTreeSet::new();
+			e.insert(k);
+			e.remove(&k);
+			Some(e) == Some(BTreeSet::new())
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -2364,10 +2494,24 @@ pub mod refused {
 		v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| c + b)).count()
 	}
 
-	/// `BTreeMap::range`, which panics on bounds out of order only once the map has held an
-	/// entry, even one since removed.
-	pub fn range_of(m: &std::collections::BTreeMap<u8, u8>, a: u8, b: u8) -> usize {
-		m.range(a..=b).count()
+	/// A range unbounded on one side, which has no model.
+	pub fn range_from(m: &std::collections::BTreeMap<u8, u8>, a: u8) -> usize {
+		m.range(a..).count()
+	}
+
+	/// A set passed where `PartialEq` is bound, whose Lean instance is a `DecidableEq`, which a
+	/// set has none of.
+	pub fn same_sets(a: &BTreeSet<u8>, b: &BTreeSet<u8>) -> bool {
+		same(a, b)
+	}
+
+	fn same<T: PartialEq>(a: &T, b: &T) -> bool {
+		a == b
+	}
+
+	/// A map of sets, whose clone clones each set, which forgets whether it held an item.
+	pub fn clone_nested(m: &std::collections::BTreeMap<u8, BTreeSet<u8>>) -> std::collections::BTreeMap<u8, BTreeSet<u8>> {
+		m.clone()
 	}
 
 	/// Stepping a `RangeInclusive`, which keeps whether it is exhausted.
