@@ -868,7 +868,8 @@ of them:
   source, as a generator of the crate's own that wraps it, such as kio's, calls them. A
   generator of the crate's own, seeded, has `random` and `random_range` sampled from its
   `try_next_u32` and `try_next_u64` as `rand`'s are, bit for bit: `rand`'s own seeded
-  generators, such as `StdRng`, are refused.
+  generators, such as `StdRng`, are refused, and so is a `rand` built with its `unbiased`
+  feature, whose sampler loops where the biased one the runtime mirrors does not.
 - tokio's `sync::mpsc`, bounded and unbounded, `sync::watch`, and `sync::oneshot` map to
   `rs/tokio.ts`, which keeps each channel's waiters in queues it wakes as tokio's do: a
   bounded channel's senders wait for room in turn, first come first served, each permit

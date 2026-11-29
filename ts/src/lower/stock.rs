@@ -937,7 +937,8 @@ fn rand<'tcx>(
 	if tcx.def_kind(call.def_id) == DefKind::Fn && matches!(name, "rng" | "thread_rng") {
 		return Some(Expr::rs("randRng", vec![]));
 	}
-	// The generator's own impls of `TryRng`, which draw from the platform's source.
+	// The thread's own impl of `TryRng`, reached as its resolved method; the arm of `call` above
+	// is the same draws reached as the trait's.
 	if owner == "TryRng" {
 		let imp = tcx.impl_of_assoc(call.def_id)?;
 		let thread = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
@@ -1009,8 +1010,15 @@ fn random_with<'tcx>(
 	out: &mut Vec<Stmt>,
 ) -> Option<Expr> {
 	let tcx = b.t.tcx;
-	// A `&mut` to a value JS copies would be a place, which the draws don't read.
-	if b.t.needs_place(generator) {
+	// A `&mut` to a value JS copies would be a place, which the draws don't read. A generator
+	// of a stock crate, such as `StdRng`, is the crate's own draws, which are not translated.
+	if b.t.needs_place(generator)
+		|| b.t.std_of(generator).is_none()
+			&& generator
+				.peel_refs()
+				.ty_adt_def()
+				.is_some_and(|adt| is_stock(tcx, adt.did()))
+	{
 		return None;
 	}
 	let ty = targ(call.args, 1);
@@ -1018,16 +1026,36 @@ fn random_with<'tcx>(
 		true => None,
 		false => Some(Int::of(ty)?),
 	};
-	let rand_core = tcx
-		.crates(())
-		.iter()
-		.copied()
-		.find(|&c| tcx.crate_name(c).as_str() == "rand_core")?;
-	let try_rng = tcx
-		.traits(rand_core)
-		.iter()
-		.copied()
-		.find(|&tr| tcx.item_name(tr).as_str() == "TryRng")?;
+	// The range's form, which picks the sampler, before anything is emitted.
+	let form = match (name, int) {
+		("random_range", Some(_)) => Some(match b.t.std_of(targ(call.args, 2))? {
+			Std::Range => "randRangeWith",
+			Std::RangeTo => "randRangeWith",
+			Std::RangeInclusive => "randRangeInclusiveWith",
+			// `rand` samples `..=b` only of unsigned integers.
+			Std::RangeToInclusive => "randRangeToInclusiveWith",
+			_ => return None,
+		}),
+		("random", _) => None,
+		_ => return None,
+	};
+	if form.is_some() && unbiased(tcx) {
+		return Some(b.err(
+			call.span,
+			"`random_range` of `rand` built with its `unbiased` feature, which is not supported",
+		));
+	}
+	// The `rand_core` that `rand` reads, when a crate holds others.
+	let try_rng = tcx.crates(()).iter().find_map(|&c| {
+		(tcx.crate_name(c).as_str() == "rand_core")
+			.then(|| {
+				tcx.traits(c)
+					.iter()
+					.copied()
+					.find(|&tr| tcx.item_name(tr).as_str() == "TryRng")
+			})
+			.flatten()
+	})?;
 	let mut args = args.into_iter();
 	let receiver = args.next()?;
 	let receiver = b.spill(receiver, "rng", out);
@@ -1053,17 +1081,15 @@ fn random_with<'tcx>(
 		("random_range", Some(int)) => {
 			let (bits, signed) = width(int);
 			let range = args.next()?;
-			let (f, mut values) = match b.t.std_of(targ(call.args, 2))? {
-				Std::Range => {
+			let (f, mut values) = match form? {
+				f @ "randRangeWith" if b.t.std_of(targ(call.args, 2)) == Some(Std::Range) => {
 					let range = b.spill(range, "range", out);
 					let (start, end) = (range.clone().member("start"), range.member("end"));
-					("randRangeWith", vec![start, end])
+					(f, vec![start, end])
 				}
-				Std::RangeTo => ("randRangeWith", vec![int.lit(0), range.member("end")]),
-				Std::RangeInclusive => ("randRangeInclusiveWith", vec![range]),
-				// `rand` samples `..=b` only of unsigned integers.
-				Std::RangeToInclusive => ("randRangeToInclusiveWith", vec![range.member("end")]),
-				_ => return None,
+				f @ "randRangeWith" => (f, vec![int.lit(0), range.member("end")]),
+				f @ "randRangeInclusiveWith" => (f, vec![range]),
+				f => (f, vec![range.member("end")]),
 			};
 			values.extend([bits, signed]);
 			values.extend(draws);
@@ -1093,4 +1119,34 @@ fn targ_is_u8(ty: Ty<'_>) -> bool {
 /// Whether `ty` is `&[u8]`.
 fn is_bytes_ref(ty: Ty<'_>) -> bool {
 	matches!(ty.kind(), ty::Ref(_, inner, _) if matches!(inner.kind(), ty::Slice(e) if matches!(e.kind(), ty::Uint(ty::UintTy::U8))))
+}
+
+/// Whether `rand` is built with its `unbiased` feature, which samples a range of `u32` in a
+/// loop where Canon's biased method, the one the runtime mirrors, has none.
+fn unbiased(tcx: TyCtxt<'_>) -> bool {
+	let Some(rand) = tcx
+		.crates(())
+		.iter()
+		.copied()
+		.find(|&c| tcx.crate_name(c).as_str() == "rand")
+	else {
+		return false;
+	};
+	let Some(sampler) = tcx
+		.traits(rand)
+		.iter()
+		.copied()
+		.find(|&t| tcx.item_name(t).as_str() == "UniformSampler")
+	else {
+		return false;
+	};
+	tcx.all_impls(sampler).any(|imp| {
+		let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+		matches!(ty.kind(), ty::Adt(adt, args) if tcx.item_name(adt.did()).as_str() == "UniformInt"
+			&& matches!(args.type_at(0).kind(), ty::Uint(ty::UintTy::U32)))
+			&& tcx.associated_item_def_ids(imp).iter().any(|&f| {
+				tcx.item_name(f).as_str() == "sample_single_inclusive"
+					&& rustc_data_structures::graph::is_cyclic(&tcx.optimized_mir(f).basic_blocks)
+			})
+	})
 }

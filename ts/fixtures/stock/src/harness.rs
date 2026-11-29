@@ -181,7 +181,7 @@ fn random(data: &[u8], out: &mut Vec<u8>) {
 		return;
 	};
 	let mut rng = rand::rng();
-	let in_range = match kind % 10 {
+	let in_range = match kind % 11 {
 		0 => {
 			let x = rng.random_range(a..b);
 			a <= x && x < b
@@ -225,6 +225,15 @@ fn random(data: &[u8], out: &mut Vec<u8>) {
 			let hi = u64::MAX - u64::from(a);
 			rng.random_range(..=b) <= b && rng.random_range(..=hi) <= hi
 		}
+		9 => {
+			// The thread's draws through a wrapper of the crate's own, as kio's `Rng` forwards them.
+			let mut forward = Forward(rng);
+			let (x, y) = (forward.try_next_u32().unwrap(), forward.try_next_u64().unwrap());
+			let mut bytes = [0u8; 3];
+			forward.try_fill_bytes(&mut bytes).unwrap();
+			let z = forward.random_range(a..=b.max(a));
+			u64::from(x) == u64::from(x) && y == y && z >= a
+		}
 		_ => {
 			let (x, y): (u64, i16) = (rng.random(), rng.random());
 			let flag: bool = rand::rng().random();
@@ -232,6 +241,25 @@ fn random(data: &[u8], out: &mut Vec<u8>) {
 		}
 	};
 	out.push(in_range as u8);
+}
+
+/// The thread's generator behind a type of the crate's own, whose draws are its own.
+struct Forward(rand::rngs::ThreadRng);
+
+impl TryRng for Forward {
+	type Error = Infallible;
+
+	fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+		self.0.try_next_u32()
+	}
+
+	fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+		self.0.try_next_u64()
+	}
+
+	fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
+		self.0.try_fill_bytes(dst)
+	}
 }
 
 /// A generator of the crate's own, which `rand` samples from its two draws: xorshift64*, whose

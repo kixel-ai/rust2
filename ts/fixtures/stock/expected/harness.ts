@@ -4,6 +4,7 @@ import * as rs from "./rs.ts";
 import { bytesMut, far, reclaims, reads, deques, dyns, late, vecSpares, chunks, slices as buf_slices, writes, edits, owners, chains, vectored, strings as buf_strings, scalarEncodes } from "./buf.ts";
 import { isSomeAnd$1s2u5lz, unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
 import { strings as fixed_strings } from "./fixed.ts";
+import * as Forward from "./harness.Forward.ts";
 import * as Owner from "./harness.Owner.ts";
 import * as Xorshift from "./harness.Xorshift.ts";
 import { map as maps_map, table, capacity, linked, linkedIters, nested, ownHasher, ownFromIter, equal, defaultHasher } from "./maps.ts";
@@ -205,9 +206,9 @@ export function random(dataData: Uint8Array, dataStart: number, dataLen: number,
 		const kind: rs.u8 = dataData[dataStart];
 		const a: rs.u8 = dataData[dataStart + 1];
 		const b: rs.u8 = dataData[dataStart + 2];
-		rs.randRng();
+		const rng: rs.ThreadRng = rs.randRng();
 		b1: {
-			const _10: rs.u8 = rs.u8Rem(kind, 10);
+			const _10: rs.u8 = rs.u8Rem(kind, 11);
 			if (_10 === 0) {
 				const range4 = new rs.Range(a, b);
 				const x: rs.u8 = rs.randRange(range4.start, range4.end, 8, false) as rs.u8;
@@ -296,14 +297,36 @@ export function random(dataData: Uint8Array, dataStart: number, dataLen: number,
 					const _112: rs.u64 = rs.randRangeToInclusive({ end: hi4, inclusive: true }.end, 64) as rs.u64;
 					inRange = typeof _112 === "number" && typeof hi4 === "number" ? _112 <= hi4 : rs.u64Le(_112, hi4);
 				}
+			} else if (_10 === 9) {
+				const forward: Forward.Forward = { _0: rng };
+				const _119: [rs.u32, rs.u64] = [rs.resultUnwrap(Forward.tryNextU32$rand_TryRng(forward), (value: never, _f: rs.Formatter) => rs.unreachable(value)), rs.resultUnwrap(Forward.tryNextU64$rand_TryRng(forward), (value: never, _f: rs.Formatter) => rs.unreachable(value))];
+				const x7: rs.u32 = _119[0];
+				const y: rs.u64 = _119[1];
+				const bytes: Uint8Array = rs.bytes(3);
+				Forward.tryFillBytes$rand_TryRng(forward, rs.byteSliceFrom(bytes));
+				rs.resultUnwrap(rs.OK as rs.Result<undefined, never>, (value: never, _f: rs.Formatter) => rs.unreachable(value));
+				const _134: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(a, rs.max(b, a), rs.u8Step);
+				const rng2 = forward;
+				b3: {
+					const z: rs.u8 = rs.randRangeInclusiveWith(_134, 8, false, () => Forward.tryNextU32$rand_TryRng(rng2), () => Forward.tryNextU64$rand_TryRng(rng2)) as rs.u8;
+					const _137: rs.u64 = x7 as rs.u64;
+					const _138: rs.u64 = x7 as rs.u64;
+					if (typeof _137 === "number" && typeof _138 === "number" ? _137 === _138 : rs.u64Eq(_137, _138)) {
+						if (typeof y === "number" && typeof y === "number" ? y === y : rs.u64Eq(y, y)) {
+							inRange = z >= a;
+							break b3;
+						}
+					}
+					inRange = false;
+				}
 			} else {
-				const _117: [rs.u64, rs.i16] = [rs.randInt(64, false) as rs.u64, rs.randInt(16, true) as rs.i16];
-				const x7: rs.u64 = _117[0];
-				const y: rs.i16 = _117[1];
+				const _142: [rs.u64, rs.i16] = [rs.randInt(64, false) as rs.u64, rs.randInt(16, true) as rs.i16];
+				const x8: rs.u64 = _142[0];
+				const y2: rs.i16 = _142[1];
 				rs.randRng();
 				const flag: boolean = rs.randBool();
-				if (typeof x7 === "number" && typeof x7 === "number" ? x7 === x7 : rs.u64Eq(x7, x7)) {
-					if (y === y) {
+				if (typeof x8 === "number" && typeof x8 === "number" ? x8 === x8 : rs.u64Eq(x8, x8)) {
+					if (y2 === y2) {
 						if (!flag) {
 							inRange = !flag;
 							break b1;

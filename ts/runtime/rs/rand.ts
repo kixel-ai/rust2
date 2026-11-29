@@ -6,7 +6,7 @@
 // functions sample them. `rs.ts` re-exports all of it.
 
 import { Ok, OK, panic, type RangeInclusive, type Result } from "../rs.ts";
-import { intFromBig, intToBig, type Limbs } from "./int.ts";
+import { intFromBig, intToBig, type Limbs, type u32, type u64 } from "./int.ts";
 import type { Location } from "./location.ts";
 
 /** `rand::rngs::ThreadRng`: a handle to the platform's source, which holds no state. */
@@ -80,13 +80,13 @@ export function randRangeToInclusive(hi: number | Limbs, bits: number): number |
 export type Draw = () => Result<number | Limbs, never>;
 
 /** `TryRng::try_next_u32` of the thread's generator. */
-export function randNextU32(): Result<number | Limbs, never> {
-	return Ok(randInt(32, false));
+export function randNextU32(): Result<u32, never> {
+	return Ok(randInt(32, false) as u32);
 }
 
 /** `TryRng::try_next_u64` of the thread's generator. */
-export function randNextU64(): Result<number | Limbs, never> {
-	return Ok(randInt(64, false));
+export function randNextU64(): Result<u64, never> {
+	return Ok(randInt(64, false) as u64);
 }
 
 /** `TryRng::try_fill_bytes` of the thread's generator: `dst`, filled. */
