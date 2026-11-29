@@ -3790,7 +3790,7 @@ fn go_module_resolves_missing_parent() {
 	assert!(!root.join("bind").exists());
 	let baseline = root.join("baseline.json");
 	std::fs::write(&baseline, "{}").unwrap();
-	let mut generated = Output {
+	let generated = Output {
 		names: Default::default(),
 		files: vec![],
 		stale: vec![output.join("go")],
@@ -3802,7 +3802,10 @@ fn go_module_resolves_missing_parent() {
 	#[cfg(unix)]
 	{
 		std::os::unix::fs::symlink(&root, root.join("alias")).unwrap();
-		generated.stale = vec![root.join("alias/new/..")];
+		let generated = Output {
+			stale: vec![root.join("alias/new/..")],
+			..generated
+		};
 		assert!(
 			generated
 				.check_baseline(&baseline)
