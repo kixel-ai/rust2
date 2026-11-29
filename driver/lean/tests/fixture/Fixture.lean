@@ -1949,13 +1949,13 @@ def cases.calls.released.closure1 (arg1 : UInt8) (j : UInt8) (h : cases.calls.He
 
 def cases.calls.released (m : (Rust.BTreeMap UInt8 cases.calls.Held)) (k : UInt8) («by» : UInt8) : Rust.M ((Rust.BTreeMap UInt8 cases.calls.Held) × Bool × Bool × Bool) := do
   let mut m := m
-  let r ← cases.calls.unhold m k (fun a₁ a₂ => pure ((cases.calls.released.closure0 «by») a₁ a₂))
+  let r ← cases.calls.unhold m k (fun a₁ a₂ => do pure ((cases.calls.released.closure0 «by») a₁ a₂))
   let a := r.1
   m := r.2
   let r1 ← cases.calls.unhold m k (cases.calls.released.closure1 «by»)
   let b := r1.1
   m := r1.2
-  let r2 ← cases.calls.unhold m «by» (fun a₁ a₂ => pure ((cases.calls.cleared) a₁ a₂))
+  let r2 ← cases.calls.unhold m «by» (fun a₁ a₂ => do pure ((cases.calls.cleared) a₁ a₂))
   let c := r2.1
   m := r2.2
   return (m, a, b, c)
@@ -2047,12 +2047,47 @@ def cases.calls.adapted.closure3 (arg1 : UInt8) (w : (cases.calls.Wrap UInt8)) :
 
 def cases.calls.adapted (x : UInt8) (k : UInt8) : Rust.M (UInt8 × (UInt8 × UInt8) × UInt8 × UInt8) := do
   let inc := k
-  let t6 := (← cases.calls.run (fun a₁ => do pure ((), ← (cases.calls.adapted.closure1 k) a₁)) x)
+  let t6 := (← cases.calls.run (fun a₁ => do pure ((), (← (cases.calls.adapted.closure1 k) a₁))) x)
   let set := t6.2
   let added := (← cases.calls.run (cases.calls.adapted.closure2 k) x)
   let t18 := inc
   let t16 := (← cases.calls.again (cases.calls.adapted.closure0 t18) x)
   return (set, added, t16, (← cases.calls.wrapped (cases.calls.adapted.closure3 k) x))
+
+def cases.calls.echo {R : Type} [Inhabited R] (x : UInt8) (r : R) : Rust.M (R × UInt8) := do
+  let mut x := x
+  x := (← x +? 1)
+  return (r, x)
+
+def cases.calls.relay {R : Type} [Inhabited R] (f : (UInt8 → R → Rust.M (R × UInt8))) (x : UInt8) (r : R) : Rust.M (R × UInt8) := do
+  let mut y := x
+  let r2 ← f y r
+  let r1 := r2.1
+  y := r2.2
+  return (r1, y)
+
+def cases.calls.poke (f : (UInt8 → Unit → Rust.M UInt8)) (x : UInt8) : Rust.M UInt8 := do
+  let mut y := x
+  let r ← f y ()
+  y := r
+  return y
+
+def cases.calls.forward (g : (UInt8 → Rust.M UInt8)) (x : UInt8) : Rust.M UInt8 := do
+  let t3 := (← cases.calls.run (fun a₁ => do pure ((), (← g a₁))) x)
+  return t3.2
+
+def cases.calls.layouts.closure0 (arg1 : UInt8) (y : UInt8) : Rust.M UInt8 := do
+  let mut y := y
+  let t5 := arg1
+  let t3 := t5
+  y := (← y +? t3)
+  return y
+
+def cases.calls.layouts (x : UInt8) (k : UInt8) : Rust.M (UInt8 × (UInt8 × UInt8) × UInt8 × UInt8) := do
+  let t3 := (← cases.calls.poke (fun a₁ a₂ => do pure (← (cases.calls.echo) a₁ a₂).2) x)
+  let t5 := (← cases.calls.relay (cases.calls.echo) x k)
+  let t9 := (← cases.calls.relay (cases.calls.echo) k ())
+  return (t3, t5, t9.2, (← cases.calls.forward (cases.calls.layouts.closure0 k) x))
 
 def cases.calls.same {F : Type} [Inhabited F] [DecidableEq F] (a : F) (b : F) : Bool :=
   decide (a = b)

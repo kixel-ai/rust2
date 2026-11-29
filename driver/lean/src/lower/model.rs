@@ -27,8 +27,8 @@ pub(super) struct Lambda {
 	/// Whether it takes a `&mut`, so returns the value it wrote there after its result, or alone
 	/// when the result is `()`.
 	writes: bool,
-	/// Whether its result is `()`.
-	unit: bool,
+	/// Whether its definition's own result is `()`, which a generic one is not.
+	pub(super) unit: bool,
 	/// What it captures, if it changes it: then `f` takes it first and returns it after its
 	/// result, as [`Takes::State`] models thread it.
 	state: Option<Ex>,
@@ -1766,9 +1766,14 @@ impl<'tcx> Fx<'_, 'tcx> {
 		// result, as a parameter bounded by `Fn` returns it.
 		let lone_mut =
 			|t: &Ty<'tcx>| matches!(t.kind(), ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner));
+		// Its own type takes each `&mut` as one, rather than as a type parameter made one here.
+		let own = |callee: DefId| tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
 		let written = takes == Takes::Fn
-			&& resolve_local(tcx, self.env, f, args).is_some()
-			&& sig.inputs().iter().all(|t| lone_mut(t) || !self.cx.holds_mut(*t));
+			&& resolve_local(tcx, self.env, f, args).is_some_and(|(callee, _)| {
+				sig.inputs().iter().zip(own(callee).inputs()).all(|(t, d)| {
+					(lone_mut(t) && matches!(d.kind(), ty::Ref(_, _, ty::Mutability::Mut))) || !self.cx.holds_mut(*t)
+				})
+			});
 		if !written && sig.inputs().iter().any(|t| self.cx.holds_mut(*t)) {
 			// `Option::take` and `mem::take`, which leave `None` or the `Default` behind.
 			let key = self.cx.std_key(f);
@@ -1828,7 +1833,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 				f: atom(format!("({text})")),
 				monadic: self.cx.shapes.get(&callee).is_none_or(|s| s.monadic || s.failed),
 				writes: false,
-				unit: sig.output().is_unit(),
+				// As its definition's type has it, which a generic result keeps.
+				unit: own(callee).output().is_unit(),
 				state: None,
 			});
 		}

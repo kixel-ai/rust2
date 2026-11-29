@@ -1473,16 +1473,18 @@ impl<'tcx> Cx<'tcx> {
 			"Map" | "Peekable" | "Copied" | "Cloned" | "Enumerate" | "Rev" => self.reserves(args.type_at(0)),
 			"Chain" => self.reserves(args.type_at(0)) || self.reserves(args.type_at(1)),
 			// An array per item hints its length times the source's.
-			"FlatMap" => self.reserves(args.type_at(0)) && matches!(args.type_at(1).peel_refs().kind(), ty::Array(..)),
+			"FlatMap" => self.reserves(args.type_at(0)) && self.nonempty_array(args.type_at(1)),
 			"Flatten" => {
 				let source = args.type_at(0);
-				self.reserves(source)
-					&& self
-						.item(source)
-						.is_some_and(|t| matches!(t.peel_refs().kind(), ty::Array(..)))
+				self.reserves(source) && self.item(source).is_some_and(|t| self.nonempty_array(t))
 			}
 			_ => false,
 		}
+	}
+
+	/// Whether `ty`, behind any references, is an array of a length that may not be zero.
+	fn nonempty_array(&self, ty: Ty<'tcx>) -> bool {
+		matches!(ty.peel_refs().kind(), ty::Array(_, len) if len.try_to_target_usize(self.tcx) != Some(0))
 	}
 
 	/// Whether an adaptor may take a function of type `ty`: a translated closure, or a `std`
@@ -4343,42 +4345,47 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				);
 			}
 		}
+		// The function's text, whether it is in `Rust.M`, and whether its own type, which may be
+		// generic, keeps a `()` result beside a `&mut` it writes, as the callee's type may not.
 		let ty = op.ty(self.body, tcx);
-		if let ty::Param(p) = ty.peel_refs().kind()
-			&& self.cx.fn_param_of(self.did, p.index).is_some()
-		{
-			return self.operand(op, span);
+		let (f, monadic, unit) = match ty.peel_refs().kind() {
+			ty::Param(p) if let Some((_, own)) = self.cx.fn_param_of(self.did, p.index) => {
+				(self.operand(op, span)?, true, own.is_unit())
+			}
+			_ => {
+				let f = self.closure_in(op, span, Some(ops), model::Takes::Fn)?;
+				(f.f, f.monadic, f.unit)
+			}
+		};
+		if inputs.is_empty() {
+			let text = match monadic {
+				_ if matches!(ty.peel_refs().kind(), ty::Param(_)) => return Ok(f),
+				true => format!("(fun _ => {})", f.text),
+				false => format!("(fun _ => pure {})", f.paren()),
+			};
+			return Ok(atom_of(text, &[&f]));
 		}
-		let f = self.closure_in(op, span, Some(ops), model::Takes::Fn)?;
-		// The callee's type keeps a result that is `()` only here, such as a generic `R`, which
-		// the function's own type leaves out beside a `&mut` it writes.
-		let given = ty::EarlyBinder::bind(tcx, output)
-			.instantiate(tcx, gargs)
-			.skip_norm_wip();
 		let wrote = inputs
 			.iter()
 			.any(|t| matches!(t.kind(), ty::Ref(_, _, ty::Mutability::Mut)));
-		let unit = wrote && given.is_unit() && !output.is_unit();
+		let keeps = |unit: bool| !(wrote && unit);
 		// Names no Rust identifier takes, so the function's own text never names them.
-		let xs: Vec<String> = (1..=inputs.len())
+		let xs = (1..=inputs.len())
 			.map(|i| format!("a{}", char::from_u32(0x2080 + i as u32).unwrap_or('_')))
-			.collect();
-		let text = match (xs.is_empty(), f.monadic, unit) {
-			(true, true, _) => format!("(fun _ => {})", f.f.text),
-			(true, false, _) => format!("(fun _ => pure {})", f.f.paren()),
-			(false, true, false) => return Ok(f.f),
-			(false, false, false) => format!("(fun {} => pure ({} {}))", xs.join(" "), f.f.text, xs.join(" ")),
-			(false, true, true) => {
-				format!(
-					"(fun {} => do pure ((), ← {} {}))",
-					xs.join(" "),
-					f.f.text,
-					xs.join(" ")
-				)
-			}
-			(false, false, true) => format!("(fun {} => pure ((), {} {}))", xs.join(" "), f.f.text, xs.join(" ")),
+			.collect::<Vec<_>>()
+			.join(" ");
+		let got = match monadic {
+			true => format!("(← {} {xs})", f.text),
+			false => format!("({} {xs})", f.text),
 		};
-		Ok(atom_of(text, &[&f.f]))
+		let body = match (keeps(output.is_unit()), keeps(unit)) {
+			(true, false) => format!("((), {got})"),
+			(false, true) => format!("{got}.2"),
+			_ if monadic => return Ok(f),
+			_ => got,
+		};
+		let text = format!("(fun {xs} => do pure {body})");
+		Ok(atom_of(text, &[&f]))
 	}
 
 	/// A call through `Fn`, `FnMut`, or `FnOnce` of a value of type `callee`: a translated closure,

@@ -1300,6 +1300,35 @@ pub mod cases {
 			(set, added, again(&inc, x), wrapped(|w| w.0 / 2 + k, x))
 		}
 
+		/// Writes `x` and returns `r`, its own result generic.
+		fn echo<R>(x: &mut u8, r: R) -> R {
+			*x += 1;
+			r
+		}
+
+		fn relay<R>(f: impl Fn(&mut u8, R) -> R, x: u8, r: R) -> (R, u8) {
+			let mut y = x;
+			let r = f(&mut y, r);
+			(r, y)
+		}
+
+		fn poke(f: impl Fn(&mut u8, ()), x: u8) -> u8 {
+			let mut y = x;
+			f(&mut y, ());
+			y
+		}
+
+		/// Its own callback, returning `()`, passed on where `run` keeps a generic result.
+		fn forward(g: impl Fn(&mut u8), x: u8) -> u8 {
+			run(&g, x).1
+		}
+
+		/// A generic function passed where its result is `()`, kept and left out, and a callback
+		/// passed on.
+		pub fn layouts(x: u8, k: u8) -> (u8, (u8, u8), u8, u8) {
+			(poke(echo, x), relay(echo, x, k), relay(echo::<()>, k, ()).1, forward(|y| *y += k, x))
+		}
+
 		/// A callback bounded by another trait too, which stays a type parameter.
 		pub fn same<F: Fn() -> u8 + PartialEq>(a: F, b: F) -> bool {
 			a == b

@@ -289,7 +289,8 @@ def case : D (List String) := do
       (pair (map u8 held) (pair boolean (pair boolean boolean)))
     let applied ← expect "applied" (cases.calls.applied a b) (pair u8 (pair u8 (pair u8 u8)))
     let adapted ← expect "adapted" (cases.calls.adapted a b) (pair u8 (pair (pair u8 u8) (pair u8 u8)))
-    pure (direct ++ bumped ++ released ++ applied ++ adapted)
+    let layouts ← expect "layouts" (cases.calls.layouts a b) (pair u8 (pair (pair u8 u8) (pair u8 u8)))
+    pure (direct ++ bumped ++ released ++ applied ++ adapted ++ layouts)
   | 54 =>
     let n ← u64; let x ← u8; let y ← u8; let w ← arr u8
     let first ← expect "first" (cases.steps.first n) (opt u64)
