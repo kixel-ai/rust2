@@ -9,14 +9,40 @@ show which checks account for the remaining wait.
 
 ## Plan
 
-Replay real edits to a language backend, the shared driver, and an FFI fixture
-through `just ci`. Record elapsed time through the verdict and CPU time by check;
-measure the queue candidate separately. The dispatcher already selects modules.
-In the [old queue measurements](/bench/ffi/README.md) a cache fix saved about 40 s
-on export while nextest still took 535 to 860 s. Profile the current runner.
+`just ci`'s test phase runs each selected module, and ffi's export checks beside its
+nextest run, as concurrent lanes, and the ffi recipes run the exporter outside cargo's
+build lock, which `cargo run` held for a whole export. Measured on desktop (24 cores,
+shared with other agent sessions, load 6 to 23), a warm edit to one backend
+(`ffi/src/python.rs`) costs about 530 to 590 CPU seconds through `just ci --only=lint,quest,ffi`.
+Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230 and
+813 s in lanes. What remains:
 
-Trace the slowest selected module to the builds, fixture exports and test runs
-that an edit invalidates. Try reusing identical artifacts or results where their
-inputs can be tracked. Compare verdicts with the full affected suite on passing
-and deliberately failing edits, including a shared input that affects several
-backends. Report any work shifted to the queue or nightly and its cost.
+- **The stand-in facade's check.** `moq-write`'s export of `.work/moq-ffi` took 6.4 to
+  10.8 s in 5 of 14 runs and 40 s to 7 minutes in the other 9. The slow runs include
+  standalone and serial ones, and a fixture-only edit that left both rust2-ffi and moq unchanged. Its rustc runs
+  under the rust2-ffi wrapper and never goes through mbx's scheduler, so the wait is
+  inside the check. It now bounds the export lane. Sample that run's own rustc with `perf`
+  to tell computation from a wait, then fix the cause.
+- **What reruns with unchanged inputs.** A no-op `just ffi test` still takes 64 s wall and
+  about 210 CPU seconds. The longest tests are `lock` (38 s, about ten sequential exports),
+  `api_node` (35 s: node, deno and bun, once per case), `api_kotlin`, and each `shapes::gate`
+  (20 to 25 s each). Exports and program runs sit outside `step::Step`, so nothing replays
+  them. Key them on content as `Step` keys builds, listing in `reads` every file a run loads.
+  A replay is sound only for a deterministic run. Before keying the loom binaries (`hold`,
+  `thread`, `borrow`, `future`) on their own bytes, check that a backend edit leaves those
+  bytes unchanged.
+- **The surface's second api export.** `just ffi surface` exports the api fixture with the
+  same arguments as the tests' `api()`, into another directory. Checking `surface/api`
+  against the tests' export would drop one api analysis per edit.
+- **mbx's machine-wide scheduler.** nextest waited 106 to 485 s for "machine-wide scheduler
+  capacity" at low priority, and nextest does not time that wait. It belongs to mbx and the
+  shared host, not to rust2, but it is the largest term in a developer's wait there.
+- **The queue.** The merge queue runner on `nixos` has not run the lanes yet. Compare its
+  `ffi` step's time before and after from the merge groups' logs.
+- **A driver edit.** It selects driver, ffi and ts. A full `just ci` on a shared input
+  (lint, quest, sh, release, driver, ffi and ts in lanes) took 497 s, with ts cold.
+  Replay a warm driver edit once the facade check is fixed.
+
+Compare verdicts with the full affected suite on passing and deliberately failing edits,
+including a shared input that affects several backends. Report any work shifted to the
+queue or nightly and its cost.
