@@ -40,8 +40,10 @@ Bump a pin in its own change, since numbers on either side of it do not compare.
 - `test-run`: run those tests, already built.
 - `test-edit`: rebuild the tests after the hub edit, as CI does when its compilation cache serves every dependency.
 
-The leaf and hub edits rewrite a marker function appended to the crate root, which nothing calls; the body edits rewrite a statement at the top of the body.
+The leaf and hub edits rewrite a marker function appended to the crate root, which nothing calls; the body edits rewrite a statement at the top of the body that prints a fresh number.
 Either way every run changes code that reaches codegen and moves no other line.
+A body edit's timed run goes on until the program runs the edited code: the corpus's `exercise` script ([moq-relay.sh](moq-relay.sh) for moq) starts two moq-relays joined over a Unix socket, drains one with SIGTERM, and stops at the first marker either prints.
+A marker from an earlier build counts as a wrong result (`stale`), and none within 30 seconds as `none`; the report counts both, and how long the run took of the edit's time.
 The body edits run only on a corpus that names them and only for the variants that list them: cargo rebuilds the same crates for them as for `edit-hub`, so they set apart only the levers that skip work inside an edit, such as ra-jit and relinking without rebuilding.
 The test scenarios run only on a corpus that names its tests (moq: every workspace crate `moq-relay` builds) and only for the variants that list them, since a test build costs more than `build`.
 They build without incremental compilation, as CI does.

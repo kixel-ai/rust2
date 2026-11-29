@@ -8,10 +8,11 @@
 # either body edit's marker prints. The first marker decides the result: `ok`
 # when it is the edit's, `stale` when an earlier build's, and `none` when no
 # marker prints within 30 seconds. It writes {result, seconds} to RESULT-JSON,
-# the seconds from starting the first relay to the first marker.
+# the seconds from starting the first relay to the first marker, and both
+# relays' log beside it, with a .log extension, to show why a run went wrong.
 set -euo pipefail
 
-relay=$1/debug/moq-relay file=$2 result=$3
+relay=$1/debug/moq-relay file=$2 result=$3 log=${3%.json}.log
 want=$(sed -n 's/.*"rust2 bench edit \([0-9]*\)".*/\1/p' "$file")
 [[ -n $want ]] || {
     echo "moq-relay.sh: $file has no body edit marker" >&2
@@ -38,7 +39,9 @@ pids+=($!)
 origin=$!
 outcome=none
 deadline=$((SECONDS + 30))
+: >"$log"
 while ((SECONDS < deadline)) && IFS= read -r -t 30 line <&3; do
+    printf '%s\n' "$line" >>"$log"
     case $line in
         *"rust2 bench edit "*)
             got=${line##*rust2 bench edit }
