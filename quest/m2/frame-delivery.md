@@ -12,8 +12,9 @@ language beside today's call per frame.
 
 [Frame delivery](/bench/ffi/README.md#frame-delivery) measured what limits the frame path
 and prototyped a batch call each way in moq-net: 2.5x in C and 1.4 to 3x elsewhere, for 9
-to 11 ns a call more than `read_frame` at the live edge. 100x is out of reach on any shape, since moq-net's own write costs
-131 ns of Rust's 199 ns a 100 B frame, and no binding change moves that. What remains here
+to 11 ns a call more than `read_frame` at the live edge. No measured shape nears 100x: moq-net's own write costs 131 ns of Rust's
+199 ns a 100 B frame, a batch 107 ns a frame, and even packing a group into one frame, the
+fastest shape measured, costs 30 ns in Rust, under 10x below C's 285 ns frame at a time. What remains here
 waits for moq-net's group API to have that batch call at the pin.
 
 Decided 2026-11-29 by the maintainer in the `/quest-run` pick round
