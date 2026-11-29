@@ -175,7 +175,7 @@ end Int128
 inductive ControlFlow (β γ : Type) where
   | Continue (x0 : γ)
   | Break (x0 : β)
-deriving Repr, DecidableEq
+deriving Repr, DecidableEq, BEq
 
 instance {β γ : Type} [Inhabited γ] : Inhabited (ControlFlow β γ) := ⟨.Continue default⟩
 
@@ -203,7 +203,7 @@ def saturatingSub {α : Type} [Scalar α] (a b : α) : α :=
 /-- `std::cmp::Reverse`: the value, ordered the other way. -/
 structure Reverse (α : Type) where
   x0 : α
-deriving Repr, DecidableEq, Inhabited
+deriving Repr, DecidableEq, BEq, Inhabited
 
 instance {α : Type} [Ord α] : Ord (Reverse α) where
   compare a b := compare b.x0 a.x0
@@ -285,7 +285,7 @@ end Duration
 /-- `VecDeque`: its items, front first. -/
 structure VecDeque (α : Type) where
   items : List α
-deriving Repr, DecidableEq, Inhabited, Ord
+deriving Repr, DecidableEq, BEq, Inhabited, Ord
 
 namespace VecDeque
 
@@ -1027,15 +1027,70 @@ def any {σ α : Type} (g : α → M Bool) (it : Iter σ α) : M Bool := anyFrom
 
 end Iter
 
-/-- `BTreeMap`: its entries in ascending key order, each key once. -/
+/-- A bound of a range, as `RangeBounds` gives it. -/
+inductive Bound (κ : Type) where
+  | included (k : κ)
+  | excluded (k : κ)
+  | unbounded
+deriving Repr, DecidableEq, Inhabited
+
+namespace Bound
+
+/-- A `Range`'s bounds. -/
+def range {κ : Type} (r : κ × κ) : Bound κ × Bound κ := (.included r.1, .excluded r.2)
+
+/-- A `RangeInclusive`'s bounds: once a caller stepped it past its last item, its start
+excluded, so it holds nothing, as Rust's. -/
+def rangeInclusive {κ : Type} (r : κ × κ × Bool) : Bound κ × Bound κ :=
+  (.included r.1, if r.2.2 then .excluded r.1 else .included r.2.1)
+
+/-- Whether `k` lies above `lo`. -/
+def above {κ : Type} [Ord κ] (lo : Bound κ) (k : κ) : Bool :=
+  match lo with
+  | .included b => compare k b != .lt
+  | .excluded b => compare k b == .gt
+  | .unbounded => true
+
+/-- Whether `k` lies below `hi`. -/
+def below {κ : Type} [Ord κ] (hi : Bound κ) (k : κ) : Bool :=
+  match hi with
+  | .included b => compare k b != .gt
+  | .excluded b => compare k b == .lt
+  | .unbounded => true
+
+/-- `range`'s panic on bounds out of order, which names the collection `what`. -/
+def check {κ : Type} [Ord κ] (what : String) : Bound κ × Bound κ → M Unit
+  | (.excluded s, .excluded e) =>
+    if compare s e == .eq then throw s!"range start and end are equal and excluded in {what}"
+    else if compare s e == .gt then throw s!"range start is greater than range end in {what}"
+    else pure ()
+  | (.included s, .included e) | (.included s, .excluded e) | (.excluded s, .included e) =>
+    if compare s e == .gt then throw s!"range start is greater than range end in {what}" else pure ()
+  | _ => pure ()
+
+end Bound
+
+/-- `BTreeMap`: its entries in ascending key order, each key once, and whether it has ever
+held one, which std's root records: `range` panics on bounds out of order only then. Its `==`
+and order skip the flag, as Rust's do, so it has no `DecidableEq`: Lean's `=` tells an
+emptied map from a fresh one. -/
 structure BTreeMap (κ ν : Type) where
   entries : List (κ × ν)
-deriving Repr, DecidableEq, Inhabited, Ord
+  held : Bool
+deriving Repr
 
 namespace BTreeMap
 
-/-- `BTreeMap::new`. -/
-def empty {κ ν : Type} : BTreeMap κ ν := ⟨[]⟩
+/-- `BTreeMap::new`, which holds no root. -/
+def empty {κ ν : Type} : BTreeMap κ ν := ⟨[], false⟩
+
+instance {κ ν : Type} : Inhabited (BTreeMap κ ν) := ⟨empty⟩
+
+instance {κ ν : Type} [BEq κ] [BEq ν] : BEq (BTreeMap κ ν) := ⟨fun a b => a.entries == b.entries⟩
+
+/-- Lexicographic over the entries, as Rust's. -/
+instance {κ ν : Type} [Ord κ] [Ord ν] : Ord (BTreeMap κ ν) :=
+  ⟨fun a b => List.compareLex compare a.entries b.entries⟩
 
 /-- `BTreeMap::get`. -/
 def get {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) : Option ν :=
@@ -1079,11 +1134,11 @@ def insertIn {κ ν : Type} [Ord κ] (k : κ) (v : ν) : List (κ × ν) → Lis
 /-- `BTreeMap::insert`: the map, and the value `k` had. -/
 def insert {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) (v : ν) : BTreeMap κ ν × Option ν :=
   let r := insertIn k v m.entries
-  (⟨r.1⟩, r.2)
+  (⟨r.1, true⟩, r.2)
 
-/-- `BTreeMap::remove`: the map, and the value `k` had. -/
+/-- `BTreeMap::remove`: the map, and the value `k` had. An emptied map keeps its root. -/
 def remove {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) : BTreeMap κ ν × Option ν :=
-  (⟨m.entries.filter fun e => compare e.1 k != .eq⟩, m.get k)
+  ({ m with entries := m.entries.filter fun e => compare e.1 k != .eq }, m.get k)
 
 /-- The value at `k`, which a `&mut` from `get_mut` or `entry` reads. Such a lens exists only
 while `k` is in the map, so `default` is never the answer. -/
@@ -1106,30 +1161,49 @@ def orInsertWithM {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) (f : Uni
 /-- `BTreeMap::retain`, whose `f` returns whether to keep an entry and the value it wrote there,
 called on each entry in ascending order. -/
 def retain {κ ν : Type} (m : BTreeMap κ ν) (f : κ → ν → Bool × ν) : BTreeMap κ ν :=
-  ⟨m.entries.filterMap fun e => let r := f e.1 e.2; if r.1 then some (e.1, r.2) else none⟩
+  { m with entries := m.entries.filterMap fun e => let r := f e.1 e.2; if r.1 then some (e.1, r.2) else none }
 
 /-- `retain` with an `f` that may panic. -/
 def retainM {κ ν : Type} (m : BTreeMap κ ν) (f : κ → ν → M (Bool × ν)) : M (BTreeMap κ ν) := do
   let entries ← m.entries.filterMapM fun e => do
     let r ← f e.1 e.2
     pure (if r.1 then some (e.1, r.2) else none)
-  pure ⟨entries⟩
+  pure { m with entries }
 
 /-- `BTreeMap::pop_first`: the map, and its first entry. -/
 def popFirst {κ ν : Type} (m : BTreeMap κ ν) : BTreeMap κ ν × Option (κ × ν) :=
-  (⟨m.entries.drop 1⟩, m.entries.head?)
+  ({ m with entries := m.entries.drop 1 }, m.entries.head?)
+
+/-- `BTreeMap::clone` of a map whose keys and values clone by copy: an empty one clones to a
+fresh map, as Rust's does. -/
+def clone {κ ν : Type} (m : BTreeMap κ ν) : BTreeMap κ ν := if m.entries.isEmpty then empty else m
+
+/-- `BTreeMap::range`: the entries within `r`, after its panic on bounds out of order, which
+only a map that has held an entry checks. -/
+def range {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (r : Bound κ × Bound κ) : M (List (κ × ν)) := do
+  if m.held then Bound.check "BTreeMap" r
+  pure (m.entries.filter fun e => r.1.above e.1 && r.2.below e.1)
 
 end BTreeMap
 
-/-- `BTreeSet`: its items in ascending order, each once. -/
+/-- `BTreeSet`: its items in ascending order, each once, and whether it has ever held one, as
+`BTreeMap`'s flag. -/
 structure BTreeSet (κ : Type) where
   items : List κ
-deriving Repr, DecidableEq, Inhabited, Ord
+  held : Bool
+deriving Repr
 
 namespace BTreeSet
 
-/-- `BTreeSet::new`. -/
-def empty {κ : Type} : BTreeSet κ := ⟨[]⟩
+/-- `BTreeSet::new`, which holds no root. -/
+def empty {κ : Type} : BTreeSet κ := ⟨[], false⟩
+
+instance {κ : Type} : Inhabited (BTreeSet κ) := ⟨empty⟩
+
+instance {κ : Type} [BEq κ] : BEq (BTreeSet κ) := ⟨fun a b => a.items == b.items⟩
+
+/-- Lexicographic over the items, as Rust's. -/
+instance {κ : Type} [Ord κ] : Ord (BTreeSet κ) := ⟨fun a b => List.compareLex compare a.items b.items⟩
 
 /-- `BTreeSet::contains`. -/
 def contains {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : Bool :=
@@ -1154,22 +1228,31 @@ def insertIn {κ : Type} [Ord κ] (k : κ) : List κ → List κ
 
 /-- `BTreeSet::insert`: the set, and whether `k` was new to it. -/
 def insert {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : BTreeSet κ × Bool :=
-  (⟨insertIn k s.items⟩, !s.contains k)
+  (⟨insertIn k s.items, true⟩, !s.contains k)
 
-/-- `BTreeSet::remove`: the set, and whether `k` was in it. -/
+/-- `BTreeSet::remove`: the set, and whether `k` was in it. An emptied set keeps its root. -/
 def remove {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : BTreeSet κ × Bool :=
-  (⟨s.items.filter fun x => compare x k != .eq⟩, s.contains k)
+  ({ s with items := s.items.filter fun x => compare x k != .eq }, s.contains k)
 
 /-- `BTreeSet::pop_first`: the set, and its first item. -/
 def popFirst {κ : Type} (s : BTreeSet κ) : BTreeSet κ × Option κ :=
-  (⟨s.items.drop 1⟩, s.items.head?)
+  ({ s with items := s.items.drop 1 }, s.items.head?)
 
 /-- `BTreeSet::extend`: each item inserted in turn. -/
 def extend {κ : Type} [Ord κ] (s : BTreeSet κ) (l : List κ) : BTreeSet κ :=
-  ⟨l.foldl (fun items k => insertIn k items) s.items⟩
+  l.foldl (fun s k => (s.insert k).1) s
 
-/-- `collect` into a `BTreeSet`, and `BTreeSet::from` an array. -/
-def ofList {κ : Type} [Ord κ] (l : List κ) : BTreeSet κ := empty.extend l
+/-- `collect` into a `BTreeSet`, and `BTreeSet::from` an array: a fresh set when there are no
+items, as Rust's, keeping the last of equal items where `extend` keeps the first. -/
+def ofList {κ : Type} [Ord κ] (l : List κ) : BTreeSet κ := empty.extend l.reverse
+
+/-- `BTreeSet::clone` of a set whose items clone by copy, as `BTreeMap.clone`. -/
+def clone {κ : Type} (s : BTreeSet κ) : BTreeSet κ := if s.items.isEmpty then empty else s
+
+/-- `BTreeSet::range`, as `BTreeMap.range`. -/
+def range {κ : Type} [Ord κ] (s : BTreeSet κ) (r : Bound κ × Bound κ) : M (List κ) := do
+  if s.held then Bound.check "BTreeSet" r
+  pure (s.items.filter fun k => r.1.above k && r.2.below k)
 
 end BTreeSet
 
@@ -1223,3 +1306,5 @@ instance : Scalar Int128 where
 end Rust
 
 deriving instance DecidableEq for Except
+-- `==` on a `Result` holding a map, which has no `DecidableEq`.
+deriving instance BEq for Except
