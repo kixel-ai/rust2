@@ -166,7 +166,10 @@ class Ts:
 
     def tools(self):
         self.run.sh("just", "ts", "run", "--help", capture=True)
-        self.exe = self.run.binary(ROOT / "ts")
+
+    def verifier(self):
+        # From ts/, as its recipe runs, which resolves a relative RUST2_TS_SYSROOT.
+        return self.run.binary(ROOT / "ts"), ROOT / "ts"
 
     def clean(self, tree):
         for d in (self.out, tree / "target"):
@@ -220,7 +223,10 @@ class Lean:
 
     def tools(self):
         self.run.sh("just", "driver", "lean", "--help", capture=True)
-        self.exe = self.run.binary(ROOT / "driver", "--release", "--package", "rust2-lean")
+
+    def verifier(self):
+        # From the repository root, where the `[no-cd]` recipe runs.
+        return self.run.binary(ROOT / "driver", "--release", "--package", "rust2-lean"), ROOT
 
     def clean(self, tree):
         for d in (self.out, tree / "target"):
@@ -255,7 +261,7 @@ class Lean:
         return self.run.sh(self.lean, "Stale.lean", cwd=self.out, env={"LEAN_PATH": str(self.out)}, check=False, capture=True).returncode != 0
 
 
-def verify(run, route, tree):
+def verify(run, route, tree, verifier):
     """Fail unless the warm output equals a translation from an emptied target directory."""
     out, target = OUT / f"{route.name}-clean", OUT / f"{route.name}-clean-target"
     for d in (out, target):
@@ -264,7 +270,8 @@ def verify(run, route, tree):
     # the analyzed crate's build; its library path holds the nightly's rustc_driver.
     sysroot = run.sh("rustc", "--print", "sysroot", capture=True).stdout.strip()
     env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib"}
-    run.sh(route.exe, *route.translate(tree, out), env=env, capture=True)
+    exe, cwd = verifier
+    run.sh(exe, *route.translate(tree, out), cwd=cwd, env=env, capture=True)
     if route.generated(route.out) != route.generated(out):
         sys.exit(f"{route.name}: the warm output differs from a clean translation's in {out}")
 
@@ -272,6 +279,7 @@ def verify(run, route, tree):
 def bench(run, route, rounds, check):
     tree = checkout(run, route.name.split("-")[0], route.rev)
     route.tools()
+    verifier = route.verifier() if check else None
 
     def scenario(name, rnd, edit, consumer, want):
         # A null run reruns what the last one generated from the same sources.
@@ -290,7 +298,7 @@ def bench(run, route, rounds, check):
         if edit == "sig" and not route.stale():
             sys.exit(f"{route.name} {name}: a caller of the old signature still builds")
         if check and name != "cold":
-            verify(run, route, tree)
+            verify(run, route, tree, verifier)
 
     route.clean(tree)
     scenario("cold", 1, None, "base", "base")
@@ -344,7 +352,7 @@ def main():
     # ffi-release's fat LTO build takes minutes an edit, so only --route ffi-release runs it.
     for name in args.route or ["ffi-dev", "ts", "lean"]:
         route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run), "lean": lambda: Lean(run, args.lean_reuse)}[name]()
-        if args.verify and not hasattr(route, "generated"):
+        if args.verify and not hasattr(route, "verifier"):
             sys.exit(f"--verify covers the translators' routes, not {name}")
         bench(run, route, args.rounds, args.verify)
     report(results)
