@@ -253,10 +253,11 @@ dependencies = [
 [[package]]
 name = "kio"
 version = "0.6.2"
-source = "git+https://github.com/moq-dev/moq?rev=ffcb7cd9748422daa30e935ec464108b5a8ebb71#ffcb7cd9748422daa30e935ec464108b5a8ebb71"
+source = "git+https://github.com/moq-dev/moq?rev=860db61fe3f537fb4235e1f004399752f4cbdab1#860db61fe3f537fb4235e1f004399752f4cbdab1"
 dependencies = [
  "crossbeam-epoch",
  "kio-macros",
+ "libc",
  "rand",
  "smallvec",
 ]
@@ -264,11 +265,11 @@ dependencies = [
 [[package]]
 name = "kio-macros"
 version = "0.1.0"
-source = "git+https://github.com/moq-dev/moq?rev=ffcb7cd9748422daa30e935ec464108b5a8ebb71#ffcb7cd9748422daa30e935ec464108b5a8ebb71"
+source = "git+https://github.com/moq-dev/moq?rev=860db61fe3f537fb4235e1f004399752f4cbdab1#860db61fe3f537fb4235e1f004399752f4cbdab1"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -299,7 +300,7 @@ dependencies = [
 [[package]]
 name = "moq-net"
 version = "0.3.10"
-source = "git+https://github.com/moq-dev/moq?rev=ffcb7cd9748422daa30e935ec464108b5a8ebb71#ffcb7cd9748422daa30e935ec464108b5a8ebb71"
+source = "git+https://github.com/moq-dev/moq?rev=860db61fe3f537fb4235e1f004399752f4cbdab1#860db61fe3f537fb4235e1f004399752f4cbdab1"
 dependencies = [
  "arrayvec",
  "bytes",
@@ -307,7 +308,6 @@ dependencies = [
  "hashbrown",
  "hashlink",
  "kio",
- "moq-pattern",
  "num_enum",
  "rand",
  "rangemap",
@@ -316,14 +316,6 @@ dependencies = [
  "thiserror",
  "tracing",
  "url",
-]
-
-[[package]]
-name = "moq-pattern"
-version = "0.1.2"
-source = "git+https://github.com/moq-dev/moq?rev=ffcb7cd9748422daa30e935ec464108b5a8ebb71#ffcb7cd9748422daa30e935ec464108b5a8ebb71"
-dependencies = [
- "serde",
 ]
 
 [[package]]

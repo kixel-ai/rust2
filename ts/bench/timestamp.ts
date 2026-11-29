@@ -35,7 +35,7 @@ export function stamp(data: Uint8Array): Uint8Array {
 // moq's `Timestamp` has no `checked_add`; this is Rust's, except that the constructor
 // throws past 2^53, which the workload stays under.
 function checkedAdd(a: Timestamp, b: Timestamp): Timestamp {
-	if (a.scale !== b.scale) throw new RangeError("mismatched timescales");
+	if (a.scale === undefined || a.scale !== b.scale) throw new RangeError("mismatched timescales");
 	return new Timestamp(a.value + b.value, a.scale);
 }
 
@@ -46,8 +46,10 @@ function checkedAdd(a: Timestamp, b: Timestamp): Timestamp {
  */
 export function interleave(data: Uint8Array): Uint8Array {
 	const [count, aStart, aStep, aScale, bStart, bStep, bScale] = params(data);
-	let a = new Timestamp(aStart, Timescale(aScale));
-	let b = new Timestamp(bStart, Timescale(bScale));
+	const scaleA = Timescale(aScale);
+	const scaleB = Timescale(bScale);
+	let a = new Timestamp(aStart, scaleA);
+	let b = new Timestamp(bStart, scaleB);
 	let fromA = 0;
 	let fromB = 0;
 	let switches = 0;
@@ -55,10 +57,10 @@ export function interleave(data: Uint8Array): Uint8Array {
 	for (let i = 0; i < count; i++) {
 		const takeA = a.isBefore(b);
 		if (takeA) {
-			a = new Timestamp(a.value + aStep, a.scale);
+			a = new Timestamp(a.value + aStep, scaleA);
 			fromA++;
 		} else {
-			b = new Timestamp(b.value + bStep, b.scale);
+			b = new Timestamp(b.value + bStep, scaleB);
 			fromB++;
 		}
 		if (takeA !== lastA) switches++;
