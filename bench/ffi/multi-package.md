@@ -20,7 +20,7 @@ C dependencies (openh264, libvpx, opus) dead-strip, are unmeasured.
 | design call | answer the measurements support |
 |---|---|
 | 1. Linking strategy | Neither A's dylib split nor B's independent cdylibs. Ship **one unified native library per family** on every target and split only the **binding packages**, one per crate, over a shared `rs` package. A unified library is the smallest and fastest to load of the three. Strategy A's dylibs cost +22% for net+mux, +32% for net only, and 3.3 to 4.6 times the load time. Strategy B can't pass moq-net's live handles into moq-mux at all. |
-| 2. Optional crates on static and WASM targets | **Static targets (iOS XCFramework, Go, C):** ship one full archive, and let each app's linker dead-strip what its imported binding packages don't name. A net-only program linked from the net+mux archive comes out within 0.6% of one linked from a net-only archive; codec crates are unmeasured. Go's cgo link only dead-strips when the consumer passes `-extldflags=-Wl,--gc-sections`. **WASM:** a wasm module keeps everything it exports, so the web needs a net-only module variant beside the full one: 1,642 KiB brotli'd against 2,951. |
+| 2. Optional crates on static and WASM targets | **Static targets (iOS XCFramework, Go, C):** ship one full archive, and let each app's linker dead-strip what its imported binding packages don't name. A net-only program linked from the net+mux archive comes out within 0.6% of one linked from a net-only archive; codec crates are unmeasured. Go's cgo link only dead-strips when the consumer passes `-extldflags=-Wl,--gc-sections`, on ELF targets; Apple's ld64 takes `-Wl,-dead_strip` instead, unmeasured. **WASM:** a wasm module keeps everything it exports, so the web needs a net-only module variant beside the full one: 1,642 KiB brotli'd against 2,951. |
 | 3. `rs` contract and versioning | One `rs` Rust runtime per native library, compiled in once and never vendored per crate. Prefix-free `rs` binding packages, versioned by an `rs` ABI number that the library reports and each binding checks once at load. Each type exports in exactly one package. Crates of one family ship in lockstep. An owned buffer always returns to the library that allocated it, through an owner vtable. |
 
 Strategy A is still the only option that lets a package manager compose separately installed
@@ -208,9 +208,11 @@ XCFramework. ld64 wasn't measured here.
 24,782 KiB with plain `go build -ldflags="-s -w"`, and one importing `net` and `mux` 25,554 KiB.
 With `-ldflags="-s -w -extldflags=-Wl,--gc-sections"`, they're 11,353 and 24,222 KiB. cgo
 refuses `-Wl,--gc-sections` in a package's `#cgo LDFLAGS` (`invalid flag`, under its flag
-allowlist), so the export can't set it. As things stand, a net-only Go app needs either that
-consumer flag, which the [AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only module of
-its own ([Variant selection](#variant-selection)).
+allowlist), so the export can't set it. The flag is ELF-only: Apple's ld64 rejects it, so a
+macOS or iOS Go build needs `-extldflags=-Wl,-dead_strip` instead, whose size effect wasn't
+measured here. As things stand, a net-only Go app needs either that per-linker consumer flag,
+which the [AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only module of its own
+([Variant selection](#variant-selection)).
 
 **WASM modules keep what they export.** `wasm-ld` collects garbage, but every C function is a
 module export, and the web binding loads the module whole. A net-only module is the only way a
@@ -299,9 +301,13 @@ versions, `x.y.z.0` holding net and `x.y.z.1` holding everything. `moq-net` asks
 least `.0`, and `moq-mux` for at least `.1`. Gradle resolves the highest version requested and
 NuGet the lowest that satisfies every request, so each picks `.1` exactly when some package
 needs mux. That holds within a release. Across releases, an app could require net's
-`1.1.0.0` and a mux still at `1.0.1.1`, and get a net-only `1.1.0.0`. So the family's packages
-pin each other exactly (Gradle `strictly`, NuGet `[x.y.z]`), which makes such a mix fail at
-resolution instead of at link.
+`1.1.0.0` and a mux still at `1.0.1.1`, and get a net-only `1.1.0.0`. Gradle fails that mix
+when the family's packages pin each other `strictly`. NuGet doesn't: an app that references
+`moq-net` 1.1.0 directly overrides mux's exact `[1.0.1]` pin on it with only warning NU1608.
+So each binding package also bounds the native package to its own release, `moq-net` 1.0.1
+asking for `[1.0.1.0, 1.0.2)` and `moq-mux` 1.0.1 for `[1.0.1.1, 1.0.2)`. Within a release the
+ranges meet at `.1`; across releases they don't intersect, and restore fails instead of the
+link.
 
 pip, npm, and pub install the newest version a range allows, so a net-only app would get the
 full library too. They need two package names and a loader that prefers the fuller library of
@@ -312,7 +318,7 @@ lockstep between separately versioned `net` and `mux` modules survives an app up
 them. Two module paths would link both archives, and a second `net` package would make its
 handles distinct Go types. So Go keeps every crate's package and the full archive in one
 module, whose single version keeps lockstep, and a net-only app dead-strips with the
-consumer's flag, or imports a separate net-only module whose types the full one doesn't share.
+consumer's per-linker flag, or imports a separate net-only module whose types the full one doesn't share.
 SwiftPM and C use the one full archive and dead-stripping, as above. The web takes the
 module variant its highest package names. This is one of the open picks in the follow-up.
 
