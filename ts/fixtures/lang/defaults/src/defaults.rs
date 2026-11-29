@@ -1,8 +1,9 @@
 //! Values `Default` makes of std types from their parts' defaults: `()`, tuples, arrays,
-//! empty ones of any element, boxes, `Arc`s, and `Weak`s, which never upgrade, as
-//! `Weak::new`'s don't; called, filled in place, and passed as functions.
+//! empty ones of any element, boxes, `Arc`s, `Weak`s, which never upgrade, as
+//! `Weak::new`'s don't, and ranges; called, filled in place, and passed as functions.
 
 use std::cell::OnceCell;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
@@ -34,7 +35,7 @@ fn made<T: Default>() -> T {
 /// Each byte an operation, its value the operand; each puts what it read.
 pub fn defaults(data: &[u8], out: &mut Vec<u8>) {
 	for &op in data {
-		let s = match op % 9 {
+		let s = match op % 10 {
 			0 => {
 				let unit: () = made();
 				let pair: (Option<u64>, Made) = Default::default();
@@ -104,6 +105,18 @@ pub fn defaults(data: &[u8], out: &mut Vec<u8>) {
 				let shared = cell.get_or_init(Arc::default).clone();
 				format!("{boxed:?} {slots:?} {} {}", shared.n, Arc::strong_count(&shared))
 			}
+			// Ranges of nothing, as a field derives, which iterate no item and hold a place.
+			8 => {
+				let usizes: Range<usize> = made();
+				let wide: Range<u128> = Default::default();
+				let signed: Range<i64> = Range::default();
+				let held = Cursor::default();
+				let mut count = 0u8;
+				for _ in usizes.clone().chain(0..usize::from(op % 3)) {
+					count += 1;
+				}
+				format!("{usizes:?} {wide:?} {signed:?} {} {:?} {count}", wide.is_empty(), held.span)
+			}
 			_ => {
 				let made: Made = made();
 				format!("{} {}", made.n + u64::from(op), made.tag)
@@ -112,6 +125,12 @@ pub fn defaults(data: &[u8], out: &mut Vec<u8>) {
 		out.extend_from_slice(s.as_bytes());
 		out.push(b'\n');
 	}
+}
+
+/// A struct deriving `Default` over a range, as moq-net's `Carry` does.
+#[derive(Default)]
+struct Cursor {
+	span: Range<usize>,
 }
 
 /// A placeholder that upgrades once it points at something.

@@ -5,6 +5,7 @@ import { copy$array_u8 } from "./lib.ts";
 import { then$1j955kq, then$0t24p36 } from "./core/bool.ts";
 import { unwrapOrDefault$0ddgm4x as option_unwrapOrDefault$0ddgm4x } from "./core/option.ts";
 import * as Bare from "./defaults.Bare.ts";
+import * as Cursor from "./defaults.Cursor.ts";
 import * as Made from "./defaults.Made.ts";
 import * as Slot from "./defaults.Slot.ts";
 
@@ -18,6 +19,11 @@ export function made$array2_defaults_Made(): Made.Made[] {
 /** What a generic caller makes, as kio's `Producer::default` makes its `T`. */
 export function made$defaults_Made(): Made.Made {
 	return Made.default$Default();
+}
+
+/** What a generic caller makes, as kio's `Producer::default` makes its `T`. */
+export function made$ops_Range_usize(): rs.Range<rs.usize> {
+	return new rs.Range(0, 0);
 }
 
 /** What a generic caller makes, as kio's `Producer::default` makes its `T`. */
@@ -44,13 +50,13 @@ export function made$unit(): void {
 export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let s!: rs.String;
 	for (const op of rs.byteSliceView(data)) {
-		const _10: rs.u8 = rs.u8Rem(op, 9);
+		const _10: rs.u8 = rs.u8Rem(op, 10);
 		if (_10 === 0) {
 			made$unit();
 			const pair: [rs.u64 | undefined, Made.Made] = [undefined, Made.default$Default()];
 			const nested: [undefined, [rs.u8, boolean], Made.Made[], Bare.Bare[]] = made$tuple4_unit_tuple2_u8_bool_array0_defaults_Made_array0_defaults_Bare();
-			const args27 = [(f: rs.Formatter) => rs.fmtUnit(undefined, f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(pair[0], f, rs.u64Debug), (f: rs.Formatter) => Made.fmt$fmt_Debug(pair[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtUnit(nested[0], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(nested[1][0], f), (f: rs.Formatter) => rs.fmtBool(nested[1][1], f)], f), (f: rs.Formatter) => rs.fmtList(nested[2], f, (value: Made.Made, f: rs.Formatter) => Made.fmt$fmt_Debug(value, f)), (f: rs.Formatter) => rs.fmtList(nested[3], f, (value: Bare.Bare, f: rs.Formatter) => Bare.fmt$fmt_Debug(value, f))], f)];
-			s = rs.fmtFormat([args27[0], " ", args27[1], " ", args27[2]]);
+			const args30 = [(f: rs.Formatter) => rs.fmtUnit(undefined, f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(pair[0], f, rs.u64Debug), (f: rs.Formatter) => Made.fmt$fmt_Debug(pair[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtUnit(nested[0], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(nested[1][0], f), (f: rs.Formatter) => rs.fmtBool(nested[1][1], f)], f), (f: rs.Formatter) => rs.fmtList(nested[2], f, (value: Made.Made, f: rs.Formatter) => Made.fmt$fmt_Debug(value, f)), (f: rs.Formatter) => rs.fmtList(nested[3], f, (value: Bare.Bare, f: rs.Formatter) => Bare.fmt$fmt_Debug(value, f))], f)];
+			s = rs.fmtFormat([args30[0], " ", args30[1], " ", args30[2]]);
 		} else if (_10 === 1) {
 			const made: Made.Made[] = made$array2_defaults_Made();
 			const grid: rs.u64[][] = Array.from({ length: 3 }, (): rs.u64[] => {
@@ -62,11 +68,11 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _33: rs.Slice<Made.Made> = rs.sliceFrom(made);
 			[_33, rs.arraySliceFrom(grid, rs.sliceFrom), rs.byteSliceFrom(bytes)] as [rs.Slice<Made.Made>, rs.ArraySlice<rs.Slice<rs.u64>>, rs.ByteSlice];
 			const _37: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.sliceItems(_33), f, (value: Made.Made, f: rs.Formatter) => Made.fmt$fmt_Debug(value, f));
-			const arg3 = rs.arraySliceFrom(grid, rs.sliceFrom);
-			const _38: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.arraySliceItems(arg3), f, (value: rs.u64[], f: rs.Formatter) => rs.fmtList(value, f, rs.u64Debug));
-			const arg4 = rs.byteSliceFrom(bytes);
-			const args26 = [_37, _38, (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(arg4), f, rs.u8Debug)];
-			s = rs.fmtFormat([args26[0], " ", args26[1], " ", args26[2]]);
+			const arg4 = rs.arraySliceFrom(grid, rs.sliceFrom);
+			const _38: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.arraySliceItems(arg4), f, (value: rs.u64[], f: rs.Formatter) => rs.fmtList(value, f, rs.u64Debug));
+			const arg5 = rs.byteSliceFrom(bytes);
+			const args29 = [_37, _38, (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(arg5), f, rs.u8Debug)];
+			s = rs.fmtFormat([args29[0], " ", args29[1], " ", args29[2]]);
 		} else if (_10 === 2) {
 			const counts: rs.Atomic<rs.u64>[] = Array.from({ length: 4 }, (): rs.Atomic<rs.u64> => {
 				return new rs.Atomic(0);
@@ -92,8 +98,8 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const again: rs.Arc<Made.Made> = rs.arcClone(shared);
 			const _76: Made.Made = shared.value;
 			const _79: rs.usize = again.strong;
-			const args24 = [(f: rs.Formatter) => Made.fmt$fmt_Debug(boxed, f), (f: rs.Formatter) => Made.fmt$fmt_Debug(_76, f), (f: rs.Formatter) => rs.usizeDisplay(_79, f)];
-			s = rs.fmtFormat([args24[0], " ", args24[1], " ", args24[2]]);
+			const args27 = [(f: rs.Formatter) => Made.fmt$fmt_Debug(boxed, f), (f: rs.Formatter) => Made.fmt$fmt_Debug(_76, f), (f: rs.Formatter) => rs.usizeDisplay(_79, f)];
+			s = rs.fmtFormat([args27[0], " ", args27[1], " ", args27[2]]);
 			again[Symbol.dispose]();
 			shared[Symbol.dispose]();
 		} else if (_10 === 4) {
@@ -117,8 +123,8 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _135: boolean = _137 === undefined;
 			const _142: rs.Arc<Made.Made> | undefined = rs.weakUpgrade(live);
 			const _140: boolean = _142 !== undefined;
-			const args22 = [(f: rs.Formatter) => rs.fmtBool(_115, f), (f: rs.Formatter) => rs.usizeDisplay(_120, f), (f: rs.Formatter) => rs.fmtBool(_123, f), (f: rs.Formatter) => rs.fmtBool(_127, f), (f: rs.Formatter) => rs.fmtBool(_131, f), (f: rs.Formatter) => rs.fmtBool(_135, f), (f: rs.Formatter) => rs.fmtBool(_140, f)];
-			const _111: rs.String = rs.fmtFormat([args22[0], " ", args22[1], " ", args22[2], " ", args22[3], " ", args22[4], " ", args22[5], " ", args22[6]]);
+			const args25 = [(f: rs.Formatter) => rs.fmtBool(_115, f), (f: rs.Formatter) => rs.usizeDisplay(_120, f), (f: rs.Formatter) => rs.fmtBool(_123, f), (f: rs.Formatter) => rs.fmtBool(_127, f), (f: rs.Formatter) => rs.fmtBool(_131, f), (f: rs.Formatter) => rs.fmtBool(_135, f), (f: rs.Formatter) => rs.fmtBool(_140, f)];
+			const _111: rs.String = rs.fmtFormat([args25[0], " ", args25[1], " ", args25[2], " ", args25[3], " ", args25[4], " ", args25[5], " ", args25[6]]);
 			rs.drop(_142);
 			rs.drop(_137);
 			rs.drop(_117);
@@ -136,8 +142,8 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 			slot.weak[Symbol.dispose]();
 			slot.weak = _161;
 			const _167: rs.u64 | undefined = Slot.get(slot);
-			const args21 = [(f: rs.Formatter) => rs.fmtOption(before, f, rs.u64Debug), (f: rs.Formatter) => rs.fmtOption(_167, f, rs.u64Debug)];
-			s = rs.fmtFormat([args21[0], " ", args21[1]]);
+			const args24 = [(f: rs.Formatter) => rs.fmtOption(before, f, rs.u64Debug), (f: rs.Formatter) => rs.fmtOption(_167, f, rs.u64Debug)];
+			s = rs.fmtFormat([args24[0], " ", args24[1]]);
 			arc2[Symbol.dispose]();
 			slot[Symbol.dispose]();
 		} else if (_10 === 7) {
@@ -148,8 +154,8 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 			if (boxed2 === undefined) {
 				boxed2 = Made.default$Default();
 			}
-			const _253: Made.Made = boxed2 as Made.Made;
-			(boxed2 as Made.Made).n = (typeof _253.n === "number" && typeof _179 === "number" && _253.n + _179 <= 9007199254740991 ? _253.n + _179 : rs.u64Add(_253.n, _179)) as rs.u64;
+			const _291: Made.Made = boxed2 as Made.Made;
+			(boxed2 as Made.Made).n = (typeof _291.n === "number" && typeof _179 === "number" && _291.n + _179 <= 9007199254740991 ? _291.n + _179 : rs.u64Add(_291.n, _179)) as rs.u64;
 			let slots = undefined as Array<rs.u8 | undefined> | undefined;
 			const _184: rs.u8 | undefined = op;
 			if (slots === undefined) {
@@ -171,20 +177,39 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _202: rs.usize = shared2.strong;
 			const _207: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(boxed2, f, (value: Made.Made, f: rs.Formatter) => Made.fmt$fmt_Debug(value, f));
 			const _208: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(slots, f, (value: Array<rs.u8 | undefined>, f: rs.Formatter) => rs.fmtList(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug)));
-			const arg2 = _199.n;
-			const args20 = [_207, _208, (f: rs.Formatter) => rs.u64Display(arg2, f), (f: rs.Formatter) => rs.usizeDisplay(_202, f)];
-			s = rs.fmtFormat([args20[0], " ", args20[1], " ", args20[2], " ", args20[3]]);
+			const arg3 = _199.n;
+			const args23 = [_207, _208, (f: rs.Formatter) => rs.u64Display(arg3, f), (f: rs.Formatter) => rs.usizeDisplay(_202, f)];
+			s = rs.fmtFormat([args23[0], " ", args23[1], " ", args23[2], " ", args23[3]]);
 			shared2[Symbol.dispose]();
 			cell[Symbol.dispose]();
+		} else if (_10 === 8) {
+			const usizes: rs.Range<rs.usize> = made$ops_Range_usize();
+			const wide: rs.Range<rs.u128> = new rs.Range(0, 0, rs.u128Step);
+			const signed: rs.Range<rs.i64> = new rs.Range(0, 0, rs.i64Step);
+			const held: Cursor.Cursor = Cursor.default$Default();
+			let count: rs.u8 = 0;
+			const iter2: rs.Iter<rs.usize> = rs.iterChain(usizes.clone(), new rs.Range(0, rs.u8Rem(op, 3) as rs.usize));
+			while (iter2.next() !== rs.DONE) {
+				count = rs.u8Add(count, 1);
+			}
+			const _235: boolean = rs.rangeIsEmpty(wide);
+			const _241: rs.u8 = count;
+			const _243: rs.Fmt = (f: rs.Formatter) => rs.fmtRange(usizes, f, rs.usizeDebug);
+			const _244: rs.Fmt = (f: rs.Formatter) => rs.fmtRange(wide, f, rs.u128Debug);
+			const _245: rs.Fmt = (f: rs.Formatter) => rs.fmtRange(signed, f, rs.i64Debug);
+			const _246: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_235, f);
+			const arg2 = held.span;
+			const args22 = [_243, _244, _245, _246, (f: rs.Formatter) => rs.fmtRange(arg2, f, rs.usizeDebug), (f: rs.Formatter) => rs.u8Display(_241, f)];
+			s = rs.fmtFormat([args22[0], " ", args22[1], " ", args22[2], " ", args22[3], " ", args22[4], " ", args22[5]]);
 		} else {
 			const made2: Made.Made = made$defaults_Made();
-			const _219: rs.u64 = made2.n;
-			const _220: rs.u64 = op as rs.u64;
-			const _218: rs.u64 = (typeof _219 === "number" && typeof _220 === "number" && _219 + _220 <= 9007199254740991 ? _219 + _220 : rs.u64Add(_219, _220)) as rs.u64;
-			const _224: rs.Fmt = (f: rs.Formatter) => rs.u64Display(_218, f);
+			const _257: rs.u64 = made2.n;
+			const _258: rs.u64 = op as rs.u64;
+			const _256: rs.u64 = (typeof _257 === "number" && typeof _258 === "number" && _257 + _258 <= 9007199254740991 ? _257 + _258 : rs.u64Add(_257, _258)) as rs.u64;
+			const _262: rs.Fmt = (f: rs.Formatter) => rs.u64Display(_256, f);
 			const arg = made2.tag;
-			const args19 = [_224, (f: rs.Formatter) => rs.fmtPad(f, arg.v)];
-			s = rs.fmtFormat([args19[0], " ", args19[1]]);
+			const args21 = [_262, (f: rs.Formatter) => rs.fmtPad(f, arg.v)];
+			s = rs.fmtFormat([args21[0], " ", args21[1]]);
 		}
 		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(s.v));
 		rs.byteVecPush(out, 10);

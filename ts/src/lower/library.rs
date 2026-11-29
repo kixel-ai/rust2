@@ -4446,6 +4446,13 @@ pub(crate) fn default_value<'tcx>(
 			),
 			Std::Cell => Expr::New(Box::new(Expr::Rs("Cell".into())), vec![part(b, args.type_at(0), out)]),
 			Std::Weak => Expr::New(Box::new(Expr::Rs("Weak".into())), Vec::new()),
+			// A range of its bounds' defaults, as the type derives, and `..`, which holds none.
+			Std::Range => {
+				let mut values = vec![part(b, args.type_at(0), out), part(b, args.type_at(0), out)];
+				values.extend(range_step(tcx, args.type_at(0), false));
+				Expr::New(Box::new(Expr::Rs("Range".into())), values)
+			}
+			Std::RangeFull => Expr::undefined(),
 			_ => return None,
 		},
 		_ => return None,
