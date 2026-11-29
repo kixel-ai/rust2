@@ -1171,6 +1171,105 @@ pub mod cases {
 			(fresh, seen.len(), found, summed, hits)
 		}
 	}
+
+	/// Closures called directly, and parameters bounded by `Fn`, which take a closure or a
+	/// function as a Lean function.
+	pub mod calls {
+		use std::collections::BTreeMap;
+
+		#[derive(Clone, Default, PartialEq, Eq, Debug)]
+		pub struct Held {
+			pub n: u8,
+			pub seen: Vec<u8>,
+		}
+
+		/// A closure that may panic, called twice and from inside another closure that captures
+		/// it, which `filter` calls item by item, and a thunk called only on one branch.
+		pub fn direct(v: &[u8], a: u8, b: u8) -> (bool, u8, usize) {
+			let c = b / 2;
+			let above = |x: u8, y: &u8| x + *y > c;
+			let near = |x: u8| above(x, &a);
+			let first = v.first().copied();
+			let thunk = || first.map_or(0, |f| f + 1);
+			let made = if above(b, &a) { thunk() } else { 0 };
+			(above(a, &b), made, v.iter().filter(|x| near(**x)).count())
+		}
+
+		/// A closure called with a `&mut` of a local, a field, and a value a map's `get_mut`
+		/// points at, each written back after, returning a value or `()`.
+		pub fn bumped(mut x: u8, mut h: Held, mut m: BTreeMap<u8, u8>, k: u8, by: u8) -> (u8, Held, BTreeMap<u8, u8>, u8) {
+			let bump = |n: &mut u8, k: u8| {
+				*n += k;
+				*n
+			};
+			let r = bump(&mut x, by);
+			let push = |h: &mut Held| h.seen.push(h.n);
+			push(&mut h);
+			bump(&mut h.n, 1);
+			if let Some(v) = m.get_mut(&k) {
+				bump(v, by);
+			}
+			(x, h, m, r)
+		}
+
+		/// `release` on each value through `retain`, which keeps those left nonzero, then once
+		/// directly on the value at `k`, through `get_mut`'s lens.
+		pub fn unhold(m: &mut BTreeMap<u8, Held>, k: u8, release: impl Fn(u8, &mut Held)) -> bool {
+			m.retain(|j, h| {
+				release(*j, h);
+				h.n != 0
+			});
+			match m.get_mut(&k) {
+				Some(h) => {
+					release(k, h);
+					true
+				}
+				None => false,
+			}
+		}
+
+		fn cleared(_: u8, h: &mut Held) {
+			h.n = 0;
+		}
+
+		/// `unhold` with a closure that cannot panic, one that may, and a function by name.
+		pub fn released(mut m: BTreeMap<u8, Held>, k: u8, by: u8) -> (BTreeMap<u8, Held>, bool, bool, bool) {
+			let a = unhold(&mut m, k, |j, h| {
+				if j >= by {
+					h.n = h.n.saturating_sub(1);
+				}
+			});
+			let b = unhold(&mut m, k, |j, h| h.n += j * by);
+			let c = unhold(&mut m, by, cleared);
+			(m, a, b, c)
+		}
+
+		/// A parameter bounded by `Fn` passed on by reference, and one of no inputs, called on one
+		/// branch only.
+		pub fn twice<F>(f: F, x: u8) -> u8
+		where
+			F: Fn(u8) -> u8,
+		{
+			again(&f, x) + f(x)
+		}
+
+		fn again<G: Fn(u8) -> u8>(g: &G, x: u8) -> u8 {
+			g(g(x))
+		}
+
+		pub fn made(make: impl Fn() -> u8, n: u8) -> u8 {
+			if n > 3 { make() + n } else { n }
+		}
+
+		fn halved(x: u8) -> u8 {
+			x / 2
+		}
+
+		/// `twice` and `made` with closures that may panic, one that cannot, and a function.
+		pub fn applied(x: u8, k: u8) -> (u8, u8, u8, u8) {
+			(twice(|y| y / 2 + k, x), twice(halved, x), made(|| x * 2, k), made(|| k / 3, x))
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1582,9 +1681,31 @@ pub mod refused {
 		a == b
 	}
 
-	pub fn closure(x: u8) -> u8 {
-		let f = |y: u8| y + x;
-		f(1)
+	/// A closure that changes what it holds, called directly.
+	pub fn counted(a: u8, b: u8) -> u8 {
+		let mut n = 0;
+		let mut add = move |k: u8| {
+			n += k;
+			n
+		};
+		add(a);
+		add(b)
+	}
+
+	/// A parameter that may change what it captures.
+	pub fn each(v: &[u8], mut f: impl FnMut(u8)) {
+		for &x in v {
+			f(x);
+		}
+	}
+
+	/// A parameter bounded by `Fn` that the function takes inside an `Option`, where a caller's
+	/// closure arrives as what it captures.
+	pub fn first_of(f: Option<impl Fn(u8) -> u8>, x: u8) -> u8 {
+		match f {
+			Some(f) => f(x),
+			None => x,
+		}
 	}
 
 	/// A closure that changes what it captures, passed where no model threads it.

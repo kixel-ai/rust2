@@ -129,6 +129,12 @@ structure cases.adaptors.Kept where
   x0 : UInt8
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::calls::Held` -/
+structure cases.calls.Held where
+  n : UInt8
+  seen : (Array UInt8)
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -1819,6 +1825,179 @@ def cases.options.distinct (v : (Array (UInt8 × UInt8))) (x : UInt8) : Rust.M (
   hits := r2.2.1
   let summed := r2.1
   return (fresh, seen.len, found, summed, hits)
+
+def cases.calls.direct.closure0 (arg1 : UInt8) (x : UInt8) (y : UInt8) : Rust.M Bool := do
+  let t6 := y
+  let t9 := arg1
+  return decide ((← x +? t6) > t9)
+
+def cases.calls.direct.closure1 (arg1 : (UInt8 × UInt8)) (x : UInt8) : Rust.M Bool := do
+  let t8 := arg1.1
+  let t9 := arg1.2
+  let t7 := t9
+  return (← cases.calls.direct.closure0 t8 x t7)
+
+def cases.calls.direct.closure2.closure0 (arg1 : Unit) (f : UInt8) : Rust.M UInt8 := do
+  return (← f +? 1)
+
+def cases.calls.direct.closure2 (arg1 : (Option UInt8)) : Rust.M UInt8 := do
+  let t4 := arg1
+  return (← Rust.mapOrM t4 (0 : UInt8) (cases.calls.direct.closure2.closure0 ()))
+
+def cases.calls.direct.closure3 (arg1 : (UInt8 × UInt8)) (x : UInt8) : Rust.M Bool := do
+  let t6 := arg1
+  let t7 := x
+  return (← cases.calls.direct.closure1 t6 t7)
+
+def cases.calls.direct (v : (Array UInt8)) (a : UInt8) (b : UInt8) : Rust.M (Bool × UInt8 × UInt64) := do
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let c := b / 2
+  let above := c
+  let near := (above, a)
+  let first := v[0]?
+  let thunk := first
+  let t23 := a
+  let d := (← cases.calls.direct.closure0 above b t23)
+  let mut made : UInt8 := default
+  if d then
+    made := (← cases.calls.direct.closure2 thunk)
+  else
+    made := (0 : UInt8)
+  let t31 := b
+  let t26 := (← cases.calls.direct.closure0 above a t31)
+  return (t26, made, (← Rust.run (Rust.lazyFilter (cases.calls.direct.closure3 near) (Rust.lazy (v.toList)))).length.toUInt64)
+
+def cases.calls.bumped.closure0 (arg1 : Unit) (n : UInt8) (k : UInt8) : Rust.M (UInt8 × UInt8) := do
+  let mut n := n
+  n := (← n +? k)
+  return (n, n)
+
+def cases.calls.bumped.closure1 (arg1 : Unit) (h : cases.calls.Held) : cases.calls.Held := Id.run do
+  let mut h := h
+  h := { h with seen := h.seen.push h.n }
+  return h
+
+def cases.calls.bumped (x : UInt8) (h : cases.calls.Held) (m : (Rust.BTreeMap UInt8 UInt8)) (k : UInt8) («by» : UInt8) : Rust.M (UInt8 × cases.calls.Held × (Rust.BTreeMap UInt8 UInt8) × UInt8) := do
+  let mut x := x
+  let mut h := h
+  let mut m := m
+  let bump := ()
+  let r1 ← cases.calls.bumped.closure0 bump x «by»
+  let r := r1.1
+  x := r1.2
+  let push := ()
+  let r2 := cases.calls.bumped.closure1 push h
+  h := r2
+  let r3 ← cases.calls.bumped.closure0 bump h.n (1 : UInt8)
+  h := { h with n := r3.2 }
+  let t28 := k
+  let t25 := m.get t28
+  match t25 with
+  | some t25_0 =>
+    let r4 ← cases.calls.bumped.closure0 bump (m.valueAt t28) «by»
+    m := m.setAt t28 r4.2
+  | none =>
+    pure ()
+  return (x, h, m, r)
+
+def cases.calls.unhold.closure0 (arg1 : (UInt8 → cases.calls.Held → Rust.M cases.calls.Held)) (j : UInt8) (h : cases.calls.Held) : Rust.M (Bool × cases.calls.Held) := do
+  let mut h := h
+  let t10 := arg1
+  let r ← t10 j h
+  h := r
+  return (decide (h.n ≠ 0), h)
+
+def cases.calls.unhold (m : (Rust.BTreeMap UInt8 cases.calls.Held)) (k : UInt8) (release : (UInt8 → cases.calls.Held → Rust.M cases.calls.Held)) : Rust.M (Bool × (Rust.BTreeMap UInt8 cases.calls.Held)) := do
+  let mut m := m
+  m := (← Rust.BTreeMap.retainM m (cases.calls.unhold.closure0 release))
+  let t11 := k
+  let t8 := m.get t11
+  match t8 with
+  | none =>
+    return (false, m)
+  | some t8_0 =>
+    let r ← release k (m.valueAt t11)
+    m := m.setAt t11 r
+    return (true, m)
+
+def cases.calls.cleared (arg1 : UInt8) (h : cases.calls.Held) : cases.calls.Held := Id.run do
+  let mut h := h
+  h := { h with n := (0 : UInt8) }
+  return h
+
+def cases.calls.released.closure0 (arg1 : UInt8) (j : UInt8) (h : cases.calls.Held) : cases.calls.Held := Id.run do
+  let mut h := h
+  let t9 := arg1
+  if j ≥ t9 then
+    h := { h with n := Rust.saturatingSub h.n 1 }
+    return h
+  else
+    return h
+
+def cases.calls.released.closure1 (arg1 : UInt8) (j : UInt8) (h : cases.calls.Held) : Rust.M cases.calls.Held := do
+  let mut h := h
+  let t9 := arg1
+  let t6 := t9
+  let t4 := (← j *? t6)
+  h := { h with n := (← h.n +? t4) }
+  return h
+
+def cases.calls.released (m : (Rust.BTreeMap UInt8 cases.calls.Held)) (k : UInt8) («by» : UInt8) : Rust.M ((Rust.BTreeMap UInt8 cases.calls.Held) × Bool × Bool × Bool) := do
+  let mut m := m
+  let r ← cases.calls.unhold m k (fun a₁ a₂ => pure ((cases.calls.released.closure0 «by») a₁ a₂))
+  let a := r.1
+  m := r.2
+  let r1 ← cases.calls.unhold m k (cases.calls.released.closure1 «by»)
+  let b := r1.1
+  m := r1.2
+  let r2 ← cases.calls.unhold m «by» (fun a₁ a₂ => pure ((cases.calls.cleared) a₁ a₂))
+  let c := r2.1
+  m := r2.2
+  return (m, a, b, c)
+
+def cases.calls.again (g : (UInt8 → Rust.M UInt8)) (x : UInt8) : Rust.M UInt8 := do
+  return (← g (← g x))
+
+def cases.calls.twice (f : (UInt8 → Rust.M UInt8)) (x : UInt8) : Rust.M UInt8 := do
+  let t5 := f
+  let t3 := (← cases.calls.again t5 x)
+  let t7 := (← f x)
+  return (← t3 +? t7)
+
+def cases.calls.made (make : (Unit → Rust.M UInt8)) (n : UInt8) : Rust.M UInt8 := do
+  if n > 3 then
+    let t5 := (← make ())
+    return (← t5 +? n)
+  else
+    return n
+
+def cases.calls.halved (x : UInt8) : Rust.M UInt8 := do
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  return x / 2
+
+def cases.calls.applied.closure0 (arg1 : UInt8) (y : UInt8) : Rust.M UInt8 := do
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let t3 := y / 2
+  let t8 := arg1
+  let t6 := t8
+  return (← t3 +? t6)
+
+def cases.calls.applied.closure1 (arg1 : UInt8) : Rust.M UInt8 := do
+  let t4 := arg1
+  let t2 := t4
+  return (← t2 *? 2)
+
+def cases.calls.applied.closure2 (arg1 : UInt8) : Rust.M UInt8 := do
+  let t4 := arg1
+  let t2 := t4
+  unless ¬((3 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  return t2 / 3
+
+def cases.calls.applied (x : UInt8) (k : UInt8) : Rust.M (UInt8 × UInt8 × UInt8 × UInt8) := do
+  let t3 := (← cases.calls.twice (cases.calls.applied.closure0 k) x)
+  let t7 := (← cases.calls.twice (cases.calls.halved) x)
+  let t9 := (← cases.calls.made (fun _ => (cases.calls.applied.closure1 x)) k)
+  return (t3, t7, t9, (← cases.calls.made (fun _ => (cases.calls.applied.closure2 k)) x))
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0

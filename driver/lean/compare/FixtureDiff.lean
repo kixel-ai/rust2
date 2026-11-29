@@ -90,6 +90,8 @@ def char : D Char := do
   if n.isValidChar then pure (Char.ofNat n) else throw "not a char"
 def queue (d : D α) : D (Rust.VecDeque α) := do pure ⟨(← arr d).toList⟩
 def set (d : D α) : D (Rust.BTreeSet α) := do pure ⟨(← arr d).toList⟩
+def map (k : D κ) (v : D ν) : D (Rust.BTreeMap κ ν) := do pure ⟨(← arr (pair k v)).toList⟩
+def held : D cases.calls.Held := do pure { n := ← u8, seen := ← arr u8 }
 
 open cases.text cases.adaptors in
 def case : D (List String) := do
@@ -277,6 +279,15 @@ def case : D (List String) := do
       (pair (pair (opt u16) (pair (opt u16) (pair (opt (pure ())) (opt u8)))) book)
     let retold ← expect "retell" (b.retell k j x) (pair (result boolean u8) book)
     pure (ended ++ raised ++ unsent ++ retold ++ (← expect "drain" (b.drain k) (pair (pair (pair (arr u8) (opt (do pure (⟨← u16⟩ : cases.lenses.Seeded)))) (pair (opt u8) (opt u8))) book)))
+  | 53 =>
+    let v ← arr u8; let a ← u8; let b ← u8
+    let direct ← expect "direct" (cases.calls.direct v a b) (pair boolean (pair u8 u64))
+    let h ← held; let m ← map u8 u8; let k ← u8; let by_ ← u8
+    let bumped ← expect "bumped" (cases.calls.bumped a h m k by_) (pair u8 (pair held (pair (map u8 u8) u8)))
+    let hs ← map u8 held
+    let released ← expect "released" (cases.calls.released hs k by_)
+      (pair (map u8 held) (pair boolean (pair boolean boolean)))
+    pure (direct ++ bumped ++ released ++ (← expect "applied" (cases.calls.applied a b) (pair u8 (pair u8 (pair u8 u8)))))
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

@@ -21,9 +21,9 @@ pub(super) struct Call<'a, 'tcx> {
 
 /// A closure as a Lean function: its definition applied to what it captures, and whether
 /// it runs in `Rust.M`.
-struct Lambda {
-	f: Ex,
-	monadic: bool,
+pub(super) struct Lambda {
+	pub(super) f: Ex,
+	pub(super) monadic: bool,
 	/// Whether it takes a `&mut`, so returns the value it wrote there after its result, or alone
 	/// when the result is `()`.
 	writes: bool,
@@ -36,7 +36,7 @@ struct Lambda {
 
 /// What a model takes a closure for.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Takes {
+pub(super) enum Takes {
 	/// Values and shared references alone.
 	Values,
 	/// One `&mut` too, which the closure returns the value of after its result.
@@ -47,6 +47,8 @@ enum Takes {
 	/// Values, by a closure that may change what it captures, which the model threads from
 	/// call to call and writes back to each place a `&mut` it captures borrows.
 	State,
+	/// Any `&mut`s, for a parameter bounded by `Fn`, whose caller writes each back.
+	Fn,
 }
 
 impl Lambda {
@@ -1493,7 +1495,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 		self.closure_in(op, span, Some(ops), Takes::Values)
 	}
 
-	fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>, takes: Takes) -> R<Lambda> {
+	pub(super) fn closure_in(&mut self, op: &Operand<'tcx>, span: Span, ops: Option<&mut Vec<Op>>, takes: Takes) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
 		if let ty::FnDef(f, args) = *ty.kind() {
@@ -1527,7 +1529,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				_ => {}
 			}
 		}
-		if writes > 0 && (matches!(takes, Takes::Values | Takes::State) || writes > 1) {
+		if writes > 0 && (matches!(takes, Takes::Values | Takes::State) || (writes > 1 && takes != Takes::Fn)) {
 			return refuse(span, "a closure taking a mutable reference is not supported");
 		}
 		if self.cx.holds_mut(sig.output()) && takes != Takes::Lens {
@@ -1539,15 +1541,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			None => env,
 		};
 		let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
-		let mut text = self.cx.fn_name(did);
-		for (param, arg) in all_params(tcx, did).iter().zip(cargs.as_closure().parent_args()) {
-			let value = match (&param.kind, arg.as_type(), arg.as_const()) {
-				(ty::GenericParamDefKind::Type { .. }, Some(t), _) => self.cx.ty(t, span)?,
-				(ty::GenericParamDefKind::Const { .. }, _, Some(c)) => self.cx.const_value(c, span)?,
-				_ => continue,
-			};
-			text += &format!(" ({} := {value})", self.cx.param(did.krate, param.name));
-		}
+		let mut text = self.closure_name(did, cargs, span)?;
 		if stateful {
 			return Ok(Lambda {
 				f: atom(format!("({text})")),
@@ -1565,6 +1559,24 @@ impl<'tcx> Fx<'_, 'tcx> {
 			unit: sig.output().is_unit(),
 			state: None,
 		})
+	}
+
+	/// The Lean name of closure `did`'s definition, with its function's generic arguments, which
+	/// Lean cannot infer from what it captures.
+	pub(super) fn closure_name(&mut self, did: DefId, cargs: GenericArgsRef<'tcx>, span: Span) -> R<String> {
+		let mut text = self.cx.fn_name(did);
+		for (param, arg) in all_params(self.cx.tcx, did).iter().zip(cargs.as_closure().parent_args()) {
+			if self.cx.fn_param(did, param) {
+				continue;
+			}
+			let value = match (&param.kind, arg.as_type(), arg.as_const()) {
+				(ty::GenericParamDefKind::Type { .. }, Some(t), _) => self.cx.ty(t, span)?,
+				(ty::GenericParamDefKind::Const { .. }, _, Some(c)) => self.cx.const_value(c, span)?,
+				_ => continue,
+			};
+			text += &format!(" ({} := {value})", self.cx.param(did.krate, param.name));
+		}
+		Ok(text)
 	}
 
 	/// Write each `&mut` that the closure `op` captures back from `state`, what it captures after
@@ -1650,7 +1662,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 	fn fn_value(&mut self, f: DefId, args: GenericArgsRef<'tcx>, span: Span, takes: Takes) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(f).instantiate(tcx, args).skip_norm_wip());
-		if sig.inputs().iter().any(|t| self.cx.holds_mut(*t)) {
+		// A translated function's definition returns what it wrote through each `&mut` after its
+		// result, as a parameter bounded by `Fn` returns it.
+		let lone_mut = |t: &Ty<'tcx>| matches!(t.kind(), ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner));
+		let written = takes == Takes::Fn
+			&& resolve_local(tcx, self.env, f, args).is_some()
+			&& sig.inputs().iter().all(|t| lone_mut(t) || !self.cx.holds_mut(*t));
+		if !written && sig.inputs().iter().any(|t| self.cx.holds_mut(*t)) {
 			// `Option::take` and `mem::take`, which leave `None` or the `Default` behind.
 			let key = self.cx.std_key(f);
 			let left = match (takes, sig.inputs(), key.as_str()) {
