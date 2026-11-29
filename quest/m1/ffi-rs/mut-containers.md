@@ -39,12 +39,12 @@ Recommended by the spike, pending the picks below:
 
 ## Waiting
 
-- Maintainer: Should C and C++ also take a `&mut` container as an `rs.Vec` handle in a sync call, where copying 100 items in and out costs them 6 to 7 ns less than the handle's checked borrow (bench/ffi/rs.md), while every managed binding gains 1.4 to 7 times?
+- Maintainer: Should C and C++ also take a `&mut` container as an `rs.Vec` handle in a sync call? Their writeback costs 6 to 7 ns less than the handle's checked borrow (bench/ffi/rs.md): for bytes it transfers the owned buffer Rust returned and Rust reuses its allocation, so nothing is copied, and 100 words copy in and out. Every managed binding gains 1.4 to 7 times from the handle.
   - Handle in every binding (Recommended) - one ABI rule, and the same handle a future needs, for 7 ns a call in C
   - Keep C and C++'s writeback in sync calls - saves C 7 ns a call, at two ABIs for one Rust type
-- Maintainer: Should a container a function returns, or takes by value, stay the language's own list, string, or bytes, or also cross as an `rs.*` handle so a value passed from one Rust call to the next skips its copies (a `BTreeMap` rebuild costs 2 to 50 times Rust's own work; moq returns no map and passes no returned `Vec` back)?
-  - Stay native (Recommended) - every read at a native list's speed, records stay eager, and moq loses nothing
-  - Also accept an `rs.Vec` where Rust takes `Vec<T>` by value - pass-through without a copy, at a second signature per parameter
+- Maintainer: Should a container a function returns, or takes by value, stay the language's own list, string, or bytes, or also cross as an `rs.*` handle so a value passed from one Rust call to the next skips its copies? A `BTreeMap` rebuild costs 2 to 50 times Rust's own work, a `Vec<u32>` 2 to 10 times, and moq has one such path: a video codec's `Split::decode` returns a `Vec<mux::container::Frame>` its `Import::decode` takes (AV1, H.264, H.265, as moq's CLI chains them), where a binding caller lifts and lowers each frame record and, in Kotlin and for short payloads in Go and Dart, copies its payload twice; that path is untimed.
+  - Stay native (Recommended) - every read at a native list's speed and records stay eager; moq's frame path pays its copies until timed, and a Rust-side split-and-import in moq would skip them without a second ABI
+  - Also accept an `rs.Vec` where Rust takes `Vec<T>` by value, and return one where asked - pass-through without a copy, at a second signature per parameter
   - Return `rs.*` handles too - pass-through everywhere, but each read pays a handle's creation, 1.5 to 5 times at 10 elements
 
 ## Related

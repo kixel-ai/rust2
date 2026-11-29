@@ -14,11 +14,15 @@ From the [rs.* spike](/bench/ffi/rs.md)'s answers: a value Rust passes by value 
 crosses as the language's own type, eagerly, as a record's fields do today, so none of
 these needs a handle or disposal.
 
-- Collections copy as their nearest native type (a map, a set, a list), and a `BTreeMap`
-  and `BTreeSet` keep their order; only a `&mut` of one crosses as a handle, under
+- Collections copy as the language's own only where it keeps Rust's semantics: a map or
+  set crosses as a native one only when the native key equality is Rust's `Eq` and, for
+  `BTreeMap` and `BTreeSet`, its order; otherwise as today's ordered list of pairs or items,
+  as a `BTreeMap<String, VideoConfig>`'s keys `é` and `e\u{0301}` must stay apart where a
+  Swift `Dictionary` would merge them. Only a `&mut` of one crosses as a handle, under
   [mut-containers](/quest/m1/ffi-rs/mut-containers.md).
-- `i128` and the 128-bit `NonZero`s cross as `rs.I128` and `rs.U128` where no native type is
-  128-bit, beside today's `u128`.
+- `i128` crosses as `rs.I128` where no native type is 128-bit, beside today's `u128`, and
+  `NonZero<u128>` and `NonZero<i128>` as a checked `NonZero` wrapper over each, which
+  rejects zero where it converts, never in a call.
 - A `[T; N]` parameter is checked for its length once, where it converts.
 - `Option<Option<T>>` is a nullable of `rs.Option<T>`, so only the inner level wraps.
 - A `Result` at a function's top stays as each language does today (thrown in Kotlin,

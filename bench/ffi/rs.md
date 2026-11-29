@@ -115,8 +115,10 @@ before the JIT warms, so its rows count more than its wall time suggests.
    Kotlin 148 against 54 ns, Swift 92 against 22, Go 146 against 80, Node-API 678 against
    87, Chromium 551 against 78. The copy loses the buffer's capacity too, so the language
    allocates a new list each call. C and C++ alone pay for the handle, 6 to 7 ns a call,
-   though it runs fewer instructions (205 against 335): the borrow's two atomic
-   read-modify-writes cost more cycles than copying 100 bytes twice.
+   though it runs fewer instructions (205 against 335). Their bytes row copies nothing: each
+   loop passes back the owned buffer Rust last returned, whose allocation Rust reuses as the
+   sole owner's, so it times an ownership transfer and writeback against the borrow's two
+   atomic read-modify-writes, which cost more cycles.
 2. **Reading every element is a native list's best case.** A `get(i)` per element is a
    handle call per element, 10 to 280 ns, so it never iterates. Copying the whole vector
    out in one `to_vec()` matches a returned list from N=100 up, within the noise, but at
@@ -127,18 +129,23 @@ before the JIT warms, so its rows count more than its wall time suggests.
    through a language costs 2 to 50 times Rust's own work, since each crossing rebuilds the
    tree, and as a handle it costs Rust's own, 5 to 12 ns an entry in every binding. A
    `Vec<u32>` copied costs 2 to 10 times a handle's, 0.2 to 20 ns an element. moq's API
-   takes and returns no map, though, and no `Vec` it returns goes back into another call.
+   takes and returns no map, but it has one `Vec` pass-through, untimed here: a video
+   codec's `Split::decode` returns a `Vec<mux::container::Frame>` that its
+   `Import::decode` takes (AV1, H.264, and H.265, as moq's CLI chains them for AVC3), so a
+   binding caller lifts and lowers each frame's record, and copies its payload twice where
+   the binding copies bytes, as Kotlin does and Go and Dart do for short ones.
 4. **A reused batch saves Rust's allocation, not the language's work.** Each frame's payload
    and timestamp still become the language's own values, so a handle read frame by frame,
    two calls a frame, is the slowest in every native binding, and its bulk `to_vec()` costs
    what the owned return does, within 10 to 30%. The handle is what lets `read_batch` take
    its `&mut Vec` in a future at all, and keeps a cancelled read's partial changes in Rust as
    moq's API wants ([kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)), but
-   it moves no batch faster. TypeScript shows what limits it there: a
-   `Vec<(Timestamp, Bytes, Instant)>` lifted whole costs 346 to 1,000 ns a frame, and on
-   the wasm engines and Node-API two calls a frame, `timestamp(i)` and a `payload(i)`
-   returning an `rt.Bytes`, cost less (197 to 670), so the lift of a list of tuples, not
-   the crossing, is the cost; #1112's Node profile found the same in its payload copies.
+   it moves no batch faster. On the wasm engines and Node-API the per-frame row costs less
+   than the owned one (197 to 670 against 346 to 1,000 ns), but it is selective access, not
+   the same output: it skips each frame's `Instant` and reads one byte through an
+   `rt.Bytes`, which Node-API lends, where the owned row lifts every field into a
+   `Uint8Array` of its own. So it shows what a TypeScript caller saves by reading less of a
+   frame, as #1112's Node profile of payload copies found, not that a handle is faster.
    Hermes, whose calls cost the most, is the exception.
 5. **Kotlin's `UIntArray` needs an opt-in.** Every `Vec<u32>` crosses as `UIntArray`, which
    Kotlin 2.4 still marks `@ExperimentalUnsignedTypes`, so a caller compiling with
@@ -171,7 +178,7 @@ where each binding checks today:
 | `char` | each call, aborts | each call: an `Int` | each call: a `str` of one | once: `Unicode.Scalar` | each call: a `rune` | each call: a `String` of one | once: `Scalar` | each call: a number |
 | `NonZero<T>` | each call, aborts | each call | each call | once: `NonZero<T>` | each call | each call | once: `NonZeroU16`... | each call |
 | `usize`, `isize` | native | each call, against the library's width | each call | native `UInt` | native `uint` | `U64`, each call on 32-bit | native `nuint` | `rt.u64` on Node and RN, each call on 32-bit |
-| `u128` | `moq_u128` | each call: `BigInteger` range | each call: `int` range | once: `U128` | once: `rt.U128` | each call: `BigInt` range | once: `U128` | once: `rt.u128` |
+| `u128` | `moq_u128` | each call: `BigInteger` range | each call: `int` range | once: `U128` | once: `rt.U128` | each call: `BigInt` range | once: `U128` | each call: `rt.u128` is checked when made, and again as Node-API and RN write it |
 | `i128` | refused | refused | refused | refused | refused | refused | refused | refused |
 | narrower integers | native | native unsigned types | each call: `int` range | native | native | each call: `int` range | native | each call: number range |
 
@@ -195,7 +202,10 @@ for Rust's safety whatever the types say.
    `&mut [T]`), and a value passed from one Rust call to the next. A native value wins
    wherever the language reads it: a returned `Vec`, `String`, or `Bytes`, and a record's
    field. The line falls by signature, not by size: no case's winner changed between 10 and
-   10,000 elements but where the handle's own creation dominated. So recommended: `&mut` of
+   10,000 elements but where the handle's own creation dominated. A returned value passed
+   straight into another call, as moq's video `Split` into `Import`, falls on the native
+   side under this rule and pays its copies; that choice is left to the maintainer in
+   [mutable containers](/quest/m1/ffi-rs/mut-containers.md). So recommended: `&mut` of
    a container crosses as `rs.Vec<T>` (and `rs.String`, `rs.Bytes`), the caller making one
    and reusing it, with `len`, `get`, `to_vec`, `copy_into`, and `extend` for bulk access;
    a container by value or returned stays the language's own. No hybrid internals behind
@@ -221,7 +231,8 @@ for Rust's safety whatever the types say.
    API's `error`: `rs.Str` for text in Kotlin, Python, Go, Dart, and TypeScript, as C#'s
    `Str` does; `NonZero` and `char` as zero-cost checked wrappers where the language has
    them (a Kotlin value class, a Dart extension type, a Go named struct); `rs.U128` and
-   `rs.I128` where no native type is 128-bit. In Python and untyped JavaScript a range check
+   `rs.I128` where no native type is 128-bit, and a checked `NonZero` wrapper over each for
+   `NonZero<u128>` and `NonZero<i128>`. In Python and untyped JavaScript a range check
    stays in the call, the only conversion those values have, which [AGENTS.md](/AGENTS.md)
    would need to say. `Result<T, E>` at a function's top stays what each language does
    today: thrown in Kotlin, Python, Swift, Dart, and C#, `error` in Go, and a value in C,
