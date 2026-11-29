@@ -1329,6 +1329,26 @@ pub mod cases {
 			(poke(echo, x), relay(echo, x, k), relay(echo::<()>, k, ()).1, forward(|y| *y += k, x))
 		}
 
+		/// `t`, after a check that may panic.
+		fn checked<T>(t: T, n: u8) -> T {
+			let m = n + 1;
+			if m > 1 { t } else { t }
+		}
+
+		fn skip<R>(_f: impl Fn(&mut u8) -> R) -> u8 {
+			7
+		}
+
+		/// Its own callback, made by a call that may panic, passed where `skip` keeps a generic
+		/// result and never calls it.
+		fn forwarded(g: impl Fn(&mut u8), n: u8) -> u8 {
+			skip(checked(g, n))
+		}
+
+		pub fn guarded(n: u8, k: u8) -> u8 {
+			forwarded(|y| *y += k, n)
+		}
+
 		/// A callback bounded by another trait too, which stays a type parameter.
 		pub fn same<F: Fn() -> u8 + PartialEq>(a: F, b: F) -> bool {
 			a == b

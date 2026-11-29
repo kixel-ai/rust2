@@ -4350,7 +4350,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let ty = op.ty(self.body, tcx);
 		let (f, monadic, unit) = match ty.peel_refs().kind() {
 			ty::Param(p) if let Some((_, own)) = self.cx.fn_param_of(self.did, p.index) => {
-				(self.operand(op, span)?, true, own.is_unit())
+				// Made before the call, as Rust makes it, never inside an adapting lambda.
+				let g = self.operand(op, span)?;
+				(self.eager(g, ty, span, ops)?, true, own.is_unit())
 			}
 			_ => {
 				let f = self.closure_in(op, span, Some(ops), model::Takes::Fn)?;

@@ -2089,6 +2089,30 @@ def cases.calls.layouts (x : UInt8) (k : UInt8) : Rust.M (UInt8 × (UInt8 × UIn
   let t9 := (← cases.calls.relay (cases.calls.echo) k ())
   return (t3, t5, t9.2, (← cases.calls.forward (cases.calls.layouts.closure0 k) x))
 
+def cases.calls.checked {T : Type} [Inhabited T] (t : T) (n : UInt8) : Rust.M T := do
+  let m := (← n +? 1)
+  if m > 1 then
+    return t
+  else
+    return t
+
+def cases.calls.skip {R : Type} [Inhabited R] (_f : (UInt8 → Rust.M (R × UInt8))) : UInt8 :=
+  (7 : UInt8)
+
+def cases.calls.forwarded (g : (UInt8 → Rust.M UInt8)) (n : UInt8) : Rust.M UInt8 := do
+  let arg := (← cases.calls.checked g n)
+  return cases.calls.skip (fun a₁ => do pure ((), (← arg a₁)))
+
+def cases.calls.guarded.closure0 (arg1 : UInt8) (y : UInt8) : Rust.M UInt8 := do
+  let mut y := y
+  let t5 := arg1
+  let t3 := t5
+  y := (← y +? t3)
+  return y
+
+def cases.calls.guarded (n : UInt8) (k : UInt8) : Rust.M UInt8 := do
+  return (← cases.calls.forwarded (cases.calls.guarded.closure0 k) n)
+
 def cases.calls.same {F : Type} [Inhabited F] [DecidableEq F] (a : F) (b : F) : Bool :=
   decide (a = b)
 

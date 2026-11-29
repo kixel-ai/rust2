@@ -816,6 +816,7 @@ fn case(rng: &mut Rng) -> W {
 				let (p, q, r, s) = calls::layouts(a, b);
 				(p, (q, (r, s)))
 			});
+			outcome(&mut w, || calls::guarded(a, b));
 		}
 		54 => {
 			// A bound near the top, which Lean must step only as far as Rust does.
