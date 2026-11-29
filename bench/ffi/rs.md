@@ -129,12 +129,13 @@ before the JIT warms, so its rows count more than its wall time suggests.
    through a language costs 2 to 50 times Rust's own work, since each crossing rebuilds the
    tree, and as a handle it costs Rust's own, 5 to 12 ns an entry in every binding. A
    `Vec<u32>` copied costs 2 to 10 times a handle's, 0.2 to 20 ns an element. moq's API
-   takes and returns no map, and its `Vec` pass-throughs that run per frame are two, both
-   untimed here (a setup one, `Versions::alpns` into `Listener::with_protocols`, runs once). A video
+   takes and returns no map, and its streaming `Vec` pass-throughs are two frame-vector
+   workloads, both untimed here, one vector a chunk or group crossing twice (a setup one,
+   `Versions::alpns` into `Listener::with_protocols`, runs once). A video
    codec's `Split::decode` returns a `Vec<mux::container::Frame>` that its `Import::decode`
    takes (AV1, H.264, and H.265, as moq's CLI chains them for AVC3), and
    `fmp4::Muxer::read` returns one a fetched group's `Muxer::fragment` takes as a
-   `&[Frame]`. Either way a binding caller lifts and lowers each frame's record, and copies
+   `&[Frame]`. Either way a binding caller lifts and lowers every frame's record, and copies
    its payload where the binding copies bytes: three times for a short one in Dart, out to
    a `Uint8List`, into the call's arena, and into Rust's `Bytes`.
 4. **A reused batch saves Rust's allocation, not the language's work.** Each frame's payload
