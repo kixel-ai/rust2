@@ -1558,14 +1558,17 @@ against the same commit without the change.
   address is taken, ignoring address significance, so it could merge two `static`s that
   Rust promises distinct addresses, for under 1%. The export passes neither. Android's NDK
   links with the same lld after the same LTO; MSVC builds already get `/OPT:ICF` from
-  rustc.
+  rustc. macOS `ld64` went unmeasured, since it too sees only what MergeFunctions left, and
+  the static libraries Swift, React Native, Go, and C ship are folded, if at all, by the
+  consumer's own link.
 - **A glue-only opt level slows moq too.** The glue package is the crate that runs fat LTO,
   and LLVM picks the whole module's inlining threshold from its opt level, so `"s"` on the
-  glue inlines less inside moq's own crates as well (moq-mux's code shrinks 15%). Counted, every binding that crosses the C
-  ABI is slower: C's handle call +11%, getter +19%, and 100 B throughput +6%; Python's call
-  +20% and getter +32%; Rust's floor, which links no glue, is unchanged. The export keeps
-  the consumer's opt level. A crate built without LTO would confine the level to the glue,
-  but no binding package ships one.
+  glue inlines less inside moq's own crates as well (moq-mux's code shrinks 15%). Counted,
+  with the build script keeping `PROVEN` at `"s"` so Python's getter stays a GIL-kept leaf,
+  every binding that crosses the C ABI is slower: C's handle call +11%, getter +19%, and
+  100 B throughput +6%; Python's call +20% and getter +32%; Rust's floor, which links no
+  glue, is unchanged. The export keeps the consumer's opt level. A crate built without LTO
+  would confine the level to the glue, but no binding package ships one.
 - **The Python glue's cold paths stay out of line.** Each extension function inlined
   `rt::call`, whose release and restore of the GIL with its thread-local checks was half
   of each function. Its branch that looks up the running event loop, taken only while

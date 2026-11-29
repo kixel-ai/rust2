@@ -267,8 +267,9 @@ pub fn call<T>(f: impl FnOnce() -> T) -> T {
 	result
 }
 
-/// The event loop running here, as a [`call`] finds it while something waits on a loop,
-/// forgetting what waited once none runs: apart from each call, which runs it only then.
+/// The event loop running here, forgetting what waited once none runs: [`call`]'s branch for
+/// a thread something waits on a loop from, kept out of line so every extension function
+/// that inlines `call` doesn't carry it (3.4% of the extension's code).
 #[cold]
 #[inline(never)]
 fn waited_loop() -> usize {
