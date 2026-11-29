@@ -16,8 +16,9 @@ converts the value into a Rust local for the call and writes it back through an 
 when the call returns. A future outlives the call, so `ffi/src/collect.rs` refuses it,
 while a `&mut` of an object passes, since an object stays in Rust behind a handle the
 runtime borrow-checks and a future holds it as it holds `&mut self`. moq's batch read
-([frame delivery](/quest/m2/frame-delivery.md)) works around it with `frame::Batch`, an
-object of its own holding the `Vec`; with this, moq takes the `&mut Vec` form and drops it.
+([frame delivery](/quest/m2/frame-delivery.md)) takes `&mut Vec<(Timestamp, Bytes, Instant)>`
+and waits on this; the maintainer rejected bending moq's API around the exporter with an
+object of its own holding the `Vec`.
 
 Recommended: a `&mut` value a future holds crosses as a runtime-owned handle of that value,
 which the caller makes once, reuses across calls, and reads by one call returning its
@@ -32,4 +33,4 @@ pends after changing the value, then completes or is dropped.
 
 ## Related
 
-- [Frame delivery](/quest/m2/frame-delivery.md) - moq's batch read would take `&mut Vec` instead of `frame::Batch`
+- [Frame delivery](/quest/m2/frame-delivery.md) - moq's batch read takes a `&mut Vec` and requires this
