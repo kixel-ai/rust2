@@ -38,8 +38,20 @@ Repository window:
 
 Steps:
 
-1. Enumerate every non-bot PR merged in `kixel-ai/rust2` starting at
-   PR #1018 (`a6191d2b`, rust2's first `556d816002` flat-policy pin) and continuing through `chore: bump quest to v0.30.0` and reviewer adoption of `v0.30.0` (using actual recorded review runs near both transitions, and recording open PRs at cutover whose `v0.27.0`–`v0.29.0` reviews carry past the pin bump so they are audited on merge unless re-reviewed under `v0.30.0` first).
+1. Enumerate every non-bot PR merged in `kixel-ai/rust2` from
+   PR #1018 (`a6191d2b`, rust2's first `556d816002` flat-policy pin) through
+   https://github.com/kixel-ai/rust2/pull/1082 (`57199781`, `chore: bump quest to v0.30.0`,
+   merged 2026-11-27T23:24:30Z), the closed upper bound. Use actual recorded review
+   runs near both transitions to place a PR on either side. PRs merged after #1082
+   are out of the window; https://github.com/kixel-ai/rust2/pull/1093 later bumped
+   to `v0.31.0`.
+   PRs open at the cutover whose `v0.27.0`–`v0.29.0` reviews carry past the pin bump
+   are audited on merge unless re-reviewed under `v0.30.0` first. The non-bot ones open at
+   the cutover are https://github.com/kixel-ai/rust2/pull/794 (still open),
+   https://github.com/kixel-ai/rust2/pull/1078,
+   https://github.com/kixel-ai/rust2/pull/1080, and
+   https://github.com/kixel-ai/rust2/pull/1083 (merged after it); inspect those
+   three's recorded reviews like any other candidate.
 2. Inspect each PR's `quest review` commit statuses (across all of its
    commits, not only its final head SHA), `## Review` body record, and Kixel
    Quest review runs to compare its actual recorded seats and efforts against
@@ -70,7 +82,3 @@ Steps:
    originating PR under `## Plan`. Put `## Caused by` in the body of every
    merged PR that lands a fix (both direct fixes and fixes for follow-up
    quests), where Quest's breakage tracker reads it.
-
-## Waiting
-
-- kixel-ai/quest: `v0.30.0` (the 7-rung reviewer ladder from https://github.com/kixel-ai/quest/pull/957) is published, this repository has merged `chore: bump quest to v0.30.0`, and reviewers have adopted `v0.30.0`. Check `flake.lock` and `gh release list --repo kixel-ai/quest` for `v0.30.0`.
