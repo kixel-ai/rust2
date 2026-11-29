@@ -1,8 +1,9 @@
 //! The binary as a CLI: run cargo on a package with this binary as rustc.
 
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 /// The command line every driver takes:
 /// `--config <file> (--out <dir> | --census <path>) [--manifest-path <Cargo.toml>] [-- <cargo args>]`,
@@ -164,8 +165,10 @@ pub enum Wrap {
 }
 
 impl Check<'_> {
-	/// Run it, after cleaning the package: cargo can't tell the driver's output is
-	/// stale, so the package always recompiles.
+	/// Run it. Cargo can't tell the driver's output is stale, so when it finds the package
+	/// fresh and never runs the wrapper, the package is cleaned and checked again. Only
+	/// then: an edit leaves the package stale, which cargo recompiles with its
+	/// incremental state, a clean would delete.
 	pub fn run(&self) -> Result<ExitCode, String> {
 		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
 		let target_dir = match self.target_dir {
@@ -208,6 +211,42 @@ impl Check<'_> {
 			}
 			cmd
 		};
+		// Its own, since runs may share a target directory.
+		let ran = target_dir.join(format!("{}-{}.ran", self.tool, std::process::id()));
+		// Whether the check passed and the wrapper ran. The first check's stdout, such as
+		// `--message-format=json`, is held back until it decides the run, so a caller never
+		// reads a build that finished before the one that translates.
+		let check = |first: bool| -> Result<Option<bool>, String> {
+			match std::fs::remove_file(&ran) {
+				Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+					return Err(format!("removing {}: {err}", ran.display()));
+				}
+				_ => {}
+			}
+			let mut cmd = cargo("check");
+			cmd.arg("--lib").args(self.args).env(crate::rustc::RAN, &ran);
+			if first {
+				cmd.stdout(Stdio::piped());
+			}
+			let output = cmd
+				.spawn()
+				.and_then(|child| child.wait_with_output())
+				.map_err(|err| format!("running cargo: {err}"))?;
+			let compiled = ran.exists();
+			let _ = std::fs::remove_file(&ran);
+			let checked = output.status.success().then_some(compiled);
+			if checked != Some(false) {
+				std::io::stdout()
+					.write_all(&output.stdout)
+					.map_err(|err| format!("writing cargo's output: {err}"))?;
+			}
+			Ok(checked)
+		};
+		match check(true)? {
+			None => return Ok(ExitCode::FAILURE),
+			Some(true) => return Ok(ExitCode::SUCCESS),
+			Some(false) => {}
+		}
 		// Show what it says only when it fails: `--quiet` would hide even its error.
 		let clean = cargo("clean")
 			.args(resolution(self.args))
@@ -222,30 +261,12 @@ impl Check<'_> {
 				String::from_utf8_lossy(&clean.stderr).trim()
 			));
 		}
-		// Its own, since runs may share a target directory.
-		let ran = target_dir.join(format!("{}-{}.ran", self.tool, std::process::id()));
-		match std::fs::remove_file(&ran) {
-			Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-				return Err(format!("removing {}: {err}", ran.display()));
-			}
-			_ => {}
+		match check(false)? {
+			None => Ok(ExitCode::FAILURE),
+			Some(true) => Ok(ExitCode::SUCCESS),
+			// A library the wrapper never recognized would otherwise succeed with nothing written.
+			Some(false) => Err(format!("cargo compiled no library of package {}", self.package)),
 		}
-		let status = cargo("check")
-			.arg("--lib")
-			.args(self.args)
-			.env(crate::rustc::RAN, &ran)
-			.status()
-			.map_err(|err| format!("running cargo: {err}"))?;
-		if !status.success() {
-			return Ok(ExitCode::FAILURE);
-		}
-		// A library the wrapper never recognized would otherwise succeed with nothing written.
-		let compiled = ran.exists();
-		let _ = std::fs::remove_file(&ran);
-		if !compiled {
-			return Err(format!("cargo compiled no library of package {}", self.package));
-		}
-		Ok(ExitCode::SUCCESS)
 	}
 }
 
@@ -256,6 +277,15 @@ fn rustc(exe: &Path) -> PathBuf {
 		return exe.to_path_buf();
 	};
 	dir.join(".").join(name)
+}
+
+/// `CARGO_INCREMENTAL=1` for a translator's check, unless the caller set it: every edit
+/// recompiles the analyzed package, which its incremental state shortens several times,
+/// even on a host whose cargo config turns incremental compilation off for a cache.
+pub fn incremental() -> Option<(&'static str, &'static OsStr)> {
+	std::env::var_os("CARGO_INCREMENTAL")
+		.is_none()
+		.then(|| ("CARGO_INCREMENTAL", OsStr::new("1")))
 }
 
 /// Where `tool` builds, absolute: `CARGO_TARGET_DIR`, or its own directory in the target

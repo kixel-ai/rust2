@@ -409,3 +409,78 @@ fn downcast(e: &(dyn Error + 'static)) -> String {
 	});
 	format!("{is:?} {source:?} {:?}", e.downcast_ref::<Failure>().map(|f| f.code()))
 }
+
+/// A type of the crate's own that `str::parse` makes by its `FromStr`, as moq-net's `Prefix`
+/// is: segments between slashes, each of ASCII, at most four deep.
+#[derive(Debug, Clone, PartialEq)]
+struct Tag {
+	segments: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum TagError {
+	Deep(usize),
+	Char(char),
+}
+
+impl FromStr for Tag {
+	type Err = TagError;
+
+	fn from_str(text: &str) -> Result<Self, Self::Err> {
+		if let Some(c) = text.chars().find(|c| !c.is_ascii()) {
+			return Err(TagError::Char(c));
+		}
+		let segments: Vec<String> = text.split('/').filter(|s| !s.is_empty()).map(str::to_string).collect();
+		match segments.len() {
+			0..=4 => Ok(Tag { segments }),
+			n => Err(TagError::Deep(n)),
+		}
+	}
+}
+
+/// What a failure of the other kinds becomes, which `?` converts.
+enum Bad {
+	Tag(TagError),
+	Empty,
+}
+
+impl From<TagError> for Bad {
+	fn from(e: TagError) -> Self {
+		Bad::Tag(e)
+	}
+}
+
+/// A tag under `root`, which `?` parses and converts the error of.
+fn under(root: &str, tag: &str) -> Result<Tag, Bad> {
+	let root: Tag = root.trim_matches('/').parse()?;
+	if root.segments.is_empty() {
+		return Err(Bad::Empty);
+	}
+	let mut under = root;
+	under.segments.extend(tag.parse::<Tag>()?.segments);
+	Ok(under)
+}
+
+/// `str::parse` of the crate's own `FromStr`, where the type is named, inferred, generic,
+/// and behind `?`, each as a `Result` the input's text makes: ASCII or not, and as many
+/// segments as it has slashes.
+pub fn parses(data: &[u8], out: &mut Vec<u8>) {
+	let mut input = String::new();
+	for &b in data {
+		input.push(['/', 'a', 'b', '\u{e9}', '/'][usize::from(b) % 5]);
+	}
+	let head: String = input.chars().take(data.len() / 2).collect();
+	let tail: String = input.chars().skip(data.len() / 2).collect();
+	let (head, tail) = (head.as_str(), tail.as_str());
+	put(out, &format!("{:?}", input.parse::<Tag>()));
+	put(
+		out,
+		&format!("{:?}", FromStr::from_str(head).map(|t: Tag| t.segments.len())),
+	);
+	put(out, &format!("{:?}", parsed::<Tag>(&[head, tail, ""])));
+	let under = under(head, tail).map_err(|e| match e {
+		Bad::Tag(e) => format!("{e:?}"),
+		Bad::Empty => "empty".to_string(),
+	});
+	put(out, &format!("{under:?}"));
+}

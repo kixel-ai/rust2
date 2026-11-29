@@ -863,8 +863,13 @@ of them:
 - `rand::rng()` is an `rs.ThreadRng`, whose `random` of an integer or `bool` and
   `random_range` of an integer range map to `rs/rand.ts`. Each value comes from
   `crypto.getRandomValues`, uniform as `rand`'s are, though no seed reproduces them, as
-  none reproduces `rand::rng()`'s. An empty range panics as `rand`'s does. A seeded
-  generator, such as `StdRng`, is refused, since its values would have to be `rand`'s.
+  none reproduces `rand::rng()`'s. An empty range panics as `rand`'s does. Its
+  `TryRng` methods, `try_next_u32`, `try_next_u64`, and `try_fill_bytes`, draw from the same
+  source, as a generator of the crate's own that wraps it, such as kio's, calls them. A
+  generator of the crate's own, seeded, has `random` and `random_range` sampled from its
+  `try_next_u32` and `try_next_u64` as `rand`'s are, bit for bit: `rand`'s own seeded
+  generators, such as `StdRng`, are refused, and so is a `rand` built with its `unbiased`
+  feature, whose sampler loops where the biased one the runtime mirrors does not.
 - tokio's `sync::mpsc`, bounded and unbounded, `sync::watch`, and `sync::oneshot` map to
   `rs/tokio.ts`, which keeps each channel's waiters in queues it wakes as tokio's do: a
   bounded channel's senders wait for room in turn, first come first served, each permit
@@ -1186,7 +1191,8 @@ they need.
 - A `BTreeMap` is std's B-tree, ported: nodes of up to 11 keys with their values,
   children below internal ones, each searched from its first key by `key.cmp(k)`, split,
   merged, and evened out with a sibling where std's are, built by `collect` and
-  `split_off` as std's builds them, and cloned node for node, so a key's own `cmp` runs
+  `split_off` as std's builds them, `append` as std's `merge` does, by a cursor that
+  walks the tree from the first key's place, and cloned node for node, so a key's own `cmp` runs
   on the same keys in the same order as std's. A search by another type the keys lend by
   the crate's own `Borrow` is an `rs.By`, which orders that type by its own `cmp` against
   each key's `borrow`, as std's does. Iterators climb and descend leaf edges as

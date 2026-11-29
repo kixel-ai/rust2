@@ -7,6 +7,8 @@ An export whose workspace's sibling crates mbx compiles with `share_workspace_ro
 
 ## Plan
 
+Decided 2026-11-29 (maintainer, pick of [#1111](https://github.com/kixel-ai/rust2/pull/1111)): ✅ keep this quest (rejected: drop it).
+
 Found by re-reviewing [#1043](https://github.com/kixel-ai/rust2/pull/1043) (Sol `xhigh`, [#1111](https://github.com/kixel-ai/rust2/pull/1111)): #1043 hands the workspace crates the export only compiles back to `RUSTC_WRAPPER` (`compile` in `ffi/src/driver.rs`), so mbx compiles them and remaps their workspace root.
 The export reads their spans from metadata, where a remapped file has no local path, and `span::serialize` in `ffi/src/merge.rs` writes a span only from `RealFileName::local_path`, so each becomes `null`.
 

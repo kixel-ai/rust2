@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use fixture::cases::calls::{self, Held};
 use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, steps, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, scans, steps, text};
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -342,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(54);
+	let kind = 1 + rng.below(55);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -844,6 +844,36 @@ fn case(rng: &mut Rng) -> W {
 				let (p, q, r, s, t) = steps::read(i, x);
 				(p, (q, (r, (s, t))))
 			});
+		}
+		55 => {
+			let (s, n) = (rng.text(), rng.below(12) as usize);
+			w.put(s.as_str()).put(n);
+			outcome(&mut w, || scans::within(&s, n));
+			// A step of zero never ends `Fall`, which only the scan's stop ends.
+			let (left, step, x, y) = (rng.below(1200) as u16, rng.byte().min(rng.below(4) as u8 * 50), rng.byte(), rng.byte());
+			w.put(left).put(step).put(x).put(y);
+			outcome(&mut w, || {
+				let (p, q, r) = scans::fallen(left, step, x, y);
+				(p, (q, r))
+			});
+			let (v, d) = (rng.bytes(), rng.byte().min(rng.below(3) as u8));
+			let (n, t) = (rng.count(), rng.below(1100));
+			w.put(&v).put(d).put(n).put(t);
+			outcome(&mut w, || scans::totals(&v, d, n, t));
+			let (ws, up, y) = (rng.bytes(), rng.one_in(2), rng.byte());
+			w.put(&ws).put(up).put(y);
+			outcome(&mut w, || scans::picked(&v, &ws, up, y));
+			// A bound near the top, which the chain must not step before its first item.
+			let wide = match rng.below(2) {
+				0 => rng.below(12),
+				_ => u64::MAX - rng.below(12),
+			};
+			let first = [0, 1, wide.wrapping_sub(1)][rng.below(3) as usize];
+			w.put(wide).put(first);
+			outcome(&mut w, || scans::first_before(wide, first));
+			let d = rng.byte().min(rng.below(4) as u8 * 60);
+			w.put(d);
+			outcome(&mut w, || scans::stepped(&v, d, y));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

@@ -2173,3 +2173,62 @@ pub fn options(data: &[u8], out: &mut Vec<u8>) {
 		put(out, &format!("{:?} {:?} ", unit.peek(), nested.peek()));
 	}
 }
+
+/// Runs kept beside something, as moq-net's `Beside` is, which `()` implements as none.
+trait Beside {
+	fn runs(&self) -> u64;
+	fn forget(&mut self, below: u64);
+}
+
+impl Beside for () {
+	fn runs(&self) -> u64 {
+		0
+	}
+
+	fn forget(&mut self, _below: u64) {}
+}
+
+impl Beside for Vec<u64> {
+	fn runs(&self) -> u64 {
+		self.len() as u64
+	}
+
+	fn forget(&mut self, below: u64) {
+		self.retain(|&run| run >= below);
+	}
+}
+
+/// Forgets below `total`, then counts what is left, through the object.
+fn fold(total: u64, beside: &mut dyn Beside) -> u64 {
+	beside.forget(total);
+	beside.runs() + total
+}
+
+/// A generic caller that makes the object of its own `&mut B`.
+fn settle<B: Beside>(total: u64, beside: &mut B) -> u64 {
+	fold(total, beside)
+}
+
+/// A `&mut ()` that is no variable's, which has no place, made an object, passed whole or
+/// as a generic's argument, and chosen against a real one as moq-net's reads are.
+pub fn besides(data: &[u8], out: &mut Vec<u8>) {
+	let mut runs: Vec<u64> = data.iter().map(|&b| u64::from(b)).collect();
+	let mut kept: Option<Vec<u64>> = Some(runs.clone());
+	for &b in data {
+		let total = u64::from(b) / 2;
+		let counted = match b % 4 {
+			0 => fold(total, &mut ()),
+			1 => settle(total, &mut ()),
+			2 => match kept.as_mut() {
+				Some(runs) => settle(total, runs),
+				None => settle(total, &mut ()),
+			},
+			_ => fold(total, &mut runs),
+		};
+		out.extend(counted.to_be_bytes());
+		if b % 7 == 0 {
+			kept = None;
+		}
+	}
+	out.extend((runs.len() as u64).to_be_bytes());
+}

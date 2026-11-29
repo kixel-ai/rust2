@@ -13,13 +13,25 @@ clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver
 # Clippy enforced from the compile itself, which the exporter and the tests share.
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
 
-# The exporter. Under mbx's shim, it runs without the $CARGO `cargo run` hands it, which names
-# the cargo the shim chains to, so its checks would compile every crate with no cache. The
-# shim comes only with the dev shell, whose `env` keeps the library paths cargo sets for the
-# nightly's rustc_driver, which macOS's /usr/bin/env would drop. Running under clippy-driver
-# with build.warnings=deny shares the compiled binary with `nextest`'s; the driver itself clears
-# both variables on inner cargo calls so target crates never inherit them.
-exporter := "env " + clippy + " cargo run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --"
+# Where rustc_driver, which rust2-ffi links, loads from: the sysroot's libraries, which
+# `cargo run` would put on this variable.
+dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }
+rustc_driver_dirs := "$(rustc --print sysroot)/lib:$(rustc --print target-libdir)"
+
+# The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
+# binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
+# crates never inherit them.
+exporter_env := "env " + clippy + " cargo"
+# On Linux and macOS cargo builds it and the recipe runs it apart from cargo: `cargo run`
+# would hold the target's lock until the export ends, stalling every other cargo here, such
+# as `just ci`'s tests beside its exports. A failed build fails the recipe at the assignment,
+# which every recipe running it runs under errexit.
+# The shell, not macOS's /usr/bin/env, which drops DYLD_* variables, sets the library path.
+# It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
+# its checks would compile every crate with no cache. Windows keeps
+# `cargo run`, whose rustc_driver DLL loads through PATH: the nightly's Windows jobs run
+# exporter recipes, but not `just ci`'s lanes.
+exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + dylib_path + "=\"" + rustc_driver_dirs + "${" + dylib_path + ":+:$" + dylib_path + "}\" \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
@@ -216,7 +228,9 @@ bench-android rounds="3" checkout="":
     dir=target/bench-android
     rm -rf "$dir"
     mkdir -p "$dir/dex"
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin
+    # In a directory of its own: this export adds the device's target, so its contract is not
+    # the one `bench-run`'s Kotlin, built from the host's alone, loads.
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/android-host" --features kotlin
     cargo ndk --target "$abi" --platform 24 --output-dir "$dir/lib" build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin
     # One jar for both VMs, the Kotlin standard library inside, as R8 reads an app's.
     JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/bench/export.kt -include-runtime -d "$dir/bench.jar"
@@ -251,7 +265,7 @@ bench-android rounds="3" checkout="":
             "$dir/run.tsv" >> "$raw"
     }
     for r in $(seq {{ rounds }}); do
-        run kotlin java -Djava.library.path="$out/target/release" -cp "$dir/bench.jar:$KOTLINX_COROUTINES" ExportKt
+        run kotlin java -Djava.library.path="$out/target/android-host/release" -cp "$dir/bench.jar:$KOTLINX_COROUTINES" ExportKt
         # dalvikvm interprets on Android 9 unless told to JIT, as an app's runtime does.
         run kotlin-art "$adb" shell "ANDROID_DATA=$device dalvikvm -Xusejit:true -Djava.library.path=$device -cp $device/classes.dex ExportKt"
     done
@@ -324,8 +338,6 @@ bench-run rounds="3": mbx-shim mir-sysroot
     builds=target/bench/build.tsv
     : > "$builds"
     scratch=$PWD/target/bench/scratch
-    sysroot=$(rustc --print sysroot)
-    if [ "{{ os() }}" = macos ]; then libpath=DYLD_LIBRARY_PATH; else libpath=LD_LIBRARY_PATH; fi
     # Without mbx's Cargo shim, whose compiler cache an emptied target does not empty.
     uncached=(-u RUSTC_WRAPPER -u CARGO PATH="$(echo "$PATH" | tr : '\n' | grep -vxF "$RUST2_CARGO_SHIM" | paste -sd: -)")
     # Through it, into a store of the round's and export's own and no remote, which only the
@@ -350,7 +362,7 @@ bench-run rounds="3": mbx-shim mir-sysroot
     }
     build() {
         wipe
-        local ffi=(env "$libpath=$sysroot/lib" target/release/rust2-ffi)
+        local ffi=(env "{{ dylib_path }}={{ rustc_driver_dirs }}" target/release/rust2-ffi)
         local native=(--manifest-path .work/moq-ffi/Cargo.toml --out "$scratch/moq")
         local web=(--manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out "$scratch/moq-web")
         # Each export writes into an emptied output too, as the cold one does.
@@ -417,7 +429,7 @@ bench-program lang:
         c) exec target/bench-export ;;
         cpp) exec target/bench-export-cpp ;;
         moq-c) exec target/bench-moq-c ;;
-        kotlin) exec kotlin -Djava.library.path="$out/target/release:$PWD/target/hooks" -cp "target/bench-kt:$KOTLINX_COROUTINES" ExportKt ;;
+        kotlin) exec kotlin -Djava.library.path="$out/target/kotlin/release:$PWD/target/hooks" -cp "target/bench-kt:$KOTLINX_COROUTINES" ExportKt ;;
         python) PYTHONPATH="$out/python" exec python3 -P moq/bench/export.py "$hooks" ;;
         swift) exec target/bench-export-swift ;;
         go) exec target/bench-go/bench ;;
@@ -444,10 +456,10 @@ moq checkout="": (moq-cpp checkout)
     read -ra native < target/moq-native
     cc -std=c11 -pedantic -Wall -Wextra -Werror -I "$out/include" moq/moq.c "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-test
     target/moq-test
-    # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds.
+    # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds alone.
     rm -rf target/moq-kt
     JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/moq.kt -d target/moq-kt
-    kotlin -Djava.library.path="$out/target/release" -cp "target/moq-kt:$KOTLINX_COROUTINES" MoqKt
+    kotlin -Djava.library.path="$out/target/kotlin/release" -cp "target/moq-kt:$KOTLINX_COROUTINES" MoqKt
     # The Python, through the CPython extension the python feature builds, and its types
     # through mypy and pyright, as `api_py_types` checks the api fixture's.
     PYTHONPATH="$out/python" python3 -P -X dev -W error moq/moq.py
@@ -873,12 +885,18 @@ moq-export checkout="": (moq-write checkout)
     # left here, and mv refuses to move a file onto itself.
     rm -f "$out/python/$lib"
     mv "$out/target/release/$lib" "$out/python/$lib"
-    # The library the C programs link, and the shared one Kotlin, Dart, and Node load: the
-    # Node-API addon resolves Node's functions as it registers, so it links no Node.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin,dart,node 2>&1 | tee target/moq-build.log
+    # The library the C programs link, and the shared one Dart and C# load.
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee target/moq-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
-    # Beside the Node binding, where its `load` looks by default.
-    cp "$out/target/release/$lib" "$out/node/moq.node"
+    # Kotlin's and Node's, each as a release builds it, with its feature alone, so it exports no
+    # C function and the bench times what ships. Each in a target directory of its own, as
+    # cargo keeps one fingerprint of a package across its features, and a rerun would build
+    # the glue crate again for each switch. The Node-API addon resolves Node's functions as it
+    # registers, so it links no Node, and sits beside the Node binding, where its `load` looks
+    # by default.
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/kotlin" --features kotlin
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/node" --features node
+    cp "$out/target/node/release/$lib" "$out/node/moq.node"
 
 # Write .work/moq-ffi, a facade re-exporting what moq-ffi ships from moq's crates, from the pinned moq revision or a checkout: the export follows its re-exports, as it will moq-ffi's remainder's. With `web`, .work/moq-ffi-web, the same without moq-tokio, which builds for no wasm32 target.
 [private]

@@ -31,5 +31,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("stds::stds", |_, data, out| stds::stds(data, out)),
 		("dyns::options", |_, data, out| dyns::options(data, out)),
 		("ids::ids", |_, data, out| ids::ids(data, out)),
+		("dyns::besides", |_, data, out| dyns::besides(data, out)),
 	]
 }

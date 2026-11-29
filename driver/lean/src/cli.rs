@@ -19,7 +19,8 @@ every function under it; `dep::module::...` names a dependency's, by its crate's
 crate the translation reaches, its items under its crate's name, into <dir>; a construct
 outside the subset is a compile error at its span.
 --census writes every refusal to <file> instead, one per line with its span, followed by
-how many reached functions translated.";
+how many reached functions translated; a function calling a refused one counts as refused,
+and its row names that callee.";
 
 /// The flags every crate compiles with, set on the build's profile as a cargo `--config`, which
 /// cargo's fingerprint sees, so a crate cached without them compiles again: its MIR as the
@@ -120,6 +121,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		vars.push((env::CENSUS, census.as_os_str()));
 	}
 	vars.push(("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true".as_ref()));
+	vars.extend(rust2_driver::cargo::incremental());
 	let config = format!(
 		"profile.{}.rustflags = {RUSTFLAGS}",
 		rust2_driver::cargo::profile(&args.cargo).unwrap_or("dev")

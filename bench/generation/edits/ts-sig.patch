@@ -1,0 +1,28 @@
+diff --git a/rs/moq-net/src/coding/varint.rs b/rs/moq-net/src/coding/varint.rs
+index 8a1e1f6fcb..e7d37ecb5a 100644
+--- a/rs/moq-net/src/coding/varint.rs
++++ b/rs/moq-net/src/coding/varint.rs
+@@ -273,8 +273,8 @@ pub fn encode_quic<W: bytes::BufMut>(value: u64, w: &mut W) -> Result<(), Encode
+ ///
+ /// Small magnitudes stay small (-1 -> 1, 1 -> 2, -2 -> 3, ...), and all of `i64` fits.
+ #[cfg_attr(not(feature = "async"), allow(dead_code, reason = "async-only"))]
+-pub(crate) const fn zigzag(signed: i64) -> u64 {
+-	((signed << 1) ^ (signed >> 63)) as u64
++pub(crate) const fn zigzag(signed: i64, sign: u32) -> u64 {
++	((signed << 1) ^ (signed >> sign)) as u64
+ }
+ 
+ /// The inverse of [`zigzag`].
+diff --git a/rs/moq-net/src/lite/publisher.rs b/rs/moq-net/src/lite/publisher.rs
+index 6d3d12fb21..10ed238aa9 100644
+--- a/rs/moq-net/src/lite/publisher.rs
++++ b/rs/moq-net/src/lite/publisher.rs
+@@ -4056,7 +4056,7 @@ fn buffer_zigzag_delta<W: crate::transport::poll::SendStream>(
+ 	let delta: i64 = (curr as i128 - *prev as i128)
+ 		.try_into()
+ 		.map_err(|_| Error::BoundsExceeded(crate::coding::BoundsExceeded))?;
+-	writer.buffer_varint(crate::coding::varint::zigzag(delta))?;
++	writer.buffer_varint(crate::coding::varint::zigzag(delta, 63))?;
+ 	*prev = curr;
+ 	Ok(())
+ }

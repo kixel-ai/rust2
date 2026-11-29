@@ -1,0 +1,28 @@
+diff --git a/rs/moq-net/src/route/node.rs b/rs/moq-net/src/route/node.rs
+index db614e6fc1..f6fc763e42 100644
+--- a/rs/moq-net/src/route/node.rs
++++ b/rs/moq-net/src/route/node.rs
+@@ -311,7 +311,7 @@ impl Node {
+ 	/// between its peers when it `forwards`, as a relay does.
+ 	pub fn new(me: NodeId, forwards: bool, clock: Deadlines) -> Self {
+ 		debug_assert!(me.relay != 0, "a node names a relay");
+-		let mut router = Router::new(me, relay::debounce(relay::HOP));
++		let mut router = Router::new(me, relay::debounce(relay::HOP, super::MAX_HOPS as u32));
+ 		if !forwards {
+ 			router.endpoint();
+ 		}
+diff --git a/rs/moq-net/src/route/relay.rs b/rs/moq-net/src/route/relay.rs
+index 5c5779a5a7..cae00bed96 100644
+--- a/rs/moq-net/src/route/relay.rs
++++ b/rs/moq-net/src/route/relay.rs
+@@ -575,8 +575,8 @@ pub(crate) const HOP: Duration = Duration::from_millis(25);
+ 
+ /// How long a reader shows a claim unavailable before offline: the longest path a route
+ /// may take, times a hop's delay, since a reroute settles within that.
+-pub(crate) const fn debounce(hop: Duration) -> Duration {
+-	hop.saturating_mul(MAX_HOPS as u32)
++pub(crate) const fn debounce(hop: Duration, hops: u32) -> Duration {
++	hop.saturating_mul(hops)
+ }
+ 
+ #[derive(Clone, Debug)]

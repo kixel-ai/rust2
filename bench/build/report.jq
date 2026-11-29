@@ -62,6 +62,14 @@ $host[0] as $h
 			"A test run runs every test, failing or not, so its times compare only alongside its failures:",
 			"",
 			(.[] | "- `\(.scenario)` \(.variant): \(.tests.failed) of \(.tests.run) tests failed (the most in one run).")
+		),
+		(
+			$runs | map(select(.exercise)) | select(length > 0)
+			| "",
+			"A body edit's time runs on until the program runs the edited code. Of it, the run took (trimmed mean), and each run's result: `ok` ran this edit's code, `stale` an earlier build's, `none` no edited code within 30 s:",
+			"",
+			(.[] | "- `\(.scenario)` \(.variant): \(.exercise.seconds * 1000 | round) ms; "
+				+ (.exercise.results | to_entries | map("\(.value) × `\(.key)`") | join(", ")) + ".")
 		)
 	),
 	(

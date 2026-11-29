@@ -18,5 +18,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 	vec![
 		("errors::eqs", errors::eqs),
 		("errors::objects", |_, data, out| errors::objects(data, out)),
+		("errors::parses", |_, data, out| errors::parses(data, out)),
 	]
 }
