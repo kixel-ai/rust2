@@ -13,8 +13,19 @@ language beside today's call per frame.
 [Frame delivery](/bench/ffi/README.md#frame-delivery) measured what limits the frame path
 and prototyped a batch call each way in moq-net: 2.5x in C and 1.5 to 3x elsewhere, with no
 cost at the live edge. 100x is out of reach on any shape, since moq-net's own write costs
-131 ns of Rust's 199 ns a 100 B frame, and no binding change moves that. What remains here,
-once moq-net's group API has a batch call at the pin:
+131 ns of Rust's 199 ns a 100 B frame, and no binding change moves that. What remains here
+waits for moq-net's group API to have that batch call at the pin.
+
+Decided 2026-11-29 by the coordinator while the maintainer was away, open to the maintainer
+at review, on [#1112](https://github.com/kixel-ai/rust2/pull/1112):
+
+- ✅ Tuples: `group::Producer::write_batch(Vec<(Timestamp, Bytes)>)` and
+  `group::Consumer::read_batch(max) -> Vec<(Timestamp, Bytes)>`, a short read that returns
+  once one frame is ready, since tuples cross every binding by value, as measured (rejected:
+  `Vec<Frame>`, whose private `arrived` makes each frame a handle in every binding, so each
+  pays an object's ownership; no batch call, which keeps today's per-frame cost).
+
+Once it does:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, with
   a live-edge case reading one frame a call, and check each language's batch against its
@@ -37,10 +48,4 @@ The browser codec needs nothing here: through rust2-wasm it decodes a frame head
 
 ## Waiting
 
-- Maintainer: Which batch frame API should moq-net's group expose? Today a binding pays a
-  call, a future, and a returned `Frame` handle per frame; a prototype measured 2.5x in C,
-  2x in Go, 1.9x in Kotlin, 3x in Python, and 1.5x in Node for a group of 100 B frames.
-  - Tuples (Recommended) - `group::Producer::write_batch(Vec<(Timestamp, Bytes)>)` and `group::Consumer::read_batch(max) -> Vec<(Timestamp, Bytes)>`, a short read that waits only for its first frame; tuples cross every binding by value, as measured
-  - `Vec<Frame>` - the natural Rust type, but `Frame`'s private `arrived` makes it a handle in every binding, so each frame still pays an object's ownership (Go about 150 ns, Dart 215, Node 180) and most of the gain is lost
-  - No batch call - bindings keep today's per-frame cost, 285 ns a frame in C and 640 to 1,170 elsewhere
-- moq-dev/moq: moq-net's group API gains the chosen batch read and write; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: moq-net's group API gains `write_batch(Vec<(Timestamp, Bytes)>)` and `read_batch(max) -> Vec<(Timestamp, Bytes)>`; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
