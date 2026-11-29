@@ -1,10 +1,10 @@
-# [M] Deliver a group's ready frames in one call through every binding
+# [M] Deliver a group's ready frames a batch at a time through every binding
 
 ## Goal
 
-A moq caller in any binding language, the browser's included, writes and reads a group's
-ready frames in one call each, at most C's per-frame cost over Rust's plus each language's
-own value per frame, with contents, order, cancellation, and ownership matching native
+A moq caller in any binding language, the browser's included, writes a group's ready
+frames in one call and reads them in two, `read_batch` and `Batch::frames`, at most C's
+per-frame cost over Rust's plus each language's own value per frame, with contents, order, cancellation, and ownership matching native
 Rust's. The [frame benchmark](/bench/ffi/README.md#frame-delivery) times it in every
 language beside today's call per frame.
 
@@ -20,8 +20,9 @@ Decided 2026-11-29 by the maintainer in the `/quest-run` pick round
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7257969481)), replacing
 the shape the coordinator picked under afk:
 
-- ✅ The batch read fills a buffer the caller owns and reuses, so a reader allocates
-  nothing per call once it has grown (rejected: a new `Vec` returned each call).
+- ✅ The batch read fills a buffer the caller owns and reuses, so a Rust reader allocates
+  nothing per call once it has grown (rejected: a new `Vec` returned each call). A binding
+  still gets each batch's frames as a list of its own, from `frames()`.
 - ✅ The batch write borrows a slice or an iterator of frames (rejected:
   `write_batch(Vec<(Timestamp, Bytes)>)`).
 - ✅ Kept from the earlier pick: a short read that returns once one frame is ready; each
@@ -51,18 +52,28 @@ impl frame::Batch {
 }
 ```
 
+Every successful `read_batch` replaces the batch's contents, and with `max > 0` a clean end
+of the group leaves it empty, so a caller reading until an empty batch never sees a frame
+twice; with `max == 0` it returns at once, empty.
+
 `frame::Batch` is an object, which a future can borrow exclusively, as it borrows the
 reader. A binding reads the frames with one more call a batch, `frames()`, whose slice it
-gets as a list of its own; that call is untimed. Teaching rust2-ffi to write a `&mut` value
-back once a future completes would accept the `&mut Vec` form, but each binding would still
-build that `Vec` from and into its own list every call, so it saves a binding nothing.
+gets as a list of its own; that call is untimed. Why a `Batch` exports and a `&mut Vec`
+doesn't: rust2-ffi crosses a `Vec` as a value, converted into a Rust `Vec` for the call and
+written back through an out pointer when it returns, but a future outlives the call, so
+there is nowhere to write it back (`ffi/src/collect.rs`'s "&mut of a value in a future");
+an object stays in Rust behind a handle the runtime borrow-checks, so a future holds it as
+it holds `&mut self`. [A `&mut` value held by a future](/quest/m2/future-mut-value.md)
+plans closing that gap; if it lands before moq adds the batch API, moq takes the `&mut Vec`
+form and drops `frame::Batch`.
 
 Once it does:
 
-- Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, with
-  a live-edge case reading one frame a call, and check each language's batch against its
-  frame-at-a-time read of the same group: contents, order, and an error after the first
-  frame of a batch surfacing on the next call; and that a batch write rejected past its first 32
+- Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
+  `read_batch` and `frames()` together, with a live-edge case reading one frame a call, and
+  check each language's batch against its frame-at-a-time read of the same group: contents,
+  order, an error after the first frame of a batch surfacing on the next call, and a read
+  past the group's end into a batch already holding frames leaving it empty; and that a batch write rejected past its first 32
   frames leaves the group as it was, where a frame-at-a-time loop keeps the frames before
   the rejected one.
 - Go: lift a returned list's copied buffers without a cgo free each, freeing the list and
