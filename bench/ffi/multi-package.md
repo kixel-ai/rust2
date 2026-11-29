@@ -11,12 +11,16 @@ ran on its nightly (1.102.0, 2026-11-11), and the native libraries built with th
 Rust 1.98.1 and GCC 16.2.0. Wasm modules built on the nightly. Sizes don't depend on load;
 the load-time column does, so read it as ratios.
 
+"Full" below means net plus mux: moq-video and moq-audio aren't in the stand-in. So these
+numbers compare net against net plus mux, and the codec crates' own sizes, and whether their
+C dependencies (openh264, libvpx, opus) dead-strip, are unmeasured.
+
 ## Summary
 
 | design call | answer the measurements support |
 |---|---|
 | 1. Linking strategy | Neither A's dylib split nor B's independent cdylibs. Ship **one unified native library per family** on every target and split only the **binding packages**, one per crate, over a shared `rs` package. A unified library is the smallest and fastest to load of the three. Strategy A's dylibs cost +22% for net+mux, +32% for net only, and 3.3 to 4.6 times the load time. Strategy B can't pass moq-net's live handles into moq-mux at all. |
-| 2. Optional crates on static and WASM targets | **Static targets (iOS XCFramework, Go, C):** ship one full archive, and let each app's linker dead-strip what its imported binding packages don't name. A net-only program linked from the full archive comes out within 0.6% of one linked from a net-only archive. Go's cgo link only dead-strips when the consumer passes `-extldflags=-Wl,--gc-sections`. **WASM:** a wasm module keeps everything it exports, so the web needs a net-only module variant beside the full one: 1,642 KiB brotli'd against 2,951. |
+| 2. Optional crates on static and WASM targets | **Static targets (iOS XCFramework, Go, C):** ship one full archive, and let each app's linker dead-strip what its imported binding packages don't name. A net-only program linked from the net+mux archive comes out within 0.6% of one linked from a net-only archive; codec crates are unmeasured. Go's cgo link only dead-strips when the consumer passes `-extldflags=-Wl,--gc-sections`. **WASM:** a wasm module keeps everything it exports, so the web needs a net-only module variant beside the full one: 1,642 KiB brotli'd against 2,951. |
 | 3. `rs` contract and versioning | One `rs` Rust runtime per native library, compiled in once and never vendored per crate. Prefix-free `rs` binding packages, versioned by an `rs` ABI number that the library reports and each binding checks once at load. Each type exports in exactly one package. Crates of one family ship in lockstep. An owned buffer always returns to the library that allocated it, through an owner vtable. |
 
 Strategy A is still the only option that lets a package manager compose separately installed
@@ -161,10 +165,12 @@ adds its own copy.
   deadlines in thread locals. Two copies hand out colliding waiter ids and don't see each
   other's clocks. rust2's own `rt` does the same with its borrow table, thread ids, and
   nurseries: an exclusive borrow taken through mux's `rt` is invisible to net's.
-- **Static targets can't link two of them.** A C program linking `libmoqnet.a` and
-  `libmoqmux.a` fails with `multiple definition of rust_eh_personality`,
-  `std::panicking::EMPTY_PANIC`, and `std::sys::args::unix::imp::ARGV_INIT_ARRAY`. So B needs
-  the unified build on iOS, Go, and C anyway, and wasm can't share memory between modules.
+- **Raw static archives can't link together.** A C program linking Cargo's own `libmoqnet.a`
+  and `libmoqmux.a` fails with `multiple definition of rust_eh_personality`,
+  `std::panicking::EMPTY_PANIC`, and `std::sys::args::unix::imp::ARGV_INIT_ARRAY`. The release
+  packager's `hide` in `ffi/release/package.py` renames every non-ABI global, so released
+  archives do link side by side. Each still carries its own std, moq-net, and kio state,
+  which is the reason above, and wasm can't share memory between modules.
 - **Each crossing becomes a C call.** Each mux operation on a net value would cost a C call
   where Rust inlines it today. In [the binding benchmark](README.md#calls-ns-per-call-cpu-time-load-average),
   a `u64` getter costs C 10 ns against Rust's 0.4, and a handle call 18 against 9.
@@ -190,8 +196,9 @@ stripped:
 | net's alone | 2,075 | `libmoqnet.a`, net-only | yes | 9,897 KiB |
 | net's alone | 2,075 | `libmoq.a`, full | no | 22,885 KiB |
 
-So the full archive costs a net-only program 0.6%, provided its binding names only net's
-functions. That requires a binding module per crate: a Swift module `MoqNet` beside `MoqMux`,
+So the net+mux archive costs a net-only program 0.6%, provided its binding names only net's
+functions. Whether moq-video's and moq-audio's C codec libraries strip as cleanly is
+unmeasured. That requires a binding module per crate: a Swift module `MoqNet` beside `MoqMux`,
 and so on. Go already writes a package per crate. Xcode and SwiftPM dead-strip release links
 by default (`-dead_strip`), so an iOS app should pay only for the crates it imports, from one
 XCFramework. ld64 wasn't measured here.
@@ -201,8 +208,8 @@ XCFramework. ld64 wasn't measured here.
 With `-ldflags="-s -w -extldflags=-Wl,--gc-sections"`, they're 11,353 and 24,222 KiB. cgo
 refuses `-Wl,--gc-sections` in a package's `#cgo LDFLAGS` (`invalid flag`, under its flag
 allowlist), so the export can't set it. As things stand, a net-only Go app needs either that
-consumer flag, a config key the [AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only
-archive in a module of its own.
+consumer flag, which the [AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only archive
+chosen by version, as in [Variant selection](#variant-selection).
 
 **WASM modules keep what they export.** `wasm-ld` collects garbage, but every C function is a
 module export, and the web binding loads the module whole. A net-only module is the only way a
@@ -249,9 +256,15 @@ reaches the library that owns a value.
    glue depends on, not a file it vendors, so its borrow table, thread ids, nurseries, and
    future executor exist once per library. With vendored copies, A's prototype would carry two
    borrow tables for one moq-net value, and exclusivity checks would miss each other.
-2. **One native library per family per process.** A family is the crates that release together:
-   moq's. Its binding packages share that library's C symbols, named per crate
-   (`moq_net_*`, `moq_mux_*`), so they mean the same thing in every variant of the library.
+2. **One native library per family per process, with one ABI in every variant.** A family is
+   the crates that release together: moq's. Its binding packages share that library's C
+   symbols, named per crate (`moq_net_*`, `moq_mux_*`). A crate's C signatures depend on the
+   whole family's API, not just its own. Exported alone, net declares
+   `bool moqnet_broadcast_Consumer_is_closed(const moqnet_broadcast_Consumer *self)`. In mono
+   it takes a `moq_status *status` too, because mux's API makes the handle a checked one. So
+   each crate's ABI and its contract hash come from the full family export, and every variant
+   holding that crate reuses them unchanged. A net-only variant is the full family's ABI with
+   the other crates' functions left out, never net exported alone.
 3. **Each type exports in exactly one package.** std's and core's types go in `rs`. A crate's
    own types go in that crate's package. A third-party crate's types (`url::Url`,
    `serde_json::Value`) go in the lowest package of the family whose API reaches them. The
@@ -270,7 +283,11 @@ reaches the library that owns a value.
    comparison, and wraps a foreign one in a `Bytes` whose drop calls that vtable's `free`.
    That keeps the crossing zero-copy, with no change to `Buf`'s 24-byte layout. A foreign
    `rs.Vec` stays opaque, and its growth, reallocation, and drop dispatch through the same
-   vtable.
+   vtable. This works only within one address space. On the web, each family is its own
+   WebAssembly instance, so a buffer's pointer and owner address another instance's linear
+   memory, and its vtable indexes another function table. There the binding keeps the source
+   instance on each value, copies into the destination's memory when the instances differ,
+   and leaves the drop to the source.
 
 ### Variant selection
 
@@ -286,7 +303,11 @@ pip, npm, and pub install the newest version a range allows, so a net-only app w
 full library too. They need two package names and a loader that prefers the fuller library of
 those installed. On pip that means an extra download, not a shipped one. On React Native,
 whose autolinking bundles every installed package's native code, a media app would ship both.
-SwiftPM, Go, and C use the one full archive and dead-stripping, as above. The web takes the
+Go's minimal version selection also builds with the highest version any module requires. So
+Go can choose by version too: both archives under one module path, the net-only one at a lower
+version than the full one, with `net`'s package requiring the lower and `mux`'s the higher.
+Two module paths would link both archives, and a second `net` package would make its handles
+distinct Go types. SwiftPM and C use the one full archive and dead-stripping, as above. The web takes the
 module variant its highest package names. This is one of the open picks in the follow-up.
 
 ## Follow-ups

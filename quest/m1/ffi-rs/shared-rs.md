@@ -19,9 +19,9 @@ Every [rust2-ffi](/ffi/README.md) export shares one `rs` runtime instead of vend
   - C# `Rust2.Rs`
   - C and C++ `rs.h` / `rs.hpp`, with `rs_*` C types and family-prefixed functions
 - `rs` carries an ABI number. Each library exports it, and each binding checks it once at load, failing loudly on a mismatch.
-- `Buf.owner` points at a header whose first field is the owning library's vtable. A library takes its own owner after one pointer comparison, and wraps a foreign one in a `Bytes` whose drop calls the owner's `free`. `Buf` keeps its 24-byte layout. A foreign `rs.Vec` stays opaque and dispatches growth, reallocation, and drop to its owner.
+- `Buf.owner` points at a header whose first field is the owning library's vtable. A library takes its own owner after one pointer comparison, and wraps a foreign one in a `Bytes` whose drop calls the owner's `free`. `Buf` keeps its 24-byte layout. A foreign `rs.Vec` stays opaque and dispatches growth, reallocation, and drop to its owner. On the web, families are separate WebAssembly instances, whose pointers and function-table indices mean nothing to each other. So the binding keeps each value's source instance, copies into the destination's memory when they differ, and leaves the drop to the source.
 - Coordinate the type list with [Spike rs.* std wrappers](/quest/m1/ffi-rs/std-wrappers-spike.md), which decides which `rs.*` types exist.
-- Prove it with two exports from unrelated facades in one process per language: an `rs.Bytes` one returns crosses into the other and drops through its owner, which the tests check by address and drop count.
+- Prove it with two exports from unrelated facades in one process per language: an `rs.Bytes` one returns crosses into the other and drops through its owner, which the tests check by address and drop count. On the web, check byte equality across instances, and that the source dropped its buffer.
 
 ## Waiting
 
