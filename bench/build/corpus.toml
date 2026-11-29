@@ -48,7 +48,7 @@ test = [
 # Each variant is one build configuration. `base` names the variant it is
 # compared against; a variant without one is a base. `rustflags` replaces any
 # host rustflags the corpus configures (none do today). `config` holds cargo
-# `--config` values, and `subcommand` goes between cargo and `build` or `check`. `corpora` and `scenarios` limit a variant to those
+# `--config` values. `corpora` and `scenarios` limit a variant to those
 # they list, which its base must run too. A variant without `scenarios` runs
 # `check`, `build`, `edit-leaf`, and `edit-hub`; only the levers worth their cost
 # list the body edits and the test scenarios.
@@ -113,25 +113,3 @@ config = ["unstable.profile-hint-mostly-unused=true", 'profile.dev.package."*".h
 name = "nightly-control"
 base = "nightly"
 toolchain = "nightly"
-
-# ra-jit keeps the workspace loaded in a daemon on rust-analyzer, and after an edit
-# compiles only the changed functions with Cranelift and splices them into the
-# program cargo linked, handing the build to cargo when it cannot. It works with
-# one rustc only, so its base is plain cargo on that toolchain. It loads a program,
-# and on a library corpus `cargo ra-jit build` returns without building anything.
-# Neither checks: with no build loaded, `cargo ra-jit check` reads every crate of
-# the workspace, tests included, and on moq it takes minutes to report errors
-# rustc does not.
-[[variant]]
-name = "ra-jit-baseline"
-toolchain = "ra-jit"
-corpora = ["moq"]
-scenarios = ["build", "edit-leaf", "edit-hub", "edit-sync", "edit-async"]
-
-[[variant]]
-name = "ra-jit"
-base = "ra-jit-baseline"
-toolchain = "ra-jit"
-subcommand = "ra-jit"
-corpora = ["moq"]
-scenarios = ["build", "edit-leaf", "edit-hub", "edit-sync", "edit-async"]
