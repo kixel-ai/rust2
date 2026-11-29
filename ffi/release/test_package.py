@@ -1421,8 +1421,10 @@ class Maven(unittest.TestCase):
         self.assertEqual(get("m:developers/m:developer/m:name"), ["Luke Curley", "Someone"])
         self.assertEqual(get("m:developers/m:developer/m:email"), ["kixelated@gmail.com"])
         self.assertEqual(get("m:scm/m:connection"), ["scm:git:https://github.com/moq-dev/moq.git"])
-        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib", "kotlinx-coroutines-core"])
-        self.assertEqual(get("m:dependencies/m:dependency/m:version"), [f"{package.KOTLIN_API}.0", "1.10.2"])
+        # XZ for Java at run time only, which Maven resolves on the JVM alone, as it reads no .module.
+        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
+        self.assertEqual(get("m:dependencies/m:dependency/m:version"), [f"{package.KOTLIN_API}.0", "1.10.2", package.XZ_JAVA[2]])
+        self.assertEqual(get("m:dependencies/m:dependency/m:scope"), ["compile", "compile", "runtime"])
 
     def test_pom_derives_or_refuses_the_rest(self):
         # No authors: the repository's owner, who publishes it.
@@ -1455,7 +1457,12 @@ class Maven(unittest.TestCase):
         jar = next(v for v in module["variants"] if v["name"] == "jvmRuntimeElements")
         self.assertEqual(jar["files"][0]["size"], 4)
         self.assertEqual(jar["files"][0]["sha256"], package.hashlib.sha256(b".jar").hexdigest())
-        self.assertEqual([d["module"] for d in jar["dependencies"]], ["kotlin-stdlib", "kotlinx-coroutines-core"])
+        # XZ for Java decompresses the jar's libraries on the JVM, so Android, whose AAR's are
+        # uncompressed, and compiling against the jar never pull it.
+        modules = {v["name"]: [d["module"] for d in v.get("dependencies", [])] for v in module["variants"]}
+        self.assertEqual(modules["jvmRuntimeElements"], ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
+        for variant in ("jvmApiElements", "androidApiElements", "androidRuntimeElements"):
+            self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core"], variant)
         self.assertEqual(jar["attributes"]["org.jetbrains.kotlin.platform.type"], "jvm")
 
     def test_prerelease_orders_before_its_release(self):

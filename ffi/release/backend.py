@@ -73,7 +73,8 @@ def write_zip(path, entries, stamp):
                 entry.external_attr = (0o040000 | mode) << 16 | 0x10
             else:
                 entry.external_attr = (0o100000 | mode) << 16
-                entry.compress_type = zipfile.ZIP_DEFLATED
+                # An XZ stream is compressed already, so deflate would only cost its reader time.
+                entry.compress_type = zipfile.ZIP_STORED if name.endswith(".xz") else zipfile.ZIP_DEFLATED
             archive.writestr(entry, data, compresslevel=9)
 
 

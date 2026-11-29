@@ -405,7 +405,7 @@ class __Reader(private val b: java.nio.ByteBuffer) {
  * Loads the library [name]: the copy for this host a desktop jar bundles beside this class,
  * which its index `<name>.natives` names by Rust target, or else, with no index, as on
  * Android, the one on the library path. A bundled copy is loaded from a private directory,
- * since the JVM loads only a file.
+ * since the JVM loads only a file, decompressed on the way when its name ends in `.xz`.
  */
 private fun __load(name: String) {
 	// ART names itself Dalvik; an APK bundles no index, and looking for one would index its
@@ -426,9 +426,9 @@ private fun __load(name: String) {
 		?: throw java.lang.UnsatisfiedLinkError("this jar's index names native/$host/$file, which it lacks")
 	// Absolute, as System.load takes only an absolute path, and java.io.tmpdir may be relative.
 	val dir = java.nio.file.Files.createTempDirectory("rust2-$name-").toAbsolutePath()
-	val path = dir.resolve(file)
+	val path = dir.resolve(file.removeSuffix(".xz"))
 	try {
-		library.use { java.nio.file.Files.copy(it, path) }
+		library.use { java.nio.file.Files.copy(if (file.endsWith(".xz")) __xz(it) else it, path) }
 		System.load(path.toString())
 	} catch (e: Throwable) {
 		// A library that failed to load is not mapped, so even Windows lets it go.
@@ -451,6 +451,20 @@ private fun __load(name: String) {
 			}
 		}
 	}
+}
+
+/**
+ * [packed] decompressed by XZ for Java, which a jar of XZ-compressed libraries depends on at
+ * run time. Reflection reaches it, so the binding compiles without it, as Android's does.
+ */
+private fun __xz(packed: java.io.InputStream): java.io.InputStream {
+	val decoder = try {
+		Class.forName("org.tukaani.xz.XZInputStream", true, _Native::class.java.classLoader)
+	} catch (e: ClassNotFoundException) {
+		throw java.lang.UnsatisfiedLinkError("this jar's libraries are XZ-compressed: put org.tukaani:xz, its runtime dependency, on the class path")
+			.apply { initCause(e) }
+	}
+	return decoder.getConstructor(java.io.InputStream::class.java).newInstance(packed) as java.io.InputStream
 }
 
 /** This host as a Rust target names it, for the bundled libraries built for one. */
