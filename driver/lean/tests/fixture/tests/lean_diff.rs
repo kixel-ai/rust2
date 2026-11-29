@@ -9,8 +9,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use std::time::Duration;
 
+use fixture::cases::calls::{self, Held};
 use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, steps, text};
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -79,6 +80,13 @@ impl Rng {
 	/// A byte index into `s`, past its end now and then.
 	fn index(&mut self, s: &str) -> usize {
 		self.below(s.len() as u64 + 3) as usize
+	}
+
+	fn held(&mut self) -> Held {
+		Held {
+			n: self.byte(),
+			seen: self.bytes(),
+		}
 	}
 
 	fn book(&mut self) -> Book {
@@ -234,6 +242,12 @@ impl Enc for Peer {
 	}
 }
 
+impl Enc for Held {
+	fn enc(&self, w: &mut W) {
+		w.put(self.n).put(&self.seen);
+	}
+}
+
 impl Enc for Book {
 	fn enc(&self, w: &mut W) {
 		w.put(&self.tallies).put(&self.nested).put(&self.seeds).put(&self.log).put(&self.peers);
@@ -328,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(52);
+	let kind = 1 + rng.below(54);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -768,6 +782,68 @@ fn case(rng: &mut Rng) -> W {
 			let mut c = b.clone();
 			outcome(&mut w, || (c.retell(k, j, x), c));
 			outcome(&mut w, || (b.drain(k), b));
+		}
+		53 => {
+			let (v, a, b) = (rng.bytes(), rng.byte(), rng.byte());
+			w.put(&v).put(a).put(b);
+			outcome(&mut w, || {
+				let (p, q, r) = calls::direct(&v, a, b);
+				(p, (q, r))
+			});
+			let h = rng.held();
+			let m: BTreeMap<u8, u8> = (0..rng.below(4)).map(|_| (rng.key(), rng.byte())).collect();
+			let (k, by) = (rng.key(), rng.byte());
+			w.put(&h).put(&m).put(k).put(by);
+			outcome(&mut w, || {
+				let (x, h, m, r) = calls::bumped(a, h, m, k, by);
+				(x, (h, (m, r)))
+			});
+			let held: BTreeMap<u8, Held> = (0..rng.below(4)).map(|_| (rng.key(), rng.held())).collect();
+			w.put(&held);
+			outcome(&mut w, || {
+				let (m, a, b, c) = calls::released(held, k, by);
+				(m, (a, (b, c)))
+			});
+			outcome(&mut w, || {
+				let (p, q, r, s) = calls::applied(a, b);
+				(p, (q, (r, s)))
+			});
+			outcome(&mut w, || {
+				let (p, q, r, s) = calls::adapted(a, b);
+				(p, (q, (r, s)))
+			});
+			outcome(&mut w, || {
+				let (p, q, r, s) = calls::layouts(a, b);
+				(p, (q, (r, s)))
+			});
+			outcome(&mut w, || calls::guarded(a, b));
+		}
+		54 => {
+			// A bound near the top, which Lean must step only as far as Rust does.
+			let n = match rng.below(2) {
+				0 => rng.below(12),
+				_ => u64::MAX - rng.below(12),
+			};
+			let (x, y, ws) = (rng.byte(), rng.byte(), rng.bytes());
+			w.put(n).put(x).put(y).put(&ws);
+			let i = n as usize;
+			outcome(&mut w, || steps::first(n));
+			outcome(&mut w, || steps::sum(n));
+			outcome(&mut w, || steps::any_all(i, x, y));
+			outcome(&mut w, || {
+				let ((p, q), r, s, t) = steps::searched(i, x, y);
+				((p, q), (r, (s, t)))
+			});
+			outcome(&mut w, || steps::backwards(i, x));
+			outcome(&mut w, || steps::kept(i, x));
+			outcome(&mut w, || {
+				let (p, q, r) = steps::gathered(i, x, &ws);
+				(p, (q, r))
+			});
+			outcome(&mut w, || {
+				let (p, q, r, s, t) = steps::read(i, x);
+				(p, (q, (r, (s, t))))
+			});
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

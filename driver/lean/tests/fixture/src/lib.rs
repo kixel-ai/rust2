@@ -1171,6 +1171,286 @@ pub mod cases {
 			(fresh, seen.len(), found, summed, hits)
 		}
 	}
+
+	/// Closures called directly, and parameters bounded by `Fn`, which take a closure or a
+	/// function as a Lean function.
+	pub mod calls {
+		use std::collections::BTreeMap;
+
+		#[derive(Clone, Default, PartialEq, Eq, Debug)]
+		pub struct Held {
+			pub n: u8,
+			pub seen: Vec<u8>,
+		}
+
+		/// A closure that may panic, called twice and from inside another closure that captures
+		/// it, which `filter` calls item by item, and a thunk called only on one branch.
+		pub fn direct(v: &[u8], a: u8, b: u8) -> (bool, u8, usize) {
+			let c = b / 2;
+			let above = |x: u8, y: &u8| x + *y > c;
+			let near = |x: u8| above(x, &a);
+			let first = v.first().copied();
+			let thunk = || first.map_or(0, |f| f + 1);
+			let made = if above(b, &a) { thunk() } else { 0 };
+			(above(a, &b), made, v.iter().filter(|x| near(**x)).count())
+		}
+
+		/// A closure called with a `&mut` of a local, a field, and a value a map's `get_mut`
+		/// points at, each written back after, returning a value or `()`.
+		pub fn bumped(mut x: u8, mut h: Held, mut m: BTreeMap<u8, u8>, k: u8, by: u8) -> (u8, Held, BTreeMap<u8, u8>, u8) {
+			let bump = |n: &mut u8, k: u8| {
+				*n += k;
+				*n
+			};
+			let r = bump(&mut x, by);
+			let push = |h: &mut Held| h.seen.push(h.n);
+			push(&mut h);
+			bump(&mut h.n, 1);
+			if let Some(v) = m.get_mut(&k) {
+				bump(v, by);
+			}
+			(x, h, m, r)
+		}
+
+		/// `release` on each value through `retain`, which keeps those left nonzero, then once
+		/// directly on the value at `k`, through `get_mut`'s lens.
+		pub fn unhold(m: &mut BTreeMap<u8, Held>, k: u8, release: impl Fn(u8, &mut Held)) -> bool {
+			m.retain(|j, h| {
+				release(*j, h);
+				h.n != 0
+			});
+			match m.get_mut(&k) {
+				Some(h) => {
+					release(k, h);
+					true
+				}
+				None => false,
+			}
+		}
+
+		fn cleared(_: u8, h: &mut Held) {
+			h.n = 0;
+		}
+
+		/// `unhold` with a closure that cannot panic, one that may, and a function by name.
+		pub fn released(mut m: BTreeMap<u8, Held>, k: u8, by: u8) -> (BTreeMap<u8, Held>, bool, bool, bool) {
+			let a = unhold(&mut m, k, |j, h| {
+				if j >= by {
+					h.n = h.n.saturating_sub(1);
+				}
+			});
+			let b = unhold(&mut m, k, |j, h| h.n += j * by);
+			let c = unhold(&mut m, by, cleared);
+			(m, a, b, c)
+		}
+
+		/// A parameter bounded by `Fn` passed on by reference, and one of no inputs, called on one
+		/// branch only.
+		pub fn twice<F>(f: F, x: u8) -> u8
+		where
+			F: Fn(u8) -> u8,
+		{
+			again(&f, x) + f(x)
+		}
+
+		fn again<G: Fn(u8) -> u8>(g: &G, x: u8) -> u8 {
+			g(g(x))
+		}
+
+		pub fn made(make: impl Fn() -> u8, n: u8) -> u8 {
+			if n > 3 { make() + n } else { n }
+		}
+
+		fn halved(x: u8) -> u8 {
+			x / 2
+		}
+
+		/// `twice` and `made` with closures that may panic, one that cannot, and a function.
+		pub fn applied(x: u8, k: u8) -> (u8, u8, u8, u8) {
+			(twice(|y| y / 2 + k, x), twice(halved, x), made(|| x * 2, k), made(|| k / 3, x))
+		}
+
+		/// A callback whose result is generic, which a closure returning `()` beside the `&mut`
+		/// it writes makes `()`.
+		pub fn run<R>(f: impl Fn(&mut u8) -> R, x: u8) -> (R, u8) {
+			let mut y = x;
+			let r = f(&mut y);
+			(r, y)
+		}
+
+		/// A type a callback's bound names before anything else reaches it.
+		pub struct Wrap<T>(pub T);
+
+		pub fn wrapped<F: Fn(Wrap<u8>) -> u8>(f: F, x: u8) -> u8 {
+			f(Wrap(x))
+		}
+
+		/// `run` with a closure returning `()` and one returning a value, `again` given a borrowed
+		/// closure, and `wrapped`.
+		pub fn adapted(x: u8, k: u8) -> (u8, (u8, u8), u8, u8) {
+			let inc = |y: u8| y + k;
+			let set = run(|y| *y = k / 2 + 1, x).1;
+			let added = run(
+				|y| {
+					*y += k;
+					*y / 2
+				},
+				x,
+			);
+			(set, added, again(&inc, x), wrapped(|w| w.0 / 2 + k, x))
+		}
+
+		/// Writes `x` and returns `r`, its own result generic.
+		fn echo<R>(x: &mut u8, r: R) -> R {
+			*x += 1;
+			r
+		}
+
+		fn relay<R>(f: impl Fn(&mut u8, R) -> R, x: u8, r: R) -> (R, u8) {
+			let mut y = x;
+			let r = f(&mut y, r);
+			(r, y)
+		}
+
+		fn poke(f: impl Fn(&mut u8, ()), x: u8) -> u8 {
+			let mut y = x;
+			f(&mut y, ());
+			y
+		}
+
+		/// Its own callback, returning `()`, passed on where `run` keeps a generic result.
+		fn forward(g: impl Fn(&mut u8), x: u8) -> u8 {
+			run(&g, x).1
+		}
+
+		/// A generic function passed where its result is `()`, kept and left out, and a callback
+		/// passed on.
+		pub fn layouts(x: u8, k: u8) -> (u8, (u8, u8), u8, u8) {
+			(poke(echo, x), relay(echo, x, k), relay(echo::<()>, k, ()).1, forward(|y| *y += k, x))
+		}
+
+		/// `t`, after a check that may panic.
+		fn checked<T>(t: T, n: u8) -> T {
+			let m = n + 1;
+			if m > 1 { t } else { t }
+		}
+
+		fn skip<R>(_f: impl Fn(&mut u8) -> R) -> u8 {
+			7
+		}
+
+		/// Its own callback, made by a call that may panic, passed where `skip` keeps a generic
+		/// result and never calls it.
+		fn forwarded(g: impl Fn(&mut u8), n: u8) -> u8 {
+			skip(checked(g, n))
+		}
+
+		pub fn guarded(n: u8, k: u8) -> u8 {
+			forwarded(|y| *y += k, n)
+		}
+
+		/// A callback bounded by another trait too, which stays a type parameter.
+		pub fn same<F: Fn() -> u8 + PartialEq>(a: F, b: F) -> bool {
+			a == b
+		}
+
+		/// A callback returning its own type, which stays a type parameter.
+		pub fn keep<F: Fn() -> F>(_f: F) {}
+	}
+
+	/// Iterators over integer ranges wider than 16 bits, which Rust steps only as far as a
+	/// consumer reads. Every item past the 256th panics, so a bound near `usize::MAX` costs only
+	/// the items read.
+	pub mod steps {
+		/// `next`, which steps once.
+		pub fn first(n: u64) -> Option<u64> {
+			(0..n).map(|x| x ^ 1).next()
+		}
+
+		/// A checked sum, which panics on the second item.
+		pub fn sum(n: u64) -> u8 {
+			(0..n).map(|_| 255u8).sum()
+		}
+
+		/// Item `i`, from 1 to 128, which overflows past index 255.
+		fn item(i: usize, x: u8) -> u8 {
+			let past = if i > 255 { 255 } else { 0 };
+			(i as u8 ^ x) / 2 + 1 + past
+		}
+
+		/// An item at each index up to `n` not divisible by 3, through a function returning it,
+		/// as moq-net's `ancestors` does.
+		fn heads(n: usize, x: u8) -> impl DoubleEndedIterator<Item = u8> {
+			(0..=n).filter_map(move |i| if i % 3 != 0 { Some(item(i, x)) } else { None })
+		}
+
+		/// `any`, and `filter` then `all`, through `heads`.
+		pub fn any_all(n: usize, x: u8, y: u8) -> (bool, bool) {
+			let found = heads(n, x).any(|a| a == y);
+			(found, heads(n, x).filter(|a| *a != y).all(|a| a < 100))
+		}
+
+		/// A closure that changes what it captures, and `position`, `find`, and `find_map`, the
+		/// last over a 32-bit range from the back.
+		pub fn searched(n: usize, x: u8, y: u8) -> ((bool, u8), Option<usize>, Option<u8>, Option<u32>) {
+			let mut seen = 0u8;
+			let found = (0..n).map(|i| item(i, x)).any(|a| {
+				seen += 1;
+				a == y
+			});
+			(
+				(found, seen),
+				(0..n).map(|i| item(i, x)).position(|a| a == y),
+				(0..n).map(|i| item(i, x)).find(|a| *a > y),
+				(0..n as u32).rev().find_map(|i| if i % 7 == y as u32 % 7 { Some(i / 7) } else { None }),
+			)
+		}
+
+		/// `rev` through `heads`, read by a `for` loop that stops after two, and from the back of
+		/// a range whose odd indices make nothing.
+		pub fn backwards(n: usize, x: u8) -> (Vec<u8>, Vec<u8>) {
+			let mut last = Vec::new();
+			for a in heads(n, x).rev() {
+				last.push(a);
+				if last.len() == 2 {
+					break;
+				}
+			}
+			let evens = (0..=n).rev().filter_map(|i| if i % 2 == 0 { Some(item(i, x)) } else { None });
+			(last, evens.collect())
+		}
+
+		/// `chain` with a list on either side, `flat_map` to a pair per index, and `flatten`,
+		/// each collected after something that hints no least size, which a `Vec` would reserve.
+		pub fn gathered(n: usize, x: u8, w: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+			let chained = w.iter().copied().chain((0..n).map(|i| item(i, x))).chain(w.iter().copied());
+			let chained = chained.filter(|a| *a != x);
+			let runs = (0..n).flat_map(|i| [item(i, x), i as u8]).filter(|a| *a != 1);
+			let flat = (0..n).map(|i| if i % 2 == 0 { Some(item(i, x)) } else { None }).flatten();
+			(chained.collect(), runs.collect(), flat.collect())
+		}
+
+		/// A set extended by each item as it is stepped.
+		pub fn kept(n: usize, x: u8) -> std::collections::BTreeSet<u8> {
+			let mut s = std::collections::BTreeSet::new();
+			s.extend(heads(n, x));
+			s
+		}
+
+		/// `peek` then `next`, and the consumers that read every item: `count`, `min`,
+		/// `min_by_key`, and a checked `sum`, which may overflow partway.
+		pub fn read(n: usize, x: u8) -> ((Option<u8>, Option<u8>), usize, Option<u8>, Option<u8>, u8) {
+			let mut it = (0..n).map(|i| item(i, x)).peekable();
+			let peeked = (it.peek().copied(), it.next());
+			(
+				peeked,
+				(0..n).map(|i| item(i, x)).count(),
+				(0..n).map(|i| item(i, x)).min(),
+				(0..n).map(|i| item(i, x)).min_by_key(|a| *a ^ 3),
+				(0..n).map(|i| item(i, x)).sum(),
+			)
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1482,15 +1762,51 @@ pub mod refused {
 		xs.iter().flat_map(|_| 0u16..=u16::MAX).map(|_| 255u8).sum()
 	}
 
-	/// `next` over a range's items, which Rust steps once and the list makes all of.
-	pub fn range_first(n: u64) -> Option<u64> {
-		(0..n).map(|x| x ^ 1).next()
+	/// `take_while` over a wide range, which decides as a consumer steps it.
+	pub fn range_while(n: u64) -> usize {
+		(0..n).take_while(|x| *x < 3).count()
 	}
 
-	/// A checked sum over a range's items, which panics on the second where the list makes
-	/// all of them first.
-	pub fn range_sum(n: u64) -> u8 {
-		(0..n).map(|_| 255u8).sum()
+	/// `enumerate` over a wide range, which counts as a consumer steps it.
+	pub fn range_enumerated(n: u64) -> Option<(usize, u64)> {
+		(0..n).enumerate().find(|(i, _)| *i > 2)
+	}
+
+	/// Two wide ranges chained.
+	pub fn ranges_chained(n: u64) -> Option<u64> {
+		(0..n).chain(0..n).find(|x| *x > 2)
+	}
+
+	/// A wide range collected, whose length Rust reserves first, failing before the first item.
+	pub fn range_collected(n: u64) -> Vec<u64> {
+		(0..n).map(|x| x + 1).collect()
+	}
+
+	/// A `Vec` extended by a wide range, whose length Rust reserves first.
+	pub fn range_extended(mut v: Vec<u64>, n: u64) -> Vec<u64> {
+		v.extend((0..n).rev());
+		v
+	}
+
+	/// A panic over the run a flat map makes per wide-range index, where Lean would make the
+	/// whole run first.
+	pub fn range_runs(n: u64) -> Option<u8> {
+		(0..n).flat_map(|_| [1u8, 0]).map(|x| 1 / x).next()
+	}
+
+	/// An array per wide-range index collected, whose total length Rust reserves first.
+	pub fn range_arrays(n: u64) -> Vec<u64> {
+		(0..n).flat_map(|i| [i, 0]).collect()
+	}
+
+	/// A wide range collected into a set, through a `Vec` Rust reserves first.
+	pub fn range_set(n: u64) -> std::collections::BTreeSet<u64> {
+		(0..n).map(|i| i + 1).collect()
+	}
+
+	/// A wide range per item, flattened.
+	pub fn ranges_flattened(v: &[u64]) -> Option<u64> {
+		v.iter().flat_map(|n| (0..*n).map(|x| x + 1)).find(|x| *x > 2)
 	}
 
 	/// An iterator whose own `fold`, which `count` calls, never calls `next`.
@@ -1582,9 +1898,31 @@ pub mod refused {
 		a == b
 	}
 
-	pub fn closure(x: u8) -> u8 {
-		let f = |y: u8| y + x;
-		f(1)
+	/// A closure that changes what it holds, called directly.
+	pub fn counted(a: u8, b: u8) -> u8 {
+		let mut n = 0;
+		let mut add = move |k: u8| {
+			n += k;
+			n
+		};
+		add(a);
+		add(b)
+	}
+
+	/// A parameter that may change what it captures.
+	pub fn each(v: &[u8], mut f: impl FnMut(u8)) {
+		for &x in v {
+			f(x);
+		}
+	}
+
+	/// A parameter bounded by `Fn` that the function takes inside an `Option`, where a caller's
+	/// closure arrives as what it captures.
+	pub fn first_of(f: Option<impl Fn(u8) -> u8>, x: u8) -> u8 {
+		match f {
+			Some(f) => f(x),
+			None => x,
+		}
 	}
 
 	/// A closure that changes what it captures, passed where no model threads it.
