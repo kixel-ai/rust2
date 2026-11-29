@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import type * as Any from "./core/any.Any.ts";
 import type * as Hasher from "./core/hash.Hasher.ts";
-import { sides$dyns_Shape_u32, intoArea$dyns_Shape_u32, larger$dyns_Shape_u32, tally$dyns_Shape_u32, area$dyns_Shape_u32, grow$dyns_Shape_u32, dyns, shared, asAny$dyns_Erased_u32, asAnyMut$dyns_Erased_u32, key$dyns_Keyed_u32, anys, fns, iters, pointers, boxes, tails, rests, apply$dyns_Scaled_u16_u16, scale$dyns_Scaled_u16_u16, bump$dyns_Scaled_u16_u16, pick$dyns_Scaled_u16_u16, take$dyns_Source_u8 as dyns_take$dyns_Source_u8, left$dyns_Source_u8, generics, peek$dyns_Peek_unit_u8, peek$dyns_Peek_Option_u8_u16, options } from "./dyns.ts";
+import { sides$dyns_Shape_u32, intoArea$dyns_Shape_u32, larger$dyns_Shape_u32, tally$dyns_Shape_u32, area$dyns_Shape_u32, grow$dyns_Shape_u32, dyns, shared, asAny$dyns_Erased_u32, asAnyMut$dyns_Erased_u32, key$dyns_Keyed_u32, anys, fns, iters, pointers, boxes, tails, rests, apply$dyns_Scaled_u16_u16, scale$dyns_Scaled_u16_u16, bump$dyns_Scaled_u16_u16, pick$dyns_Scaled_u16_u16, take$dyns_Source_u8 as dyns_take$dyns_Source_u8, left$dyns_Source_u8, generics, peek$dyns_Peek_unit_u8, peek$dyns_Peek_Option_u8_u16, options, runs$dyns_Beside_unit, forget$dyns_Beside_unit, runs$dyns_Beside_Vec_u64, forget$dyns_Beside_Vec_u64, besides } from "./dyns.ts";
 import * as Beats from "./dyns.Beats.ts";
 import * as By from "./dyns.By.ts";
 import * as Drained from "./dyns.Drained.ts";
@@ -360,6 +360,22 @@ export class of$String {
 	writeStr$Write(a: string): rs.Result<undefined, rs.FmtError> {
 		rs.stringPushStr(this.v, a);
 		return rs.OK;
+	}
+}
+
+export class of$Vec_u64 {
+	v: rs.Vec<rs.u64>;
+
+	constructor(v: rs.Vec<rs.u64>) {
+		this.v = v;
+	}
+
+	forget$Beside(a: rs.u64): void {
+		return forget$dyns_Beside_Vec_u64(this.v, a);
+	}
+
+	runs$Beside(): rs.u64 {
+		return runs$dyns_Beside_Vec_u64(this.v);
 	}
 }
 
@@ -1454,6 +1470,14 @@ export class ofPlace$unit {
 		this.v = v;
 	}
 
+	forget$Beside(a: rs.u64): void {
+		return forget$dyns_Beside_unit(this.v, a);
+	}
+
+	runs$Beside(): rs.u64 {
+		return runs$dyns_Beside_unit(this.v.v);
+	}
+
 	typeId$Any(): rs.TypeId {
 		return "<TypeId 11>";
 	}
@@ -1490,6 +1514,8 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		options(data12, out12);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["ids::ids", (_222: rs.u8, data13: rs.ByteSlice, out13: rs.ByteVec): undefined => {
 		ids(data13.data, data13.start, data13.length, out13);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::besides", (_223: rs.u8, data14: rs.ByteSlice, out14: rs.ByteVec): undefined => {
+		besides(data14, out14);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
 }
 

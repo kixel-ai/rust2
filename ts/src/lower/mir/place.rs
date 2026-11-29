@@ -1209,6 +1209,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				let i = self.held_now(*i, out);
 				Expr::Index(Box::new(object), Box::new(i))
 			}
+			// `()`, as `&mut ()` borrows, which nothing can change.
+			Expr::Lit(ref unit) if unit == "undefined" => target,
 			_ => self.err(span, "a mutable reference passed on or kept, to a value with no place"),
 		}
 	}
@@ -1281,6 +1283,10 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					.map(|(id, part)| StmtKind::Expr(base.clone().field(id).assign(part)).at(None))
 					.collect();
 				Expr::Arrow(vec![param], crate::ts::Type::Builtin("void"), sets)
+			}
+			// A write to `()`, which every value of its type is, changes nothing.
+			None if matches!(target.unlocated(), Expr::Lit(unit) if unit == "undefined") => {
+				Expr::Lambda(vec![param], Box::new(Expr::undefined()))
 			}
 			None => Expr::Lambda(vec![param], Box::new(target.assign(Expr::ident(value)))),
 		};
