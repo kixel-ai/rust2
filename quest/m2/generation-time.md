@@ -10,16 +10,28 @@ measuring which stage still determines the time to usable output.
 
 ## Plan
 
-Use the [FFI stand-in](/bench/ffi/README.md), a supported moq codec in
-[rust2-ts](/ts/README.md), and the translated [Lean route algebra](/driver/lean/README.md).
-Replay a private body edit and a public signature change on each. Time from
-source edit through the consumer's first correct result, including compiling
-and linking the FFI library or checking and replaying the Lean output. Report
-cold setup separately from repeat edits and attribute wall time to checking
-Rust, emitting files, and building or checking them downstream.
+[The generation benchmark](/bench/generation/README.md) replays a private body edit and a
+public signature change on each route and times every stage to the consumer's correct
+result. The drivers now keep the analyzed package's incremental state across edits, which
+brought the Lean route from 11.6 s to 2.6 s and the TypeScript route from 9.7 s to 6.3 s
+with incremental compilation on. What remains:
 
-Prototype reuse at the stage that dominates. A private edit can leave every
-declaration intact while changing behavior that the caller must see. Compare
-the warm result with a clean generation and the native Rust outcome, and check
-that a caller of an obsolete signature fails. The proof of reuse includes
-edits in a dependency when the reused output depends on it.
+- **FFI**, about 30 s in the dev profile, has no gain yet. Its stages are the export (a null
+  one takes 9.6 s, 5.5 s of it writing every language's binding and the glue), the glue's
+  build, which compiles the moq crates the export just checked a second time with other
+  flags, and a 3.6 s link of the C caller against the dev `libmoq.a`. Prototype, in this
+  order: skipping the bindings whose API and leaves are unchanged, keyed on the export's
+  content, never on signatures alone, since a body edit can change a leaf; then sharing one
+  compilation between the check and the build. Measure `ffi-release` beside it.
+- **TypeScript**: rust2-ts's own lowering, writing, and `tsc` check are about 4 s of the 5.5 s
+  translation. Profile them on the body edit before choosing.
+- **Lean**: 1.8 s of translation and 0.6 s checking `MoqNet.lean`; it is near its floor
+  unless the check of moq-net itself shrinks.
+- The replay of native outcomes `just driver lean-moq` adds is unmeasured.
+
+## Waiting
+
+- Maintainer: The drivers' gain needs incremental compilation of the edited crate, which the dotfiles' `build.incremental = false` turns off on our hosts so that mbx can cache every crate; without it a translator edit still takes 9.7 s (TypeScript) or 11.6 s (Lean). Where should incremental compilation come from?
+  - The translators set it (Recommended) - rust2-ts and rust2-lean pass `CARGO_INCREMENTAL=1` to their own check, which cargo applies to path crates alone, unless the caller set it or `CI` is set; mbx then stops caching the moq crates in their target directory, which an edit recompiles anyway
+  - The dotfiles drop the setting - every repository's edits gain, and mbx caches no path crate on any host
+  - Leave it off - the gain stays on hosts with stock cargo only

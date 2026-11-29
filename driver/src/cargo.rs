@@ -164,8 +164,10 @@ pub enum Wrap {
 }
 
 impl Check<'_> {
-	/// Run it, after cleaning the package: cargo can't tell the driver's output is
-	/// stale, so the package always recompiles.
+	/// Run it. Cargo can't tell the driver's output is stale, so when it finds the package
+	/// fresh and never runs the wrapper, the package is cleaned and checked again. Only
+	/// then: an edit leaves the package stale, which cargo recompiles with its
+	/// incremental state, a clean would delete.
 	pub fn run(&self) -> Result<ExitCode, String> {
 		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
 		let target_dir = match self.target_dir {
@@ -208,6 +210,33 @@ impl Check<'_> {
 			}
 			cmd
 		};
+		// Its own, since runs may share a target directory.
+		let ran = target_dir.join(format!("{}-{}.ran", self.tool, std::process::id()));
+		let check = || -> Result<Option<bool>, String> {
+			match std::fs::remove_file(&ran) {
+				Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+					return Err(format!("removing {}: {err}", ran.display()));
+				}
+				_ => {}
+			}
+			let status = cargo("check")
+				.arg("--lib")
+				.args(self.args)
+				.env(crate::rustc::RAN, &ran)
+				.status()
+				.map_err(|err| format!("running cargo: {err}"))?;
+			if !status.success() {
+				return Ok(None);
+			}
+			let compiled = ran.exists();
+			let _ = std::fs::remove_file(&ran);
+			Ok(Some(compiled))
+		};
+		match check()? {
+			None => return Ok(ExitCode::FAILURE),
+			Some(true) => return Ok(ExitCode::SUCCESS),
+			Some(false) => {}
+		}
 		// Show what it says only when it fails: `--quiet` would hide even its error.
 		let clean = cargo("clean")
 			.args(resolution(self.args))
@@ -222,30 +251,12 @@ impl Check<'_> {
 				String::from_utf8_lossy(&clean.stderr).trim()
 			));
 		}
-		// Its own, since runs may share a target directory.
-		let ran = target_dir.join(format!("{}-{}.ran", self.tool, std::process::id()));
-		match std::fs::remove_file(&ran) {
-			Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-				return Err(format!("removing {}: {err}", ran.display()));
-			}
-			_ => {}
+		match check()? {
+			None => Ok(ExitCode::FAILURE),
+			Some(true) => Ok(ExitCode::SUCCESS),
+			// A library the wrapper never recognized would otherwise succeed with nothing written.
+			Some(false) => Err(format!("cargo compiled no library of package {}", self.package)),
 		}
-		let status = cargo("check")
-			.arg("--lib")
-			.args(self.args)
-			.env(crate::rustc::RAN, &ran)
-			.status()
-			.map_err(|err| format!("running cargo: {err}"))?;
-		if !status.success() {
-			return Ok(ExitCode::FAILURE);
-		}
-		// A library the wrapper never recognized would otherwise succeed with nothing written.
-		let compiled = ran.exists();
-		let _ = std::fs::remove_file(&ran);
-		if !compiled {
-			return Err(format!("cargo compiled no library of package {}", self.package));
-		}
-		Ok(ExitCode::SUCCESS)
 	}
 }
 

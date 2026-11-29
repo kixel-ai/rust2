@@ -8,6 +8,7 @@ of the old signature that still builds.
 """
 
 import argparse
+import hashlib
 import os
 import re
 import resource
@@ -38,7 +39,7 @@ def load():
 
 
 class Run:
-    def __init__(self, results):
+    def __init__(self, results, incremental):
         self.results = results
         self.row = None
         env = dict(os.environ)
@@ -48,6 +49,12 @@ class Run:
         # As the recipes' justfiles put it: mbx's Cargo shim ahead of the pinned nightly.
         env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TS_TOOLCHAIN']}/bin:{env['PATH']}"
         env.pop("CARGO", None)
+        # The local compiler cache alone: a remote's latency and failures are not the edit's.
+        for var in ("MBX_REMOTE_URL", "MBX_REMOTE_TOKEN_FILE"):
+            env.pop(var, None)
+        if incremental:
+            # Stock cargo's default for workspace and path crates, which a host's config may turn off.
+            env["CARGO_INCREMENTAL"] = "1"
         self.env = env
 
     def sh(self, *cmd, cwd=ROOT, check=True, capture=False, env=None):
@@ -103,6 +110,7 @@ class Ffi:
     rev = pin("ffi/justfile", r'moq_rev := "([0-9a-f]{40})"')
     # 5 started and 2 ended; the body edit adds 1, the signature edit's caller floors at 9.
     expect = {"base": "3", "body": "4", "sig": "9"}
+    edited = "rs/moq-net/src/stats.rs"
 
     def __init__(self, run, profile):
         self.run, self.profile = run, profile
@@ -141,6 +149,7 @@ class Ts:
     rev = pin("ts/fixtures/model/Cargo.toml", r'moq-net = \{[^\n]*\brev = "([0-9a-f]{40})"')
     # zigzag(-2) is 3; the body edit flips its low bit; the signature edit's caller shifts by 63.
     expect = {"base": "3", "body": "2", "sig": "3"}
+    edited = "rs/moq-net/src/coding/varint.rs"
 
     def __init__(self, run):
         self.run = run
@@ -157,11 +166,17 @@ class Ts:
         r, out = self.run, self.out
         for f in ("consumer.ts", "stale.ts"):
             (out / f).unlink(missing_ok=True)
-        r.stage("translate", "just", "ts", "run", "--config", ROOT / "ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out)
+        r.stage("translate", *self.translate(tree, out))
         (out / "tsconfig.json").write_text(f'{{ "extends": "{ROOT}/ts/runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }}\n')
         shutil.copy(HERE / f"consumers/{consumer}.ts", out / "consumer.ts")
         r.stage("tsc", "tsc", "-p", out)
         return r.stage("run", "node", out / "consumer.ts", capture=True).stdout.strip()
+
+    def translate(self, tree, out):
+        return ["just", "ts", "run", "--config", ROOT / "ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out]
+
+    def generated(self, out):
+        return {p.relative_to(out): p.read_bytes() for p in out.rglob("*.ts*") if p.name not in ("consumer.ts", "stale.ts")}
 
     def stale(self):
         shutil.copy(HERE / "consumers/base.ts", self.out / "stale.ts")
@@ -177,6 +192,7 @@ class Lean:
     rev = pin("driver/lean/compare/moq.sh", r"\nrev=([0-9a-f]{40})")
     # debounce(1 s) is 32 hops of it; the body edit adds a hop; the signature edit's caller asks for 7.
     expect = {"base": "32", "body": "33", "sig": "7"}
+    edited = "rs/moq-net/src/route/relay.rs"
     # moq.sh's roots, which the route proof binds.
     roots = (
         [f"crate::route::relay::{f}" for f in ("Offer", "Here", "order", "Claim", "claim_order", "precedence", "floor_of", "debounce")]
@@ -185,8 +201,8 @@ class Lean:
     )
     modules = ["Rust", "Kio", "MoqPattern", "MoqNet"]
 
-    def __init__(self, run):
-        self.run = run
+    def __init__(self, run, reuse):
+        self.run, self.reuse = run, reuse
         self.out = OUT / "lean"
         # Lean comes from the flake's lean shell, which this one lacks.
         found = run.sh("nix", "develop", f"{ROOT}#lean", "--command", "bash", "-c", "command -v lean", capture=True)
@@ -201,42 +217,74 @@ class Lean:
 
     def generate(self, tree, consumer):
         r, out = self.run, self.out
-        starts = [a for root in self.roots for a in ("--start-from", root)]
-        r.stage("translate", "just", "driver", "lean", "--out", out, "--manifest-path", tree / "rs/moq-net/Cargo.toml", *starts)
+        r.stage("translate", *self.translate(tree, out))
         env = {"LEAN_PATH": str(out)}
+        # As lake would: a module whose source and imports are unchanged keeps its .olean.
+        key = hashlib.sha256(Path(self.lean).resolve().read_bytes()).hexdigest()
         for m in self.modules:
+            key = hashlib.sha256((key + (out / f"{m}.lean").read_text()).encode()).hexdigest()
+            stamp = out / f"{m}.key"
+            if self.reuse and stamp.exists() and stamp.read_text() == key and (out / f"{m}.olean").exists():
+                continue
+            stamp.unlink(missing_ok=True)
             r.stage(f"check {m}", self.lean, "-o", f"{m}.olean", f"{m}.lean", cwd=out, env=env)
+            stamp.write_text(key)
         shutil.copy(HERE / f"consumers/{consumer.capitalize()}.lean", out / "Consumer.lean")
         return r.stage("run", self.lean, "--run", "Consumer.lean", cwd=out, env=env, capture=True).stdout.strip()
+
+    def translate(self, tree, out):
+        starts = [a for root in self.roots for a in ("--start-from", root)]
+        return ["just", "driver", "lean", "--out", out, "--manifest-path", tree / "rs/moq-net/Cargo.toml", *starts]
+
+    def generated(self, out):
+        return {p.relative_to(out): p.read_bytes() for p in out.glob("*.lean") if p.name not in ("Consumer.lean", "Stale.lean")}
 
     def stale(self):
         shutil.copy(HERE / "consumers/Base.lean", self.out / "Stale.lean")
         return self.run.sh(self.lean, "Stale.lean", cwd=self.out, env={"LEAN_PATH": str(self.out)}, check=False, capture=True).returncode != 0
 
 
-def bench(run, route, rounds):
+def verify(run, route, tree):
+    """Fail unless the warm output equals a translation from an emptied target directory."""
+    out, target = OUT / f"{route.name}-clean", OUT / f"{route.name}-clean-target"
+    for d in (out, target):
+        shutil.rmtree(d, ignore_errors=True)
+    run.sh(*route.translate(tree, out), env={"CARGO_TARGET_DIR": str(target)}, capture=True)
+    if route.generated(route.out) != route.generated(out):
+        sys.exit(f"{route.name}: the warm output differs from a clean translation's in {out}")
+
+
+def bench(run, route, rounds, check):
     tree = checkout(run, route.name.split("-")[0], route.rev)
     route.tools()
 
     def scenario(name, rnd, edit, consumer, want):
-        run.sh("git", "-C", tree, "checkout", "--quiet", "--", ".")
+        # A null run reruns what the last one generated from the same sources.
+        if name != "null":
+            run.sh("git", "-C", tree, "checkout", "--quiet", "--", ".")
         if edit:
             run.sh("git", "-C", tree, "apply", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")
+        if name != "null":
+            # A comment no earlier run wrote, so no cache serves a state an earlier round built.
+            with (tree / route.edited).open("a") as f:
+                f.write(f"// generation bench: {name} {rnd} {time.time_ns()}\n")
         run.row = (route.name, name, rnd)
         got = route.generate(tree, consumer)
         if got != route.expect[want]:
             sys.exit(f"{route.name} {name}: the consumer printed {got!r}, not {route.expect[want]!r}")
         if edit == "sig" and not route.stale():
             sys.exit(f"{route.name} {name}: a caller of the old signature still builds")
+        if check and name != "cold":
+            verify(run, route, tree)
 
     route.clean(tree)
     scenario("cold", 1, None, "base", "base")
     for rnd in range(1, rounds + 1):
         scenario("null", rnd, None, "base", "base")
         scenario("body", rnd, "body", "base", "body")
-        scenario("revert", rnd, None, "base", "base")
+        scenario("unbody", rnd, None, "base", "base")
         scenario("sig", rnd, "sig", "sig", "sig")
-        scenario("revert", rnd, None, "base", "base")
+        scenario("unsig", rnd, None, "base", "base")
     run.sh("git", "-C", tree, "checkout", "--quiet", "--", ".")
 
 
@@ -265,17 +313,24 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--route", action="append", choices=["ffi-dev", "ffi-release", "ts", "lean"], help="the routes to run, all by default")
     p.add_argument("--rounds", type=int, default=3, help="warm rounds after the cold one")
+    p.add_argument("--results", type=Path, default=OUT / "results.tsv", help="where to write each stage's times")
+    p.add_argument("--incremental", action="store_true", help="compile with CARGO_INCREMENTAL=1, stock cargo's default for the edited crates")
+    p.add_argument("--lean-reuse", action="store_true", help="check only the Lean modules whose source or imports changed, as lake would")
+    p.add_argument("--verify", action="store_true", help="after each warm run, fail unless its output equals a clean translation's")
     p.add_argument("--report", type=Path, help="print the tables of an earlier run's results.tsv and exit")
     args = p.parse_args()
     if args.report:
         return report(args.report)
     OUT.mkdir(parents=True, exist_ok=True)
-    results = OUT / "results.tsv"
+    results = args.results
+    results.parent.mkdir(parents=True, exist_ok=True)
     results.write_text("")
-    run = Run(results)
+    run = Run(results, args.incremental)
     for name in args.route or ["ffi-dev", "ffi-release", "ts", "lean"]:
-        route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run), "lean": lambda: Lean(run)}[name]()
-        bench(run, route, args.rounds)
+        route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run), "lean": lambda: Lean(run, args.lean_reuse)}[name]()
+        if args.verify and not hasattr(route, "generated"):
+            sys.exit(f"--verify covers the translators' routes, not {name}")
+        bench(run, route, args.rounds, args.verify)
     report(results)
 
 
