@@ -558,9 +558,10 @@ read: it waits for the first frame only, then takes what the prefetch and the gr
 hold without a lock or a waiter, so it never waits to fill a batch: a read of a frame
 already written costs 9 ns more a call than `read_frame` in Rust and 11 in C. A read that
 suspends wakes as `read_frame`'s does, which no row here times. The prototype drops each
-frame's `arrived`, which a batch the bindings ship must carry; it crosses by value too. The export takes both
+frame's `arrived`, which a batch the bindings ship must carry. The export takes both calls
 unchanged, and their tuples cross by value: a C caller passes the batch as an array of
-views and frees what it reads in one call.
+views and frees what it reads in one call. The decided batch carries moq's `Frame`
+instead, which crosses by value only once item 4's quest lands.
 
 What limits each shape:
 
@@ -583,7 +584,7 @@ What limits each shape:
    each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
    `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
    100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
-4. **`Frame` is a handle.** Its private `arrived` keeps it opaque, so a `Vec<Frame>` would
+4. **`Frame` is a handle.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
    cross as a handle a frame and pay item 2's ownership in every language; the prototype's
    tuples cross by value. [A struct with private fields by
    value](../../quest/m2/private-field-value.md) plans crossing `Frame` by value.

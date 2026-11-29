@@ -71,13 +71,15 @@ empty.
 Once moq has them at the pin and rust2-ffi exports the `&mut Vec` and `Frame` by value:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
-  `read_batch` and the binding's read of the reused `Vec`'s frames together, with a live-edge case reading one frame a call, and
-  check each language's batch against its frame-at-a-time read of the same group: contents,
-  order, an error after the first frame of a batch surfacing on the next call, and a read
-  past the group's end, a failed read, or one polled to pending and then cancelled into a
-  `Vec` already holding frames leaving it empty; and that a batch write rejected past its first 32
-  frames leaves the group as it was, where a frame-at-a-time loop keeps the frames before
-  the rejected one.
+  `read_batch` and the binding's read of the reused `Vec`'s frames together, at 100 B,
+  64 KiB, and 1 MiB payloads, with a live-edge case reading one frame a call and a
+  suspended case whose read waits for the write's wake.
+- Check each language's batch against native Rust's `read_batch` and `write_batch` on the
+  same group: contents, order, an error after the first frame of a batch surfacing on the
+  next call, and a read past the group's end, a failed read, or one polled to pending and
+  then cancelled into a `Vec` already holding frames leaving it empty; and that a batch
+  write rejected past its first 32 frames leaves the group as it was, where a
+  frame-at-a-time loop keeps the frames before the rejected one.
 - Go: lift a returned list's copied buffers without a cgo free each, freeing the list and
   its items in one call, and pin a passed buffer once however many items view it.
 - Kotlin: pass and return the batch without the byte codec, as a record return does.
