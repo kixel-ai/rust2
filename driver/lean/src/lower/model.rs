@@ -683,7 +683,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 			// removed, which its model records.
 			"BTreeMap::range" | "BTreeSet::range" => {
 				let n = call.gargs.len();
-				let (k, q, r) = (call.gargs.type_at(0), call.gargs.type_at(n - 2), call.gargs.type_at(n - 1));
+				let (k, q, r) = (
+					call.gargs.type_at(0),
+					call.gargs.type_at(n - 2),
+					call.gargs.type_at(n - 1),
+				);
 				if !self.same_key(k, q) {
 					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
 				}

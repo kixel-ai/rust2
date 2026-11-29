@@ -4436,7 +4436,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					if self.cx.holds_map(t) {
 						return refuse(
 							span,
-							format!("`{t}`, which holds a map or set, passed where `PartialEq` is bound is not supported"),
+							format!(
+								"`{t}`, which holds a map or set, passed where `PartialEq` is bound is not supported"
+							),
 						);
 					}
 				}
