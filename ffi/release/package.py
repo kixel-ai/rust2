@@ -31,6 +31,7 @@ import tomllib
 import urllib.parse
 import uuid
 import zipfile
+import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -838,7 +839,6 @@ def swift(info, export, libs, natives, out):
     if swift_sum != checksum:
         raise SystemExit(f"swift computes {swift_sum}, not {checksum}")
     (out / "checksum.txt").write_text(checksum + "\n", encoding="utf-8")
-    print(f"{archive.name}: {archive.stat().st_size} bytes", file=sys.stderr)
     package = out / "package"
     sources = package / "Sources" / module
     sources.mkdir(parents=True)
@@ -2276,15 +2276,12 @@ def go_files(info, export, libs):
 
 
 def go_module(info, export, libs, out):
-    """The module's .info, .mod, and .zip, laid out as a GOPROXY serves them, under `out`."""
+    """The module's .info, .mod, and .zip, laid out as a GOPROXY serves them, under `out`, and the zip's path."""
     module, version = go_module_path(export), go_version(info["version"])
     check_major(module, version)
     files = go_files(info, export, libs)
     if len(files["go.mod"]) > GO_MOD_MAX:
         raise SystemExit(f"go.mod is {len(files['go.mod'])} bytes, over Go's {GO_MOD_MAX}")
-    size = sum(len(data) for data in files.values())
-    if size > GO_ZIP_MAX:
-        raise SystemExit(f"the Go module's files are {size >> 20} MiB, over Go's {GO_ZIP_MAX >> 20} MiB")
     versions = Path(out) / escape(module) / "@v"
     versions.mkdir(parents=True)
     (versions / f"{version}.info").write_text(json.dumps({"Version": version}) + "\n", encoding="utf-8")
@@ -2295,14 +2292,7 @@ def go_module(info, export, libs, out):
     archive = versions / f"{version}.zip"
     # Stamped as every other ZIP here, so the zip is a function of its files and the commit.
     write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], info["epoch"])
-    if archive.stat().st_size > GO_ZIP_MAX:
-        raise SystemExit(f"the Go module's zip is {archive.stat().st_size >> 20} MiB, over Go's {GO_ZIP_MAX >> 20} MiB")
-    rows = [f"| `{name}` | {len(data) / (1 << 20):.1f} MiB |" for name, data in files.items() if name.endswith(".a")]
-    return "\n".join([
-        f"Go module `{module}` {version}: {size / (1 << 20):.1f} MiB of files, a "
-        f"{archive.stat().st_size / (1 << 20):.1f} MiB zip, of Go's {GO_ZIP_MAX >> 20} MiB limit on each.",
-        "", "| Library | Size |", "| --- | --- |", *rows, "",
-    ])
+    return archive
 
 
 def zip_root(name):
@@ -2941,9 +2931,6 @@ def web_package(info, web_dir, wasm, scope, out):
         config["license"] = info["license"]
     config["exports"] = exports
     (jsr / "jsr.json").write_text(json.dumps(config, indent="\t") + "\n", newline="\n", encoding="utf-8")
-    size = sum(p.stat().st_size for p in jsr.iterdir())
-    if size > JSR_LIMIT:
-        raise SystemExit(f"the JSR package is {size} bytes, past JSR's {JSR_LIMIT}")
     return npm, jsr
 
 
@@ -3757,6 +3744,8 @@ def web(args):
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
+    report_sizes("Web npm package", [out / packed], "npm")
+    report_sizes("Web JSR package", [out / "jsr"], "jsr")
     shutil.rmtree(export_dir)
     if args.example:
         if args.example not in info["examples"]:
@@ -4321,6 +4310,99 @@ def init(args):
     print(path)
 
 
+# The most of one file each registry or host takes: npm's registry refuses a publish body over
+# 256 MiB, which carries the tarball in base64, so a tarball over three quarters of that; PyPI
+# refuses a file over 100 MiB unless the project asks for more; GitHub a release asset over
+# 2 GiB; Go a module zip, or its files unpacked, over 500 MiB; and JSR a version's files over 20 MiB.
+SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "pypi": 100 << 20, "github": 2 << 30, "go": GO_ZIP_MAX, "jsr": JSR_LIMIT}
+# The registries whose limit holds for a package's files unpacked as well.
+UNPACKED_LIMITS = {"go"}
+# A native library's name, or one a package compresses it under.
+NATIVE_LIBRARY = re.compile(r"\.(so(\.[0-9]+)*|dylib|dll|pyd|lib|a|wasm|node)(\.xz)?$")
+
+
+def mib(size):
+    return f"{size / (1 << 20):.2f} MiB"
+
+
+def bundled_libraries(path, name):
+    """Each native library the file `path` is or holds, as `name`: its name, its bytes, and its
+    bytes compressed, as a ZIP stores it, or else deflated alone, as a gzipped tarball nearly does."""
+    deflated = lambda data: len(zlib.compress(data, 6))  # noqa: E731
+    if path.suffix in {".zip", ".jar", ".aar", ".whl"}:
+        with zipfile.ZipFile(path) as z:
+            return [(f"{name}/{i.filename}", i.file_size, i.compress_size) for i in z.infolist()
+                    if NATIVE_LIBRARY.search(i.filename)]
+    if path.name.endswith((".tgz", ".tar.gz")):
+        with tarfile.open(path) as t:
+            return [(f"{name}/{m.name}", m.size, deflated(t.extractfile(m).read())) for m in t
+                    if m.isfile() and NATIVE_LIBRARY.search(m.name)]
+    if NATIVE_LIBRARY.search(path.name):
+        data = path.read_bytes()
+        return [(name, len(data), deflated(data))]
+    return []
+
+
+def unpacked(path):
+    """The bytes of the files the archive `path` holds, or of `path` itself where it is none."""
+    if path.suffix in {".zip", ".jar", ".aar", ".whl"}:
+        with zipfile.ZipFile(path) as z:
+            return sum(i.file_size for i in z.infolist())
+    if path.name.endswith((".tgz", ".tar.gz")):
+        with tarfile.open(path) as t:
+            return sum(m.size for m in t if m.isfile())
+    return path.stat().st_size
+
+
+def size_report(title, paths, registry=None):
+    """A Markdown table of each package in `paths`, a file or a directory counted whole, packed
+    and unpacked, with their total, and each native library they hold, raw and compressed;
+    and those over `registry`'s limit."""
+    limit = SIZE_LIMITS[registry] if registry else None
+    packages, libraries = [], []
+    for path in map(Path, paths):
+        if path.is_dir():
+            files = sorted(p for p in path.rglob("*") if p.is_file())
+            size = sum(p.stat().st_size for p in files)
+            packages.append((path.name, size, size))
+            for p in files:
+                libraries += bundled_libraries(p, f"{path.name}/{p.relative_to(path).as_posix()}")
+        elif path.is_file():
+            packages.append((path.name, path.stat().st_size, unpacked(path)))
+            libraries += bundled_libraries(path, path.name)
+        else:
+            raise SystemExit(f"{path} is no package to report the size of")
+    if not packages:
+        raise SystemExit(f"{title}: no package to report the size of")
+    lines = [f"### {title}", ""]
+    if limit:
+        lines += [f"Each against {registry}'s limit of {mib(limit)}"
+                  f"{', packed and unpacked' if registry in UNPACKED_LIMITS else ''}.", ""]
+    lines += ["| Package | Size | Unpacked |", "| --- | ---: | ---: |",
+              *(f"| `{n}` | {mib(s)} | {mib(u)} |" for n, s, u in packages)]
+    if len(packages) > 1:
+        lines.append(f"| **Total** | **{mib(sum(p[1] for p in packages))}** | **{mib(sum(p[2] for p in packages))}** |")
+    if libraries:
+        lines += ["", "| Native library | Raw | Compressed |", "| --- | ---: | ---: |",
+                  *(f"| `{n}` | {mib(raw)} | {mib(packed)} |" for n, raw, packed in libraries)]
+    over = []
+    for n, s, u in packages if limit else []:
+        if s > limit:
+            over.append(f"{n} is {s} bytes, over {registry}'s {limit}")
+        if registry in UNPACKED_LIMITS and u > limit:
+            over.append(f"{n}'s files are {u} bytes unpacked, over {registry}'s {limit}")
+    return "\n".join(lines) + "\n", over
+
+
+def report_sizes(title, paths, registry=None):
+    """Print `size_report`'s table, then fail if a package is over `registry`'s limit, so a
+    run's summary shows what is."""
+    report, over = size_report(title, paths, registry)
+    print(report, flush=True)
+    if over:
+        raise SystemExit("\n".join(over))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -4458,6 +4540,10 @@ def main():
     p = sub.add_parser("compare", help="compare a consumer's output with native Rust's")
     p.add_argument("native")
     p.add_argument("actual")
+    p = sub.add_parser("sizes", help="print a Markdown table of packages' sizes and their native libraries', and fail past a registry's limit")
+    p.add_argument("--title", required=True)
+    p.add_argument("--registry", choices=sorted(SIZE_LIMITS), help="the registry or host whose limit on each package to check")
+    p.add_argument("paths", nargs="+", help="each package, a file or a directory counted whole")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -4519,7 +4605,7 @@ def main():
     elif args.command == "swift-local":
         local_manifest(args.state, args.package, args.framework)
     elif args.command == "go":
-        print(go_module(facts(args.manifest_path), args.export, args.libs, args.out))
+        report_sizes("Go module", [go_module(facts(args.manifest_path), args.export, args.libs, args.out)], "go")
     elif args.command == "consume-go":
         consume_go(args.proxy, args.check, args.native)
     elif args.command == "maven":
@@ -4544,6 +4630,8 @@ def main():
         compare(Path(args.native).read_bytes(), Path(args.actual).read_bytes(), "installed Swift package")
     elif args.command == "init":
         init(args)
+    elif args.command == "sizes":
+        report_sizes(args.title, args.paths, args.registry)
 
 
 if __name__ == "__main__":

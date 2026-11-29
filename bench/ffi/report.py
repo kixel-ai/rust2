@@ -131,6 +131,7 @@ LIBRARIES = [
 	("`libmoq.a`, the C ABI that C, C++, Swift, Go, and React Native link", "target/release/libmoq.a"),
 	(f"`libmoq.{SHARED}`, with the Kotlin, Dart, and Node glue", f"target/release/libmoq.{SHARED}"),
 	(f"`python/libmoq.{SHARED}`, the CPython extension", f"python/libmoq.{SHARED}"),
+	("`node/moq.node`, the Node-API addon", "node/moq.node"),
 ]
 
 # What `strip --strip-all` drops, or on macOS, whose strip lacks it, every local symbol.
@@ -155,10 +156,15 @@ def size(paths):
 	raw = zipped = 0
 	for path in paths:
 		with open(path, "rb") as f:
-			data = f.read()
-		raw += len(data)
-		zipped += len(gzip.compress(data, compresslevel=6, mtime=0))
+			one, two = size_of(f.read())
+		raw += one
+		zipped += two
 	return raw, zipped
+
+
+def size_of(data):
+	"""The raw and gzipped bytes of `data`."""
+	return len(data), len(gzip.compress(data, compresslevel=6, mtime=0))
 
 
 def compressed(data):
@@ -309,12 +315,12 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 			copy = os.path.join(tmp, os.path.basename(path))
 			shutil.copyfile(full, copy)
 			subprocess.run([*STRIP, copy], check=True)
-			rows.append([label, kib(os.path.getsize(full)), kib(os.path.getsize(copy))])
+			rows.append([label, *map(kib, size([full])), *map(kib, size([copy]))])
 	label, path = WASM
 	with open(os.path.join(web, path), "rb") as f:
 		data = f.read()
-	rows.append([label, kib(len(data)), kib(len(wasm_stripped(data)))])
-	print(table(["native library", "as built", "stripped"], rows))
+	rows.append([label, *map(kib, size_of(data)), *map(kib, size_of(wasm_stripped(data)))])
+	print(table(["native library", "as built", "gzip", "stripped", "stripped, gzip"], rows))
 
 	print()
 	everything = files(web, ["web"])
