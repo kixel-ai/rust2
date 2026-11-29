@@ -676,9 +676,15 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					0 => base.member("value"),
 					_ => base.member("error"),
 				},
-				Some(Std::Range | Std::RangeInclusive | Std::RangeTo | Std::RangeFrom | Std::RangeToInclusive) => {
-					base.member(adt.non_enum_variant().fields[field].name.as_str())
-				}
+				// Read by a pattern of a constant, which compares each field in turn.
+				Some(
+					Std::Range
+					| Std::RangeInclusive
+					| Std::RangeTo
+					| Std::RangeFrom
+					| Std::RangeToInclusive
+					| Std::Duration,
+				) => base.member(adt.non_enum_variant().fields[field].name.as_str()),
 				Some(Std::Context | Std::NonNull | Std::Entry | Std::TableEntry) => base,
 				// `TryFromIntError`'s `IntErrorKind`.
 				Some(Std::TryFromIntError) => base.member("kind"),
