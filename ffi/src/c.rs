@@ -643,7 +643,7 @@ impl Header<'_> {
 		for param in function.params.iter().filter(|p| p.ty.written()) {
 			let name = abi::escape(&param.name);
 			docs.push_str(&format!(
-				"\n\nRust writes what the call left in `{name}` through `{}`, on every path, errors included: the caller keeps what it passed, and frees what Rust wrote as a returned value.",
+				"\n\nRust writes what the call left in `{name}` through `{}`, on every path, errors included: the caller keeps what it passed, but for an owned buffer, which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned value.",
 				Abi::written(function, &name)
 			));
 		}
