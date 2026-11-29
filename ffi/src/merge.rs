@@ -988,7 +988,10 @@ pub(crate) mod span {
 			let path = match located.root {
 				Some(root) => match (spans.roots.get(root), spans.resolved.get(root)) {
 					(Some(root), Some(resolved)) => {
-						under_dir(&resolved.join(&located.file)).unwrap_or_else(|| root.join(&located.file))
+						let path = root.join(&located.file);
+						under_dir(&path)
+							.or_else(|| under_dir(&resolved.join(&located.file)))
+							.unwrap_or(path)
 					}
 					_ => return DUMMY_SP,
 				},
