@@ -37,4 +37,5 @@ Record the measured comparison and recommend the follow-up implementation quests
 ## Related
 
 - [Shrink rust2-ffi binding packages](/quest/m1/ffi-size/README.md) - splitting codecs out of `moq-net` directly lowers net-only package size
-- [Spike rs.* std wrappers](/quest/m1/ffi-rs/std-wrappers-spike.md) - defines the `rs.*` types exported by the shared `rs` package
+- [rs.* std wrappers](/bench/ffi/rs.md) - the spike report defining the `rs.*` types the shared `rs` package exports
+- [Mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md), and [check-once types](/quest/m1/ffi-rs/check-once.md) - the `rs.*` types it would hold
