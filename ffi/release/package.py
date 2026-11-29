@@ -3642,7 +3642,8 @@ def symbolicates(libraries, symbols):
                 raise SystemExit(f"{name} exports no JNI function")
             # Thumb sets the lowest bit of a 32-bit Arm function's address.
             where = output(bin_dir / "llvm-addr2line", "-e", whole, f"0x{int(address, 16) & ~1:x}")
-            if not re.search(r"\.rs:[0-9]+", where):
+            # Line 0 is DWARF's for an address no source line holds.
+            if not re.search(r"\.rs:[1-9][0-9]*", where):
                 raise SystemExit(f"{symbols} maps {name}'s {function} to no Rust source line: {where.strip()}")
 
 
@@ -3753,8 +3754,8 @@ tasks.register("classpath") {{
 
 def line_tables(manifest):
     """An app's native build with line tables at least, from which a crash in Rust symbolicates:
-    the Apple slices', whose app's dSYM holds them, and Android's, whose app's build strips
-    them for Play. As cargo's `--config` arguments, which take precedence over the crate's
+    the Apple slices', whose app's dSYM holds them, and Android's, which the symbols ZIP holds
+    unstripped beside the AAR's stripped copies. As cargo's `--config` arguments, which take precedence over the crate's
     release profile, which the export carries, the environment, and any `.cargo/config.toml`,
     which this cannot read: the profile's level pinned, `line-tables-only` unless the profile or
     environment sets one holding them, which it keeps, and no strip, which a static library

@@ -98,7 +98,10 @@ on:
         description: Whether the build made the web package, <name>-web
         value: ${{ inputs.web-manifest-path != '' }}
       maven:
-        description: Whether the build made the Kotlin binding's Maven repository, <name>-maven, and its Android libraries' native debug symbols, <name>-android-symbols
+        description: Whether the build made the Kotlin binding's Maven repository, <name>-maven
+        value: ${{ inputs.maven-group != '' }}
+      android-symbols:
+        description: Whether the build made the AAR's native debug symbols ZIP, <name>-android-symbols
         value: ${{ inputs.maven-group != '' }}
       react-native:
         description: Whether the build made the React Native package, <name>-react-native

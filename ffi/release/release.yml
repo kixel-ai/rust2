@@ -142,7 +142,7 @@ jobs:
           name: @NAME@-maven
           path: artifacts/maven
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.maven == 'true'
+        if: needs.build.outputs.android-symbols == 'true'
         with:
           name: @NAME@-android-symbols
           path: artifacts/symbols
@@ -280,7 +280,7 @@ jobs:
           name: @NAME@-release
           path: release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.maven == 'true'
+        if: needs.build.outputs.android-symbols == 'true'
         with:
           name: @NAME@-android-symbols
           path: symbols
@@ -473,9 +473,10 @@ jobs:
   # The Kotlin binding's bundle, each file signed, which the Central Portal validates and
   # publishes, through rust2's central.sh at the builder's pin. A rerun uploads nothing once
   # Central has published the version, and fails on a file it serves with other bytes; one
-  # whose upload still publishes fails until it is done.
+  # whose upload still publishes fails until it is done. It waits for github-release, so the
+  # AAR's stripped libraries are public only once their symbols are.
   maven:
-    needs: [build, tag, attest]
+    needs: [build, tag, attest, github-release]
     if: needs.build.outputs.maven == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
