@@ -94,8 +94,8 @@ CPU time follows the wall time within a second in every cell but the cold ones.
   and lean's translation 1.7.
 - **null**: a rerun with nothing changed costs what it did, as cargo finds the package fresh,
   so the driver cleans it and checks again: 6.2 s of translation for lean.
-- **Cold**: 13 to 26 s for the translators, most of it compiling moq-net's dependencies, which
-  mbx serves.
+- **Cold**: 13 to 26 s for the translators, most of it compiling moq-net's dependencies. Both
+  run as every crate's `RUSTC_WRAPPER`, so mbx serves none of them.
 
 The FFI route in the dev profile with `--incremental`, its second round alone. In the first
 round of this run and of an earlier one, the glue's build after the first body edit took 150

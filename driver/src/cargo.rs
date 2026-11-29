@@ -1,8 +1,9 @@
 //! The binary as a CLI: run cargo on a package with this binary as rustc.
 
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 /// The command line every driver takes:
 /// `--config <file> (--out <dir> | --census <path>) [--manifest-path <Cargo.toml>] [-- <cargo args>]`,
@@ -212,27 +213,36 @@ impl Check<'_> {
 		};
 		// Its own, since runs may share a target directory.
 		let ran = target_dir.join(format!("{}-{}.ran", self.tool, std::process::id()));
-		let check = || -> Result<Option<bool>, String> {
+		// Whether the check passed and the wrapper ran. The first check's stdout, such as
+		// `--message-format=json`, is held back until it decides the run, so a caller never
+		// reads a build that finished before the one that translates.
+		let check = |first: bool| -> Result<Option<bool>, String> {
 			match std::fs::remove_file(&ran) {
 				Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
 					return Err(format!("removing {}: {err}", ran.display()));
 				}
 				_ => {}
 			}
-			let status = cargo("check")
-				.arg("--lib")
-				.args(self.args)
-				.env(crate::rustc::RAN, &ran)
-				.status()
-				.map_err(|err| format!("running cargo: {err}"))?;
-			if !status.success() {
-				return Ok(None);
+			let mut cmd = cargo("check");
+			cmd.arg("--lib").args(self.args).env(crate::rustc::RAN, &ran);
+			if first {
+				cmd.stdout(Stdio::piped());
 			}
+			let output = cmd
+				.spawn()
+				.and_then(|child| child.wait_with_output())
+				.map_err(|err| format!("running cargo: {err}"))?;
 			let compiled = ran.exists();
 			let _ = std::fs::remove_file(&ran);
-			Ok(Some(compiled))
+			let checked = output.status.success().then_some(compiled);
+			if checked != Some(false) {
+				std::io::stdout()
+					.write_all(&output.stdout)
+					.map_err(|err| format!("writing cargo's output: {err}"))?;
+			}
+			Ok(checked)
 		};
-		match check()? {
+		match check(true)? {
 			None => return Ok(ExitCode::FAILURE),
 			Some(true) => return Ok(ExitCode::SUCCESS),
 			Some(false) => {}
@@ -251,7 +261,7 @@ impl Check<'_> {
 				String::from_utf8_lossy(&clean.stderr).trim()
 			));
 		}
-		match check()? {
+		match check(false)? {
 			None => Ok(ExitCode::FAILURE),
 			Some(true) => Ok(ExitCode::SUCCESS),
 			// A library the wrapper never recognized would otherwise succeed with nothing written.

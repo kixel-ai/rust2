@@ -6,8 +6,8 @@ use std::process::Command;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixture");
 
-/// Run rust2-lean on the fixture, in a target directory of its own, since each run cleans
-/// the package first.
+/// Run rust2-lean on the fixture, in a target directory of its own, so no test's run of the
+/// package or its clean of it meets another's.
 fn run(name: &str, args: &[&str]) {
 	let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("lean-{name}"));
 	let status = Command::new(env!("CARGO_BIN_EXE_rust2-lean"))

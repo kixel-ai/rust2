@@ -9,6 +9,7 @@ of the old signature that still builds.
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import resource
@@ -71,6 +72,14 @@ class Run:
                 sys.stderr.write(done.stdout + done.stderr)
             sys.exit(f"failed ({done.returncode}): {' '.join(map(str, cmd))}")
         return done
+
+    def binary(self, cwd, *args):
+        """The executable `cargo build` builds in `cwd` with `args`, as its recipe's `cargo run` does."""
+        built = self.sh("cargo", "build", "--locked", "--message-format=json-render-diagnostics", *args, cwd=cwd, capture=True)
+        exes = [m["executable"] for m in map(json.loads, built.stdout.splitlines()) if m.get("reason") == "compiler-artifact" and m.get("executable")]
+        if len(exes) != 1:
+            sys.exit(f"cargo build in {cwd} built {len(exes)} executables, not one")
+        return exes[0]
 
     def stage(self, name, *cmd, cwd=ROOT, env=None, capture=False):
         """Run one timed stage of the current row: wall and CPU seconds, and the load."""
@@ -157,6 +166,7 @@ class Ts:
 
     def tools(self):
         self.run.sh("just", "ts", "run", "--help", capture=True)
+        self.exe = self.run.binary(ROOT / "ts")
 
     def clean(self, tree):
         for d in (self.out, tree / "target"):
@@ -166,14 +176,14 @@ class Ts:
         r, out = self.run, self.out
         for f in ("consumer.ts", "stale.ts"):
             (out / f).unlink(missing_ok=True)
-        r.stage("translate", *self.translate(tree, out))
+        r.stage("translate", "just", "ts", "run", *self.translate(tree, out))
         (out / "tsconfig.json").write_text(f'{{ "extends": "{ROOT}/ts/runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }}\n')
         shutil.copy(HERE / f"consumers/{consumer}.ts", out / "consumer.ts")
         r.stage("tsc", "tsc", "-p", out)
         return r.stage("run", "node", out / "consumer.ts", capture=True).stdout.strip()
 
     def translate(self, tree, out):
-        return ["just", "ts", "run", "--config", ROOT / "ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out]
+        return ["--config", ROOT / "ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out]
 
     def generated(self, out):
         return {p.relative_to(out): p.read_bytes() for p in out.rglob("*.ts*") if p.name not in ("consumer.ts", "stale.ts")}
@@ -210,6 +220,7 @@ class Lean:
 
     def tools(self):
         self.run.sh("just", "driver", "lean", "--help", capture=True)
+        self.exe = self.run.binary(ROOT / "driver", "--release", "--package", "rust2-lean")
 
     def clean(self, tree):
         for d in (self.out, tree / "target"):
@@ -217,7 +228,7 @@ class Lean:
 
     def generate(self, tree, consumer):
         r, out = self.run, self.out
-        r.stage("translate", *self.translate(tree, out))
+        r.stage("translate", "just", "driver", "lean", *self.translate(tree, out))
         env = {"LEAN_PATH": str(out)}
         # As lake would: a module whose source and imports are unchanged keeps its .olean.
         key = hashlib.sha256(Path(self.lean).resolve().read_bytes()).hexdigest()
@@ -234,7 +245,7 @@ class Lean:
 
     def translate(self, tree, out):
         starts = [a for root in self.roots for a in ("--start-from", root)]
-        return ["just", "driver", "lean", "--out", out, "--manifest-path", tree / "rs/moq-net/Cargo.toml", *starts]
+        return ["--out", out, "--manifest-path", tree / "rs/moq-net/Cargo.toml", *starts]
 
     def generated(self, out):
         return {p.relative_to(out): p.read_bytes() for p in out.glob("*.lean") if p.name not in ("Consumer.lean", "Stale.lean")}
@@ -249,7 +260,11 @@ def verify(run, route, tree):
     out, target = OUT / f"{route.name}-clean", OUT / f"{route.name}-clean-target"
     for d in (out, target):
         shutil.rmtree(d, ignore_errors=True)
-    run.sh(*route.translate(tree, out), env={"CARGO_TARGET_DIR": str(target)}, capture=True)
+    # The translator the timed run's recipe built, so the empty target directory empties only
+    # the analyzed crate's build; its library path holds the nightly's rustc_driver.
+    sysroot = run.sh("rustc", "--print", "sysroot", capture=True).stdout.strip()
+    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib"}
+    run.sh(route.exe, *route.translate(tree, out), env=env, capture=True)
     if route.generated(route.out) != route.generated(out):
         sys.exit(f"{route.name}: the warm output differs from a clean translation's in {out}")
 
