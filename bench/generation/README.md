@@ -37,7 +37,9 @@ built. The runs use mbx's local store alone, with its remote unset.
 
 `--incremental` sets `CARGO_INCREMENTAL=1`, cargo's own default for the workspace and path
 crates an edit touches, which a host's cargo config may turn off, as the maintainer's
-dotfiles do (`build.incremental = false`, for mbx). `--lean-reuse` checks only the Lean modules
+dotfiles do (`build.incremental = false`, for mbx). rust2-ts and rust2-lean set it for their
+own check unless the caller did, so it changes only the FFI route and the translators'
+before rows. `--lean-reuse` checks only the Lean modules
 whose source or imports changed, as `lake` would. `--verify` fails a warm run of a translator
 whose output differs from a translation from an emptied target directory.
 
@@ -85,9 +87,11 @@ CPU time follows the wall time within a second in every cell but the cold ones.
   A plain `cargo check` of moq-net after the body edit takes 1.4 s incrementally and 5.2 s
   without, so rust2-ts's own work, lowering, writing, and its `tsc` check of the output,
   is about 4 s of the translation and what sets the time now.
-- **Without incremental compilation**, as on a host whose cargo config turns it off, nothing
-  changes: the package recompiles from nothing either way, and a body edit's translation took
-  10.2 s (ts) and 4.8 s (lean) after the change, in one round.
+- **On a host whose cargo config turns incremental compilation off**, before rust2-ts and
+  rust2-lean set `CARGO_INCREMENTAL=1` themselves, nothing changed: a body edit's translation
+  took 10.2 s (ts) and 4.8 s (lean), in one round. Now, without `--incremental` on that host,
+  2 rounds verified against a clean translation: ts's body edit takes 4.1 s, translation 3.7,
+  and lean's translation 1.7.
 - **null**: a rerun with nothing changed costs what it did, as cargo finds the package fresh,
   so the driver cleans it and checks again: 6.2 s of translation for lean.
 - **Cold**: 13 to 26 s for the translators, most of it compiling moq-net's dependencies, which

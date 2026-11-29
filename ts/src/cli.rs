@@ -46,7 +46,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	// cargo runs elsewhere, and empty for none. The wrapper's version names it, so cargo
 	// must not cache that version by the executables alone, and must hash all of it into
 	// `-C metadata`, which on a nightly it does only with `-Zseparate-nightlies`.
-	let env = [
+	let mut env = vec![
 		(config::env::CONFIG, args.config.as_os_str()),
 		output,
 		("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true".as_ref()),
@@ -54,6 +54,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		("CARGO_CACHE_RUSTC_INFO", "0".as_ref()),
 		("CARGO_UNSTABLE_SEPARATE_NIGHTLIES", "true".as_ref()),
 	];
+	env.extend(rust2_driver::cargo::incremental());
 	let target_dir = rust2_driver::cargo::target_dir("rust2-ts", Some(&args.manifest))?;
 	let root = browser::root(&args.manifest, &config.package, &target_dir, &args.cargo)?;
 	let mut cargo = profile_args(sysroot.is_none());

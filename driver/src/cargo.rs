@@ -269,6 +269,15 @@ fn rustc(exe: &Path) -> PathBuf {
 	dir.join(".").join(name)
 }
 
+/// `CARGO_INCREMENTAL=1` for a translator's check, unless the caller set it: every edit
+/// recompiles the analyzed package, which its incremental state shortens several times,
+/// even on a host whose cargo config turns incremental compilation off for a cache.
+pub fn incremental() -> Option<(&'static str, &'static OsStr)> {
+	std::env::var_os("CARGO_INCREMENTAL")
+		.is_none()
+		.then(|| ("CARGO_INCREMENTAL", OsStr::new("1")))
+}
+
 /// Where `tool` builds, absolute: `CARGO_TARGET_DIR`, or its own directory in the target
 /// directory of the workspace `manifest`, or the current directory, belongs to.
 pub fn target_dir(tool: &str, manifest: Option<&Path>) -> Result<PathBuf, String> {

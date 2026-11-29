@@ -35,9 +35,12 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   so it needs a path checkout). The replay of native outcomes `just driver lean-moq` adds is
   unmeasured.
 
-## Waiting
+Decided by the coordinator on 2026-11-29 while the maintainer was away, open to the maintainer
+at review ([#1109](https://github.com/kixel-ai/rust2/pull/1109)):
 
-- Maintainer: The drivers' gain needs incremental compilation of the edited crate, which the dotfiles' `build.incremental = false` turns off on our hosts so that mbx can cache every crate; with it off, a body edit's translation still takes about 10 s for TypeScript and 5 s for Lean, as before the change. Where should incremental compilation come from?
-  - The translators set it (Recommended) - rust2-ts and rust2-lean pass `CARGO_INCREMENTAL=1` to their own check, which cargo applies to path crates alone, unless the caller set it; mbx then stops caching the moq crates in their target directory, which an edit recompiles anyway
-  - The dotfiles drop the setting - every repository's edits gain, and mbx caches no path crate on any host
-  - Leave it off - the gain stays on hosts with stock cargo only
+- rust2-ts and rust2-lean set `CARGO_INCREMENTAL=1` for their own check unless the caller set
+  it, so the gain holds on hosts whose cargo config turns incremental compilation off, as the
+  dotfiles' `build.incremental = false` does for mbx. Rejected: dropping the dotfiles' setting;
+  leaving it off.
+- The Lean and TypeScript gains land now, and this quest keeps the work above. Rejected:
+  holding them until the FFI route gains.

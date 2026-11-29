@@ -120,6 +120,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		vars.push((env::CENSUS, census.as_os_str()));
 	}
 	vars.push(("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true".as_ref()));
+	vars.extend(rust2_driver::cargo::incremental());
 	let config = format!(
 		"profile.{}.rustflags = {RUSTFLAGS}",
 		rust2_driver::cargo::profile(&args.cargo).unwrap_or("dev")
