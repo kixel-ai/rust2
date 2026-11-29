@@ -5,9 +5,10 @@
 
 use std::cmp::Ordering;
 use std::num::NonZero;
+use std::str::FromStr;
 use std::time::Duration;
 
-use moq_net::{TimeOverflow, Timescale, Timestamp};
+use moq_net::{InvalidPrefix, Prefix, TimeOverflow, Timescale, Timestamp};
 
 /// What a case runs on the rest of the input.
 type Case = fn(&[u8], &mut Vec<u8>);
@@ -21,6 +22,7 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("conversions", conversions),
 		("arithmetic", arithmetic),
 		("durations", durations),
+		("prefixes", prefixes),
 	]
 }
 
@@ -213,4 +215,47 @@ fn durations(data: &[u8], out: &mut Vec<u8>) {
 		put_result(out, Duration::try_from(time), put_duration);
 	});
 	put_result(out, Duration::try_from(Timestamp::unscaled(secs)), put_duration);
+}
+
+/// Text of the characters a prefix is spelled with, which the input picks: a slash, the escape
+/// before one, a wildcard, and ASCII and not.
+fn take_text(data: &[u8]) -> String {
+	const ALPHABET: [char; 8] = ['a', 'b', '/', '\\', '*', '\u{e9}', '0', '/'];
+	data.iter().map(|&b| ALPHABET[usize::from(b) % ALPHABET.len()]).collect()
+}
+
+fn put_prefix(out: &mut Vec<u8>, prefix: Result<Prefix, InvalidPrefix>) {
+	match prefix {
+		Ok(prefix) => {
+			out.push(1);
+			put_text(out, prefix.as_str().to_string());
+			out.push(u8::from(prefix.is_empty()));
+		}
+		Err(err) => {
+			out.push(0);
+			put_text(out, err.to_string());
+			put_text(out, format!("{err:?}"));
+		}
+	}
+}
+
+/// Text parsed as a prefix, which `str::parse` does by the type's own `FromStr`, then placed
+/// beneath another's, seen from a root, matched, and ordered.
+fn prefixes(data: &[u8], out: &mut Vec<u8>) {
+	let (first, second) = data.split_at(data.len() / 2);
+	let (first, second) = (take_text(first), take_text(second));
+	let parsed: Result<Prefix, InvalidPrefix> = first.parse();
+	put_prefix(out, parsed.clone());
+	let other = Prefix::from_str(&second);
+	put_prefix(out, other.clone());
+	if let Ok(prefix) = &parsed {
+		put_prefix(out, prefix.rooted(&second));
+		put_prefix(out, prefix.rebase(&second).ok_or(InvalidPrefix::EmptySegment));
+		out.push(u8::from(prefix.matches(&second)));
+		out.push(u8::from(prefix.overlaps(&second)));
+	}
+	if let (Ok(a), Ok(b)) = (&parsed, &other) {
+		put_ordering(out, a.partial_cmp(b));
+		out.push(u8::from(a == b));
+	}
 }
