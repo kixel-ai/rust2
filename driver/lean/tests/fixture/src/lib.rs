@@ -306,10 +306,20 @@ pub mod cases {
 		fn r#match(&self) -> u8 {
 			self.repr()
 		}
+
+		/// A pure default body, whose class's field is still in `Rust.M`.
+		fn plain(&self) -> bool {
+			true
+		}
 	}
 
 	pub fn halved<R: Repr>(r: &R) -> u8 {
 		r.half() / 2
+	}
+
+	/// A call through the bound to a pure default body.
+	pub fn plainly<R: Repr>(r: &R) -> bool {
+		r.plain()
 	}
 
 	use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1677,12 +1687,13 @@ pub mod refused {
 		}
 	}
 
-	/// `Reset`'s `clone` does not copy, so `dup` is refused at this instantiation.
+	/// `Reset`'s `clone` does not copy, so this function, which instantiates `dup` with it, is
+	/// refused, while `dup` translates for the types that copy.
 	pub fn dup_reset(r: &Reset) -> Reset {
 		dup_via(r)
 	}
 
-	/// A static can name an instantiation no function does.
+	/// A static can name an instantiation no function does, which no translation relies on.
 	pub static RESET: fn(&Reset) -> Reset = dup::<Reset>;
 
 	/// The iterator is made before the loop, so each pass's `any` resumes where the last
@@ -1848,7 +1859,8 @@ pub mod refused {
 		}
 	}
 
-	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy.
+	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy, so
+	/// this function is refused.
 	pub fn again_reset(r: Reset) -> Vec<Reset> {
 		Again { item: r, left: 2 }.collect()
 	}
@@ -1978,6 +1990,26 @@ pub mod refused {
 	}
 
 	pub fn falls_any(f: Falls) -> bool {
+		let mut it = f.it;
+		it.any(|b| b == 3)
+	}
+
+	pub trait HasIter {
+		type Iter;
+	}
+
+	pub struct Marker;
+
+	impl HasIter for Marker {
+		type Iter = std::iter::Chain<super::cases::adaptors::Fall, super::cases::adaptors::Fall>;
+	}
+
+	/// The same iterator, named in a field by an associated type.
+	pub struct FallsVia {
+		pub it: <Marker as HasIter>::Iter,
+	}
+
+	pub fn falls_via(f: FallsVia) -> bool {
 		let mut it = f.it;
 		it.any(|b| b == 3)
 	}

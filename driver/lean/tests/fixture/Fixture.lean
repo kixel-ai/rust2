@@ -154,6 +154,7 @@ class cases.Repr' (Self : Type) where
   repr : Self → Rust.M UInt8
   half : Self → Rust.M UInt8
   «match» : Self → Rust.M UInt8
+  plain : Self → Rust.M Bool
 
 def Session.opening {S : UInt64} (self : (Session S)) (s : UInt64) : Rust.M UInt8 := do
   unless s < S do throw s!"index out of bounds: the len is {S} but the index is {s}"
@@ -416,10 +417,16 @@ def cases.Repr'.half' {Self : Type} [Inhabited Self] [cases.Repr' Self] (self : 
 def cases.Repr'.«match'» {Self : Type} [Inhabited Self] [cases.Repr' Self] (self : Self) : Rust.M UInt8 := do
   return (← cases.Repr'.repr self)
 
+def cases.Repr'.plain' {Self : Type} [Inhabited Self] [cases.Repr' Self] (self : Self) : Bool :=
+  true
+
 def cases.halved {R : Type} [Inhabited R] [cases.Repr' R] (r : R) : Rust.M UInt8 := do
   let t2 := (← cases.Repr'.half r)
   unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
   return t2 / 2
+
+def cases.plainly {R : Type} [Inhabited R] [cases.Repr' R] (r : R) : Rust.M Bool := do
+  return (← cases.Repr'.plain r)
 
 def cases.spans (ms : UInt64) (ns : UInt64) (s : UInt64) : (Rust.Duration × Rust.Duration × Rust.Duration × Rust.Duration × Rust.Duration × Rust.Duration) :=
   (Rust.Duration.fromMillis ms, Rust.Duration.fromNanos ns, Rust.Duration.fromSecs s, (⟨0, 0⟩ : Rust.Duration), (⟨18446744073709551615, 999999999⟩ : Rust.Duration), (⟨1, 500000000⟩ : Rust.Duration))

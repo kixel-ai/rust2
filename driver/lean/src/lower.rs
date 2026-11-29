@@ -148,21 +148,31 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 			cx.shapes.get_mut(&did).expect("ordered functions have shapes").failed = true;
 		}
 	}
+	// A function the translation does not reach holds no Lean that relies on the copy.
 	for (did, refusal) in cx.clone_instantiations(&order) {
-		cx.refusals.push(refusal);
 		if let Some(shape) = cx.shapes.get_mut(&did) {
 			shape.failed = true;
+			cx.refusals.push(refusal);
 		}
 	}
 	// A function calling one refused, or one written in it, such as a closure, is refused too,
 	// since it stands on a translation the census cannot vouch for: one in a recursion cycle
 	// with it, or translated before it, is not yet.
+	// Each records the refused callee it stands on, which the census names.
 	let callees: HashMap<DefId, Vec<DefId>> = order.iter().map(|&did| (did, cx.callees(did))).collect();
+	let mut through: HashMap<DefId, DefId> = HashMap::new();
 	loop {
 		let mut changed = false;
 		for &did in &order {
-			if !cx.shapes[&did].failed && callees[&did].iter().any(|c| cx.shapes.get(c).is_some_and(|s| s.failed)) {
+			if cx.shapes[&did].failed {
+				continue;
+			}
+			if let Some(&callee) = callees[&did]
+				.iter()
+				.find(|c| cx.shapes.get(c).is_some_and(|s| s.failed))
+			{
 				cx.shapes.get_mut(&did).expect("ordered functions have shapes").failed = true;
+				through.insert(did, callee);
 				changed = true;
 			}
 		}
@@ -170,11 +180,24 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 			break;
 		}
 	}
-	// A closure counts toward the function it is written in.
+	// A closure counts toward the function it is written in, and names it as the callee it
+	// stands on.
+	let named = |mut did: DefId| {
+		while tcx.is_closure_like(did) {
+			did = tcx.parent(did);
+		}
+		cx.rust_path(did)
+	};
 	let outcomes: Vec<(String, bool)> = order
 		.iter()
 		.filter(|&&did| !tcx.is_closure_like(did))
-		.map(|&did| (cx.rust_path(did), !cx.shapes[&did].failed))
+		.map(|&did| {
+			let path = cx.rust_path(did);
+			match through.get(&did) {
+				Some(&callee) => (format!("{path} (calls {})", named(callee)), false),
+				None => (path, !cx.shapes[&did].failed),
+			}
+		})
 		.collect();
 	for did in cx.adts.clone() {
 		cx.krate = did.krate;
@@ -985,10 +1008,10 @@ impl<'tcx> Cx<'tcx> {
 		}
 	}
 
-	/// Refuses each translated function that clones a type parameter by copy where the package
-	/// or a translated function instantiates it with a type whose `clone` may not copy, at that
-	/// instantiation. A generic function passing its own parameter on relies on it in turn, so
-	/// its instantiations are checked too. A crate depending on the package is not seen.
+	/// Refuses each function that instantiates a translated function cloning a type parameter by
+	/// copy with a type whose `clone` may not copy, at that instantiation: the copy is right at
+	/// every other. A generic function passing its own parameter on relies on it in turn, so its
+	/// instantiations are checked too. A crate depending on the package is not seen.
 	fn clone_instantiations(&mut self, order: &[DefId]) -> Vec<(DefId, Refusal)> {
 		if self.clone_params.is_empty() {
 			return Vec::new();
@@ -1036,9 +1059,9 @@ impl<'tcx> Cx<'tcx> {
 					let t = args.type_at(index as usize);
 					let mut params = Vec::new();
 					if !self.clone_copies(t, &mut params) {
-						if refused.insert((origin, span)) {
+						if refused.insert((caller, span)) {
 							let msg = format!("`{}` clones `{t}` here, which may not copy it", self.rust_path(origin));
-							out.push((origin, Refusal { span, msg }));
+							out.push((caller, Refusal { span, msg }));
 						}
 						continue;
 					}
@@ -1220,8 +1243,7 @@ impl<'tcx> Cx<'tcx> {
 					format!("`{ty}` has an allocator other than `Global`, which is not supported"),
 				);
 			}
-			ty::Adt(..) if self.iter_item(ty).is_some() => {
-				let item = self.iter_item(ty).expect("checked");
+			ty::Adt(..) if let Some(item) = self.iter_item(ty) => {
 				format!("(Rust.Iter {} {})", self.iter_state(ty, span)?, self.ty(item, span)?)
 			}
 			ty::Adt(..) if self.iterator(ty).is_some() => {
@@ -1495,7 +1517,8 @@ impl<'tcx> Cx<'tcx> {
 			"Map" => driven(args.type_at(0)) && self.adaptor_fn(args.type_at(1)),
 			"Chain" => {
 				let (a, b) = (args.type_at(0), args.type_at(1));
-				source(a) && source(b) && (driven(a) || driven(b))
+				let (da, db) = (driven(a), driven(b));
+				(da || self.iterable(a).is_some()) && (db || self.iterable(b).is_some()) && (da || db)
 			}
 			_ => false,
 		};
@@ -1720,8 +1743,12 @@ impl<'tcx> Cx<'tcx> {
 		for variant in def.variants() {
 			for field in &variant.fields {
 				let fty = field.ty(tcx, args).skip_norm_wip();
-				// A type derives `Repr` and `DecidableEq`, which a `next` function has neither of.
-				if fty
+				// A type derives `Repr` and `DecidableEq`, which a `next` function has neither of,
+				// such as one an associated type names.
+				let normal = tcx
+					.try_normalize_erasing_regions(TypingEnv::post_analysis(tcx, did), ty::Unnormalized::new_wip(fty))
+					.unwrap_or(fty);
+				if normal
 					.walk()
 					.any(|a| a.as_type().is_some_and(|t| self.iter_item(t).is_some()))
 				{
@@ -4374,7 +4401,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	) -> R<()> {
 		let tcx = self.cx.tcx;
 		let shape = self.cx.shapes.get(&callee);
-		let monadic = shape.is_none_or(|s| s.monadic || s.failed);
+		// A call through a trait's bound reaches its class's field, which is always in `Rust.M`,
+		// whatever the shape of a default body.
+		let through_class = tcx.trait_of_assoc(callee).is_some() && tcx.impl_of_assoc(callee).is_none();
+		let monadic = through_class || shape.is_none_or(|s| s.monadic || s.failed);
 		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
 		let mut text = self.callee_text(callee, gargs, span)?;
 		let mut reads = Vec::new();
