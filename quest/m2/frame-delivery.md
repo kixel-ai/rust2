@@ -51,8 +51,9 @@ impl group::Producer {
 ```
 
 `read_batch` clears the `Vec` before it first waits and fills it with what it reads, so a
-call that succeeds holds only that batch's frames, and one that fails or is cancelled
-leaves it empty; with `max > 0` a clean end of the group leaves it empty, so a caller
+call that succeeds holds only that batch's frames, and one that fails, or is cancelled once
+it has returned pending, leaves it empty (a future dropped before its first poll never
+runs, so the `Vec` keeps what it held); with `max > 0` a clean end of the group leaves it empty, so a caller
 reading until an empty `Vec` never sees a frame twice; with `max == 0` it returns at once,
 empty.
 
@@ -62,8 +63,8 @@ Once moq has them at the pin and rust2-ffi exports the `&mut Vec`:
   `read_batch` and the binding's read of the reused `Vec`'s frames together, with a live-edge case reading one frame a call, and
   check each language's batch against its frame-at-a-time read of the same group: contents,
   order, an error after the first frame of a batch surfacing on the next call, and a read
-  past the group's end, a failed read, or a cancelled one into a `Vec` already holding
-  frames leaving it empty; and that a batch write rejected past its first 32
+  past the group's end, a failed read, or one polled to pending and then cancelled into a
+  `Vec` already holding frames leaving it empty; and that a batch write rejected past its first 32
   frames leaves the group as it was, where a frame-at-a-time loop keeps the frames before
   the rejected one.
 - Go: lift a returned list's copied buffers without a cgo free each, freeing the list and
