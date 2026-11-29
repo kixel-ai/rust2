@@ -181,10 +181,10 @@ fn build(api: &crate::ir::Api) -> String {
 		\t// The C ABI's functions are exported unless every binding built is one that calls\n\
 		\t// none of them by name, such as Kotlin's, Python's, and Node's, which the runtime\n\
 		\t// reaches through its own entry points. Dart and the web call them, so they keep them.\n\
-		\tprintln!(\"cargo::rustc-check-cfg=cfg(c_abi)\");\n\
+		\tprintln!(\"cargo::rustc-check-cfg=cfg(rust2_ffi_c_abi)\");\n\
 		\tlet inward = cfg!(any(feature = \"kotlin\", feature = \"python\", feature = \"python-abi3t\", feature = \"node\"));\n\
 		\tif !inward || cfg!(any(feature = \"dart\", feature = \"web\")) {{\n\
-		\t\tprintln!(\"cargo::rustc-cfg=c_abi\");\n\
+		\t\tprintln!(\"cargo::rustc-cfg=rust2_ffi_c_abi\");\n\
 		\t}}\n\
 		\t// pyo3 targets the ABI of the interpreter it finds, whatever the feature asks for, such\n\
 		\t// as a version's own for a 3.14 when `abi3t` needs a 3.15, which would load nowhere else.\n\
@@ -281,14 +281,14 @@ fn fn_pointer(abi: &str, params: &[Ty], ret: &Ty) -> String {
 const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 
 /// What [`unwinding`] writes for each [`NO_MANGLE`] of a C function: it is exported only under
-/// `c_abi`, which the build script sets unless the build is for bindings that call none of
+/// `rust2_ffi_c_abi`, which the build script sets unless the build is for bindings that call none of
 /// them, so LLVM drops the thunks and inlines each body into its one caller.
-pub(crate) const C_EXPORT: &str = "#[cfg_attr(c_abi, unsafe(no_mangle))]\n";
+const C_EXPORT: &str = "#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n";
 
 /// The macro [`unwinding`] writes each `unsafe` C function through.
-const EXPORT: &str = "/// A C function, which under `kotlin` calls its body as `C-unwind` by the first name, as the\n/// JNI glue calls it, so a Kotlin closure's failed check unwinds through it to the native\n/// method below: through this one, as C and every other binding call it, any unwinding\n/// aborts, as a panic does.\nmacro_rules! export {\n\t($unwind:ident $(#[$m:meta])* fn $name:ident($($p:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block) => {\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\t#[cfg_attr(c_abi, unsafe(no_mangle))]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? $body\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t#[cfg_attr(c_abi, unsafe(no_mangle))]\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {\n\t\t\tunsafe { $unwind($($p),*) }\n\t\t}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C-unwind\" fn $unwind($($p: $t),*) $(-> $r)? $body\n\t};\n}\n\n";
+const EXPORT: &str = "/// A C function, which under `kotlin` calls its body as `C-unwind` by the first name, as the\n/// JNI glue calls it, so a Kotlin closure's failed check unwinds through it to the native\n/// method below: through this one, as C and every other binding call it, any unwinding\n/// aborts, as a panic does.\nmacro_rules! export {\n\t($unwind:ident $(#[$m:meta])* fn $name:ident($($p:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block) => {\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? $body\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {\n\t\t\tunsafe { $unwind($($p),*) }\n\t\t}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C-unwind\" fn $unwind($($p: $t),*) $(-> $r)? $body\n\t};\n}\n\n";
 
-/// `lib`, the crate's code, with each C function exported under `c_abi` alone, each `unsafe` one written through [`EXPORT`]'s
+/// `lib`, the crate's code, with each C function exported under `rust2_ffi_c_abi` alone, each `unsafe` one written through [`EXPORT`]'s
 /// macro, defined before the first, its body named in `space`, which no C name is or starts
 /// with and a `_`.
 fn unwinding(lib: &str, space: &str) -> String {
@@ -345,9 +345,8 @@ fn exports(modules: &[(&str, &[&str])]) -> String {
 		for (i, line) in lines.iter().enumerate() {
 			// The attribute's whole line, as the glue writes it and [`unwinding`] reads it: an
 			// API's own name may hold `no_mangle`.
-			// The node glue's own functions, which `node::glue` writes under `c_abi` already,
-			// are private to the addon, which reaches them through its tables, so the list
-			// leaves them out.
+			// The node glue's own functions, which `node::glue` leaves unexported, are no
+			// attribute line here, so the list leaves them out.
 			if *line != NO_MANGLE.trim_end() {
 				// Indented, it would be a C function the list leaves out, which every static
 				// library would rename.
@@ -4026,7 +4025,7 @@ fn unwinding_exports_each_c_function_under_c_abi_alone() {
 	let out = unwinding(lib, "api_");
 	assert!(!out.contains("#[unsafe(no_mangle)]\npub"), "{out}");
 	assert_eq!(
-		out.matches("#[cfg_attr(c_abi, unsafe(no_mangle))]\npub extern \"C\" fn api_b")
+		out.matches("#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\npub extern \"C\" fn api_b")
 			.count(),
 		1,
 		"{out}"

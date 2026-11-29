@@ -755,9 +755,10 @@ packages place it in.
 - **The contract** is checked when the program loads, before any other call: a header
   and a library from different builds abort.
 - **A binding's library exports none of it.** A build of `--features kotlin`, `python`,
-  `python-abi3t`, or `node` alone exports only its runtime's entry points (`Java_*`,
-  `PyInit_<prefix>` and `PyModExport_<prefix>`, `napi_register_module_v1`), since none looks a
-  `<prefix>_*` function up by name: its generated build script sets `c_abi` unless a binding
+  `python-abi3t`, or `node` alone exports no generated `<prefix>_*` function, only its runtime's
+  entry points (`Java_*`, `PyInit__<prefix>` and `PyModExport__<prefix>`,
+  `napi_register_module_v1`) and anything the facade exports itself, since none looks a
+  `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
   feature is on and neither `dart` nor `web`, whose bindings call the functions by name, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
