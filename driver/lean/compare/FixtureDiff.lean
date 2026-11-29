@@ -90,6 +90,8 @@ def char : D Char := do
   if n.isValidChar then pure (Char.ofNat n) else throw "not a char"
 def queue (d : D α) : D (Rust.VecDeque α) := do pure ⟨(← arr d).toList⟩
 def set (d : D α) : D (Rust.BTreeSet α) := do pure ⟨(← arr d).toList⟩
+def map (k : D κ) (v : D ν) : D (Rust.BTreeMap κ ν) := do pure ⟨(← arr (pair k v)).toList⟩
+def held : D cases.calls.Held := do pure { n := ← u8, seen := ← arr u8 }
 
 open cases.text cases.adaptors in
 def case : D (List String) := do
@@ -277,6 +279,32 @@ def case : D (List String) := do
       (pair (pair (opt u16) (pair (opt u16) (pair (opt (pure ())) (opt u8)))) book)
     let retold ← expect "retell" (b.retell k j x) (pair (result boolean u8) book)
     pure (ended ++ raised ++ unsent ++ retold ++ (← expect "drain" (b.drain k) (pair (pair (pair (arr u8) (opt (do pure (⟨← u16⟩ : cases.lenses.Seeded)))) (pair (opt u8) (opt u8))) book)))
+  | 53 =>
+    let v ← arr u8; let a ← u8; let b ← u8
+    let direct ← expect "direct" (cases.calls.direct v a b) (pair boolean (pair u8 u64))
+    let h ← held; let m ← map u8 u8; let k ← u8; let by_ ← u8
+    let bumped ← expect "bumped" (cases.calls.bumped a h m k by_) (pair u8 (pair held (pair (map u8 u8) u8)))
+    let hs ← map u8 held
+    let released ← expect "released" (cases.calls.released hs k by_)
+      (pair (map u8 held) (pair boolean (pair boolean boolean)))
+    let applied ← expect "applied" (cases.calls.applied a b) (pair u8 (pair u8 (pair u8 u8)))
+    let adapted ← expect "adapted" (cases.calls.adapted a b) (pair u8 (pair (pair u8 u8) (pair u8 u8)))
+    let layouts ← expect "layouts" (cases.calls.layouts a b) (pair u8 (pair (pair u8 u8) (pair u8 u8)))
+    let guarded ← expect "guarded" (cases.calls.guarded a b) u8
+    pure (direct ++ bumped ++ released ++ applied ++ adapted ++ layouts ++ guarded)
+  | 54 =>
+    let n ← u64; let x ← u8; let y ← u8; let w ← arr u8
+    let first ← expect "first" (cases.steps.first n) (opt u64)
+    let sum ← expect "steps sum" (cases.steps.sum n) u8
+    let anyAll ← expect "any_all" (cases.steps.any_all n x y) (pair boolean boolean)
+    let searched ← expect "searched" (cases.steps.searched n x y)
+      (pair (pair boolean u8) (pair (opt u64) (pair (opt u8) (opt u32))))
+    let backwards ← expect "backwards" (cases.steps.backwards n x) (pair (arr u8) (arr u8))
+    let kept ← expect "kept" (cases.steps.kept n x) (set u8)
+    let gathered ← expect "gathered" (cases.steps.gathered n x w) (pair (arr u8) (pair (arr u8) (arr u8)))
+    let read ← expect "read" (cases.steps.read n x)
+      (pair (pair (opt u8) (opt u8)) (pair u64 (pair (opt u8) (pair (opt u8) u8))))
+    pure (first ++ sum ++ anyAll ++ searched ++ backwards ++ kept ++ gathered ++ read)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

@@ -797,6 +797,158 @@ def lazyPeek {α : Type} (l : List (Lazy α)) : M (List (Lazy α) × Option α) 
   | (r, some x) => pure (ready x :: r, some x)
   | (r, none) => pure (r, none)
 
+/-- An iterator over an integer range wider than 16 bits, which Rust steps only as far as a
+consumer reads: the items before the range still to make, the range as its start and how many
+indices are left, what each index becomes, and the items after it. Every model steps it one item
+at a time, so no list of the range's items is ever made. -/
+structure Steps (α : Type) where
+  front : List (Lazy α)
+  lo : Int
+  len : Nat
+  make : Int → Lazy α
+  back : List (Lazy α)
+
+instance {α : Type} : Inhabited (Steps α) := ⟨⟨[], 0, 0, fun _ _ => pure [], []⟩⟩
+
+namespace Steps
+
+/-- An integer `Range`'s items, stepped on demand. -/
+def ofRange {α : Type} [Scalar α] (r : α × α) : Steps α :=
+  ⟨[], val r.1, (val r.2 - val r.1).toNat, fun i => ready (Scalar.ofInt i), []⟩
+
+/-- An integer `RangeInclusive`'s items, stepped on demand, or none once exhausted. -/
+def ofRangeInclusive {α : Type} [Scalar α] (r : α × α × Bool) : Steps α :=
+  ⟨[], val r.1, if r.2.2 then 0 else (val r.2.1 + 1 - val r.1).toNat, fun i => ready (Scalar.ofInt i), []⟩
+
+/-- How many items are left to step, each making none, one, or a run. -/
+def size {α : Type} (s : Steps α) : Nat := s.front.length + s.len + s.back.length
+
+/-- The next item still to make, and the steps after it, making nothing. -/
+def uncons {α : Type} (s : Steps α) : Option (Lazy α × Steps α) :=
+  match s.front, s.len, s.back with
+  | t :: r, _, _ => some (t, { s with front := r })
+  | [], n + 1, _ => some (s.make s.lo, { s with lo := s.lo + 1, len := n })
+  | [], 0, t :: r => some (t, { s with back := r })
+  | [], 0, [] => none
+
+/-- `f` on each item still to make, in order, from `b`, until it breaks: at most `n` of them. -/
+def tryFoldN {α β : Type} (f : β → Lazy α → M (ControlFlow β β)) : Nat → β → Steps α → M (ControlFlow β β)
+  | 0, b, _ => pure (.Continue b)
+  | n + 1, b, s =>
+    match s.uncons with
+    | none => pure (.Continue b)
+    | some (t, r) => do
+      match ← f b t with
+      | .Continue b => tryFoldN f n b r
+      | .Break b => pure (.Break b)
+
+/-- `f` on each item still to make, in order, from `b`, until it breaks, each made only when
+reached: `Iterator::try_fold`, which every consumer here is. -/
+def tryFold {α β : Type} (f : β → Lazy α → M (ControlFlow β β)) (b : β) (s : Steps α) : M β := do
+  match ← tryFoldN f s.size b s with
+  | .Continue b | .Break b => pure b
+
+/-- Each item's action `h` makes of it. -/
+def lift {α β : Type} (h : Lazy α → Lazy β) (s : Steps α) : Steps β :=
+  ⟨s.front.map h, s.lo, s.len, h ∘ s.make, s.back.map h⟩
+
+/-- An adaptor over items still to make, as `Rust.lazyStep`. -/
+def lazyStep {α β : Type} (f : α → M (List β)) : Steps α → Steps β :=
+  lift fun t _ => do flatMapM f (← t ())
+
+def lazyMap {α β : Type} (f : α → M β) : Steps α → Steps β := lazyStep fun a => do pure [← f a]
+
+def lazyFilter {α : Type} (p : α → M Bool) : Steps α → Steps α :=
+  lazyStep fun a => do pure (if ← p a then [a] else [])
+
+def lazyFilterMap {α β : Type} (f : α → M (Option β)) : Steps α → Steps β :=
+  lazyStep fun a => do pure (← f a).toList
+
+def lazyFlatMap {α β γ : Type} (f : α → M β) (items : β → List γ) : Steps α → Steps γ :=
+  lazyStep fun a => do pure (items (← f a))
+
+/-- `Iterator::rev`: the items from the back, the range's from its last index, a run's too. -/
+def lazyRev {α : Type} (s : Steps α) : Steps α :=
+  let rev := fun (t : Lazy α) _ => List.reverse <$> t ()
+  ⟨s.back.reverse.map rev, s.lo, s.len, fun i => rev (s.make (2 * s.lo + s.len - 1 - i)), s.front.reverse.map rev⟩
+
+/-- `Iterator::chain` of these steps, then items. -/
+def append {α : Type} (s : Steps α) (l : List (Lazy α)) : Steps α := { s with back := s.back ++ l }
+
+/-- `Iterator::chain` of items, then these steps. -/
+def prepend {α : Type} (l : List (Lazy α)) (s : Steps α) : Steps α := { s with front := l ++ s.front }
+
+/-- A fold over every item, each made as the fold reaches it. -/
+def lazyFold {α β : Type} (f : β → α → M β) (b : β) (s : Steps α) : M β :=
+  tryFold (fun b t => do pure (.Continue (← (← t ()).foldlM f b))) b s
+
+/-- Make every item, in order, as `collect` does. -/
+def run {α : Type} (s : Steps α) : M (List α) :=
+  List.reverse <$> lazyFold (fun l x => pure (x :: l)) [] s
+
+def lazyAny {α : Type} (g : α → M Bool) (s : Steps α) : M Bool :=
+  tryFold (fun _ t => do if ← (← t ()).anyM g then pure (.Break true) else pure (.Continue false)) false s
+
+def lazyAll {α : Type} (g : α → M Bool) (s : Steps α) : M Bool :=
+  tryFold (fun _ t => do if ← (← t ()).allM g then pure (.Continue true) else pure (.Break false)) true s
+
+def lazyAnyState {α σ : Type} (f : σ → α → M (Bool × σ)) (s : σ) (it : Steps α) : M (Bool × σ) :=
+  tryFold (fun p t => do
+    let p ← anyStateM f p.2 (← t ())
+    pure (if p.1 then .Break p else .Continue p)) (false, s) it
+
+def lazyAllState {α σ : Type} (f : σ → α → M (Bool × σ)) (s : σ) (it : Steps α) : M (Bool × σ) :=
+  tryFold (fun p t => do
+    let p ← allStateM f p.2 (← t ())
+    pure (if p.1 then .Continue p else .Break p)) (true, s) it
+
+def lazyFind {α : Type} (g : α → M Bool) (s : Steps α) : M (Option α) :=
+  tryFold (fun _ t => do
+    match ← (← t ()).findM? g with
+    | some x => pure (.Break (some x))
+    | none => pure (.Continue none)) none s
+
+def lazyFindMap {α β : Type} (f : α → M (Option β)) (s : Steps α) : M (Option β) :=
+  tryFold (fun _ t => do
+    match ← (← t ()).findSomeM? f with
+    | some x => pure (.Break (some x))
+    | none => pure (.Continue none)) none s
+
+/-- `Iterator::position`: how many items came before the first that passes. -/
+def lazyPosition {α : Type} (g : α → M Bool) (s : Steps α) : M (Option UInt64) := do
+  let r ← tryFold (fun (p : Nat × Option UInt64) t => do
+    let mut n := p.1
+    for x in ← t () do
+      if ← g x then return .Break (n, some n.toUInt64)
+      n := n + 1
+    pure (.Continue (n, none))) (0, none) s
+  pure r.2
+
+def lazyMinByKey {α κ : Type} [Ord κ] (f : α → M κ) (s : Steps α) : M (Option α) := do
+  pure ((← lazyFold (minStep f) none s).map (·.2))
+
+/-- `Iterator::next`: the first item, made here, the rest of its run kept, made; at most `n`
+items are stepped past before it. -/
+def nextN {α : Type} : Nat → Steps α → M (Steps α × Option α)
+  | 0, s => pure (s, none)
+  | n + 1, s =>
+    match s.uncons with
+    | none => pure (s, none)
+    | some (t, r) => do
+      match ← t () with
+      | [] => nextN n r
+      | x :: xs => pure ({ r with front := lazy xs ++ r.front }, some x)
+
+def listNextM {α : Type} (s : Steps α) : M (Steps α × Option α) := nextN s.size s
+
+/-- `Peekable::peek`: the first item is made here and kept. -/
+def lazyPeek {α : Type} (s : Steps α) : M (Steps α × Option α) := do
+  match ← listNextM s with
+  | (r, some x) => pure ({ r with front := ready x :: r.front }, some x)
+  | (r, none) => pure (r, none)
+
+end Steps
+
 /-- `BTreeMap`: its entries in ascending key order, each key once. -/
 structure BTreeMap (κ ν : Type) where
   entries : List (κ × ν)

@@ -88,6 +88,7 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		lens_closures: HashMap::new(),
 		stateful: HashSet::new(),
 		env: TypingEnv::fully_monomorphized(),
+		owner: None,
 	};
 	// The package's functions, and each dependency's a root names by its crate.
 	let mut candidates: Vec<DefId> = tcx.hir_body_owners().map(|d| d.to_def_id()).collect();
@@ -270,6 +271,9 @@ pub(crate) struct Cx<'tcx> {
 	/// The typing environment of the function being translated, whose bounds a projection on
 	/// its type parameters normalizes under, such as `K: Sized` for `<Keys<K, V> as Iterator>::Item`.
 	env: TypingEnv<'tcx>,
+	/// The function whose environment [`Self::env`] is, whose own parameters bounded by `Fn` are
+	/// Lean functions.
+	owner: Option<DefId>,
 }
 
 impl<'tcx> Cx<'tcx> {
@@ -362,7 +366,7 @@ impl<'tcx> Cx<'tcx> {
 	fn generic_names(&self, did: DefId) -> Vec<String> {
 		all_params(self.tcx, did)
 			.iter()
-			.filter(|p| !matches!(p.kind, ty::GenericParamDefKind::Lifetime))
+			.filter(|p| !matches!(p.kind, ty::GenericParamDefKind::Lifetime) && !self.fn_param(did, p))
 			.map(|p| self.param(did.krate, p.name))
 			.collect()
 	}
@@ -550,6 +554,16 @@ impl<'tcx> Cx<'tcx> {
 				{
 					out.push(closure);
 				}
+			}
+			// A closure called directly, from wherever it was made, is translated first, so the
+			// call knows whether it can fail.
+			if let TerminatorKind::Call { func, .. } = &bb.terminator().kind
+				&& let ty::FnDef(callee, args) = *func.ty(body, tcx).kind()
+				&& tcx.trait_of_assoc(callee).is_some_and(|t| tcx.is_fn_trait(t))
+				&& let ty::Closure(closure, _) = *args.skip_binder().type_at(0).peel_refs().kind()
+				&& self.translated(closure)
+			{
+				out.push(closure);
 			}
 			if let TerminatorKind::Call { func, destination, .. } = &bb.terminator().kind
 				&& let ty::FnDef(callee, args) = *func.ty(body, tcx).kind()
@@ -771,12 +785,121 @@ impl<'tcx> Cx<'tcx> {
 			.collect()
 	}
 
+	/// The inputs and output of type parameter `index`'s `Fn` bound under `env`, if it has one: a
+	/// value of that type is a Lean function, rather than a type the function is generic over.
+	fn fn_bound(&self, env: ty::ParamEnv<'tcx>, index: u32) -> Option<(Vec<Ty<'tcx>>, Ty<'tcx>)> {
+		let tcx = self.tcx;
+		let fn_trait = tcx.lang_items().fn_trait()?;
+		let output = tcx.lang_items().fn_once_output()?;
+		let ours = |t: Ty<'tcx>| matches!(t.kind(), ty::Param(p) if p.index == index);
+		let clauses: Vec<ty::Clause<'tcx>> = env.caller_bounds().all_clauses(tcx).iter().collect();
+		let inputs = clauses.iter().find_map(|c| {
+			let t = tcx.instantiate_bound_regions_with_erased(c.as_trait_clause()?);
+			(t.def_id() == fn_trait && ours(t.self_ty())).then(|| t.trait_ref.args.type_at(1).tuple_fields().to_vec())
+		})?;
+		let out = clauses.iter().find_map(|c| {
+			let p = tcx.instantiate_bound_regions_with_erased(c.as_projection_clause()?);
+			let def_id: DefId = match p.projection_term.kind {
+				ty::AliasTermKind::ProjectionTy { def_id } => def_id,
+				_ => return None,
+			};
+			(def_id == output && ours(p.self_ty())).then(|| p.term.as_type())?
+		})?;
+		Some((inputs, out))
+	}
+
+	/// The inputs and output of type parameter `index` of function `did`, or the function a
+	/// closure `did` is written in, if a value of it is a Lean function: the function declares it
+	/// bounded by `Fn`, and takes values of it only as arguments of their own, by value or shared
+	/// reference, which a caller passes as Lean functions. Anywhere else, such as in an `Option`,
+	/// the caller's value would be a closure's captures.
+	fn fn_param_of(&self, did: DefId, index: u32) -> Option<(Vec<Ty<'tcx>>, Ty<'tcx>)> {
+		let tcx = self.tcx;
+		let root = tcx.typeck_root_def_id(did);
+		if !matches!(tcx.def_kind(root), DefKind::Fn | DefKind::AssocFn)
+			|| (index as usize) < tcx.generics_of(root).parent_count
+		{
+			return None;
+		}
+		let bound = self.fn_bound(tcx.param_env(root), index)?;
+		// A Lean function has no instance of another trait, such as `PartialEq`.
+		let lang = tcx.lang_items();
+		let callable = |t: DefId| {
+			tcx.is_fn_trait(t)
+				|| tcx.trait_is_auto(t)
+				|| [lang.sized_trait(), lang.meta_sized_trait(), lang.pointee_sized_trait()].contains(&Some(t))
+		};
+		if !self.param_bounds(root, index).into_iter().all(callable) {
+			return None;
+		}
+		// Its own inputs and output name no parameter bounded by a `Fn` trait, so expanding its
+		// type never reaches itself again.
+		let fn_param = |t: Ty<'tcx>| matches!(t.kind(), ty::Param(p) if self.param_bounds(root, p.index).into_iter().any(|b| tcx.is_fn_trait(b)));
+		if bound
+			.0
+			.iter()
+			.chain([&bound.1])
+			.any(|t| t.walk().any(|a| a.as_type().is_some_and(fn_param)))
+		{
+			return None;
+		}
+		let ours = |t: Ty<'tcx>| matches!(t.kind(), ty::Param(p) if p.index == index);
+		let alone = |t: Ty<'tcx>| ours(t) || matches!(t.kind(), ty::Ref(_, inner, ty::Mutability::Not) if ours(*inner));
+		let names = |t: Ty<'tcx>| t.walk().any(|a| a.as_type().is_some_and(ours));
+		let sig = tcx.fn_sig(root).instantiate_identity().skip_norm_wip().skip_binder();
+		(!names(sig.output()) && sig.inputs().iter().all(|t| alone(*t) || !names(*t))).then_some(bound)
+	}
+
+	/// Whether generic parameter `param` of `did` is one [`Self::fn_param_of`] makes a Lean
+	/// function, so no Lean binder or argument names it.
+	fn fn_param(&self, did: DefId, param: &ty::GenericParamDef) -> bool {
+		matches!(param.kind, ty::GenericParamDefKind::Type { .. }) && self.fn_param_of(did, param.index).is_some()
+	}
+
+	/// The Lean type of a function with `inputs` and `output`, as a closure's definition is one:
+	/// in `Rust.M`, returning its result, then the value each `&mut` input points at after,
+	/// the result left out when it is `()` and an input is written. One of no inputs takes `()`.
+	fn fn_ty(&mut self, inputs: &[Ty<'tcx>], output: Ty<'tcx>, span: Span) -> R<String> {
+		let mut parts = Vec::new();
+		let mut wrote = Vec::new();
+		for input in inputs {
+			if self.holds_mut(input.peel_refs()) {
+				return refuse(
+					span,
+					format!("a function taking `{input}`, a value that holds a mutable reference, is not supported"),
+				);
+			}
+			let lean = self.ty(*input, span)?;
+			if matches!(input.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
+				wrote.push(lean.clone());
+			}
+			parts.push(lean);
+		}
+		if parts.is_empty() {
+			parts.push("Unit".into());
+		}
+		if self.holds_mut(output) {
+			return refuse(span, "a function returning a mutable reference is not supported");
+		}
+		let mut rets = Vec::new();
+		if !output.is_unit() || wrote.is_empty() {
+			rets.push(self.ty(output, span)?);
+		}
+		rets.extend(wrote);
+		let ret = match rets.as_slice() {
+			[one] => one.clone(),
+			_ => format!("({})", rets.join(" × ")),
+		};
+		Ok(format!("({} → Rust.M {ret})", parts.join(" → ")))
+	}
+
 	/// The names `did`'s parameters' Lean types mention, lowered in its own environment, so a
 	/// caller passes explicitly each generic argument they erase, such as `V` of a
 	/// `Keys<K, V>`, which lowers to a `List K`. A type that does not lower mentions none.
 	fn input_names(&mut self, did: DefId, span: Span) -> HashSet<String> {
 		let tcx = self.tcx;
 		let outer = std::mem::replace(&mut self.env, TypingEnv::post_analysis(tcx, did));
+		let owner = self.owner.replace(did);
 		// Its parameters as its own crate names them.
 		let krate = std::mem::replace(&mut self.krate, did.krate);
 		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(did).instantiate_identity().skip_norm_wip());
@@ -789,6 +912,7 @@ impl<'tcx> Cx<'tcx> {
 			}
 		}
 		self.env = outer;
+		self.owner = owner;
 		self.krate = krate;
 		names
 	}
@@ -1041,7 +1165,10 @@ impl<'tcx> Cx<'tcx> {
 			ty::Slice(elem) => format!("(Array {})", self.ty(*elem, span)?),
 			ty::Str => "String".into(),
 			ty::Ref(_, inner, _) => self.ty(*inner, span)?,
-			ty::Param(p) => self.param(self.krate, p.name),
+			ty::Param(p) => match self.owner.and_then(|o| self.fn_param_of(o, p.index)) {
+				Some((inputs, output)) => self.fn_ty(&inputs, output, span)?,
+				None => self.param(self.krate, p.name),
+			},
 			ty::Adt(..) if self.moq_path_ty(ty) => "String".into(),
 			ty::Adt(def, args) if self.translated(def.did()) => {
 				if def.is_union() {
@@ -1079,7 +1206,9 @@ impl<'tcx> Cx<'tcx> {
 			ty::Adt(..) if self.iterator(ty).is_some() => {
 				let (item, deferred) = self.iterator(ty).expect("checked");
 				let item = self.ty(item, span)?;
-				if deferred {
+				if self.stepped(ty) {
+					format!("(Rust.Steps {item})")
+				} else if deferred {
 					format!("(List (Rust.Lazy {item}))")
 				} else {
 					format!("(List {item})")
@@ -1249,7 +1378,8 @@ impl<'tcx> Cx<'tcx> {
 		if made.is_some_and(|t| self.iterable(t).is_none()) {
 			return None;
 		}
-		let deferred = ty.walk().any(|a| a.as_type().is_some_and(|t| self.may_panic(t)));
+		// Steps make each item only when a consumer reaches it, as lazy items do.
+		let deferred = self.stepped(ty) || ty.walk().any(|a| a.as_type().is_some_and(|t| self.may_panic(t)));
 		Some((item, deferred))
 	}
 
@@ -1267,11 +1397,10 @@ impl<'tcx> Cx<'tcx> {
 			.ok()
 	}
 
-	/// Whether an iterator of type `ty` iterates an integer range of a type wider than 16 bits,
-	/// or any range a flat map makes, as a source or a flat map's inner iterator, whose list
-	/// holds every item at once, where Rust steps the range only as far as a consumer reads. A
-	/// narrower source range's list is at most 65,536 items, where a flat map may make one such
-	/// range per item.
+	/// Whether an iterator of type `ty` iterates any range a flat map makes, as its inner
+	/// iterator, whose list holds every item at once, where Rust steps the range only as far as a
+	/// consumer reads: a flat map may make one per item. A source range wider than 16 bits is
+	/// [`Self::stepped`] instead, and a narrower one's list is at most 65,536 items.
 	fn ranged(&self, ty: Ty<'tcx>) -> bool {
 		self.ranged_in(ty, false)
 	}
@@ -1282,12 +1411,7 @@ impl<'tcx> Cx<'tcx> {
 			return false;
 		};
 		if self.ops_range(def.did()).is_some() {
-			let wide = |bits: Option<u64>| flat || bits.is_none_or(|b| b > 16);
-			return match args.type_at(0).kind() {
-				ty::Int(t) => wide(t.bit_width()),
-				ty::Uint(t) => wide(t.bit_width()),
-				_ => true,
-			};
+			return flat;
 		}
 		if !self.is_std(def.did()) {
 			return false;
@@ -1305,6 +1429,62 @@ impl<'tcx> Cx<'tcx> {
 			}
 			_ => false,
 		}
+	}
+
+	/// Whether an iterator of type `ty` has an integer range of a type wider than 16 bits as its
+	/// source, through any adaptors, which its Lean value keeps as its bounds, a `Rust.Steps`, so
+	/// a consumer steps it only as far as Rust's does.
+	fn stepped(&self, ty: Ty<'tcx>) -> bool {
+		let ty::Adt(def, args) = ty.kind() else {
+			return false;
+		};
+		if let Some("Range" | "RangeInclusive") = self.ops_range(def.did()) {
+			return match args.type_at(0).kind() {
+				ty::Int(t) => t.bit_width().is_none_or(|b| b > 16),
+				ty::Uint(t) => t.bit_width().is_none_or(|b| b > 16),
+				_ => false,
+			};
+		}
+		if !self.is_std(def.did()) {
+			return false;
+		}
+		match self.std_name(def.did()).as_str() {
+			"Map" | "Filter" | "FilterMap" | "FlatMap" | "Flatten" | "Peekable" | "Copied" | "Cloned" | "Enumerate"
+			| "Rev" | "TakeWhile" => self.stepped(args.type_at(0)),
+			"Chain" => self.stepped(args.type_at(0)) || self.stepped(args.type_at(1)),
+			_ => false,
+		}
+	}
+
+	/// Whether a [`Self::stepped`] iterator of type `ty` hints its wide range's length as its
+	/// least size, which a `Vec` collecting or extended by it reserves before the first item, so
+	/// Rust may panic or abort on the allocation where Lean would step.
+	fn reserves(&self, ty: Ty<'tcx>) -> bool {
+		let ty::Adt(def, args) = ty.kind() else {
+			return false;
+		};
+		if self.ops_range(def.did()).is_some() {
+			return self.stepped(ty);
+		}
+		if !self.is_std(def.did()) {
+			return false;
+		}
+		match self.std_name(def.did()).as_str() {
+			"Map" | "Peekable" | "Copied" | "Cloned" | "Enumerate" | "Rev" => self.reserves(args.type_at(0)),
+			"Chain" => self.reserves(args.type_at(0)) || self.reserves(args.type_at(1)),
+			// An array per item hints its length times the source's.
+			"FlatMap" => self.reserves(args.type_at(0)) && self.nonempty_array(args.type_at(1)),
+			"Flatten" => {
+				let source = args.type_at(0);
+				self.reserves(source) && self.item(source).is_some_and(|t| self.nonempty_array(t))
+			}
+			_ => false,
+		}
+	}
+
+	/// Whether `ty`, behind any references, is an array of a length that may not be zero.
+	fn nonempty_array(&self, ty: Ty<'tcx>) -> bool {
+		matches!(ty.peel_refs().kind(), ty::Array(_, len) if len.try_to_target_usize(self.tcx) != Some(0))
 	}
 
 	/// Whether an adaptor may take a function of type `ty`: a translated closure, or a `std`
@@ -1369,7 +1549,8 @@ impl<'tcx> Cx<'tcx> {
 		let ty::Adt(def, args) = ty.kind() else {
 			return false;
 		};
-		let lazy = |t: Ty<'tcx>| self.iterator(t).is_some_and(|(_, d)| d);
+		// A wide range's items are made one index at a time, each index's run at once.
+		let lazy = |t: Ty<'tcx>| self.stepped(t) || self.iterator(t).is_some_and(|(_, d)| d);
 		match self.std_name(def.did()).as_str() {
 			"FlatMap" => {
 				let source = args.type_at(0);
@@ -1432,7 +1613,10 @@ impl<'tcx> Cx<'tcx> {
 			);
 		}
 		// Only a type whose fields all pass is kept, so a refused one is refused at each use.
+		// Its parameters are its own, never a function's whose index they share.
+		let owner = self.owner.replace(did);
 		let res = self.queue_fields(did);
+		self.owner = owner;
 		self.adt_visiting.remove(&did);
 		if res.is_ok() {
 			self.adt_seen.insert(did);
@@ -1543,6 +1727,8 @@ impl<'tcx> Cx<'tcx> {
 			let name = self.param(did.krate, param.name);
 			match param.kind {
 				ty::GenericParamDefKind::Lifetime => {}
+				// A value of it is a Lean function, whose type the parameter's own type names.
+				ty::GenericParamDefKind::Type { .. } if self.fn_param(did, &param) => {}
 				ty::GenericParamDefKind::Const { .. } => {
 					let ty = tcx.type_of(param.def_id).instantiate_identity().skip_norm_wip();
 					out += &format!(" {{{name} : {}}}", self.ty(ty, tcx.def_span(param.def_id))?);
@@ -1583,7 +1769,9 @@ impl<'tcx> Cx<'tcx> {
 	fn class(&mut self, did: DefId, span: Span) -> R<bool> {
 		// Named as the trait's own crate names it, in whose file it is written.
 		let outer = std::mem::replace(&mut self.krate, did.krate);
+		let owner = self.owner.replace(did);
 		let class = self.class_in(did, span);
+		self.owner = owner;
 		self.krate = outer;
 		class
 	}
@@ -1665,8 +1853,10 @@ impl<'tcx> Cx<'tcx> {
 			return refuse(span, "async functions and coroutines are not supported");
 		}
 		self.env = TypingEnv::post_analysis(tcx, did);
+		self.owner = Some(did);
 		let text = self.function_in_env(did, body, span);
 		self.env = TypingEnv::fully_monomorphized();
+		self.owner = None;
 		text
 	}
 
@@ -1925,6 +2115,17 @@ struct Lens<'tcx> {
 	steps: Vec<Proj>,
 }
 
+/// A function applied to its arguments, as a call lowers it.
+struct Application<'tcx> {
+	call: Ex,
+	/// Whether it runs in `Rust.M`.
+	monadic: bool,
+	/// Whether its result is `()`, which it leaves out when it writes something back.
+	unit: bool,
+	/// The places it took a `&mut` of, whose values it returns after its result, in order.
+	writebacks: Vec<Place<'tcx>>,
+}
+
 /// A function's Lean signature.
 struct Signature {
 	params: Vec<(String, String)>,
@@ -1976,6 +2177,9 @@ struct Fx<'a, 'tcx> {
 	/// Names a variable would shadow: the first part of a qualified name the emitted code uses,
 	/// and the generic parameters in scope.
 	reserved: HashSet<String>,
+	/// The tuples of arguments a call through `Fn` takes, made just before it, as the operands
+	/// they are made of, which the call passes one by one, a `&mut` among them written back.
+	spread: HashMap<Local, Vec<Operand<'tcx>>>,
 }
 
 impl<'a, 'tcx> Fx<'a, 'tcx> {
@@ -2021,8 +2225,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			lenses: HashMap::new(),
 			carriers: HashMap::new(),
 			reserved,
+			spread: HashMap::new(),
 		};
 		fx.count();
+		fx.find_spread();
 		fx.find_mutable()?;
 		fx.find_copies();
 		fx.make_vars()?;
@@ -2277,6 +2483,46 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 	}
 
+	/// Find the tuples of arguments that calls through `Fn` take, each made once, last in the
+	/// call's own block, so nothing changes what its operands read before the call.
+	fn find_spread(&mut self) {
+		let tcx = self.cx.tcx;
+		for bb in self.body.basic_blocks.iter() {
+			let TerminatorKind::Call { func, args, .. } = &bb.terminator().kind else {
+				continue;
+			};
+			let ty::FnDef(callee, _) = *func.ty(self.body, tcx).kind() else {
+				continue;
+			};
+			if !tcx.trait_of_assoc(callee).is_some_and(|t| tcx.is_fn_trait(t)) {
+				continue;
+			}
+			let Some(Operand::Move(tuple)) = args.get(1).map(|a| &a.node) else {
+				continue;
+			};
+			if !tuple.projection.is_empty()
+				|| self.defs[tuple.local.as_usize()] != 1
+				|| self.uses[tuple.local.as_usize()] != 1
+			{
+				continue;
+			}
+			let made = bb.statements.iter().rposition(|s| {
+				!matches!(
+					s.kind,
+					StatementKind::StorageLive(_) | StatementKind::StorageDead(_) | StatementKind::Nop
+				)
+			});
+			if let Some(i) = made
+				&& let StatementKind::Assign(assign) = &bb.statements[i].kind
+				&& assign.0 == *tuple
+				&& let Rvalue::Aggregate(kind, ops) = &assign.1
+				&& matches!(**kind, AggregateKind::Tuple)
+			{
+				self.spread.insert(tuple.local, ops.iter().cloned().collect());
+			}
+		}
+	}
+
 	/// Name a variable for each local that holds a value.
 	fn make_vars(&mut self) -> R<()> {
 		let body = self.body;
@@ -2293,6 +2539,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			let i = local.as_usize();
 			if matches!(self.mutable.get(&local), Some(Mutable::Borrow(_) | Mutable::Lens))
 				|| self.copies.contains_key(&local)
+				|| self.spread.contains_key(&local)
 				|| self.cx.entry_handle(decl.ty)
 			{
 				continue;
@@ -2627,6 +2874,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			StatementKind::Assign(assign) => {
 				let (place, rvalue) = &**assign;
 				if place.projection.is_empty() {
+					// Passed one by one by the call that takes it.
+					if self.spread.contains_key(&place.local) {
+						return Ok(());
+					}
 					if matches!(self.mutable.get(&place.local), Some(Mutable::Lens))
 						|| self.cx.entry_handle(place.ty(self.body, self.cx.tcx).ty)
 					{
@@ -3101,7 +3352,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				if from.is_bool() {
 					return Ok(compound(format!("if {} then (1 : {to_lean}) else 0", v.text), &[&v]));
 				}
-				if from == *to {
+				// `usize` and `u64` are both `UInt64`, which has no conversion to itself.
+				if from == *to || self.cx.ty(from, span)? == to_lean {
 					return Ok(v);
 				}
 				// Between Lean's own unsigned integers, its conversion; the runtime's 128-bit ones
@@ -3446,11 +3698,14 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			return refuse(span, "calling a function pointer or closure is not supported");
 		};
 		let gargs = gargs.skip_binder();
-		// `f(x)` on a closure calls it through `Fn`, with its arguments in a tuple.
-		if tcx.trait_of_assoc(callee).is_some_and(|t| tcx.is_fn_trait(t))
-			&& matches!(gargs.type_at(0).peel_refs().kind(), ty::Closure(..))
-		{
-			return refuse(span, "calling a closure is not supported");
+		// `f(x)` calls `f` through `Fn`, with its arguments in a tuple.
+		if tcx.trait_of_assoc(callee).is_some_and(|t| tcx.is_fn_trait(t)) {
+			if matches!(self.mutable.get(&destination.local), Some(Mutable::Lens)) {
+				return refuse(span, "a call returning a mutable reference is not supported");
+			}
+			return self
+				.call_fn(gargs.type_at(0), args, *destination, span, ops)
+				.map(|_| target.is_none());
 		}
 		let path = tcx.def_path_str(callee);
 		if ["core::panicking::", "std::panicking::", "std::rt::"]
@@ -3902,6 +4157,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let shown = self.cx.input_names(callee, span);
 		for param in &all {
 			let arg = gargs[param.index as usize];
+			// An argument the callee takes as a Lean function, which [`Self::fn_arg`] passes.
+			if self.cx.fn_param(callee, param) {
+				continue;
+			}
 			if let ty::GenericParamDefKind::Type { .. } = param.kind
 				&& let Some(t) = arg.as_type()
 			{
@@ -3966,7 +4225,17 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let mut reads = Vec::new();
 		let mut writebacks = Vec::new();
 		for (arg, pty) in args.iter().zip(sig.inputs()) {
-			if matches!(pty.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
+			let by_value = match pty.kind() {
+				ty::Ref(_, t, ty::Mutability::Not) => *t,
+				_ => *pty,
+			};
+			if let ty::Param(p) = by_value.kind()
+				&& let Some((inputs, output)) = self.cx.fn_param_of(callee, p.index)
+			{
+				let v = self.fn_arg(&arg.node, (&inputs, output), gargs, span, ops)?;
+				text += &format!(" {}", v.paren());
+				reads.push(v);
+			} else if matches!(pty.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
 				let place = self.mutable_arg(&arg.node, span)?;
 				let cur = self.read_place(place, span)?;
 				text += &format!(" {}", cur.paren());
@@ -3997,8 +4266,24 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		} else {
 			text
 		};
-		let call = compound(text, &refs);
-		let ret_unit = sig.output().is_unit();
+		let app = Application {
+			call: compound(text, &refs),
+			monadic,
+			unit: sig.output().is_unit(),
+			writebacks,
+		};
+		self.apply(app, destination, span, ops)
+	}
+
+	/// Assign the result of `app` to `destination`, and the value it returns after it for each
+	/// place it took a `&mut` of to that place.
+	fn apply(&mut self, app: Application<'tcx>, destination: Place<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<()> {
+		let Application {
+			call,
+			monadic,
+			unit,
+			writebacks,
+		} = app;
 		if writebacks.is_empty() {
 			let value = if monadic {
 				bound(Ex { monadic: true, ..call })
@@ -4009,10 +4294,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 		// `let r ← f ..`, then the result and each mutable argument from it.
 		let mut parts = Vec::new();
-		if !ret_unit {
-			parts.push(Some(destination));
+		if !unit {
+			parts.push(destination);
 		}
-		parts.extend(writebacks.iter().map(|p| Some(*p)));
+		parts.extend(writebacks);
 		let r = self.var("r", String::new(), false);
 		self.before(ops, None, monadic);
 		ops.push(Op::Set {
@@ -4022,7 +4307,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		});
 		let n = parts.len();
 		for (i, place) in parts.into_iter().enumerate() {
-			let place = place.expect("listed");
 			let text = tuple_field(&self.vars[r].name, i, n);
 			let mut ex = atom(text);
 			ex.reads.insert(r);
@@ -4032,6 +4316,172 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			self.written.insert(var);
 		}
 		Ok(())
+	}
+
+	/// Operand `op`, passed for a parameter bounded by `Fn` whose bound the callee declares as
+	/// `declared`, its inputs and output, under the call's `gargs`, as the Lean function
+	/// [`Cx::fn_ty`] types: a closure's or a function's definition, lifted into `Rust.M` if it
+	/// cannot panic, or the caller's own such parameter.
+	fn fn_arg(
+		&mut self,
+		op: &Operand<'tcx>,
+		declared: (&[Ty<'tcx>], Ty<'tcx>),
+		gargs: GenericArgsRef<'tcx>,
+		span: Span,
+		ops: &mut Vec<Op>,
+	) -> R<Ex> {
+		let tcx = self.cx.tcx;
+		let (inputs, output) = declared;
+		// A type parameter of the callee stands for each input that is not itself a `&mut`, so
+		// one it makes a `&mut` would be written where the callee only passes a value.
+		for input in inputs {
+			let given = ty::EarlyBinder::bind(tcx, *input)
+				.instantiate(tcx, gargs)
+				.skip_norm_wip();
+			if !matches!(input.kind(), ty::Ref(_, _, ty::Mutability::Mut)) && self.cx.holds_mut(given) {
+				return refuse(
+					span,
+					format!("passing a function taking `{given}` where the callee declares `{input}` is not supported"),
+				);
+			}
+		}
+		// The function's text, whether it is in `Rust.M`, and whether its own type, which may be
+		// generic, keeps a `()` result beside a `&mut` it writes, as the callee's type may not.
+		let ty = op.ty(self.body, tcx);
+		let (f, monadic, unit) = match ty.peel_refs().kind() {
+			ty::Param(p) if let Some((_, own)) = self.cx.fn_param_of(self.did, p.index) => {
+				// Made before the call, as Rust makes it, never inside an adapting lambda.
+				let g = self.operand(op, span)?;
+				(self.eager(g, ty, span, ops)?, true, own.is_unit())
+			}
+			_ => {
+				let f = self.closure_in(op, span, Some(ops), model::Takes::Fn)?;
+				(f.f, f.monadic, f.unit)
+			}
+		};
+		if inputs.is_empty() {
+			let text = match monadic {
+				_ if matches!(ty.peel_refs().kind(), ty::Param(_)) => return Ok(f),
+				true => format!("(fun _ => {})", f.text),
+				false => format!("(fun _ => pure {})", f.paren()),
+			};
+			return Ok(atom_of(text, &[&f]));
+		}
+		let wrote = inputs
+			.iter()
+			.any(|t| matches!(t.kind(), ty::Ref(_, _, ty::Mutability::Mut)));
+		let keeps = |unit: bool| !(wrote && unit);
+		// Names no Rust identifier takes, so the function's own text never names them.
+		let xs = (1..=inputs.len())
+			.map(|i| format!("a{}", char::from_u32(0x2080 + i as u32).unwrap_or('_')))
+			.collect::<Vec<_>>()
+			.join(" ");
+		let got = match monadic {
+			true => format!("(← {} {xs})", f.text),
+			false => format!("({} {xs})", f.text),
+		};
+		let body = match (keeps(output.is_unit()), keeps(unit)) {
+			(true, false) => format!("((), {got})"),
+			(false, true) => format!("{got}.2"),
+			_ if monadic => return Ok(f),
+			_ => got,
+		};
+		let text = format!("(fun {xs} => do pure {body})");
+		Ok(atom_of(text, &[&f]))
+	}
+
+	/// A call through `Fn`, `FnMut`, or `FnOnce` of a value of type `callee`: a translated closure,
+	/// as its definition applied to what it captures, or a parameter bounded by `Fn`, which is a
+	/// Lean function. Its arguments are passed one by one, each `&mut` written back after.
+	fn call_fn(
+		&mut self,
+		callee: Ty<'tcx>,
+		args: &[rustc_span::Spanned<Operand<'tcx>>],
+		destination: Place<'tcx>,
+		span: Span,
+		ops: &mut Vec<Op>,
+	) -> R<()> {
+		let tcx = self.cx.tcx;
+		let (Some(f), Some(Operand::Move(tuple))) = (args.first(), args.get(1).map(|a| &a.node)) else {
+			return refuse(span, "this call is not supported");
+		};
+		let Some(spread) = self.spread.get(&tuple.local).cloned() else {
+			return refuse(span, "a call whose arguments are made elsewhere is not supported");
+		};
+		// The callee itself, behind any number of references, or a `&mut` for `FnMut`.
+		let receiver = |fx: &mut Self| match f.node.ty(fx.body, tcx).kind() {
+			ty::Ref(_, _, ty::Mutability::Mut) => {
+				let place = fx.mutable_arg(&f.node, span)?;
+				fx.read_place(place, span)
+			}
+			_ => fx.operand(&f.node, span),
+		};
+		let (mut text, monadic, mut reads) = match *callee.peel_refs().kind() {
+			ty::Closure(did, cargs) => {
+				if !self.cx.translated(did) {
+					return refuse(span, "calling a closure no translated crate writes is not supported");
+				}
+				if self.cx.stateful.contains(&did) {
+					return refuse(span, "calling a closure that changes what it captures is not supported");
+				}
+				self.cx.ty(callee, span)?;
+				let env = receiver(self)?;
+				let text = format!("{} {}", self.closure_name(did, cargs, span)?, env.paren());
+				let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
+				(text, monadic, vec![env])
+			}
+			ty::Param(p) if self.cx.fn_param_of(self.did, p.index).is_some() => {
+				let g = receiver(self)?;
+				(g.text.clone(), true, vec![g])
+			}
+			ty::Param(p) if self.cx.fn_bound(self.env.param_env, p.index).is_some() => {
+				return refuse(
+					span,
+					format!(
+						"calling `{callee}`, which the function takes other than as an argument of its own, or bounds by a trait other than `Fn`, is not supported"
+					),
+				);
+			}
+			ty::Param(_) => {
+				return refuse(
+					span,
+					format!("calling `{callee}`, bounded by `FnMut` or `FnOnce` but not `Fn`, is not supported"),
+				);
+			}
+			_ => return refuse(span, format!("calling `{callee}` is not supported")),
+		};
+		let mut writebacks = Vec::new();
+		for op in &spread {
+			let ty = op.ty(self.body, tcx);
+			let v = match ty.kind() {
+				ty::Ref(_, inner, ty::Mutability::Mut) if !self.cx.holds_mut(*inner) => {
+					let place = self.mutable_arg(op, span)?;
+					writebacks.push(place);
+					self.read_place(place, span)?
+				}
+				_ if self.cx.holds_mut(ty.peel_refs()) => {
+					return refuse(
+						span,
+						"passing a value that holds a mutable reference to a closure is not supported",
+					);
+				}
+				_ => self.operand(op, span)?,
+			};
+			text += &format!(" {}", v.paren());
+			reads.push(v);
+		}
+		// A closure of no arguments is a thunk; a parameter's function of none takes `()`.
+		if spread.is_empty() && matches!(callee.peel_refs().kind(), ty::Param(_)) {
+			text += " ()";
+		}
+		let refs: Vec<&Ex> = reads.iter().collect();
+		let app = Application {
+			call: compound(text, &refs),
+			monadic,
+			unit: destination.ty(self.body, tcx).ty.is_unit(),
+			writebacks,
+		};
+		self.apply(app, destination, span, ops)
 	}
 
 	fn terminator(&mut self, bb: BasicBlock, ops: &mut Vec<Op>) -> R<Term> {
