@@ -249,7 +249,7 @@ the builder unpacks over its checkout before reading the checks.
    on Windows cannot also link a Rust static library another toolchain built. The module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
    serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
-   limit on the zip and on its files, whose sizes the run's summary reports. One module
+   limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)). One module
    holds every platform, so a release is one version of one module. Should it near the
    limit, each platform's library moves to a module of its own, whose one package's `#cgo`
    line links it and which the runtime imports under that platform's build constraint, so
@@ -387,6 +387,18 @@ script generated from it, and on moq's
 stand-in facade at the exporter's moq pin, through `moq/moq.py`, `moq/moq.swift`,
 `moq/moq.cpp`, `moq/moq.go`, `moq/moq.kt`, `moq/moq.dart`, and through React Native's
 package `moq/moq.ts`, with its wasm32 stand-in as the web package.
+
+## Sizes
+
+Each job that writes a package adds a table to the run's summary, through `package.py
+sizes`: the package's size, the total where it writes several, and each native library it
+holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
+A package over its registry's limit fails the job, after the table: npm's, about 192 MiB
+of tarball, as its registry refuses a publish body over 256 MiB, which carries the tarball
+in base64; PyPI's 100 MiB a file; a GitHub release asset's 2 GiB; Go's 500 MiB, on the zip
+and on its files unpacked; and JSR's 20 MiB. Maven Central takes any size, so its table
+totals the jars and the AAR, nearly all of what its monthly quota counts. The binding benchmark's report sizes the Node-API addon as well,
+which no binding job packages.
 
 ## Reproducible builds
 

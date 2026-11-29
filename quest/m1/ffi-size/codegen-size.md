@@ -6,7 +6,7 @@ Native libraries across every `rust2-ffi` binding package (including static libr
 
 ## Plan
 
-On `rust2` nightly `46160797506`, `moq`'s stand-in `jni/x86_64/libmoq.so` has 28.47 MiB of `.text` across 45,038 functions, of which 8.15 MiB (28.6%) is `rust2-ffi` glue (`moq::*` 5.24 MiB, `Java_*` 1.65 MiB, `moq_*` 1.26 MiB), and `core`/`alloc`/`std` generics add 4.88 MiB (12,139 functions, heavily duplicated drop glue and collection monomorphizations). That glue overhead bloats every binding package, pushing `moq-ffi-react-native` to 201 MB (right on npm's ~200 MB limit) and `moq-ffi-swift` to 285 MB.
+On `rust2` nightly `46160797506`, `moq`'s stand-in `jni/x86_64/libmoq.so` has 28.47 MiB of `.text` across 45,038 functions, of which 8.15 MiB (28.6%) is `rust2-ffi` glue (`moq::*` 5.24 MiB, `Java_*` 1.65 MiB, `moq_*` 1.26 MiB), and `core`/`alloc`/`std` generics add 4.88 MiB (12,139 functions, heavily duplicated drop glue and collection monomorphizations). That glue overhead bloats every binding package, pushing `moq-ffi-react-native`'s npm tarball to 99.7 MB (about half npm's ~200 MB limit) and `moq-ffi-swift` to 285 MB.
 
 Decided 2026-11-28 (maintainer, `/quest-plan` in rust2): ✅ pursue all three levers together (ELF `-Wl,--icf=safe`, benchmarked `opt-level = "s"` on the generated glue crate, and a C-ABI/JNI/Python/Node glue codegen audit), gated on zero throughput regression in `just ffi bench` (rejected: ELF `--icf=safe` only; none).
 
