@@ -25,12 +25,11 @@ the shape the coordinator picked under afk:
 - ✅ The batch write borrows a slice or an iterator of frames (rejected:
   `write_batch(Vec<(Timestamp, Bytes)>)`).
 - ✅ Kept from the earlier pick: a short read that returns once one frame is ready; each
-  frame carries its `Timestamp`, payload, and `arrived` instant, all by value; and the
+  frame carries its `Timestamp`, payload, and `arrived` instant; and the
   whole batch is checked before any frame publishes, so a frame the track refuses, such as a
   mismatched timestamp, fails the call with the group unchanged, and only what fails the
   group frame at a time too (too large for the cache, or held differently by another copy)
-  fails it from a batch (rejected: `Vec<Frame>`, whose private `arrived` makes each frame a
-  handle in every binding; no batch call).
+  fails it from a batch (rejected: no batch call).
 
 Decided the same day by the maintainer
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260183408)): the read
@@ -39,14 +38,23 @@ around the exporter (rejected: a `frame::Batch` object holding the `Vec`, which 
 today; either form counting at the pin). rust2-ffi refuses it today, since `read_batch` is
 async and a `&mut` of a value held by a future is refused ("&mut of a value in a future"),
 checked by exporting it against moq `1aa86d5e6`; [a `&mut` value held by a
-future](/quest/m2/future-mut-value.md) closes that gap. The API:
+future](/quest/m2/future-mut-value.md) closes that gap.
+
+Decided the same day by the maintainer
+([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260737043)): the batch
+carries moq's own `Frame`, not tuples, and if `Frame` crossing as a handle costs the
+measured gain, the exporter fixes that (rejected: `(Timestamp, Bytes, Instant)` and
+`(Timestamp, Bytes)` tuples). It does today: `Frame`'s private `arrived` makes it neither a
+record, whose fields are all `pub`, nor an opaque value, which is `Copy`, so it is an
+object, a handle a frame; [a struct with private fields by
+value](/quest/m2/private-field-value.md) closes that gap. The API:
 
 ```rust
 impl group::Consumer {
-	pub async fn read_batch(&mut self, out: &mut Vec<(Timestamp, Bytes, Instant)>, max: usize) -> Result<()>;
+	pub async fn read_batch(&mut self, out: &mut Vec<Frame>, max: usize) -> Result<()>;
 }
 impl group::Producer {
-	pub fn write_batch(&mut self, frames: &[(Timestamp, Bytes)]) -> Result<()>;
+	pub fn write_batch(&mut self, frames: &[Frame]) -> Result<()>;
 }
 ```
 
@@ -57,7 +65,10 @@ runs, so the `Vec` keeps what it held); with `max > 0` a clean end of the group 
 reading until an empty `Vec` never sees a frame twice; with `max == 0` it returns at once,
 empty.
 
-Once moq has them at the pin and rust2-ffi exports the `&mut Vec`:
+`write_batch` stamps each frame's `arrived` with the clock as it enters the group, as
+`write_frame` stamps the frame it makes, whatever the caller's `Frame` held.
+
+Once moq has them at the pin and rust2-ffi exports the `&mut Vec` and `Frame` by value:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
   `read_batch` and the binding's read of the reused `Vec`'s frames together, with a live-edge case reading one frame a call, and
@@ -86,8 +97,9 @@ already pays and a batch amortizes.
 
 ## Waiting
 
-- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[(Timestamp, Bytes)])` and `group::Consumer::read_batch(&mut Vec<(Timestamp, Bytes, Instant)>, max)`, whose `Vec` holds each read frame's `Timestamp`, payload, and `arrived` instant; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
 
 ## Required
 
 - [A `&mut` value held by a future](/quest/m2/future-mut-value.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
+- [A struct with private fields by value](/quest/m2/private-field-value.md) - rust2-ffi crosses `Frame` by value rather than as a handle a frame

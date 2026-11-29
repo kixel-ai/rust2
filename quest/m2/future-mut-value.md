@@ -3,7 +3,7 @@
 ## Goal
 
 rust2-ffi exports an async function or a poll that takes a `&mut` of a value, such as
-`async fn read_batch(&mut self, out: &mut Vec<(Timestamp, Bytes, Instant)>, max: usize)`,
+`async fn read_batch(&mut self, out: &mut Vec<Frame>, max: usize)`,
 in every binding, the browser's included, instead of refusing it with "&mut of a value in a
 future". Rust's semantics hold: the future borrows the value exclusively until it
 completes or is dropped, and whatever it changed stays changed, a cancelled future's
@@ -16,7 +16,7 @@ converts the value into a Rust local for the call and writes it back through an 
 when the call returns. A future outlives the call, so `ffi/src/collect.rs` refuses it,
 while a `&mut` of an object passes, since an object stays in Rust behind a handle the
 runtime borrow-checks and a future holds it as it holds `&mut self`. moq's batch read
-([frame delivery](/quest/m2/frame-delivery.md)) takes `&mut Vec<(Timestamp, Bytes, Instant)>`
+([frame delivery](/quest/m2/frame-delivery.md)) takes `&mut Vec<Frame>`
 and waits on this; the maintainer rejected bending moq's API around the exporter with an
 object of its own holding the `Vec`.
 

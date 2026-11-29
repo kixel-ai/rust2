@@ -585,7 +585,8 @@ What limits each shape:
    100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
 4. **`Frame` is a handle.** Its private `arrived` keeps it opaque, so a `Vec<Frame>` would
    cross as a handle a frame and pay item 2's ownership in every language; the prototype's
-   tuples cross by value.
+   tuples cross by value. [A struct with private fields by
+   value](../../quest/m2/private-field-value.md) plans crossing `Frame` by value.
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
