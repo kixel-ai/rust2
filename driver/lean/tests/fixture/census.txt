@@ -1,80 +1,81 @@
-src/lib.rs:1773:3: 1773:9: `PartialEq` of `&refused::Holder` is not structural equality
-src/lib.rs:1790:21: 1790:34: an iterator read after it is partly consumed is not supported
-src/lib.rs:1798:5: 1798:17: `Ord` of `std::result::Result<u8, u8>` may not match a Lean order
-src/lib.rs:1809:5: 1809:17: `Ord` of `refused::Backwards` may not match a Lean order
-src/lib.rs:1818:12: 1818:18: `std::convert::Into::into` has no Lean model
-src/lib.rs:1837:3: 1837:12: `refused::Backwards` passed where `Ord` must match a Lean order
-src/lib.rs:1843:14: 1843:17: a bound on `std::option::Option<T>` is not supported, since Lean binds instances only on type parameters
-src/lib.rs:1851:14: 1851:17: a bound on `std::option::Option<T>` is not supported, since Lean binds instances only on type parameters
-src/lib.rs:1859:14: 1859:34: a bound on `std::option::Option<T>` is not supported, since Lean binds instances only on type parameters
-src/lib.rs:1865:16: 1865:22: `std::iter::Map<std::slice::Iter<'_, u8>, for<'a> fn(&'a u8) -> bool>` has no Lean model
-src/lib.rs:1871:4: 1871:16: a `..` index that may panic is not supported
-src/lib.rs:1875:17: 1875:23: `std::iter::Repeat<u8>` has no Lean model
-src/lib.rs:1894:3: 1894:26: recursive type `Tree` is not supported
-src/lib.rs:1951:30: 1951:39: `refused::Twice<refused::Reset>` has no Lean model
-src/lib.rs:1956:36: 1956:45: `refused::Twice<std::option::Option<refused::Reset>>` has no Lean model
-src/lib.rs:1966:58: 1966:63: a panic partway through an iterator over integer ranges a flat map makes is not supported, since its list makes every item first
-src/lib.rs:1971:10: 1971:32: `take_while` over a wide integer range is not supported
-src/lib.rs:1976:10: 1976:21: enumerating an iterator over a wide integer range is not supported
-src/lib.rs:1981:10: 1981:21: chaining two iterators over wide integer ranges is not supported
-src/lib.rs:1986:25: 1986:34: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
-src/lib.rs:1991:5: 1991:25: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
-src/lib.rs:1998:33: 1998:47: a closure that may panic over a flat map's items, which may panic, is not supported
-src/lib.rs:2003:31: 2003:40: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
-src/lib.rs:2008:25: 2008:34: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
-src/lib.rs:2013:12: 2013:48: flattening iterators over a wide integer range, one per item, is not supported
-src/lib.rs:2032:10: 2032:17: an iterator whose impl writes `fold` beside `next` is not supported
-src/lib.rs:2042:3: 2042:10: an enum's discriminant read as a value, as an `as` cast reads it, is not supported
-src/lib.rs:2047:3: 2047:87: `std::iter::Chain<cases::adaptors::Fall, cases::adaptors::Fall>`, an iterator stepped by its `next`, held in a field is not supported
-src/lib.rs:2067:3: 2067:36: `<refused::Marker as refused::HasIter>::Iter`, an iterator stepped by its `next`, held in a field is not supported
-src/lib.rs:2077:10: 2077:24: an iterator whose impl writes `fold` beside `next` is not supported
-src/lib.rs:2103:14: 2103:32: `std::iter::Scan<std::slice::Iter<'_, u8>, u8, {closure@src/lib.rs:2081:22: 2081:28}>`, stepped by its `next`, is unsupported by this operation
-src/lib.rs:2109:15: 2115:6: borrowing a value that holds a mutable reference mutably is not supported
-src/lib.rs:2141:15: 2141:20: summing into `u8` is not supported
-src/lib.rs:2145:3: 2145:17: an explicit panic is not supported, since its message has no model
-src/lib.rs:2156:18: 2156:19: `std::cell::Cell<u8>` has interior mutability, which is not supported
-src/lib.rs:2160:2: 2160:31: recursion is not supported
-src/lib.rs:2165:2: 2165:26: recursion is not supported
-src/lib.rs:2178:35: 2178:42: returning a mutable reference is not supported
-src/lib.rs:2183:44: 2183:58: `std::vec::Vec<u8, Arena>` has an allocator other than `Global`, which is not supported
-src/lib.rs:2201:3: 2201:9: comparing `&std::vec::Vec<refused::Left>` with `&std::vec::Vec<refused::Right>` is not supported
-src/lib.rs:2211:3: 2211:9: calling a closure that changes what it captures is not supported
-src/lib.rs:2218:4: 2218:8: calling `impl FnMut(u8)`, bounded by `FnMut` or `FnOnce` but not `Fn`, is not supported
-src/lib.rs:2226:15: 2226:19: calling `impl Fn(u8) -> u8`, which the function takes other than as an argument of its own, or bounds by a trait other than `Fn`, is not supported
-src/lib.rs:2235:5: 2238:6: a closure that changes what it captures is not supported
-src/lib.rs:2246:6: 2246:22: an iterator read after it is partly consumed is not supported
-src/lib.rs:2265:5: 2265:16: `Ord` of `refused::Odd` may not match a Lean order
-src/lib.rs:2270:5: 2270:11: looking up `std::string::String` by `str` is not supported
-src/lib.rs:2274:3: 2274:11: a trait's associated type or constant is not supported
-src/lib.rs:2283:27: 2283:38: enumerating items that may panic is not supported
-src/lib.rs:2288:3: 2288:8: ordering `T` needs an `Ord` bound on it
-src/lib.rs:2292:5: 2292:11: `Ord` of `refused::Odd` may not match a Lean order
-src/lib.rs:2296:5: 2296:14: looking up `std::string::String` by `str` is not supported
-src/lib.rs:2301:5: 2301:17: `core::num::<impl u128>::count_ones` has no Lean model
-src/lib.rs:2307:34: 2307:37: a closure that writes through its argument and returns a mutable reference into it is not supported
-src/lib.rs:2318:34: 2318:51: a closure returning a mutable reference is not supported
-src/lib.rs:2318:38: 2318:41: returning a mutable reference is not supported
-src/lib.rs:2325:14: 2325:26: the `Default` of `T` has no Lean model
-src/lib.rs:2330:7: 2330:28: converting `u8` to `u16` with `?` is not supported
-src/lib.rs:2335:17: 2338:5: a closure taking a mutable reference is not supported
-src/lib.rs:2343:43: 2343:54: a value holding a mutable reference set twice is not supported
-src/lib.rs:2355:29: 2355:38: borrowing a value that holds a mutable reference mutably is not supported
-src/lib.rs:2362:16: 2362:17: passing a map entry's handle is not supported
-src/lib.rs:2368:20: 2368:32: a call returning a mutable reference is not supported
-src/lib.rs:2375:27: 2375:49: `take_while` where an item or the closure may panic is not supported
-src/lib.rs:2380:49: 2380:63: a closure that may panic over a flat map's items, which may panic, is not supported
-src/lib.rs:2391:5: 2391:17: `BTreeMap::range` is not supported, since whether it panics depends on whether the collection has ever held an item
-src/lib.rs:2396:13: 2396:19: `std::ops::RangeInclusive<u8>` has no Lean model
-src/lib.rs:2401:14: 2401:20: `std::ops::Range<char>` has no Lean model
-src/lib.rs:2406:5: 2406:15: `str::find` of a `&str` pattern has no Lean model
-src/lib.rs:2410:5: 2410:12: indexing a `str` by `std::ops::RangeInclusive<usize>` is not supported
-src/lib.rs:2414:5: 2414:14: `slice::get` by `std::ops::Range<usize>` is not supported
-src/lib.rs:2420:17: 2420:29: an `Option` holding a mutable reference through `zip` or `flatten` is not supported
+src/lib.rs:1850:20: 1850:40: a standard library call on a type with a `Drop` impl is not supported
+src/lib.rs:1871:3: 1871:9: `PartialEq` of `&refused::Holder` is not structural equality
+src/lib.rs:1888:21: 1888:34: an iterator read after it is partly consumed is not supported
+src/lib.rs:1896:5: 1896:17: `Ord` of `std::result::Result<u8, u8>` may not match a Lean order
+src/lib.rs:1907:5: 1907:17: `Ord` of `refused::Backwards` may not match a Lean order
+src/lib.rs:1916:12: 1916:18: `std::convert::Into::into` has no Lean model
+src/lib.rs:1935:3: 1935:12: `refused::Backwards` passed where `Ord` must match a Lean order
+src/lib.rs:1941:14: 1941:17: a bound on `std::option::Option<T>` is not supported, since Lean binds instances only on type parameters
+src/lib.rs:1949:14: 1949:17: a bound on `std::option::Option<T>` is not supported, since Lean binds instances only on type parameters
+src/lib.rs:1957:14: 1957:34: a bound on `std::option::Option<T>` is not supported, since Lean binds instances only on type parameters
+src/lib.rs:1963:16: 1963:22: `std::iter::Map<std::slice::Iter<'_, u8>, for<'a> fn(&'a u8) -> bool>` has no Lean model
+src/lib.rs:1969:4: 1969:16: a `..` index that may panic is not supported
+src/lib.rs:1973:17: 1973:23: `std::iter::Repeat<u8>` has no Lean model
+src/lib.rs:1979:3: 1979:26: recursive type `Tree` is not supported
+src/lib.rs:2011:30: 2011:39: `refused::Twice<refused::Reset>` has no Lean model
+src/lib.rs:2016:36: 2016:45: `refused::Twice<std::option::Option<refused::Reset>>` has no Lean model
+src/lib.rs:2026:58: 2026:63: a panic partway through an iterator over integer ranges a flat map makes is not supported, since its list makes every item first
+src/lib.rs:2031:10: 2031:32: `take_while` over a wide integer range is not supported
+src/lib.rs:2036:10: 2036:21: enumerating an iterator over a wide integer range is not supported
+src/lib.rs:2041:10: 2041:21: chaining two iterators over wide integer ranges is not supported
+src/lib.rs:2046:25: 2046:34: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
+src/lib.rs:2051:5: 2051:25: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
+src/lib.rs:2058:33: 2058:47: a closure that may panic over a flat map's items, which may panic, is not supported
+src/lib.rs:2063:31: 2063:40: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
+src/lib.rs:2068:25: 2068:34: filling a `Vec` from an iterator over a wide integer range is not supported, since Rust reserves its length first
+src/lib.rs:2073:12: 2073:48: flattening iterators over a wide integer range, one per item, is not supported
+src/lib.rs:2092:10: 2092:17: an iterator whose impl writes `fold` beside `next` is not supported
+src/lib.rs:2102:3: 2102:10: an enum's discriminant read as a value, as an `as` cast reads it, is not supported
+src/lib.rs:2107:3: 2107:87: `std::iter::Chain<cases::adaptors::Fall, cases::adaptors::Fall>`, an iterator stepped by its `next`, held in a field is not supported
+src/lib.rs:2127:3: 2127:36: `<refused::Marker as refused::HasIter>::Iter`, an iterator stepped by its `next`, held in a field is not supported
+src/lib.rs:2137:10: 2137:24: an iterator whose impl writes `fold` beside `next` is not supported
+src/lib.rs:2142:35: 2142:53: `std::iter::Scan<std::slice::Iter<'_, u8>, u8, {closure@src/lib.rs:1675:23: 1675:29}>`, stepped by its `next`, is unsupported by this operation
+src/lib.rs:2148:15: 2154:6: borrowing a value that holds a mutable reference mutably is not supported
+src/lib.rs:2180:15: 2180:20: summing into `u8` is not supported
+src/lib.rs:2184:3: 2184:17: an explicit panic is not supported, since its message has no model
+src/lib.rs:2195:18: 2195:19: `std::cell::Cell<u8>` has interior mutability, which is not supported
+src/lib.rs:2199:2: 2199:31: recursion is not supported
+src/lib.rs:2204:2: 2204:26: recursion is not supported
+src/lib.rs:2217:35: 2217:42: returning a mutable reference is not supported
+src/lib.rs:2222:44: 2222:58: `std::vec::Vec<u8, Arena>` has an allocator other than `Global`, which is not supported
+src/lib.rs:2240:3: 2240:9: comparing `&std::vec::Vec<refused::Left>` with `&std::vec::Vec<refused::Right>` is not supported
+src/lib.rs:2250:3: 2250:9: calling a closure that changes what it captures is not supported
+src/lib.rs:2257:4: 2257:8: calling `impl FnMut(u8)`, bounded by `FnMut` or `FnOnce` but not `Fn`, is not supported
+src/lib.rs:2265:15: 2265:19: calling `impl Fn(u8) -> u8`, which the function takes other than as an argument of its own, or bounds by a trait other than `Fn`, is not supported
+src/lib.rs:2274:5: 2277:6: a closure that changes what it captures is not supported
+src/lib.rs:2285:6: 2285:22: an iterator read after it is partly consumed is not supported
+src/lib.rs:2304:5: 2304:16: `Ord` of `refused::Odd` may not match a Lean order
+src/lib.rs:2309:5: 2309:11: looking up `std::string::String` by `str` is not supported
+src/lib.rs:2313:3: 2313:11: a trait's associated type or constant is not supported
+src/lib.rs:2322:27: 2322:38: enumerating items that may panic is not supported
+src/lib.rs:2327:3: 2327:8: ordering `T` needs an `Ord` bound on it
+src/lib.rs:2331:5: 2331:11: `Ord` of `refused::Odd` may not match a Lean order
+src/lib.rs:2335:5: 2335:14: looking up `std::string::String` by `str` is not supported
+src/lib.rs:2340:5: 2340:17: `core::num::<impl u128>::count_ones` has no Lean model
+src/lib.rs:2346:34: 2346:37: a closure that writes through its argument and returns a mutable reference into it is not supported
+src/lib.rs:2357:34: 2357:51: a closure returning a mutable reference is not supported
+src/lib.rs:2357:38: 2357:41: returning a mutable reference is not supported
+src/lib.rs:2364:14: 2364:26: the `Default` of `T` has no Lean model
+src/lib.rs:2369:7: 2369:28: converting `u8` to `u16` with `?` is not supported
+src/lib.rs:2374:17: 2377:5: a closure taking a mutable reference is not supported
+src/lib.rs:2382:43: 2382:54: a value holding a mutable reference set twice is not supported
+src/lib.rs:2394:29: 2394:38: borrowing a value that holds a mutable reference mutably is not supported
+src/lib.rs:2401:16: 2401:17: passing a map entry's handle is not supported
+src/lib.rs:2407:20: 2407:32: a call returning a mutable reference is not supported
+src/lib.rs:2414:27: 2414:49: `take_while` where an item or the closure may panic is not supported
+src/lib.rs:2419:49: 2419:63: a closure that may panic over a flat map's items, which may panic, is not supported
+src/lib.rs:2425:5: 2425:17: `BTreeMap::range` is not supported, since whether it panics depends on whether the collection has ever held an item
+src/lib.rs:2430:13: 2430:19: `std::ops::RangeInclusive<u8>` has no Lean model
+src/lib.rs:2435:14: 2435:20: `std::ops::Range<char>` has no Lean model
+src/lib.rs:2440:5: 2440:15: `str::find` of a `&str` pattern has no Lean model
+src/lib.rs:2444:5: 2444:12: indexing a `str` by `std::ops::RangeInclusive<usize>` is not supported
+src/lib.rs:2448:5: 2448:14: `slice::get` by `std::ops::Range<usize>` is not supported
+src/lib.rs:2454:17: 2454:29: an `Option` holding a mutable reference through `zip` or `flatten` is not supported
 dep/src/lib.rs:18:42: 18:63: `core::num::<impl u64>::wrapping_sub` has no Lean model
 moq-net/src/lib.rs:11:10: 11:16: reading moq-net's `Path` representation is not supported: its model holds the string alone
 moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, which this `Path` lacks
 
-24 of 104 reached functions translated; 75 refusals
+17 of 98 reached functions translated; 76 refusals
     9  _ has no Lean model
     4  _ of _ may not match a Lean order
     4  filling a _ from an iterator over a wide integer range is not supported, since Rust reserves its length first
@@ -105,6 +106,7 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     1  a closure that changes what it captures is not supported
     1  a closure that writes through its argument and returns a mutable reference into it is not supported
     1  a panic partway through an iterator over integer ranges a flat map makes is not supported, since its list makes every item first
+    1  a standard library call on a type with a _ impl is not supported
     1  a trait's associated type or constant is not supported
     1  a value holding a mutable reference set twice is not supported
     1  an _ holding a mutable reference through _ or _ is not supported
@@ -127,6 +129,8 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     1  summing into _ is not supported
     1  the _ of _ has no Lean model
 
+translated refused::Guard::drop
+refused    refused::drop_unused
 translated refused::Loose::eq
 refused    refused::holder_eq
 translated refused::Reset::clone
@@ -144,12 +148,7 @@ refused    refused::contains_ordered
 refused    refused::mapped
 refused    refused::whole
 refused    refused::endless
-translated refused::Zeroed::clone
-translated refused::extend_copy
 refused    refused::grow
-translated refused::extend_refs
-translated refused::Again::next
-translated refused::again_reset
 translated refused::Twice::next
 translated refused::Skipped::from_iter
 refused    refused::twice_skipped
@@ -172,9 +171,7 @@ refused    refused::shade_code
 refused    refused::falls_any
 refused    refused::falls_via
 refused    refused::map_folded
-translated refused::running
-translated refused::scan_counted
-translated refused::scan_looped
+translated cases::scans::running
 refused    refused::scan_filtered
 refused    refused::scan_stateful
 translated refused::sum
@@ -217,7 +214,6 @@ refused    refused::vacate
 refused    refused::last_mut
 refused    refused::take_bumped
 refused    refused::flat_then_bump
-translated refused::flat_lazy
 refused    refused::range_of
 refused    refused::step_inclusive
 refused    refused::char_range

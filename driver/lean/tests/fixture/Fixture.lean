@@ -47,13 +47,35 @@ structure cases.cloning.Checked where
 deriving Repr, DecidableEq, Inhabited
 
 /-- `cases::cloning::Dropped` -/
-structure cases.cloning.Dropped (T : Type) where
-  x0 : T
+structure cases.cloning.Dropped (A : Type) (B : Type) where
+  x0 : A
+  x1 : B
 deriving Repr, DecidableEq, Inhabited
 
 /-- `cases::cloning::Outer` -/
 structure cases.cloning.Outer (T : Type) where
   x0 : (Option T)
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::cloning::Tagged` -/
+structure cases.cloning.Tagged (T : Type) where
+  x0 : UInt8
+  x1 : T
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::cloning::NotClone` -/
+structure cases.cloning.NotClone where
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::cloning::Zeroed` -/
+structure cases.cloning.Zeroed where
+  x0 : UInt8
+deriving Repr, DecidableEq, Inhabited, Ord
+
+/-- `cases::cloning::Again` -/
+structure cases.cloning.Again (T : Type) where
+  item : T
+  left : UInt8
 deriving Repr, DecidableEq, Inhabited
 
 /-- `cases::Plain` -/
@@ -176,10 +198,10 @@ class cases.cloning.Renew (Self : Type) where
 
 /-- `cases::cloning::Read` -/
 class cases.cloning.Read (Self : Type) where
-  read : Self → Rust.M UInt8
+  id' : Self → Rust.M UInt8
 
 structure cases.cloning.Read.Dyn' where
-  read : (Unit → Rust.M UInt8)
+  id' : (Unit → Rust.M UInt8)
   deriving Inhabited
 
 /-- `cases::Weight` -/
@@ -314,38 +336,40 @@ def cases.cloning.constant_clone (x : UInt8) : Rust.M UInt8 := do
   let t2 := (← (cases.dup_generic (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) t4)
   return t2.x0
 
-def cases.cloning.Fresh.Read.read (self : cases.cloning.Fresh) : UInt8 :=
+def cases.cloning.Fresh.Read.id' (self : cases.cloning.Fresh) : UInt8 :=
   self.x0
 
-def cases.cloning.Kept.Read.read {T : Type} [Inhabited T] [rustTrait'0'0 : cases.cloning.Read T] [rustClone'0 : Rust.Clone T] (self : (cases.cloning.Kept T)) : Rust.M UInt8 := do
+def cases.cloning.Kept.Read.id' {T : Type} [Inhabited T] [rustTrait'0'0 : cases.cloning.Read T] [rustClone'0 : Rust.Clone T] (self : (cases.cloning.Kept T)) : Rust.M UInt8 := do
   let t5 := self.x0
-  return (← cases.cloning.Read.read (← cases.dup_generic (rustClone'0 := rustClone'0) t5))
+  return (← cases.cloning.Read.id' (← cases.dup_generic (rustClone'0 := rustClone'0) t5))
 
 def cases.cloning.read (obj : cases.cloning.Read.Dyn') : Rust.M UInt8 := do
-  return (← obj.read ())
+  return (← obj.id' ())
 
 def cases.cloning.dyn_clone (x : UInt8) : Rust.M UInt8 := do
   let t4 := ({ x0 := ({ x0 := x } : cases.cloning.Fresh) } : (cases.cloning.Kept cases.cloning.Fresh))
-  return (← cases.cloning.read ((let obj' := t4; ({ read := fun _ => (cases.cloning.Kept.Read.read (rustTrait'0'0 := { read := fun x'0 => pure (cases.cloning.Fresh.Read.read x'0) }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) obj'  } : cases.cloning.Read.Dyn'))))
+  return (← cases.cloning.read ((let obj' := t4; ({ id' := fun _ => (cases.cloning.Kept.Read.id' (rustTrait'0'0 := { id' := fun x'0 => pure (cases.cloning.Fresh.Read.id' x'0) }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) obj'  } : cases.cloning.Read.Dyn'))))
 
 def cases.cloning.arc_clone (x : UInt8) : Rust.M UInt8 := do
-  let obj := (let obj' := ({ x0 := ({ x0 := x } : cases.cloning.Fresh) } : (cases.cloning.Kept cases.cloning.Fresh)); ({ read := fun _ => (cases.cloning.Kept.Read.read (rustTrait'0'0 := { read := fun x'0 => pure (cases.cloning.Fresh.Read.read x'0) }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) obj'  } : cases.cloning.Read.Dyn'))
+  let obj := (let obj' := ({ x0 := ({ x0 := x } : cases.cloning.Fresh) } : (cases.cloning.Kept cases.cloning.Fresh)); ({ id' := fun _ => (cases.cloning.Kept.Read.id' (rustTrait'0'0 := { id' := fun x'0 => pure (cases.cloning.Fresh.Read.id' x'0) }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) obj'  } : cases.cloning.Read.Dyn'))
   let t8 := obj
-  return (← t8.read ())
+  return (← t8.id' ())
 
 def cases.cloning.Checked.Clone.clone (self : cases.cloning.Checked) : Rust.M cases.cloning.Checked := do
   let t3 := self.x0
   return ({ x0 := (← t3 +? 1) } : cases.cloning.Checked)
 
-def cases.cloning.Dropped.Drop.drop {T : Type} [Inhabited T] [rustClone'1 : Rust.Clone T] (self : (cases.cloning.Dropped T)) : Rust.M (cases.cloning.Dropped T) := do
-  let t4 := self.x0
+def cases.cloning.Dropped.Drop.drop {B : Type} [Inhabited B] {A : Type} [Inhabited A] [rustClone'1 : Rust.Clone B] (self : (cases.cloning.Dropped A B)) : Rust.M (cases.cloning.Dropped A B) := do
+  let t4 := self.x1
   let t2 := (← cases.dup_generic (rustClone'0 := rustClone'1) t4)
   return self
 
 def cases.cloning.drop_clone (x : UInt8) : Rust.M UInt8 := do
   let input := ({ x0 := x } : cases.cloning.Checked)
-  let t6 := input
-  let _dropped := ({ x0 := t6 } : (cases.cloning.Dropped cases.cloning.Checked))
+  let t10 := ()
+  let t6 := t10
+  let t9 := input
+  let _dropped := ({ x0 := t6, x1 := t9 } : (cases.cloning.Dropped Unit cases.cloning.Checked))
   let ret := input.x0
   let dropped := (← cases.cloning.Dropped.Drop.drop (rustClone'1 := ⟨(cases.cloning.Checked.Clone.clone)⟩) _dropped)
   return ret
@@ -369,6 +393,14 @@ def cases.cloning.derived_clone (x : UInt8) : Rust.M (Option UInt8) := do
   let t5 := ({ x0 := (some ({ x0 := x } : cases.cloning.Fresh) : (Option cases.cloning.Fresh)) } : (cases.cloning.Outer cases.cloning.Fresh))
   let t3 := (← cases.cloning.via_closure (rustClone'0 := ⟨(cases.cloning.Outer.Clone.clone (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩))⟩) t5)
   return t3.x0.map (cases.cloning.derived_clone.closure0 ())
+
+def cases.cloning.Tagged.Clone.clone (self : (cases.cloning.Tagged cases.cloning.NotClone)) : (cases.cloning.Tagged cases.cloning.NotClone) :=
+  ({ x0 := (0 : UInt8), x1 := self.x1 } : (cases.cloning.Tagged cases.cloning.NotClone))
+
+def cases.cloning.selected_clone (x : UInt8) : Rust.M UInt8 := do
+  let t4 := ({ x0 := x, x1 := ({} : cases.cloning.NotClone) } : (cases.cloning.Tagged cases.cloning.NotClone))
+  let t2 := (← cases.dup_generic (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Tagged.Clone.clone x'0))⟩) t4)
+  return t2.x0
 
 def cases.cloning.lazy_clone.closure0 (arg1 : Unit) (c : cases.cloning.Checked) : Bool :=
   decide (c.x0 = 1)
@@ -402,6 +434,55 @@ def cases.cloning.map_clone (x : UInt8) : Rust.M (Option UInt8) := do
   let t13 := t16
   let arg := (← cases.dup_generic (rustClone'0 := ⟨(Rust.BTreeMap.cloneValues (fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0)))⟩) t11).get t13
   return arg.map (cases.cloning.map_clone.closure0 ())
+
+def cases.cloning.Zeroed.Clone.clone (self : cases.cloning.Zeroed) : cases.cloning.Zeroed :=
+  ({ x0 := (0 : UInt8) } : cases.cloning.Zeroed)
+
+def cases.cloning.extend_copy (v : (Array cases.cloning.Zeroed)) (s : (Array cases.cloning.Zeroed)) : Rust.M (Array cases.cloning.Zeroed) := do
+  let mut v := v
+  v := v ++ (← Array.mapM (fun x'0 => pure (cases.cloning.Zeroed.Clone.clone x'0)) s)
+  return v
+
+def cases.cloning.extend_refs (v : (Array cases.cloning.Zeroed)) (z : cases.cloning.Zeroed) : Rust.M (Array cases.cloning.Zeroed) := do
+  let mut v := v
+  v := v ++ (← Rust.run (Rust.lazyMap (fun x'0 => pure (cases.cloning.Zeroed.Clone.clone x'0)) (Rust.lazy [z]))).toArray
+  return v
+
+def cases.cloning.Again.Iterator.next {T : Type} [Inhabited T] [rustClone'0 : Rust.Clone T] (self : (cases.cloning.Again T)) : Rust.M ((Option T) × (cases.cloning.Again T)) := do
+  let mut self := self
+  let t3 := Rust.branch (Rust.checkedSub self.left (1 : UInt8))
+  match t3 with
+  | .Continue val =>
+    self := { self with left := val }
+    return ((some (← (@Rust.Clone.clone _ rustClone'0) self.item) : (Option T)), self)
+  | .Break t3_01 =>
+    return ((none : (Option T)), self)
+
+def cases.cloning.again_reset (r : cases.cloning.Fresh) : Rust.M (Array cases.cloning.Fresh) := do
+  return (← Rust.Iter.items (Rust.Iter.mk ({ item := r, left := (2 : UInt8) } : (cases.cloning.Again cases.cloning.Fresh)) (cases.cloning.Again.Iterator.next (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)))).toArray
+
+def cases.cloning.flat_lazy.closure0 (arg1 : Unit) (arg2 : UInt8) : Rust.M UInt8 := do
+  let b := arg2
+  return (← b +? 1)
+
+def cases.cloning.flat_lazy.closure1.closure0 (arg1 : UInt8) (arg2 : UInt8) : Rust.M UInt8 := do
+  let c := arg2
+  let t5 := arg1
+  return (← c +? t5)
+
+def cases.cloning.flat_lazy.closure1 (arg1 : (Array UInt8)) (b : UInt8) : (List (Rust.Lazy UInt8)) := Id.run do
+  let t6 := arg1
+  return Rust.lazyMap (cases.cloning.flat_lazy.closure1.closure0 b) (Rust.lazy (t6.toList))
+
+def cases.cloning.flat_lazy (v : (Array UInt8)) (w : (Array UInt8)) : Rust.M UInt64 := do
+  return (← Rust.Iter.fold (fun n _ => pure (n + 1)) (0 : UInt64) (Rust.Iter.flatMap (fun a' => Rust.Iter.ofLazy <$> (pure ∘ (cases.cloning.flat_lazy.closure1 w)) a') (Rust.Iter.ofLazy (Rust.lazyMap (cases.cloning.flat_lazy.closure0 ()) (Rust.lazy (v.toList))))))
+
+def cases.cloning.extend_set (z : cases.cloning.Zeroed) : Rust.M (Option cases.cloning.Zeroed) := do
+  let mut set := (Rust.BTreeSet.empty : (Rust.BTreeSet cases.cloning.Zeroed))
+  set := set.extend (← Rust.run (Rust.lazyMap (fun x'0 => pure (cases.cloning.Zeroed.Clone.clone x'0)) (Rust.lazy [z])))
+  let r := Rust.BTreeSet.popFirst set
+  set := r.1
+  return r.2
 
 def cases.then_unwrap (b : Bool) (o : (Option UInt8)) : Rust.M (Option UInt8) := do
   return (if b then some · else none) (← Rust.expect o "called `Option::unwrap()` on a `None` value")
@@ -2509,6 +2590,37 @@ def cases.steps.read (n : UInt64) (x : UInt8) : Rust.M (((Option UInt8) × (Opti
   let t22 := (← Rust.Steps.lazyMinByKey pure (Rust.Steps.lazyMap (cases.steps.read.closure2 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   let t28 := (← Rust.Steps.lazyMinByKey (pure ∘ (cases.steps.read.closure4 ())) (Rust.Steps.lazyMap (cases.steps.read.closure3 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   return (peeked, t16, t22, t28, (← Rust.Steps.lazyFold (· +? ·) (Rust.Scalar.ofInt 0) (Rust.Steps.lazyMap (cases.steps.read.closure5 x) (Rust.Steps.ofRange ((0 : UInt64), n)))))
+
+def cases.scans.running.closure0 (arg1 : Unit) (t : UInt8) (b : UInt8) : ((Option UInt8) × UInt8) := Id.run do
+  let mut t := t
+  t := t ^^^ b
+  return ((some t : (Option UInt8)), t)
+
+def cases.scans.running (v : (Array UInt8)) : (Rust.Iter ((List UInt8) × UInt8) UInt8) :=
+  Rust.Iter.scan (0 : UInt8) (fun s x => pure ((cases.scans.running.closure0 ()) s x)) (Rust.Iter.ofList (v.toList))
+
+def cases.scans.scan_counted (v : (Array UInt8)) : Rust.M UInt64 := do
+  return (← Rust.Iter.fold (fun n _ => pure (n + 1)) (0 : UInt64) (cases.scans.running v))
+
+def cases.scans.scan_looped_loop (last : UInt8) (iter : (Rust.Iter ((List UInt8) × UInt8) UInt8)) : Rust.M UInt8 := do
+  let mut last := last
+  let mut iter := iter
+  let r ← Rust.Iter.nextItem iter
+  iter := r.1
+  let t10 := r.2
+  match id t10 with
+  | none =>
+    return (last)
+  | some t =>
+    last := t
+    return (← cases.scans.scan_looped_loop last iter)
+partial_fixpoint
+
+def cases.scans.scan_looped (v : (Array UInt8)) : Rust.M UInt8 := do
+  let last : UInt8 := 0
+  let iter := cases.scans.running v
+  let r1 ← cases.scans.scan_looped_loop last iter
+  return r1
 
 def cases.scans.Split.Iterator.next (self : cases.scans.Split) : Rust.M ((Option String) × cases.scans.Split) := do
   let mut self := self

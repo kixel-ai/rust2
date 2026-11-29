@@ -719,8 +719,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 				);
 			}
 			"Extend::extend for BTreeSet" | "Extend::extend for Vec" => {
-				// The set's impl for references copies. The Vec's delegates to `cloned`, except
-				// for the slice specialization on `TrivialClone`, whose clone already copies.
+				// Both impls for references delegate to `cloned`; the Vec's slice
+				// specialization on `TrivialClone` copies directly.
 				let item = call.gargs.type_at(1);
 				let place = self.mutable_arg(&call.args[0].node, span)?;
 				let source = &call.args[1].node;
@@ -729,8 +729,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					self.unreserved(source.ty(self.body, tcx), span)?;
 				}
 				let mut it = self.iterated(source, span)?;
-				if key == "Extend::extend for Vec"
-					&& let ty::Ref(_, t, _) = item.kind()
+				if let ty::Ref(_, t, _) = item.kind()
 					&& element(call.gargs.type_at(0)) != item
 					&& let Some(f) = self.clone_fn(*t, span)?
 				{

@@ -1018,17 +1018,16 @@ impl<'tcx> Cx<'tcx> {
 					return false;
 				}
 				let copies = if self.translated(def.did()) {
-					let lang = self.tcx.lang_items();
-					// `#[derive(Clone, Copy)]` on a type without type parameters derives a `clone`
-					// that copies, whatever the fields' `Clone` does, and marks it `TrivialClone`.
-					if self.derives(def.did(), lang.trivial_clone_trait()) {
-						true
-					} else {
-						self.derives(def.did(), lang.clone_trait())
-							&& def
+					let derived = self
+						.clone_instance(ty)
+						.and_then(|i| self.tcx.trait_impl_of_assoc(i.def_id()))
+						.is_some_and(|i| self.tcx.is_automatically_derived(i));
+					// A derived `TrivialClone` copies even when a field's `Clone` does not.
+					derived
+						&& (self.derives(def.did(), self.tcx.lang_items().trivial_clone_trait())
+							|| def
 								.all_fields()
-								.all(|f| self.clone_copies_in(f.ty(self.tcx, *args).skip_norm_wip(), active))
-					}
+								.all(|f| self.clone_copies_in(f.ty(self.tcx, *args).skip_norm_wip(), active)))
 				} else {
 					self.std_name(def.did()) == "String"
 						|| self
@@ -1041,6 +1040,20 @@ impl<'tcx> Cx<'tcx> {
 			}
 			_ => false,
 		}
+	}
+
+	/// The implementation Rust selects for this exact receiver type.
+	fn clone_instance(&self, ty: Ty<'tcx>) -> Option<ty::Instance<'tcx>> {
+		let tcx = self.tcx;
+		let clone = tcx.lang_items().clone_trait()?;
+		let method = tcx
+			.associated_items(clone)
+			.in_definition_order()
+			.find(|item| item.name() == rustc_span::sym::clone)?;
+		let args = tcx.mk_args(&[ty.into()]);
+		ty::Instance::try_resolve(tcx, self.env, method.def_id, args)
+			.ok()
+			.flatten()
 	}
 
 	/// The element types of a `std` container whose `Clone` and `PartialEq` are structural, or
@@ -1939,6 +1952,14 @@ impl<'tcx> Cx<'tcx> {
 		class
 	}
 
+	fn trait_field(&self, method: DefId) -> String {
+		self.fn_name(method)
+			.rsplit('.')
+			.next()
+			.expect("names have parts")
+			.to_string()
+	}
+
 	fn class_in(&mut self, did: DefId, span: Span) -> R<bool> {
 		let tcx = self.tcx;
 		let methods: Vec<DefId> = tcx
@@ -1984,8 +2005,7 @@ impl<'tcx> Cx<'tcx> {
 				parts.push(self.ty(*input, at)?);
 			}
 			parts.push(format!("Rust.M {}", self.ty(sig.output(), at)?));
-			let field = self.fn_name(m);
-			let field = field.rsplit('.').next().expect("names have parts");
+			let field = self.trait_field(m);
 			out += &format!("  {field} : {}\n", parts.join(" → "));
 		}
 		self.traits.insert(did, true);
@@ -2049,7 +2069,7 @@ impl<'tcx> Cx<'tcx> {
 				);
 			}
 			let ty = self.fn_ty(&sig.inputs()[1..], sig.output(), span)?;
-			text += &format!("  {} : {ty}\n", structure::ident(item.name().as_str()));
+			text += &format!("  {} : {ty}\n", self.trait_field(item.def_id));
 		}
 		text += "  deriving Inhabited\n";
 		Ok(text)
@@ -2501,15 +2521,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			self.clones.insert(p.index);
 			return Ok(Some(format!("(@Rust.Clone.clone _ {})", clone_binder(p.index))));
 		}
-		let method = tcx
-			.associated_items(clone)
-			.in_definition_order()
-			.find(|item| item.name() == rustc_span::sym::clone)
-			.expect("Clone::clone");
-		let args = tcx.mk_args(&[ty.into()]);
-		if let Some(instance) = ty::Instance::try_resolve(tcx, self.env, method.def_id, args)
-			.ok()
-			.flatten()
+		if let Some(instance) = self.cx.clone_instance(ty)
 			&& matches!(instance.def, ty::InstanceKind::Item(_))
 			&& self.cx.translated(instance.def_id())
 		{
@@ -2612,7 +2624,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			}
 			self.implementation(did, span)?;
 			let value = self.monadic_function(did, args, span)?;
-			methods.push((structure::ident(m.name().as_str()), value));
+			methods.push((self.cx.trait_field(m.def_id), value));
 		}
 		Ok(methods)
 	}
@@ -4130,17 +4142,23 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 
 	fn drop(&mut self, place: Place<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<()> {
 		let ty = place.ty(self.body, self.cx.tcx).ty;
-		let Some(did) = self.cx.destructor(ty) else {
+		let Some(drop) = self.cx.destructor(ty) else {
 			if self.cx.contains_destructor(ty) {
 				return refuse(span, format!("drop glue for `{ty}` is not supported"));
 			}
 			return Ok(());
 		};
+		let tcx = self.cx.tcx;
+		let method = tcx
+			.associated_item(drop)
+			.trait_item_def_id()
+			.expect("the destructor implements Drop::drop");
+		let args = tcx.mk_args(&[ty.into()]);
+		let Some((did, args)) = resolve_local(tcx, self.env, method, args) else {
+			return refuse(span, format!("drop glue for `{ty}` is not supported"));
+		};
 		self.implementation(did, span)?;
 		if self.cx.shapes[&did].monadic {
-			let ty::Adt(_, args) = *ty.kind() else {
-				unreachable!("a destructor is for an ADT")
-			};
 			let f = self.callee_text(did, args, span)?;
 			let v = self.read_place(place, span)?;
 			let action = bound(compound(format!("{f} {}", v.paren()), &[&v]));
@@ -4274,7 +4292,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			for arg in args {
 				values.push(self.operand(&arg.node, span)?);
 			}
-			let field = structure::ident(tcx.item_name(callee).as_str());
+			let field = self.cx.trait_field(callee);
 			let mut text = format!("{}.{field}", values[0].paren());
 			if values.len() == 1 {
 				text += " ()";
@@ -4364,6 +4382,12 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let instance = ty::Instance::try_resolve(tcx, self.env, callee, gargs).ok().flatten();
 		let did = instance.map_or(callee, |i| i.def_id());
 		let key = self.cx.std_key(did);
+		if gargs.types().any(|t| self.cx.contains_destructor(t)) {
+			return refuse(
+				span,
+				"a standard library call on a type with a `Drop` impl is not supported",
+			);
+		}
 		let call = model::Call {
 			callee,
 			gargs,

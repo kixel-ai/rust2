@@ -160,23 +160,23 @@ pub mod cases {
 		}
 
 		pub trait Read {
-			fn read(&self) -> u8;
+			fn id(&self) -> u8;
 		}
 
 		impl Read for Fresh {
-			fn read(&self) -> u8 {
+			fn id(&self) -> u8 {
 				self.0
 			}
 		}
 
 		impl<T: Clone + Read> Read for Kept<T> {
-			fn read(&self) -> u8 {
-				super::dup_generic(&self.0).read()
+			fn id(&self) -> u8 {
+				super::dup_generic(&self.0).id()
 			}
 		}
 
 		fn read(obj: &dyn Read) -> u8 {
-			obj.read()
+			obj.id()
 		}
 
 		pub fn dyn_clone(x: u8) -> u8 {
@@ -185,7 +185,7 @@ pub mod cases {
 
 		pub fn arc_clone(x: u8) -> u8 {
 			let obj: std::sync::Arc<dyn Read> = std::sync::Arc::new(Kept(Fresh(x)));
-			obj.read()
+			obj.id()
 		}
 
 		struct Checked(u8);
@@ -196,17 +196,17 @@ pub mod cases {
 			}
 		}
 
-		struct Dropped<'a, T: Clone>(&'a T);
+		struct Dropped<'a, A, B: Clone>(&'a A, &'a B);
 
-		impl<T: Clone> Drop for Dropped<'_, T> {
+		impl<B: Clone, A> Drop for Dropped<'_, A, B> {
 			fn drop(&mut self) {
-				let _ = super::dup_generic(self.0);
+				let _ = super::dup_generic(self.1);
 			}
 		}
 
 		pub fn drop_clone(x: u8) -> u8 {
 			let input = Checked(x);
-			let _dropped = Dropped(&input);
+			let _dropped = Dropped(&(), &input);
 			input.0
 		}
 
@@ -220,6 +220,21 @@ pub mod cases {
 
 		pub fn derived_clone(x: u8) -> Option<u8> {
 			via_closure(&Outer(Some(Fresh(x)))).0.map(|fresh| fresh.0)
+		}
+
+		#[derive(Clone)]
+		struct Tagged<T>(u8, std::sync::Arc<T>);
+
+		struct NotClone;
+
+		impl Clone for Tagged<NotClone> {
+			fn clone(&self) -> Self {
+				Tagged(0, self.1.clone())
+			}
+		}
+
+		pub fn selected_clone(x: u8) -> u8 {
+			super::dup_generic(&Tagged(x, std::sync::Arc::new(NotClone))).0
 		}
 
 		pub fn lazy_clone(x: u8, y: u8) -> bool {
@@ -238,6 +253,55 @@ pub mod cases {
 			let mut original = std::collections::BTreeMap::new();
 			original.insert(1, Fresh(x));
 			super::dup_generic(&original).get(&1).map(|fresh| fresh.0)
+		}
+
+		#[derive(Copy, PartialEq, Eq, PartialOrd, Ord)]
+		pub struct Zeroed(pub u8);
+
+		impl Clone for Zeroed {
+			fn clone(&self) -> Self {
+				Zeroed(0)
+			}
+		}
+
+		pub fn extend_copy(v: &mut Vec<Zeroed>, s: &[Zeroed]) {
+			v.extend_from_slice(s)
+		}
+
+		/// Extending by references clones each item, which `Zeroed`'s `clone` does not copy.
+		pub fn extend_refs(v: &mut Vec<Zeroed>, z: &Zeroed) {
+			v.extend(std::iter::once(z))
+		}
+
+		/// An iterator written here whose `next` clones its `T`.
+		pub struct Again<T> {
+			pub item: T,
+			pub left: u8,
+		}
+
+		impl<T: Clone> Iterator for Again<T> {
+			type Item = T;
+
+			fn next(&mut self) -> Option<T> {
+				self.left = self.left.checked_sub(1)?;
+				Some(self.item.clone())
+			}
+		}
+
+		/// `collect` calls `Again`'s `next` with the selected `Clone` of `Fresh`.
+		pub fn again_reset(r: Fresh) -> Vec<Fresh> {
+			Again { item: r, left: 2 }.collect()
+		}
+
+		/// Lazy iterators flattened out of lazy items.
+		pub fn flat_lazy(v: &[u8], w: &[u8]) -> usize {
+			v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| c + b)).count()
+		}
+
+		pub fn extend_set(z: &Zeroed) -> Option<Zeroed> {
+			let mut set = std::collections::BTreeSet::new();
+			set.extend(std::iter::once(z));
+			set.pop_first()
 		}
 	}
 
@@ -1607,6 +1671,27 @@ pub mod cases {
 	/// over an iterator written here, which only its `next` steps: each item is made when a
 	/// consumer asks, so a later panic never happens once `any` stops before it.
 	pub mod scans {
+		pub(crate) fn running(v: &[u8]) -> impl Iterator<Item = u8> {
+			v.iter().scan(0u8, |t, b| {
+				*t ^= *b;
+				Some(*t)
+			})
+		}
+
+		/// A scan counted, which reads every item.
+		pub fn scan_counted(v: &[u8]) -> usize {
+			running(v).count()
+		}
+
+		/// A scan stepped by a `for` loop.
+		pub fn scan_looped(v: &[u8]) -> u8 {
+			let mut last = 0;
+			for t in running(v) {
+				last = t;
+			}
+			last
+		}
+
 		use super::adaptors::Fall;
 
 		/// The segments between `/`s, as moq-pattern's `Parts` walks a path.
@@ -1752,6 +1837,19 @@ unsafe impl std::alloc::Allocator for Arena {
 
 /// Outside the subset, each refused at its span.
 pub mod refused {
+	struct Guard<'a>(&'a u8);
+
+	impl Drop for Guard<'_> {
+		fn drop(&mut self) {
+			let _ = *self.0 + 1;
+		}
+	}
+
+	/// `unwrap_or` drops an unused default inside the standard library.
+	pub fn drop_unused(a: u8, b: u8) -> u8 {
+		*Some(Guard(&a)).unwrap_or(Guard(&b)).0
+	}
+
 	use super::Arena;
 	use std::cell::Cell;
 	use std::collections::BTreeSet;
@@ -1876,19 +1974,6 @@ pub mod refused {
 		it.any(|x| x == 0)
 	}
 
-	#[derive(Copy)]
-	pub struct Zeroed(pub u8);
-
-	impl Clone for Zeroed {
-		fn clone(&self) -> Self {
-			Zeroed(0)
-		}
-	}
-
-	pub fn extend_copy(v: &mut Vec<Zeroed>, s: &[Zeroed]) {
-		v.extend_from_slice(s)
-	}
-
 	#[derive(Clone)]
 	pub struct Tree {
 		pub children: Vec<Tree>,
@@ -1896,31 +1981,6 @@ pub mod refused {
 
 	pub fn grow(v: &mut Vec<Tree>, s: &[Tree]) {
 		v.extend_from_slice(s)
-	}
-
-	/// Extending by references clones each item, which `Zeroed`'s `clone` does not copy.
-	pub fn extend_refs(v: &mut Vec<Zeroed>, z: &Zeroed) {
-		v.extend(std::iter::once(z))
-	}
-
-	/// An iterator written here whose `next` clones its `T`.
-	pub struct Again<T> {
-		pub item: T,
-		pub left: u8,
-	}
-
-	impl<T: Clone> Iterator for Again<T> {
-		type Item = T;
-
-		fn next(&mut self) -> Option<T> {
-			self.left = self.left.checked_sub(1)?;
-			Some(self.item.clone())
-		}
-	}
-
-	/// `collect` calls `Again`'s `next` with the selected `Clone` of `Reset`.
-	pub fn again_reset(r: Reset) -> Vec<Reset> {
-		Again { item: r, left: 2 }.collect()
 	}
 
 	/// An iterator written here whose `next` clones its `T`, which only `Skipped`'s
@@ -2077,30 +2137,9 @@ pub mod refused {
 		Folded.map(|x| x + 1).any(|x| x == 2)
 	}
 
-	fn running(v: &[u8]) -> impl Iterator<Item = u8> {
-		v.iter().scan(0u8, |t, b| {
-			*t ^= *b;
-			Some(*t)
-		})
-	}
-
-	/// A scan counted, which reads every item.
-	pub fn scan_counted(v: &[u8]) -> usize {
-		running(v).count()
-	}
-
-	/// A scan stepped by a `for` loop.
-	pub fn scan_looped(v: &[u8]) -> u8 {
-		let mut last = 0;
-		for t in running(v) {
-			last = t;
-		}
-		last
-	}
-
 	/// A scan filtered.
 	pub fn scan_filtered(v: &[u8]) -> bool {
-		running(v).filter(|t| *t > 3).any(|t| t == 9)
+		super::cases::scans::running(v).filter(|t| *t > 3).any(|t| t == 9)
 	}
 
 	/// A scan by a closure that changes what it captures.
@@ -2378,11 +2417,6 @@ pub mod refused {
 	/// A closure that may panic over a flat map's lazy items, which makes each one's run at once.
 	pub fn flat_then_bump(v: &[u8]) -> Vec<u8> {
 		v.iter().map(|&b| b + 1).flat_map(|b| [b, b]).map(|c| c + 1).collect()
-	}
-
-	/// Lazy iterators flattened out of lazy items.
-	pub fn flat_lazy(v: &[u8], w: &[u8]) -> usize {
-		v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| c + b)).count()
 	}
 
 	/// `BTreeMap::range`, which panics on bounds out of order only once the map has held an

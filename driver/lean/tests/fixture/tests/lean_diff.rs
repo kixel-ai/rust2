@@ -342,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(56);
+	let kind = 1 + rng.below(57);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -885,9 +885,31 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || cases::cloning::arc_clone(x));
 			outcome(&mut w, || cases::cloning::drop_clone(x));
 			outcome(&mut w, || cases::cloning::derived_clone(x));
+			outcome(&mut w, || cases::cloning::selected_clone(x));
 			outcome(&mut w, || cases::cloning::lazy_clone(x, u8::MAX));
 			outcome(&mut w, || cases::cloning::flat_clone(x));
 			outcome(&mut w, || cases::cloning::map_clone(x));
+		}
+		57 => {
+			use cases::cloning::{self, Fresh, Zeroed};
+			let (v, s, x) = (rng.bytes(), rng.bytes(), rng.byte());
+			w.put(&v).put(&s).put(x);
+			outcome(&mut w, || {
+				let mut v: Vec<_> = v.iter().copied().map(Zeroed).collect();
+				let s: Vec<_> = s.iter().copied().map(Zeroed).collect();
+				cloning::extend_copy(&mut v, &s);
+				v.into_iter().map(|z| z.0).collect::<Vec<_>>()
+			});
+			outcome(&mut w, || {
+				let mut v: Vec<_> = v.iter().copied().map(Zeroed).collect();
+				cloning::extend_refs(&mut v, &Zeroed(x));
+				v.into_iter().map(|z| z.0).collect::<Vec<_>>()
+			});
+			outcome(&mut w, || cloning::extend_set(&Zeroed(x)).map(|z| z.0));
+			outcome(&mut w, || cloning::again_reset(Fresh(x)).into_iter().map(|a| a.0).collect::<Vec<_>>());
+			outcome(&mut w, || scans::scan_counted(&v));
+			outcome(&mut w, || scans::scan_looped(&v));
+			outcome(&mut w, || cloning::flat_lazy(&v, &s));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();
