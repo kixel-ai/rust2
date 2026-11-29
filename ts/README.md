@@ -1186,7 +1186,8 @@ they need.
 - A `BTreeMap` is std's B-tree, ported: nodes of up to 11 keys with their values,
   children below internal ones, each searched from its first key by `key.cmp(k)`, split,
   merged, and evened out with a sibling where std's are, built by `collect` and
-  `split_off` as std's builds them, and cloned node for node, so a key's own `cmp` runs
+  `split_off` as std's builds them, `append` as std's `merge` does, by a cursor that
+  walks the tree from the first key's place, and cloned node for node, so a key's own `cmp` runs
   on the same keys in the same order as std's. A search by another type the keys lend by
   the crate's own `Borrow` is an `rs.By`, which orders that type by its own `cmp` against
   each key's `borrow`, as std's does. Iterators climb and descend leaf edges as

@@ -57,7 +57,7 @@ Decided with the maintainer on 2026-10-27, from a census of the model's 22 publi
 - The end-to-end work stays here: the model's roots, its differential harness, and the
   `frames.ts` workload. moq writes the binding files `model.toml` names, in its own tree.
 
-The census at the pin on 2026-11-29 (moq `860db61`): 60 refusals: 47 are moq's, for its research quest, and 13 are translation's own.
+The census at the pin on 2026-11-29 (moq `860db61`): 49 refusals: 47 are moq's, for its research quest, and 2 are translation's own.
 `Timestamp` alone refuses nothing, and the [model fixture](/ts/README.md#tests)'s harness
 runs it against native moq-net at the pin; each case it adds as a type translates. Every
 other root reaches the rest of the model: kio's `log.rs` casts pointers to bytes and back as its segments (4 refusals), and retires
@@ -65,7 +65,7 @@ them through crossbeam-epoch, whose tagged pointers and inline closures translat
 good (31 refusals, all of crossbeam-epoch's), so moq rewrites or drops them; and moq reads seven addresses as integers (`model/cache.rs`, `model/frame.rs`,
 `model/track/admits.rs`), which it keys by an explicit id instead, as decided below.
 Five more are moq's own `unsafe` in `model/track.rs`'s `Slot`, for the same moq quest. The last
-13 are calls and shapes translation does not map yet, which [translator gaps](/quest/m2/ts-model/gaps.md) owns. smallvec maps into the runtime,
+2 are `kio::clock::Rng`'s `random` and `random_range`, which [ts-configless](/quest/m3/ts-configless.md) owns with kio's clock. smallvec maps into the runtime,
 its `SmallVec` an `rs.Vec` (decided with the maintainer on 2026-11-07, in the quest audit,
 under rule 2 of [m3's unsafe policy](/quest/m3/README.md); rejected: moq dropping smallvec).
 
