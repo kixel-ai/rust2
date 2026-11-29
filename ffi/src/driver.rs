@@ -355,6 +355,8 @@ struct Export {
 	loaded: merge::span::Loaded,
 	/// The API an earlier export wrote, which this one's must not break.
 	baseline: Option<PathBuf>,
+	/// Where the export records what it wrote, for the next one to reuse.
+	reuse: Option<PathBuf>,
 	/// The `PROFILE` cargo gives a build script of the check.
 	profile: String,
 	/// The directory cargo builds the check's profile in, unless another's could share it.
@@ -434,6 +436,9 @@ impl Export {
 		let baseline = std::env::var_os(config::env::BASELINE)
 			.filter(|p| !p.is_empty())
 			.map(PathBuf::from);
+		let reuse = std::env::var_os(config::env::REUSE)
+			.filter(|p| !p.is_empty())
+			.map(PathBuf::from);
 		let profile = std::env::var(config::env::PROFILE).map_err(|_| format!("{} is unset", config::env::PROFILE))?;
 		let profile_dir =
 			std::env::var(config::env::PROFILE_DIR).map_err(|_| format!("{} is unset", config::env::PROFILE_DIR))?;
@@ -466,6 +471,7 @@ impl Export {
 			roots,
 			loaded: Default::default(),
 			baseline,
+			reuse,
 			profile,
 			profile_dir,
 			cfgs,
@@ -774,7 +780,34 @@ impl Export {
 	}
 
 	/// Write the export of `api` into `out`, or fail on two items that share a C name.
+	/// Without a baseline or an error, an export of the same inputs as the last one into
+	/// `out`, whose files are all as it wrote them, writes only its API again: the checks it
+	/// skips passed on those inputs, as the last export recorded them only once all had.
 	fn export(&self, tcx: TyCtxt<'_>, mut target: merge::Target, out: &Path) -> Result<(), String> {
+		let prefix = crate::abi::prefix(&self.facade.lib).expect("checked before collecting");
+		let go = glue::go_module(out, &prefix)?;
+		let reuse = match (&self.reuse, &self.baseline) {
+			(Some(path), None) if tcx.dcx().has_errors().is_none() => {
+				let inputs = crate::reuse::Inputs {
+					target: &target,
+					facade: &self.facade,
+					patch: &self.patch,
+					crates: &self.crates,
+					out,
+					go: &go,
+					rust_version: std::env::var("CARGO_PKG_RUST_VERSION").ok(),
+				};
+				Some(crate::reuse::Reuse::new(path.clone(), &inputs)?)
+			}
+			_ => None,
+		};
+		if let Some(reuse) = &reuse {
+			if let Some(names) = reuse.reused(out, &glue::Owned::of(out, &prefix))? {
+				target.names = Some(names);
+				return target.write(&out.join(API_FILE), &self.spans(tcx));
+			}
+			reuse.forget()?;
+		}
 		let api = &target.api;
 		let abi = Abi::new(api, &self.facade.lib);
 		for (name, (first, first_span), (second, second_span)) in &abi.clashes {
@@ -830,6 +863,7 @@ impl Export {
 			facade: &self.facade,
 			patch: &self.patch,
 			crates: &self.crates,
+			go: &go,
 		};
 		let generated = glue.generate(out)?;
 		if let Some(path) = &self.baseline {
@@ -840,8 +874,14 @@ impl Export {
 		if !structure_kept || !names_complete || !names_kept {
 			return Ok(());
 		}
-		target.names = Some(generated.write()?);
-
+		let hashed = (reuse.as_ref())
+			.map(|_| crate::reuse::hashed(out, generated.files()))
+			.transpose()?;
+		let names = generated.write()?;
+		if let (Some(reuse), Some(files)) = (&reuse, hashed) {
+			reuse.record(files, &names)?;
+		}
+		target.names = Some(names);
 		target.write(&out.join(API_FILE), &self.spans(tcx))
 	}
 }

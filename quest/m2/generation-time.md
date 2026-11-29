@@ -17,14 +17,18 @@ incremental compilation on, a Lean body edit's translation fell from 7.2 s to 1.
 whole route from 11.6 s to 6.3 s, or 2.6 s with only changed modules rechecked, as `lake`
 would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
 
-- **FFI**, about 30 s in the dev profile, has no gain yet. Its stages are the export (a null
-  one takes 9.6 s, 5.5 s of it writing every language's binding and the glue), the glue's
-  build, which compiles the moq crates the export just checked a second time with other
-  flags, and a 3.6 s link of the C caller against the dev `libmoq.a`. Prototype, in this
-  order: skipping the bindings whose API and leaves are unchanged, keyed on the export's
-  content, never on signatures alone, since a body edit can change a leaf; then sharing one
-  compilation between the check and the build. Find why the first body edit's glue build took
-  150 s on 40 CPU seconds in two runs while later ones took 8 to 13 s. Measure `ffi-release`.
+- **FFI**: an export whose bindings are generated from what the last one's were, as after a
+  body edit, now reuses them, so the facade's compile fell from 6.9 to 2.6 s. What sets the
+  time now ([results](/bench/generation/README.md#results)): a signature edit still generates
+  every binding, about 5.5 s, of which Node, Dart, and React Native take about 1 s each, and
+  `doc::links` rebuilds its index for every file it renders; the dev glue build recompiles
+  moq-net and every moq crate above it, and writes a 417 MB `libmoq.a` and links a 137 MB
+  `libmoq.so` every time, both crate types and full debug info; the C caller's link of that
+  archive takes 3.6 s. In `ffi-release`, the glue's fat-LTO build, 260 to 420 s an edit, sets
+  the time. The check cannot share its compilation with the glue's build: it compiles every
+  crate under the release profile with the leaf proofs' flags, overflow checks among them,
+  which a shipped build must not take. On a shared host, mbx's scheduler gates compiles on
+  memory pressure for minutes, which is the host's, not the route's.
 - **TypeScript**: rust2-ts's own lowering, writing, and `tsc` check are about 4 s of the 5.5 s
   translation. Profile them on the body edit before choosing.
 - **Lean**: `Rust.lean`, which no edit changes, is rechecked on every run for 2 to 4 s; the

@@ -5530,7 +5530,9 @@ fn go(module: &Path, args: &[&str]) -> Command {
 
 /// Exporting an unchanged crate again moves no file's mtime, the lockfile's included, so a
 /// build of the export stays fresh, and drops a file it no longer writes from a directory
-/// it owns, but none from React Native's `libs/`, which the app builds into.
+/// it owns, but none from React Native's `libs/`, which the app builds into. That export
+/// reuses the first's files, but writes again one changed since, and every file once the
+/// API changes.
 #[test]
 fn reexport() {
 	let package = package("reexport", &[]);
@@ -5566,6 +5568,17 @@ fn reexport() {
 		let file = std::fs::File::options().write(true).open(file).unwrap();
 		file.set_modified(past).unwrap();
 	}
+	// The record of what the export wrote, which an export that reuses it leaves alone.
+	let exports = package.join("build").join("exports");
+	let records = files(&exports);
+	assert_eq!(records.len(), 1, "{records:?}");
+	let record = &records[0];
+	std::fs::File::options()
+		.write(true)
+		.open(record)
+		.unwrap()
+		.set_modified(past)
+		.unwrap();
 	let stray = out.join("go").join("stray").join("stray.go");
 	step::write(&stray, "package stray\n");
 	let built = out
@@ -5591,6 +5604,27 @@ fn reexport() {
 	assert!(
 		!stray.parent().unwrap().exists(),
 		"the export kept what it no longer writes"
+	);
+	let reused = || std::fs::metadata(record).unwrap().modified().unwrap() == past;
+	assert!(reused(), "the export of an unchanged crate generated its files again");
+	let header = out.join("include").join("reexport.h");
+	let written = std::fs::read_to_string(&header).unwrap();
+	step::write(&header, "changed\n");
+	export();
+	assert_eq!(
+		std::fs::read_to_string(&header).unwrap(),
+		written,
+		"the export reused a file changed since"
+	);
+	assert!(!reused(), "the export kept the record of files that changed since");
+	step::write(
+		&package.join("src").join("lib.rs"),
+		"pub fn one() -> u32 {\n\t1\n}\n\npub fn two() -> u32 {\n\t2\n}\n",
+	);
+	export();
+	assert!(
+		std::fs::read_to_string(&header).unwrap().contains("reexport_two("),
+		"the export reused the files of another API"
 	);
 }
 

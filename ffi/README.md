@@ -79,7 +79,11 @@ web's TypeScript over a Node-API addon the crate builds with `--features node`.
 An export again rewrites only the files whose content changed, and removes from
 `include/<prefix>/`, `go/`, `web/`, `node/`, and `react-native/` but its `libs/`, which the app builds
 into, only what it no longer writes, so a build of an unchanged
-export stays fresh. The crate's version, `0.0.0+<hash>`, hashes its Rust sources and
+export stays fresh. An export whose bindings are generated from what the last one into the
+same directory had, as after an edit inside a function body, which moves only spans, generates
+none of them again: it keeps a record of each file it wrote in the check's target directory,
+and once each is still as written, writes only `api.json` again. A `--baseline`, or a
+target directory emptied, generates every file. The crate's version, `0.0.0+<hash>`, hashes its Rust sources and
 manifest, so exports that differ build apart in a target directory they share.
 
 It reads no config: the package is in the current directory unless `--manifest-path` says

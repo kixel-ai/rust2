@@ -41,12 +41,15 @@ dotfiles do (`build.incremental = false`, for mbx). rust2-ts and rust2-lean set 
 own check unless the caller did, so it changes only the FFI route and the translators'
 before rows. `--lean-reuse` checks only the Lean modules
 whose source or imports changed, as `lake` would. `--verify` fails a warm run of a translator
-whose output differs from a translation from an emptied target directory.
+whose output differs from a translation from an emptied target directory, or on the FFI
+routes, a warm export whose files, the glue's build aside, differ from a fresh export's into an
+empty directory, from an emptied target directory.
 
 ## Stages
 
 - **ffi**: `standin` writes the facade; `export` runs rust2-ffi, a `cargo check` of the
-  facade and the moq crates it reaches, then every language's binding and the glue crate;
+  facade and the moq crates it reaches, then every language's binding and the glue crate,
+  unless the last export's are still those of the same inputs;
   `build` builds the glue in the route's profile (`ffi-dev` or `ffi-release`); `link` links
   [base.c](consumers/base.c) against its `libmoq.a`; `run` runs it.
 - **ts**: `translate` runs rust2-ts, a `cargo check` of moq-net that translates its codec
@@ -97,10 +100,8 @@ CPU time follows the wall time within a second in every cell but the cold ones.
 - **Cold**: 13 to 26 s for the translators, most of it compiling moq-net's dependencies. Both
   run as every crate's `RUSTC_WRAPPER`, so mbx serves none of them.
 
-The FFI route in the dev profile with `--incremental`, its second round alone. In the first
-round of this run and of an earlier one, the glue's build after the first body edit took 150
-to 160 s of wall time on 38 to 53 CPU seconds, and the next edit's 105 s on 15, unexplained;
-every later build took 8 to 13 s. mbx compiles in the process tree, so the CPU time counts it.
+The FFI route in the dev profile with `--incremental`, its second round alone, before the
+export reused its bindings:
 
 | edit | standin | export | build | link | total |
 |---|---|---|---|---|---|
@@ -108,15 +109,36 @@ every later build took 8 to 13 s. mbx compiles in the process tree, so the CPU t
 | body | 0.2 | 14.1 | 11.3 | 6.3 | 31.8 |
 | sig | 0.1 | 12.4 | 12.9 | 3.6 | 29.0 |
 
-- **export**: a null export takes 9.6 s, of which a `--api` run, the same check writing only
-  the API, takes 4.1: about 5.5 s writes every language's binding and the glue crate, which a
-  C caller does not read, on every export. An edit adds moq-net's and its dependents' check.
+- **export**: rust2-ffi wrote every language's binding and the glue crate on every export, which
+  a C caller does not read. On a null export, under load, collecting the API took 3.3 s, then
+  laying out the C ABI 1.2 s, generating the bindings 4.3 s (Node 1.2, Dart 1.0, React Native
+  0.9, the rest under 0.4 each), and writing them 0.4. A body edit changes none of what they
+  are generated from but spans, so an export whose inputs are the last one's now checks the files
+  it recorded and writes only `api.json` ([rust2-ffi](../../ffi/README.md)). Interleaved over
+  4 rounds of the body edit, the facade's compile, which collects and writes, fell from 6.5 to
+  7.2 s to 2.2 to 3.1 s, and the export's CPU time from 15.6 to 10.4 s (medians). A signature
+  edit still generates every binding. `--verify` held for 2 rounds of every edit.
 - **build**: the glue's dev build recompiles moq-net and every moq crate above it, a second
-  compilation of the same sources the export checked, with other flags.
-- **link**: linking the C caller against the dev `libmoq.a` takes 3.6 s on every edit.
+  compilation of the same sources the export checked, with other flags: the check compiles each
+  under the release profile with `-Zalways-encode-mir -Coverflow-checks=on -Zmir-opt-level=1`,
+  which its leaf proofs need and a shipped build must not take, so no artifact is shared. Each
+  build writes a 417 MB `libmoq.a` and links a 137 MB `libmoq.so`.
+- **link**: linking the C caller against the dev `libmoq.a`, full debug info, takes 3.6 s on
+  every edit, and 0.7 s against `ffi-release`'s.
+- **The 150 s builds**: a glue build that took minutes of wall time on 15 to 50 CPU seconds,
+  in this and earlier runs, waited in mbx's scheduler, which every cargo on the host shares:
+  it logged 89.8 s of waiting before admitting one body edit's moq-net, and in the hour of these
+  runs gated compiles 38 times on the host's memory pressure, 616 s in all, and 4 times on
+  available memory. On a shared host the export's wall time waits there too, so CPU time is the
+  measure; the runs after the change also served moq-net's check incrementally where the earlier
+  did not, so only the interleaved comparison above isolates the change.
 - The driver change does not move it: its analyzed package is the facade, which an edit
   recompiles anyway.
 
-Not measured: `ffi-release`, whose glue build is fat LTO in one codegen unit (417 s cold in
-[the binding benchmark](../ffi/README.md#build-median-from-an-emptied-target)); and the
-replay of native outcomes `just driver lean-moq` adds, a `cargo test` of moq-net.
+`ffi-release`, one round at rust2 `b748552b`, at a load of 14 to 38: the glue's build, fat LTO
+in one codegen unit, takes 260 to 420 s wall on 316 to 354 CPU s after every edit, and 253 s
+cold with mbx's cache warm; the export 75 to 170 s wall on 28 to 31 CPU s, its wait in mbx's
+scheduler; the link 0.7 s. The build sets the time to a release caller.
+
+Not measured: the replay of native outcomes `just driver lean-moq` adds, a `cargo test` of
+moq-net.

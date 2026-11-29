@@ -1,0 +1,145 @@
+//! Reuse of an earlier export's files when nothing they are generated from changed.
+//!
+//! Generating every language's binding of a large API takes seconds, and an edit inside a
+//! function body changes no input of it but the spans, which no binding prints. So an
+//! export keys what the bindings are generated from, and records the key, the names, and
+//! a hash of each file it wrote beside its check's build. A later export with the same key,
+//! whose files are all still as written, rewrites only its API, with that export's names.
+
+use std::collections::{BTreeMap, HashSet};
+use std::hash::Hasher;
+use std::path::{Path, PathBuf};
+
+use rustc_data_structures::stable_hash::StableHasher;
+
+use crate::config::Package;
+use crate::glue::{GoModule, Owned};
+use crate::lock::Names;
+use crate::merge;
+
+/// What the bindings of an export are generated from, besides the exporter itself.
+#[derive(serde::Serialize)]
+pub(crate) struct Inputs<'a> {
+	/// The API, its spans written as none.
+	pub(crate) target: &'a merge::Target,
+	pub(crate) facade: &'a Package,
+	pub(crate) patch: &'a str,
+	pub(crate) crates: &'a BTreeMap<String, String>,
+	/// The output directory, as given, which the glue's paths are relative to.
+	pub(crate) out: &'a Path,
+	pub(crate) go: &'a GoModule,
+	/// The facade's `rust-version`, which the glue's manifest declares.
+	pub(crate) rust_version: Option<String>,
+}
+
+/// An earlier export's record, which the next export into the same directory reads.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Stamp {
+	key: String,
+	names: Names,
+	/// Each file the export wrote, relative to its directory, with a hash of its content.
+	files: Vec<(PathBuf, String)>,
+}
+
+/// The record of the export into one directory.
+pub(crate) struct Reuse {
+	/// Where it is kept.
+	path: PathBuf,
+	key: String,
+}
+
+impl Reuse {
+	/// The record at `path` for an export of `inputs`.
+	pub(crate) fn new(path: PathBuf, inputs: &Inputs<'_>) -> Result<Self, String> {
+		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
+		let exe = std::fs::read(&exe).map_err(|err| format!("reading {}: {err}", exe.display()))?;
+		let mut hasher = Hashing(StableHasher::new());
+		hasher.0.write(&exe);
+		merge::span::blank(|| serde_json::to_writer(&mut hasher, inputs))
+			.map_err(|err| format!("keying the export: {err}"))?;
+		Ok(Self {
+			path,
+			key: format!("{:016x}", Hasher::finish(&hasher.0)),
+		})
+	}
+
+	/// The names of the earlier export of the same inputs into `out`, once each file it wrote
+	/// is still as written and what the export no longer writes is pruned, as writing the
+	/// export again would leave them; `None` if there was none, or a file differs.
+	pub(crate) fn reused(&self, out: &Path, owned: &Owned) -> Result<Option<Names>, String> {
+		let Ok(json) = std::fs::read(&self.path) else {
+			return Ok(None);
+		};
+		let Ok(stamp) = serde_json::from_slice::<Stamp>(&json) else {
+			return Ok(None);
+		};
+		if stamp.key != self.key {
+			return Ok(None);
+		}
+		for (path, hash) in &stamp.files {
+			match std::fs::read(out.join(path)) {
+				Ok(text) if hash_of(&text) == *hash => {}
+				_ => return Ok(None),
+			}
+		}
+		let files: Vec<PathBuf> = stamp.files.iter().map(|(path, _)| out.join(path)).collect();
+		owned.prune(&files.iter().map(PathBuf::as_path).collect::<HashSet<_>>())?;
+		Ok(Some(stamp.names))
+	}
+
+	/// Forget the earlier export, before this one writes any file.
+	pub(crate) fn forget(&self) -> Result<(), String> {
+		match std::fs::remove_file(&self.path) {
+			Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+				Err(format!("removing {}: {err}", self.path.display()))
+			}
+			_ => Ok(()),
+		}
+	}
+
+	/// Record the export of `files`, as [`hashed`] hashed them, once each is written, with
+	/// its `names`.
+	pub(crate) fn record(&self, files: Vec<(PathBuf, String)>, names: &Names) -> Result<(), String> {
+		let stamp = Stamp {
+			key: self.key.clone(),
+			names: names.clone(),
+			files,
+		};
+		let json = serde_json::to_string(&stamp).map_err(|err| format!("writing {}: {err}", self.path.display()))?;
+		crate::driver::write(&self.path, &json)
+	}
+}
+
+/// Each of an export's `files` in `out`, relative to it, with a hash of its content.
+pub(crate) fn hashed<'a>(
+	out: &Path,
+	files: impl Iterator<Item = (&'a Path, &'a str)>,
+) -> Result<Vec<(PathBuf, String)>, String> {
+	files
+		.map(|(path, text)| {
+			let relative =
+				(path.strip_prefix(out)).map_err(|_| format!("{} is outside {}", path.display(), out.display()))?;
+			Ok((relative.to_path_buf(), hash_of(text.as_bytes())))
+		})
+		.collect()
+}
+
+fn hash_of(bytes: &[u8]) -> String {
+	let mut hasher = StableHasher::new();
+	hasher.write(bytes);
+	format!("{:016x}", Hasher::finish(&hasher))
+}
+
+/// A writer that hashes what is written to it.
+struct Hashing(StableHasher);
+
+impl std::io::Write for Hashing {
+	fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+		self.0.write(bytes);
+		Ok(bytes.len())
+	}
+
+	fn flush(&mut self) -> std::io::Result<()> {
+		Ok(())
+	}
+}
