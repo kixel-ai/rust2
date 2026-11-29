@@ -292,7 +292,8 @@ the builder unpacks over its checkout before reading the checks.
     `<lib>/native/<target>/<file>.xz`, beside the index `<lib>/<lib>.natives` naming them, from which
     the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). Each is XZ-compressed by
     Python's liblzma at preset 9e, behind the x86 branch filter on x86_64, with a dictionary no
-    larger than the library, which is all its decoder allocates, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
+    larger than the library, which the header rounds up to the next 2^n or 3·2^(n-1) bytes, what
+    its decoder allocates, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
     AAR's libraries take, and the JVM, which loads only a file, copies one out before loading
     it anyway, so decompressing costs only that one copy. The AAR,
     `<crate>-<version>.aar`, holds the Android libraries in `jni/`, the classes as
