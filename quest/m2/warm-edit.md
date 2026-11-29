@@ -15,24 +15,28 @@ moq-relay runs it and counts wrong results. Measured on 2026-11-29: warm Cargo t
 5.2 s for the sync edit and 6.0 s for the async one, 31 ms of it moq-relay reaching the
 edit, so 100× leaves about 25 ms to compile it. Compiling and linking set the rest: an
 early cutoff of the dependents saves at most 2.4× ([fork ledger](/quest/m4/fork.md)),
-so only compiling the changed functions alone, as ra-jit and Blaze do, can get there.
-Neither does on moq today: ra-jit hands every async edit to cargo and links a relay that
-never runs the sync edit, and Blaze builds no moq-relay at all.
+so only compiling the changed functions alone, as Blaze does, can get there.
+It does not on moq today: ra-jit, Blaze's name until its 2026-10-24 rename, pinned at
+`d4f6027`, hands every async edit to cargo and links a relay that never runs the sync edit,
+and current Blaze builds no moq-relay at all.
 
 Decided 2026-11-29 by the `/quest-run` coordinator while the maintainer was away, open to
 the maintainer at review: wait on Blaze, the one candidate that compiles only the changed
 functions, with no daemon (rejected: prototyping function-level patching on stock rustc in
 rust2, an XL compiler project; closing the quest at the measured baseline).
 
+Decided 2026-11-29 (maintainer, /quest-run): ✅ file nothing at indexable-inc/blaze for now
+(rejected: file the moq-relay build blockers and the hang; file only the build blockers).
+The hang was seen on pre-rename `d4f6027` and cannot be checked on current Blaze, which
+builds no moq-relay; recheck both once a release does.
+
 What remains, once a Blaze release builds moq-relay on x86-64 Linux: add it as a benchmark
 variant against Cargo on Blaze's own rustc, with the sync and async body edits and their
 exercise, and record the result beside the measurements above. Record evidence for a
 maintained fork in [its ledger](/quest/m4/fork.md).
 The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when they land.
+[Fold ra-jit into Blaze](/quest/m2/bench-ra-jit.md) drops the stale variant first.
 
 ## Waiting
 
-- Maintainer: file Blaze's moq-relay blockers (the lockfile with moq-auth's published self, usage-derive's Wasm proc macro, moq-congestion's imports, kio's borrow errors, out-of-package examples) and ra-jit's hanging sync edit at indexable-inc/blaze? Blaze takes AI-assisted contributions.
-  - File them (Recommended) - each blocks every moq edit, and moq is a reproducer they can run
-  - Do not file - wait for Blaze to find them
 - indexable-inc/blaze: a release builds moq-relay on x86-64 Linux, the benchmark runner's platform, at the benchmark's moq pin. Check that the newest [release](https://github.com/indexable-inc/blaze/releases) ships an `x86_64-unknown-linux-gnu` archive, then run its `blaze build -p moq-relay` in the pinned moq checkout and see it exit 0.
