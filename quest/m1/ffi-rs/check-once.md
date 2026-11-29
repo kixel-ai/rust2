@@ -36,4 +36,4 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 
 ## Related
 
-- [Spike shared rs runtime](/quest/m1/ffi-rs/multi-package-spike.md) - where `rs.Str` and the wrappers live
+- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where `rs.Str` and the wrappers live

@@ -45,5 +45,5 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 ## Related
 
 - [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this
-- [Spike shared rs runtime](/quest/m1/ffi-rs/multi-package-spike.md) - where the `rs.*` types live
+- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` types live
 - [Shrink generated glue](/quest/m1/ffi-size/codegen-size.md) - the glue budget per-`T` exports spend
