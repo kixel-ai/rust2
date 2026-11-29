@@ -480,8 +480,6 @@ bench_corpus() { # corpus dir
                 [[ -n $exercise ]] || die "corpus $corpus names a body edit but no exercise to run it"
                 run=("$bench/$exercise" "$dir/${edit[0]}")
             fi
-            # Only this scenario's marker: another body edit's would print first.
-            git -C "$dir" checkout -q -- .
             # Add the marker and build it, so each timed run is an edit.
             "$bench/run.sh" edit "$dir/${edit[0]}" "${edit[@]:1}"
             for variant in "${active[@]}"; do
@@ -502,6 +500,8 @@ bench_corpus() { # corpus dir
         for variant in "${active[@]}"; do
             summarize_runs "$corpus" "$scenario" "$variant"
         done
+        # Undo the edit, so no later scenario builds it, and no body edit sees another's marker print first.
+        git -C "$dir" checkout -q -- .
     done
     unset CARGO_INCREMENTAL
 

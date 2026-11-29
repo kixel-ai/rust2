@@ -19,6 +19,9 @@ want=$(sed -n 's/.*"rust2 bench edit \([0-9]*\)".*/\1/p' "$file")
     exit 1
 }
 
+# The caller's log filter or relay settings would override the flags below.
+unset RUST_LOG "${!MOQ_@}"
+
 tmp=$(mktemp -d)
 pids=()
 cleanup() {
@@ -40,7 +43,8 @@ origin=$!
 outcome=none
 deadline=$((SECONDS + 30))
 : >"$log"
-while ((SECONDS < deadline)) && IFS= read -r -t 30 line <&3; do
+# Each read waits only for what is left of the deadline, so no marker counts after it.
+while ((SECONDS < deadline)) && IFS= read -r -t $((deadline - SECONDS)) line <&3; do
     printf '%s\n' "$line" >>"$log"
     case $line in
         *"rust2 bench edit "*)
