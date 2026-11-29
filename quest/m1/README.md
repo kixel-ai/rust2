@@ -37,3 +37,8 @@ Decided 2026-11-28 (maintainer, `/quest-plan` in rust2): ✅ [shrinking rust2-ff
 joins m1, since moq is waiting on `rust2-ffi` for its binding switch and Maven Central releases
 already hit Central's monthly limit (rust2's `moq` stand-in Maven package is ~216 MB and React Native
 is 201 MB on nightly `46160797506`). Rejected: Kotlin/Maven only; dropping the work.
+
+Decided 2026-11-29 (maintainer, `/quest-plan` in rust2): ✅ the [rs.* std wrapper and multi-package export spikes](/quest/m1/ffi-rs/README.md)
+join m1, with implementation quests gated on the spike reports, so `moq` can decide before cutting its
+first `rust2-ffi` public API whether to adopt `rs.*` wrappers (superseding [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)'s `future-mut-value`)
+and split `moq-ffi` into separate packages (`moq-net`, `moq-video`, `moq-audio`). Rejected: everything in m2; spikes and full implementation both in m1; `rs.*` only; multi-package only; drop.
