@@ -116,7 +116,7 @@ export reused its bindings:
   are generated from but spans, so an export whose inputs are the last one's now checks the files
   it recorded and writes only `api.json` ([rust2-ffi](../../ffi/README.md)). Interleaved over
   4 rounds of the body edit, the facade's compile, which collects and writes, fell from 6.5 to
-  7.2 s to 2.2 to 3.1 s, and the export's CPU time from 15.6 to 10.4 s (medians). A signature
+  7.2 s to 2.2 to 3.1 s, and the export's CPU time from 16.0 to 10.6 s (medians). A signature
   edit still generates every binding. `--verify` held for 2 rounds of every edit.
 - **build**: the glue's dev build recompiles moq-net and every moq crate above it, a second
   compilation of the same sources the export checked, with other flags: the check compiles each
