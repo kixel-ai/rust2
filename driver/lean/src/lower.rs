@@ -12,7 +12,7 @@ use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, DefIndex, LOCAL_CRATE};
 use rustc_hir::definitions::DefPathData;
-use rustc_middle::mir::interpret::GlobalId;
+use rustc_middle::mir::interpret::{GlobalAlloc, GlobalId, Scalar};
 use rustc_middle::mir::{
 	self, AggregateKind, AssertKind, BasicBlock, BinOp, Body, BorrowKind, CastKind, Local, Operand, Place,
 	ProjectionElem, Rvalue, StatementKind, TerminatorKind, UnOp, VarDebugInfoContents,
@@ -436,7 +436,7 @@ impl<'tcx> Cx<'tcx> {
 		// A name the emitted code uses unqualified, which a body in its namespace would
 		// resolve to this type instead.
 		if structure::LEAN_NAMES.contains(&item.as_str()) {
-			last.push('\'');
+			structure::prime(&mut last);
 		}
 		parts.push(last);
 		parts.join(".")
@@ -495,7 +495,7 @@ impl<'tcx> Cx<'tcx> {
 				}
 			});
 		if clash {
-			name.push('\'');
+			structure::prime(&mut name);
 		}
 		self.qualify(did.krate, name)
 	}
@@ -1016,6 +1016,10 @@ impl<'tcx> Cx<'tcx> {
 				out: Vec::new(),
 			};
 			mir::visit::Visitor::visit_body(&mut found, body);
+			// A promoted value, such as a function pointer borrowed for `'static`.
+			for promoted in tcx.promoted_mir(did) {
+				mir::visit::Visitor::visit_body(&mut found, promoted);
+			}
 			let root = tcx.typeck_root_def_id(did);
 			uses.extend(
 				found
@@ -1060,12 +1064,17 @@ impl<'tcx> Cx<'tcx> {
 		// generic function calls through its parameter's trait bound: every function instance
 		// the package's non-generic functions, constants, and statics reach, resolved from each
 		// body's MIR rather than by codegen's collector, which would evaluate constants in bodies
-		// a check build never compiles. It expands only instances that can reach translated code,
-		// at most the recursion limit deep, as a build does, and reports each at the use in a
-		// non-generic body of the package that reached it. An origin already refused is not
-		// refused again.
+		// a check build never compiles. It expands only instances of the package's own functions
+		// or that can reach translated code, at most the recursion limit deep in instances of one
+		// function, as a build does, and reports each at the use in a non-generic body of the
+		// package that reached it. An origin already refused is not refused again.
 		let limit = tcx.recursion_limit().0;
-		let mut stack: Vec<(ty::Instance<'tcx>, Option<Span>, usize)> = Vec::new();
+		enum Step<'tcx> {
+			Visit(ty::Instance<'tcx>, Option<Span>),
+			// The walk is done with the callees of an instance of this function.
+			Leave(DefId),
+		}
+		let mut stack = Vec::new();
 		for did in tcx.hir_body_owners().map(|d| d.to_def_id()) {
 			if tcx
 				.generics_of(tcx.typeck_root_def_id(did))
@@ -1074,23 +1083,35 @@ impl<'tcx> Cx<'tcx> {
 				continue;
 			}
 			match tcx.def_kind(did) {
-				DefKind::Fn | DefKind::AssocFn => stack.push((ty::Instance::mono(tcx, did), None, 0)),
+				DefKind::Fn | DefKind::AssocFn => stack.push(Step::Visit(ty::Instance::mono(tcx, did), None)),
 				// A function pointer a constant or static holds.
 				DefKind::Const | DefKind::AssocConst | DefKind::Static { .. } | DefKind::AnonConst => {
 					for (callee, span) in self.mono_uses(tcx.mir_for_ctfe(did), None) {
-						stack.push((callee, Some(span), 1));
+						stack.push(Step::Visit(callee, Some(span)));
 					}
 				}
 				_ => {}
 			}
 		}
-		let mut seen = HashSet::new();
-		while let Some((instance, span, depth)) = stack.pop() {
-			if !seen.insert(instance) {
+		let mut checked = HashSet::new();
+		let mut expanded = HashSet::new();
+		// How many instances of each function the path to the current one passes through.
+		let mut active: HashMap<DefId, usize> = HashMap::new();
+		while let Some(step) = stack.pop() {
+			let (instance, span) = match step {
+				Step::Visit(instance, span) => (instance, span),
+				Step::Leave(did) => {
+					*active.get_mut(&did).expect("entered before leaving") -= 1;
+					continue;
+				}
+			};
+			if expanded.contains(&instance) {
 				continue;
 			}
 			let at = span.unwrap_or_else(|| tcx.def_span(instance.def_id()));
-			if let Some(relied) = self.clone_params.get(&instance.def_id()).cloned() {
+			if checked.insert(instance)
+				&& let Some(relied) = self.clone_params.get(&instance.def_id()).cloned()
+			{
 				for (index, origin) in relied {
 					let t = instance.args.type_at(index as usize);
 					if !self.clone_copies(t, &mut Vec::new())
@@ -1102,64 +1123,216 @@ impl<'tcx> Cx<'tcx> {
 					}
 				}
 			}
-			// A body of its own, or a shim's, such as a closure's called by value; an intrinsic or a
-			// virtual call has none.
+			// A body of its own, or a shim's, such as a closure's called by value or drop glue; an
+			// intrinsic or a virtual call has none.
+			let did = instance.def_id();
 			let bodied = match instance.def {
 				ty::InstanceKind::Item(did) => tcx.is_mir_available(did),
 				ty::InstanceKind::Shim(..) => true,
 				_ => false,
 			};
-			if !bodied || !self.reaches_translated(instance) {
+			if !bodied || !(did.is_local() || self.reaches_translated(instance)) {
 				continue;
 			}
 			// Deeper nesting fails a build that reaches it, and code no build reaches never runs.
-			if depth >= limit {
+			// Drop glue nests four times deeper, as rustc allows it.
+			let depth = active.get(&did).copied().unwrap_or(0);
+			let glue = matches!(instance.def, ty::InstanceKind::Shim(ty::ShimKind::DropGlue(..)));
+			if (if glue { depth / 4 } else { depth }) > limit {
 				continue;
 			}
+			expanded.insert(instance);
+			*active.entry(did).or_default() += 1;
+			stack.push(Step::Leave(did));
 			// A use in a non-generic body of the package is where its types were chosen.
-			let root = tcx.typeck_root_def_id(instance.def_id());
+			let root = tcx.typeck_root_def_id(did);
 			let chosen = root.is_local() && !tcx.generics_of(root).requires_monomorphization(tcx);
 			let body = tcx.instance_mir(instance.def);
 			for (callee, use_span) in self.mono_uses(body, Some(instance)) {
-				stack.push((callee, if chosen { Some(use_span) } else { span }, depth + 1));
+				stack.push(Step::Visit(callee, if chosen { Some(use_span) } else { span }));
 			}
 		}
 		out
 	}
 
-	/// Each function instance `body` names, called or passed as a value, with its span: its
-	/// generic arguments instantiated with `instance`'s, and resolved to the impl that runs.
-	fn mono_uses(&self, body: &Body<'tcx>, instance: Option<ty::Instance<'tcx>>) -> Vec<(ty::Instance<'tcx>, Span)> {
-		struct Named<'tcx> {
-			out: Vec<(DefId, GenericArgsRef<'tcx>, Span)>,
-		}
-		impl<'tcx> mir::visit::Visitor<'tcx> for Named<'tcx> {
-			fn visit_const_operand(&mut self, c: &mir::ConstOperand<'tcx>, _: mir::Location) {
-				if let ty::FnDef(callee, args) = *c.ty().kind() {
-					self.out.push((callee, args.skip_binder(), c.span));
+	/// Each function instance `body` uses, with its span: called or passed as a value, held in a
+	/// constant it reads, put in a vtable it builds, or dropped. Its generic arguments are
+	/// instantiated with `instance`'s and resolved to the impl that runs.
+	fn mono_uses(
+		&self,
+		body: &'tcx Body<'tcx>,
+		instance: Option<ty::Instance<'tcx>>,
+	) -> Vec<(ty::Instance<'tcx>, Span)> {
+		let tcx = self.tcx;
+		let env = TypingEnv::fully_monomorphized();
+		let limit = tcx.recursion_limit().0;
+		let mut out = Vec::new();
+		// Each body to scan: the instance whose arguments it takes, the span of the use that read
+		// it when it is a constant's, and how many constants deep it is.
+		let mut bodies = vec![(body, instance, None, 0)];
+		while let Some((body, instance, read_at, depth)) = bodies.pop() {
+			let mut found = Named {
+				tcx,
+				body,
+				out: Vec::new(),
+			};
+			mir::visit::Visitor::visit_body(&mut found, body);
+			for (named, span) in found.out {
+				let span = read_at.unwrap_or(span);
+				match named {
+					Use::Fn(callee, args) => {
+						if let Some(args) = self.mono(instance, args)
+							&& let Some(i) = ty::Instance::try_resolve(tcx, env, callee, args).ok().flatten()
+						{
+							out.push((i, span));
+						}
+					}
+					// A constant's body is no deeper than a build evaluates.
+					Use::Const(_) if depth >= limit => {}
+					Use::Const(uv) => match uv.promoted {
+						Some(p) => bodies.push((&tcx.promoted_mir(uv.def)[p], instance, read_at, depth + 1)),
+						None => {
+							let Some(args) = self.mono(instance, uv.args) else {
+								continue;
+							};
+							let Some(c) = ty::Instance::try_resolve(tcx, env, uv.def, args).ok().flatten() else {
+								continue;
+							};
+							let cdid = c.def_id();
+							let ctfe = matches!(
+								tcx.def_kind(cdid),
+								DefKind::Const | DefKind::AssocConst | DefKind::AnonConst
+							);
+							if !ctfe || !(cdid.is_local() || self.reaches_translated(c)) {
+								continue;
+							}
+							// Another crate keeps a constant this simple as its value alone.
+							match tcx.trivial_const(cdid) {
+								Some((v, _)) => self.alloc_uses(v, span, &mut out),
+								None => bodies.push((tcx.mir_for_ctfe(cdid), Some(c), Some(span), depth + 1)),
+							}
+						}
+					},
+					Use::Value(v) => self.alloc_uses(v, span, &mut out),
+					Use::Unsize(source, target) => {
+						let (Some(source), Some(target)) = (self.mono(instance, source), self.mono(instance, target))
+						else {
+							continue;
+						};
+						if let Some((from, to)) = self.unsize_tails(source, target)
+							&& let ty::Dynamic(preds, ..) = *to.kind()
+							&& !from.is_trait()
+						{
+							self.vtable_uses(from, preds, span, &mut out);
+						}
+					}
+					Use::Closure(t) => {
+						if let Some(t) = self.mono(instance, t)
+							&& let ty::Closure(did, args) = *t.kind()
+						{
+							let i = ty::Instance::resolve_closure(tcx, did, args, ty::ClosureKind::FnOnce);
+							out.push((i, span));
+						}
+					}
+					Use::Drop(t) => {
+						if let Some(t) = self.mono(instance, t)
+							&& t.needs_drop(tcx, env)
+						{
+							out.push((ty::Instance::resolve_drop_glue(tcx, t), span));
+						}
+					}
 				}
 			}
 		}
+		out
+	}
+
+	/// `v` instantiated with `instance`'s arguments, or as it is outside any instance.
+	fn mono<T: ty::TypeFoldable<TyCtxt<'tcx>>>(&self, instance: Option<ty::Instance<'tcx>>, v: T) -> Option<T> {
+		let env = TypingEnv::fully_monomorphized();
+		match instance {
+			Some(i) => i
+				.try_instantiate_mir_and_normalize_erasing_regions(self.tcx, env, ty::EarlyBinder::bind(self.tcx, v))
+				.ok(),
+			None => self
+				.tcx
+				.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(v))
+				.ok(),
+		}
+	}
+
+	/// Each function an evaluated constant points to, directly or through memory it points to.
+	fn alloc_uses(&self, v: mir::ConstValue, span: Span, out: &mut Vec<(ty::Instance<'tcx>, Span)>) {
+		let tcx = self.tcx;
+		let mut todo = match v {
+			mir::ConstValue::Scalar(Scalar::Ptr(ptr, _)) => vec![ptr.provenance.alloc_id()],
+			mir::ConstValue::Indirect { alloc_id, .. } | mir::ConstValue::Slice { alloc_id, .. } => vec![alloc_id],
+			_ => Vec::new(),
+		};
+		let mut seen = HashSet::new();
+		while let Some(id) = todo.pop() {
+			if !seen.insert(id) {
+				continue;
+			}
+			match tcx.global_alloc(id) {
+				GlobalAlloc::Memory(alloc) => {
+					todo.extend(alloc.inner().provenance().ptrs().values().map(|p| p.alloc_id()))
+				}
+				GlobalAlloc::Function { instance } => out.push((instance, span)),
+				GlobalAlloc::VTable(ty, preds) => self.vtable_uses(ty, preds, span, out),
+				// A static is walked from its own initializer.
+				GlobalAlloc::Static(_) | GlobalAlloc::TypeId { .. } => {}
+			}
+		}
+	}
+
+	/// The methods and drop glue of `ty`'s vtable for trait object `preds`.
+	fn vtable_uses(
+		&self,
+		ty: Ty<'tcx>,
+		preds: &'tcx ty::List<ty::PolyExistentialPredicate<'tcx>>,
+		span: Span,
+		out: &mut Vec<(ty::Instance<'tcx>, Span)>,
+	) {
+		let tcx = self.tcx;
+		if let Some(principal) = preds.principal() {
+			let trait_ref = tcx.instantiate_bound_regions_with_erased(principal.with_self_ty(tcx, ty));
+			for entry in tcx.vtable_entries(trait_ref) {
+				if let ty::VtblEntry::Method(i) = entry {
+					out.push((*i, span));
+				}
+			}
+		}
+		if ty.needs_drop(tcx, TypingEnv::fully_monomorphized()) {
+			out.push((ty::Instance::resolve_drop_glue(tcx, ty), span));
+		}
+	}
+
+	/// The pointees an unsizing cast from `source` to `target` converts between: a sized type and
+	/// a trait object when it builds a vtable.
+	fn unsize_tails(&self, source: Ty<'tcx>, target: Ty<'tcx>) -> Option<(Ty<'tcx>, Ty<'tcx>)> {
 		let tcx = self.tcx;
 		let env = TypingEnv::fully_monomorphized();
-		let mut named = Named { out: Vec::new() };
-		mir::visit::Visitor::visit_body(&mut named, body);
-		named
-			.out
-			.into_iter()
-			.filter_map(|(callee, args, span)| {
-				let args = match instance {
-					Some(i) => i
-						.try_instantiate_mir_and_normalize_erasing_regions(tcx, env, ty::EarlyBinder::bind(tcx, args))
-						.ok()?,
-					None => tcx
-						.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(args))
-						.ok()?,
-				};
-				let resolved = ty::Instance::try_resolve(tcx, env, callee, args).ok().flatten()?;
-				Some((resolved, span))
-			})
-			.collect()
+		match (*source.kind(), *target.kind()) {
+			(ty::Pat(s, _), ty::Pat(t, _)) => self.unsize_tails(s, t),
+			(ty::Ref(_, s, _) | ty::RawPtr(s, _), ty::Ref(_, t, _) | ty::RawPtr(t, _)) => {
+				Some(tcx.struct_lockstep_tails_for_codegen(s, t, env))
+			}
+			_ if let (Some(s), Some(t)) = (source.boxed_ty(), target.boxed_ty()) => {
+				Some(tcx.struct_lockstep_tails_for_codegen(s, t, env))
+			}
+			// A smart pointer such as `Arc`: the one field `CoerceUnsized` converts, which is the
+			// one whose type changes, besides markers.
+			(ty::Adt(def, s_args), ty::Adt(_, t_args)) if def.is_struct() => {
+				def.non_enum_variant().fields.iter().find_map(|f| {
+					let s = tcx.try_normalize_erasing_regions(env, f.ty(tcx, s_args)).ok()?;
+					let t = tcx.try_normalize_erasing_regions(env, f.ty(tcx, t_args)).ok()?;
+					let marker = matches!(s.kind(), ty::Adt(d, _) if d.is_phantom_data());
+					(s != t && !marker).then(|| self.unsize_tails(s, t)).flatten()
+				})
+			}
+			_ => None,
+		}
 	}
 
 	/// Whether `instance`'s body can call translated code: it is translated, or its arguments
@@ -2094,7 +2267,7 @@ impl<'tcx> Cx<'tcx> {
 		// reaches the field.
 		let mut name = fx.cx.fn_name(did);
 		if fx.cx.tcx.trait_of_assoc(did).is_some() && fx.cx.tcx.impl_of_assoc(did).is_none() {
-			name.push('\'');
+			structure::prime(&mut name);
 		}
 		let lowered = structure::Function {
 			name,
@@ -2286,6 +2459,64 @@ fn beside_next(tcx: TyCtxt<'_>, next: DefId) -> Option<rustc_span::Symbol> {
 
 /// The translated functions a body names, called or not, with the generic arguments it passes,
 /// and the `next` of an iterator written in a translated crate that a consumer drains.
+/// What a body uses that monomorphization turns into function instances.
+enum Use<'tcx> {
+	/// A function called or passed as a value.
+	Fn(DefId, GenericArgsRef<'tcx>),
+	/// A constant or promoted value it reads, whose body may use more.
+	Const(mir::UnevaluatedConst<'tcx>),
+	/// An evaluated constant, which may point to functions.
+	Value(mir::ConstValue),
+	/// A pointer cast from the first type to the second, which builds a vtable when the second
+	/// points to a trait object.
+	Unsize(Ty<'tcx>, Ty<'tcx>),
+	/// A closure cast to a function pointer.
+	Closure(Ty<'tcx>),
+	/// A value dropped in place.
+	Drop(Ty<'tcx>),
+}
+
+/// Each use a body makes, with its span, as `rustc`'s collector finds them.
+struct Named<'a, 'tcx> {
+	tcx: TyCtxt<'tcx>,
+	body: &'a Body<'tcx>,
+	out: Vec<(Use<'tcx>, Span)>,
+}
+
+impl<'tcx> mir::visit::Visitor<'tcx> for Named<'_, 'tcx> {
+	fn visit_const_operand(&mut self, c: &mir::ConstOperand<'tcx>, _: mir::Location) {
+		match c.const_ {
+			mir::Const::Unevaluated(uv, _) => self.out.push((Use::Const(uv), c.span)),
+			mir::Const::Val(v, _) => self.out.push((Use::Value(v), c.span)),
+			mir::Const::Ty(..) => {}
+		}
+		if let ty::FnDef(callee, args) = *c.ty().kind() {
+			self.out.push((Use::Fn(callee, args.skip_binder()), c.span));
+		}
+	}
+
+	fn visit_rvalue(&mut self, rvalue: &Rvalue<'tcx>, location: mir::Location) {
+		self.super_rvalue(rvalue, location);
+		let span = self.body.source_info(location).span;
+		if let Rvalue::Cast(CastKind::PointerCoercion(coercion, _), op, target) = rvalue {
+			let source = op.ty(self.body, self.tcx);
+			match coercion {
+				PointerCoercion::Unsize => self.out.push((Use::Unsize(source, *target), span)),
+				PointerCoercion::ClosureFnPointer(_) => self.out.push((Use::Closure(source), span)),
+				_ => {}
+			}
+		}
+	}
+
+	fn visit_terminator(&mut self, terminator: &mir::Terminator<'tcx>, location: mir::Location) {
+		self.super_terminator(terminator, location);
+		if let TerminatorKind::Drop { place, .. } = &terminator.kind {
+			let t = place.ty(self.body, self.tcx).ty;
+			self.out.push((Use::Drop(t), terminator.source_info.span));
+		}
+	}
+}
+
 struct FnUses<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	env: TypingEnv<'tcx>,

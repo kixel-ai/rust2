@@ -301,6 +301,11 @@ pub mod cases {
 		fn half(&self) -> u8 {
 			self.repr() / 2
 		}
+
+		/// A default body named by a Lean keyword, whose prime goes inside the escape.
+		fn r#match(&self) -> u8 {
+			self.repr()
+		}
 	}
 
 	pub fn halved<R: Repr>(r: &R) -> u8 {
@@ -2109,6 +2114,79 @@ pub mod refused {
 	/// `renew_of` at `Kept<Fresh>`, whose `clone` does not copy.
 	pub fn renew_fresh() -> u8 {
 		renew_of(&Kept(Fresh(5))).0.0
+	}
+
+	pub fn dup_keyed<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub struct Key<T>(pub T);
+
+	impl<T: Clone> Key<T> {
+		pub const DUP: fn(&T) -> T = dup_keyed::<T>;
+	}
+
+	/// `dup_keyed` at `Fresh`, reached only through a generic constant's function pointer.
+	pub static KEYED: fn(&Fresh) -> Fresh = Key::<Fresh>::DUP;
+
+	pub trait Dup {
+		fn dup(&self) -> u8;
+	}
+
+	pub fn dup_boxed<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub struct Boxed<T>(pub T);
+
+	impl<T: Clone> Dup for Boxed<T> {
+		fn dup(&self) -> u8 {
+			dup_boxed(&self.0);
+			1
+		}
+	}
+
+	/// `dup_boxed` at `Fresh`, reached only through a vtable.
+	pub fn dyn_fresh() -> u8 {
+		let b: &dyn Dup = &Boxed(Fresh(1));
+		b.dup()
+	}
+
+	pub fn dup_shared<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub struct Shared<T>(pub T);
+
+	impl<T: Clone> Dup for Shared<T> {
+		fn dup(&self) -> u8 {
+			dup_shared(&self.0);
+			1
+		}
+	}
+
+	/// `dup_shared` at `Fresh`, reached only through an `Arc`'s vtable.
+	pub fn arc_fresh() -> u8 {
+		let b: std::sync::Arc<dyn Dup> = std::sync::Arc::new(Shared(Fresh(1)));
+		b.dup()
+	}
+
+	pub fn dup_dropped<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub struct Dropped<T: Clone>(pub T);
+
+	impl<T: Clone> Drop for Dropped<T> {
+		fn drop(&mut self) {
+			dup_dropped(&self.0);
+		}
+	}
+
+	/// `dup_dropped` at `Fresh`, reached only through a destructor.
+	pub fn drop_fresh() -> u8 {
+		let d = Dropped(Fresh(1));
+		(d.0).0
 	}
 
 	pub fn reborrow(v: &mut [u8]) -> &mut u8 {

@@ -153,6 +153,7 @@ class cases.Weight (Self : Type) where
 class cases.Repr' (Self : Type) where
   repr : Self → Rust.M UInt8
   half : Self → Rust.M UInt8
+  «match» : Self → Rust.M UInt8
 
 def Session.opening {S : UInt64} (self : (Session S)) (s : UInt64) : Rust.M UInt8 := do
   unless s < S do throw s!"index out of bounds: the len is {S} but the index is {s}"
@@ -411,6 +412,9 @@ def cases.Repr'.half' {Self : Type} [Inhabited Self] [cases.Repr' Self] (self : 
   let t2 := (← cases.Repr'.repr self)
   unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
   return t2 / 2
+
+def cases.Repr'.«match'» {Self : Type} [Inhabited Self] [cases.Repr' Self] (self : Self) : Rust.M UInt8 := do
+  return (← cases.Repr'.repr self)
 
 def cases.halved {R : Type} [Inhabited R] [cases.Repr' R] (r : R) : Rust.M UInt8 := do
   let t2 := (← cases.Repr'.half r)
