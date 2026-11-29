@@ -754,11 +754,19 @@ packages place it in.
   wakes through Rust and drops with its last copy.
 - **The contract** is checked when the program loads, before any other call: a header
   and a library from different builds abort.
+- **A binding's library exports none of it.** A build of `--features kotlin`, `python`,
+  `python-abi3t`, or `node` alone exports only its runtime's entry points (`Java_*`,
+  `PyInit_<prefix>` and `PyModExport_<prefix>`, `napi_register_module_v1`), since none looks a
+  `<prefix>_*` function up by name: its generated build script sets `c_abi` only when no such
+  feature is on, or `dart` or `web`, whose bindings call the functions by name is. Without it,
+  each C function is a private `extern "C"` the linker drops or inlines into its one caller,
+  so the library has fewer symbols and less code. A header, a static library, and the other
+  languages' libraries are built with no binding feature, or `dart`, and export all of it.
 
 ## Kotlin
 
 `<prefix>.kt` is Kotlin for the JVM and Android over the crate's JNI functions, which
-`--features kotlin` builds into the same library, loaded by `System.loadLibrary`, or on a
+`--features kotlin` builds into a library of its own, with no C function exported, loaded by `System.loadLibrary`, or on a
 desktop JVM from a jar bundling it: when the class path holds `<prefix>/<prefix>.natives`,
 whose lines name a Rust target and a library file, the host's `<prefix>/native/<target>/<file>`
 is copied to a private directory under `java.io.tmpdir`, which must allow executing it, and loaded from there, and a host it lacks fails
@@ -984,8 +992,8 @@ the rest cross encoded.
 
 ## Python
 
-`<prefix>.py` is Python over a CPython extension that `--features python` builds into the
-same library on the stable ABI, so one build loads in CPython 3.11 and later with a GIL.
+`<prefix>.py` is Python over a CPython extension that `--features python` builds into a
+library of its own, with no C function exported, on the stable ABI, so one build loads in CPython 3.11 and later with a GIL.
 `--features python-abi3t` builds it on PEP 803's `abi3t` instead, which loads in CPython 3.15
 and later, free-threaded or not, and declares that it runs without the GIL, so importing it
 in a free-threaded build leaves the GIL off; its state is atomics, locks no Python call runs
@@ -1965,7 +1973,7 @@ the header's wrappers would, and it needs only `jsi.h`.
 `node/` is an npm package of the web's TypeScript API over a Node-API addon, which Node,
 Bun, and Deno load: the library the crate builds with `--features node`, as
 `node/<prefix>.node`, finds Node-API in the process that loads it rather than linking it,
-so the same library serves every other language too. It serves each 64-bit little-endian
+so no other language loads it. It serves each 64-bit little-endian
 target but wasm32's, whose layouts its TypeScript reads.
 
 - **Calls**: each C function is a native function of the addon, whose arguments are numbers,

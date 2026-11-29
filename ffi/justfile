@@ -414,7 +414,7 @@ bench-program lang:
         c) exec target/bench-export ;;
         cpp) exec target/bench-export-cpp ;;
         moq-c) exec target/bench-moq-c ;;
-        kotlin) exec kotlin -Djava.library.path="$out/target/release:$PWD/target/hooks" -cp "target/bench-kt:$KOTLINX_COROUTINES" ExportKt ;;
+        kotlin) exec kotlin -Djava.library.path="$out/target/kotlin/release:$PWD/target/hooks" -cp "target/bench-kt:$KOTLINX_COROUTINES" ExportKt ;;
         python) PYTHONPATH="$out/python" exec python3 -P moq/bench/export.py "$hooks" ;;
         swift) exec target/bench-export-swift ;;
         go) exec target/bench-go/bench ;;
@@ -441,10 +441,10 @@ moq checkout="": (moq-cpp checkout)
     read -ra native < target/moq-native
     cc -std=c11 -pedantic -Wall -Wextra -Werror -I "$out/include" moq/moq.c "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-test
     target/moq-test
-    # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds.
+    # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds alone.
     rm -rf target/moq-kt
     JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/moq.kt -d target/moq-kt
-    kotlin -Djava.library.path="$out/target/release" -cp "target/moq-kt:$KOTLINX_COROUTINES" MoqKt
+    kotlin -Djava.library.path="$out/target/kotlin/release" -cp "target/moq-kt:$KOTLINX_COROUTINES" MoqKt
     # The Python, through the CPython extension the python feature builds, and its types
     # through mypy and pyright, as `api_py_types` checks the api fixture's.
     PYTHONPATH="$out/python" python3 -P -X dev -W error moq/moq.py
@@ -870,12 +870,17 @@ moq-export checkout="": (moq-write checkout)
     # left here, and mv refuses to move a file onto itself.
     rm -f "$out/python/$lib"
     mv "$out/target/release/$lib" "$out/python/$lib"
-    # The library the C programs link, and the shared one Kotlin, Dart, and Node load: the
-    # Node-API addon resolves Node's functions as it registers, so it links no Node.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin,dart,node 2>&1 | tee target/moq-build.log
+    # The library the C programs link, and the shared one Dart and C# load.
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee target/moq-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
-    # Beside the Node binding, where its `load` looks by default.
-    cp "$out/target/release/$lib" "$out/node/moq.node"
+    # Kotlin's and Node's, each as a release builds it, with its feature alone, so it exports no
+    # C function and the bench times what ships. Apart, as cargo keeps one fingerprint of a
+    # package across its features. The Node-API addon resolves Node's functions as it
+    # registers, so it links no Node, and sits beside the Node binding, where its `load` looks
+    # by default.
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/kotlin" --features kotlin
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/node" --features node
+    cp "$out/target/node/release/$lib" "$out/node/moq.node"
 
 # Write .work/moq-ffi, a facade re-exporting what moq-ffi ships from moq's crates, from the pinned moq revision or a checkout: the export follows its re-exports, as it will moq-ffi's remainder's. With `web`, .work/moq-ffi-web, the same without moq-tokio, which builds for no wasm32 target.
 [private]
