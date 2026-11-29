@@ -129,7 +129,9 @@ SHARED = "dylib" if sys.platform == "darwin" else "so"
 
 LIBRARIES = [
 	("`libmoq.a`, the C ABI that C, C++, Swift, Go, and React Native link", "target/release/libmoq.a"),
-	(f"`libmoq.{SHARED}`, with the Kotlin, Dart, and Node glue", f"target/release/libmoq.{SHARED}"),
+	(f"`libmoq.{SHARED}`, with the Dart glue, which C# loads too", f"target/release/libmoq.{SHARED}"),
+	(f"`kotlin/libmoq.{SHARED}`, the Kotlin glue alone", f"target/kotlin/release/libmoq.{SHARED}"),
+	(f"`node/moq.node`, the Node-API addon", "node/moq.node"),
 	(f"`python/libmoq.{SHARED}`, the CPython extension", f"python/libmoq.{SHARED}"),
 ]
 

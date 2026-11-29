@@ -870,17 +870,21 @@ moq-export checkout="": (moq-write checkout)
     # left here, and mv refuses to move a file onto itself.
     rm -f "$out/python/$lib"
     mv "$out/target/release/$lib" "$out/python/$lib"
+    # Kotlin's and Node's, each as a release builds it, with its feature alone, so it exports no
+    # C function and the bench times what ships, moved away as the Python extension is, before
+    # the library the C programs link. The Node-API addon resolves Node's functions as it
+    # registers, so it links no Node, and sits beside the Node binding, where its `load` looks
+    # by default.
+    mkdir -p "$out/target/kotlin/release"
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin
+    rm -f "$out/target/kotlin/release/$lib"
+    mv "$out/target/release/$lib" "$out/target/kotlin/release/$lib"
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features node
+    rm -f "$out/node/moq.node"
+    mv "$out/target/release/$lib" "$out/node/moq.node"
     # The library the C programs link, and the shared one Dart and C# load.
     cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee target/moq-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
-    # Kotlin's and Node's, each as a release builds it, with its feature alone, so it exports no
-    # C function and the bench times what ships. Apart, as cargo keeps one fingerprint of a
-    # package across its features. The Node-API addon resolves Node's functions as it
-    # registers, so it links no Node, and sits beside the Node binding, where its `load` looks
-    # by default.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/kotlin" --features kotlin
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/node" --features node
-    cp "$out/target/node/release/$lib" "$out/node/moq.node"
 
 # Write .work/moq-ffi, a facade re-exporting what moq-ffi ships from moq's crates, from the pinned moq revision or a checkout: the export follows its re-exports, as it will moq-ffi's remainder's. With `web`, .work/moq-ffi-web, the same without moq-tokio, which builds for no wasm32 target.
 [private]

@@ -388,7 +388,8 @@ fn exported_symbols(lib: &Path) -> Vec<String> {
 }
 
 /// That a binding's library, built with its feature alone, exports none of the C ABI, which
-/// the runtime never calls by name, and exports `entries`, which it does.
+/// the runtime never calls by name, and exports `entries`, which it does, a trailing `*` for any
+/// that starts so.
 #[cfg(not(windows))]
 fn assert_only_entries(lib: &Path, entries: &[&str]) {
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
@@ -399,11 +400,12 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 		.collect();
 	assert!(c.is_empty(), "{} exports the C ABI: {c:?}", lib.display());
 	for entry in entries {
-		assert!(
-			found.contains(&format!("{mangle}{entry}")),
-			"{} lacks {entry}: {found:?}",
-			lib.display()
-		);
+		let want = format!("{mangle}{entry}");
+		let has = match want.strip_suffix('*') {
+			Some(prefix) => found.iter().any(|s| s.starts_with(prefix)),
+			None => found.contains(&want),
+		};
+		assert!(has, "{} lacks {entry}: {found:?}", lib.display());
 	}
 }
 
@@ -422,13 +424,7 @@ fn api_kotlin_exports_no_c_abi() {
 		.args(["--features", "kotlin"])
 		.env("RUSTFLAGS", "-D warnings"));
 	let lib = target.join("debug").join(shared("api"));
-	assert_only_entries(&lib, &[]);
-	assert!(
-		exported_symbols(&lib)
-			.iter()
-			.any(|s| s.starts_with("Java_") || s.starts_with("_Java_")),
-		"the Kotlin library exports no JNI entry point"
-	);
+	assert_only_entries(&lib, &["Java_*"]);
 }
 
 /// The C functions `exports.txt` lists for the features the shared library builds with are

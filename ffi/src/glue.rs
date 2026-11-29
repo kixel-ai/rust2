@@ -345,12 +345,15 @@ fn exports(modules: &[(&str, &[&str])]) -> String {
 		for (i, line) in lines.iter().enumerate() {
 			// The attribute's whole line, as the glue writes it and [`unwinding`] reads it: an
 			// API's own name may hold `no_mangle`.
-			// The node glue's own functions are written under `c_abi` already.
-			if *line != NO_MANGLE.trim_end() && *line != C_EXPORT.trim_end() {
+			// The node glue's own functions, which `node::glue` writes under `c_abi` already,
+			// are private to the addon, which reaches them through its tables, so the list
+			// leaves them out.
+			if *line != NO_MANGLE.trim_end() {
 				// Indented, it would be a C function the list leaves out, which every static
 				// library would rename.
-				assert!(
-					![NO_MANGLE, C_EXPORT].contains(&format!("{}\n", line.trim()).as_str()),
+				assert_ne!(
+					line.trim(),
+					NO_MANGLE.trim_end(),
 					"a C function's attribute, unindented"
 				);
 				continue;
@@ -686,7 +689,7 @@ impl Crate<'_> {
 			# Alone, it exports no C function of the header.\n\
 			python-abi3t = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3t-py315\", \"dep:pyo3-build-config\", \"dep:smallvec\"]\n\
 			# What dart/lib/{lib}.dart calls that `dart:ffi` lacks, beside the C functions it calls, which\n\
-			# the build exports with any binding feature on.\n\
+			# the build exports whatever other binding feature is on.\n\
 			dart = []\n\
 			# What web/index.ts calls that the C ABI lacks, built for wasm32-wasip1.\n\
 			web = []\n\
