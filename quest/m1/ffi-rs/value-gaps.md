@@ -38,4 +38,4 @@ these needs a handle or disposal.
 
 ## Related
 
-- [Spike shared rs runtime](/quest/m1/ffi-rs/multi-package-spike.md) - where `rs.Option`, `rs.Result`, and `rs.I128` live
+- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where `rs.Option`, `rs.Result`, and `rs.I128` live
