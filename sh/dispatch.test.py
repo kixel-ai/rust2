@@ -266,8 +266,10 @@ class LaneTests(unittest.TestCase):
     def test_each_lane_runs_and_names_its_lines(self):
         result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 0, result.stderr)
+        # Any host but x86_64 Linux also prints a note that the queue checks the surface files.
+        lines = [line for line in result.stdout.splitlines() if "the queue checks" not in line]
         self.assertEqual(
-            sorted(result.stdout.splitlines()),
+            sorted(lines),
             ["[ffi] tests ok", "[ffi_exports] exports ok", "[ffi_exports] surface ok"],
         )
 
