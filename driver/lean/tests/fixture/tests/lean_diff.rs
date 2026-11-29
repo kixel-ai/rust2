@@ -863,6 +863,17 @@ fn case(rng: &mut Rng) -> W {
 			let (ws, up, y) = (rng.bytes(), rng.one_in(2), rng.byte());
 			w.put(&ws).put(up).put(y);
 			outcome(&mut w, || scans::picked(&v, &ws, up, y));
+			// A bound near the top, which the chain must not step before its first item.
+			let wide = match rng.below(2) {
+				0 => rng.below(12),
+				_ => u64::MAX - rng.below(12),
+			};
+			let first = [0, 1, wide.wrapping_sub(1)][rng.below(3) as usize];
+			w.put(wide).put(first);
+			outcome(&mut w, || scans::first_before(wide, first));
+			let d = rng.byte().min(rng.below(4) as u8 * 60);
+			w.put(d);
+			outcome(&mut w, || scans::stepped(&v, d, y));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

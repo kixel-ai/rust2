@@ -293,13 +293,18 @@ pub mod cases {
 		a.weight() > b.weight()
 	}
 
-	/// A local trait named as a Lean type, whose class takes a `'`, as its method's path does.
+	/// A local trait named as a Lean type, whose class takes a `'`, as its method's path does,
+	/// with a default body, whose name its class's field takes.
 	pub trait Repr {
 		fn repr(&self) -> u8;
+
+		fn half(&self) -> u8 {
+			self.repr() / 2
+		}
 	}
 
 	pub fn halved<R: Repr>(r: &R) -> u8 {
-		r.repr() / 2
+		r.half() / 2
 	}
 
 	use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1541,6 +1546,30 @@ pub mod cases {
 			(shares.any(|t| t == d), sums.any(|t| t == y))
 		}
 
+		/// A first item before a scan over a wide range whose filter keeps only its last index,
+		/// which `chain` steps only once the first item is past, as Rust does.
+		pub fn first_before(n: u64, y: u64) -> bool {
+			std::iter::once(y)
+				.chain((0..n).filter(|i| n - *i == 1).scan(0u64, |t, i| {
+					*t += i;
+					Some(*t)
+				}))
+				.any(|x| x == y)
+		}
+
+		/// A scan's closure made by a call that may panic, before any item is stepped.
+		fn stepper(d: u8) -> impl Fn(&mut u8, &u8) -> Option<u8> {
+			let k = 100 / d;
+			move |t, b| {
+				*t += *b / k;
+				Some(*t)
+			}
+		}
+
+		pub fn stepped(v: &[u8], d: u8, y: u8) -> bool {
+			v.iter().scan(0u8, stepper(d)).any(|t| t == y)
+		}
+
 		/// A scan of `v` or of `w`, picked on a branch, then searched.
 		pub fn picked(v: &[u8], w: &[u8], up: bool, y: u8) -> bool {
 			let f = |t: &mut u8, b: &u8| {
@@ -1936,6 +1965,16 @@ pub mod refused {
 	/// An enum cast to its discriminant.
 	pub fn shade_code(s: Shade) -> u8 {
 		s as u8
+	}
+
+	/// An iterator stepped by its `next`, held in a field.
+	pub struct Falls {
+		pub it: std::iter::Chain<super::cases::adaptors::Fall, super::cases::adaptors::Fall>,
+	}
+
+	pub fn falls_any(f: Falls) -> bool {
+		let mut it = f.it;
+		it.any(|b| b == 3)
 	}
 
 	/// `Folded` mapped, whose own `fold` an adaptor's `try_fold` may call instead of `next`.

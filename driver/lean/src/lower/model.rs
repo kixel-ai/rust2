@@ -175,7 +175,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 				let it = self.iter_value(&call.args[0].node, span)?;
 				let init = self.operand(&call.args[1].node, span)?;
-				let f = self.closure_in(&call.args[2].node, span, None, Takes::Mut)?;
+				let f = self.closure_in(&call.args[2].node, span, Some(ops), Takes::Mut)?;
 				if !f.writes {
 					return refuse(span, "`scan` of this closure is not supported");
 				}

@@ -969,9 +969,19 @@ def ofList {α : Type} (l : List α) : Iter (List α) α :=
 def ofLazy {α : Type} (l : List (Lazy α)) : Iter (List (Lazy α)) α :=
   ⟨l, fun l => do let (r, x) ← listNextM l; pure (x, r)⟩
 
+/-- The next item of steps, made now, skipping items that make none, and the steps after:
+one `uncons` per item, never counting what is left. -/
+def stepNext {α : Type} (s : Steps α) : M (Option α × Steps α) := do
+  match s.uncons with
+  | none => pure (none, s)
+  | some (t, r) =>
+    match ← t () with
+    | [] => stepNext r
+    | x :: xs => pure (some x, { r with front := lazy xs ++ r.front })
+partial_fixpoint
+
 /-- A wide range's items, each made when stepped. -/
-def ofSteps {α : Type} (s : Steps α) : Iter (Steps α) α :=
-  ⟨s, fun s => do let (r, x) ← Steps.listNextM s; pure (x, r)⟩
+def ofSteps {α : Type} (s : Steps α) : Iter (Steps α) α := ⟨s, stepNext⟩
 
 /-- `Iterator::map`. -/
 def map {σ α β : Type} (f : α → M β) (it : Iter σ α) : Iter σ β :=
@@ -994,15 +1004,16 @@ def scan {σ α β γ : Type} (st : β) (f : β → α → M (Option γ × β)) 
 dropped, then the second's, which is stepped again on each call. -/
 def chain {σ τ α : Type} (a : Iter σ α) (b : Iter τ α) : Iter (Option σ × τ) α :=
   ⟨(some a.state, b.state), fun (s, t) => do
-    let rest := do
+    -- Stepped only once the first has ended, as Rust steps it.
+    let rest := fun (_ : Unit) => do
       let (x, t) ← b.next t
       pure (x, ((none : Option σ), t))
     match s with
-    | none => rest
+    | none => rest ()
     | some s =>
       match ← a.next s with
       | (some x, s) => pure (some x, (some s, t))
-      | (none, _) => rest⟩
+      | (none, _) => rest ()⟩
 
 /-- `any` from state `s`, stepping until an item passes `g` or `next` returns `none`. -/
 def anyFrom {σ α : Type} (next : σ → M (Option α × σ)) (g : α → M Bool) (s : σ) : M Bool := do

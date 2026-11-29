@@ -152,6 +152,7 @@ class cases.Weight (Self : Type) where
 /-- `cases::Repr` -/
 class cases.Repr' (Self : Type) where
   repr : Self → Rust.M UInt8
+  half : Self → Rust.M UInt8
 
 def Session.opening {S : UInt64} (self : (Session S)) (s : UInt64) : Rust.M UInt8 := do
   unless s < S do throw s!"index out of bounds: the len is {S} but the index is {s}"
@@ -406,8 +407,13 @@ def cases.heavier {W : Type} [Inhabited W] [cases.Weight W] (a : W) (b : W) : Ru
   let t3 := (← cases.Weight.weight a)
   return decide (t3 > (← cases.Weight.weight b))
 
+def cases.Repr'.half' {Self : Type} [Inhabited Self] [cases.Repr' Self] (self : Self) : Rust.M UInt8 := do
+  let t2 := (← cases.Repr'.repr self)
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  return t2 / 2
+
 def cases.halved {R : Type} [Inhabited R] [cases.Repr' R] (r : R) : Rust.M UInt8 := do
-  let t2 := (← cases.Repr'.repr r)
+  let t2 := (← cases.Repr'.half r)
   unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
   return t2 / 2
 
@@ -2457,6 +2463,48 @@ def cases.scans.totals (v : (Array UInt8)) (d : UInt8) (n : UInt64) (y : UInt64)
   let sums := Rust.Iter.scan (0 : UInt64) (cases.scans.totals.closure2 ()) (Rust.Iter.ofSteps (Rust.Steps.ofRange ((0 : UInt64), n)))
   let t16 := (← Rust.Iter.any (pure ∘ (cases.scans.totals.closure3 d)) shares)
   return (t16, (← Rust.Iter.any (pure ∘ (cases.scans.totals.closure4 y)) sums))
+
+def cases.scans.first_before.closure0 (arg1 : UInt64) (i : UInt64) : Rust.M Bool := do
+  let t7 := arg1
+  let t4 := t7
+  let t5 := i
+  return decide ((← t4 -? t5) = 1)
+
+def cases.scans.first_before.closure1 (arg1 : Unit) (t : UInt64) (i : UInt64) : Rust.M ((Option UInt64) × UInt64) := do
+  let mut t := t
+  t := (← t +? i)
+  return ((some t : (Option UInt64)), t)
+
+def cases.scans.first_before.closure2 (arg1 : UInt64) (x : UInt64) : Bool := Id.run do
+  let t5 := arg1
+  return decide (x = t5)
+
+def cases.scans.first_before (n : UInt64) (y : UInt64) : Rust.M Bool := do
+  let t4 := Rust.Iter.chain (Rust.Iter.ofList [y]) (Rust.Iter.scan (0 : UInt64) (cases.scans.first_before.closure1 ()) (Rust.Iter.ofSteps (Rust.Steps.lazyFilter (cases.scans.first_before.closure0 n) (Rust.Steps.ofRange ((0 : UInt64), n)))))
+  return (← Rust.Iter.any (pure ∘ (cases.scans.first_before.closure2 y)) t4)
+
+def cases.scans.stepper.closure0 (arg1 : UInt8) (t : UInt8) (b : UInt8) : Rust.M ((Option UInt8) × UInt8) := do
+  let mut t := t
+  let t5 := b
+  let t6 := arg1
+  unless ¬(t6 = 0) do throw "attempt to divide by zero"
+  let t4 := t5 / t6
+  t := (← t +? t4)
+  return ((some t : (Option UInt8)), t)
+
+def cases.scans.stepper (d : UInt8) : Rust.M UInt8 := do
+  unless ¬(d = 0) do throw "attempt to divide by zero"
+  let k := 100 / d
+  return k
+
+def cases.scans.stepped.closure0 (arg1 : UInt8) (t : UInt8) : Bool := Id.run do
+  let t5 := arg1
+  return decide (t = t5)
+
+def cases.scans.stepped (v : (Array UInt8)) (d : UInt8) (y : UInt8) : Rust.M Bool := do
+  let arg := (← cases.scans.stepper d)
+  let t5 := Rust.Iter.scan (0 : UInt8) (cases.scans.stepper.closure0 arg) (Rust.Iter.ofList (v.toList))
+  return (← Rust.Iter.any (pure ∘ (cases.scans.stepped.closure0 y)) t5)
 
 def cases.scans.picked.closure0 (arg1 : Unit) (t : UInt8) (b : UInt8) : Rust.M ((Option UInt8) × UInt8) := do
   let mut t := t

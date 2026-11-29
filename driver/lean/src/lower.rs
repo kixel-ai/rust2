@@ -17,7 +17,6 @@ use rustc_middle::mir::{
 	self, AggregateKind, AssertKind, BasicBlock, BinOp, Body, BorrowKind, CastKind, Local, Operand, Place,
 	ProjectionElem, Rvalue, StatementKind, TerminatorKind, UnOp, VarDebugInfoContents,
 };
-use rustc_middle::mono::{CollectionMode, MonoItem};
 use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{self, CallerBoundsIterator as _, Interner as _, Ty, TyCtxt, TypeVisitableExt, TypingEnv};
 
@@ -156,8 +155,8 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		}
 	}
 	// A function calling one refused, or one written in it, such as a closure, is refused too,
-	// since its Lean names a definition never written: one in a recursion cycle with it, or
-	// translated before it, is not yet.
+	// since it stands on a translation the census cannot vouch for: one in a recursion cycle
+	// with it, or translated before it, is not yet.
 	let callees: HashMap<DefId, Vec<DefId>> = order.iter().map(|&did| (did, cx.callees(did))).collect();
 	loop {
 		let mut changed = false;
@@ -1059,51 +1058,103 @@ impl<'tcx> Cx<'tcx> {
 		}
 		// An instantiation only monomorphization resolves, such as a translated impl's method a
 		// generic function calls through its parameter's trait bound: every function instance
-		// reached from the package's non-generic functions, expanding only those that can reach
-		// translated code, each at the span of a use in the package. An origin already refused
-		// is not refused again.
+		// the package's non-generic functions, constants, and statics reach, resolved from each
+		// body's MIR rather than by codegen's collector, which would evaluate constants in bodies
+		// a check build never compiles. It expands only instances that can reach translated code,
+		// at most the recursion limit deep, as a build does, and reports each at the use in a
+		// non-generic body of the package that reached it. An origin already refused is not
+		// refused again.
+		let limit = tcx.recursion_limit().0;
+		let mut stack: Vec<(ty::Instance<'tcx>, Option<Span>, usize)> = Vec::new();
+		for did in tcx.hir_body_owners().map(|d| d.to_def_id()) {
+			if tcx.generics_of(tcx.typeck_root_def_id(did)).requires_monomorphization(tcx) {
+				continue;
+			}
+			match tcx.def_kind(did) {
+				DefKind::Fn | DefKind::AssocFn => stack.push((ty::Instance::mono(tcx, did), None, 0)),
+				// A function pointer a constant or static holds.
+				DefKind::Const | DefKind::AssocConst | DefKind::Static { .. } | DefKind::AnonConst => {
+					for (callee, span) in self.mono_uses(tcx.mir_for_ctfe(did), None) {
+						stack.push((callee, Some(span), 1));
+					}
+				}
+				_ => {}
+			}
+		}
 		let mut seen = HashSet::new();
-		let mut stack: Vec<(ty::Instance<'tcx>, Span)> = tcx
-			.hir_body_owners()
-			.map(|d| d.to_def_id())
-			.filter(|&d| {
-				matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn)
-					&& !tcx.generics_of(d).requires_monomorphization(tcx)
-			})
-			.map(|d| (ty::Instance::mono(tcx, d), tcx.def_span(d)))
-			.collect();
-		while let Some((instance, span)) = stack.pop() {
+		while let Some((instance, span, depth)) = stack.pop() {
 			if !seen.insert(instance) {
 				continue;
 			}
+			let at = span.unwrap_or_else(|| tcx.def_span(instance.def_id()));
 			if let Some(relied) = self.clone_params.get(&instance.def_id()).cloned() {
 				for (index, origin) in relied {
 					let t = instance.args.type_at(index as usize);
 					if !self.clone_copies(t, &mut Vec::new())
 						&& !refused.iter().any(|(o, _)| *o == origin)
-						&& refused.insert((origin, span))
+						&& refused.insert((origin, at))
 					{
 						let msg = format!("`{}` clones `{t}` here, which may not copy it", self.rust_path(origin));
-						out.push((origin, Refusal { span, msg }));
+						out.push((origin, Refusal { span: at, msg }));
 					}
 				}
 			}
-			if !self.reaches_translated(instance) {
+			// A body of its own, or a shim's, such as a closure's called by value; an intrinsic or a
+			// virtual call has none.
+			let bodied = match instance.def {
+				ty::InstanceKind::Item(did) => tcx.is_mir_available(did),
+				ty::InstanceKind::Shim(..) => true,
+				_ => false,
+			};
+			if !bodied || !self.reaches_translated(instance) {
 				continue;
 			}
-			let Ok((used, _)) = tcx.items_of_instance((instance, CollectionMode::UsedItems)) else {
+			// Deeper nesting fails a build that reaches it, and code no build reaches never runs.
+			if depth >= limit {
 				continue;
-			};
-			// A use inside another crate's body, such as `collect` calling `next`, is reported at
-			// the package's use that reached that body.
-			let local = instance.def_id().is_local();
-			for item in used {
-				if let MonoItem::Fn(callee) = item.node {
-					stack.push((callee, if local { item.span } else { span }));
-				}
+			}
+			// A use in a non-generic body of the package is where its types were chosen.
+			let root = tcx.typeck_root_def_id(instance.def_id());
+			let chosen = root.is_local() && !tcx.generics_of(root).requires_monomorphization(tcx);
+			let body = tcx.instance_mir(instance.def);
+			for (callee, use_span) in self.mono_uses(body, Some(instance)) {
+				stack.push((callee, if chosen { Some(use_span) } else { span }, depth + 1));
 			}
 		}
 		out
+	}
+
+	/// Each function instance `body` names, called or passed as a value, with its span: its
+	/// generic arguments instantiated with `instance`'s, and resolved to the impl that runs.
+	fn mono_uses(&self, body: &Body<'tcx>, instance: Option<ty::Instance<'tcx>>) -> Vec<(ty::Instance<'tcx>, Span)> {
+		struct Named<'tcx> {
+			out: Vec<(DefId, GenericArgsRef<'tcx>, Span)>,
+		}
+		impl<'tcx> mir::visit::Visitor<'tcx> for Named<'tcx> {
+			fn visit_const_operand(&mut self, c: &mir::ConstOperand<'tcx>, _: mir::Location) {
+				if let ty::FnDef(callee, args) = *c.ty().kind() {
+					self.out.push((callee, args.skip_binder(), c.span));
+				}
+			}
+		}
+		let tcx = self.tcx;
+		let env = TypingEnv::fully_monomorphized();
+		let mut named = Named { out: Vec::new() };
+		mir::visit::Visitor::visit_body(&mut named, body);
+		named
+			.out
+			.into_iter()
+			.filter_map(|(callee, args, span)| {
+				let args = match instance {
+					Some(i) => i
+						.try_instantiate_mir_and_normalize_erasing_regions(tcx, env, ty::EarlyBinder::bind(tcx, args))
+						.ok()?,
+					None => tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(args)).ok()?,
+				};
+				let resolved = ty::Instance::try_resolve(tcx, env, callee, args).ok().flatten()?;
+				Some((resolved, span))
+			})
+			.collect()
 	}
 
 	/// Whether `instance`'s body can call translated code: it is translated, or its arguments
@@ -1783,6 +1834,13 @@ impl<'tcx> Cx<'tcx> {
 		for variant in def.variants() {
 			for field in &variant.fields {
 				let fty = field.ty(tcx, args).skip_norm_wip();
+				// A type derives `Repr` and `DecidableEq`, which a `next` function has neither of.
+				if fty.walk().any(|a| a.as_type().is_some_and(|t| self.iter_item(t).is_some())) {
+					return refuse(
+						tcx.def_span(field.did),
+						format!("`{fty}`, an iterator stepped by its `next`, held in a field is not supported"),
+					);
+				}
 				self.ty(fty, tcx.def_span(field.did))?;
 			}
 		}
@@ -2024,8 +2082,14 @@ impl<'tcx> Cx<'tcx> {
 			true => fx.lens_signature(&nodes)?,
 			false => fx.signature()?,
 		};
+		// A trait's default body, whose name the class's field takes: a call through the bound
+		// reaches the field.
+		let mut name = fx.cx.fn_name(did);
+		if fx.cx.tcx.trait_of_assoc(did).is_some() && fx.cx.tcx.impl_of_assoc(did).is_none() {
+			name.push('\'');
+		}
 		let lowered = structure::Function {
-			name: fx.cx.fn_name(did),
+			name,
 			binders,
 			params: sig.params,
 			ret: sig.ret,
