@@ -168,8 +168,9 @@ adds its own copy.
 - **Raw static archives can't link together.** A C program linking Cargo's own `libmoqnet.a`
   and `libmoqmux.a` fails with `multiple definition of rust_eh_personality`,
   `std::panicking::EMPTY_PANIC`, and `std::sys::args::unix::imp::ARGV_INIT_ARRAY`. The release
-  packager's `hide` in `ffi/release/package.py` renames every non-ABI global, so released
-  archives do link side by side. Each still carries its own std, moq-net, and kio state,
+  packager's `hide` in `ffi/release/package.py` renames every non-ABI global of an Apple or ELF
+  archive, so released archives with distinct C symbols do link side by side there. Windows
+  archives keep every symbol, so they still collide (`ffi/release/README.md`). Each still carries its own std, moq-net, and kio state,
   which is the reason above, and wasm can't share memory between modules.
 - **Each crossing becomes a C call.** Each mux operation on a net value would cost a C call
   where Rust inlines it today. In [the binding benchmark](README.md#calls-ns-per-call-cpu-time-load-average),
@@ -208,8 +209,8 @@ XCFramework. ld64 wasn't measured here.
 With `-ldflags="-s -w -extldflags=-Wl,--gc-sections"`, they're 11,353 and 24,222 KiB. cgo
 refuses `-Wl,--gc-sections` in a package's `#cgo LDFLAGS` (`invalid flag`, under its flag
 allowlist), so the export can't set it. As things stand, a net-only Go app needs either that
-consumer flag, which the [AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only archive
-chosen by version, as in [Variant selection](#variant-selection).
+consumer flag, which the [AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only module of
+its own ([Variant selection](#variant-selection)).
 
 **WASM modules keep what they export.** `wasm-ld` collects garbage, but every C function is a
 module export, and the web binding loads the module whole. A net-only module is the only way a
@@ -297,17 +298,22 @@ arrive? Gradle and NuGet can choose by version alone. Give the native package on
 versions, `x.y.z.0` holding net and `x.y.z.1` holding everything. `moq-net` asks for at
 least `.0`, and `moq-mux` for at least `.1`. Gradle resolves the highest version requested and
 NuGet the lowest that satisfies every request, so each picks `.1` exactly when some package
-needs mux.
+needs mux. That holds within a release. Across releases, an app could require net's
+`1.1.0.0` and a mux still at `1.0.1.1`, and get a net-only `1.1.0.0`. So the family's packages
+pin each other exactly (Gradle `strictly`, NuGet `[x.y.z]`), which makes such a mix fail at
+resolution instead of at link.
 
 pip, npm, and pub install the newest version a range allows, so a net-only app would get the
 full library too. They need two package names and a loader that prefers the fuller library of
 those installed. On pip that means an extra download, not a shipped one. On React Native,
 whose autolinking bundles every installed package's native code, a media app would ship both.
-Go's minimal version selection also builds with the highest version any module requires. So
-Go can choose by version too: both archives under one module path, the net-only one at a lower
-version than the full one, with `net`'s package requiring the lower and `mux`'s the higher.
-Two module paths would link both archives, and a second `net` package would make its handles
-distinct Go types. SwiftPM and C use the one full archive and dead-stripping, as above. The web takes the
+Go can't do that. Its `require` sets only minimum versions, so neither the variant nor
+lockstep between separately versioned `net` and `mux` modules survives an app upgrading one of
+them. Two module paths would link both archives, and a second `net` package would make its
+handles distinct Go types. So Go keeps every crate's package and the full archive in one
+module, whose single version keeps lockstep, and a net-only app dead-strips with the
+consumer's flag, or imports a separate net-only module whose types the full one doesn't share.
+SwiftPM and C use the one full archive and dead-stripping, as above. The web takes the
 module variant its highest package names. This is one of the open picks in the follow-up.
 
 ## Follow-ups

@@ -28,16 +28,16 @@ Work, given the recommended layout:
 - Maintainer: which native linking layout should moq's split use?
   - One unified native library per app, binding packages per crate (Recommended) - smallest and fastest everywhere measured, one linking model on every target; needs a variant choice on each registry
   - Co-versioned Rust dylibs on dynamic targets, unified elsewhere - each registry composes separately installed crates with no variant choice, at +22% size, 3.3 to 4.6 times the load time, a shipped `libstd`, and two linking models
-  - One full library everywhere, binding packages per crate - no variants at all, but a net-only app on Android, desktop, Node, Dart, or C# ships every codec (23,301 KiB against 9,971)
+  - One full library everywhere, binding packages per crate - no variants at all, but a net-only app on Android, desktop, Node, Dart, or C# ships every codec; the codec-bearing size is unmeasured, and on Linux the net+mux library was 23,301 KiB against net-only's 9,971
 - Maintainer: which native variants does moq publish for the registries that need one?
   - Net-only and full (Recommended) - covers net-only apps and media apps with two builds per target
   - Net-only, net+mux, and full - also serves apps that mux without codecs, at a third build per target
-- Maintainer: how does a registry that installs the newest allowed version (pip, npm, pub) choose the variant? Gradle and NuGet choose by version alone, with `x.y.z.0` net-only and `x.y.z.1` full.
+- Maintainer: how does a registry that installs the newest allowed version (pip, npm, pub) choose the variant? Gradle and NuGet choose by version alone, with `x.y.z.0` net-only and `x.y.z.1` full, and exact pins (Gradle `strictly`, NuGet `[x.y.z]`) make a cross-release mix fail at resolution.
   - Two package names and a loader preferring the fuller installed library (Recommended) - configless; a media app on React Native ships both libraries, and on pip downloads both
   - One package name and an extra or feature the app names - one library shipped, but a config choice every media app makes, which AGENTS.md counts as a gap
-- Maintainer: how does a net-only Go app avoid linking codecs, given that cgo refuses `-Wl,--gc-sections` in `#cgo LDFLAGS`? With the flag a net-only program linked 11,353 KiB; without it, 24,782.
-  - Both archives under one module path, the net-only one at a lower version, required by `net`; the full one at a higher version, required by `mux` (Recommended) - configless, and minimal version selection links exactly one archive with one set of `net` types
-  - Document `-ldflags=-extldflags=-Wl,--gc-sections` - one module and one archive, but a flag every net-only consumer must know
+- Maintainer: how does a net-only Go app avoid linking codecs, given that cgo refuses `-Wl,--gc-sections` in `#cgo LDFLAGS`? With the flag a net-only program linked 11,353 KiB; without it, 24,782. Go's `require` sets only minimum versions, so neither a variant chosen by version nor lockstep between separately versioned `net` and `mux` modules survives an app upgrading one of them.
+  - One module holding every crate's package and the full archive, plus a documented `-ldflags=-extldflags=-Wl,--gc-sections` (Recommended) - one version, so lockstep and one archive hold across releases; a net-only consumer must know the flag
+  - A separate net-only module path - configless for net-only apps, but its `net` handles are distinct Go types from the full module's, so a library typed against one can't serve the other
 
 ## Required
 
