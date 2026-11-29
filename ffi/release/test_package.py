@@ -1,6 +1,7 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
 import importlib.util
+import io
 import json
 import os
 import plistlib
@@ -676,9 +677,9 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            summary = package.go_module(info(root), built, go_libs(root), root / "proxy")
-            self.assertIn("`rt/libmoq_windows_amd64.a`", summary)
+            archive = package.go_module(info(root), built, go_libs(root), root / "proxy")
             versions = root / "proxy/moq.dev/moq-ffi/@v"
+            self.assertEqual(archive, versions / "v0.4.12.zip")
             self.assertEqual((versions / "v0.4.12.mod").read_text(), "module moq.dev/moq-ffi\n\ngo 1.24\n")
             self.assertEqual(json.loads((versions / "v0.4.12.info").read_text()), {"Version": "v0.4.12"})
             self.assertEqual((versions / "list").read_text(), "v0.4.12\n")
@@ -1420,8 +1421,10 @@ class Maven(unittest.TestCase):
         self.assertEqual(get("m:developers/m:developer/m:name"), ["Luke Curley", "Someone"])
         self.assertEqual(get("m:developers/m:developer/m:email"), ["kixelated@gmail.com"])
         self.assertEqual(get("m:scm/m:connection"), ["scm:git:https://github.com/moq-dev/moq.git"])
-        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib", "kotlinx-coroutines-core"])
-        self.assertEqual(get("m:dependencies/m:dependency/m:version"), [f"{package.KOTLIN_API}.0", "1.10.2"])
+        # XZ for Java at run time only, which Maven resolves on the JVM alone, as it reads no .module.
+        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
+        self.assertEqual(get("m:dependencies/m:dependency/m:version"), [f"{package.KOTLIN_API}.0", "1.10.2", package.XZ_JAVA[2]])
+        self.assertEqual(get("m:dependencies/m:dependency/m:scope"), ["compile", "compile", "runtime"])
 
     def test_pom_derives_or_refuses_the_rest(self):
         # No authors: the repository's owner, who publishes it.
@@ -1454,7 +1457,12 @@ class Maven(unittest.TestCase):
         jar = next(v for v in module["variants"] if v["name"] == "jvmRuntimeElements")
         self.assertEqual(jar["files"][0]["size"], 4)
         self.assertEqual(jar["files"][0]["sha256"], package.hashlib.sha256(b".jar").hexdigest())
-        self.assertEqual([d["module"] for d in jar["dependencies"]], ["kotlin-stdlib", "kotlinx-coroutines-core"])
+        # XZ for Java decompresses the jar's libraries on the JVM, so Android, whose AAR's are
+        # uncompressed, and compiling against the jar never pull it.
+        modules = {v["name"]: [d["module"] for d in v.get("dependencies", [])] for v in module["variants"]}
+        self.assertEqual(modules["jvmRuntimeElements"], ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
+        for variant in ("jvmApiElements", "androidApiElements", "androidRuntimeElements"):
+            self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core"], variant)
         self.assertEqual(jar["attributes"]["org.jetbrains.kotlin.platform.type"], "jvm")
 
     def test_android_symbols_zip_holds_each_abi_as_play_takes_it(self):
@@ -1708,6 +1716,56 @@ class ReactNative(unittest.TestCase):
             log.lines.put(line)
         with mock.patch("sys.stderr"):
             self.assertEqual(log.output(), b"hi")
+
+
+class SizeReport(unittest.TestCase):
+    def test_reports_each_package_and_library_and_their_total(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            lib = bytes(range(256)) * 64
+            with zipfile.ZipFile(root / "a.aar", "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("jni/x86_64/libmoq.so", lib)
+                z.writestr("classes.jar", b"x")
+            with tarfile.open(root / "b.tgz", "w:gz") as t:
+                info = tarfile.TarInfo("package/libs/android/x86/libmoq.a")
+                info.size = len(lib)
+                t.addfile(info, io.BytesIO(lib))
+            (root / "pkg").mkdir()
+            (root / "pkg/moq.dll").write_bytes(lib)
+            (root / "pkg/readme").write_bytes(b"hi")
+            report, over = package.size_report("All", [root / "a.aar", root / "b.tgz", root / "pkg"], "npm")
+            self.assertEqual(over, [])
+            self.assertIn(f"| **Total** | **{package.mib(sum(p.stat().st_size for p in root.rglob('*') if p.is_file()))}** |",
+                          report)
+            for name in ("a.aar/jni/x86_64/libmoq.so", "b.tgz/package/libs/android/x86/libmoq.a", "pkg/moq.dll"):
+                self.assertIn(f"| `{name}` | {package.mib(len(lib))} |", report)
+            self.assertNotIn("classes.jar", report)
+
+    def test_names_each_package_over_the_limit(self):
+        with tempfile.TemporaryDirectory() as root:
+            big = Path(root) / "big.whl"
+            with zipfile.ZipFile(big, "w") as z:
+                z.writestr("x", b"")
+            with mock.patch.dict(package.SIZE_LIMITS, {"pypi": 1}):
+                _, over = package.size_report("Wheels", [big], "pypi")
+            self.assertEqual(len(over), 1)
+            self.assertIn("big.whl", over[0])
+
+    def test_checks_a_go_module_unpacked_too(self):
+        with tempfile.TemporaryDirectory() as root:
+            module = Path(root) / "v1.0.0.zip"
+            with zipfile.ZipFile(module, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("m@v1.0.0/rt/libmoq_linux_amd64.a", bytes(4096))
+            limit = module.stat().st_size + 1
+            with mock.patch.dict(package.SIZE_LIMITS, {"go": limit, "npm": limit}):
+                report, over = package.size_report("Go", [module], "go")
+                self.assertEqual(package.size_report("npm", [module], "npm")[1], [])
+            self.assertEqual(over, [f"v1.0.0.zip's files are 4096 bytes unpacked, over go's {limit}"])
+            self.assertIn(f"| `v1.0.0.zip` | {package.mib(module.stat().st_size)} | {package.mib(4096)} |", report)
+
+    def test_refuses_a_missing_package(self):
+        with self.assertRaises(SystemExit):
+            package.size_report("None", ["/nonexistent/package.tgz"])
 
 
 if __name__ == "__main__":

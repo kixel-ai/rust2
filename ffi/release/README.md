@@ -249,7 +249,7 @@ the builder unpacks over its checkout before reading the checks.
    on Windows cannot also link a Rust static library another toolchain built. The module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
    serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
-   limit on the zip and on its files, whose sizes the run's summary reports. One module
+   limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)). One module
    holds every platform, so a release is one version of one module. Should it near the
    limit, each platform's library moves to a module of its own, whose one package's `#cgo`
    line links it and which the runtime imports under that platform's build constraint, so
@@ -296,8 +296,13 @@ the builder unpacks over its checkout before reading the checks.
     never loads `@FastNative`, an annotation only ART reads.
     The jar, `<crate>-<version>.jar`, holds the classes and each wheel target's desktop library
     (glibc Linux on x86_64 and aarch64, macOS on arm64, Windows on x86_64) at
-    `<lib>/native/<target>/`, beside the index `<lib>/<lib>.natives` naming them, from which
-    the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). The AAR,
+    `<lib>/native/<target>/<file>.xz`, beside the index `<lib>/<lib>.natives` naming them, from which
+    the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). Each is XZ-compressed by
+    Python's liblzma at preset 9e, behind the x86 branch filter on x86_64, with a dictionary no
+    larger than the library, which the header rounds up to the next 2^n or 3·2^(n-1) bytes, what
+    its decoder allocates, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
+    AAR's libraries take, and the JVM, which loads only a file, copies one out before loading
+    it anyway, so decompressing costs only that one copy. The AAR,
     `<crate>-<version>.aar`, holds the Android libraries in `jni/`, the classes as
     `classes.jar`, the generated R8 rules as `proguard.txt`, which each app that
     shrinks it applies, and a manifest naming the floor and the namespace `<group>.<lib>`,
@@ -309,7 +314,8 @@ the builder unpacks over its checkout before reading the checks.
     either way; the POM with the crate's name, Cargo's description, homepage or else repository, each of its license's
     alternatives, its authors or else its repository's owner, and source control, each a
     field whose absence fails the build, and the Kotlin standard library and
-    kotlinx-coroutines as dependencies; a sources jar, a javadoc jar pointing at it, as the
+    kotlinx-coroutines as dependencies, with XZ for Java (`org.tukaani:xz`) at run time,
+    which the module metadata gives the JVM's runtime variant alone, so Android never pulls it; a sources jar, a javadoc jar pointing at it, as the
     KDoc an IDE shows is the sources'; a CycloneDX SBOM of the JNI build's crates; and each
     file's MD5 and SHA-1. The caller's release signs each and uploads the bundle.
 11. The release's `api.json`, and `changes.md`, the items removed, changed, and added since
@@ -334,10 +340,11 @@ the builder unpacks over its checkout before reading the checks.
     emulator at API 24, run in debug, then again after a hot restart, which keeps the library
     and Rust's statics but not the isolate;
     and a new Gradle JVM app, Kotlin's Gradle plugin compiling the check, depending on the
-    library through its Maven repository as on Central, which must resolve the jar, run with
-    the classpath Gradle resolved on Linux x64 and arm64, macOS on arm64, and Windows;
+    library through its Maven repository as on Central, which must resolve the jar and XZ
+    for Java, run with the classpath Gradle resolved on Linux x64 and arm64, macOS on arm64,
+    and Windows;
     and a new Gradle app, its Android Gradle Plugin's Kotlin compiling the check, depending
-    on the library through its Maven repository as on Central, which resolves the AAR, shrunk by R8 with the AAR's rules,
+    on the library through its Maven repository as on Central, which resolves the AAR and no XZ for Java, shrunk by R8 with the AAR's rules,
     after the symbols ZIP must hold exactly the AAR's libraries, each under its build ID,
     mapping one of its JNI functions to a line of Rust by the NDK's `llvm-addr2line`, run on an x86_64 emulator at
     API 35: an instrumentation in the app's own process and class loader runs the check, or
@@ -395,6 +402,18 @@ stand-in facade at the exporter's moq pin, through `moq/moq.py`, `moq/moq.swift`
 `moq/moq.cpp`, `moq/moq.go`, `moq/moq.kt`, `moq/moq.dart`, and through React Native's
 package `moq/moq.ts`, with its wasm32 stand-in as the web package.
 
+## Sizes
+
+Each job that writes a package adds a table to the run's summary, through `package.py
+sizes`: the package's size, the total where it writes several, and each native library it
+holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
+A package over its registry's limit fails the job, after the table: npm's, about 192 MiB
+of tarball, as its registry refuses a publish body over 256 MiB, which carries the tarball
+in base64; PyPI's 100 MiB a file; a GitHub release asset's 2 GiB; Go's 500 MiB, on the zip
+and on its files unpacked; and JSR's 20 MiB. Maven Central takes any size, so its table
+totals the jars and the AAR, nearly all of what its monthly quota counts. The binding benchmark's report sizes the Node-API addon as well,
+which no binding job packages.
+
 ## Reproducible builds
 
 A rebuild of a commit makes the same bytes, so **Re-run all jobs** finds each registry
@@ -403,7 +422,8 @@ holding exactly the files it would upload, and anyone with the commit can check 
 - **Time.** Every file takes `SOURCE_DATE_EPOCH`, or else the commit's time, whatever its
   archive format: the builder writes each ZIP itself, with sorted entries, fixed modes, and
   no host, umask, or time of its own, and rewrites each repaired wheel the same way, its
-  RECORD rebuilt. Zlib's own output is the one thing a host could still change.
+  RECORD rebuilt. Zlib's own output, and liblzma's for the jar's XZ-compressed libraries,
+  are the one thing a host could still change: a rebuild on another runner image may differ.
 - **Paths.** A checkout at any path builds the same bytes, as long as the export keeps its
   place beside the crate: the exporter writes the crate's facade, and the patches and crates
   it resolves with, relative to the export, and `build` and `web` run cargo through

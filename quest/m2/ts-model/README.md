@@ -3,15 +3,15 @@
 ## Goal
 
 [rust2-ts](/ts/README.md) translates moq-net's model layer, with the workspace crates it
-calls (kio, with its clock, and moq-pattern), as it translates the codec today, so moq can ship
+calls (kio, with its clock), as it translates the codec today, so moq can ship
 `@moq/net` as JavaScript translated from its Rust, in place of the handwritten package.
 
 ## Plan
 
 Decided with the maintainer on 2026-11-12, when the exporter's pin was split off: ✅ the model
-fixture's moq pin bumps in its own quest, [moq-pin](/quest/m2/ts-model/moq-pin.md), apart from
-the exporter's, and that quest updates this epic's census count. Rejected: one bump for both
-pins, which holds the exporter behind rind.
+fixture's moq pin bumps apart from the exporter's, which landed as
+[kixel-ai/rust2#794](https://github.com/kixel-ai/rust2/pull/794) once rind 0.4 built for wasm32
+at moq's `main`. Rejected: one bump for both pins, which holds the exporter behind rind.
 
 Decided with the maintainer on 2026-11-09, in the quest audit: ✅ WASM ships, and the
 translation must beat it. [rust2-wasm](/quest/m2/wasm/README.md) is moq's browser route,
@@ -57,14 +57,15 @@ Decided with the maintainer on 2026-10-27, from a census of the model's 22 publi
 - The end-to-end work stays here: the model's roots, its differential harness, and the
   `frames.ts` workload. moq writes the binding files `model.toml` names, in its own tree.
 
-The census at the pin on 2026-11-12: 38 refusals, every one moq's, for its research quest.
+The census at the pin on 2026-11-29 (moq `860db61`): 60 refusals: 47 are moq's, for its research quest, and 13 are translation's own.
 `Timestamp` alone refuses nothing, and the [model fixture](/ts/README.md#tests)'s harness
 runs it against native moq-net at the pin; each case it adds as a type translates. Every
-other root reaches the rest of the model: kio's `log.rs` reads bytes as its segments,
-writes them by `NonNull::write`, which translation doesn't map yet, and retires them
-through crossbeam-epoch, whose tagged pointers and inline closures translation refuses for
-good (34 refusals, 31 of them crossbeam-epoch's), so moq rewrites or drops them; and moq reads four addresses as integers (`model/cache.rs`, `model/frame.rs`),
-which it keys by an explicit id instead, as decided below. smallvec maps into the runtime,
+other root reaches the rest of the model: kio's `log.rs` casts pointers to bytes and back as its segments (4 refusals), and retires
+them through crossbeam-epoch, whose tagged pointers and inline closures translation refuses for
+good (31 refusals, all of crossbeam-epoch's), so moq rewrites or drops them; and moq reads seven addresses as integers (`model/cache.rs`, `model/frame.rs`,
+`model/track/admits.rs`), which it keys by an explicit id instead, as decided below.
+Five more are moq's own `unsafe` in `model/track.rs`'s `Slot`, for the same moq quest. The last
+13 are calls and shapes translation does not map yet, which [translator gaps](/quest/m2/ts-model/gaps.md) owns. smallvec maps into the runtime,
 its `SmallVec` an `rs.Vec` (decided with the maintainer on 2026-11-07, in the quest audit,
 under rule 2 of [m3's unsafe policy](/quest/m3/README.md); rejected: moq dropping smallvec).
 

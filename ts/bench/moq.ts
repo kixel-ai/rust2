@@ -217,12 +217,12 @@ function decodeSplit(data: Uint8Array, version: Version): Uint8Array {
 }
 
 function encodeGroup(data: Uint8Array, version: Version): Promise<Uint8Array> {
-	const group = new Group({ subscribe: u64(data, 0), sequence: u64(data, 1) });
+	const group = new Group({ subscribe: u64(data, 0), key: u64(data, 1) });
 	return Writer.collect(version, (w) => group.encode(w, version));
 }
 
 async function decodeGroup(wire: Uint8Array, version: Version): Promise<Uint8Array> {
 	const group = await Group.decode(new Reader(undefined, wire, version), version);
 	// The wire is one message, which Group.decode reads whole.
-	return u64s(group.subscribe, group.sequence, group.frameStart, wire.byteLength);
+	return u64s(group.subscribe, group.key, group.frameStart, wire.byteLength);
 }
