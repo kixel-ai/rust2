@@ -1536,6 +1536,48 @@ generator changes prevent attributing every difference to LTO alone.
 | `libmoq.so`, with the Kotlin and Dart glue | 39,847 KiB | 39,847 KiB |
 | `python/libmoq.so`, the CPython extension | 35,277 KiB | 35,277 KiB |
 
+## Glue size levers
+
+Measured on fedora on 2026-11-29, through `quest gate`, at the pinned moq stand-in with
+moq's release profile (fat LTO, one codegen unit) on x86_64 Linux, linked by the
+nightly's rust-lld. Each library is the export's own build, as `moq-export` makes it;
+"stripped" is `strip --strip-all`, gzipped at level 6. Counts are `just ffi count compare`
+against the same commit without the change.
+
+| Kotlin's `libmoq.so` | `.text` | stripped | gzip |
+|---|---|---|---|
+| as exported | 27,943 KiB | 34,585 KiB | 13,921 KiB |
+| `-Wl,--icf=safe` | 27,943 KiB | 34,585 KiB | 13,921 KiB |
+| `-Wl,--icf=all` | 27,697 KiB (-0.9%) | 34,261 KiB | 13,816 KiB (-0.8%) |
+| glue at `opt-level = "s"` | 22,575 KiB (-19.2%) | 29,161 KiB | 11,961 KiB (-14.1%) |
+| glue at `opt-level = "z"` | 21,428 KiB (-23.3%) | 28,327 KiB | 11,680 KiB (-16.1%) |
+
+- **Identical code folding finds nothing to fold.** Under fat LTO, rustc's MergeFunctions
+  pass has already merged identical functions before the linker runs, so `--icf=safe`
+  writes the same bytes. `--icf=all` also folds functions and read-only data whose
+  address is taken, ignoring address significance, so it could merge two `static`s that
+  Rust promises distinct addresses, for under 1%. The export passes neither. Android's NDK
+  links with the same lld after the same LTO; MSVC builds already get `/OPT:ICF` from
+  rustc.
+- **A glue-only opt level slows moq too.** The glue package is the crate that runs fat LTO,
+  and LLVM picks the whole module's inlining threshold from its opt level, so `"s"` on the
+  glue inlines less inside moq's own crates as well (moq-mux's code shrinks 15%). Counted, every binding that crosses the C
+  ABI is slower: C's handle call +11%, getter +19%, and 100 B throughput +6%; Python's call
+  +20% and getter +32%; Rust's floor, which links no glue, is unchanged. The export keeps
+  the consumer's opt level. A crate built without LTO would confine the level to the glue,
+  but no binding package ships one.
+- **The Python glue's cold paths stay out of line.** Each extension function inlined
+  `rt::call`, whose release and restore of the GIL with its thread-local checks was half
+  of each function. Its branch that looks up the running event loop, taken only while
+  something awaits one, now sits in one cold function: the extension's `.text` falls from
+  32,167 KiB to 31,060 KiB (-3.4%), 15,801 KiB to 15,290 KiB gzipped, with every Python
+  case's count within 0.1%. Taking the rest of `rt::call` out of line too, as two calls,
+  reached 28,122 KiB (-12.6%) and 14,295 KiB gzipped, but cost each call that leaves the
+  GIL four instructions, +3.7% on the handle call's count and +1.8% on 100 B throughput,
+  and in paired wall time +11% on the object return and +5% on the write, so the export
+  keeps those inline. Kotlin's `Java_*` functions and Node's stubs hold no such path:
+  their runtimes' slow paths were already apart.
+
 ## BoltFFI comparison
 
 The targets. Before forking UniFFI, moq compared it with [BoltFFI](https://github.com/boltffi/boltffi) 0.31.1 on a slice of moq-ffi bound by each generator, measured from Python and Kotlin with a Rust floor.
