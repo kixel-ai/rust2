@@ -23,15 +23,10 @@ Every [rust2-ffi](/ffi/README.md) export shares one `rs` runtime instead of vend
 - Coordinate the type list with [rs.* std wrappers](/bench/ffi/rs.md) and its follow-up quests ([mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md), and [check-once types](/quest/m1/ffi-rs/check-once.md)), which define the `rs.*` types it exports.
 - Prove it with two exports from unrelated facades in one process per language: an `rs.Bytes` one returns crosses into the other and drops through its owner, which the tests check by address and drop count. On the web, check byte equality across instances, and that the source dropped its buffer.
 
-## Waiting
+Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick):
 
-- Maintainer: who publishes the `rs` binding packages?
-  - rust2 publishes them once per `rs` ABI number (Recommended) - unrelated families share `rs` types, and rust2 owns release jobs for eight registries
-  - Each family publishes its own copy under its own namespace - no new rust2 release jobs, but two families' `rs.Bytes` never interoperate
-- Maintainer: how does an owned buffer cross between two families' libraries?
-  - Owner header with the owning library's vtable (Recommended) - zero-copy, with no change to `Buf`'s layout; one compare on the own-library path
-  - A `free` field added to `Buf` - zero-copy and explicit, but a C ABI change that grows every `Buf` by 8 bytes
-  - The binding tags each value with its library and copies across families - no native change, but a copy per crossing, and C and C++ callers have no binding layer to tag
+- ✅ rust2 publishes the `rs` binding packages once per `rs` ABI number across all eight registries, so unrelated families share `rs` types (rejected: each family publishes its own copy under its own namespace).
+- ✅ Owned buffers cross between two families' native libraries through an owner header with the owning library's vtable, keeping `Buf`'s 24-byte layout zero-copy with one pointer compare on the own-library path (rejected: add a `free` field to `Buf`; tag and copy across families in the binding).
 
 ## Related
 
