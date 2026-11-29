@@ -1,0 +1,13 @@
+diff --git a/rs/moq-net/src/route/relay.rs b/rs/moq-net/src/route/relay.rs
+index 5c5779a5a7..fad486f1d8 100644
+--- a/rs/moq-net/src/route/relay.rs
++++ b/rs/moq-net/src/route/relay.rs
+@@ -576,7 +576,7 @@ pub(crate) const HOP: Duration = Duration::from_millis(25);
+ /// How long a reader shows a claim unavailable before offline: the longest path a route
+ /// may take, times a hop's delay, since a reroute settles within that.
+ pub(crate) const fn debounce(hop: Duration) -> Duration {
+-	hop.saturating_mul(MAX_HOPS as u32)
++	hop.saturating_mul(MAX_HOPS as u32).saturating_add(hop)
+ }
+ 
+ #[derive(Clone, Debug)]
