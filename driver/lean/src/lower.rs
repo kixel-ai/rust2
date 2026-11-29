@@ -1067,7 +1067,10 @@ impl<'tcx> Cx<'tcx> {
 		let limit = tcx.recursion_limit().0;
 		let mut stack: Vec<(ty::Instance<'tcx>, Option<Span>, usize)> = Vec::new();
 		for did in tcx.hir_body_owners().map(|d| d.to_def_id()) {
-			if tcx.generics_of(tcx.typeck_root_def_id(did)).requires_monomorphization(tcx) {
+			if tcx
+				.generics_of(tcx.typeck_root_def_id(did))
+				.requires_monomorphization(tcx)
+			{
 				continue;
 			}
 			match tcx.def_kind(did) {
@@ -1149,7 +1152,9 @@ impl<'tcx> Cx<'tcx> {
 					Some(i) => i
 						.try_instantiate_mir_and_normalize_erasing_regions(tcx, env, ty::EarlyBinder::bind(tcx, args))
 						.ok()?,
-					None => tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(args)).ok()?,
+					None => tcx
+						.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(args))
+						.ok()?,
 				};
 				let resolved = ty::Instance::try_resolve(tcx, env, callee, args).ok().flatten()?;
 				Some((resolved, span))
@@ -1835,7 +1840,10 @@ impl<'tcx> Cx<'tcx> {
 			for field in &variant.fields {
 				let fty = field.ty(tcx, args).skip_norm_wip();
 				// A type derives `Repr` and `DecidableEq`, which a `next` function has neither of.
-				if fty.walk().any(|a| a.as_type().is_some_and(|t| self.iter_item(t).is_some())) {
+				if fty
+					.walk()
+					.any(|a| a.as_type().is_some_and(|t| self.iter_item(t).is_some()))
+				{
 					return refuse(
 						tcx.def_span(field.did),
 						format!("`{fty}`, an iterator stepped by its `next`, held in a field is not supported"),
