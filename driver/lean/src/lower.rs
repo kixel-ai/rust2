@@ -148,8 +148,14 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 			cx.shapes.get_mut(&did).expect("ordered functions have shapes").failed = true;
 		}
 	}
-	// A function the translation does not reach holds no Lean that relies on the copy.
-	for (did, refusal) in cx.clone_instantiations(&order) {
+	// The function holding the instantiation, or, where the translation does not reach it, the
+	// one cloning, whose Lean would be wrong at a type Rust is known to pass.
+	for (holder, origin, refusal) in cx.clone_instantiations(&order) {
+		let did = if cx.shapes.contains_key(&holder) {
+			holder
+		} else {
+			origin
+		};
 		if let Some(shape) = cx.shapes.get_mut(&did) {
 			shape.failed = true;
 			cx.refusals.push(refusal);
@@ -193,8 +199,9 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		.filter(|&&did| !tcx.is_closure_like(did))
 		.map(|&did| {
 			let path = cx.rust_path(did);
-			match through.get(&did) {
-				Some(&callee) => (format!("{path} (calls {})", named(callee)), false),
+			// One refused through its own closure has that closure's refusal line instead.
+			match through.get(&did).map(|&c| named(c)).filter(|c| *c != path) {
+				Some(callee) => (format!("{path} (calls {callee})"), false),
 				None => (path, !cx.shapes[&did].failed),
 			}
 		})
@@ -1008,11 +1015,11 @@ impl<'tcx> Cx<'tcx> {
 		}
 	}
 
-	/// Refuses each function that instantiates a translated function cloning a type parameter by
-	/// copy with a type whose `clone` may not copy, at that instantiation: the copy is right at
-	/// every other. A generic function passing its own parameter on relies on it in turn, so its
+	/// Each function that instantiates a translated function cloning a type parameter by copy
+	/// with a type whose `clone` may not copy, with that function and a refusal at the
+	/// instantiation: the copy is right at every other. A generic function passing its own parameter on relies on it in turn, so its
 	/// instantiations are checked too. A crate depending on the package is not seen.
-	fn clone_instantiations(&mut self, order: &[DefId]) -> Vec<(DefId, Refusal)> {
+	fn clone_instantiations(&mut self, order: &[DefId]) -> Vec<(DefId, DefId, Refusal)> {
 		if self.clone_params.is_empty() {
 			return Vec::new();
 		}
@@ -1061,7 +1068,7 @@ impl<'tcx> Cx<'tcx> {
 					if !self.clone_copies(t, &mut params) {
 						if refused.insert((caller, span)) {
 							let msg = format!("`{}` clones `{t}` here, which may not copy it", self.rust_path(origin));
-							out.push((caller, Refusal { span, msg }));
+							out.push((caller, origin, Refusal { span, msg }));
 						}
 						continue;
 					}

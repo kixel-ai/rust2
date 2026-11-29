@@ -1693,7 +1693,22 @@ pub mod refused {
 		dup_via(r)
 	}
 
-	/// A static can name an instantiation no function does, which no translation relies on.
+	pub fn dup_kept<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	/// `dup_kept` at a type that copies, which translates though `kept_reset` is refused.
+	pub fn kept_byte(b: &u8) -> u8 {
+		dup_kept(b)
+	}
+
+	/// Instantiates `dup_kept` at `Reset`, so this function is refused, not `dup_kept`.
+	pub fn kept_reset(r: &Reset) -> Reset {
+		dup_kept(r)
+	}
+
+	/// A static can name an instantiation no function does. The translation does not reach it,
+	/// so `dup` itself is refused, whose Lean would be wrong at `Reset`.
 	pub static RESET: fn(&Reset) -> Reset = dup::<Reset>;
 
 	/// The iterator is made before the loop, so each pass's `any` resumes where the last
