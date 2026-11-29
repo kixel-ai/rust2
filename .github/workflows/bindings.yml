@@ -1168,6 +1168,7 @@ jobs:
           # The jars and the AAR, which are nearly all of what Central's monthly quota counts.
           find dist/maven \( -name '*.jar' -o -name '*.aar' \) -print0 | sort -z |
             xargs -0 -r python3 -I rust2/ffi/release/package.py sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py sizes --title "Android native debug symbols" --registry github dist/symbols/*.zip >> "$GITHUB_STEP_SUMMARY"
           if [[ "$REPRODUCE" == true ]]; then
             mkdir -p again/deeper
             cp -R "builds/$NAME-build-linux-x64/export" again/deeper/

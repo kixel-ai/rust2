@@ -180,7 +180,7 @@ KOTLIN_API = "2.2"
 # The bytecode the classes hold, which every D8 reads and no consumer's JVM target is below.
 JVM_TARGET = "1.8"
 # XZ for Java, which decompresses the jar's libraries on load: the JVM's runtime dependency,
-# never Android's, whose AAR ships its libraries uncompressed for the app's build to strip.
+# never Android's, whose AAR ships its libraries, already stripped, uncompressed for the app to pack as they are.
 XZ_JAVA = ("org.tukaani", "xz", "1.12")
 # What a Maven groupId may be: dotted segments, as Central's namespaces are.
 MAVEN_GROUP = re.compile(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+")
