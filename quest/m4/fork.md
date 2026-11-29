@@ -33,6 +33,13 @@ Each names what the fork changes, the measured gain on moq, and its source.
   semantics need their own before this counts as sound. Each skip saves at most
   about 56% of the edit: the dependents' share of its critical path, minus the
   final link ([relink](/quest/m3/relink.md)).
+  Measured again on 2026-11-29 at the benchmark's current moq pin, for the
+  [warm edit](/quest/m2/warm-edit.md) ([build benchmark](/bench/build/README.md#edit-to-run)):
+  a skip saves at most 59% of the sync body edit's 6.45 s critical path and 56%
+  of the async one's 9.42 s, so at best 2.4× on an edit that takes warm Cargo
+  5.2 to 6 s to build and run. The 100× that quest aims for leaves about 25 ms
+  beside moq-relay's own 31 ms to reach the edited code, which only compiling
+  the changed functions alone can meet, not a crate-level cutoff.
 
 ### Not reasons
 
