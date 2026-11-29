@@ -100,6 +100,9 @@ on:
       maven:
         description: Whether the build made the Kotlin binding's Maven repository, <name>-maven
         value: ${{ inputs.maven-group != '' }}
+      android-symbols:
+        description: Whether the build made the AAR's native debug symbols ZIP, <name>-android-symbols
+        value: ${{ inputs.maven-group != '' }}
       react-native:
         description: Whether the build made the React Native package, <name>-react-native
         value: ${{ inputs.scope != '' }}
@@ -1088,7 +1091,8 @@ jobs:
 
   # The Kotlin binding as a Maven repository, as Central serves it: the jar, bundling each
   # desktop target's library, and the AAR, of the same classes compiled once, under one POM,
-  # whose Gradle metadata gives Android the AAR. Built twice when asked, from a second copy
+  # whose Gradle metadata gives Android the AAR, and apart the AAR's libraries unstripped, as
+  # the native debug symbols ZIP the release hosts. Built twice when asked, from a second copy
   # of the export, as a rebuild must make the same bytes.
   maven:
     needs: [facts, build, agree]
@@ -1155,24 +1159,31 @@ jobs:
         run: |
           mkdir -p libs/jvm
           cp -R builds/"$NAME"-build-android-*/android libs/
+          cp -R builds/"$NAME"-build-android-*/android-symbols libs/
           cp -R builds/*/jvm/* libs/jvm/
           maven() {
-            (cd source && python3 -I ../rust2/ffi/release/package.py maven --manifest-path "$MANIFEST" --export "$1" --libs ../libs --sbom "../builds/$NAME-build-android-x86/kotlin.cdx.json" --group "$GROUP" --out "$2")
+            (cd source && python3 -I ../rust2/ffi/release/package.py maven --manifest-path "$MANIFEST" --export "$1" --libs ../libs --sbom "../builds/$NAME-build-android-x86/kotlin.cdx.json" --group "$GROUP" --out "$2/maven" --symbols "$2/symbols")
           }
-          maven "../builds/$NAME-build-linux-x64/export" ../dist/maven
+          maven "../builds/$NAME-build-linux-x64/export" ../dist
           # The jars and the AAR, which are nearly all of what Central's monthly quota counts.
           find dist/maven \( -name '*.jar' -o -name '*.aar' \) -print0 | sort -z |
             xargs -0 -r python3 -I rust2/ffi/release/package.py sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py sizes --title "Android native debug symbols" --registry github dist/symbols/*.zip >> "$GITHUB_STEP_SUMMARY"
           if [[ "$REPRODUCE" == true ]]; then
             mkdir -p again/deeper
             cp -R "builds/$NAME-build-linux-x64/export" again/deeper/
-            maven ../again/deeper/export ../again/dist/maven
+            maven ../again/deeper/export ../again/dist
             python3 -I rust2/ffi/release/package.py same dist again/dist
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-maven
           path: dist/maven
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-android-symbols
+          path: dist/symbols
           if-no-files-found: error
 
   # A new Gradle JVM app whose only library from the release is the jar, which Gradle must
@@ -1237,9 +1248,10 @@ jobs:
           python3 -I rust2/ffi/release/package.py consume-jvm "${args[@]}"
 
   # A new Gradle app whose only library from the release is the AAR, resolved from its Maven
-  # repository as Central serves it: shrunk by R8 with the AAR's consumer rules, bundled with
-  # the line tables Play symbolicates by, and run on an Android emulator, whose x86_64 this
-  # runner's KVM runs at speed, at an API level that records how a check's process exited.
+  # repository as Central serves it: shrunk by R8 with the AAR's consumer rules and run on an
+  # Android emulator, whose x86_64 this runner's KVM runs at speed, at an API level that records
+  # how a check's process exited. First, the native debug symbols ZIP must symbolicate each of
+  # the AAR's libraries to a line of Rust.
   android:
     needs: [facts, build, maven]
     if: inputs.maven-group != ''
@@ -1261,6 +1273,10 @@ jobs:
         with:
           name: ${{ needs.facts.outputs.name }}-maven
           path: maven
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-android-symbols
+          path: symbols
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: 9.9.2
@@ -1271,7 +1287,7 @@ jobs:
           init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
           mkdir -p "$init"
           cp rust2/ffi/release/central.init.gradle.kts "$init/"
-      # The NDK the libraries were built with, whose llvm-strip the app's build strips them with.
+      # The NDK the libraries were built with, whose LLVM tools symbolicate them by the symbols ZIP.
       - name: Android NDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null
@@ -1283,7 +1299,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Arguments
         run: |
-          args=(--repo maven)
+          args=(--repo maven --symbols symbols/*.zip)
           if [[ -d dist/checks/kotlin ]]; then args+=(--check dist/checks/kotlin); fi
           if [[ -d dist/android-example ]]; then args+=(--native dist/android-example); fi
           echo "ARGS=${args[*]}" >> "$GITHUB_ENV"
