@@ -119,9 +119,11 @@ export reused its bindings:
   7.2 s to 2.2 to 3.1 s, and the export's CPU time from 16.0 to 10.6 s (medians). A signature
   edit still generates every binding. `--verify` held for 2 rounds of every edit.
 - **build**: the glue's dev build recompiles moq-net and every moq crate above it, a second
-  compilation of the same sources the export checked, with other flags: the check compiles each
-  under the release profile with `-Zalways-encode-mir -Coverflow-checks=on -Zmir-opt-level=1`,
-  which its leaf proofs need and a shipped build must not take, so no artifact is shared. Each
+  compilation of the same sources the export checked, with other flags, so no artifact is
+  shared: the check emits metadata alone, under the release profile, with
+  `-Zalways-encode-mir -Coverflow-checks=on -Zmir-opt-level=1`, which its leaf proofs need and
+  only the exporter's nightly takes, while the glue builds code with the rustc cargo resolved,
+  in the caller's profile, where a release build must not take overflow checks. Each
   build writes a 417 MB `libmoq.a` and links a 137 MB `libmoq.so`.
 - **link**: linking the C caller against the dev `libmoq.a`, full debug info, takes 3.6 s on
   every edit, and 0.7 s against `ffi-release`'s.
@@ -130,8 +132,9 @@ export reused its bindings:
   it logged 89.8 s of waiting before admitting one body edit's moq-net, and in the hour of these
   runs gated compiles 38 times on the host's memory pressure, 616 s in all, and 4 times on
   available memory. On a shared host the export's wall time waits there too, so CPU time is the
-  measure; the runs after the change also served moq-net's check incrementally where the earlier
-  did not, so only the interleaved comparison above isolates the change.
+  measure. Even CPU time moved between those sequential runs: the signature edit's export, which
+  reuses nothing, took about 10 CPU s less after the change than before, so only the
+  interleaved comparison above isolates it.
 - The driver change does not move it: its analyzed package is the facade, which an edit
   recompiles anyway.
 

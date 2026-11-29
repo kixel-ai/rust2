@@ -785,21 +785,22 @@ impl Export {
 	/// skips passed on those inputs, as the last export recorded them only once all had.
 	fn export(&self, tcx: TyCtxt<'_>, mut target: merge::Target, out: &Path) -> Result<(), String> {
 		let prefix = crate::abi::prefix(&self.facade.lib).expect("checked before collecting");
-		let go = glue::go_module(out, &prefix)?;
-		let reuse = match (&self.reuse, &self.baseline) {
+		let (reuse, go) = match (&self.reuse, &self.baseline) {
 			(Some(path), None) if tcx.dcx().has_errors().is_none() => {
+				let go = glue::go_module(out, &prefix)?;
 				let inputs = crate::reuse::Inputs {
 					target: &target,
 					facade: &self.facade,
 					patch: &self.patch,
 					crates: &self.crates,
 					out,
+					resolved: glue::resolve(out)?,
 					go: &go,
 					rust_version: std::env::var("CARGO_PKG_RUST_VERSION").ok(),
 				};
-				Some(crate::reuse::Reuse::new(path.clone(), &inputs)?)
+				(Some(crate::reuse::Reuse::new(path.clone(), &inputs)?), Some(go))
 			}
-			_ => None,
+			_ => (None, None),
 		};
 		if let Some(reuse) = &reuse {
 			if let Some(names) = reuse.reused(out, &glue::Owned::of(out, &prefix))? {
@@ -858,6 +859,10 @@ impl Export {
 		if !can_generate {
 			return Ok(());
 		}
+		let go = match go {
+			Some(go) => go,
+			None => glue::go_module(out, &prefix)?,
+		};
 		let glue = glue::Crate {
 			abi: &abi,
 			facade: &self.facade,

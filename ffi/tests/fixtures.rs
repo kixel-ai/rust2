@@ -5626,6 +5626,32 @@ fn reexport() {
 		std::fs::read_to_string(&header).unwrap().contains("reexport_two("),
 		"the export reused the files of another API"
 	);
+	// An item it refuses leaves the exported API as it was, but the export fails, writing nothing.
+	let api = out.join("api.json");
+	std::fs::File::options()
+		.write(true)
+		.open(&api)
+		.unwrap()
+		.set_modified(past)
+		.unwrap();
+	step::write(
+		&package.join("src").join("lib.rs"),
+		"pub fn one() -> u32 {\n\t1\n}\n\npub fn two() -> u32 {\n\t2\n}\n\npub fn pair(pair: (&str, u8)) -> u8 {\n\tpair.1\n}\n",
+	);
+	let failed = rust2_ffi()
+		.arg("--manifest-path")
+		.arg(package.join("Cargo.toml"))
+		.arg("--out")
+		.arg(&out)
+		.env("CARGO_TARGET_DIR", package.join("build"))
+		.output()
+		.unwrap();
+	assert!(!failed.status.success(), "the export of a refused item passed");
+	assert_eq!(
+		std::fs::metadata(&api).unwrap().modified().unwrap(),
+		past,
+		"a failed export wrote its API"
+	);
 }
 
 /// A step replays while what it reads and what it wrote are as it left them, and runs again

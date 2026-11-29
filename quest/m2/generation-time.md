@@ -25,9 +25,10 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   moq-net and every moq crate above it, and writes a 417 MB `libmoq.a` and links a 137 MB
   `libmoq.so` every time, both crate types and full debug info; the C caller's link of that
   archive takes 3.6 s. In `ffi-release`, the glue's fat-LTO build, 260 to 420 s an edit, sets
-  the time. The check cannot share its compilation with the glue's build: it compiles every
-  crate under the release profile with the leaf proofs' flags, overflow checks among them,
-  which a shipped build must not take. On a shared host, mbx's scheduler gates compiles on
+  the time. The check cannot share its compilation with the glue's build: it emits metadata
+  alone, under the release profile, with `-Z` flags the leaf proofs need and only the
+  exporter's nightly takes, while the glue builds code with the rustc cargo resolved, in the
+  caller's profile. On a shared host, mbx's scheduler gates compiles on
   memory pressure for minutes, which is the host's, not the route's.
 - **TypeScript**: rust2-ts's own lowering, writing, and `tsc` check are about 4 s of the 5.5 s
   translation. Profile them on the body edit before choosing.

@@ -25,8 +25,10 @@ pub(crate) struct Inputs<'a> {
 	pub(crate) facade: &'a Package,
 	pub(crate) patch: &'a str,
 	pub(crate) crates: &'a BTreeMap<String, String>,
-	/// The output directory, as given, which the glue's paths are relative to.
+	/// The output directory, as given and with its links resolved, which the glue's paths
+	/// are relative to.
 	pub(crate) out: &'a Path,
+	pub(crate) resolved: PathBuf,
 	pub(crate) go: &'a GoModule,
 	/// The facade's `rust-version`, which the glue's manifest declares.
 	pub(crate) rust_version: Option<String>,

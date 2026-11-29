@@ -1084,7 +1084,7 @@ fn relative(from: &Path, to: &Path) -> Option<String> {
 }
 
 /// Resolve existing symlinks and missing path components without creating output.
-fn resolve(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolve(path: &Path) -> Result<PathBuf, String> {
 	// Resolved without creating it, since an export the lock refuses writes nothing.
 	let absolute = std::path::absolute(path).map_err(|err| format!("reading {}: {err}", path.display()))?;
 	let mut out = PathBuf::new();
