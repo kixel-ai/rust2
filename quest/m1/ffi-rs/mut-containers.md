@@ -35,15 +35,16 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 - Differential tests against native Rust in the api fixture: a future that pends after
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
   write visible in the vector.
-- Replaces [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)'s
-  `quest/m2/future-mut-value.md`: retire it when either lands.
 
 ## Audit
 
 - deps
 
+## Required
+
+- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` container handles live
+
 ## Related
 
 - [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this
-- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` types live
 - [Shrink generated glue](/quest/m1/ffi-size/codegen-size.md) - the glue budget per-`T` exports spend

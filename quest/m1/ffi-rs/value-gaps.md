@@ -36,6 +36,6 @@ these needs a handle or disposal.
 
 - deps
 
-## Related
+## Required
 
 - [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where `rs.Option`, `rs.Result`, and `rs.I128` live

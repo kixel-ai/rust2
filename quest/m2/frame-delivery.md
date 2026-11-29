@@ -38,8 +38,8 @@ takes the `&mut Vec` form, and rust2-ffi learns to export it rather than moq's A
 around the exporter (rejected: a `frame::Batch` object holding the `Vec`, which exports
 today; either form counting at the pin). rust2-ffi refuses it today, since `read_batch` is
 async and a `&mut` of a value held by a future is refused ("&mut of a value in a future"),
-checked by exporting it against moq `1aa86d5e6`; [a `&mut` value held by a
-future](/quest/m2/future-mut-value.md) closes that gap.
+checked by exporting it against moq `1aa86d5e6`; [mutable containers](/quest/m1/ffi-rs/mut-containers.md)
+closes that gap (replacing the retired `quest/m2/future-mut-value.md`).
 
 Decided the same day by the maintainer
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260737043)): the batch
@@ -104,5 +104,5 @@ already pays and a batch amortizes.
 
 ## Required
 
-- [A `&mut` value held by a future](/quest/m2/future-mut-value.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
+- [Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle](/quest/m1/ffi-rs/mut-containers.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
 - [A struct with private fields by value](/quest/m2/private-field-value.md) - rust2-ffi crosses `Frame` by value rather than as a handle a frame
