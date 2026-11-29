@@ -949,6 +949,84 @@ def lazyPeek {α : Type} (s : Steps α) : M (Steps α × Option α) := do
 
 end Steps
 
+/-- An iterator stepped by its `next` alone, as Rust steps it: its state, and the `next` that
+makes the next item, if any, and the state after. A `scan`, and an adaptor over one or over an
+iterator written in a translated crate, is one, so each item is made only when a consumer asks,
+and a `scan` that stops ends the items there. -/
+structure Iter (σ α : Type) where
+  state : σ
+  next : σ → M (Option α × σ)
+
+instance {σ α : Type} [Inhabited σ] : Inhabited (Iter σ α) := ⟨⟨default, fun s => pure (none, s)⟩⟩
+
+namespace Iter
+
+/-- A list's items, as made ones. -/
+def ofList {α : Type} (l : List α) : Iter (List α) α :=
+  ⟨l, fun l => pure (match l with | [] => (none, []) | x :: r => (some x, r))⟩
+
+/-- Items still to make, each made when stepped. -/
+def ofLazy {α : Type} (l : List (Lazy α)) : Iter (List (Lazy α)) α :=
+  ⟨l, fun l => do let (r, x) ← listNextM l; pure (x, r)⟩
+
+/-- The next item of steps, made now, skipping items that make none, and the steps after:
+one `uncons` per item, never counting what is left. -/
+def stepNext {α : Type} (s : Steps α) : M (Option α × Steps α) := do
+  match s.uncons with
+  | none => pure (none, s)
+  | some (t, r) =>
+    match ← t () with
+    | [] => stepNext r
+    | x :: xs => pure (some x, { r with front := lazy xs ++ r.front })
+partial_fixpoint
+
+/-- A wide range's items, each made when stepped. -/
+def ofSteps {α : Type} (s : Steps α) : Iter (Steps α) α := ⟨s, stepNext⟩
+
+/-- `Iterator::map`. -/
+def map {σ α β : Type} (f : α → M β) (it : Iter σ α) : Iter σ β :=
+  ⟨it.state, fun s => do
+    match ← it.next s with
+    | (none, s) => pure (none, s)
+    | (some a, s) => pure (some (← f a), s)⟩
+
+/-- `Iterator::scan`: `f` takes the state and each item, returning what it yields, `none` to
+stop, and the state it wrote. The source is stepped again on the next call, as Rust's is. -/
+def scan {σ α β γ : Type} (st : β) (f : β → α → M (Option γ × β)) (it : Iter σ α) : Iter (σ × β) γ :=
+  ⟨(it.state, st), fun (s, st) => do
+    match ← it.next s with
+    | (none, s) => pure (none, (s, st))
+    | (some a, s) => do
+      let (o, st) ← f st a
+      pure (o, (s, st))⟩
+
+/-- `Iterator::chain`: the first iterator's items until it returns `none`, after which it is
+dropped, then the second's, which is stepped again on each call. -/
+def chain {σ τ α : Type} (a : Iter σ α) (b : Iter τ α) : Iter (Option σ × τ) α :=
+  ⟨(some a.state, b.state), fun (s, t) => do
+    -- Stepped only once the first has ended, as Rust steps it.
+    let rest := fun (_ : Unit) => do
+      let (x, t) ← b.next t
+      pure (x, ((none : Option σ), t))
+    match s with
+    | none => rest ()
+    | some s =>
+      match ← a.next s with
+      | (some x, s) => pure (some x, (some s, t))
+      | (none, _) => rest ()⟩
+
+/-- `any` from state `s`, stepping until an item passes `g` or `next` returns `none`. -/
+def anyFrom {σ α : Type} (next : σ → M (Option α × σ)) (g : α → M Bool) (s : σ) : M Bool := do
+  match ← next s with
+  | (none, _) => pure false
+  | (some x, s) => if ← g x then pure true else anyFrom next g s
+partial_fixpoint
+
+/-- `Iterator::any`, making items only until one passes. -/
+def any {σ α : Type} (g : α → M Bool) (it : Iter σ α) : M Bool := anyFrom it.next g it.state
+
+end Iter
+
 /-- `BTreeMap`: its entries in ascending key order, each key once. -/
 structure BTreeMap (κ ν : Type) where
   entries : List (κ × ν)

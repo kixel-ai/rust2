@@ -293,6 +293,35 @@ pub mod cases {
 		a.weight() > b.weight()
 	}
 
+	/// A local trait named as a Lean type, whose class takes a `'`, as its method's path does,
+	/// with a default body, whose name its class's field takes.
+	pub trait Repr {
+		fn repr(&self) -> u8;
+
+		fn half(&self) -> u8 {
+			self.repr() / 2
+		}
+
+		/// A default body named by a Lean keyword, whose prime goes inside the escape.
+		fn r#match(&self) -> u8 {
+			self.repr()
+		}
+
+		/// A pure default body, whose class's field is still in `Rust.M`.
+		fn plain(&self) -> bool {
+			true
+		}
+	}
+
+	pub fn halved<R: Repr>(r: &R) -> u8 {
+		r.half() / 2
+	}
+
+	/// A call through the bound to a pure default body.
+	pub fn plainly<R: Repr>(r: &R) -> bool {
+		r.plain()
+	}
+
 	use std::collections::{BTreeMap, BTreeSet, VecDeque};
 	use std::time::Duration;
 
@@ -1451,6 +1480,121 @@ pub mod cases {
 			)
 		}
 	}
+
+	/// `scan`, whose closure decides where its items end as a consumer steps it, and adaptors
+	/// over an iterator written here, which only its `next` steps: each item is made when a
+	/// consumer asks, so a later panic never happens once `any` stops before it.
+	pub mod scans {
+		use super::adaptors::Fall;
+
+		/// The segments between `/`s, as moq-pattern's `Parts` walks a path.
+		pub struct Split<'a> {
+			pub rest: Option<&'a str>,
+		}
+
+		impl<'a> Iterator for Split<'a> {
+			type Item = &'a str;
+
+			fn next(&mut self) -> Option<&'a str> {
+				let s = self.rest?;
+				match s.find('/') {
+					Some(i) => {
+						self.rest = Some(&s[i + 1..]);
+						Some(&s[..i])
+					}
+					None => {
+						self.rest = None;
+						Some(s)
+					}
+				}
+			}
+		}
+
+		/// `s` and each prefix of it ending before a `/`, the shortest first, as moq-net's
+		/// `route::heads` makes them.
+		fn heads(s: &str) -> impl Iterator<Item = &str> {
+			let ends = Split {
+				rest: (!s.is_empty()).then_some(s),
+			}
+			.scan(0, |end, part| {
+				*end += part.len() + usize::from(*end > 0);
+				Some(*end)
+			});
+			std::iter::once(0).chain(ends).map(move |end| &s[..end])
+		}
+
+		/// Whether a prefix of `s` that `heads` makes is `n` bytes long.
+		pub fn within(s: &str, n: usize) -> bool {
+			heads(s).any(|h| h.len() == n)
+		}
+
+		/// `Fall`'s items plus `x`, which may overflow, until the 20th, where the scan stops, so a
+		/// `Fall` that never ends ends here.
+		fn plus(left: u16, step: u8, x: u8) -> impl Iterator<Item = u8> {
+			Fall { left, step }.scan(0u8, move |n, b| {
+				*n += 1;
+				if *n > 20 { None } else { Some(b + x) }
+			})
+		}
+
+		/// `plus`'s items searched, then behind a first item and doubled, which may overflow, and
+		/// before a last, which `chain` reaches once the scan stops.
+		pub fn fallen(left: u16, step: u8, x: u8, y: u8) -> (bool, bool, bool) {
+			(
+				plus(left, step, x).any(|b| b == y),
+				std::iter::once(y).chain(plus(left, step, x)).map(|b| b * 2).any(|b| b == x),
+				plus(left, step, x).chain(std::iter::once(y)).any(|b| b == y),
+			)
+		}
+
+		/// A scan over items a closure that may panic makes, and over a wide range, which it
+		/// stops once the total passes 1000.
+		pub fn totals(v: &[u8], d: u8, n: u64, y: u64) -> (bool, bool) {
+			let mut shares = v.iter().map(|&b| b / d).scan(0u8, |t, b| {
+				*t += b;
+				Some(*t)
+			});
+			let mut sums = (0..n).scan(0u64, |t, i| {
+				*t += i;
+				(*t <= 1000).then_some(*t)
+			});
+			(shares.any(|t| t == d), sums.any(|t| t == y))
+		}
+
+		/// A first item before a scan over a wide range whose filter keeps only its last index,
+		/// which `chain` steps only once the first item is past, as Rust does.
+		pub fn first_before(n: u64, y: u64) -> bool {
+			std::iter::once(y)
+				.chain((0..n).filter(|i| n - *i == 1).scan(0u64, |t, i| {
+					*t += i;
+					Some(*t)
+				}))
+				.any(|x| x == y)
+		}
+
+		/// A scan's closure made by a call that may panic, before any item is stepped.
+		fn stepper(d: u8) -> impl Fn(&mut u8, &u8) -> Option<u8> {
+			let k = 100 / d;
+			move |t, b| {
+				*t += *b / k;
+				Some(*t)
+			}
+		}
+
+		pub fn stepped(v: &[u8], d: u8, y: u8) -> bool {
+			v.iter().scan(0u8, stepper(d)).any(|t| t == y)
+		}
+
+		/// A scan of `v` or of `w`, picked on a branch, then searched.
+		pub fn picked(v: &[u8], w: &[u8], up: bool, y: u8) -> bool {
+			let f = |t: &mut u8, b: &u8| {
+				*t += *b;
+				Some(*t)
+			};
+			let mut it = if up { v.iter().scan(0u8, f) } else { w.iter().scan(1u8, f) };
+			it.any(|t| t == y)
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1530,6 +1674,28 @@ pub mod refused {
 		dup(t)
 	}
 
+	pub fn clone_left<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub fn clone_right<U: Clone>(u: &U) -> U {
+		u.clone()
+	}
+
+	/// Passes both its parameters on, so one instantiation of it relies on two cloning functions.
+	pub fn relay<T: Clone, U: Clone>(t: &T, u: &U) -> (T, U) {
+		(clone_left(t), clone_right(u))
+	}
+
+	/// Instantiates `relay` at `Reset` twice in one place the translation does not reach, so both
+	/// `clone_left` and `clone_right` are refused.
+	pub static RELAYED: fn(&Reset, &Reset) -> (Reset, Reset) = relay::<Reset, Reset>;
+
+	/// Calls a function through a closure, whose refused callee its row names.
+	pub fn left_mapped(o: Option<u8>) -> Option<u8> {
+		o.map(|b| clone_left(&b))
+	}
+
 	pub fn dup_byte(b: &u8) -> u8 {
 		dup(b)
 	}
@@ -1543,12 +1709,28 @@ pub mod refused {
 		}
 	}
 
-	/// `Reset`'s `clone` does not copy, so `dup` is refused at this instantiation.
+	/// `Reset`'s `clone` does not copy, so this function, which instantiates `dup` with it, is
+	/// refused, while `dup` translates for the types that copy.
 	pub fn dup_reset(r: &Reset) -> Reset {
 		dup_via(r)
 	}
 
-	/// A static can name an instantiation no function does.
+	pub fn dup_kept<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	/// `dup_kept` at a type that copies, which translates though `kept_reset` is refused.
+	pub fn kept_byte(b: &u8) -> u8 {
+		dup_kept(b)
+	}
+
+	/// Instantiates `dup_kept` at `Reset`, so this function is refused, not `dup_kept`.
+	pub fn kept_reset(r: &Reset) -> Reset {
+		dup_kept(r)
+	}
+
+	/// A static can name an instantiation no function does. The translation does not reach it,
+	/// so `dup` itself is refused, whose Lean would be wrong at `Reset`.
 	pub static RESET: fn(&Reset) -> Reset = dup::<Reset>;
 
 	/// The iterator is made before the loop, so each pass's `any` resumes where the last
@@ -1714,7 +1896,8 @@ pub mod refused {
 		}
 	}
 
-	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy.
+	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy, so
+	/// this function is refused.
 	pub fn again_reset(r: Reset) -> Vec<Reset> {
 		Again { item: r, left: 2 }.collect()
 	}
@@ -1828,6 +2011,91 @@ pub mod refused {
 		Folded.count()
 	}
 
+	pub enum Shade {
+		Dark,
+		Light,
+	}
+
+	/// An enum cast to its discriminant.
+	pub fn shade_code(s: Shade) -> u8 {
+		s as u8
+	}
+
+	/// An iterator stepped by its `next`, held in a field.
+	pub struct Falls {
+		pub it: std::iter::Chain<super::cases::adaptors::Fall, super::cases::adaptors::Fall>,
+	}
+
+	pub fn falls_any(f: Falls) -> bool {
+		let mut it = f.it;
+		it.any(|b| b == 3)
+	}
+
+	pub trait HasIter {
+		type Iter;
+	}
+
+	pub struct Marker;
+
+	impl HasIter for Marker {
+		type Iter = std::iter::Chain<super::cases::adaptors::Fall, super::cases::adaptors::Fall>;
+	}
+
+	/// The same iterator, named in a field by an associated type.
+	pub struct FallsVia {
+		pub it: <Marker as HasIter>::Iter,
+	}
+
+	pub fn falls_via(f: FallsVia) -> bool {
+		let mut it = f.it;
+		it.any(|b| b == 3)
+	}
+
+	/// `Folded` mapped, whose own `fold` an adaptor's `try_fold` may call instead of `next`.
+	pub fn map_folded() -> bool {
+		Folded.map(|x| x + 1).any(|x| x == 2)
+	}
+
+	fn running(v: &[u8]) -> impl Iterator<Item = u8> {
+		v.iter().scan(0u8, |t, b| {
+			*t ^= *b;
+			Some(*t)
+		})
+	}
+
+	/// A scan counted, which reads every item.
+	pub fn scan_counted(v: &[u8]) -> usize {
+		running(v).count()
+	}
+
+	/// A scan stepped by a `for` loop.
+	pub fn scan_looped(v: &[u8]) -> u8 {
+		let mut last = 0;
+		for t in running(v) {
+			last = t;
+		}
+		last
+	}
+
+	/// A scan filtered.
+	pub fn scan_filtered(v: &[u8]) -> bool {
+		running(v).filter(|t| *t > 3).any(|t| t == 9)
+	}
+
+	/// A scan by a closure that changes what it captures.
+	pub fn scan_stateful(v: &[u8]) -> (bool, u8) {
+		let mut seen = 0u8;
+		let found = v
+			.iter()
+			.scan(0u8, |t, b| {
+				seen ^= 1;
+				*t ^= *b;
+				Some(*t)
+			})
+			.any(|t| t == 9);
+		(found, seen)
+	}
+
 	/// An integer summed from items of another type, by an impl written here.
 	pub struct Reading(pub u8);
 
@@ -1870,6 +2138,20 @@ pub mod refused {
 
 	pub fn recursive(n: u8) -> u8 {
 		if n == 0 { 0 } else { recursive(n - 1) }
+	}
+
+	/// Each of two functions calling the other, which neither translates without.
+	pub fn ping(n: u8) -> u8 {
+		if n == 0 { 0 } else { pong(n - 1) }
+	}
+
+	fn pong(n: u8) -> u8 {
+		ping(n)
+	}
+
+	/// A caller of a refused function.
+	pub fn calls_recursive(n: u8) -> u8 {
+		recursive(n) + 1
 	}
 
 	pub fn reborrow(v: &mut [u8]) -> &mut u8 {
