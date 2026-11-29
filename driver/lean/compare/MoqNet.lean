@@ -34,7 +34,7 @@ structure route.relay.Here where
   closed : (Rust.BTreeMap (UInt64 × UInt64) UInt64)
   dead : (Rust.BTreeMap route.relay.Hop route.relay.NodeId)
   draining : (Rust.BTreeSet route.relay.NodeId)
-deriving Repr, DecidableEq, Inhabited
+deriving Repr, BEq, Inhabited
 
 /-- `route::relay::Role` -/
 inductive route.relay.Role where
@@ -55,7 +55,7 @@ deriving Repr, DecidableEq, Inhabited
 structure route.relay.Best (N : Type) where
   via : N
   offer : route.relay.Offer
-deriving Repr, DecidableEq, Inhabited
+deriving Repr, DecidableEq, BEq, Inhabited
 
 /-- `route::relay::Claim` -/
 structure route.relay.Claim (A : Type) where
@@ -66,7 +66,7 @@ structure route.relay.Claim (A : Type) where
   unavailable : Bool
   chain : (Array UInt64)
   marked : Bool
-deriving Repr, DecidableEq, Inhabited
+deriving Repr, DecidableEq, BEq, Inhabited
 
 /-- `route::Item` -/
 class route.Item (Self : Type) where
