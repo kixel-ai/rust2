@@ -284,9 +284,9 @@ fn private_dir(what: &str) -> Result<PathBuf, String> {
 		"rust2-ffi-{what}-{:016x}",
 		std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), std::process::id())
 	));
-	let mut private = std::fs::DirBuilder::new();
+	let private = &mut std::fs::DirBuilder::new();
 	#[cfg(unix)]
-	std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+	std::os::unix::fs::DirBuilderExt::mode(private, 0o700);
 	private
 		.create(&dir)
 		.map_err(|err| format!("creating {}: {err}", dir.display()))?;

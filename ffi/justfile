@@ -10,6 +10,8 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
+# Clippy enforced from the compile itself, which the exporter and the tests share.
+clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
 
 # Where rustc_driver, which rust2-ffi links, loads from: the sysroot's libraries, which
 # `cargo run` would put on this variable.
@@ -17,9 +19,9 @@ dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH
 rustc_driver_dirs := "$(rustc --print sysroot)/lib:$(rustc --print target-libdir)"
 
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
-# binary with `test`; the driver itself clears both variables on inner cargo calls so target
+# binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
 # crates never inherit them.
-exporter_env := "env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver) + " cargo"
+exporter_env := "env " + clippy + " cargo"
 # On Linux and macOS cargo builds it and the recipe runs it apart from cargo: `cargo run`
 # would hold the target's lock until the export ends, stalling every other cargo here, such
 # as `just ci`'s tests beside its exports. A failed build fails the recipe at the assignment,
@@ -33,7 +35,8 @@ exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_en
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
-nextest := "cargo nextest run --locked"
+# Every recipe builds under clippy, since cargo rebuilds the workspace when its wrapper changes.
+nextest := clippy + " cargo nextest run --locked"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
@@ -64,7 +67,7 @@ lint:
 
 # Export each fixture, build it, and run its C test, enforcing clippy from the same compile.
 test *args:
-    CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} {{ nextest }} {{ args }}
+    {{ nextest }} {{ args }}
 
 # Round-trip every sampled type shape in every language, as the nightly does; the gate runs a subset.
 shapes:
