@@ -129,11 +129,13 @@ before the JIT warms, so its rows count more than its wall time suggests.
    through a language costs 2 to 50 times Rust's own work, since each crossing rebuilds the
    tree, and as a handle it costs Rust's own, 5 to 12 ns an entry in every binding. A
    `Vec<u32>` copied costs 2 to 10 times a handle's, 0.2 to 20 ns an element. moq's API
-   takes and returns no map, but it has one `Vec` pass-through, untimed here: a video
-   codec's `Split::decode` returns a `Vec<mux::container::Frame>` that its
-   `Import::decode` takes (AV1, H.264, and H.265, as moq's CLI chains them for AVC3), so a
-   binding caller lifts and lowers each frame's record, and copies its payload twice where
-   the binding copies bytes, as Kotlin does and Go and Dart do for short ones.
+   takes and returns no map, but it has two `Vec` pass-throughs, both untimed here. A video
+   codec's `Split::decode` returns a `Vec<mux::container::Frame>` that its `Import::decode`
+   takes (AV1, H.264, and H.265, as moq's CLI chains them for AVC3), and
+   `fmp4::Muxer::read` returns one a fetched group's `Muxer::fragment` takes as a
+   `&[Frame]`. Either way a binding caller lifts and lowers each frame's record, and copies
+   its payload where the binding copies bytes: three times for a short one in Dart, out to
+   a `Uint8List`, into the call's arena, and into Rust's `Bytes`.
 4. **A reused batch saves Rust's allocation, not the language's work.** Each frame's payload
    and timestamp still become the language's own values, so a handle read frame by frame,
    two calls a frame, is the slowest in every native binding, and its bulk `to_vec()` costs
@@ -203,7 +205,8 @@ for Rust's safety whatever the types say.
    wherever the language reads it: a returned `Vec`, `String`, or `Bytes`, and a record's
    field. The line falls by signature, not by size: no case's winner changed between 10 and
    10,000 elements but where the handle's own creation dominated. A returned value passed
-   straight into another call, as moq's video `Split` into `Import`, falls on the native
+   straight into another call, as moq's video `Split` into `Import` or fMP4 `read` into
+   `fragment`, falls on the native
    side under this rule and pays its copies; that choice is left to the maintainer in
    [mutable containers](/quest/m1/ffi-rs/mut-containers.md). So recommended: `&mut` of
    a container crosses as `rs.Vec<T>` (and `rs.String`, `rs.Bytes`), the caller making one
