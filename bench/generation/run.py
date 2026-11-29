@@ -311,7 +311,7 @@ def report(results):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--route", action="append", choices=["ffi-dev", "ffi-release", "ts", "lean"], help="the routes to run, all by default")
+    p.add_argument("--route", action="append", choices=["ffi-dev", "ffi-release", "ts", "lean"], help="the routes to run, all but ffi-release by default")
     p.add_argument("--rounds", type=int, default=3, help="warm rounds after the cold one")
     p.add_argument("--results", type=Path, default=OUT / "results.tsv", help="where to write each stage's times")
     p.add_argument("--incremental", action="store_true", help="compile with CARGO_INCREMENTAL=1, stock cargo's default for the edited crates")
@@ -326,7 +326,8 @@ def main():
     results.parent.mkdir(parents=True, exist_ok=True)
     results.write_text("")
     run = Run(results, args.incremental)
-    for name in args.route or ["ffi-dev", "ffi-release", "ts", "lean"]:
+    # ffi-release's fat LTO build takes minutes an edit, so only --route ffi-release runs it.
+    for name in args.route or ["ffi-dev", "ts", "lean"]:
         route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run), "lean": lambda: Lean(run, args.lean_reuse)}[name]()
         if args.verify and not hasattr(route, "generated"):
             sys.exit(f"--verify covers the translators' routes, not {name}")

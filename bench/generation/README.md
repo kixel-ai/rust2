@@ -6,7 +6,7 @@ caller of [rust2-ts](../../ts/README.md)'s translation of moq-net's codec, and a
 of [rust2-lean](../../driver/lean/README.md)'s translation of moq-net's route algebra.
 
 ```bash
-python3 -I bench/generation/run.py                                   # every route, 3 warm rounds
+python3 -I bench/generation/run.py                                   # every route but ffi-release, 3 warm rounds
 python3 -I bench/generation/run.py --route ts --rounds 1 --incremental --verify
 python3 -I bench/generation/run.py --report target/generation/results.tsv
 ```
@@ -28,7 +28,7 @@ each warm round:
 | `unsig` | back again |
 
 Each consumer prints the edited function's result for fixed inputs, and the run fails unless
-it prints what native Rust computes: `active_broadcasts` of 5 started and 2 ended is 3, and 4
+it prints the value worked out by hand from the edited Rust: `active_broadcasts` of 5 started and 2 ended is 3, and 4
 after the body edit; `zigzag(-2)` is 3, and 2 after it flips the low bit; `debounce` of one
 second is 32 hops of it, and 33 after it adds one. After `sig`, a caller of the old
 signature must fail to compile or check. Every edit but `null` also appends a comment no
@@ -57,37 +57,46 @@ whose output differs from a translation from an emptied target directory.
 ## Results
 
 Measured 2026-11-28 and 29 on a 24-thread x86_64 Linux host shared with other agents, at a
-load average of 10 to 35, so a gap under about 30% is noise; medians of 3 warm rounds (FFI's
-of 2), in wall seconds.
+load average of 10 to 35, so a gap under about 30% is noise. The runs before and after were
+sequential, not interleaved, at different loads; each cell is a median over the warm rounds
+(3 before, 2 or 3 after), in wall seconds.
 
 Every driver ran `cargo clean -p` on the analyzed package before its check, so cargo
 recompiled it from nothing on every run, and a clean deletes its incremental state. Now the
 driver checks first and cleans only when cargo found the package fresh and never ran the
 wrapper (`driver/src/cargo.rs`), so an edit recompiles the package from its incremental
-state. Before (rust2 `d93f9199`) and after, both with `--incremental`, and after with
-`--lean-reuse`:
+state. Before (rust2 `d93f9199`) and after, both with `--incremental`; the last column adds
+`--lean-reuse`, which a consumer's `lake` build would do and `just driver lean-moq` does not:
 
-| route | edit | before | after | translate before | translate after |
-|---|---|---|---|---|---|
-| ts | body | 9.7 | 6.3 | 9.3 | 5.5 |
-| ts | sig | 9.5 | 5.9 | 9.1 | 5.3 |
-| lean | body | 11.6 | 2.6 | 7.2 | 1.8 |
-| lean | sig | 15.7 | 2.5 | 10.1 | 1.7 |
+| route | edit | translate before | translate after | total before | total after | total after, reused |
+|---|---|---|---|---|---|---|
+| ts | body | 9.3 | 5.5 | 9.7 | 6.3 | |
+| ts | sig | 9.1 | 5.3 | 9.5 | 5.9 | |
+| lean | body | 7.2 | 1.7 | 11.6 | 6.3 | 2.6 |
+| lean | sig | 10.1 | 1.6 | 15.7 | 5.2 | 2.5 |
 
-- **lean**: 4.4 times sooner, and its translation equals a clean one's after every edit. Of
-  the 2.6 s, translation is 1.8 and checking `MoqNet.lean` 0.6. Without `--lean-reuse`, every
-  run checks `Rust.lean`, the runtime, which no edit changes, for 2 to 4 s more.
+CPU time follows the wall time within a second in every cell but the cold ones.
+
+- **lean**: translation is 4 times sooner and equals a clean one's after every edit. The
+  rest is Lean: every run checks `Rust.lean`, the runtime, which no edit changes, for 2 to 4 s,
+  and the three translated modules for about 1.2 s; checking only what changed leaves
+  `MoqNet.lean`'s 0.6 s.
 - **ts**: 1.5 times sooner. Of the 6.3 s, translation is 5.5 and `tsc` and Node under 1.
   A plain `cargo check` of moq-net after the body edit takes 1.4 s incrementally and 5.2 s
   without, so rust2-ts's own work, lowering, writing, and its `tsc` check of the output,
   is about 4 s of the translation and what sets the time now.
-- **Without incremental compilation**, as on a host whose cargo config turns it off, the
-  change saves only the clean's own process: the package recompiles from nothing either way.
-- **Cold**: 14 to 26 s for the translators, most of it compiling moq-net's dependencies, which
+- **Without incremental compilation**, as on a host whose cargo config turns it off, nothing
+  changes: the package recompiles from nothing either way, and a body edit's translation took
+  10.2 s (ts) and 4.8 s (lean) after the change, in one round.
+- **null**: a rerun with nothing changed costs what it did, as cargo finds the package fresh,
+  so the driver cleans it and checks again: 6.2 s of translation for lean.
+- **Cold**: 13 to 26 s for the translators, most of it compiling moq-net's dependencies, which
   mbx serves.
 
-The FFI route in the dev profile with `--incremental`, its second round, where the first
-round's builds waited for minutes at a fraction of their CPU time on the shared host:
+The FFI route in the dev profile with `--incremental`, its second round alone. In the first
+round of this run and of an earlier one, the glue's build after the first body edit took 150
+to 160 s of wall time on 38 to 53 CPU seconds, and the next edit's 105 s on 15, unexplained;
+every later build took 8 to 13 s. mbx compiles in the process tree, so the CPU time counts it.
 
 | edit | standin | export | build | link | total |
 |---|---|---|---|---|---|
