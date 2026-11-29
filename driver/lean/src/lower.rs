@@ -6,13 +6,13 @@
 //! to, or a [`Lens`] into it, such as the value at a map's key. Borrowck's exclusivity makes
 //! all three exact. Anything else is refused with its span.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-use rustc_abi::{FieldIdx, VariantIdx};
+use rustc_abi::{ExternAbi, FieldIdx, VariantIdx};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, DefIndex, LOCAL_CRATE};
 use rustc_hir::definitions::DefPathData;
-use rustc_middle::mir::interpret::GlobalId;
+use rustc_middle::mir::interpret::{GlobalAlloc, GlobalId, Scalar};
 use rustc_middle::mir::{
 	self, AggregateKind, AssertKind, BasicBlock, BinOp, Body, BorrowKind, CastKind, Local, Operand, Place,
 	ProjectionElem, Rvalue, StatementKind, TerminatorKind, UnOp, VarDebugInfoContents,
@@ -77,6 +77,7 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		adt_seen: HashSet::new(),
 		adt_visiting: HashSet::new(),
 		traits: HashMap::new(),
+		dyn_traits: HashSet::new(),
 		modules: HashMap::new(),
 		classes: HashMap::new(),
 		imports: Default::default(),
@@ -84,7 +85,9 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		shapes: HashMap::new(),
 		refusals: Vec::new(),
 		recursive: HashSet::new(),
-		clone_params: HashMap::new(),
+		lowering: HashSet::new(),
+		order: Vec::new(),
+		implicit_calls: HashMap::new(),
 		lens_closures: HashMap::new(),
 		stateful: HashSet::new(),
 		env: TypingEnv::fully_monomorphized(),
@@ -127,49 +130,22 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 			start.push(did);
 		}
 	}
-	// Callees first, so each caller knows which calls can fail.
-	let order = cx.call_order(&start);
-	for &did in &order {
-		let ok = if cx.recursive.contains(&did) {
-			false
-		} else {
-			match cx.function(did) {
-				Ok(text) => {
-					cx.module(did.krate).fns.push(text);
-					true
-				}
-				Err(refusal) => {
-					cx.refusals.push(refusal);
-					false
-				}
-			}
-		};
-		if !ok {
-			cx.shapes.get_mut(&did).expect("ordered functions have shapes").failed = true;
-		}
+	for did in start {
+		cx.lower(did);
 	}
-	// The function holding the instantiation, or, where the translation does not reach it, the
-	// one cloning, whose Lean would be wrong at a type Rust is known to pass.
-	// Once per function and span: one call may instantiate several cloning functions.
-	let mut clone_refused = HashSet::new();
-	for (holder, origin, refusal) in cx.clone_instantiations(&order) {
-		let did = if cx.shapes.contains_key(&holder) {
-			holder
-		} else {
-			origin
-		};
-		if let Some(shape) = cx.shapes.get_mut(&did)
-			&& clone_refused.insert((did, refusal.span))
-		{
-			shape.failed = true;
-			cx.refusals.push(refusal);
-		}
-	}
+	let order = std::mem::take(&mut cx.order);
 	// A function calling one refused, or one written in it, such as a closure, is refused too,
 	// since it stands on a translation the census cannot vouch for: one in a recursion cycle
 	// with it, or translated before it, is not yet.
 	// Each records the refused callee it stands on, which the census names.
-	let callees: HashMap<DefId, Vec<DefId>> = order.iter().map(|&did| (did, cx.callees(did))).collect();
+	let callees: HashMap<DefId, Vec<DefId>> = order
+		.iter()
+		.map(|&did| {
+			let mut callees = cx.callees(did);
+			callees.extend(cx.implicit_calls.get(&did).into_iter().flatten());
+			(did, callees)
+		})
+		.collect();
 	let mut through: HashMap<DefId, DefId> = HashMap::new();
 	loop {
 		let mut changed = false;
@@ -274,6 +250,7 @@ struct Shape {
 	/// Whether its Lean definition runs in `Rust.M`.
 	monadic: bool,
 	failed: bool,
+	clones: BTreeSet<u32>,
 }
 
 /// The `Iterator` methods that read every item, which drain an iterator written in a translated
@@ -306,6 +283,8 @@ pub(crate) struct Cx<'tcx> {
 	recursive: HashSet<DefId>,
 	/// Translated traits a bound names, each translated to a Lean class, or refused.
 	traits: HashMap<DefId, bool>,
+	/// Traits used through a shared reference or an `Arc`.
+	dyn_traits: HashSet<DefId>,
 	/// Each crate's translation so far.
 	modules: HashMap<CrateNum, Module>,
 	/// Each crate's classes, after its types, which they name.
@@ -321,9 +300,11 @@ pub(crate) struct Cx<'tcx> {
 	/// The closures that change what they capture, whose definitions return what they capture
 	/// after their result, as a function's `&mut` parameters.
 	stateful: HashSet<DefId>,
-	/// For each function, the indices of the type parameters it relies on cloning by copy,
-	/// each with the translated function whose `clone` relies on it.
-	clone_params: HashMap<DefId, BTreeMap<u32, DefId>>,
+	/// Definitions being lowered and the order in which their dependencies finished.
+	lowering: HashSet<DefId>,
+	order: Vec<DefId>,
+	/// Calls made through a dictionary built during lowering.
+	implicit_calls: HashMap<DefId, Vec<DefId>>,
 	/// The typing environment of the function being translated, whose bounds a projection on
 	/// its type parameters normalizes under, such as `K: Sized` for `<Keys<K, V> as Iterator>::Item`.
 	env: TypingEnv<'tcx>,
@@ -340,6 +321,18 @@ impl<'tcx> Cx<'tcx> {
 	/// Whether `did` is translated from its MIR rather than modeled.
 	fn translated(&self, did: DefId) -> bool {
 		translated(self.tcx, did)
+	}
+
+	fn destructor(&self, ty: Ty<'tcx>) -> Option<DefId> {
+		match ty.kind() {
+			ty::Adt(def, _) if self.translated(def.did()) => self.tcx.adt_destructor(def.did()).map(|d| d.did),
+			_ => None,
+		}
+	}
+
+	fn contains_destructor(&self, ty: Ty<'tcx>) -> bool {
+		ty.walk()
+			.any(|a| a.as_type().is_some_and(|t| self.destructor(t).is_some()))
 	}
 
 	/// The translation of crate `krate` so far.
@@ -543,45 +536,49 @@ impl<'tcx> Cx<'tcx> {
 		self.qualify(did.krate, name)
 	}
 
-	/// The translated functions reachable from `start`, each after its callees.
-	fn call_order(&mut self, start: &[DefId]) -> Vec<DefId> {
-		let mut order = Vec::new();
-		let mut state: HashMap<DefId, bool> = HashMap::new();
-		for &root in start {
-			self.visit(root, &mut state, &mut order);
-		}
-		for &did in &order {
-			self.shapes.insert(
-				did,
-				Shape {
-					monadic: true,
-					failed: false,
-				},
-			);
-		}
-		order
-	}
-
-	fn visit(&mut self, did: DefId, state: &mut HashMap<DefId, bool>, order: &mut Vec<DefId>) {
-		match state.get(&did) {
-			Some(true) => return,
-			Some(false) => {
-				let span = self.tcx.def_span(did);
-				self.recursive.insert(did);
+	/// Write a definition after both the functions its MIR names and the ones its dictionaries use.
+	fn lower(&mut self, did: DefId) {
+		if self.shapes.contains_key(&did) {
+			if self.lowering.contains(&did) && self.recursive.insert(did) {
 				self.refusals.push(Refusal {
-					span,
+					span: self.tcx.def_span(did),
 					msg: "recursion is not supported".into(),
 				});
-				return;
 			}
-			None => {}
+			return;
 		}
-		state.insert(did, false);
+		self.shapes.insert(
+			did,
+			Shape {
+				monadic: true,
+				failed: false,
+				clones: BTreeSet::new(),
+			},
+		);
+		self.lowering.insert(did);
 		for callee in self.callees(did) {
-			self.visit(callee, state, order);
+			self.lower(callee);
 		}
-		state.insert(did, true);
-		order.push(did);
+		if !self.recursive.contains(&did) {
+			let outer = (self.krate, self.env, self.owner);
+			let lowered = self.function(did);
+			(self.krate, self.env, self.owner) = outer;
+			match lowered {
+				Ok(text) => self.module(did.krate).fns.push(text),
+				Err(refusal) => {
+					self.refusals.push(refusal);
+					self.shapes.get_mut(&did).expect("reached function has a shape").failed = true;
+				}
+			}
+		}
+		if self.recursive.contains(&did) {
+			self.shapes
+				.get_mut(&did)
+				.expect("recursive function has a shape")
+				.failed = true;
+		}
+		self.lowering.remove(&did);
+		self.order.push(did);
 	}
 
 	/// The translated functions `did`'s body calls: none if it has no body to translate,
@@ -603,7 +600,7 @@ impl<'tcx> Cx<'tcx> {
 			out: Vec::new(),
 		};
 		mir::visit::Visitor::visit_body(&mut named, body);
-		let mut out: Vec<DefId> = named.out.into_iter().map(|(did, _, _)| did).collect();
+		let mut out = named.out;
 		for bb in body.basic_blocks.iter() {
 			// A closure's body is a function of its own, which the function hands on.
 			for stmt in &bb.statements {
@@ -845,6 +842,15 @@ impl<'tcx> Cx<'tcx> {
 			.collect()
 	}
 
+	fn trait_binder(&self, did: DefId, index: u32, tr: DefId) -> String {
+		let n = self
+			.param_bounds(did, index)
+			.iter()
+			.position(|b| *b == tr)
+			.expect("trait bound");
+		format!("rustTrait'{index}'{n}")
+	}
+
 	/// The inputs and output of type parameter `index`'s `Fn` bound under `env`, if it has one: a
 	/// value of that type is a Lean function, rather than a type the function is generic over.
 	fn fn_bound(&self, env: ty::ParamEnv<'tcx>, index: u32) -> Option<(Vec<Ty<'tcx>>, Ty<'tcx>)> {
@@ -953,6 +959,19 @@ impl<'tcx> Cx<'tcx> {
 		Ok(format!("({} → Rust.M {ret})", parts.join(" → ")))
 	}
 
+	fn pointer_sig(&self, t: Ty<'tcx>, span: Span) -> R<ty::FnSig<'tcx>> {
+		let sig = self.tcx.instantiate_bound_regions_with_erased(t.fn_sig(self.tcx));
+		if sig.abi() != ExternAbi::Rust
+			|| sig.c_variadic()
+			|| sig.safety().is_unsafe()
+			|| sig.inputs().iter().any(|t| self.holds_mut(*t))
+			|| self.holds_mut(sig.output())
+		{
+			return refuse(span, format!("function pointer `{t}` is not supported"));
+		}
+		Ok(sig)
+	}
+
 	/// The names `did`'s parameters' Lean types mention, lowered in its own environment, so a
 	/// caller passes explicitly each generic argument they erase, such as `V` of a
 	/// `Keys<K, V>`, which lowers to a `List K`. A type that does not lower mentions none.
@@ -978,28 +997,22 @@ impl<'tcx> Cx<'tcx> {
 	}
 
 	/// Whether cloning a value of `ty` copies it, as the translation's value semantics assume.
-	/// `Copy` alone is not enough: a `Copy` type's `Clone` may be written by hand. Pushes the
-	/// index of each type parameter whose `clone` it takes to copy, which
-	/// [`Self::clone_instantiations`] checks at each type the crate passes for it.
-	fn clone_copies(&self, ty: Ty<'tcx>, params: &mut Vec<u32>) -> bool {
-		self.clone_copies_in(ty, &mut HashSet::new(), params)
+	/// A `Copy` type can still have a hand-written `Clone`.
+	fn clone_copies(&self, ty: Ty<'tcx>) -> bool {
+		self.clone_copies_in(ty, &mut HashSet::new())
 	}
 
 	/// `clone_copies`, refusing a type in `active`, the types being checked further up, since
 	/// recursive types are refused anyway.
-	fn clone_copies_in(&self, ty: Ty<'tcx>, active: &mut HashSet<Ty<'tcx>>, params: &mut Vec<u32>) -> bool {
+	fn clone_copies_in(&self, ty: Ty<'tcx>, active: &mut HashSet<Ty<'tcx>>) -> bool {
 		match ty.kind() {
-			ty::Param(p) => {
-				params.push(p.index);
-				true
-			}
-			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Char | ty::Ref(_, _, ty::Mutability::Not) => true,
-			ty::Tuple(tys) => tys.iter().all(|t| self.clone_copies_in(t, active, params)),
+			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Char | ty::FnPtr(..) | ty::Ref(_, _, ty::Mutability::Not) => true,
+			ty::Tuple(tys) => tys.iter().all(|t| self.clone_copies_in(t, active)),
 			// Cloning an `Arc` shares what it holds, which nothing writes in place.
 			ty::Adt(def, args) if self.std_name(def.did()) == "Arc" && self.global_at(args, 1) => true,
 			// Its derived `Clone` copies the string the model holds.
 			ty::Adt(..) if self.moq_path_ty(ty) => true,
-			ty::Array(t, _) => self.clone_copies_in(*t, active, params),
+			ty::Array(t, _) => self.clone_copies_in(*t, active),
 			ty::Adt(def, args) => {
 				if !active.insert(ty) {
 					return false;
@@ -1014,11 +1027,13 @@ impl<'tcx> Cx<'tcx> {
 						self.derives(def.did(), lang.clone_trait())
 							&& def
 								.all_fields()
-								.all(|f| self.clone_copies_in(f.ty(self.tcx, *args).skip_norm_wip(), active, params))
+								.all(|f| self.clone_copies_in(f.ty(self.tcx, *args).skip_norm_wip(), active))
 					}
 				} else {
-					self.std_container(def.did(), args)
-						.is_some_and(|mut tys| tys.all(|t| self.clone_copies_in(t, active, params)))
+					self.std_name(def.did()) == "String"
+						|| self
+							.std_container(def.did(), args)
+							.is_some_and(|mut tys| tys.all(|t| self.clone_copies_in(t, active)))
 				};
 				// A type met again outside its own fields is repeated, not recursive.
 				active.remove(&ty);
@@ -1028,83 +1043,14 @@ impl<'tcx> Cx<'tcx> {
 		}
 	}
 
-	/// Each function that instantiates a translated function cloning a type parameter by copy
-	/// with a type whose `clone` may not copy, with that function and a refusal at the
-	/// instantiation: the copy is right at every other. A generic function passing its own parameter on relies on it in turn, so its
-	/// instantiations are checked too. A crate depending on the package is not seen.
-	fn clone_instantiations(&mut self, order: &[DefId]) -> Vec<(DefId, DefId, Refusal)> {
-		if self.clone_params.is_empty() {
-			return Vec::new();
-		}
-		let tcx = self.tcx;
-		// Every use of a translated function in the package or a translated function, by the
-		// function it is written in.
-		let mut uses = Vec::new();
-		let bodies = tcx.hir_body_owners().map(|d| d.to_def_id());
-		let reached = order.iter().copied().filter(|d| !d.is_local());
-		for did in bodies.chain(reached) {
-			let body = match tcx.def_kind(did) {
-				DefKind::Fn | DefKind::AssocFn | DefKind::Closure if tcx.is_mir_available(did) => {
-					tcx.optimized_mir(did)
-				}
-				// A constant or static can name an instantiation no function does.
-				DefKind::Const | DefKind::AssocConst | DefKind::Static { .. } | DefKind::AnonConst => {
-					tcx.mir_for_ctfe(did)
-				}
-				_ => continue,
-			};
-			let mut found = FnUses {
-				tcx,
-				env: TypingEnv::post_analysis(tcx, did),
-				out: Vec::new(),
-			};
-			mir::visit::Visitor::visit_body(&mut found, body);
-			let root = tcx.typeck_root_def_id(did);
-			uses.extend(
-				found
-					.out
-					.into_iter()
-					.map(|(callee, args, span)| (root, callee, args, span)),
-			);
-		}
-		let mut out = Vec::new();
-		let mut refused = HashSet::new();
-		loop {
-			let mut changed = false;
-			for &(caller, callee, args, span) in &uses {
-				let Some(relied) = self.clone_params.get(&callee).cloned() else {
-					continue;
-				};
-				for (index, origin) in relied {
-					let t = args.type_at(index as usize);
-					let mut params = Vec::new();
-					if !self.clone_copies(t, &mut params) {
-						if refused.insert((caller, origin, span)) {
-							let msg = format!("`{}` clones `{t}` here, which may not copy it", self.rust_path(origin));
-							out.push((caller, origin, Refusal { span, msg }));
-						}
-						continue;
-					}
-					for q in params {
-						if let std::collections::btree_map::Entry::Vacant(e) =
-							self.clone_params.entry(caller).or_default().entry(q)
-						{
-							e.insert(origin);
-							changed = true;
-						}
-					}
-				}
-			}
-			if !changed {
-				return out;
-			}
-		}
-	}
-
 	/// The element types of a `std` container whose `Clone` and `PartialEq` are structural, or
 	/// `None` for any other type. A `Vec`'s allocator is not an element: the only one modeled is
 	/// `Global`, which holds no data, and any other's `Clone` may do anything.
-	fn std_container(&self, did: DefId, args: &'tcx ty::GenericArgs<'tcx>) -> Option<impl Iterator<Item = Ty<'tcx>>> {
+	fn std_container(
+		&self,
+		did: DefId,
+		args: &'tcx ty::GenericArgs<'tcx>,
+	) -> Option<impl Iterator<Item = Ty<'tcx>> + use<'tcx>> {
 		if self.allocator(did).is_some_and(|i| !self.global_at(args, i)) {
 			return None;
 		}
@@ -1143,16 +1089,22 @@ impl<'tcx> Cx<'tcx> {
 		self.tcx.item_name(did).to_string()
 	}
 
+	fn is_clone_method(&self, did: DefId) -> bool {
+		let tcx = self.tcx;
+		let clone = tcx.lang_items().clone_trait();
+		tcx.item_name(did) == rustc_span::sym::clone
+			&& clone.is_some()
+			&& (tcx.trait_of_assoc(did) == clone
+				|| tcx.trait_impl_of_assoc(did).is_some_and(|imp| {
+					Some(tcx.impl_trait_ref(imp).instantiate_identity().skip_norm_wip().def_id) == clone
+				}))
+	}
+
 	/// A key naming a standard library function by its impl, such as `Vec::push` or
 	/// `Deref::deref for Vec`.
 	fn std_key(&self, did: DefId) -> String {
 		let tcx = self.tcx;
-		let clone = tcx.lang_items().clone_trait();
-		if clone.is_some()
-			&& (tcx.trait_of_assoc(did) == clone
-				|| tcx.trait_impl_of_assoc(did).is_some_and(|imp| {
-					Some(tcx.impl_trait_ref(imp).instantiate_identity().skip_norm_wip().def_id) == clone
-				})) {
+		if self.is_clone_method(did) {
 			return "Clone::clone".into();
 		}
 		let name = tcx.item_name(did);
@@ -1178,7 +1130,6 @@ impl<'tcx> Cx<'tcx> {
 			.trait_impl_of_assoc(did)
 			.map(|imp| tcx.impl_trait_ref(imp).instantiate_identity().skip_norm_wip().def_id);
 		match trait_id {
-			Some(t) if tcx.item_name(t).as_str() == "Clone" => "Clone::clone".into(),
 			Some(t) => format!("{}::{name} for {head}", tcx.item_name(t)),
 			None => format!("{head}::{name}"),
 		}
@@ -1234,8 +1185,15 @@ impl<'tcx> Cx<'tcx> {
 				if def.is_union() {
 					return refuse(span, format!("union `{ty}` is not supported"));
 				}
-				if tcx.adt_destructor(def.did()).is_some() {
-					return refuse(span, format!("`{ty}` has a `Drop` impl, which is not supported"));
+				if self.destructor(ty).is_some()
+					&& def.all_fields().any(|f| {
+						let t = f.ty(tcx, *args).skip_norm_wip();
+						t.needs_drop(tcx, self.env) || self.holds_mut(t)
+					}) {
+					return refuse(
+						span,
+						format!("`{ty}` has a `Drop` impl and fields requiring drop or holding a mutable reference"),
+					);
 				}
 				if !ty.is_freeze(tcx, TypingEnv::fully_monomorphized()) && !ty.has_param() {
 					return refuse(span, format!("`{ty}` has interior mutability, which is not supported"));
@@ -1334,6 +1292,14 @@ impl<'tcx> Cx<'tcx> {
 			ty::Never => "Empty".into(),
 			// A function item is its type alone: [`Fx::closure`] reads which function it is.
 			ty::FnDef(..) => "Unit".into(),
+			ty::FnPtr(..) => {
+				let sig = self.pointer_sig(ty, span)?;
+				self.fn_ty(sig.inputs(), sig.output(), span)?
+			}
+			ty::Dynamic(..) => {
+				let tr = self.dyn_trait(ty, span)?;
+				format!("{}.Dyn'", self.adt_name(tr))
+			}
 			// A closure is what it captures, a `&mut` as the value it points at; its body is a
 			// function of its own.
 			ty::Closure(_, args) => {
@@ -1418,8 +1384,12 @@ impl<'tcx> Cx<'tcx> {
 			"Chain" => &[0, 1],
 			_ => return None,
 		};
-		if inner.iter().any(|&i| self.iterable(args.type_at(i)).is_none()) {
-			return None;
+		let mut source = None;
+		for &i in inner {
+			let shape = self.iterable(args.type_at(i))?;
+			if i == 0 {
+				source = Some(shape);
+			}
 		}
 		// An adaptor's closure must be one translated here, whose panics the list's shape records,
 		// or a `std` function modeled as one that cannot panic.
@@ -1438,8 +1408,14 @@ impl<'tcx> Cx<'tcx> {
 			"Flatten" => Some(self.iterator(args.type_at(0))?.0),
 			_ => None,
 		};
-		if made.is_some_and(|t| self.iterable(t).is_none()) {
-			return None;
+		if let Some(made) = made {
+			let into = self.iterable(made)?;
+			if name == "FlatMap"
+				&& let (Some((Items::Same, outer)), (Items::Same, inner)) = (source, into)
+				&& self.flat_map_needs_iter(args.type_at(0), outer, inner, args.type_at(2))
+			{
+				return None;
+			}
 		}
 		// Steps make each item only when a consumer reaches it, as lazy items do.
 		let deferred = self.stepped(ty) || ty.walk().any(|a| a.as_type().is_some_and(|t| self.may_panic(t)));
@@ -1458,6 +1434,12 @@ impl<'tcx> Cx<'tcx> {
 		let projection = Ty::new_projection(tcx, ty::IsRigid::No, item, [ty]);
 		tcx.try_normalize_erasing_regions(self.env, ty::Unnormalized::new_wip(projection))
 			.ok()
+	}
+
+	/// A run cannot make these inner items eagerly without changing which panic is reached first.
+	fn flat_map_needs_iter(&self, from: Ty<'tcx>, outer: bool, inner: bool, f: Ty<'tcx>) -> bool {
+		let action = self.may_panic(f);
+		(inner && outer) || (action && (inner || self.runs(from)))
 	}
 
 	/// Whether an iterator of type `ty` iterates any range a flat map makes, as its inner
@@ -1535,6 +1517,13 @@ impl<'tcx> Cx<'tcx> {
 		let modeled = match self.std_name(def.did()).as_str() {
 			"Scan" => source(args.type_at(0)) && self.adaptor_fn(args.type_at(2)),
 			"Map" => driven(args.type_at(0)) && self.adaptor_fn(args.type_at(1)),
+			"FlatMap" => {
+				let (from, into, f) = (args.type_at(0), args.type_at(1), args.type_at(2));
+				let (Some((_, outer)), Some((_, inner))) = (self.iterator(from), self.iterator(into)) else {
+					return None;
+				};
+				self.adaptor_fn(f) && self.flat_map_needs_iter(from, outer, inner, f)
+			}
 			"Chain" => {
 				let (a, b) = (args.type_at(0), args.type_at(1));
 				let (da, db) = (driven(a), driven(b));
@@ -1566,6 +1555,12 @@ impl<'tcx> Cx<'tcx> {
 					self.ty(args.type_at(1), span)?
 				),
 				"Map" => self.iter_state(args.type_at(0), span)?,
+				"FlatMap" => format!(
+					"({} × Option (Rust.Iter {} {}))",
+					self.iter_state(args.type_at(0), span)?,
+					self.iter_state(args.type_at(1), span)?,
+					self.ty(self.item(ty).expect("modeled iterator"), span)?,
+				),
 				_ => format!(
 					"(Option {} × {})",
 					self.iter_state(args.type_at(0), span)?,
@@ -1623,6 +1618,7 @@ impl<'tcx> Cx<'tcx> {
 	fn adaptor_fn(&self, ty: Ty<'tcx>) -> bool {
 		match *ty.kind() {
 			ty::Closure(did, _) => self.translated(did),
+			ty::FnDef(f, _) if self.is_clone_method(f) => true,
 			ty::FnDef(f, args) => {
 				let did = ty::Instance::try_resolve(self.tcx, self.env, f, args.skip_binder())
 					.ok()
@@ -1635,10 +1631,16 @@ impl<'tcx> Cx<'tcx> {
 		}
 	}
 
-	/// Whether `ty` is a closure translated to a function that may panic, or one not translated.
+	/// Whether this part of an iterator type can panic when making an item.
 	fn may_panic(&self, ty: Ty<'tcx>) -> bool {
 		match ty.kind() {
 			ty::Closure(did, _) => self.shapes.get(did).is_none_or(|s| s.monadic || s.failed),
+			ty::FnDef(f, args) if self.is_clone_method(*f) && self.tcx.trait_of_assoc(*f).is_some() => {
+				!self.clone_copies(args.skip_binder().type_at(0))
+			}
+			ty::Adt(def, _) if self.std_name(def.did()) == "Cloned" => {
+				self.item(ty).is_some_and(|t| !self.clone_copies(t))
+			}
 			_ => false,
 		}
 	}
@@ -1768,6 +1770,12 @@ impl<'tcx> Cx<'tcx> {
 				let normal = tcx
 					.try_normalize_erasing_regions(TypingEnv::post_analysis(tcx, did), ty::Unnormalized::new_wip(fty))
 					.unwrap_or(fty);
+				if self.contains_destructor(normal) {
+					return refuse(
+						tcx.def_span(field.did),
+						"a field containing a type with a `Drop` impl is not supported",
+					);
+				}
 				if normal
 					.walk()
 					.any(|a| a.as_type().is_some_and(|t| self.iter_item(t).is_some()))
@@ -1775,6 +1783,15 @@ impl<'tcx> Cx<'tcx> {
 					return refuse(
 						tcx.def_span(field.did),
 						format!("`{fty}`, an iterator stepped by its `next`, held in a field is not supported"),
+					);
+				}
+				if normal.walk().any(|a| {
+					a.as_type()
+						.is_some_and(|t| matches!(t.kind(), ty::FnPtr(..) | ty::Dynamic(..)))
+				}) {
+					return refuse(
+						tcx.def_span(field.did),
+						"a field holding a function pointer or trait object is not supported",
 					);
 				}
 				self.ty(fty, tcx.def_span(field.did))?;
@@ -1900,7 +1917,8 @@ impl<'tcx> Cx<'tcx> {
 					}
 					for b in bounds {
 						if self.translated(b) && self.class(b, tcx.def_span(did))? {
-							out += &format!(" [{} {name}]", self.adt_name(b));
+							let binder = self.trait_binder(did, param.index, b);
+							out += &format!(" [{binder} : {} {name}]", self.adt_name(b));
 						}
 					}
 				}
@@ -1976,6 +1994,67 @@ impl<'tcx> Cx<'tcx> {
 		Ok(true)
 	}
 
+	/// A shared trait object stores each method already bound to the value it borrows.
+	fn dyn_trait(&mut self, ty: Ty<'tcx>, span: Span) -> R<DefId> {
+		let tcx = self.tcx;
+		let ty::Dynamic(preds, ..) = ty.kind() else {
+			unreachable!("trait object")
+		};
+		let Some(tr) = preds.principal_def_id().filter(|&tr| self.translated(tr)) else {
+			return refuse(span, format!("`{ty}` has no Lean model"));
+		};
+		let has_super_methods = tcx
+			.supertrait_def_ids(tr)
+			.any(|t| t != tr && tcx.associated_items(t).in_definition_order().any(|item| item.is_fn()));
+		if has_super_methods || !self.class(tr, span)? {
+			return refuse(
+				span,
+				format!("`{ty}` needs a trait with methods and no supertrait methods"),
+			);
+		}
+		if !self.dyn_traits.contains(&tr) {
+			let outer = std::mem::replace(&mut self.krate, tr.krate);
+			let text = self.dyn_declaration(tr);
+			self.krate = outer;
+			self.classes.entry(tr.krate).or_default().push(text?);
+			self.dyn_traits.insert(tr);
+		}
+		Ok(tr)
+	}
+
+	fn dyn_declaration(&mut self, tr: DefId) -> R<String> {
+		let tcx = self.tcx;
+		let mut text = format!("structure {}.Dyn' where\n", self.adt_name(tr));
+		for item in tcx.associated_items(tr).in_definition_order() {
+			let sig = tcx
+				.fn_sig(item.def_id)
+				.instantiate_identity()
+				.skip_norm_wip()
+				.skip_binder();
+			let span = tcx.def_span(item.def_id);
+			let unsupported = |t: Ty<'tcx>| {
+				t.has_param()
+					|| self.holds_mut(t)
+					|| t.walk()
+						.any(|a| a.as_type().is_some_and(|t| matches!(t.kind(), ty::Dynamic(..))))
+			};
+			if !matches!(sig.inputs().first().map(|t| t.kind()), Some(ty::Ref(_, t, ty::Mutability::Not))
+				if matches!(t.kind(), ty::Param(p) if p.index == 0))
+				|| sig.inputs()[1..].iter().copied().any(unsupported)
+				|| unsupported(sig.output())
+			{
+				return refuse(
+					span,
+					"a trait object method needs `&self` and supported arguments and result",
+				);
+			}
+			let ty = self.fn_ty(&sig.inputs()[1..], sig.output(), span)?;
+			text += &format!("  {} : {ty}\n", structure::ident(item.name().as_str()));
+		}
+		text += "  deriving Inhabited\n";
+		Ok(text)
+	}
+
 	/// Translate one function to its Lean definitions.
 	fn function(&mut self, did: DefId) -> R<String> {
 		let tcx = self.tcx;
@@ -2008,7 +2087,16 @@ impl<'tcx> Cx<'tcx> {
 	fn function_in_env(&mut self, did: DefId, body: &'tcx Body<'tcx>, span: Span) -> R<String> {
 		// The declaration's refusals first, so a bound it cannot bind is named there rather than
 		// at a use in the body.
-		let binders = self.binders(did)?;
+		let mut binders = self.binders(did)?;
+		for (i, local) in std::iter::once(mir::RETURN_PLACE).chain(body.args_iter()).enumerate() {
+			let decl = &body.local_decls[local];
+			if self.contains_destructor(decl.ty) && !(i == 1 && self.destructor(decl.ty.peel_refs()) == Some(did)) {
+				return refuse(
+					decl.source_info.span,
+					"a parameter or result containing a type with a `Drop` impl is not supported",
+				);
+			}
+		}
 		let mut fx = Fx::new(self, did, body)?;
 		let nodes = fx.nodes()?;
 		if fx.stateful() {
@@ -2024,6 +2112,16 @@ impl<'tcx> Cx<'tcx> {
 		if fx.cx.tcx.trait_of_assoc(did).is_some() && fx.cx.tcx.impl_of_assoc(did).is_none() {
 			structure::prime(&mut name);
 		}
+		let mut generics = fx.cx.generic_names(did);
+		for p in all_params(fx.cx.tcx, did) {
+			if fx.clones.contains(&p.index) {
+				let name = clone_binder(p.index);
+				let ty = fx.cx.param(did.krate, p.name);
+				binders += &format!(" [{name} : Rust.Clone {ty}]");
+				generics.push(name);
+			}
+		}
+		let clones = fx.clones;
 		let lowered = structure::Function {
 			name,
 			binders,
@@ -2033,13 +2131,12 @@ impl<'tcx> Cx<'tcx> {
 			vars: fx.vars,
 			nodes,
 			reserved: fx.reserved,
-			generics: fx.cx.generic_names(did),
+			generics,
 		};
 		let (text, monadic) = structure::emit(lowered).map_err(|msg| Refusal { span, msg })?;
-		self.shapes
-			.get_mut(&did)
-			.expect("ordered functions have shapes")
-			.monadic = monadic;
+		let shape = self.shapes.get_mut(&did).expect("ordered functions have shapes");
+		shape.monadic = monadic;
+		shape.clones = clones;
 		Ok(text)
 	}
 }
@@ -2058,6 +2155,11 @@ fn all_params(tcx: TyCtxt<'_>, did: DefId) -> Vec<ty::GenericParamDef> {
 		g = gen_.parent.map(|p| tcx.generics_of(p));
 	}
 	params
+}
+
+/// A name Rust identifiers cannot shadow.
+fn clone_binder(index: u32) -> String {
+	format!("rustClone'{index}")
 }
 
 /// A field's Lean name: a tuple field `0` is `x0`.
@@ -2128,7 +2230,7 @@ fn adapted_nexts<'tcx>(
 	env: TypingEnv<'tcx>,
 	callee: DefId,
 	args: GenericArgsRef<'tcx>,
-) -> Vec<(DefId, GenericArgsRef<'tcx>)> {
+) -> Vec<DefId> {
 	let Some(iterator) = tcx.get_diagnostic_item(rustc_span::sym::Iterator) else {
 		return Vec::new();
 	};
@@ -2143,7 +2245,7 @@ fn adapted_nexts<'tcx>(
 	sources
 		.iter()
 		.filter_map(|&i| own_next(tcx, env, args.type_at(i)))
-		.filter(|(next, _)| beside_next(tcx, *next).is_none())
+		.filter_map(|(next, _)| beside_next(tcx, next).is_none().then_some(next))
 		.collect()
 }
 
@@ -2217,27 +2319,24 @@ fn beside_next(tcx: TyCtxt<'_>, next: DefId) -> Option<rustc_span::Symbol> {
 struct FnUses<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	env: TypingEnv<'tcx>,
-	out: Vec<(DefId, GenericArgsRef<'tcx>, Span)>,
+	out: Vec<DefId>,
 }
 
 impl<'tcx> mir::visit::Visitor<'tcx> for FnUses<'tcx> {
 	fn visit_const_operand(&mut self, c: &mir::ConstOperand<'tcx>, _: mir::Location) {
-		if let ty::FnDef(callee, args) = *c.ty().kind()
-			&& let Some((did, args)) = resolve_local(self.tcx, self.env, callee, args.skip_binder())
-		{
-			self.out.push((did, args, c.span));
+		let ty::FnDef(callee, args) = *c.ty().kind() else {
+			return;
+		};
+		let args = args.skip_binder();
+		if let Some((did, _)) = resolve_local(self.tcx, self.env, callee, args) {
+			self.out.push(did);
 		}
-		if let ty::FnDef(callee, args) = *c.ty().kind()
-			&& let Some((next, args)) = drained_next(self.tcx, self.env, callee, args.skip_binder())
+		if let Some((next, _)) = drained_next(self.tcx, self.env, callee, args)
 			&& beside_next(self.tcx, next).is_none()
 		{
-			self.out.push((next, args, c.span));
+			self.out.push(next);
 		}
-		if let ty::FnDef(callee, args) = *c.ty().kind() {
-			for (next, args) in adapted_nexts(self.tcx, self.env, callee, args.skip_binder()) {
-				self.out.push((next, args, c.span));
-			}
-		}
+		self.out.extend(adapted_nexts(self.tcx, self.env, callee, args));
 	}
 }
 
@@ -2373,21 +2472,210 @@ struct Fx<'a, 'tcx> {
 	/// The tuples of arguments a call through `Fn` takes, made just before it, as the operands
 	/// they are made of, which the call passes one by one, a `&mut` among them written back.
 	spread: HashMap<Local, Vec<Operand<'tcx>>>,
+	/// Type parameters this body or one of its callees needs to clone.
+	clones: BTreeSet<u32>,
 }
 
 impl<'a, 'tcx> Fx<'a, 'tcx> {
-	/// Whether cloning `ty` copies it, recording each type parameter that takes so the crate's
-	/// instantiations of this function are checked.
-	fn clones(&mut self, ty: Ty<'tcx>) -> bool {
-		let mut params = Vec::new();
-		if !self.cx.clone_copies(ty, &mut params) {
-			return false;
+	/// Lower a definition reached by selecting an implementation, as a direct call would.
+	fn implementation(&mut self, did: DefId, span: Span) -> R<()> {
+		if self.cx.lowering.contains(&did) {
+			return refuse(span, "recursion through a trait implementation is not supported");
 		}
-		let root = self.cx.tcx.typeck_root_def_id(self.did);
-		for p in params {
-			self.cx.clone_params.entry(root).or_default().entry(p).or_insert(root);
+		self.cx.implicit_calls.entry(self.did).or_default().push(did);
+		self.cx.lower(did);
+		Ok(())
+	}
+
+	/// The instantiated clone operation, or no function when cloning is the identity.
+	fn clone_fn(&mut self, ty: Ty<'tcx>, span: Span) -> R<Option<String>> {
+		if self.cx.clone_copies(ty) {
+			return Ok(None);
 		}
-		true
+		let tcx = self.cx.tcx;
+		let clone = tcx.lang_items().clone_trait().expect("Clone lang item");
+		if let ty::Param(p) = ty.kind()
+			&& self.cx.param_bounds(self.did, p.index).contains(&clone)
+			&& self.cx.fn_param_of(self.did, p.index).is_none()
+		{
+			self.clones.insert(p.index);
+			return Ok(Some(format!("(@Rust.Clone.clone _ {})", clone_binder(p.index))));
+		}
+		let method = tcx
+			.associated_items(clone)
+			.in_definition_order()
+			.find(|item| item.name() == rustc_span::sym::clone)
+			.expect("Clone::clone");
+		let args = tcx.mk_args(&[ty.into()]);
+		if let Some(instance) = ty::Instance::try_resolve(tcx, self.env, method.def_id, args)
+			.ok()
+			.flatten()
+			&& matches!(instance.def, ty::InstanceKind::Item(_))
+			&& self.cx.translated(instance.def_id())
+		{
+			let did = instance.def_id();
+			self.implementation(did, span)?;
+			return self
+				.monadic_function(did, instance.args, span)
+				.map(|f| Some(format!("({f})")));
+		}
+		if let ty::Adt(def, args) = ty.kind()
+			&& let Some(elems) = self.cx.std_container(def.did(), args)
+		{
+			let mut elems = elems.collect::<Vec<_>>();
+			let map = match self.cx.std_name(def.did()).as_str() {
+				"Option" => "Option.mapM",
+				"Result" => "Rust.cloneResult",
+				"Vec" => "Array.mapM",
+				"VecDeque" => "Rust.VecDeque.cloneM",
+				"BTreeMap" if self.cx.clone_copies(args.type_at(0)) => {
+					elems.remove(0);
+					"Rust.BTreeMap.cloneValues"
+				}
+				"BTreeMap" | "BTreeSet" => {
+					return refuse(span, "cloning ordered keys that may change is not supported");
+				}
+				"Reverse" => "Rust.Reverse.cloneM",
+				_ => return refuse(span, format!("cloning `{ty}` has no Lean model")),
+			};
+			let mut text = map.to_string();
+			for elem in elems {
+				let f = self.clone_fn(elem, span)?.unwrap_or_else(|| "pure".into());
+				text += &format!(" {f}");
+			}
+			return Ok(Some(format!("({text})")));
+		}
+		if let ty::Array(elem, _) = ty.kind() {
+			let f = self.clone_fn(*elem, span)?.unwrap_or_else(|| "pure".into());
+			return Ok(Some(format!("(Vector.mapM {f})")));
+		}
+		if let ty::Tuple(fields) = ty.kind() {
+			let mut values = Vec::new();
+			for (i, field) in fields.iter().enumerate() {
+				let x = tuple_field("x₀", i, fields.len());
+				values.push(match self.clone_fn(field, span)? {
+					Some(f) => format!("(← {f} {x})"),
+					None => x,
+				});
+			}
+			return Ok(Some(format!("(fun x₀ => do pure ({}))", values.join(", "))));
+		}
+		refuse(span, format!("cloning `{ty}` may not copy it"))
+	}
+
+	/// Instantiate the clone arguments the callee needs at this use of its definition.
+	fn clone_args(&mut self, did: DefId, args: GenericArgsRef<'tcx>, span: Span) -> R<String> {
+		let mut text = String::new();
+		let clones = self
+			.cx
+			.shapes
+			.get(&did)
+			.map(|shape| shape.clones.clone())
+			.unwrap_or_default();
+		for index in clones {
+			let ty = args.type_at(index as usize);
+			let f = match ty.kind() {
+				ty::Param(p) => {
+					self.clone_fn(ty, span)?;
+					clone_binder(p.index)
+				}
+				_ => format!("⟨{}⟩", self.clone_fn(ty, span)?.unwrap_or_else(|| "pure".into())),
+			};
+			text += &format!(" ({} := {f})", clone_binder(index));
+		}
+		Ok(text)
+	}
+
+	/// The methods of a concrete Rust impl, partially applied to their generic arguments.
+	fn trait_methods(&mut self, tr: DefId, ty: Ty<'tcx>, span: Span) -> R<Vec<(String, String)>> {
+		let tcx = self.cx.tcx;
+		let args = tcx.mk_args(&[ty.into()]);
+		let mut methods = Vec::new();
+		for m in tcx.associated_items(tr).in_definition_order() {
+			let Some((did, args)) = resolve_local(tcx, self.env, m.def_id, args) else {
+				return refuse(
+					span,
+					format!(
+						"`{ty}` has no translated implementation of `{}`",
+						tcx.def_path_str(m.def_id)
+					),
+				);
+			};
+			if tcx.impl_of_assoc(did).is_none() {
+				return refuse(
+					span,
+					format!(
+						"building a dictionary using default method `{}` is not supported",
+						tcx.def_path_str(m.def_id)
+					),
+				);
+			}
+			self.implementation(did, span)?;
+			let value = self.monadic_function(did, args, span)?;
+			methods.push((structure::ident(m.name().as_str()), value));
+		}
+		Ok(methods)
+	}
+
+	fn monadic_function(&mut self, did: DefId, args: GenericArgsRef<'tcx>, span: Span) -> R<String> {
+		let text = self.callee_text(did, args, span)?;
+		if self.cx.shapes[&did].monadic {
+			return Ok(text);
+		}
+		let sig = self
+			.cx
+			.tcx
+			.fn_sig(did)
+			.instantiate_identity()
+			.skip_norm_wip()
+			.skip_binder();
+		if sig.inputs().is_empty() {
+			return Ok(format!("pure ({text})"));
+		}
+		let vars = (0..sig.inputs().len())
+			.map(|i| format!("x'{i}"))
+			.collect::<Vec<_>>()
+			.join(" ");
+		Ok(format!("fun {vars} => pure ({text} {vars})"))
+	}
+
+	fn function_pointer(&mut self, f: DefId, args: GenericArgsRef<'tcx>, ty: Ty<'tcx>, span: Span) -> R<Ex> {
+		let sig = self.cx.pointer_sig(ty, span)?;
+		let Some((did, args)) = resolve_local(self.cx.tcx, self.env, f, args) else {
+			return refuse(span, "a function pointer needs a translated function");
+		};
+		self.implementation(did, span)?;
+		let f = self.monadic_function(did, args, span)?;
+		Ok(atom(if sig.inputs().is_empty() {
+			format!("(fun _ => {f})")
+		} else {
+			format!("({f})")
+		}))
+	}
+
+	fn trait_object(&mut self, src: Ty<'tcx>, dest: Ty<'tcx>, v: Ex, span: Span) -> R<Ex> {
+		let tr = self.cx.dyn_trait(dest, span)?;
+		let fields = self.trait_methods(tr, src, span)?;
+		let tcx = self.cx.tcx;
+		let mut out = Vec::new();
+		for ((name, f), item) in fields.into_iter().zip(tcx.associated_items(tr).in_definition_order()) {
+			let sig = tcx
+				.fn_sig(item.def_id)
+				.instantiate_identity()
+				.skip_norm_wip()
+				.skip_binder();
+			let params = (1..sig.inputs().len())
+				.map(|i| format!("a'{i}"))
+				.collect::<Vec<_>>()
+				.join(" ");
+			let binder = if params.is_empty() { "_" } else { &params };
+			out.push(format!("{name} := fun {binder} => ({f}) obj' {params}"));
+		}
+		let dest = self.cx.ty(dest, span)?;
+		Ok(compound(
+			format!("(let obj' := {}; ({{ {} }} : {dest}))", v.text, out.join(", ")),
+			&[&v],
+		))
 	}
 
 	fn new(cx: &'a mut Cx<'tcx>, did: DefId, body: &'tcx Body<'tcx>) -> R<Self> {
@@ -2419,6 +2707,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			carriers: HashMap::new(),
 			reserved,
 			spread: HashMap::new(),
+			clones: BTreeSet::new(),
 		};
 		fx.count();
 		fx.find_spread();
@@ -2482,6 +2771,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		mir::visit::Visitor::visit_body(&mut counter, self.body);
 		// An overflow assert reads the flag, which no variable holds.
 		for bb in self.body.basic_blocks.iter() {
+			if let TerminatorKind::Drop { place, .. } = bb.terminator().kind
+				&& self.cx.destructor(place.ty(self.body, self.cx.tcx).ty).is_some()
+			{
+				self.uses[place.local.as_usize()] += 1;
+			}
 			if let TerminatorKind::Assert {
 				cond: Operand::Move(p) | Operand::Copy(p),
 				msg,
@@ -2950,6 +3244,14 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	/// each the only successor of the last.
 	fn nodes(&mut self) -> R<Vec<Node>> {
 		let body = self.body;
+		for bb in body.basic_blocks.iter().filter(|b| b.is_cleanup) {
+			let term = bb.terminator();
+			if let TerminatorKind::Drop { place, .. } = term.kind
+				&& self.cx.contains_destructor(place.ty(body, self.cx.tcx).ty)
+			{
+				return refuse(term.source_info.span, "a destructor during unwinding is not supported");
+			}
+		}
 		let mut preds = vec![0usize; body.basic_blocks.len()];
 		let mut reachable = vec![false; body.basic_blocks.len()];
 		let mut work = vec![mir::START_BLOCK];
@@ -3363,6 +3665,18 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		if ty.is_unit() || matches!(ty.kind(), ty::FnDef(..)) {
 			return Ok(atom("()".into()));
 		}
+		if ty.is_fn_ptr() {
+			if let Some(Scalar::Ptr(ptr, _)) = c.const_.try_eval_scalar(tcx, self.env) {
+				let (prov, offset) = ptr.prov_and_relative_offset();
+				if offset.bytes() == 0
+					&& let GlobalAlloc::Function { instance } = tcx.global_alloc(prov.alloc_id())
+					&& matches!(instance.def, ty::InstanceKind::Item(_))
+				{
+					return self.function_pointer(instance.def_id(), instance.args, ty, span);
+				}
+			}
+			return refuse(span, format!("function pointer constant `{c}` is not supported"));
+		}
 		if ty.peel_refs().is_str()
 			&& let mir::Const::Val(val @ mir::ConstValue::Slice { .. }, _) = c.const_
 			&& let Some(bytes) = val.try_get_slice_bytes_for_diagnostics(tcx)
@@ -3570,9 +3884,32 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				}
 				Ok(compound(format!("Rust.cast {to_lean} {}", v.paren()), &[&v]))
 			}
-			Rvalue::Cast(CastKind::PointerCoercion(PointerCoercion::Unsize, _), op, _) => {
+			Rvalue::Cast(CastKind::PointerCoercion(PointerCoercion::ReifyFnPointer(_), _), op, to) => {
+				let ty::FnDef(did, args) = *op.ty(self.body, tcx).kind() else {
+					return refuse(span, "only function items can be turned into function pointers");
+				};
+				self.function_pointer(did, args.skip_binder(), *to, span)
+			}
+			Rvalue::Cast(CastKind::PointerCoercion(PointerCoercion::Unsize, _), op, to) => {
 				let v = self.operand(op, span)?;
 				let from = op.ty(self.body, tcx);
+				let shared = |t: Ty<'tcx>| match t.kind() {
+					ty::Ref(_, inner, ty::Mutability::Not) => Some(*inner),
+					ty::Adt(def, args) if self.cx.std_name(def.did()) == "Arc" && self.cx.global_at(args, 1) => {
+						Some(args.type_at(0))
+					}
+					_ => None,
+				};
+				if let Some(dest) = shared(*to)
+					&& matches!(dest.kind(), ty::Dynamic(..))
+					&& let Some(src) = shared(from)
+					&& !matches!(src.kind(), ty::Dynamic(..))
+				{
+					if !from.is_ref() && self.cx.contains_destructor(src) {
+						return refuse(span, "an owning trait object with a destructor is not supported");
+					}
+					return self.trait_object(src, dest, v, span);
+				}
 				// Behind a reference, or an `Arc`, which is the value it holds.
 				let pointee = from.builtin_deref(true).or_else(|| match from.kind() {
 					ty::Adt(def, args) if self.cx.std_name(def.did()) == "Arc" => Some(args.type_at(0)),
@@ -3782,7 +4119,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			TerminatorKind::Goto { .. } | TerminatorKind::FalseEdge { .. } | TerminatorKind::FalseUnwind { .. } => {
 				Ok(())
 			}
-			TerminatorKind::Drop { place, .. } => self.drop(*place, span),
+			TerminatorKind::Drop { place, .. } => self.drop(*place, span, ops),
 			TerminatorKind::Assert {
 				cond, expected, msg, ..
 			} => self.assert(cond, *expected, msg, span, ops),
@@ -3791,16 +4128,25 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		}
 	}
 
-	fn drop(&mut self, place: Place<'tcx>, span: Span) -> R<()> {
+	fn drop(&mut self, place: Place<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<()> {
 		let ty = place.ty(self.body, self.cx.tcx).ty;
-		if let ty::Adt(def, _) = ty.kind()
-			&& self.cx.translated(def.did())
-			&& self.cx.tcx.adt_destructor(def.did()).is_some()
-		{
-			return refuse(
-				span,
-				format!("dropping `{ty}`, which has a `Drop` impl, is not supported"),
-			);
+		let Some(did) = self.cx.destructor(ty) else {
+			if self.cx.contains_destructor(ty) {
+				return refuse(span, format!("drop glue for `{ty}` is not supported"));
+			}
+			return Ok(());
+		};
+		self.implementation(did, span)?;
+		if self.cx.shapes[&did].monadic {
+			let ty::Adt(_, args) = *ty.kind() else {
+				unreachable!("a destructor is for an ADT")
+			};
+			let f = self.callee_text(did, args, span)?;
+			let v = self.read_place(place, span)?;
+			let action = bound(compound(format!("{f} {}", v.paren()), &[&v]));
+			let var = self.var("dropped", String::new(), false);
+			self.before(ops, None, true);
+			push_set(ops, var, action);
 		}
 		Ok(())
 	}
@@ -3896,10 +4242,50 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			unreachable!("a call")
 		};
 		let span = *fn_span;
-		let ty::FnDef(callee, gargs) = *func.ty(self.body, tcx).kind() else {
+		let ty = func.ty(self.body, tcx);
+		if ty.is_fn_ptr() {
+			self.cx.pointer_sig(ty, span)?;
+			let f = self.operand(func, span)?;
+			let mut text = f.paren();
+			let mut values = vec![f];
+			for arg in args {
+				let v = self.operand(&arg.node, span)?;
+				text += &format!(" {}", v.paren());
+				values.push(v);
+			}
+			if args.is_empty() {
+				text += " ()";
+			}
+			let reads: Vec<_> = values.iter().collect();
+			self.assign(*destination, bound(compound(text, &reads)), span, ops)?;
+			return Ok(target.is_none());
+		}
+		let ty::FnDef(callee, gargs) = *ty.kind() else {
 			return refuse(span, "calling a function pointer or closure is not supported");
 		};
 		let gargs = gargs.skip_binder();
+		if let Some(tr) = tcx.trait_of_assoc(callee)
+			&& matches!(gargs.type_at(0).kind(), ty::Dynamic(..))
+		{
+			if self.cx.dyn_trait(gargs.type_at(0), span)? != tr {
+				return refuse(span, "calling a trait object's supertrait method is not supported");
+			}
+			let mut values = Vec::new();
+			for arg in args {
+				values.push(self.operand(&arg.node, span)?);
+			}
+			let field = structure::ident(tcx.item_name(callee).as_str());
+			let mut text = format!("{}.{field}", values[0].paren());
+			if values.len() == 1 {
+				text += " ()";
+			}
+			for v in &values[1..] {
+				text += &format!(" {}", v.paren());
+			}
+			let reads: Vec<_> = values.iter().collect();
+			self.assign(*destination, bound(compound(text, &reads)), span, ops)?;
+			return Ok(target.is_none());
+		}
 		// `f(x)` calls `f` through `Fn`, with its arguments in a tuple.
 		if tcx.trait_of_assoc(callee).is_some_and(|t| tcx.is_fn_trait(t)) {
 			if matches!(self.mutable.get(&destination.local), Some(Mutable::Lens)) {
@@ -4000,10 +4386,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		match key.as_str() {
 			"Clone::clone" => {
 				let t = gargs.type_at(0);
-				if !self.clones(t) {
-					return refuse(span, format!("cloning `{t}` may not copy it"));
-				}
 				let v = arg(self, 0)?;
+				let v = match self.clone_fn(t, span)? {
+					Some(f) => bound(compound(format!("{f} {}", v.paren()), &[&v])),
+					None => v,
+				};
 				self.assign(*destination, v, span, ops)?;
 			}
 			"Vec::new" => {
@@ -4094,18 +4481,16 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				self.assign(place, new, span, ops)?;
 			}
 			"Vec::push" | "Vec::extend_from_slice" => {
-				if key == "Vec::extend_from_slice" {
-					let elem = gargs.type_at(0);
-					if !self.clones(elem) {
-						return refuse(span, format!("cloning `{elem}` may not copy it"));
-					}
-				}
 				let place = self.mutable_arg(&args[0].node, span)?;
 				let x = arg(self, 1)?;
 				let cur = self.read_place(place, span)?;
 				let new = if key == "Vec::push" {
 					compound(format!("{}.push {}", cur.paren(), x.paren()), &[&cur, &x])
 				} else {
+					let x = match self.clone_fn(gargs.type_at(0), span)? {
+						Some(f) => bound(compound(format!("Array.mapM {f} {}", x.paren()), &[&x])),
+						None => x,
+					};
 					compound(format!("{} ++ {}", cur.paren(), x.paren()), &[&cur, &x])
 				};
 				self.assign(place, new, span, ops)?;
@@ -4366,27 +4751,31 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			if let ty::GenericParamDefKind::Type { .. } = param.kind
 				&& let Some(t) = arg.as_type()
 			{
+				if self.cx.contains_destructor(t) {
+					return refuse(span, "a type with a `Drop` impl as a generic argument is not supported");
+				}
 				let bounds = self.cx.param_bounds(callee, param.index);
 				if eq.is_some_and(|eq| bounds.contains(&eq)) && !self.cx.structural_eq(t) {
 					return refuse(span, format!("`{t}` passed where `PartialEq` must be structural"));
 				}
-				// A translated trait's Lean class needs an instance: only a parameter of this
-				// function bounded by it has one, as its own binder.
+				// For a concrete type, fill the dictionary where Rust selects its implementation.
 				let ours = match t.kind() {
 					ty::Param(p) => self.cx.param_bounds(self.did, p.index),
 					_ => Vec::new(),
 				};
-				if let Some(tr) = bounds
-					.iter()
-					.find(|b| self.cx.translated(**b) && self.cx.traits.get(b) == Some(&true) && !ours.contains(b))
-				{
-					return refuse(
-						span,
-						format!(
-							"`{t}` passed where `{}` needs a Lean instance, which is not supported",
-							tcx.def_path_str(*tr)
-						),
-					);
+				let mut seen = HashSet::new();
+				for tr in bounds.iter().copied().filter(|tr| seen.insert(*tr)) {
+					if !self.cx.translated(tr) || self.cx.traits.get(&tr) != Some(&true) || ours.contains(&tr) {
+						continue;
+					}
+					let fields = self
+						.trait_methods(tr, t, span)?
+						.into_iter()
+						.map(|(field, value)| format!("{field} := {value}"))
+						.collect::<Vec<_>>()
+						.join(", ");
+					let binder = self.cx.trait_binder(callee, param.index, tr);
+					text += &format!(" ({binder} := {{ {fields} }})");
 				}
 				let ord = [
 					tcx.get_diagnostic_item(rustc_span::sym::Ord),
@@ -4407,6 +4796,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			};
 			text += &format!(" ({name} := {value})");
 		}
+		text += &self.clone_args(callee, gargs, span)?;
 		Ok(text)
 	}
 
@@ -4699,7 +5089,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			TerminatorKind::Return => Term::Return,
 			TerminatorKind::Unreachable => Term::Unreachable,
 			TerminatorKind::Drop { place, target, .. } => {
-				self.drop(*place, span)?;
+				self.drop(*place, span, ops)?;
 				Term::Goto(self.target(*target))
 			}
 			TerminatorKind::Assert {

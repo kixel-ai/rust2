@@ -319,6 +319,19 @@ def case : D (List String) := do
     let d ← u8
     let stepped ← expect "stepped" (cases.scans.stepped v d y) boolean
     pure (within ++ fallen ++ totals ++ picked ++ firstBefore ++ stepped)
+  | 56 =>
+    let x ← u8
+    let copied ← expect "dup_pair" (cases.dup_pair x) (pair u8 u8)
+    let bound ← expect "trait_clone" (cases.cloning.trait_clone x) u8
+    let constant ← expect "constant_clone" (cases.cloning.constant_clone x) u8
+    let borrowed ← expect "dyn_clone" (cases.cloning.dyn_clone x) u8
+    let shared ← expect "arc_clone" (cases.cloning.arc_clone x) u8
+    let dropped ← expect "drop_clone" (cases.cloning.drop_clone x) u8
+    let derived ← expect "derived_clone" (cases.cloning.derived_clone x) (opt u8)
+    let lazy ← expect "lazy_clone" (cases.cloning.lazy_clone x 255) boolean
+    let flat ← expect "flat_clone" (cases.cloning.flat_clone x) boolean
+    let map ← expect "map_clone" (cases.cloning.map_clone x) (opt u8)
+    pure (copied ++ bound ++ constant ++ borrowed ++ shared ++ dropped ++ derived ++ lazy ++ flat ++ map)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

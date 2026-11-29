@@ -23,7 +23,7 @@ Landing as a sequence of PRs, each standing on its own; the first added the rout
 
 `BTreeMap` and `BTreeSet` are sorted association lists over a key whose `Ord` is derived, not Mathlib's finite maps, so translations stay core-only.
 
-Decided 2026-11-29 (coordinator under afk, /quest-run; open to the maintainer at review): ✅ leave a type parameter's `clone` to [lean-clone](/quest/m2/lean-clone.md), which translates it through an argument each caller fills, and keep `main`'s check here (rejected: a walk of every function instance the package reaches, which the ninth PR tried and review kept finding paths it missed; a redesign inside the ninth PR, which would hold `scan`). Re-review lead 4, a clone only monomorphization resolves, moved there.
+Decided 2026-11-29 (coordinator under afk, /quest-run; open to the maintainer at review): ✅ translate a type parameter's `clone` through a `Rust.Clone` argument each caller fills (rejected: a walk of every function instance the package reaches, which the ninth PR tried and review kept finding paths it missed). This covers re-review lead 4, a clone only monomorphization resolves.
 
 Decided 2026-11-29 (coordinator under afk, /quest-run; open to the maintainer at review): ✅ clear the `hops_of` range refusals by recording in `Rust.BTreeMap` and `Rust.BTreeSet` whether the collection ever held an item, the flag std's root pointer carries, so moq stays unchanged (rejected: accept a range unbounded on one side, with moq rewriting each site as `range(lo..)` and a `take_while`; key the hop maps by node in moq). `new`, `default`, `clear`, `clone` of an empty one, and an empty `collect` leave it unset, as std's leave no root, and any insert sets it; Lean's `=` tells an emptied map from a fresh one, as Rust's `range` does. Review found that `==` translates as `decide (a = b)` over derived `DecidableEq`, and maps take part in derived `Ord`, so translated `==` and `Ord` cannot ignore the flag as this entry first said: the slice also generates `==` and `compare` that skip it for every type holding a map, in place of `decide (=)` and derived `Ord`. Confirmed with that cost 2026-11-29 (coordinator under afk, /quest-run; open to the maintainer at review); implementing it is the next slice.
 
@@ -33,7 +33,7 @@ Decided 2026-11-27 (maintainer, /quest-run): ✅ plan translating dependency cra
 
 Decided 2026-11-27 (maintainer, /quest-run): ✅ iterators are lazy Lean lists (rejected: chains fused into loops, as this Plan first said). A list's items are thunks of `Rust.M` actions when a closure that may panic maps them, so a consumer meets a panic only at the item Rust's laziness meets it at, a proof reasons with `List` lemmas instead of a loop's equation, and no closure needs to capture only copies.
 
-Decided 2026-11-27 (maintainer, /quest-run): ✅ a type parameter's `clone` translates as a copy, checked at every instantiation the crate uses and refused with a span otherwise (rejected: refuse it). moq's `Claim<A>` clones `A`. The check misses an instantiation only monomorphization resolves; [lean-clone](/quest/m2/lean-clone.md) replaces it, per the 2026-11-29 decision above.
+Decided 2026-11-27 (maintainer, /quest-run): ✅ a type parameter's `clone` translates as a copy, checked at every instantiation the crate uses and refused with a span otherwise (rejected: refuse it). moq's `Claim<A>` clones `A`. Superseded by the 2026-11-29 clone decision above.
 
 Decided 2026-11-27 (maintainer, /quest-run): ✅ the differential tests keep the random in-bounds cases and also replay every one of `route-algebra/`'s vectors exactly, pinned to the same moq revision (rejected: random only; vectors only).
 
@@ -41,5 +41,4 @@ Decided 2026-11-27 (maintainer, /quest-run): ✅ model `Path` as a Lean `String`
 
 ## Related
 
-- [lean-clone](/quest/m2/lean-clone.md) - a type parameter's `clone`, moved out of the ninth PR with re-review lead 4
 - [rust2-ts model epic](/quest/m2/ts-model/README.md) - shares `rust2/driver` and moq-net's `Router` as its consumer

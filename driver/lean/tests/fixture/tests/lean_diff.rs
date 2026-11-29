@@ -342,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(55);
+	let kind = 1 + rng.below(56);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -874,6 +874,20 @@ fn case(rng: &mut Rng) -> W {
 			let d = rng.byte().min(rng.below(4) as u8 * 60);
 			w.put(d);
 			outcome(&mut w, || scans::stepped(&v, d, y));
+		}
+		56 => {
+			let x = rng.byte();
+			w.put(x);
+			outcome(&mut w, || cases::dup_pair(x));
+			outcome(&mut w, || cases::cloning::trait_clone(x));
+			outcome(&mut w, || cases::cloning::constant_clone(x));
+			outcome(&mut w, || cases::cloning::dyn_clone(x));
+			outcome(&mut w, || cases::cloning::arc_clone(x));
+			outcome(&mut w, || cases::cloning::drop_clone(x));
+			outcome(&mut w, || cases::cloning::derived_clone(x));
+			outcome(&mut w, || cases::cloning::lazy_clone(x, u8::MAX));
+			outcome(&mut w, || cases::cloning::flat_clone(x));
+			outcome(&mut w, || cases::cloning::map_clone(x));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

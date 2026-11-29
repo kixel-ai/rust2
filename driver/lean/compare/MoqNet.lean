@@ -280,14 +280,25 @@ def route.relay.order {N : Type} [Inhabited N] [DecidableEq N] [Ord N] (best : (
   let t22 := (← Rust.expect (t25.back?) t28)
   return (draining, priority, cost, best.offer.marked, decide (current ≠ (some best.via : (Option N))), UInt64.ofNat t19.size, t22.node, best.via)
 
-def route.relay.Claim.rank {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (self : (route.relay.Claim A)) : (Bool × (Rust.Reverse Int8) × UInt64) :=
+def route.relay.Claim.rank {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] (self : (route.relay.Claim A)) : (Bool × (Rust.Reverse Int8) × UInt64) :=
   (self.draining, ({ x0 := self.priority } : (Rust.Reverse Int8)), self.cost)
 
-def route.relay.Claim.lowered {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (self : (route.relay.Claim A)) («by» : UInt64) : Rust.M (route.relay.Claim A) := do
-  let t6 := self
-  return ({ item := (← route.Item.lowered self.item «by»), cost := t6.cost, priority := t6.priority, draining := t6.draining, unavailable := t6.unavailable, chain := t6.chain, marked := t6.marked } : (route.relay.Claim A))
+def route.relay.Claim.Clone.clone {A : Type} [Inhabited A] [rustClone'0 : Rust.Clone A] (self : (route.relay.Claim A)) : Rust.M (route.relay.Claim A) := do
+  let t4 := self.item
+  let t7 := self.cost
+  let t10 := self.priority
+  let t13 := self.draining
+  let t16 := self.unavailable
+  let t19 := self.chain
+  let t22 := self.marked
+  return ({ item := (← (@Rust.Clone.clone _ rustClone'0) t4), cost := t7, priority := t10, draining := t13, unavailable := t16, chain := t19, marked := t22 } : (route.relay.Claim A))
 
-def route.relay.Claim.joined {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (self : (route.relay.Claim A)) (route1 : route.relay.Offer) : ((Bool × (Rust.Reverse Int8) × UInt64) × Bool) := Id.run do
+def route.relay.Claim.lowered {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] [rustClone'0 : Rust.Clone A] (self : (route.relay.Claim A)) («by» : UInt64) : Rust.M (route.relay.Claim A) := do
+  let t3 := (← route.Item.lowered self.item «by»)
+  let t6 := (← (route.relay.Claim.Clone.clone (rustClone'0 := rustClone'0)) self)
+  return ({ item := t3, cost := t6.cost, priority := t6.priority, draining := t6.draining, unavailable := t6.unavailable, chain := t6.chain, marked := t6.marked } : (route.relay.Claim A))
+
+def route.relay.Claim.joined {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] (self : (route.relay.Claim A)) (route1 : route.relay.Offer) : ((Bool × (Rust.Reverse Int8) × UInt64) × Bool) := Id.run do
   let t6 := route1.rank
   let draining := t6.1
   let priority := t6.2.1.x0
@@ -305,13 +316,13 @@ def route.relay.Claim.joined {A : Type} [Inhabited A] [DecidableEq A] [route.Ite
     t20 := route1.marked
   return (rank, t20)
 
-def route.relay.Claim.over {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (self : (route.relay.Claim A)) (route1 : route.relay.Offer) : (route.relay.Claim A) := Id.run do
+def route.relay.Claim.over {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] [rustClone'0 : Rust.Clone A] (self : (route.relay.Claim A)) (route1 : route.relay.Offer) : Rust.M (route.relay.Claim A) := do
   let t7 := self.joined route1
   let draining := t7.1.1
   let priority := t7.1.2.1.x0
   let cost := t7.1.2.2
   let marked := t7.2
-  let t14 := self
+  let t14 := (← (route.relay.Claim.Clone.clone (rustClone'0 := rustClone'0)) self)
   return ({ item := t14.item, cost := cost, priority := priority, draining := draining, unavailable := t14.unavailable, chain := t14.chain, marked := marked } : (route.relay.Claim A))
 
 def route.relay.stamp (chain : (Array UInt64)) (me : UInt64) (forwards : Bool) : (Array UInt64) := Id.run do
@@ -327,17 +338,17 @@ def route.relay.stamp (chain : (Array UInt64)) (me : UInt64) (forwards : Bool) :
   else
     return chain
 
-def route.relay.Claim.exported {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (self : (route.relay.Claim A)) (me : UInt64) (forwards : Bool) (upstream : Bool) : (Option (route.relay.Claim A)) := Id.run do
+def route.relay.Claim.exported {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] [rustClone'0 : Rust.Clone A] (self : (route.relay.Claim A)) (me : UInt64) (forwards : Bool) (upstream : Bool) : Rust.M (Option (route.relay.Claim A)) := do
   if upstream then
     if self.marked then
       return (none : (Option (route.relay.Claim A)))
     else
-      let mut claim := self
+      let mut claim := (← (route.relay.Claim.Clone.clone (rustClone'0 := rustClone'0)) self)
       let mut r := route.relay.stamp claim.chain me forwards
       claim := { claim with chain := r }
       return if decide ((UInt64.ofNat claim.chain.size) < 32) then some claim else none
   else
-    let mut claim := self
+    let mut claim := (← (route.relay.Claim.Clone.clone (rustClone'0 := rustClone'0)) self)
     let mut r := route.relay.stamp claim.chain me forwards
     claim := { claim with chain := r }
     return if decide ((UInt64.ofNat claim.chain.size) < 32) then some claim else none
@@ -363,12 +374,12 @@ def route.relay.takes (chain : (Array UInt64)) (me : UInt64) (forwards : Bool) :
   else
     return false
 
-def route.relay.Claim.adopted {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (self : (route.relay.Claim A)) (me : UInt64) (forwards : Bool) (port : route.relay.Port) : Rust.M (Option (route.relay.Claim A)) := do
+def route.relay.Claim.adopted {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] [rustClone'0 : Rust.Clone A] (self : (route.relay.Claim A)) (me : UInt64) (forwards : Bool) (port : route.relay.Port) : Rust.M (Option (route.relay.Claim A)) := do
   let t10 := self.chain
   let t8 := t10
   let d := (← route.relay.takes t8 me forwards)
   if d then
-    let mut claim := self
+    let mut claim := (← (route.relay.Claim.Clone.clone (rustClone'0 := rustClone'0)) self)
     claim := { claim with cost := min (Rust.saturatingAdd claim.cost port.cost) 4611686018427387903 }
     claim := { claim with priority := min claim.priority port.priority }
     claim := { claim with marked := claim.marked || port.upstream }
@@ -378,7 +389,7 @@ def route.relay.Claim.adopted {A : Type} [Inhabited A] [DecidableEq A] [route.It
   else
     return (none : (Option (route.relay.Claim A)))
 
-def route.relay.claim_order {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (claim : (route.relay.Claim A)) (route1 : (Option route.relay.Offer)) (origin : route.relay.NodeId) : Rust.M ((Bool × (Rust.Reverse Int8) × UInt64) × Bool × UInt64 × route.relay.NodeId) := do
+def route.relay.claim_order {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] (claim : (route.relay.Claim A)) (route1 : (Option route.relay.Offer)) (origin : route.relay.NodeId) : Rust.M ((Bool × (Rust.Reverse Int8) × UInt64) × Bool × UInt64 × route.relay.NodeId) := do
   let mut t6 : ((Bool × (Rust.Reverse Int8) × UInt64) × Bool) := default
   match route1 with
   | none =>
@@ -392,7 +403,7 @@ def route.relay.claim_order {A : Type} [Inhabited A] [DecidableEq A] [route.Item
   let taken := (← t15 +? t17)
   return (rank, marked, taken, origin)
 
-def route.relay.precedence {A : Type} [Inhabited A] [DecidableEq A] [route.Item A] (item : A) : Rust.M (UInt64 × (Rust.Reverse UInt64)) := do
+def route.relay.precedence {A : Type} [Inhabited A] [DecidableEq A] [rustTrait'0'0 : route.Item A] (item : A) : Rust.M (UInt64 × (Rust.Reverse UInt64)) := do
   let t2 := (← route.Item.above item)
   return (t2, ({ x0 := (← route.Item.epoch item) } : (Rust.Reverse UInt64)))
 

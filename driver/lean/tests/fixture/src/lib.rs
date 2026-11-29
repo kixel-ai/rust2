@@ -110,13 +110,135 @@ pub mod cases {
 		v.clone()
 	}
 
-	/// A type parameter's `clone` copies where every type the crate passes for it does.
+	/// A type parameter's `clone` uses the implementation chosen at the call site.
 	pub fn dup_generic<T: Clone>(t: &T) -> T {
 		t.clone()
 	}
 
 	pub fn dup_pair(x: u8) -> (u8, u8) {
 		(dup_generic(&x), dup_generic(&x))
+	}
+
+	pub mod cloning {
+		pub struct Fresh(pub u8);
+
+		impl Clone for Fresh {
+			fn clone(&self) -> Self {
+				Fresh(0)
+			}
+		}
+
+		pub struct Kept<T>(pub T);
+
+		pub trait Renew {
+			fn renew(&self) -> Self;
+		}
+
+		impl<T: Clone> Renew for Kept<T> {
+			fn renew(&self) -> Self {
+				Kept(super::dup_generic(&self.0))
+			}
+		}
+
+		pub fn renew_of<G: Renew>(g: &G) -> G {
+			g.renew()
+		}
+
+		pub fn trait_clone(x: u8) -> u8 {
+			renew_of(&Kept(Fresh(x))).0.0
+		}
+
+		impl<T: Clone> Kept<T> {
+			pub const DUP: fn(&T) -> T = super::dup_generic::<T>;
+		}
+
+		/// An instantiation outside the reached definitions has no effect on `dup_generic`.
+		pub static UNREACHED: fn(&Fresh) -> Fresh = super::dup_generic::<Fresh>;
+
+		pub fn constant_clone(x: u8) -> u8 {
+			(Kept::<Fresh>::DUP)(&Fresh(x)).0
+		}
+
+		pub trait Read {
+			fn read(&self) -> u8;
+		}
+
+		impl Read for Fresh {
+			fn read(&self) -> u8 {
+				self.0
+			}
+		}
+
+		impl<T: Clone + Read> Read for Kept<T> {
+			fn read(&self) -> u8 {
+				super::dup_generic(&self.0).read()
+			}
+		}
+
+		fn read(obj: &dyn Read) -> u8 {
+			obj.read()
+		}
+
+		pub fn dyn_clone(x: u8) -> u8 {
+			read(&Kept(Fresh(x)))
+		}
+
+		pub fn arc_clone(x: u8) -> u8 {
+			let obj: std::sync::Arc<dyn Read> = std::sync::Arc::new(Kept(Fresh(x)));
+			obj.read()
+		}
+
+		struct Checked(u8);
+
+		impl Clone for Checked {
+			fn clone(&self) -> Self {
+				Checked(self.0 + 1)
+			}
+		}
+
+		struct Dropped<'a, T: Clone>(&'a T);
+
+		impl<T: Clone> Drop for Dropped<'_, T> {
+			fn drop(&mut self) {
+				let _ = super::dup_generic(self.0);
+			}
+		}
+
+		pub fn drop_clone(x: u8) -> u8 {
+			let input = Checked(x);
+			let _dropped = Dropped(&input);
+			input.0
+		}
+
+		#[derive(Clone)]
+		pub struct Outer<T>(Option<T>);
+
+		fn via_closure<T: Clone>(x: &T) -> T {
+			let f = || super::dup_generic(x);
+			f()
+		}
+
+		pub fn derived_clone(x: u8) -> Option<u8> {
+			via_closure(&Outer(Some(Fresh(x)))).0.map(|fresh| fresh.0)
+		}
+
+		pub fn lazy_clone(x: u8, y: u8) -> bool {
+			[Checked(x), Checked(y)].iter().cloned().any(|c| c.0 == 1)
+		}
+
+		pub fn flat_clone(x: u8) -> bool {
+			[Checked(x), Checked(255)]
+				.iter()
+				.cloned()
+				.flat_map(|c| [c, Checked(255)].into_iter().map(|inner| inner.clone()))
+				.any(|c| c.0 == 2)
+		}
+
+		pub fn map_clone(x: u8) -> Option<u8> {
+			let mut original = std::collections::BTreeMap::new();
+			original.insert(1, Fresh(x));
+			super::dup_generic(&original).get(&1).map(|fresh| fresh.0)
+		}
 	}
 
 	/// Rust unwraps `o` whatever `b` is.
@@ -1651,55 +1773,6 @@ pub mod refused {
 		a == b
 	}
 
-	pub struct Norm(pub u8);
-
-	impl Clone for Norm {
-		fn clone(&self) -> Self {
-			Norm(0)
-		}
-	}
-
-	pub fn extend(v: &mut Vec<Norm>, s: &[Norm]) {
-		v.extend_from_slice(s)
-	}
-
-	/// Clones its `T`, which translates as a copy only if every type the crate passes for it
-	/// copies.
-	pub fn dup<T: Clone>(t: &T) -> T {
-		t.clone()
-	}
-
-	/// Passes its own `T` on, so `dup` relies on each type passed here too.
-	pub fn dup_via<T: Clone>(t: &T) -> T {
-		dup(t)
-	}
-
-	pub fn clone_left<T: Clone>(t: &T) -> T {
-		t.clone()
-	}
-
-	pub fn clone_right<U: Clone>(u: &U) -> U {
-		u.clone()
-	}
-
-	/// Passes both its parameters on, so one instantiation of it relies on two cloning functions.
-	pub fn relay<T: Clone, U: Clone>(t: &T, u: &U) -> (T, U) {
-		(clone_left(t), clone_right(u))
-	}
-
-	/// Instantiates `relay` at `Reset` twice in one place the translation does not reach, so both
-	/// `clone_left` and `clone_right` are refused.
-	pub static RELAYED: fn(&Reset, &Reset) -> (Reset, Reset) = relay::<Reset, Reset>;
-
-	/// Calls a function through a closure, whose refused callee its row names.
-	pub fn left_mapped(o: Option<u8>) -> Option<u8> {
-		o.map(|b| clone_left(&b))
-	}
-
-	pub fn dup_byte(b: &u8) -> u8 {
-		dup(b)
-	}
-
 	#[derive(PartialEq)]
 	pub struct Reset(pub u8);
 
@@ -1708,30 +1781,6 @@ pub mod refused {
 			Reset(0)
 		}
 	}
-
-	/// `Reset`'s `clone` does not copy, so this function, which instantiates `dup` with it, is
-	/// refused, while `dup` translates for the types that copy.
-	pub fn dup_reset(r: &Reset) -> Reset {
-		dup_via(r)
-	}
-
-	pub fn dup_kept<T: Clone>(t: &T) -> T {
-		t.clone()
-	}
-
-	/// `dup_kept` at a type that copies, which translates though `kept_reset` is refused.
-	pub fn kept_byte(b: &u8) -> u8 {
-		dup_kept(b)
-	}
-
-	/// Instantiates `dup_kept` at `Reset`, so this function is refused, not `dup_kept`.
-	pub fn kept_reset(r: &Reset) -> Reset {
-		dup_kept(r)
-	}
-
-	/// A static can name an instantiation no function does. The translation does not reach it,
-	/// so `dup` itself is refused, whose Lean would be wrong at `Reset`.
-	pub static RESET: fn(&Reset) -> Reset = dup::<Reset>;
 
 	/// The iterator is made before the loop, so each pass's `any` resumes where the last
 	/// stopped, which a list read again does not.
@@ -1742,28 +1791,6 @@ pub mod refused {
 			n += 1;
 		}
 		n
-	}
-
-	pub trait Weigh {
-		fn weigh(&self) -> u64;
-	}
-
-	#[derive(PartialEq)]
-	pub struct Heavy(pub u64);
-
-	impl Weigh for Heavy {
-		fn weigh(&self) -> u64 {
-			self.0
-		}
-	}
-
-	pub fn weigh_of<W: Weigh>(w: &W) -> u64 {
-		w.weigh()
-	}
-
-	/// `Weigh for Heavy` would be a Lean instance, which the translation does not emit.
-	pub fn weigh_heavy(h: &Heavy) -> u64 {
-		weigh_of(h)
 	}
 
 	/// Lean's `Except` has no `Ord`.
@@ -1782,11 +1809,6 @@ pub mod refused {
 		s.contains(&k)
 	}
 
-	/// An inline constant can name an instantiation no function does.
-	pub fn reset_const() -> fn(&Reset) -> Reset {
-		const { dup::<Reset> }
-	}
-
 	pub trait Light {
 		fn light(&self) -> u64;
 	}
@@ -1801,7 +1823,7 @@ pub mod refused {
 		l.light()
 	}
 
-	/// `T`'s `Light` comes from the blanket impl, so this function has no Lean instance for it.
+	/// The selected blanket impl would require translating `Into::into` through its bound.
 	pub fn copy_light<T: Copy + Into<u64>>(t: &T) -> u64 {
 		light_of(t)
 	}
@@ -1896,8 +1918,7 @@ pub mod refused {
 		}
 	}
 
-	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy, so
-	/// this function is refused.
+	/// `collect` calls `Again`'s `next` with the selected `Clone` of `Reset`.
 	pub fn again_reset(r: Reset) -> Vec<Reset> {
 		Again { item: r, left: 2 }.collect()
 	}
