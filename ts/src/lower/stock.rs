@@ -1039,7 +1039,7 @@ fn random_with<'tcx>(
 		("random", _) => None,
 		_ => return None,
 	};
-	if form.is_some() && unbiased(tcx) {
+	if form.is_some() && unbiased(tcx, call.def_id.krate) {
 		return Some(b.err(
 			call.span,
 			"`random_range` of `rand` built with its `unbiased` feature, which is not supported",
@@ -1121,17 +1121,10 @@ fn is_bytes_ref(ty: Ty<'_>) -> bool {
 	matches!(ty.kind(), ty::Ref(_, inner, _) if matches!(inner.kind(), ty::Slice(e) if matches!(e.kind(), ty::Uint(ty::UintTy::U8))))
 }
 
-/// Whether `rand` is built with its `unbiased` feature, which samples a range of `u32` in a
-/// loop where Canon's biased method, the one the runtime mirrors, has none.
-fn unbiased(tcx: TyCtxt<'_>) -> bool {
-	let Some(rand) = tcx
-		.crates(())
-		.iter()
-		.copied()
-		.find(|&c| tcx.crate_name(c).as_str() == "rand")
-	else {
-		return false;
-	};
+/// Whether `rand`, the crate `rand` of the call, is built with its `unbiased` feature, which
+/// samples a range of `u32` in a loop where Canon's biased method, the one the runtime mirrors,
+/// has none.
+fn unbiased(tcx: TyCtxt<'_>, rand: CrateNum) -> bool {
 	let Some(sampler) = tcx
 		.traits(rand)
 		.iter()
@@ -1140,10 +1133,10 @@ fn unbiased(tcx: TyCtxt<'_>) -> bool {
 	else {
 		return false;
 	};
-	tcx.all_impls(sampler).any(|imp| {
+	tcx.all_impls(sampler).filter(|imp| imp.krate == rand).any(|imp| {
 		let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
 		matches!(ty.kind(), ty::Adt(adt, args) if tcx.item_name(adt.did()).as_str() == "UniformInt"
-			&& matches!(args.type_at(0).kind(), ty::Uint(ty::UintTy::U32)))
+			&& args.types().next().is_some_and(|t| matches!(t.kind(), ty::Uint(ty::UintTy::U32))))
 			&& tcx.associated_item_def_ids(imp).iter().any(|&f| {
 				tcx.item_name(f).as_str() == "sample_single_inclusive"
 					&& rustc_data_structures::graph::is_cyclic(&tcx.optimized_mir(f).basic_blocks)
