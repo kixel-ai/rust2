@@ -135,6 +135,11 @@ structure cases.calls.Held where
   seen : (Array UInt8)
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::calls::Wrap` -/
+structure cases.calls.Wrap (T : Type) where
+  x0 : T
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -1999,6 +2004,62 @@ def cases.calls.applied (x : UInt8) (k : UInt8) : Rust.M (UInt8 × UInt8 × UInt
   let t9 := (← cases.calls.made (fun _ => (cases.calls.applied.closure1 x)) k)
   return (t3, t7, t9, (← cases.calls.made (fun _ => (cases.calls.applied.closure2 k)) x))
 
+def cases.calls.run {R : Type} [Inhabited R] (f : (UInt8 → Rust.M (R × UInt8))) (x : UInt8) : Rust.M (R × UInt8) := do
+  let mut y := x
+  let r1 ← f y
+  let r := r1.1
+  y := r1.2
+  return (r, y)
+
+def cases.calls.wrapped (f : ((cases.calls.Wrap UInt8) → Rust.M UInt8)) (x : UInt8) : Rust.M UInt8 := do
+  return (← f ({ x0 := x } : (cases.calls.Wrap UInt8)))
+
+def cases.calls.adapted.closure0 (arg1 : UInt8) (y : UInt8) : Rust.M UInt8 := do
+  let t6 := arg1
+  let t4 := t6
+  return (← y +? t4)
+
+def cases.calls.adapted.closure1 (arg1 : UInt8) (y : UInt8) : Rust.M UInt8 := do
+  let mut y := y
+  let t7 := arg1
+  let t4 := t7
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let t3 := t4 / 2
+  y := (← t3 +? 1)
+  return y
+
+def cases.calls.adapted.closure2 (arg1 : UInt8) (y : UInt8) : Rust.M (UInt8 × UInt8) := do
+  let mut y := y
+  let t7 := arg1
+  let t3 := t7
+  y := (← y +? t3)
+  let t5 := y
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  return (t5 / 2, y)
+
+def cases.calls.adapted.closure3 (arg1 : UInt8) (w : (cases.calls.Wrap UInt8)) : Rust.M UInt8 := do
+  let t4 := w.x0
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let t3 := t4 / 2
+  let t8 := arg1
+  let t6 := t8
+  return (← t3 +? t6)
+
+def cases.calls.adapted (x : UInt8) (k : UInt8) : Rust.M (UInt8 × (UInt8 × UInt8) × UInt8 × UInt8) := do
+  let inc := k
+  let t6 := (← cases.calls.run (fun a₁ => do pure ((), ← (cases.calls.adapted.closure1 k) a₁)) x)
+  let set := t6.2
+  let added := (← cases.calls.run (cases.calls.adapted.closure2 k) x)
+  let t18 := inc
+  let t16 := (← cases.calls.again (cases.calls.adapted.closure0 t18) x)
+  return (set, added, t16, (← cases.calls.wrapped (cases.calls.adapted.closure3 k) x))
+
+def cases.calls.same {F : Type} [Inhabited F] [DecidableEq F] (a : F) (b : F) : Bool :=
+  decide (a = b)
+
+def cases.calls.keep {F : Type} [Inhabited F] (_f : F) : Unit :=
+  ()
+
 def cases.steps.first.closure0 (arg1 : Unit) (x : UInt64) : UInt64 :=
   x ^^^ 1
 
@@ -2149,7 +2210,10 @@ def cases.steps.gathered.closure2 (arg1 : UInt8) (i : UInt64) : Rust.M (Vector U
   let t8 := arg1
   return #v[(← cases.steps.item i t8), i.toUInt8]
 
-def cases.steps.gathered.closure3 (arg1 : UInt8) (i : UInt64) : Rust.M (Option UInt8) := do
+def cases.steps.gathered.closure3 (arg1 : Unit) (a : UInt8) : Bool :=
+  decide (a ≠ 1)
+
+def cases.steps.gathered.closure4 (arg1 : UInt8) (i : UInt64) : Rust.M (Option UInt8) := do
   unless ¬((2 : UInt64) = (0 : UInt64)) do throw "attempt to calculate the remainder with a divisor of zero"
   if (i % 2) = 0 then
     let t10 := arg1
@@ -2160,11 +2224,16 @@ def cases.steps.gathered.closure3 (arg1 : UInt8) (i : UInt64) : Rust.M (Option U
 def cases.steps.gathered (n : UInt64) (x : UInt8) (w : (Array UInt8)) : Rust.M ((Array UInt8) × (Array UInt8) × (Array UInt8)) := do
   let chained := Rust.Steps.append (Rust.Steps.prepend (Rust.lazy (w.toList)) (Rust.Steps.lazyMap (cases.steps.gathered.closure0 x) (Rust.Steps.ofRange ((0 : UInt64), n)))) (Rust.lazy (w.toList))
   let chained1 := Rust.Steps.lazyFilter (pure ∘ (cases.steps.gathered.closure1 x)) chained
-  let runs := Rust.Steps.lazyFlatMap (cases.steps.gathered.closure2 x) Vector.toList (Rust.Steps.ofRange ((0 : UInt64), n))
-  let flat := Rust.Steps.lazyFlatMap pure Option.toList (Rust.Steps.lazyMap (cases.steps.gathered.closure3 x) (Rust.Steps.ofRange ((0 : UInt64), n)))
-  let t32 := (← Rust.Steps.run chained1).toArray
-  let t34 := (← Rust.Steps.run runs).toArray
-  return (t32, t34, (← Rust.Steps.run flat).toArray)
+  let runs := Rust.Steps.lazyFilter (pure ∘ (cases.steps.gathered.closure3 ())) (Rust.Steps.lazyFlatMap (cases.steps.gathered.closure2 x) Vector.toList (Rust.Steps.ofRange ((0 : UInt64), n)))
+  let flat := Rust.Steps.lazyFlatMap pure Option.toList (Rust.Steps.lazyMap (cases.steps.gathered.closure4 x) (Rust.Steps.ofRange ((0 : UInt64), n)))
+  let t34 := (← Rust.Steps.run chained1).toArray
+  let t36 := (← Rust.Steps.run runs).toArray
+  return (t34, t36, (← Rust.Steps.run flat).toArray)
+
+def cases.steps.kept (n : UInt64) (x : UInt8) : Rust.M (Rust.BTreeSet UInt8) := do
+  let mut s := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))
+  s := (← Rust.Steps.lazyFold (fun s k => pure (s.insert k).1) s (cases.steps.heads n x))
+  return s
 
 def cases.steps.read.closure0 (arg1 : UInt8) (i : UInt64) : Rust.M UInt8 := do
   let t5 := arg1
@@ -2198,7 +2267,7 @@ def cases.steps.read (n : UInt64) (x : UInt8) : Rust.M (((Option UInt8) × (Opti
   it := r1.1
   let t13 := r1.2
   let peeked := (t11, t13)
-  let t16 := (← Rust.Steps.run (Rust.Steps.lazyMap (cases.steps.read.closure1 x) (Rust.Steps.ofRange ((0 : UInt64), n)))).length.toUInt64
+  let t16 := (← Rust.Steps.lazyFold (fun n _ => pure (n + 1)) (0 : UInt64) (Rust.Steps.lazyMap (cases.steps.read.closure1 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   let t22 := (← Rust.Steps.lazyMinByKey pure (Rust.Steps.lazyMap (cases.steps.read.closure2 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   let t28 := (← Rust.Steps.lazyMinByKey (pure ∘ (cases.steps.read.closure4 ())) (Rust.Steps.lazyMap (cases.steps.read.closure3 x) (Rust.Steps.ofRange ((0 : UInt64), n))))
   return (peeked, t16, t22, t28, (← Rust.Steps.lazyFold (· +? ·) (Rust.Scalar.ofInt 0) (Rust.Steps.lazyMap (cases.steps.read.closure5 x) (Rust.Steps.ofRange ((0 : UInt64), n)))))

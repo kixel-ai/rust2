@@ -822,6 +822,27 @@ impl<'tcx> Cx<'tcx> {
 			return None;
 		}
 		let bound = self.fn_bound(tcx.param_env(root), index)?;
+		// A Lean function has no instance of another trait, such as `PartialEq`.
+		let lang = tcx.lang_items();
+		let callable = |t: DefId| {
+			tcx.is_fn_trait(t)
+				|| tcx.trait_is_auto(t)
+				|| [lang.sized_trait(), lang.meta_sized_trait(), lang.pointee_sized_trait()].contains(&Some(t))
+		};
+		if !self.param_bounds(root, index).into_iter().all(callable) {
+			return None;
+		}
+		// Its own inputs and output name no parameter bounded by a `Fn` trait, so expanding its
+		// type never reaches itself again.
+		let fn_param = |t: Ty<'tcx>| matches!(t.kind(), ty::Param(p) if self.param_bounds(root, p.index).into_iter().any(|b| tcx.is_fn_trait(b)));
+		if bound
+			.0
+			.iter()
+			.chain([&bound.1])
+			.any(|t| t.walk().any(|a| a.as_type().is_some_and(fn_param)))
+		{
+			return None;
+		}
 		let ours = |t: Ty<'tcx>| matches!(t.kind(), ty::Param(p) if p.index == index);
 		let alone = |t: Ty<'tcx>| ours(t) || matches!(t.kind(), ty::Ref(_, inner, ty::Mutability::Not) if ours(*inner));
 		let names = |t: Ty<'tcx>| t.walk().any(|a| a.as_type().is_some_and(ours));
@@ -1451,6 +1472,15 @@ impl<'tcx> Cx<'tcx> {
 		match self.std_name(def.did()).as_str() {
 			"Map" | "Peekable" | "Copied" | "Cloned" | "Enumerate" | "Rev" => self.reserves(args.type_at(0)),
 			"Chain" => self.reserves(args.type_at(0)) || self.reserves(args.type_at(1)),
+			// An array per item hints its length times the source's.
+			"FlatMap" => self.reserves(args.type_at(0)) && matches!(args.type_at(1).peel_refs().kind(), ty::Array(..)),
+			"Flatten" => {
+				let source = args.type_at(0);
+				self.reserves(source)
+					&& self
+						.item(source)
+						.is_some_and(|t| matches!(t.peel_refs().kind(), ty::Array(..)))
+			}
 			_ => false,
 		}
 	}
@@ -1517,7 +1547,8 @@ impl<'tcx> Cx<'tcx> {
 		let ty::Adt(def, args) = ty.kind() else {
 			return false;
 		};
-		let lazy = |t: Ty<'tcx>| self.iterator(t).is_some_and(|(_, d)| d);
+		// A wide range's items are made one index at a time, each index's run at once.
+		let lazy = |t: Ty<'tcx>| self.stepped(t) || self.iterator(t).is_some_and(|(_, d)| d);
 		match self.std_name(def.did()).as_str() {
 			"FlatMap" => {
 				let source = args.type_at(0);
@@ -1580,7 +1611,10 @@ impl<'tcx> Cx<'tcx> {
 			);
 		}
 		// Only a type whose fields all pass is kept, so a refused one is refused at each use.
+		// Its parameters are its own, never a function's whose index they share.
+		let owner = self.owner.replace(did);
 		let res = self.queue_fields(did);
+		self.owner = owner;
 		self.adt_visiting.remove(&did);
 		if res.is_ok() {
 			self.adt_seen.insert(did);
@@ -1733,7 +1767,9 @@ impl<'tcx> Cx<'tcx> {
 	fn class(&mut self, did: DefId, span: Span) -> R<bool> {
 		// Named as the trait's own crate names it, in whose file it is written.
 		let outer = std::mem::replace(&mut self.krate, did.krate);
+		let owner = self.owner.replace(did);
 		let class = self.class_in(did, span);
+		self.owner = owner;
 		self.krate = outer;
 		class
 	}
@@ -4192,9 +4228,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				_ => *pty,
 			};
 			if let ty::Param(p) = by_value.kind()
-				&& let Some((inputs, _)) = self.cx.fn_param_of(callee, p.index)
+				&& let Some((inputs, output)) = self.cx.fn_param_of(callee, p.index)
 			{
-				let v = self.fn_arg(&arg.node, inputs.len(), span, ops)?;
+				let v = self.fn_arg(&arg.node, (&inputs, output), gargs, span, ops)?;
 				text += &format!(" {}", v.paren());
 				reads.push(v);
 			} else if matches!(pty.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
@@ -4280,26 +4316,67 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		Ok(())
 	}
 
-	/// Operand `op`, passed for a parameter bounded by `Fn` of `arity` inputs, as the Lean function
+	/// Operand `op`, passed for a parameter bounded by `Fn` whose bound the callee declares as
+	/// `declared`, its inputs and output, under the call's `gargs`, as the Lean function
 	/// [`Cx::fn_ty`] types: a closure's or a function's definition, lifted into `Rust.M` if it
 	/// cannot panic, or the caller's own such parameter.
-	fn fn_arg(&mut self, op: &Operand<'tcx>, arity: usize, span: Span, ops: &mut Vec<Op>) -> R<Ex> {
-		let ty = op.ty(self.body, self.cx.tcx);
+	fn fn_arg(
+		&mut self,
+		op: &Operand<'tcx>,
+		declared: (&[Ty<'tcx>], Ty<'tcx>),
+		gargs: GenericArgsRef<'tcx>,
+		span: Span,
+		ops: &mut Vec<Op>,
+	) -> R<Ex> {
+		let tcx = self.cx.tcx;
+		let (inputs, output) = declared;
+		// A type parameter of the callee stands for each input that is not itself a `&mut`, so
+		// one it makes a `&mut` would be written where the callee only passes a value.
+		for input in inputs {
+			let given = ty::EarlyBinder::bind(tcx, *input)
+				.instantiate(tcx, gargs)
+				.skip_norm_wip();
+			if !matches!(input.kind(), ty::Ref(_, _, ty::Mutability::Mut)) && self.cx.holds_mut(given) {
+				return refuse(
+					span,
+					format!("passing a function taking `{given}` where the callee declares `{input}` is not supported"),
+				);
+			}
+		}
+		let ty = op.ty(self.body, tcx);
 		if let ty::Param(p) = ty.peel_refs().kind()
 			&& self.cx.fn_param_of(self.did, p.index).is_some()
 		{
 			return self.operand(op, span);
 		}
 		let f = self.closure_in(op, span, Some(ops), model::Takes::Fn)?;
+		// The callee's type keeps a result that is `()` only here, such as a generic `R`, which
+		// the function's own type leaves out beside a `&mut` it writes.
+		let given = ty::EarlyBinder::bind(tcx, output)
+			.instantiate(tcx, gargs)
+			.skip_norm_wip();
+		let wrote = inputs
+			.iter()
+			.any(|t| matches!(t.kind(), ty::Ref(_, _, ty::Mutability::Mut)));
+		let unit = wrote && given.is_unit() && !output.is_unit();
 		// Names no Rust identifier takes, so the function's own text never names them.
-		let xs: Vec<String> = (1..=arity)
+		let xs: Vec<String> = (1..=inputs.len())
 			.map(|i| format!("a{}", char::from_u32(0x2080 + i as u32).unwrap_or('_')))
 			.collect();
-		let text = match (arity, f.monadic) {
-			(0, true) => format!("(fun _ => {})", f.f.text),
-			(0, false) => format!("(fun _ => pure {})", f.f.paren()),
-			(_, true) => return Ok(f.f),
-			(_, false) => format!("(fun {} => pure ({} {}))", xs.join(" "), f.f.text, xs.join(" ")),
+		let text = match (xs.is_empty(), f.monadic, unit) {
+			(true, true, _) => format!("(fun _ => {})", f.f.text),
+			(true, false, _) => format!("(fun _ => pure {})", f.f.paren()),
+			(false, true, false) => return Ok(f.f),
+			(false, false, false) => format!("(fun {} => pure ({} {}))", xs.join(" "), f.f.text, xs.join(" ")),
+			(false, true, true) => {
+				format!(
+					"(fun {} => do pure ((), ← {} {}))",
+					xs.join(" "),
+					f.f.text,
+					xs.join(" ")
+				)
+			}
+			(false, false, true) => format!("(fun {} => pure ((), {} {}))", xs.join(" "), f.f.text, xs.join(" ")),
 		};
 		Ok(atom_of(text, &[&f.f]))
 	}
@@ -4352,7 +4429,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				return refuse(
 					span,
 					format!(
-						"calling `{callee}`, which the function takes other than as an argument of its own, is not supported"
+						"calling `{callee}`, which the function takes other than as an argument of its own, or bounds by a trait other than `Fn`, is not supported"
 					),
 				);
 			}

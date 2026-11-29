@@ -287,7 +287,9 @@ def case : D (List String) := do
     let hs ← map u8 held
     let released ← expect "released" (cases.calls.released hs k by_)
       (pair (map u8 held) (pair boolean (pair boolean boolean)))
-    pure (direct ++ bumped ++ released ++ (← expect "applied" (cases.calls.applied a b) (pair u8 (pair u8 (pair u8 u8)))))
+    let applied ← expect "applied" (cases.calls.applied a b) (pair u8 (pair u8 (pair u8 u8)))
+    let adapted ← expect "adapted" (cases.calls.adapted a b) (pair u8 (pair (pair u8 u8) (pair u8 u8)))
+    pure (direct ++ bumped ++ released ++ applied ++ adapted)
   | 54 =>
     let n ← u64; let x ← u8; let y ← u8; let w ← arr u8
     let first ← expect "first" (cases.steps.first n) (opt u64)
@@ -296,10 +298,11 @@ def case : D (List String) := do
     let searched ← expect "searched" (cases.steps.searched n x y)
       (pair (pair boolean u8) (pair (opt u64) (pair (opt u8) (opt u32))))
     let backwards ← expect "backwards" (cases.steps.backwards n x) (pair (arr u8) (arr u8))
+    let kept ← expect "kept" (cases.steps.kept n x) (set u8)
     let gathered ← expect "gathered" (cases.steps.gathered n x w) (pair (arr u8) (pair (arr u8) (arr u8)))
     let read ← expect "read" (cases.steps.read n x)
       (pair (pair (opt u8) (opt u8)) (pair u64 (pair (opt u8) (pair (opt u8) u8))))
-    pure (first ++ sum ++ anyAll ++ searched ++ backwards ++ gathered ++ read)
+    pure (first ++ sum ++ anyAll ++ searched ++ backwards ++ kept ++ gathered ++ read)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

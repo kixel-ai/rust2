@@ -1269,6 +1269,44 @@ pub mod cases {
 		pub fn applied(x: u8, k: u8) -> (u8, u8, u8, u8) {
 			(twice(|y| y / 2 + k, x), twice(halved, x), made(|| x * 2, k), made(|| k / 3, x))
 		}
+
+		/// A callback whose result is generic, which a closure returning `()` beside the `&mut`
+		/// it writes makes `()`.
+		pub fn run<R>(f: impl Fn(&mut u8) -> R, x: u8) -> (R, u8) {
+			let mut y = x;
+			let r = f(&mut y);
+			(r, y)
+		}
+
+		/// A type a callback's bound names before anything else reaches it.
+		pub struct Wrap<T>(pub T);
+
+		pub fn wrapped<F: Fn(Wrap<u8>) -> u8>(f: F, x: u8) -> u8 {
+			f(Wrap(x))
+		}
+
+		/// `run` with a closure returning `()` and one returning a value, `again` given a borrowed
+		/// closure, and `wrapped`.
+		pub fn adapted(x: u8, k: u8) -> (u8, (u8, u8), u8, u8) {
+			let inc = |y: u8| y + k;
+			let set = run(|y| *y = k / 2 + 1, x).1;
+			let added = run(
+				|y| {
+					*y += k;
+					*y / 2
+				},
+				x,
+			);
+			(set, added, again(&inc, x), wrapped(|w| w.0 / 2 + k, x))
+		}
+
+		/// A callback bounded by another trait too, which stays a type parameter.
+		pub fn same<F: Fn() -> u8 + PartialEq>(a: F, b: F) -> bool {
+			a == b
+		}
+
+		/// A callback returning its own type, which stays a type parameter.
+		pub fn keep<F: Fn() -> F>(_f: F) {}
 	}
 
 	/// Iterators over integer ranges wider than 16 bits, which Rust steps only as far as a
@@ -1338,9 +1376,16 @@ pub mod cases {
 		pub fn gathered(n: usize, x: u8, w: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
 			let chained = w.iter().copied().chain((0..n).map(|i| item(i, x))).chain(w.iter().copied());
 			let chained = chained.filter(|a| *a != x);
-			let runs = (0..n).flat_map(|i| [item(i, x), i as u8]);
+			let runs = (0..n).flat_map(|i| [item(i, x), i as u8]).filter(|a| *a != 1);
 			let flat = (0..n).map(|i| if i % 2 == 0 { Some(item(i, x)) } else { None }).flatten();
 			(chained.collect(), runs.collect(), flat.collect())
+		}
+
+		/// A set extended by each item as it is stepped.
+		pub fn kept(n: usize, x: u8) -> std::collections::BTreeSet<u8> {
+			let mut s = std::collections::BTreeSet::new();
+			s.extend(heads(n, x));
+			s
 		}
 
 		/// `peek` then `next`, and the consumers that read every item: `count`, `min`,
@@ -1692,6 +1737,22 @@ pub mod refused {
 	pub fn range_extended(mut v: Vec<u64>, n: u64) -> Vec<u64> {
 		v.extend((0..n).rev());
 		v
+	}
+
+	/// A panic over the run a flat map makes per wide-range index, where Lean would make the
+	/// whole run first.
+	pub fn range_runs(n: u64) -> Option<u8> {
+		(0..n).flat_map(|_| [1u8, 0]).map(|x| 1 / x).next()
+	}
+
+	/// An array per wide-range index collected, whose total length Rust reserves first.
+	pub fn range_arrays(n: u64) -> Vec<u64> {
+		(0..n).flat_map(|i| [i, 0]).collect()
+	}
+
+	/// A wide range collected into a set, through a `Vec` Rust reserves first.
+	pub fn range_set(n: u64) -> std::collections::BTreeSet<u64> {
+		(0..n).map(|i| i + 1).collect()
 	}
 
 	/// A wide range per item, flattened.

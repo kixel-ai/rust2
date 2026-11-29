@@ -808,6 +808,10 @@ fn case(rng: &mut Rng) -> W {
 				let (p, q, r, s) = calls::applied(a, b);
 				(p, (q, (r, s)))
 			});
+			outcome(&mut w, || {
+				let (p, q, r, s) = calls::adapted(a, b);
+				(p, (q, (r, s)))
+			});
 		}
 		54 => {
 			// A bound near the top, which Lean must step only as far as Rust does.
@@ -826,6 +830,7 @@ fn case(rng: &mut Rng) -> W {
 				((p, q), (r, (s, t)))
 			});
 			outcome(&mut w, || steps::backwards(i, x));
+			outcome(&mut w, || steps::kept(i, x));
 			outcome(&mut w, || {
 				let (p, q, r) = steps::gathered(i, x, &ws);
 				(p, (q, r))

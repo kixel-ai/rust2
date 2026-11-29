@@ -410,9 +410,19 @@ impl<'tcx> Fx<'_, 'tcx> {
 				)),
 				None => {
 					let it = self.consumed(call, false)?;
-					// Counting makes every item, as Rust's `fold` does.
-					let items = it.made();
-					compound(format!("{}.length.toUInt64", items.paren()), &[&items])
+					// Counting makes every item, as Rust's `fold` does, and keeps none of a range's.
+					if it.steps {
+						bound(compound(
+							format!(
+								"Rust.Steps.lazyFold (fun n _ => pure (n + 1)) (0 : UInt64) {}",
+								it.ex.paren()
+							),
+							&[&it.ex],
+						))
+					} else {
+						let items = it.made();
+						compound(format!("{}.length.toUInt64", items.paren()), &[&items])
+					}
 				}
 			},
 			"str::len" | "str::is_empty" | "str::as_bytes" => {
@@ -519,7 +529,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 						self.unreserved(call.args[0].node.ty(self.body, tcx), span)?;
 						false
 					}
+					// It collects into a `Vec` first.
 					"BTreeSet" => {
+						self.unreserved(call.args[0].node.ty(self.body, tcx), span)?;
 						self.ordered(args.type_at(0), span)?;
 						true
 					}
@@ -656,13 +668,26 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 				let it = self.iterated(source, span)?;
 				let cur = self.read_place(place, span)?;
-				let items = it.made();
 				let new = match key {
 					"Extend::extend for Vec" => {
+						let items = it.made();
 						compound(format!("{} ++ {}.toArray", cur.paren(), items.paren()), &[&cur, &items])
+					}
+					// Each item inserted as it is stepped, as Rust's are, rather than all made first.
+					_ if it.steps => {
+						self.ordered(element(call.gargs.type_at(0)), span)?;
+						bound(compound(
+							format!(
+								"Rust.Steps.lazyFold (fun s k => pure (s.insert k).1) {} {}",
+								cur.paren(),
+								it.ex.paren()
+							),
+							&[&cur, &it.ex],
+						))
 					}
 					_ => {
 						self.ordered(element(call.gargs.type_at(0)), span)?;
+						let items = it.made();
 						compound(format!("{}.extend {}", cur.paren(), items.paren()), &[&cur, &items])
 					}
 				};
@@ -1564,6 +1589,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 	) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let ty = op.ty(self.body, tcx);
+		// A parameter bounded by `Fn` may take a shared reference to a closure or function, which
+		// is the value it borrows.
+		let ty = match *ty.kind() {
+			ty::Ref(_, inner, ty::Mutability::Not) if takes == Takes::Fn => inner,
+			_ => ty,
+		};
 		if let ty::FnDef(f, args) = *ty.kind() {
 			return self.fn_value(f, args.skip_binder(), span, takes);
 		}
