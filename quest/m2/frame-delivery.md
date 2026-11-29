@@ -16,22 +16,46 @@ to 11 ns a call more than `read_frame` at the live edge. 100x is out of reach on
 131 ns of Rust's 199 ns a 100 B frame, and no binding change moves that. What remains here
 waits for moq-net's group API to have that batch call at the pin.
 
-Decided 2026-11-29 by the coordinator while the maintainer was away, open to the maintainer
-at review, on [#1112](https://github.com/kixel-ai/rust2/pull/1112):
+Decided 2026-11-29 by the maintainer in the `/quest-run` pick round
+([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7257969481)), replacing
+the shape the coordinator picked under afk:
 
-- ✅ Tuples: `group::Producer::write_batch(Vec<(Timestamp, Bytes)>)` and
-  `group::Consumer::read_batch(max) -> Vec<(Timestamp, Bytes, Instant)>`, a short read that
-  returns once one frame is ready, since tuples cross every binding by value, as measured
-  (rejected: `Vec<Frame>`, whose private `arrived` makes each frame a handle in every
-  binding, so each pays an object's ownership; no batch call, which keeps today's per-frame
-  cost). The read carries each frame's `arrived`, which `Frame::arrived` gives a reader to
-  judge lateness by and every binding exposes, so a batch loses nothing a frame read has;
-  review added it to the prototype's pairs, and it crosses by value as `clock::Instant`.
-  `write_batch` validates the whole batch before it publishes any frame, unlike the
-  prototype, which commits each 32 frames as it goes: a frame the track refuses, such as a
+- ✅ The batch read fills a buffer the caller owns and reuses, so a reader allocates
+  nothing per call once it has grown (rejected: a new `Vec` returned each call).
+- ✅ The batch write borrows a slice or an iterator of frames (rejected:
+  `write_batch(Vec<(Timestamp, Bytes)>)`).
+- ✅ Kept from the earlier pick: a short read that returns once one frame is ready; each
+  frame carries its `Timestamp`, payload, and `arrived` instant, all by value; and the
+  whole batch is checked before any frame publishes, so a frame the track refuses, such as a
   mismatched timestamp, fails the call with the group unchanged, and only what fails the
   group frame at a time too (too large for the cache, or held differently by another copy)
-  fails it from a batch.
+  fails it from a batch (rejected: `Vec<Frame>`, whose private `arrived` makes each frame a
+  handle in every binding; no batch call).
+
+The read takes the decision's "`&mut` the caller reuses" form, since rust2-ffi refuses its
+`&mut Vec` form: `read_batch` is async, and a `&mut` of a value held by a future is refused
+("&mut of a value in a future"), checked by exporting both against moq `1aa86d5e6`. These
+exported cleanly:
+
+```rust
+impl group::Consumer {
+	pub async fn read_batch(&mut self, out: &mut frame::Batch, max: usize) -> Result<()>;
+}
+impl group::Producer {
+	pub fn write_batch(&mut self, frames: &[(Timestamp, Bytes)]) -> Result<()>;
+}
+/// Frames a batch read fills, kept by the caller across reads.
+impl frame::Batch {
+	pub fn new() -> Self;
+	pub fn frames(&self) -> &[(Timestamp, Bytes, Instant)];
+}
+```
+
+`frame::Batch` is an object, which a future can borrow exclusively, as it borrows the
+reader. A binding reads the frames with one more call a batch, `frames()`, whose slice it
+gets as a list of its own; that call is untimed. Teaching rust2-ffi to write a `&mut` value
+back once a future completes would accept the `&mut Vec` form, but each binding would still
+build that `Vec` from and into its own list every call, so it saves a binding nothing.
 
 Once it does:
 
@@ -60,4 +84,4 @@ already pays and a batch amortizes.
 
 ## Waiting
 
-- moq-dev/moq: moq-net's group API gains `write_batch(Vec<(Timestamp, Bytes)>)` and `read_batch(max) -> Vec<(Timestamp, Bytes, Instant)>`; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[(Timestamp, Bytes)])`, `group::Consumer::read_batch(&mut frame::Batch, max)`, and `frame::Batch`, whose `frames()` gives each read frame's `Timestamp`, payload, and `arrived` instant; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
