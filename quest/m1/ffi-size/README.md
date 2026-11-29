@@ -23,7 +23,7 @@ For comparison, `moq` nightly `46184281161` ships UniFFI `kotlin-package` (with 
 
 Decided 2026-11-28 (maintainer, `/quest-plan` in rust2):
 
-- ✅ Broaden the goal to all `rust2-ffi` binding packages (rejected: Kotlin/Maven only; drop). Shared glue, export, and linker wins help React Native (201 MB on npm), Python wheels, Swift, Go, Dart, C, and Node alongside Maven Central.
+- ✅ Broaden the goal to all `rust2-ffi` binding packages (rejected: Kotlin/Maven only; drop). Shared glue, export, and linker wins help React Native (a 99.7 MB npm tarball), Python wheels, Swift, Go, Dart, C, and Node alongside Maven Central.
 - ✅ Strip DWARF from Android AARs and publish native debug symbols as a GitHub Release asset (rejected: strip without publishing symbols; keep line tables in the AAR). Saves ~105 MB on Maven Central while keeping Play Console crash symbolication. Swift XCFramework keeps line tables because GitHub Releases allows 2 GiB assets and Apple apps need static-lib line tables to generate dSYMs.
 - ✅ Omit C ABI exports (`moq_*`) in `kotlin`, `python`/`python-abi3t`, and `node` builds (rejected: keep additive features and add separate `*-only` features). Those bindings never call C ABI symbols dynamically.
 - ✅ Take all three codegen/linker levers: ELF `-Wl,--icf=safe`, benchmarked `opt-level = "s"` on the generated glue crate, and a C-ABI/JNI glue codegen audit (rejected: ELF `--icf=safe` only; none). Every codegen change is gated on zero throughput regression in `just ffi bench`.

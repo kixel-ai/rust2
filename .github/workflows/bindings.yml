@@ -508,6 +508,9 @@ jobs:
           sizes "Python" pypi dist/wheels/*.whl dist/sdist/*
           sizes "C archives" github dist/c/*
           sizes "Dart libraries" github dist/dart/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-build-${{ matrix.host }}
           path: dist
           if-no-files-found: error
 
@@ -1160,9 +1163,9 @@ jobs:
             (cd source && python3 -I ../rust2/ffi/release/package.py maven --manifest-path "$MANIFEST" --export "$1" --libs ../libs --sbom "../builds/$NAME-build-android-x86/kotlin.cdx.json" --group "$GROUP" --out "$2")
           }
           maven "../builds/$NAME-build-linux-x64/export" ../dist/maven
-          # Every file Central stores, jar, AAR, sources, and javadoc, whose total its monthly quota counts.
+          # The jars and the AAR, which are nearly all of what Central's monthly quota counts.
           find dist/maven \( -name '*.jar' -o -name '*.aar' \) -print0 | sort -z |
-            xargs -0 python3 -I rust2/ffi/release/package.py sizes --title "Maven" >> "$GITHUB_STEP_SUMMARY"
+            xargs -0 -r python3 -I rust2/ffi/release/package.py sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$REPRODUCE" == true ]]; then
             mkdir -p again/deeper
             cp -R "builds/$NAME-build-linux-x64/export" again/deeper/

@@ -1726,6 +1726,18 @@ class SizeReport(unittest.TestCase):
             self.assertEqual(len(over), 1)
             self.assertIn("big.whl", over[0])
 
+    def test_checks_a_go_module_unpacked_too(self):
+        with tempfile.TemporaryDirectory() as root:
+            module = Path(root) / "v1.0.0.zip"
+            with zipfile.ZipFile(module, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("m@v1.0.0/rt/libmoq_linux_amd64.a", bytes(4096))
+            limit = module.stat().st_size + 1
+            with mock.patch.dict(package.SIZE_LIMITS, {"go": limit, "npm": limit}):
+                report, over = package.size_report("Go", [module], "go")
+                self.assertEqual(package.size_report("npm", [module], "npm")[1], [])
+            self.assertEqual(over, [f"v1.0.0.zip's files are 4096 bytes unpacked, over go's {limit}"])
+            self.assertIn(f"| `v1.0.0.zip` | {package.mib(module.stat().st_size)} | {package.mib(4096)} |", report)
+
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):
             package.size_report("None", ["/nonexistent/package.tgz"])

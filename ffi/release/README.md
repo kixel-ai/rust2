@@ -395,9 +395,9 @@ sizes`: the package's size, the total where it writes several, and each native l
 holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
 A package over its registry's limit fails the job, after the table: npm's, about 192 MiB
 of tarball, as its registry refuses a publish body over 256 MiB, which carries the tarball
-in base64; PyPI's 100 MiB a file; a GitHub release asset's 2 GiB; Go's 500 MiB; and JSR's
-20 MiB. Maven Central takes any size, so its table totals every jar and AAR, which its
-monthly quota counts. The binding benchmark's report sizes the Node-API addon as well,
+in base64; PyPI's 100 MiB a file; a GitHub release asset's 2 GiB; Go's 500 MiB, on the zip
+and on its files unpacked; and JSR's 20 MiB. Maven Central takes any size, so its table
+totals the jars and the AAR, nearly all of what its monthly quota counts. The binding benchmark's report sizes the Node-API addon as well,
 which no binding job packages.
 
 ## Reproducible builds

@@ -2282,9 +2282,6 @@ def go_module(info, export, libs, out):
     files = go_files(info, export, libs)
     if len(files["go.mod"]) > GO_MOD_MAX:
         raise SystemExit(f"go.mod is {len(files['go.mod'])} bytes, over Go's {GO_MOD_MAX}")
-    size = sum(len(data) for data in files.values())
-    if size > GO_ZIP_MAX:
-        raise SystemExit(f"the Go module's files are {size >> 20} MiB, over Go's {GO_ZIP_MAX >> 20} MiB")
     versions = Path(out) / escape(module) / "@v"
     versions.mkdir(parents=True)
     (versions / f"{version}.info").write_text(json.dumps({"Version": version}) + "\n", encoding="utf-8")
@@ -2295,8 +2292,7 @@ def go_module(info, export, libs, out):
     archive = versions / f"{version}.zip"
     # Stamped as every other ZIP here, so the zip is a function of its files and the commit.
     write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], info["epoch"])
-    if archive.stat().st_size > GO_ZIP_MAX:
-        raise SystemExit(f"the Go module's zip is {archive.stat().st_size >> 20} MiB, over Go's {GO_ZIP_MAX >> 20} MiB")
+    # `sizes --registry go` checks Go's limits, after its table.
     return archive
 
 
@@ -2936,9 +2932,7 @@ def web_package(info, web_dir, wasm, scope, out):
         config["license"] = info["license"]
     config["exports"] = exports
     (jsr / "jsr.json").write_text(json.dumps(config, indent="\t") + "\n", newline="\n", encoding="utf-8")
-    size = sum(p.stat().st_size for p in jsr.iterdir())
-    if size > JSR_LIMIT:
-        raise SystemExit(f"the JSR package is {size} bytes, past JSR's {JSR_LIMIT}")
+    # `sizes --registry jsr` checks JSR's limit, after its table.
     return npm, jsr
 
 
@@ -4318,9 +4312,11 @@ def init(args):
 
 # The most of one file each registry or host takes: npm's registry refuses a publish body over
 # 256 MiB, which carries the tarball in base64, so a tarball over three quarters of that; PyPI
-# refuses a file over 100 MiB unless the project asks for more; and GitHub a release asset
-# over 2 GiB. Go's and JSR's are the ones `go_module` and `web_package` check as they write.
+# refuses a file over 100 MiB unless the project asks for more; GitHub a release asset over
+# 2 GiB; Go a module zip, or its files unpacked, over 500 MiB; and JSR a version's files over 20 MiB.
 SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "pypi": 100 << 20, "github": 2 << 30, "go": GO_ZIP_MAX, "jsr": JSR_LIMIT}
+# The registries whose limit holds for a package's files unpacked as well.
+UNPACKED_LIMITS = {"go"}
 # A native library's name, or one a package compresses it under.
 NATIVE_LIBRARY = re.compile(r"\.(so(\.[0-9]+)*|dylib|dll|pyd|lib|a|wasm|node)(\.xz)?$")
 
@@ -4347,36 +4343,54 @@ def bundled_libraries(path, name):
     return []
 
 
+def unpacked(path):
+    """The bytes of the files the archive `path` holds, or of `path` itself where it is none."""
+    if path.suffix in {".zip", ".jar", ".aar", ".whl"}:
+        with zipfile.ZipFile(path) as z:
+            return sum(i.file_size for i in z.infolist())
+    if path.name.endswith((".tgz", ".tar.gz")):
+        with tarfile.open(path) as t:
+            return sum(m.size for m in t if m.isfile())
+    return path.stat().st_size
+
+
 def size_report(title, paths, registry=None):
-    """A Markdown table of each package in `paths`, a file or a directory counted whole, with
-    their total, and each native library they hold, raw and compressed; and those over
-    `registry`'s limit."""
+    """A Markdown table of each package in `paths`, a file or a directory counted whole, packed
+    and unpacked, with their total, and each native library they hold, raw and compressed;
+    and those over `registry`'s limit."""
     limit = SIZE_LIMITS[registry] if registry else None
     packages, libraries = [], []
     for path in map(Path, paths):
         if path.is_dir():
             files = sorted(p for p in path.rglob("*") if p.is_file())
             size = sum(p.stat().st_size for p in files)
+            packages.append((path.name, size, size))
             for p in files:
                 libraries += bundled_libraries(p, f"{path.name}/{p.relative_to(path).as_posix()}")
         elif path.is_file():
-            size = path.stat().st_size
+            packages.append((path.name, path.stat().st_size, unpacked(path)))
             libraries += bundled_libraries(path, path.name)
         else:
             raise SystemExit(f"{path} is no package to report the size of")
-        packages.append((path.name, size))
     if not packages:
         raise SystemExit(f"{title}: no package to report the size of")
     lines = [f"### {title}", ""]
     if limit:
-        lines += [f"Each against {registry}'s limit of {mib(limit)}.", ""]
-    lines += ["| Package | Size |", "| --- | ---: |", *(f"| `{n}` | {mib(s)} |" for n, s in packages)]
+        what = "packed and unpacked" if registry in UNPACKED_LIMITS else "packed"
+        lines += [f"Each, {what}, against {registry}'s limit of {mib(limit)}.", ""]
+    lines += ["| Package | Size | Unpacked |", "| --- | ---: | ---: |",
+              *(f"| `{n}` | {mib(s)} | {mib(u)} |" for n, s, u in packages)]
     if len(packages) > 1:
-        lines.append(f"| **Total** | **{mib(sum(s for _, s in packages))}** |")
+        lines.append(f"| **Total** | **{mib(sum(p[1] for p in packages))}** | **{mib(sum(p[2] for p in packages))}** |")
     if libraries:
         lines += ["", "| Native library | Raw | Compressed |", "| --- | ---: | ---: |",
                   *(f"| `{n}` | {mib(raw)} | {mib(packed)} |" for n, raw, packed in libraries)]
-    over = [f"{n} is {s} bytes, over {registry}'s {limit}" for n, s in packages if limit and s > limit]
+    over = []
+    for n, s, u in packages if limit else []:
+        if s > limit:
+            over.append(f"{n} is {s} bytes, over {registry}'s {limit}")
+        if registry in UNPACKED_LIMITS and u > limit:
+            over.append(f"{n}'s files are {u} bytes unpacked, over {registry}'s {limit}")
     return "\n".join(lines) + "\n", over
 
 
