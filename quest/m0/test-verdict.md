@@ -19,13 +19,6 @@ shared with other agent sessions, load 6 to 23), a warm edit to one backend
 Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230 and
 813 s in lanes. What remains:
 
-- **The stand-in facade's check.** `moq-write`'s export of `.work/moq-ffi` took 6.4 to
-  10.8 s in 6 of 15 runs and 40 s to 7 minutes in the other 9. The slow runs include
-  standalone and serial ones, and a fixture-only edit that left both rust2-ffi and moq
-  unchanged. A fast run is compute-bound (9.5 s wall, 9.1 CPU s). Its rustc runs under the
-  rust2-ffi wrapper, and no entry in mbx's scheduler log names it. It now bounds the export
-  lane. Record CPU time beside wall time on a slow run, and sample its rustc with `perf`,
-  to tell computation from a wait, then fix the cause.
 - **What reruns with unchanged inputs.** A no-op `just ffi test` still takes 64 s wall and
   about 210 CPU seconds. The longest tests are `lock` (38 s, about ten sequential exports),
   `api_node` (35 s: node, deno and bun, once per case), `api_kotlin`, and each `shapes::gate`
@@ -37,14 +30,28 @@ Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230
 - **The surface's second api export.** `just ffi surface` exports the api fixture with the
   same arguments as the tests' `api()`, into another directory. Checking `surface/api`
   against the tests' export would drop one api analysis per edit.
-- **mbx's machine-wide scheduler.** nextest waited 106 to 485 s for "machine-wide scheduler
-  capacity" at low priority, and nextest does not time that wait. It belongs to mbx and the
-  shared host, not to rust2, but it is the largest term in a developer's wait there.
+- **mbx's machine-wide scheduler.** It is the largest term in a developer's wait on the
+  shared host, and it, not computation, made the stand-in facade's check slow. Twelve
+  exports of `.work/moq-ffi` (the export alone, each run gated) took 8.4 to 249 s wall on
+  8.3 to 11 CPU s:
+
+  | wall s | 8.4 | 9.5 | 9.9 | 20 | 23 | 24 | 37 | 45 | 58 | 94 | 105 | 249 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | CPU s | 8.3 | 8.9 | 9.3 | 10.1 | 10.0 | 9.3 | 9.0 | 9.1 | 10.2 | 9.1 | 10.0 | 11.0 |
+
+  Through each slow run the process tree sampled every 2 s held mbx's `mbx-rustc` shim in
+  `hrtimer_nanosleep` with no rustc beneath it. In the scheduler log the facade's compile is
+  named `moq`, its lib name, which is why no `moq_ffi` entry turned up before. On two slow
+  runs it went from `enqueued` to `admitted` in 48 and 96 s at `low` priority, charged 1 CPU
+  and 2 GiB. The log rotates at 8 MB, about a minute on this host, so it must be read during
+  the run. nextest waits there too: 106 to 485 s at low priority, untimed by nextest. Neither
+  wait is rust2's work: the scheduler shares the host's capacity among every agent's builds.
+  Each compile rust2 avoids also avoids a turn in that queue.
 - **The queue.** The merge queue runner on `nixos` has not run the lanes yet. Compare its
   `ffi` step's time before and after from the merge groups' logs.
 - **A driver edit.** It selects driver, ffi and ts. A full `just ci` on a shared input
   with every module's lanes at once (since made serial) took 497 s with ts cold.
-  Replay a warm driver edit once the facade check is fixed.
+  Replay a warm driver edit.
 
 Compare verdicts with the full affected suite on passing and deliberately failing edits,
 including a shared input that affects several backends. Report any work shifted to the
