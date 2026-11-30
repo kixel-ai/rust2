@@ -157,10 +157,10 @@ func script() {
 	<-waitFrame.waiting
 	expect(writer.WriteFrame(net.TimestampUnscaled(0), rt.NewBytes([]byte("hello"))) == nil, "a frame writes")
 	hello := within(frame, "a frame's arrival wakes the read")
-	expect(string(must(hello.PayloadGet()).Copy()) == "hello", "a frame has its payload")
-	expect(must(hello.TimestampGet()).Scale() == nil, "an untimed frame's timestamp has no scale")
+	expect(string(hello.Payload.Copy()) == "hello", "a frame has its payload")
+	expect(hello.Timestamp.Scale() == nil, "an untimed frame's timestamp has no scale")
 	// When it arrived: kio's clock's `Instant`, from kio's own export.
-	expect(kio.ClockNow().CheckedDurationSince(must(hello.Arrived())) != nil, "a frame arrived before now")
+	expect(kio.ClockNow().CheckedDurationSince(hello.Arrived()) != nil, "a frame arrived before now")
 
 	// A timestamp is a `Copy` value Go copies, which allocates nothing. The track is
 	// untimed, so a timed frame is refused.
@@ -184,7 +184,7 @@ func script() {
 	// finished.
 	must(writer.Finish()).Close()
 	last := must(first.ReadFrame(ctx))
-	expect(last != nil && bytes.Equal(must(last.PayloadGet()).Copy(), world), "the last frame reads")
+	expect(last != nil && bytes.Equal(last.Payload.Copy(), world), "the last frame reads")
 	expect(must(first.ReadFrame(ctx)) == nil, "a finished group reads nil")
 
 	// An origin and the driver that runs it, a pair. Its root, which it lends, is returned
@@ -308,7 +308,7 @@ func script() {
 	expect(status.Update(on, must(net.TimestampFromMillis(1))) == nil, "a JSON snapshot updates")
 	on.Close()
 	latest := must(must(must(status.Consume()).RecvGroup(ctx)).ReadFrame(ctx))
-	expect(latest != nil && string(must(latest.PayloadGet()).Copy()) == `{"on":true}`, "a subscriber reads the latest value")
+	expect(latest != nil && string(latest.Payload.Copy()) == `{"on":true}`, "a subscriber reads the latest value")
 	expect(catalog.Mutate(func(lent *mux.HangCatalogExtra) {
 		sections := must(lent.ExtGet())
 		expect(sections.Set("app", must(serdejson.JsonParse(`{"v": [1, true]}`))) == nil, "a section sets")
@@ -430,7 +430,7 @@ func session() {
 
 	subscriber := must(must(must(remote.Request(ctx, "live", nil)).Track("video")).Subscribe(ctx, nil))
 	frame := must(must(subscriber.RecvGroup(ctx)).ReadFrame(ctx))
-	expect(frame != nil && string(must(frame.PayloadGet()).Copy()) == "hello", "a session reads the frame the server serves")
+	expect(frame != nil && string(frame.Payload.Copy()) == "hello", "a session reads the frame the server serves")
 
 	expect(established.Close_(ctx) == nil, "a connection closes")
 	expect(client.Close_(ctx) == nil, "a client closes")

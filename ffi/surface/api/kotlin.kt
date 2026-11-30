@@ -312,6 +312,21 @@ class Extent internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(start: kotlin.ULong, len: kotlin.ULong): api.Extent
 	}
 }
+class Frame internal constructor(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.ULong, val payload: api.Bytes, internal val _arrived: api.Moment) {
+	fun copy(seq: kotlin.ULong = this.seq, payload: api.Bytes = this.payload): Frame
+	operator fun component1(): kotlin.ULong
+	operator fun component2(): api.Bytes
+	override fun toString(): kotlin.String
+	fun debug(): kotlin.String
+	fun arrived(): api.Moment
+	@kotlin.jvm.JvmName("age") fun age(now: api.Moment): kotlin.ULong
+	@kotlin.jvm.JvmName("delayed") fun delayed(ticks: kotlin.ULong): api.Frame
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(seq: kotlin.ULong, payload: api.Bytes): api.Frame
+	}
+}
 data class PairSizeU8(val left: api.Size, @get:kotlin.jvm.JvmName("getRight") val right: kotlin.UByte) {
 	fun debug(): kotlin.String
 	fun swap(): api.PairU8Size
@@ -1872,6 +1887,8 @@ fun isKept(status: api.Status): kotlin.Boolean
 fun shifted(moment: api.Moment, shift: (api.Moment) -> api.Moment): api.Moment
 fun jvmSum(field: api.JvmField, method: api.JvmStatic, opt: api.OptIn): kotlin.UInt
 @kotlin.jvm.JvmName("clockedAfter") fun clockedAfter(clocked: api.Clocked, ticks: kotlin.ULong): api.Clocked
+@kotlin.jvm.JvmName("frames") fun frames(n: kotlin.ULong): kotlin.collections.List<api.Frame>
+fun framesWeight(frames: kotlin.collections.List<api.Frame>): kotlin.ULong
 fun emit(log: api.Log, lines: api.Bytes): kotlin.UInt
 fun sensed(sensor: api.Sensor): kotlin.UInt
 @kotlin.jvm.JvmName("counted") @kotlin.jvm.Throws(ErrorException::class) suspend fun counted(n: kotlin.UInt, count: (kotlin.UInt) -> kotlin.Unit): kotlin.UInt

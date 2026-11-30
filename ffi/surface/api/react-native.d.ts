@@ -696,6 +696,21 @@ export declare function nSet(self: Forged, value: rt.u64): void;
 export declare function new$(n: rt.u64): Forged;
 export { new$ as new };
 
+// Frame.ts
+import * as rt from "./rt.ts";
+import type { Moment } from "./Moment.ts";
+export type Frame = {
+    seq: rt.u64;
+    payload: Uint8Array;
+    readonly _arrived: Moment;
+};
+export declare function debug(self: Frame): string;
+export declare function new$(seq: rt.u64, payload: Uint8Array | rt.Bytes): Frame;
+export declare function arrived(self: Frame): Moment;
+export declare function age(self: Frame, now: Moment): rt.u64;
+export declare function delayed(self: Frame, ticks: rt.u64): Frame;
+export { new$ as new };
+
 // Gap.ts
 import * as rt from "./rt.ts";
 export type Gap = rt.Handle<"Gap">;
@@ -2023,6 +2038,7 @@ import type { Error_ } from "./Error_.ts";
 import type { Event } from "./Event.ts";
 import type { Family } from "./Family.ts";
 import type { Fault } from "./Fault.ts";
+import type { Frame } from "./Frame.ts";
 import type { Gauge } from "./Gauge.ts";
 import type { Instant } from "./Instant.ts";
 import type { Json } from "./Json.ts";
@@ -2234,6 +2250,8 @@ export declare function stampAt(millis: rt.u64): rt.Result<Stamp, string>;
 export declare function shifted(moment: Moment, shift: (a0: Moment) => Moment): Moment;
 export declare function jvmSum(field: JvmField, method: JvmStatic, opt: OptIn): number;
 export declare function clockedAfter(clocked: Clocked, ticks: rt.u64): Clocked;
+export declare function frames(n: rt.u64): Frame[];
+export declare function framesWeight(frames: Frame[]): rt.u64;
 export declare function emit(log: Log, lines: Uint8Array | rt.Bytes): number;
 export declare function sensed(sensor: Sensor): number;
 export declare function counted(n: number, count: (a0: number) => void): rt.Call<rt.Result<number, Error_>>;
@@ -2605,6 +2623,7 @@ export declare function u128FromBig(v: bigint): u128;
 export type Stream<T> = AsyncIterableIterator<T>;
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
 export declare let n: Record<string, (...args: any[]) => any>;
+export declare let proven: boolean;
 export declare function on(targets: readonly number[], what: string): void;
 export declare function encoded(text: string): Uint8Array;
 export interface Handle<T extends string = string> {

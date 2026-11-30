@@ -619,6 +619,13 @@ public struct FrameInfo: Sendable, CustomDebugStringConvertible {
 	@inlinable public init(size: Swift.UInt64, timestamp: Timestamp)
 	@inlinable public var debugDescription: Swift.String { get }
 }
+public struct FrameFrame: Sendable, CustomDebugStringConvertible {
+	public var timestamp: Timestamp
+	public var payload: Bytes
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing Swift.Span<Swift.UInt8>) -> FrameFrame
+	@inlinable public func arrived() -> ClockInstant
+}
 public struct GroupInfo: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	public var start: Swift.UInt64
 	@inlinable public init(start: Swift.UInt64)
@@ -2813,16 +2820,6 @@ public struct FrameProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public var sizeGet: Swift.UInt64 { get }
 	@inlinable public var timestampGet: Timestamp { get }
-}
-public struct FrameFrame: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> FrameFrame
-	@inlinable public var timestampGet: Timestamp { get }
-	@inlinable public mutating func timestampSet(_ value: Timestamp) throws
-	@inlinable public var payloadGet: Bytes { get }
-	@inlinable public mutating func payloadSet(_ value: Bytes) throws
-	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing Swift.Span<Swift.UInt8>) -> FrameFrame
-	@inlinable public func arrived() throws -> ClockInstant
 }
 public struct FrameConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> FrameConsumer

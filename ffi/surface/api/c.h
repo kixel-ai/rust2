@@ -17,9 +17,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x235760f992625283ULL)
+#define API_CONTRACT ((uint64_t)0xb25cab3f2bddded3ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
+bool api_proven(void);
 typedef int32_t api_status;
 enum {
 	API_STATUS_MOVED = 1,
@@ -236,6 +237,20 @@ typedef struct api_vec_Counter {
 	void *owner;
 } api_vec_Counter;
 void api_vec_Counter_free(api_vec_Counter vec);
+typedef struct api_Moment {
+	uint64_t opaque[2];
+} api_Moment;
+typedef struct api_Frame {
+	uint64_t seq;
+	api_buf payload;
+	api_Moment arrived;
+} api_Frame;
+typedef struct api_vec_Frame {
+	const api_Frame *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Frame;
+void api_vec_Frame_free(api_vec_Frame vec);
 typedef struct api_Point {
 	int32_t x;
 	int32_t y;
@@ -483,9 +498,6 @@ typedef struct api_option_Level {
 	bool some;
 	api_Level value;
 } api_option_Level;
-typedef struct api_Moment {
-	uint64_t opaque[2];
-} api_Moment;
 typedef struct api_option_Moment {
 	bool some;
 	api_Moment value;
@@ -1450,6 +1462,12 @@ void api_Extent_start_set(api_Extent *self, uint64_t value);
 api_Extent api_Extent_new(uint64_t start, uint64_t len);
 uint64_t api_Extent_end(const api_Extent *self);
 uint64_t api_Extent_slide(api_Extent *self, uint64_t by);
+void api_Frame_free(api_Frame *self);
+API_MUST_USE api_buf api_Frame_debug(const api_Frame *self);
+API_MUST_USE api_Frame api_Frame_new(uint64_t seq, api_buf payload);
+api_Moment api_Frame_arrived(const api_Frame *self);
+uint64_t api_Frame_age(const api_Frame *self, api_Moment now);
+API_MUST_USE api_Frame api_Frame_delayed(const api_Frame *self, uint64_t ticks);
 void api_Pair_Size_u8_free(api_Pair_Size_u8 *self);
 bool api_Pair_Size_u8_eq(const api_Pair_Size_u8 *a, const api_Pair_Size_u8 *b);
 API_MUST_USE api_buf api_Pair_Size_u8_debug(const api_Pair_Size_u8 *self);
@@ -2527,6 +2545,8 @@ API_MUST_USE bool api_stamp_at(uint64_t millis, api_Stamp *out, api_buf *err);
 api_Moment api_shifted(api_Moment moment, api_Moment (*shift)(void *data, api_Moment), void *shift_data);
 uint32_t api_jvm_sum(api_JvmField field, api_JvmStatic method, api_OptIn opt);
 api_Clocked api_clocked_after(api_Clocked clocked, uint64_t ticks);
+API_MUST_USE api_vec_Frame api_frames(uint64_t n);
+uint64_t api_frames_weight(api_vec_Frame frames);
 uint32_t api_emit(api_Log log, api_buf lines);
 uint32_t api_sensed(api_Sensor sensor);
 typedef struct api_counted_future api_counted_future;

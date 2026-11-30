@@ -768,13 +768,12 @@ export declare function timestampGet(self: FrameConsumer): Timestamp;
 import * as rt from "./rt.ts";
 import type { ClockInstant } from "./ClockInstant.ts";
 import type { Timestamp } from "./Timestamp.ts";
-export type FrameFrame = rt.Handle<"FrameFrame">;
+export type FrameFrame = {
+    timestamp: Timestamp;
+    payload: Uint8Array;
+    readonly _arrived: ClockInstant;
+};
 export declare function debug(self: FrameFrame): string;
-export declare function clone(self: FrameFrame): FrameFrame;
-export declare function timestampGet(self: FrameFrame): Timestamp;
-export declare function timestampSet(self: FrameFrame, value: Timestamp): void;
-export declare function payloadGet(self: FrameFrame): rt.Bytes;
-export declare function payloadSet(self: FrameFrame, value: Uint8Array | rt.Bytes): void;
 export declare function new$(timestamp: Timestamp, payload: Uint8Array | rt.Bytes): FrameFrame;
 export declare function arrived(self: FrameFrame): ClockInstant;
 export { new$ as new };
@@ -10898,6 +10897,7 @@ export declare function u128FromBig(v: bigint): u128;
 export type Stream<T> = AsyncIterableIterator<T>;
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
 export declare let n: Record<string, (...args: any[]) => any>;
+export declare let proven: boolean;
 export declare function on(targets: readonly number[], what: string): void;
 export declare function encoded(text: string): Uint8Array;
 export interface Handle<T extends string = string> {

@@ -17,9 +17,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0xa36bbbbeb2dc1458ULL)
+#define MOQ_CONTRACT ((uint64_t)0x1697b4469441e573ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
+bool moq_proven(void);
 typedef int32_t moq_status;
 enum {
 	MOQ_STATUS_MOVED = 1,
@@ -203,7 +204,6 @@ typedef struct moq_datagram_Request moq_datagram_Request;
 typedef struct moq_datagram_Consumer moq_datagram_Consumer;
 typedef struct moq_datagram_Info moq_datagram_Info;
 typedef struct moq_frame_Producer moq_frame_Producer;
-typedef struct moq_frame_Frame moq_frame_Frame;
 typedef struct moq_frame_Consumer moq_frame_Consumer;
 typedef struct moq_group_Producer moq_group_Producer;
 typedef struct moq_group_Finished moq_group_Finished;
@@ -1435,6 +1435,15 @@ typedef struct moq_option_f64 {
 	bool some;
 	double value;
 } moq_option_f64;
+typedef struct moq_frame_Frame {
+	moq_Timestamp timestamp;
+	moq_buf payload;
+	moq_clock_Instant arrived;
+} moq_frame_Frame;
+typedef struct moq_option_frame_Frame {
+	bool some;
+	moq_frame_Frame value;
+} moq_option_frame_Frame;
 typedef enum moq_hang_catalog_AudioLayout_tag {
 	MOQ_HANG_CATALOG_AUDIOLAYOUT_AMBISONIC = 0,
 	MOQ_HANG_CATALOG_AUDIOLAYOUT_UNKNOWN = 1,
@@ -2641,6 +2650,10 @@ bool moq_datagram_Datagram_eq(const moq_datagram_Datagram *a, const moq_datagram
 MOQ_MUST_USE moq_buf moq_datagram_Datagram_debug(const moq_datagram_Datagram *self);
 void moq_frame_Info_free(moq_frame_Info *self);
 MOQ_MUST_USE moq_buf moq_frame_Info_debug(const moq_frame_Info *self);
+void moq_frame_Frame_free(moq_frame_Frame *self);
+MOQ_MUST_USE moq_buf moq_frame_Frame_debug(const moq_frame_Frame *self);
+MOQ_MUST_USE moq_frame_Frame moq_frame_Frame_new(moq_Timestamp timestamp, moq_buf payload);
+moq_clock_Instant moq_frame_Frame_arrived(const moq_frame_Frame *self);
 void moq_group_Info_free(moq_group_Info *self);
 bool moq_group_Info_eq(const moq_group_Info *a, const moq_group_Info *b);
 uint64_t moq_group_Info_hash(const moq_group_Info *self);
@@ -4397,16 +4410,6 @@ MOQ_MUST_USE bool moq_frame_Producer_finish(moq_frame_Producer *self, moq_group_
 MOQ_MUST_USE bool moq_frame_Producer_abort(moq_frame_Producer *self, moq_Error *err_, moq_Error **err, moq_status *status);
 uint64_t moq_frame_Producer_size_get(const moq_frame_Producer *self, moq_status *status);
 moq_Timestamp moq_frame_Producer_timestamp_get(const moq_frame_Producer *self, moq_status *status);
-void moq_frame_Frame_free(moq_frame_Frame *self);
-void moq_frame_Frame_drop(moq_frame_Frame *self, moq_status *status);
-MOQ_MUST_USE moq_frame_Frame *moq_frame_Frame_clone(const moq_frame_Frame *self, moq_status *status);
-MOQ_MUST_USE moq_buf moq_frame_Frame_debug(const moq_frame_Frame *self, moq_status *status);
-moq_Timestamp moq_frame_Frame_timestamp_get(const moq_frame_Frame *self, moq_status *status);
-void moq_frame_Frame_timestamp_set(moq_frame_Frame *self, moq_Timestamp value, moq_status *status);
-MOQ_MUST_USE moq_buf moq_frame_Frame_payload_get(const moq_frame_Frame *self, moq_status *status);
-void moq_frame_Frame_payload_set(moq_frame_Frame *self, moq_buf value, moq_status *status);
-MOQ_MUST_USE moq_frame_Frame *moq_frame_Frame_new(moq_Timestamp timestamp, moq_buf payload);
-moq_clock_Instant moq_frame_Frame_arrived(const moq_frame_Frame *self, moq_status *status);
 void moq_frame_Consumer_free(moq_frame_Consumer *self);
 void moq_frame_Consumer_drop(moq_frame_Consumer *self, moq_status *status);
 MOQ_MUST_USE moq_frame_Consumer *moq_frame_Consumer_clone(const moq_frame_Consumer *self, moq_status *status);
@@ -4483,8 +4486,8 @@ MOQ_MUST_USE moq_poll moq_group_Consumer_next_frame_poll(moq_group_Consumer_next
 void moq_group_Consumer_next_frame_future_free(moq_group_Consumer_next_frame_future *future);
 typedef struct moq_group_Consumer_read_frame_future moq_group_Consumer_read_frame_future;
 MOQ_MUST_USE moq_group_Consumer_read_frame_future *moq_group_Consumer_read_frame(moq_group_Consumer *self, moq_status *status);
-MOQ_MUST_USE moq_poll moq_group_Consumer_read_frame_start(moq_group_Consumer *self, moq_frame_Frame **out, moq_Error **err, moq_group_Consumer_read_frame_future **future, moq_status *status);
-MOQ_MUST_USE moq_poll moq_group_Consumer_read_frame_poll(moq_group_Consumer_read_frame_future *future, moq_waker waker, moq_frame_Frame **out, moq_Error **err);
+MOQ_MUST_USE moq_poll moq_group_Consumer_read_frame_start(moq_group_Consumer *self, moq_option_frame_Frame *out, moq_Error **err, moq_group_Consumer_read_frame_future **future, moq_status *status);
+MOQ_MUST_USE moq_poll moq_group_Consumer_read_frame_poll(moq_group_Consumer_read_frame_future *future, moq_waker waker, moq_option_frame_Frame *out, moq_Error **err);
 void moq_group_Consumer_read_frame_future_free(moq_group_Consumer_read_frame_future *future);
 typedef struct moq_group_Consumer_finished_future moq_group_Consumer_finished_future;
 MOQ_MUST_USE moq_group_Consumer_finished_future *moq_group_Consumer_finished(moq_group_Consumer *self, moq_status *status);

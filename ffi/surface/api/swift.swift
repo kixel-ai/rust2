@@ -390,6 +390,15 @@ public struct Extent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public func end() -> Swift.UInt64
 	@inlinable public mutating func slide(_ by: Swift.UInt64) -> Swift.UInt64
 }
+public struct Frame: Sendable, CustomDebugStringConvertible {
+	public var seq: Swift.UInt64
+	public var payload: Bytes
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func new(_ seq: Swift.UInt64, _ payload: Bytes) -> Frame
+	@inlinable public func arrived() -> Moment
+	@inlinable public func age(_ now: Moment) -> Swift.UInt64
+	@inlinable public func delayed(_ ticks: Swift.UInt64) -> Frame
+}
 public struct PairSizeU8: Sendable, CustomDebugStringConvertible, Equatable {
 	public var left: Size
 	public var right: Swift.UInt8
@@ -1778,6 +1787,8 @@ public let WORD: Swift.UInt
 @inlinable public func shifted(_ moment: Moment, _ shift: @Sendable (Moment) -> Moment) -> Moment
 @inlinable public func jvmSum(_ field: JvmField, _ method: JvmStatic, _ opt: OptIn) -> Swift.UInt32
 @inlinable public func clockedAfter(_ clocked: Clocked, _ ticks: Swift.UInt64) -> Clocked
+@inlinable public func frames(_ n: Swift.UInt64) -> [Frame]
+@inlinable public func framesWeight(_ frames: [Frame]) -> Swift.UInt64
 @inlinable public func emit(_ log: any Log, _ lines: Bytes) -> Swift.UInt32
 @inlinable public func sensed(_ sensor: any Sensor) -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func counted(_ n: Swift.UInt32, _ count: @Sendable (Swift.UInt32) -> Void) async throws -> Swift.UInt32

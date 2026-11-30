@@ -403,6 +403,16 @@ final class Extent {
 	U64 end();
 	(Extent, U64) slide(U64 by);
 }
+final class Frame {
+	final U64 seq;
+	final typed.Uint8List payload;
+	Frame copyWith({U64? seq, typed.Uint8List? payload});
+	String debug();
+	factory Frame.new_(U64 seq, typed.Uint8List payload);
+	Moment arrived();
+	U64 age(Moment now);
+	Frame delayed(U64 ticks);
+}
 final class PairSizeU8 {
 	final Size left;
 	final int right;
@@ -1987,6 +1997,8 @@ Stamp stampAt(U64 millis);
 Moment shifted(Moment moment, Moment Function(Moment) shift);
 int jvmSum(JvmField field, JvmStatic method, OptIn opt);
 Clocked clockedAfter(Clocked clocked, U64 ticks);
+List<Frame> frames(U64 n);
+U64 framesWeight(List<Frame> frames);
 int emit(Log log, typed.Uint8List lines);
 int sensed(Sensor sensor);
 Cancelable<int> counted(int n, void Function(int) count);

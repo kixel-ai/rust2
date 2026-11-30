@@ -83,8 +83,8 @@ fun main() {
 	expect(q.size == 1, "a frame's arrival wakes the read")
 	q.drain()
 	val hello = frame!!
-	expect(hello.payloadGet.toByteArray().decodeToString() == "hello", "a frame has its payload")
-	expect(hello.timestampGet.scale() == null, "an untimed frame's timestamp has no scale")
+	expect(hello.payload.toByteArray().decodeToString() == "hello", "a frame has its payload")
+	expect(hello.timestamp.scale() == null, "an untimed frame's timestamp has no scale")
 	// When it arrived: kio's clock's `Instant`, from kio's own export.
 	expect(clockNow().checkedDurationSince(hello.arrived()) != null, "a frame arrived before now")
 
@@ -110,7 +110,7 @@ fun main() {
 	writer.writeFrame(Timestamp.unscaled(0u), Bytes(world))
 	writer.finish()
 	runBlocking {
-		expect(first.readFrame()?.payloadGet?.toByteArray()?.contentEquals(world) == true, "the last frame reads")
+		expect(first.readFrame()?.payload?.toByteArray()?.contentEquals(world) == true, "the last frame reads")
 		expect(first.readFrame() == null, "a finished group reads null")
 	}
 
@@ -223,7 +223,7 @@ fun main() {
 	Json.parse("""{"on": true}""").use { status.update(it, Timestamp.fromMillis(1u)) }
 	runBlocking {
 		val frame = status.consume().recvGroup()?.readFrame()
-		expect(frame?.payloadGet?.toByteArray()?.decodeToString() == """{"on":true}""", "a subscriber reads the latest value")
+		expect(frame?.payload?.toByteArray()?.decodeToString() == """{"on":true}""", "a subscriber reads the latest value")
 	}
 	catalog.mutate { lent ->
 		val sections = lent.extGet
@@ -339,7 +339,7 @@ fun main() {
 
 			val subscriber = remote.request("live", null).track("video").subscribe(null)
 			val frame = subscriber.recvGroup()?.readFrame()
-			expect(frame?.payloadGet?.toByteArray()?.decodeToString() == "hello", "a session reads the frame the server serves")
+			expect(frame?.payload?.toByteArray()?.decodeToString() == "hello", "a session reads the frame the server serves")
 
 			established.close_()
 			client.close_()

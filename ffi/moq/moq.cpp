@@ -155,8 +155,8 @@ int main() {
 		auto frame = reading.poll(waker);
 		CHECK(frame && *frame && frame->value());
 		const moq::frame_Frame &hello = *frame->value();
-		CHECK(is(hello.payload_get(), "hello"));
-		CHECK(!hello.timestamp_get().scale());
+		CHECK(is(hello.payload, "hello"));
+		CHECK(!hello.timestamp.scale());
 		// When it arrived: kio's clock's `Instant`, from kio's own export.
 		CHECK(moq::clock_now().checked_duration_since(hello.arrived()).has_value());
 	}
@@ -180,7 +180,7 @@ int main() {
 	CHECK(writer->write_frame(moq::Timestamp::unscaled(0), "\xffworld"));
 	CHECK(std::move(*writer).finish());
 	auto world = group.read_frame().get();
-	CHECK(world && world.value() && is(world.value()->payload_get(), "\xffworld"));
+	CHECK(world && world.value() && is(world.value()->payload, "\xffworld"));
 	auto end = group.read_frame().get();
 	CHECK(end && !end.value());
 
@@ -321,7 +321,7 @@ int main() {
 		CHECK(status_group && status_group.value());
 		if (status_group && status_group.value()) {
 			auto status_frame = status_group.value()->read_frame().get();
-			CHECK(status_frame && status_frame.value() && is(status_frame.value()->payload_get(), R"({"on":true})"));
+			CHECK(status_frame && status_frame.value() && is(status_frame.value()->payload, R"({"on":true})"));
 		}
 		auto app = moq::Json::parse(R"({"v": [1, true]})");
 		CHECK(app);
@@ -444,7 +444,7 @@ int main() {
 		auto remote_group = remote_subscriber->recv_group().get();
 		CHECK(remote_group && remote_group.value());
 		auto remote_frame = remote_group.value()->read_frame().get();
-		CHECK(remote_frame && remote_frame.value() && is(remote_frame.value()->payload_get(), "hello"));
+		CHECK(remote_frame && remote_frame.value() && is(remote_frame.value()->payload, "hello"));
 
 		CHECK(std::move(*established).close().get());
 		std::move(*client).close().get();

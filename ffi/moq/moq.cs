@@ -103,7 +103,7 @@ static class Program
 		Expect(!read.IsCompleted, "a read waits for a frame");
 		writer.WriteFrame(Timestamp.Unscaled(0), Utf8("hello"));
 		Expect(Q.Count == 1, "a frame's arrival wakes the read");
-		var hello = Ready(read)!;
+		var hello = Ready(read)!.Value;
 		Expect(Text(hello.Payload) == "hello", "a frame has its payload");
 		Expect(hello.Timestamp.Scale() == null, "an untimed frame's timestamp has no scale");
 		// When it arrived: kio's clock's `Instant`, from kio's own export.
@@ -268,7 +268,7 @@ static class Program
 		}
 		var latest = Ready(status.Consume().RecvGroup());
 		var payload = latest == null ? null : Ready(latest.ReadFrame());
-		Expect(payload != null && Text(payload.Payload) == "{\"on\":true}", "a subscriber reads the latest value");
+		Expect(payload != null && Text(payload.Value.Payload) == "{\"on\":true}", "a subscriber reads the latest value");
 		catalog.Mutate(lent =>
 		{
 			var sections = lent.Ext;
@@ -419,7 +419,7 @@ static class Program
 		var subscriber = await (await remote.Request("live", null)).Track("video").Subscribe(null);
 		var group = await subscriber.RecvGroup();
 		var frame = group == null ? null : await group.ReadFrame();
-		Expect(frame != null && Text(frame.Payload) == "hello", "a session reads the frame the server serves");
+		Expect(frame != null && Text(frame.Value.Payload) == "hello", "a session reads the frame the server serves");
 
 		await established.Close();
 		await client.Close();

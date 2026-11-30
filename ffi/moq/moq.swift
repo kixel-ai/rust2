@@ -247,10 +247,10 @@ func script() throws {
 	expect(q.size == 1, "a frame's arrival wakes the read")
 	q.drain()
 	let hello = frame.take()!
-	expect(text(try hello.payloadGet) == "hello", "a frame has its payload")
-	expect(try hello.timestampGet.scale() == nil, "an untimed frame's timestamp has no scale")
+	expect(text(hello.payload) == "hello", "a frame has its payload")
+	expect(hello.timestamp.scale() == nil, "an untimed frame's timestamp has no scale")
 	// When it arrived: kio's clock's `Instant`, from kio's own export.
-	expect(try clockNow().checkedDurationSince(hello.arrived()) != nil, "a frame arrived before now")
+	expect(clockNow().checkedDurationSince(hello.arrived()) != nil, "a frame arrived before now")
 
 	// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
 	// untimed, so a timed frame is refused.
@@ -275,7 +275,7 @@ func script() throws {
 	_ = try writer.finish()
 	try block {
 		let last = try await first.value.readFrame()
-		expect(try last?.payloadGet == world, "the last frame reads")
+		expect(last?.payload == world, "the last frame reads")
 		expect(try await first.value.readFrame() == nil, "a finished group reads nil")
 	}
 
@@ -351,7 +351,7 @@ func script() throws {
 	try block {
 		var group = try await latest.value.recvGroup()
 		let frame = try await group?.readFrame()
-		expect(text(try frame?.payloadGet) == #"{"on":true}"#, "a subscriber reads the latest value")
+		expect(text(frame?.payload) == #"{"on":true}"#, "a subscriber reads the latest value")
 	}
 	try catalog.mutate { lent in
 		var sections = try! lent.extGet()
@@ -469,7 +469,7 @@ func script() throws {
 		var subscriber = try await remote.request("live", nil).track("video").subscribe(nil)
 		var group = try await subscriber.recvGroup()
 		let frame = try await group?.readFrame()
-		expect(text(try frame?.payloadGet) == "hello", "a session reads the frame the server serves")
+		expect(text(frame?.payload) == "hello", "a session reads the frame the server serves")
 
 		try await established.close()
 		try await client.close()
