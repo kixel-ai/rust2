@@ -475,9 +475,10 @@ pub(crate) struct Output {
 	/// Native's `libs/`, which the app builds its Rust libraries into, and Node's addon,
 	/// which the consumer stages beside its package.
 	spared: Vec<PathBuf>,
-	/// Files an earlier rust2-ffi wrote that the export no longer does, removed by name, and
-	/// their directory once that leaves it empty.
-	obsolete: Vec<PathBuf>,
+	/// Files an earlier rust2-ffi wrote that the export no longer does, each as the export's
+	/// directory and its path there, removed by name, and their directory once that leaves it
+	/// empty.
+	obsolete: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Output {
@@ -517,15 +518,27 @@ impl Output {
 				Err(err) => return Err(format!("reading {}: {err}", dir.display())),
 			}
 		}
-		for path in &self.obsolete {
-			match std::fs::remove_file(path) {
-				Ok(()) => {
-					// Its directory, if that leaves it empty, as `src/rt/` does.
-					let _ = path.parent().map(std::fs::remove_dir);
+		for (root, relative) in &self.obsolete {
+			// Only a file the export itself wrote: none through a link the consumer made, which
+			// may lead out of the export, as to a directory other code shares.
+			let mut path = root.clone();
+			let mut skip = false;
+			for component in relative.components() {
+				path.push(component);
+				match std::fs::symlink_metadata(&path) {
+					Ok(meta) if !meta.is_symlink() => continue,
+					Ok(_) => skip = true,
+					Err(err) if err.kind() == std::io::ErrorKind::NotFound => skip = true,
+					Err(err) => return Err(format!("reading {}: {err}", path.display())),
 				}
-				Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-				Err(err) => return Err(format!("removing {}: {err}", path.display())),
+				break;
 			}
+			if skip {
+				continue;
+			}
+			std::fs::remove_file(&path).map_err(|err| format!("removing {}: {err}", path.display()))?;
+			// Its directory, if that leaves it empty, as `src/rt/` does.
+			let _ = path.parent().map(std::fs::remove_dir);
 		}
 		for (path, text) in &self.files {
 			crate::driver::write(path, text)?;
@@ -812,7 +825,7 @@ impl Crate<'_> {
 				"dart/runtime.rs",
 			]
 			.into_iter()
-			.map(|file| out.join("src").join(file))
+			.map(|file| (out.to_path_buf(), Path::new("src").join(file)))
 			.collect(),
 			spared: vec![
 				out.join("react-native").join("libs"),
@@ -3919,7 +3932,10 @@ fn rewrite_keeps_unchanged_files() {
 			.collect(),
 		stale: vec![go.clone()],
 		spared: vec![go.join("staged.node")],
-		obsolete: vec![root.join("src/rt/old.rs")],
+		obsolete: vec![
+			(root.clone(), PathBuf::from("src/rt/old.rs")),
+			(root.clone(), PathBuf::from("src/linked/old.rs")),
+		],
 	};
 	let first = [
 		("Cargo.toml", "a"),
@@ -3934,6 +3950,16 @@ fn rewrite_keeps_unchanged_files() {
 	std::fs::create_dir_all(root.join("src/rt")).unwrap();
 	std::fs::write(root.join("src/rt/old.rs"), "old").unwrap();
 	std::fs::write(root.join("src/mine.rs"), "mine").unwrap();
+	// A link the consumer made out of the export, whose same-named file is not the export's.
+	let outside = std::env::current_dir()
+		.unwrap()
+		.join(".tmp")
+		.join(format!("rewrite-outside-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&outside);
+	std::fs::create_dir_all(&outside).unwrap();
+	std::fs::write(outside.join("old.rs"), "shared").unwrap();
+	#[cfg(unix)]
+	std::os::unix::fs::symlink(&outside, root.join("src/linked")).unwrap();
 	// Set in the past, so a rewrite would move it.
 	let past = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
 	for path in ["Cargo.toml", "go/rt/rt.go"] {
@@ -3964,6 +3990,12 @@ fn rewrite_keeps_unchanged_files() {
 		"an obsolete file, or its emptied directory, stays"
 	);
 	assert!(root.join("src/mine.rs").exists(), "a file beside an obsolete one went");
+	assert_eq!(
+		std::fs::read_to_string(outside.join("old.rs")).unwrap(),
+		"shared",
+		"a file through a link out of the export went"
+	);
+	let _ = std::fs::remove_dir_all(&outside);
 	std::fs::remove_file(go.join("staged.node")).unwrap();
 	output(&[("Cargo.toml", "b")]).write().unwrap();
 	assert_eq!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), "b");
