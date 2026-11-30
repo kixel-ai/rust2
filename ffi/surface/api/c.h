@@ -17,9 +17,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x235760f992625283ULL)
+#define API_CONTRACT ((uint64_t)0xc57a05b854597818ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
+uint32_t api_std_abi(void);
 typedef int32_t api_status;
 enum {
 	API_STATUS_MOVED = 1,

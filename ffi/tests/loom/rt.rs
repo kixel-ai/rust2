@@ -1,5 +1,5 @@
-//! The runtime's `rt/thread.rs` and `rt/future.rs`, mounted as they are under loom: this
-//! module stands in for `rt.rs`, giving them loom's locks, atomics, `Arc`, thread locals,
+//! The runtime's `std/thread.rs` and `std/future.rs`, mounted as they are under loom: this
+//! module stands in for `std/lib.rs`, giving them loom's locks, atomics, `Arc`, thread locals,
 //! and threads in place of std's, and a panic where the runtime aborts, so loom reports it.
 //! Its atomics are [`AtomicBool`], which loom explores every access of, and which a [`Flaw`]
 //! makes wrong for `flaws_are_caught`.
@@ -170,7 +170,7 @@ macro_rules! thread_local {
 	};
 }
 
-#[path = "../../runtime/rt/thread.rs"]
+#[path = "../../runtime/std/thread.rs"]
 #[allow(
 	dead_code,
 	unexpected_cfgs,
@@ -178,7 +178,7 @@ macro_rules! thread_local {
 )]
 pub mod thread;
 
-#[path = "../../runtime/rt/future.rs"]
+#[path = "../../runtime/std/future.rs"]
 #[allow(
 	dead_code,
 	unexpected_cfgs,

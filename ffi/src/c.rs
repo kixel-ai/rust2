@@ -169,6 +169,9 @@ impl Header<'_> {
 		self.line(format!(
 			"/** The index of the library's target among those this header serves:{targets} */\nuint32_t {p}_target(void);\n"
 		));
+		self.line(format!(
+			"/** The number of the std ABI the library was built with: the layout of the types it shares\n * with any other rust2 export's library in the process, and of a buffer owner's vtable. */\nuint32_t {p}_std_abi(void);\n"
+		));
 		let statuses: String = (crate::abi::STATUSES.iter().enumerate())
 			.map(|(n, (status, _))| format!("\t{upper}_STATUS_{} = {},\n", status.to_uppercase(), n + 1))
 			.collect();

@@ -10,7 +10,7 @@
 //! as a goroutine or a Dart isolate moves between threads: a call it makes on a value a
 //! home owns runs there while the caller waits, so the value never leaves its thread.
 //!
-//! The runtime compiles this beside `rt.rs`, and `ffi/tests/thread.rs` under loom, each
+//! The runtime compiles this beside `lib.rs`, and `ffi/tests/thread.rs` under loom, each
 //! with its own locks, atomics, `Arc`, and threads.
 
 use std::cell::{Cell, OnceCell};

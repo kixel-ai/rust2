@@ -963,8 +963,7 @@ pub fn bytes_in(obj: *mut PyObject, s: &mut Scope, take: bool) -> R<rt::Buf> {
 			// Rust's, which never change, read in place: a second owner of them kept for
 			// the call, since releasing `obj`, a view, mid-call could free them.
 			(true, false) => {
-				let owner = (*bytes_of(view.internal.cast())).buf.owner.cast::<bytes::Bytes>();
-				s.arrays.push(Box::new((*owner).clone()));
+				s.arrays.push(Box::new((*bytes_of(view.internal.cast())).buf.shared("python")));
 				rt::Buf {
 					ptr,
 					len,

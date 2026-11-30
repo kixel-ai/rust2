@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::rt;
+use crate as rt;
 
 pub type Env = *mut c_void;
 pub type Value = *mut c_void;
@@ -45,7 +45,8 @@ struct Api {
 	get_value_int64: unsafe extern "C" fn(Env, Value, *mut i64) -> Status,
 	get_value_bool: unsafe extern "C" fn(Env, Value, *mut bool) -> Status,
 	get_value_bigint_int64: unsafe extern "C" fn(Env, Value, *mut i64, *mut bool) -> Status,
-	get_typedarray_info: unsafe extern "C" fn(Env, Value, *mut i32, *mut usize, *mut *mut c_void, *mut Value, *mut usize) -> Status,
+	get_typedarray_info:
+		unsafe extern "C" fn(Env, Value, *mut i32, *mut usize, *mut *mut c_void, *mut Value, *mut usize) -> Status,
 	create_int32: unsafe extern "C" fn(Env, i32, *mut Value) -> Status,
 	create_uint32: unsafe extern "C" fn(Env, u32, *mut Value) -> Status,
 	create_double: unsafe extern "C" fn(Env, f64, *mut Value) -> Status,
@@ -126,7 +127,10 @@ fn symbol(name: &CStr) -> *mut c_void {
 	if found.is_null() {
 		rt::fail(
 			"node",
-			&format!("the process that loaded the addon has no {}, so it is no Node-API host", name.to_string_lossy()),
+			&format!(
+				"the process that loaded the addon has no {}, so it is no Node-API host",
+				name.to_string_lossy()
+			),
 		);
 	}
 	found
@@ -264,11 +268,20 @@ fn reserve() -> usize {
 		const FLAGS: i32 = 0x02 | 0x20 | 0x4000;
 		#[cfg(all(target_os = "linux", target_arch = "powerpc64"))]
 		const FLAGS: i32 = 0x02 | 0x20 | 0x40;
-		#[cfg(all(any(target_os = "linux", target_os = "android"), any(target_arch = "mips64", target_arch = "mips64r6")))]
+		#[cfg(all(
+			any(target_os = "linux", target_os = "android"),
+			any(target_arch = "mips64", target_arch = "mips64r6")
+		))]
 		const FLAGS: i32 = 0x02 | 0x800 | 0x400;
 		#[cfg(any(target_os = "illumos", target_os = "solaris"))]
 		const FLAGS: i32 = 0x02 | 0x100 | 0x40;
-		#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "dragonfly"))]
+		#[cfg(any(
+			target_vendor = "apple",
+			target_os = "freebsd",
+			target_os = "netbsd",
+			target_os = "openbsd",
+			target_os = "dragonfly"
+		))]
 		const FLAGS: i32 = 0x0002 | 0x1000;
 		#[cfg(not(any(
 			target_os = "linux",
@@ -353,7 +366,10 @@ unsafe fn take(size: usize, align: usize) -> usize {
 	let scratch = unsafe { SCRATCH_STATE.get() };
 	let at = (scratch.top.saturating_sub(size)) & !(align - 1);
 	if at < scratch.low + CHUNK {
-		rt::fail("node", "a call into JavaScript's values outgrow the scratch memory the addon lends");
+		rt::fail(
+			"node",
+			"a call into JavaScript's values outgrow the scratch memory the addon lends",
+		);
 	}
 	if at < scratch.high {
 		let from = (at / CHUNK) * CHUNK;
@@ -416,9 +432,19 @@ unsafe fn index(p: *const c_void) -> i64 {
 		Some(i) => i,
 		None => {
 			if table.slots.is_empty() {
-				table.slots.push(Slot { p: null(), generation: 0, holds: 0, closing: OPEN });
+				table.slots.push(Slot {
+					p: null(),
+					generation: 0,
+					holds: 0,
+					closing: OPEN,
+				});
 			}
-			table.slots.push(Slot { p: null(), generation: 0, holds: 0, closing: OPEN });
+			table.slots.push(Slot {
+				p: null(),
+				generation: 0,
+				holds: 0,
+				closing: OPEN,
+			});
 			(table.slots.len() - 1) as u32
 		}
 	};
@@ -589,7 +615,10 @@ impl<const N: usize> Cx<N> {
 		let mut argc = N;
 		let mut argv = [null_mut(); N];
 		// SAFETY: the caller's contract; argv holds `argc`.
-		ok(unsafe { (api().get_cb_info)(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), null_mut()) }, "a call's arguments");
+		ok(
+			unsafe { (api().get_cb_info)(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), null_mut()) },
+			"a call's arguments",
+		);
 		Self { env, argv }
 	}
 
@@ -598,7 +627,10 @@ impl<const N: usize> Cx<N> {
 	pub fn int(&self, n: usize) -> i64 {
 		let mut v = 0;
 		// SAFETY: a value of this call.
-		ok(unsafe { (api().get_value_int64)(self.env, self.argv[n], &mut v) }, "a number");
+		ok(
+			unsafe { (api().get_value_int64)(self.env, self.argv[n], &mut v) },
+			"a number",
+		);
 		v
 	}
 
@@ -608,7 +640,10 @@ impl<const N: usize> Cx<N> {
 		let mut v = 0;
 		let mut lossless = false;
 		// SAFETY: a value of this call.
-		ok(unsafe { (api().get_value_bigint_int64)(self.env, self.argv[n], &mut v, &mut lossless) }, "a bigint");
+		ok(
+			unsafe { (api().get_value_bigint_int64)(self.env, self.argv[n], &mut v, &mut lossless) },
+			"a bigint",
+		);
 		v
 	}
 
@@ -617,7 +652,10 @@ impl<const N: usize> Cx<N> {
 		// SAFETY: on JavaScript's thread; this path has a pending conversion exception.
 		unsafe {
 			let mut exception = null_mut();
-			ok((api().get_and_clear_last_exception)(self.env, &mut exception), "take a conversion exception");
+			ok(
+				(api().get_and_clear_last_exception)(self.env, &mut exception),
+				"take a conversion exception",
+			);
 			drop(held);
 			ok((api().throw)(self.env, exception), "restore a conversion exception");
 		}
@@ -657,7 +695,10 @@ impl<const N: usize> Cx<N> {
 	fn id(&self, n: usize) -> i64 {
 		let mut v = 0.0;
 		// SAFETY: a value of this call.
-		ok(unsafe { (api().get_value_double)(self.env, self.argv[n], &mut v) }, "a handle's id");
+		ok(
+			unsafe { (api().get_value_double)(self.env, self.argv[n], &mut v) },
+			"a handle's id",
+		);
 		match v as i64 {
 			id if id as f64 == v => id,
 			_ => -1,
@@ -706,7 +747,11 @@ impl<const N: usize> Cx<N> {
 			ok((api().get_reference_value)(self.env, f, &mut function), "an import");
 			let mut v = null_mut();
 			match (api().call_function)(self.env, self.undefined(), function, 1, &self.argv[n], &mut v) {
-				0 => Ok(Cx { env: self.env, argv: [v] }.big(0)),
+				0 => Ok(Cx {
+					env: self.env,
+					argv: [v],
+				}
+				.big(0)),
 				_ => Err(()),
 			}
 		}
@@ -738,7 +783,10 @@ impl<const N: usize> Cx<N> {
 		unsafe {
 			ok((api().create_object)(self.env, &mut o), "an object");
 			ok((api().set_named_property)(self.env, o, c"hi".as_ptr(), hi), "a limb");
-			ok((api().set_named_property)(self.env, o, c"lo".as_ptr(), self.uint32(lo)), "a limb");
+			ok(
+				(api().set_named_property)(self.env, o, c"lo".as_ptr(), self.uint32(lo)),
+				"a limb",
+			);
 		}
 		o
 	}
@@ -756,7 +804,10 @@ impl<const N: usize> Cx<N> {
 	#[cold]
 	#[inline(never)]
 	pub fn failed(&self, status: i32, what: &str) -> Value {
-		let why = (status as usize).checked_sub(1).and_then(|i| rt::Status::ALL.get(i)).map(|s| s.message());
+		let why = (status as usize)
+			.checked_sub(1)
+			.and_then(|i| rt::Status::ALL.get(i))
+			.map(|s| s.message());
 		self.throw(&format!("{what}: {}", why.unwrap_or("an unknown status")))
 	}
 
@@ -766,7 +817,10 @@ impl<const N: usize> Cx<N> {
 	pub fn throw(&self, message: &str) -> Value {
 		let text = std::ffi::CString::new(message).unwrap_or_default();
 		// SAFETY: this call's environment, and a C string.
-		ok(unsafe { (api().throw_error)(self.env, null(), text.as_ptr()) }, "a throw");
+		ok(
+			unsafe { (api().throw_error)(self.env, null(), text.as_ptr()) },
+			"a throw",
+		);
 		THROWN
 	}
 
@@ -840,7 +894,17 @@ impl<const N: usize> Cx<N> {
 		let mut buffer = null_mut();
 		// SAFETY: a value of this call.
 		ok(
-			unsafe { (api().get_typedarray_info)(self.env, self.argv[n], &mut kind, &mut len, &mut data, &mut buffer, &mut offset) },
+			unsafe {
+				(api().get_typedarray_info)(
+					self.env,
+					self.argv[n],
+					&mut kind,
+					&mut len,
+					&mut data,
+					&mut buffer,
+					&mut offset,
+				)
+			},
 			"a typed array",
 		);
 		let size = match kind {
@@ -877,7 +941,11 @@ pub unsafe fn from_bits<T: Copy>(bits: u64) -> T {
 	let mut out = MaybeUninit::<T>::uninit();
 	// SAFETY: `T` fits.
 	unsafe {
-		std::ptr::copy_nonoverlapping((&raw const bits).cast::<u8>(), out.as_mut_ptr().cast::<u8>(), size_of::<T>());
+		std::ptr::copy_nonoverlapping(
+			(&raw const bits).cast::<u8>(),
+			out.as_mut_ptr().cast::<u8>(),
+			size_of::<T>(),
+		);
 		out.assume_init()
 	}
 }
@@ -940,7 +1008,10 @@ impl Out {
 	}
 
 	fn cx(&self) -> Cx<0> {
-		Cx { env: self.env, argv: [] }
+		Cx {
+			env: self.env,
+			argv: [],
+		}
 	}
 
 	pub fn int32(&self, n: i32) -> Value {
@@ -1044,7 +1115,10 @@ impl Out {
 	pub fn invoke(&self, i: usize, args: &[Value]) -> Value {
 		match self.attempt(i, args) {
 			Ok(result) => result,
-			Err(status) => rt::fail("node", &format!("a call into JavaScript failed with status {status}: {}", self.thrown())),
+			Err(status) => rt::fail(
+				"node",
+				&format!("a call into JavaScript failed with status {status}: {}", self.thrown()),
+			),
 		}
 	}
 
@@ -1055,7 +1129,10 @@ impl Out {
 		unsafe {
 			let imports = IMPORTS.get();
 			let Some(&f) = imports.get(i) else {
-				rt::fail("node", "a call into JavaScript before the binding's load gave its imports");
+				rt::fail(
+					"node",
+					"a call into JavaScript before the binding's load gave its imports",
+				);
 			};
 			let mut function = null_mut();
 			ok((api().get_reference_value)(self.env, f, &mut function), "an import");
@@ -1099,27 +1176,51 @@ impl Out {
 
 	/// What JavaScript returned, a number, as an integer.
 	pub fn int(&self, v: Value) -> i64 {
-		Cx { env: self.env, argv: [v] }.int(0)
+		Cx {
+			env: self.env,
+			argv: [v],
+		}
+		.int(0)
 	}
 
 	/// What JavaScript returned, a `bigint`, as its 64 bits.
 	pub fn big(&self, v: Value) -> i64 {
-		Cx { env: self.env, argv: [v] }.big(0)
+		Cx {
+			env: self.env,
+			argv: [v],
+		}
+		.big(0)
 	}
 
 	/// What JavaScript returned, an `rt.u64`, aborting on what is none, as on what it throws.
 	pub fn u64(&self, v: Value) -> u64 {
-		match (Cx { env: self.env, argv: [v] }).u64(0) {
+		match (Cx {
+			env: self.env,
+			argv: [v],
+		})
+		.u64(0)
+		{
 			Ok(v) => v,
-			Err(()) => rt::fail("node", &format!("a call into JavaScript returned no u64: {}", self.thrown())),
+			Err(()) => rt::fail(
+				"node",
+				&format!("a call into JavaScript returned no u64: {}", self.thrown()),
+			),
 		}
 	}
 
 	/// What JavaScript returned, an `rt.i64`, as [`Out::u64`] reads a `u64`.
 	pub fn i64(&self, v: Value) -> i64 {
-		match (Cx { env: self.env, argv: [v] }).i64(0) {
+		match (Cx {
+			env: self.env,
+			argv: [v],
+		})
+		.i64(0)
+		{
 			Ok(v) => v,
-			Err(()) => rt::fail("node", &format!("a call into JavaScript returned no i64: {}", self.thrown())),
+			Err(()) => rt::fail(
+				"node",
+				&format!("a call into JavaScript returned no i64: {}", self.thrown()),
+			),
 		}
 	}
 
@@ -1127,7 +1228,15 @@ impl Out {
 	/// one, as Rust takes no error from it.
 	pub fn address(&self, v: Value) -> *const c_void {
 		// SAFETY: on JavaScript's thread.
-		unsafe { address(Cx { env: self.env, argv: [v] }.id(0)) }
+		unsafe {
+			address(
+				Cx {
+					env: self.env,
+					argv: [v],
+				}
+				.id(0),
+			)
+		}
 	}
 }
 
@@ -1728,7 +1837,13 @@ unsafe extern "C" fn rust2_future_poll(data: *mut c_void, waker: rt::Waker) -> b
 	})
 }
 
-unsafe extern "C" fn rust2_reader_read(data: *mut c_void, buf: *mut u8, len: usize, n: *mut usize, err: *mut rt::Buf) -> bool {
+unsafe extern "C" fn rust2_reader_read(
+	data: *mut c_void,
+	buf: *mut u8,
+	len: usize,
+	n: *mut usize,
+	err: *mut rt::Buf,
+) -> bool {
 	HOME.call("a reader's read", |out| {
 		let t = out.token(data);
 		let b = out.bigint(buf as usize as i64);
@@ -1834,10 +1949,16 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 		let imports = IMPORTS.get();
 		for name in RUNTIME_IMPORTS.iter().chain(EXTERNS.get().copied().unwrap_or_default()) {
 			let mut f = null_mut();
-			ok((api().get_named_property)(env, cx.argv[0], name.as_ptr(), &mut f), "an import");
+			ok(
+				(api().get_named_property)(env, cx.argv[0], name.as_ptr(), &mut f),
+				"an import",
+			);
 			let mut r = null_mut();
 			if (api().create_reference)(env, f, 1, &mut r) != 0 {
-				rt::fail("node", &format!("the binding's load gave no import {}", name.to_string_lossy()));
+				rt::fail(
+					"node",
+					&format!("the binding's load gave no import {}", name.to_string_lossy()),
+				);
 			}
 			imports.push(r);
 		}
@@ -1969,7 +2090,10 @@ unsafe extern "C" fn native_external(env: Env, info: Info) -> Value {
 	unsafe {
 		let cx = Cx::<1>::new(env, info);
 		let mut total = 0;
-		ok((api().adjust_external_memory)(env, cx.int(0), &mut total), "external memory");
+		ok(
+			(api().adjust_external_memory)(env, cx.int(0), &mut total),
+			"external memory",
+		);
 		cx.undefined()
 	}
 }
@@ -2075,12 +2199,21 @@ pub unsafe fn register(
 	unsafe {
 		for (name, f) in natives.iter().chain(calls) {
 			let mut function = null_mut();
-			ok((api.create_function)(env, name.as_ptr(), usize::MAX, *f, null_mut(), &mut function), "a function");
-			ok((api.set_named_property)(env, exports, name.as_ptr(), function), "an export");
+			ok(
+				(api.create_function)(env, name.as_ptr(), usize::MAX, *f, null_mut(), &mut function),
+				"a function",
+			);
+			ok(
+				(api.set_named_property)(env, exports, name.as_ptr(), function),
+				"an export",
+			);
 		}
 		let mut name = null_mut();
 		let label = c"rust2";
-		ok((api.create_string_utf8)(env, label.as_ptr(), usize::MAX, &mut name), "a name");
+		ok(
+			(api.create_string_utf8)(env, label.as_ptr(), usize::MAX, &mut name),
+			"a name",
+		);
 		let mut tsfn = null_mut();
 		ok(
 			(api.create_threadsafe_function)(
@@ -2098,7 +2231,10 @@ pub unsafe fn register(
 			),
 			"the thread-safe function",
 		);
-		ok((api.unref_threadsafe_function)(env, tsfn), "the thread-safe function's reference");
+		ok(
+			(api.unref_threadsafe_function)(env, tsfn),
+			"the thread-safe function's reference",
+		);
 		HOME.tsfn.store(tsfn, Ordering::Release);
 	}
 	exports

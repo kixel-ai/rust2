@@ -6,7 +6,8 @@ use std::cell::RefCell;
 use std::ffi::{CString, c_char, c_int};
 use std::panic::PanicHookInfo;
 
-#[link(name = "log")]
+// liblog links from the glue crate, whose own native libraries rustc lists last, as the Go
+// binding's LDFLAGS predict.
 unsafe extern "C" {
 	fn __android_log_write(priority: c_int, tag: *const c_char, text: *const c_char) -> c_int;
 }

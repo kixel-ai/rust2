@@ -331,8 +331,10 @@ module variant its highest package names. This is one of the open picks in the f
 
 ## Follow-ups
 
-- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md): the `rs` Rust crate, the
-  prefix-free binding packages, the ABI check, and the owner vtable.
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md): the prefix-free
+  binding packages over the `rust2-std` runtime crate, which also has the owner vtable and
+  the ABI number, beside [publishing it](/quest/m1/ffi-rs/std-publish.md) and
+  [checking its ABI at load](/quest/m1/ffi-rs/std-abi-check.md).
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md): binding packages per
   crate over one native library per family, `--import` ownership of types, native variants
   and their selection, and the Go dead-strip gap.

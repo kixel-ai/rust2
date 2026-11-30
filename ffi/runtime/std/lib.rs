@@ -1,11 +1,21 @@
-//! The runtime every export shares: buffers, handles, lent functions, wakers, and futures
-//! across the C ABI. rust2-ffi copies it beside the generated code.
+//! `rust2-std`, the runtime every export shares: buffers, handles, lent functions, wakers, and
+//! futures across the C ABI. rust2-ffi writes it as its own crate, `std/`, beside the
+//! generated code, which depends on it. A library holds one borrow table, one set of
+//! thread ids, and one future executor only while every glue crate it links depends on the
+//! same `rust2-std` package, which an export's own `std/` is to its glue alone.
+//!
+//! A buffer crosses between two libraries in one process, such as two rust2 exports',
+//! through its owner's [`Vtable`]: each library frees, shares, and reads only its own
+//! owners directly, and any other through that owner's vtable, whose layout [`ABI`] numbers.
 //!
 //! A handle borrowed or moved in a way Rust's rules forbid fails the call with a
 //! [`Status`], before any Rust code runs, which a binding raises as its language's own
 //! error. Any other broken contract across the ABI (a null handle, invalid UTF-8, a future
 //! polled after it finished) aborts with a message naming the C function: no binding
 //! makes one, and there is no Rust caller to return an error to.
+
+#![allow(unused_unsafe, reason = "each unsafe call is in its own block, nested or not")]
+#![allow(dead_code, reason = "the runtime serves every API and binding feature")]
 
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
@@ -19,12 +29,19 @@ use std::task::Context;
 #[cfg(target_os = "android")]
 mod android;
 mod borrow;
+#[cfg(feature = "dart")]
+pub mod dart;
+#[cfg(feature = "node")]
+pub mod node;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
-pub use thread::Thread;
 use thread::Dropped;
+pub use thread::Thread;
 mod future;
-#[allow(unused_imports, reason = "the runtime serves every API, and an API may poll no future")]
+#[allow(
+	unused_imports,
+	reason = "the runtime serves every API, and an API may poll no future"
+)]
 pub use future::{ERROR, Future, PENDING, READY, Returned, Waker};
 // What thread.rs builds on beside the imports above, which its loom model swaps for
 // loom's: a lock in a static apart, since loom makes one anew each run.
@@ -35,7 +52,10 @@ use std::thread as os;
 /// `value`'s `Hash`, through std's hasher with its fixed keys, so a value hashes alike on
 /// every call.
 pub fn hash<T: std::hash::Hash + ?Sized>(value: &T) -> u64 {
-	std::hash::BuildHasher::hash_one(&std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(), value)
+	std::hash::BuildHasher::hash_one(
+		&std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(),
+		value,
+	)
 }
 
 /// `a`'s `PartialOrd` against `b`, as C reads it: -1 less, 0 equal, 1 greater, or 2 when
@@ -218,8 +238,7 @@ impl Opaque {
 
 	/// The `Arc` it holds, lent.
 	pub fn get<T: ?Sized + Send + Sync + 'static>(&self, what: &str) -> &Arc<T> {
-		(self.0.any().downcast_ref())
-			.unwrap_or_else(|| fail(what, "an opaque handle holds another type"))
+		(self.0.any().downcast_ref()).unwrap_or_else(|| fail(what, "an opaque handle holds another type"))
 	}
 
 	/// A clone of the `Arc` it holds.
@@ -302,10 +321,127 @@ impl Owned {
 	}
 }
 
+/// The number of `rust2-std`'s ABI: the layout of every type it shares between libraries and of
+/// [`Vtable`], and their contracts. Each library returns it from `<prefix>_std_abi`, which a
+/// binding checks once as it loads; a change to either bumps it.
+pub const ABI: u32 = 1;
+
+/// What every owner of a returned [`Buf`] points at first: the functions of the library
+/// that made it, through which any other library in the process frees, shares, or reads
+/// it. Each is safe to call on any thread, as a library's own `buf_free` is.
+#[repr(C)]
+pub struct Vtable {
+	/// The [`ABI`] the owning library was built with; the only field a library of another
+	/// ABI may read.
+	pub abi: u32,
+	/// Free the owner, as its library's `buf_free` does.
+	pub free: unsafe extern "C" fn(owner: *mut c_void),
+	/// A second owner of the same bytes, as its library's `buf_clone` makes.
+	pub share: unsafe extern "C" fn(owner: *mut c_void) -> *mut c_void,
+	/// The whole buffer the owner holds, still owned by it.
+	pub view: unsafe extern "C" fn(owner: *mut c_void) -> Buf,
+}
+
+/// This library's owner of a returned buffer: its vtable, then the bytes.
+#[repr(C)]
+struct Owner {
+	vtable: &'static Vtable,
+	bytes: bytes::Bytes,
+}
+
+/// This library's vtable, a `static` so that its address, which tells an owner of this
+/// library from another's, is one.
+static VTABLE: Vtable = Vtable {
+	abi: ABI,
+	free: owner_free,
+	share: owner_share,
+	view: owner_view,
+};
+
+impl Owner {
+	fn new(bytes: bytes::Bytes) -> *mut c_void {
+		Box::into_raw(Box::new(Self { vtable: &VTABLE, bytes })).cast()
+	}
+
+	/// The owner `owner` points at, if this library made it; else its library's vtable.
+	///
+	/// # Safety
+	/// `owner` came from some library's `Buf`, and is not yet freed.
+	unsafe fn of<'a>(owner: *mut c_void, what: &str) -> Result<&'a Self, &'static Vtable> {
+		// SAFETY: the caller's contract: every owner starts with a pointer to its vtable.
+		let vtable = unsafe { *owner.cast::<*const Vtable>() };
+		if std::ptr::eq(vtable, &VTABLE) {
+			// SAFETY: this library's, so an `Owner`.
+			return Ok(unsafe { &*owner.cast::<Self>() });
+		}
+		// Only the ABI number is read before it matches: another ABI's vtable may be shorter.
+		// SAFETY: every ABI's vtable starts with its number.
+		let abi = unsafe { vtable.cast::<u32>().read() };
+		if abi != ABI {
+			fail(
+				what,
+				&format!("a buffer's library has std ABI {abi}, and this one {ABI}"),
+			);
+		}
+		// SAFETY: a vtable of this ABI, which lives as long as its library.
+		Err(unsafe { &*vtable })
+	}
+}
+
+unsafe extern "C" fn owner_free(owner: *mut c_void) {
+	// SAFETY: the vtable's contract: an owner of this library, freed once.
+	drop(unsafe { Box::from_raw(owner.cast::<Owner>()) });
+}
+
+unsafe extern "C" fn owner_share(owner: *mut c_void) -> *mut c_void {
+	// SAFETY: the vtable's contract: an owner of this library, not yet freed.
+	Owner::new(unsafe { &*owner.cast::<Owner>() }.bytes.clone())
+}
+
+unsafe extern "C" fn owner_view(owner: *mut c_void) -> Buf {
+	// SAFETY: the vtable's contract: an owner of this library, not yet freed.
+	let bytes = &unsafe { &*owner.cast::<Owner>() }.bytes;
+	Buf {
+		ptr: bytes.as_ptr(),
+		len: bytes.len(),
+		owner,
+	}
+}
+
+/// Another library's owner, held by a `Bytes` that frees it through its vtable once the
+/// last of them drops.
+struct Foreign {
+	owner: *mut c_void,
+	free: unsafe extern "C" fn(*mut c_void),
+	ptr: *const u8,
+	len: usize,
+}
+
+// SAFETY: a vtable's functions run on any thread, and the bytes never change while owned.
+unsafe impl Send for Foreign {}
+
+impl AsRef<[u8]> for Foreign {
+	fn as_ref(&self) -> &[u8] {
+		match self.len {
+			0 => &[],
+			// SAFETY: the owner's bytes, which live until it is freed.
+			len => unsafe { std::slice::from_raw_parts(self.ptr, len) },
+		}
+	}
+}
+
+impl Drop for Foreign {
+	fn drop(&mut self) {
+		// SAFETY: the owner is this one's, freed once.
+		unsafe { (self.free)(self.owner) }
+	}
+}
+
 /// Bytes across the ABI. Returned, an owned buffer the caller frees once. Passed in by
-/// value, one with an owner is Rust's own, which it takes without a copy, and one without
-/// is a view it copies or borrows for the call; behind a pointer, as an array's items are,
-/// it is only read. A null `ptr` is `None`.
+/// value, one with an owner is Rust's, which it takes without a copy, through the owner's
+/// [`Vtable`] when another library made it, and one without is a view it copies or borrows
+/// for the call; behind a pointer, as an array's items are, it is only read. A null `ptr`
+/// is `None`.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Buf {
@@ -343,8 +479,8 @@ impl Buf {
 	/// owner, else copied, leaving the caller's buffer as it was.
 	///
 	/// # Safety
-	/// As [`Self::bytes`], and an owner, where `take`, came from [`Self::owned`] and is
-	/// freed by nothing else.
+	/// As [`Self::bytes`], and an owner, where `take`, came from some library's
+	/// [`Self::owned`] and is freed by nothing else.
 	pub unsafe fn bytes_in(self, what: &str, take: bool) -> bytes::Bytes {
 		match take && !self.owner.is_null() {
 			// SAFETY: the caller's contract.
@@ -428,13 +564,27 @@ impl Buf {
 	}
 
 	/// The bytes an owned buffer holds, taken from its owner: `ptr` and `len` may be any
-	/// range of them, as a caller slices a buffer Rust returned.
+	/// range of them, as a caller slices a buffer Rust returned. Another library's stay in
+	/// place, freed through its vtable once the last `Bytes` sharing them drops.
 	///
 	/// # Safety
-	/// `owner` came from [`Self::owned`], and is freed by nothing else.
+	/// `owner` came from some library's [`Self::owned`], and is freed by nothing else.
 	unsafe fn take(self, what: &str) -> bytes::Bytes {
 		// SAFETY: the caller's contract.
-		let bytes = *unsafe { Box::from_raw(self.owner.cast::<bytes::Bytes>()) };
+		let bytes = match unsafe { Owner::of(self.owner, what) } {
+			// SAFETY: this library's, taken once.
+			Ok(_) => unsafe { Box::from_raw(self.owner.cast::<Owner>()) }.bytes,
+			Err(vtable) => {
+				// SAFETY: the caller's contract.
+				let whole = unsafe { (vtable.view)(self.owner) };
+				bytes::Bytes::from_owner(Foreign {
+					owner: self.owner,
+					free: vtable.free,
+					ptr: whole.ptr,
+					len: whole.len,
+				})
+			}
+		};
 		let start = (self.ptr as usize).wrapping_sub(bytes.as_ptr() as usize);
 		match self.len {
 			0 => bytes::Bytes::new(),
@@ -449,16 +599,31 @@ impl Buf {
 	/// while it keeps the buffer.
 	///
 	/// # Safety
-	/// `owner` came from [`Self::owned`], and is not yet freed.
+	/// `owner` came from some library's [`Self::owned`], and is not yet freed.
 	pub unsafe fn share(self, what: &str) -> Self {
 		if self.owner.is_null() {
 			fail(what, "a buffer has no owner to share");
 		}
 		// SAFETY: the caller's contract.
-		let bytes = unsafe { &*self.owner.cast::<bytes::Bytes>() };
-		Self {
-			owner: Box::into_raw(Box::new(bytes.clone())).cast(),
-			..self
+		let owner = match unsafe { Owner::of(self.owner, what) } {
+			Ok(owner) => Owner::new(owner.bytes.clone()),
+			// SAFETY: the caller's contract.
+			Err(vtable) => unsafe { (vtable.share)(self.owner) },
+		};
+		Self { owner, ..self }
+	}
+
+	/// The whole of the bytes an owned buffer's owner holds, shared with it, which stays the
+	/// caller's.
+	///
+	/// # Safety
+	/// As [`Self::share`].
+	pub unsafe fn shared(&self, what: &str) -> bytes::Bytes {
+		// SAFETY: the caller's contract.
+		match unsafe { Owner::of(self.owner, what) } {
+			Ok(owner) => owner.bytes.clone(),
+			// SAFETY: the caller's contract; the second owner is the `Bytes`'.
+			Err(_) => unsafe { Self::of_owner(self.share(what).owner).take(what) },
 		}
 	}
 
@@ -487,7 +652,7 @@ impl Buf {
 	pub fn owned(bytes: bytes::Bytes) -> Self {
 		let ptr = bytes.as_ptr();
 		let len = bytes.len();
-		let owner = Box::into_raw(Box::new(bytes)).cast();
+		let owner = Owner::new(bytes);
 		Self { ptr, len, owner }
 	}
 
@@ -495,7 +660,7 @@ impl Buf {
 		Self::owned(string.into())
 	}
 
-	#[cfg_attr(not(feature = "web"), allow(unused_mut))]
+	#[cfg_attr(not(feature = "web"), allow(unused_mut, reason = "only the web shrinks it"))]
 	pub fn vec(mut vec: Vec<u8>) -> Self {
 		// The web binding budgets the bytes it holds lent by their length, so their buffer
 		// keeps no spare capacity; wasi-libc's allocator shrinks it in place.
@@ -514,14 +679,17 @@ impl Buf {
 	/// The buffer `owner` holds, as [`Self::owned`] returned it.
 	///
 	/// # Safety
-	/// `owner` came from [`Self::owned`], and is not yet freed.
+	/// `owner` came from some library's [`Self::owned`], and is not yet freed.
 	pub unsafe fn of_owner(owner: *mut c_void) -> Self {
 		// SAFETY: the caller's contract.
-		let bytes = unsafe { &*owner.cast::<bytes::Bytes>() };
-		Self {
-			ptr: bytes.as_ptr(),
-			len: bytes.len(),
-			owner,
+		match unsafe { Owner::of(owner, "of_owner") } {
+			Ok(own) => Self {
+				ptr: own.bytes.as_ptr(),
+				len: own.bytes.len(),
+				owner,
+			},
+			// SAFETY: the caller's contract.
+			Err(vtable) => unsafe { (vtable.view)(owner) },
 		}
 	}
 
@@ -529,7 +697,7 @@ impl Buf {
 	/// now owns.
 	///
 	/// # Safety
-	/// `owner` is null or came from [`Self::owned`], and is not yet freed.
+	/// `owner` is null or came from some library's [`Self::owned`], and is not yet freed.
 	pub unsafe fn take_string(self, what: &str) -> String {
 		if self.owner.is_null() {
 			fail(what, "a returned buffer is not one buf_copy made");
@@ -538,14 +706,21 @@ impl Buf {
 		unsafe { self.string_in(what, true) }
 	}
 
-	/// Free a buffer Rust returned; a view or `None` frees nothing.
+	/// Free a buffer Rust returned, through its library's vtable; a view or `None` frees
+	/// nothing.
 	///
 	/// # Safety
-	/// `owner` is null or came from [`Self::owned`], and is freed once.
+	/// `owner` is null or came from some library's [`Self::owned`], and is freed once.
 	pub unsafe fn free(self) {
-		if !self.owner.is_null() {
+		if self.owner.is_null() {
+			return;
+		}
+		// SAFETY: the caller's contract.
+		match unsafe { Owner::of(self.owner, "buf_free") } {
 			// SAFETY: the caller's contract.
-			drop(unsafe { Box::from_raw(self.owner.cast::<bytes::Bytes>()) });
+			Ok(_) => drop(unsafe { Box::from_raw(self.owner.cast::<Owner>()) }),
+			// SAFETY: the caller's contract.
+			Err(vtable) => unsafe { (vtable.free)(self.owner) },
 		}
 	}
 }
@@ -1101,7 +1276,9 @@ impl Unsent<()> {
 	/// The name of `U`, an `Unsent`, as the value it holds.
 	fn named<U>() -> &'static str {
 		let name = std::any::type_name::<U>();
-		let inner = name.split_once("Unsent<").and_then(|(_, inner)| inner.strip_suffix('>'));
+		let inner = name
+			.split_once("Unsent<")
+			.and_then(|(_, inner)| inner.strip_suffix('>'));
 		inner.unwrap_or(name)
 	}
 }
@@ -1349,7 +1526,11 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::arc(handle, what) };
 		let epoch = object.epoch.load(Ordering::Acquire);
-		Lender { handle: object, epoch, local }
+		Lender {
+			handle: object,
+			epoch,
+			local,
+		}
 	}
 
 	/// The value: its own, or the one it was lent.
@@ -1390,7 +1571,8 @@ impl<T> Object<T> {
 	/// End a shared borrow [`Self::acquire`] took.
 	fn release(&self, column: usize, level: u32, listed: u64) {
 		self.release_lender(column, level + 1, listed);
-		self.borrow.unshare(&TABLE, column, level < LEVELS && listed >> level & 1 != 0);
+		self.borrow
+			.unshare(&TABLE, column, level < LEVELS && listed >> level & 1 != 0);
 	}
 
 	/// Borrow a value that is not `Sync` shared: any number of times on one thread, as
@@ -1960,7 +2142,14 @@ impl<T> Object<Unsent<T>> {
 
 	/// [`Self::lend_mut`] of a value that is not `Send`, on this thread.
 	pub fn lend_mut_unsent<R>(value: &mut T, what: &str, f: impl FnOnce(*const c_void) -> R) -> R {
-		Self::lending(std::ptr::from_mut(Unsent::from_mut(value)), 0, 0, Some(Thread::here()), what, f)
+		Self::lending(
+			std::ptr::from_mut(Unsent::from_mut(value)),
+			0,
+			0,
+			Some(Thread::here()),
+			what,
+			f,
+		)
 	}
 }
 
@@ -2018,7 +2207,12 @@ impl<'a> Takes<'a> {
 
 	/// Mark every value reserved moved out, for the call to move out.
 	pub fn commit(&mut self) {
-		for state in self.first.iter_mut().filter_map(Option::take).chain(self.rest.drain(..)) {
+		for state in self
+			.first
+			.iter_mut()
+			.filter_map(Option::take)
+			.chain(self.rest.drain(..))
+		{
 			state.set(TAKEN);
 		}
 	}

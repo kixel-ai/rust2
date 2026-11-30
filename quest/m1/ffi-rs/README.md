@@ -11,10 +11,10 @@ Non-goals: changing [rust2-ts](/ts/README.md)'s JavaScript runtime or bundler mo
 
 Both spike reports have landed ([rs.* std wrappers](/bench/ffi/rs.md) and
 [multi-package exports](/bench/ffi/multi-package.md)), and the maintainer settled every
-open design pick. Implementation starts with [shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md),
-which [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md),
+open design pick. The runtime is the `rust2-std` crate. [Its per-language std packages](/quest/m1/ffi-rs/std-packages/README.md)
+come next, and [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md),
 [check-once types](/quest/m1/ffi-rs/check-once.md), and [moq per-crate packages](/quest/m1/ffi-rs/moq-packages.md)
-all build on.
+all build on them.
 
 ## Plan
 
