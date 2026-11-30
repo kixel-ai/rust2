@@ -4952,7 +4952,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
 		// An iterator's items are lazy when making one may panic, as a type parameter's clone
 		// may and its argument's may not, so the callee's Lean type would differ from the caller's.
-		for pty in sig.inputs() {
+		let inputs = sig.inputs().iter().map(|t| ("passing", *t));
+		for (verb, pty) in inputs.chain([("returning", sig.output())]) {
 			for t in pty.walk().filter_map(|a| a.as_type()) {
 				let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
 				let outer = std::mem::replace(&mut self.cx.env, TypingEnv::post_analysis(tcx, callee));
@@ -4962,7 +4963,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(
 						span,
 						format!(
-							"passing `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
+							"{verb} `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
 						),
 					);
 				}
