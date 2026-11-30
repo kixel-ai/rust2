@@ -9,7 +9,10 @@ import { eq$0reiexw as num_error_eq$0reiexw, eq$1uroq6x as num_error_eq$1uroq6x 
 import { eq$02gt5co as float_parse_eq$02gt5co } from "../core/num/float_parse.ts";
 import { eq$0jlawuy as str_error_eq$0jlawuy, eq$1lr55px as str_error_eq$1lr55px } from "../core/str/error.ts";
 import { eq$14r5ify as time_eq$14r5ify } from "../core/time.ts";
+import type * as Bad from "../errors.Bad.ts";
 import type * as Failure from "../errors.Failure.ts";
+import type * as Tag from "../errors.Tag.ts";
+import type * as TagError from "../errors.TagError.ts";
 
 export function eq$0ypn0py(self: rs.Result<rs.u8 | undefined, rs.ParseIntError>, other: rs.Result<rs.u8 | undefined, rs.ParseIntError>): boolean {
 	if (!((self.ok ? 0 : 1) === (other.ok ? 0 : 1))) {
@@ -233,11 +236,25 @@ export function map$18dk705(self: rs.Result<Failure.Failure, Error.Error>, op: (
 	return self as rs.Result<rs.u8, Error.Error>;
 }
 
+export function map$14sf6ju(self: rs.Result<Tag.Tag, TagError.TagError>, op: (a0: Tag.Tag) => rs.usize): rs.Result<rs.usize, TagError.TagError> {
+	if (self.ok) {
+		return rs.Ok(op(self.value));
+	}
+	return self as rs.Result<rs.usize, TagError.TagError>;
+}
+
 export function map$07r5pce(self: rs.Result<rs.u8, rs.ParseIntError>, op: (a0: rs.u8) => rs.u8 | undefined): rs.Result<rs.u8 | undefined, rs.ParseIntError> {
 	if (self.ok) {
 		return rs.Ok(op(self.value));
 	}
 	return self as rs.Result<rs.u8 | undefined, rs.ParseIntError>;
+}
+
+export function mapErr$0xc27gy(self: rs.Result<Tag.Tag, Bad.Bad>, op: (a0: Bad.Bad) => rs.String): rs.Result<Tag.Tag, rs.String> {
+	if (self.ok) {
+		return self as rs.Result<Tag.Tag, rs.String>;
+	}
+	return rs.Err(op(self.error));
 }
 
 export function mapErr$1102tun(self: rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>>, op: (a0: rs.Result<rs.u8, Error.Error>) => rs.Result<rs.u8, rs.String>): rs.Result<rs.u8, rs.Result<rs.u8, rs.String>> {

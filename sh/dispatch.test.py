@@ -230,5 +230,69 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
 
 
+class LaneTests(unittest.TestCase):
+    """A module's lanes run at once, and the first failure ends the others."""
+
+    setUp = SelectTests.setUp
+    git = SelectTests.git
+
+    def write(self, path, body):
+        file = self.repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(body)
+        return file
+
+    def run_ffi(self, surface, tests, exports):
+        # ffi's lanes: the surface script and `just ffi moq-c ...` for its exports, and
+        # `just ffi test` for its tests, through a `just` that runs scripts instead.
+        self.write("ffi/surface/test_surface.py", surface)
+        self.write("tests.sh", tests)
+        self.write("exports.sh", exports)
+        just = self.write(
+            "bin/just",
+            '#!/usr/bin/env bash\nif [ "$*" = "ffi test" ]; then exec bash tests.sh; fi\nexec bash exports.sh\n',
+        )
+        just.chmod(0o755)
+        env = {**self.env, "PATH": f"{just.parent}:{self.env['PATH']}"}
+        return subprocess.run(
+            ["bash", "sh/dispatch.sh", "test", "--only=ffi"],
+            cwd=self.repo,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
+
+    def test_each_lane_runs_and_names_its_lines(self):
+        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", "echo exports ok\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Any host but x86_64 Linux also prints a note that the queue checks the surface files.
+        lines = [line for line in result.stdout.splitlines() if "the queue checks" not in line]
+        self.assertEqual(
+            sorted(lines),
+            ["[ffi] tests ok", "[ffi_exports] exports ok", "[ffi_exports] surface ok"],
+        )
+
+    def test_a_lane_fails_at_any_of_its_commands(self):
+        result = self.run_ffi("raise SystemExit(3)\n", "echo tests ok\n", "echo exports ok\n")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("test ffi_exports failed", result.stderr)
+        self.assertNotIn("exports ok", result.stdout)
+
+    def test_a_failed_lane_waits_for_the_others(self):
+        # The tests lane ends only once the exports lane has failed and exited.
+        result = self.run_ffi(
+            "",
+            "while [ ! -s failed ]; do sleep 0.1; done\n"
+            "while kill -0 $(cat failed) 2>/dev/null; do sleep 0.1; done\n"
+            "echo tests ok\ntouch finished\n",
+            "echo $$ > failed\nexit 3\n",
+        )
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("test ffi_exports failed with 3", result.stderr)
+        self.assertIn("[ffi] tests ok", result.stdout)
+        self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the tests lane ended")
+
+
 if __name__ == "__main__":
     unittest.main()

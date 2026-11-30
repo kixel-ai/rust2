@@ -3,6 +3,7 @@
 import * as rs from "../rs.ts";
 import type * as ByRef from "../collections.ByRef.ts";
 import type * as ByVal from "../collections.ByVal.ts";
+import type * as Counted from "../collections.Counted.ts";
 import type * as Lent from "../collections.Lent.ts";
 import type * as Mixed from "../collections.Mixed.ts";
 import type * as Nibble from "../collections.Nibble.ts";
@@ -10,6 +11,13 @@ import type * as Picky from "../collections.Picky.ts";
 import type * as Probe from "../collections.Probe.ts";
 import type * as Rank from "../collections.Rank.ts";
 import type * as Tally from "../collections.Tally.ts";
+
+export function isSomeAnd$1s2u5lz(self: rs.u8 | undefined, f: (a0: rs.u8) => boolean): boolean {
+	if (self === undefined) {
+		return false;
+	}
+	return f(self);
+}
 
 export function unwrapOr$1szdyfq(self: rs.u16 | undefined, default_: rs.u16): rs.u16 {
 	if (self === undefined) {
@@ -110,6 +118,13 @@ export function mapOr$1rg5gkk(self: rs.u8 | undefined | rs.None, default_: rs.u8
 }
 
 export function mapOr$1lwzqm5(self: rs.ByteSlice | undefined, default_: rs.u8, f: (a0: rs.ByteSlice) => rs.u8): rs.u8 {
+	if (self === undefined) {
+		return default_;
+	}
+	return f(self);
+}
+
+export function mapOr$0fixmf9(self: Counted.Counted | undefined, default_: rs.u8, f: (a0: Counted.Counted) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}

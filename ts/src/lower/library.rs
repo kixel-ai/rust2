@@ -876,7 +876,10 @@ pub(crate) fn from_mir<'tcx>(t: &Translator<'_, 'tcx>, env: TypingEnv<'tcx>, ins
 	let self_ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
 	if self_ty.is_str() {
 		let target = instance.args.type_at(0);
-		return int(tcx, target) || target.is_bool();
+		// A type of the crate's, or of another's, whose own `from_str` it calls.
+		return int(tcx, target)
+			|| target.is_bool()
+			|| matches!(target.kind(), ty::Adt(adt, _) if !is_std(tcx, adt.did()));
 	}
 	if let Some(tr) = tcx.trait_impl_of_assoc(did).map(|imp| tcx.impl_trait_id(imp))
 		&& tcx.is_lang_item(tr, rustc_attr_ir::LangItem::Clone)
@@ -4446,6 +4449,13 @@ pub(crate) fn default_value<'tcx>(
 			),
 			Std::Cell => Expr::New(Box::new(Expr::Rs("Cell".into())), vec![part(b, args.type_at(0), out)]),
 			Std::Weak => Expr::New(Box::new(Expr::Rs("Weak".into())), Vec::new()),
+			// A range of its bounds' defaults, as the type derives, and `..`, which holds none.
+			Std::Range => {
+				let mut values = vec![part(b, args.type_at(0), out), part(b, args.type_at(0), out)];
+				values.extend(range_step(tcx, args.type_at(0), false));
+				Expr::New(Box::new(Expr::Rs("Range".into())), values)
+			}
+			Std::RangeFull => Expr::undefined(),
 			_ => return None,
 		},
 		_ => return None,

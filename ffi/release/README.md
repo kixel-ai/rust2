@@ -278,10 +278,17 @@ the builder unpacks over its checkout before reading the checks.
     `armeabi-v7a`, and `x86_64`, built with `--features kotlin` by the NDK for API 24, moq's floor, each checked to align
     its segments to the 16 KB pages Google Play requires of a 64-bit library from 2027-02-01,
     and to need no library an Android 24 device lacks, the NDK's `libc++_shared.so` included,
-    which an AAR cannot ship, as an app holding another AAR's copy packs only one. Each keeps its symbol table and line tables, `debug =
-    "line-tables-only"` unless the crate's release profile or the environment sets a level
-    holding them, over any level or `strip` a `.cargo/config.toml` or the profile sets: an app's build strips them from its APK and gives
-    them to Play, which symbolicates a crash in Rust to its source line.
+    which an AAR cannot ship, as an app holding another AAR's copy packs only one. Each builds once
+    with line tables, `debug = "line-tables-only"` unless the crate's release profile or the
+    environment sets a level holding them, over any level or `strip` a `.cargo/config.toml` or
+    the profile sets, and with the GNU build ID the NDK's own builds stamp; the AAR's copy is
+    stripped by the NDK's `llvm-strip --strip-all` of its debug info and symbol table, keeping
+    the dynamic symbols JNI binds by, and must hold no `.debug_*` section, while the
+    unstripped copy, which must hold `.debug_line` under the same build ID, goes to
+    `<crate>-<version>-android-symbols.zip`. That ZIP holds each ABI's as `<abi>/lib<lib>.so`,
+    the native debug symbols layout Play Console takes, so an app uploads it with its own
+    libraries' for Play to symbolicate a crash in Rust to its source line, as `ndk-stack`
+    does from the same directory. The caller's release hosts it beside the C archives.
 
     The generated Kotlin is compiled once, against API 35's `android.jar`, whose `@FastNative`
     serves, and kotlinx-coroutines, for Kotlin 2.2 and JVM 1.8, so a consumer's Kotlin 2.1
@@ -338,8 +345,8 @@ the builder unpacks over its checkout before reading the checks.
     and Windows;
     and a new Gradle app, its Android Gradle Plugin's Kotlin compiling the check, depending
     on the library through its Maven repository as on Central, which resolves the AAR and no XZ for Java, shrunk by R8 with the AAR's rules,
-    its libraries stripped by the NDK they were built with,
-    whose bundle must hold each library's line tables for Play, run on an x86_64 emulator at
+    after the symbols ZIP must hold exactly the AAR's libraries, each under its build ID,
+    mapping one of its JNI functions to a line of Rust by the NDK's `llvm-addr2line`, run on an x86_64 emulator at
     API 35: an instrumentation in the app's own process and class loader runs the check, or
     loads the library, and reports its output and how the process ended, as a check may end
     it with `exitProcess`.
@@ -442,7 +449,7 @@ holding exactly the files it would upload, and anyone with the commit can check 
   With `reproduce: true`, every build host builds a second time, from a second checkout and
   export a level deeper, and `package.py same` fails unless each wheel, static library, C
   archive, Dart library, and Kotlin library, the Go module's included, matches byte for
-  byte; the Maven job builds its repository a second time from a copy of the export a level
+  byte; the Maven job builds its repository and its Android symbols ZIP a second time from a copy of the export a level
   deeper, which must match too, the web job builds its npm tarball from the second checkout,
   and the React Native job packs its tarball again; rust2
   turns it on for its api fixture. It doubles the build and shares the same 120-minute
@@ -454,8 +461,8 @@ the crates the binding links (normal dependencies, platform-neutral, with each r
 crate's checksum from `Cargo.lock`), which every wheel also carries in
 `.dist-info/sboms/` (PEP 770) and the build hosts must agree on. The caller's `attest` job
 runs on a tag, before anything is published, and gives every wheel, the XCFramework, the Go
-module's `.zip` and `.mod`, each C archive, each Dart library, the jar, the AAR, their POM and Gradle metadata, and the
-npm tarballs a build provenance attestation and an SBOM attestation (each tarball's from its
+module's `.zip` and `.mod`, each C archive, each Dart library, the jar, the AAR, their POM and Gradle metadata, the
+AAR's native debug symbols ZIP, and the npm tarballs a build provenance attestation and an SBOM attestation (each tarball's from its
 own `sbom.cdx.json`, the Kotlin library's from its CycloneDX file), which
 `gh attestation verify <file> --repo <owner>/<repo>` checks. Only that job holds `id-token` and `attestations`
 write; the builder stays read-only. PyPI's trusted publishing uploads its own PEP 740

@@ -33,6 +33,13 @@ Each names what the fork changes, the measured gain on moq, and its source.
   semantics need their own before this counts as sound. Each skip saves at most
   about 56% of the edit: the dependents' share of its critical path, minus the
   final link ([relink](/quest/m3/relink.md)).
+  Measured again on 2026-11-29 at the benchmark's current moq pin, for the
+  [warm edit](/quest/m2/warm-edit.md) ([build benchmark](/bench/build/README.md#edit-to-run)):
+  a skip saves at most 59% of the sync body edit's 6.45 s critical path and 56%
+  of the async one's 9.42 s, so at best 2.4× on an edit that takes warm Cargo
+  5.2 to 6 s to build and run. The 100× that quest aims for leaves about 25 ms
+  beside moq-relay's own 31 ms to reach the edited code, which only compiling
+  the changed functions alone can meet, not a crate-level cutoff.
 
 ### Not reasons
 
@@ -52,9 +59,15 @@ Decided 2026-11-11 (maintainer, /quest-unblock): the reasons above are not yet e
 for a fork; this ledger stays, and the maintainer decides again once a later report adds
 evidence (rejected: fork now; deleting the ledger).
 
+Decided 2026-11-29 (maintainer, /quest-run): the 2026-11-29 measurement (a crate-level
+cutoff saves at most 59% of a body edit's critical path, at best 2.4×) does not yet pay
+for a fork; per-function compilation is the lever warm-edit's 100× needs, and upstream's
+public API hash (rust-lang/rust#156940) and cargo early cutoff (rust-lang/cargo#17439)
+remain open. The ledger stays (rejected: fork now; deleting the ledger).
+
 ## Waiting
 
 - Maintainer: once a report adds a reason or a measured gain to this ledger after the
-  2026-11-11 decision, decide whether the reasons to fork add up to enough to pay for
+  2026-11-29 decision, decide whether the reasons to fork add up to enough to pay for
   maintaining one. An agent can only gather the evidence; the cost of carrying a fork is
   the maintainer's to weigh.

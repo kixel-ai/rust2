@@ -1465,6 +1465,24 @@ class Maven(unittest.TestCase):
             self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core"], variant)
         self.assertEqual(jar["attributes"]["org.jetbrains.kotlin.platform.type"], "jvm")
 
+    def test_android_symbols_zip_holds_each_abi_as_play_takes_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            libs = Path(tmp)
+            for abi in package.ANDROID_TARGETS.values():
+                (libs / "android-symbols" / abi).mkdir(parents=True)
+                (libs / "android-symbols" / abi / "libmoq.so").write_bytes(abi.encode())
+            self.assertEqual(package.android_symbols_name(info("/src")), "moq-ffi-0.4.12-android-symbols.zip")
+            entries = package.android_symbols_entries(libs, "moq")
+            self.assertEqual([(n, d) for n, d, _ in entries], [("arm64-v8a/libmoq.so", b"arm64-v8a"),
+                                                               ("armeabi-v7a/libmoq.so", b"armeabi-v7a"),
+                                                               ("x86_64/libmoq.so", b"x86_64")])
+            # A ZIP lacking one of the AAR's libraries fails before any tool reads it.
+            path = libs / "symbols.zip"
+            package.write_zip(path, entries[:2], 1700000000)
+            aar = {f"jni/{n}": d for n, d, _ in entries}
+            with self.assertRaisesRegex(SystemExit, "not the AAR's libraries"):
+                package.symbolicates(aar, path)
+
     def test_prerelease_orders_before_its_release(self):
         self.assertEqual(package.maven_version("1.0.0-rc.1"), "1.0.0-rc.1")
         with self.assertRaises(SystemExit):

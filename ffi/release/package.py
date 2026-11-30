@@ -180,7 +180,7 @@ KOTLIN_API = "2.2"
 # The bytecode the classes hold, which every D8 reads and no consumer's JVM target is below.
 JVM_TARGET = "1.8"
 # XZ for Java, which decompresses the jar's libraries on load: the JVM's runtime dependency,
-# never Android's, whose AAR ships its libraries uncompressed for the app's build to strip.
+# never Android's, whose AAR ships its libraries, already stripped, uncompressed for the app to pack as they are.
 XZ_JAVA = ("org.tukaani", "xz", "1.12")
 # What a Maven groupId may be: dotted segments, as Central's namespaces are.
 MAVEN_GROUP = re.compile(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+")
@@ -1941,10 +1941,10 @@ def tar_diff(one, two):
 
 
 def same(first, second):
-    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android and desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, the Go module's included, are the same bytes, naming what differs."""
+    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, the Go module's included, are the same bytes, naming what differs."""
     found = {}
     patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "react-native/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip", "dart/*",
-                "android/*/*.so", "jvm/*/*", "maven/**/*.*", "*.tgz", "*.cdx.json")
+                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "*.cdx.json")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
     names = sorted(found[Path(first)])
@@ -2981,37 +2981,68 @@ def android_runtime(binary, target):
 
 def android_check(library, target):
     """Fail unless `library` aligns every segment to the 16 KB pages Google Play requires of a
-    64-bit library from 2027-02-01, holds the line tables Play symbolicates a crash by, and
-    needs no library a device at the AAR's floor lacks. The NDK's shared C++ runtime is one,
-    which an AAR cannot ship: an app holding another AAR's copy packs only one of the two."""
+    64-bit library from 2027-02-01, holds no debug info, which the symbols archive carries
+    apart, and needs no library a device at the AAR's floor lacks. The NDK's shared C++
+    runtime is one, which an AAR cannot ship: an app holding another AAR's copy packs only one
+    of the two."""
     found = json.loads(output(ndk_prebuilt() / "bin" / "llvm-readobj", "--elf-output-style=JSON", "--program-headers",
                               "--section-headers", library))[0]
     segments = [h["ProgramHeader"] for h in found["ProgramHeaders"]]
     loads = [s["Alignment"] for s in segments if s["Type"]["Name"] == "PT_LOAD"]
     if not loads or min(loads) < 16384:
         raise SystemExit(f"{library} aligns its segments to {sorted(set(loads))}, not 16 KB pages")
-    sections = {s["Section"]["Name"]["Name"] for s in found["Sections"]}
-    if ".debug_line" not in sections:
-        raise SystemExit(f"{library} holds no line tables, which a crash in it symbolicates by")
+    if debug := sorted(n for s in found["Sections"] if (n := s["Section"]["Name"]["Name"]).startswith(".debug_")):
+        raise SystemExit(f"{library} holds debug info, {debug}, which its symbols archive carries instead")
     if missing := android_runtime(library, target):
         raise SystemExit(f"{library} needs {missing}, which an Android {ANDROID_API} device lacks and an AAR cannot ship")
 
 
+def build_id(library):
+    """The GNU build ID of the ELF `library`, by which Play and ndk-stack pair a stripped library
+    with its symbols, or None."""
+    # GNU's style, which spells it alike in every NDK's LLVM, where JSON's nesting changed.
+    ids = re.findall(r"^\s*Build ID: ([0-9a-f]+)$", output(ndk_prebuilt() / "bin" / "llvm-readobj",
+                                                          "--elf-output-style=GNU", "--notes", library), re.M)
+    return ids[0] if len(ids) == 1 else None
+
+
+def android_symbols_check(stripped, symbols):
+    """Fail unless the unstripped `symbols` holds the line tables a crash in Rust symbolicates by,
+    under the build ID that pairs it with the AAR's `stripped` library."""
+    sections = {s["Section"]["Name"]["Name"] for s in json.loads(output(
+        ndk_prebuilt() / "bin" / "llvm-readobj", "--elf-output-style=JSON", "--section-headers", symbols))[0]["Sections"]}
+    if ".debug_line" not in sections:
+        raise SystemExit(f"{symbols} holds no line tables, which a crash in it symbolicates by")
+    want, have = build_id(stripped), build_id(symbols)
+    if want is None or want != have:
+        raise SystemExit(f"{stripped}'s build ID {want} does not pair it with its symbols {symbols}' {have}")
+
+
 def android_library(info, manifest, export_dir, target, out):
-    """`target`'s library for the AAR, its JNI glue, which exports no C function, built for its floor. It keeps its line tables: an app's build strips them, and gives
-    them to Play, which symbolicates a crash in Rust with them."""
+    """`target`'s library for the AAR, its JNI glue, which exports no C function, built for its
+    floor once with line tables: stripped of them and its symbol table in the AAR, as the jar's
+    are, and whole in android-symbols/, which the symbols archive gives Play to symbolicate a
+    crash in Rust with."""
     lib, crate = info["lib"], export_dir / "Cargo.toml"
     env = {**reproducible(info, export_dir, target), **android_toolchain(target, ANDROID_API)}
     built = run("cargo", "rustc", "--color", "never", "--locked", "--release", "--manifest-path", crate,
                 "--target", target, "--target-dir", export_dir / "target-android", *line_tables(crate),
-                "--lib", "--crate-type", "cdylib", "--features", "kotlin", cwd=Path(manifest).resolve().parent,
+                "--lib", "--crate-type", "cdylib", "--features", "kotlin",
+                # The build ID the NDK's own builds stamp, by which a crash's tombstone and its
+                # tools find the library's symbols; a hash of its contents, so the same on every build.
+                "--", "-C", "link-arg=-Wl,--build-id=sha1", cwd=Path(manifest).resolve().parent,
                 env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
     library = export_dir / "target-android" / target / "release" / f"lib{lib}.so"
-    android_check(library, target)
-    dest = out / "android" / ANDROID_TARGETS[target]
+    abi = ANDROID_TARGETS[target]
+    symbols, dest = (out / part / abi for part in ("android-symbols", "android"))
+    symbols.mkdir(parents=True)
     dest.mkdir(parents=True)
-    shutil.copy(library, dest)
+    shutil.copy(library, symbols)
+    # The dynamic symbols stay, as JNI binds by them.
+    run(ndk_prebuilt() / "bin" / "llvm-strip", "--strip-all", library, "-o", dest / library.name)
+    android_check(dest / library.name, target)
+    android_symbols_check(dest / library.name, symbols / library.name)
 
 
 def jvm_library(info, manifest, export_dir, target, out):
@@ -3258,14 +3289,16 @@ def xz(library, target):
 def maven(args):
     """The jar and the AAR, and the files Maven Central requires beside them, laid out as a
     Maven repository: the POM, the Gradle metadata choosing between the two, sources and
-    javadoc jars, the CycloneDX SBOM, and each file's MD5 and SHA-1."""
+    javadoc jars, the CycloneDX SBOM, and each file's MD5 and SHA-1. And apart, in `symbols`,
+    the AAR's libraries unstripped, as the ZIP Play Console takes as native debug symbols."""
     info = facts(args.manifest_path)
     group, lib, stamp = args.group, info["lib"], info["epoch"]
     if not MAVEN_GROUP.fullmatch(group):
         raise SystemExit(f"the Maven group must be a dotted namespace, such as dev.example, not {group!r}")
     export, libs = Path(args.export).resolve(), Path(args.libs).resolve()
     artifact, version = info["name"], maven_version(info["version"])
-    missing = sorted([f"android/{abi}" for abi in ANDROID_TARGETS.values() if not (libs / "android" / abi / f"lib{lib}.so").is_file()]
+    missing = sorted([f"{part}/{abi}" for part in ("android", "android-symbols") for abi in ANDROID_TARGETS.values()
+                      if not (libs / part / abi / f"lib{lib}.so").is_file()]
                      + [f"jvm/{t}" for t in JVM_TARGETS if not (libs / "jvm" / t / library_name(lib, t)).is_file()])
     if missing:
         raise SystemExit(f"{libs} holds no library for {missing}: the jar and the AAR ship every target")
@@ -3313,7 +3346,22 @@ def maven(args):
         (base / file).write_bytes(data)
         for algorithm in ("md5", "sha1"):
             (base / f"{file}.{algorithm}").write_text(hashlib.new(algorithm, data).hexdigest(), encoding="utf-8")
+    symbols = Path(args.symbols).resolve()
+    symbols.mkdir(parents=True, exist_ok=True)
+    write_zip(symbols / android_symbols_name(info), android_symbols_entries(libs, lib), stamp)
     return f"{group}:{artifact}:{version}"
+
+
+def android_symbols_name(info):
+    """The name of the release asset holding the AAR's libraries unstripped."""
+    return f"{info['name']}-{info['version']}-android-symbols.zip"
+
+
+def android_symbols_entries(libs, lib):
+    """The AAR's libraries unstripped, each `<abi>/lib<lib>.so`, the layout of the native debug
+    symbols ZIP Play Console takes, which names each by the library it symbolicates."""
+    return [(f"{abi}/lib{lib}.so", (libs / "android-symbols" / abi / f"lib{lib}.so").read_bytes(), 0o755)
+            for abi in sorted(ANDROID_TARGETS.values())]
 
 
 # The consumer app's Android Gradle Plugin, which compiles its Kotlin itself, and the SDK it
@@ -3462,18 +3510,21 @@ def maven_coordinates(repo):
     return group, version_dir.parent.name, version_dir.name, version_dir
 
 
-def consume_android(repo, check, native):
+def consume_android(repo, symbols, check, native):
     """A new Gradle app depending on the AAR from the Maven repository `repo`, as an app
     resolves it from Central, without the jar's XZ for Java, shrunk by R8 with its consumer
-    rules and run on the device adb reaches: the check program, or else a load of the library, in the app's own process. With
-    `native`, the example built for the device, the check prints what it prints there."""
+    rules and run on the device adb reaches: the check program, or else a load of the library,
+    in the app's own process. With `native`, the example built for the device, the check prints
+    what it prints there. First, the native debug symbols ZIP `symbols` must symbolicate each of
+    the AAR's libraries."""
     if native and not check:
         raise SystemExit("an example's output is compared with a check's: give a check with it")
     group, artifact, version, version_dir = maven_coordinates(repo)
     with zipfile.ZipFile(version_dir / f"{artifact}-{version}.aar") as aar:
         with zipfile.ZipFile(io.BytesIO(aar.read("classes.jar"))) as jar:
             natives = [n for n in jar.namelist() if n.endswith("/_Native.class")]
-        libraries = [n for n in aar.namelist() if n.startswith("jni/")]
+        libraries = {n: aar.read(n) for n in aar.namelist() if n.startswith("jni/")}
+    symbolicates(libraries, symbols)
     abis = {n.split("/")[1] for n in libraries}
     if len(natives) != 1:
         raise SystemExit(f"the AAR's classes hold no single _Native: {natives}")
@@ -3503,11 +3554,6 @@ def consume_android(repo, check, native):
             '\t<uses-permission android:name="android.permission.INTERNET" />\n'
             f'\t<instrumentation android:name=".Check" android:targetPackage="{APP}" />\n</manifest>\n', encoding="utf-8")
         local = Path(repo).resolve().as_uri()
-        # The NDK the libraries were built with: without one, AGP packs them unstripped and
-        # hands Play no debug info.
-        ndk = os.environ.get("ANDROID_NDK_HOME")
-        if not ndk:
-            raise SystemExit("stripping the app's libraries needs the Android NDK: set ANDROID_NDK_HOME")
         (app / "settings.gradle.kts").write_text(f"""pluginManagement {{
 	repositories {{
 		google()
@@ -3530,8 +3576,8 @@ dependencyResolutionManagement {{
 
 rootProject.name = "check"
 """, encoding="utf-8")
-        # Signing a bundle holds it in memory, and a library's debug info can make it larger
-        # than Gradle's default 512 MB heap.
+        # Packaging the APK holds its libraries in memory, which outgrows Gradle's default 512 MB
+        # heap for a large crate's, such as moq's.
         (app / "gradle.properties").write_text("org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\n", encoding="utf-8")
         (app / "build.gradle.kts").write_text(f"""plugins {{
 	id("com.android.application") version "{AGP}"
@@ -3540,14 +3586,11 @@ rootProject.name = "check"
 android {{
 	namespace = "{APP}"
 	compileSdk = {APP_SDK}
-	ndkPath = {json.dumps(str(Path(ndk).resolve()))}
 	defaultConfig {{
 		applicationId = "{APP}"
 		minSdk = {ANDROID_API}
 		targetSdk = {APP_SDK}
 		versionCode = 1
-		// The libraries' debug info, which the bundle gives Play to symbolicate a crash by.
-		ndk {{ debugSymbolLevel = "FULL" }}
 	}}
 	buildTypes {{
 		release {{
@@ -3562,20 +3605,11 @@ dependencies {{
 	implementation("{group}:{artifact}:{version}")
 }}
 """, encoding="utf-8")
-        run("gradle", "--no-daemon", "--console", "plain", "--stacktrace", "assembleRelease", "bundleRelease", cwd=app)
+        run("gradle", "--no-daemon", "--console", "plain", "--stacktrace", "assembleRelease", cwd=app)
         # XZ for Java is the jar's dependency alone, as the AAR's libraries are uncompressed.
         resolved = output("gradle", "--no-daemon", "--quiet", "dependencies", "--configuration", "releaseRuntimeClasspath", cwd=app)
         if f"{group}:{artifact}:{version}" not in resolved or XZ_JAVA[0] in resolved:
             raise SystemExit(f"the app's release resolves {group}:{artifact} with XZ for Java, or not at all:\n{resolved}")
-        bundles = list((app / "build" / "outputs" / "bundle" / "release").glob("*.aab"))
-        if len(bundles) != 1:
-            raise SystemExit(f"the consumer's build made no single bundle: {bundles}")
-        # What the app's build gives Play from each library it stripped: its line tables.
-        with zipfile.ZipFile(bundles[0]) as bundle:
-            for name in libraries:
-                symbols = f"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{name.removeprefix('jni/')}.dbg"
-                if symbols not in bundle.namelist() or b".debug_line" not in bundle.read(symbols):
-                    raise SystemExit(f"the app's bundle holds no line tables of {name} for Play: {symbols}")
         apks = list((app / "build" / "outputs" / "apk" / "release").glob("*.apk"))
         if len(apks) != 1:
             raise SystemExit(f"the consumer's build made no single APK: {apks}")
@@ -3600,6 +3634,38 @@ dependencies {{
         raise SystemExit(f"{check or 'the load'} failed in the Android app: {report['status']}")
     if native:
         compare(android_native(native, version_dir / f"{artifact}-{version}.aar", abi), out, "Android app")
+
+
+def symbolicates(libraries, symbols):
+    """Fail unless the ZIP `symbols` holds, for each of the AAR's `libraries`, `{jni/<abi>/<name>:
+    bytes}`, exactly one unstripped library under its build ID, whose line tables map one of
+    its JNI functions to a line of Rust, as Play or ndk-stack maps a crash's address."""
+    with zipfile.ZipFile(symbols) as z:
+        held = {n: z.read(n) for n in z.namelist()}
+    want = sorted(n.removeprefix("jni/") for n in libraries)
+    if sorted(held) != want:
+        raise SystemExit(f"{symbols} holds {sorted(held)}, not the AAR's libraries {want}")
+    bin_dir = ndk_prebuilt() / "bin"
+    with tempfile.TemporaryDirectory() as raw:
+        for name, data in libraries.items():
+            stripped, whole = Path(raw) / "stripped" / name, Path(raw) / "symbols" / name
+            for path, bytes_ in ((stripped, data), (whole, held[name.removeprefix("jni/")])):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(bytes_)
+            android_symbols_check(stripped, whole)
+            # A JNI function, which the stripped library exports, at its address there.
+            rows = [line.split() for line in output(bin_dir / "llvm-nm", "-D", "--defined-only", "-P", stripped).splitlines()]
+            function, _, address = next((r[:3] for r in rows if len(r) > 2 and r[0].startswith("Java_") and r[1] in "Tt"),
+                                        (None, None, None))
+            if function is None:
+                raise SystemExit(f"{name} exports no JNI function")
+            # Thumb sets the lowest bit of a 32-bit Arm function's address; an x86 function's
+            # may be odd itself at a size opt-level.
+            start = int(address, 16) & ~1 if name.startswith("jni/armeabi-v7a/") else int(address, 16)
+            where = output(bin_dir / "llvm-addr2line", "-e", whole, f"0x{start:x}")
+            # Line 0 is DWARF's for an address no source line holds.
+            if not re.search(r"\.rs:[1-9][0-9]*", where):
+                raise SystemExit(f"{symbols} maps {name}'s {function} to no Rust source line: {where.strip()}")
 
 
 def android_native(example, aar, abi):
@@ -3717,8 +3783,8 @@ tasks.register("classpath") {{
 
 def line_tables(manifest):
     """An app's native build with line tables at least, from which a crash in Rust symbolicates:
-    the Apple slices', whose app's dSYM holds them, and Android's, whose app's build strips
-    them for Play. As cargo's `--config` arguments, which take precedence over the crate's
+    the Apple slices', whose app's dSYM holds them, and Android's, which the symbols ZIP holds
+    unstripped beside the AAR's stripped copies. As cargo's `--config` arguments, which take precedence over the crate's
     release profile, which the export carries, the environment, and any `.cargo/config.toml`,
     which this cannot read: the profile's level pinned, `line-tables-only` unless the profile or
     environment sets one holding them, which it keeps, and no strip, which a static library
@@ -4531,12 +4597,14 @@ def main():
     p = sub.add_parser("maven", help="write the jar, the AAR, and the files Maven Central requires beside them as a Maven repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
-    p.add_argument("--libs", required=True, help="a directory holding android/ and jvm/, each target's libraries as build names them")
+    p.add_argument("--libs", required=True, help="a directory holding android/, android-symbols/, and jvm/, each target's libraries as build names them")
     p.add_argument("--sbom", required=True, help="the kotlin.cdx.json build wrote")
     p.add_argument("--group", required=True, help="the groupId, a namespace the publisher holds on Central")
     p.add_argument("--out", required=True)
+    p.add_argument("--symbols", required=True, help="where to write the Android libraries' native debug symbols ZIP")
     p = sub.add_parser("consume-android", help="run a check program, or a load, in a Gradle app on the AAR, on the device adb reaches")
     p.add_argument("--repo", required=True, help="the Maven repository `maven` wrote")
+    p.add_argument("--symbols", required=True, help="the native debug symbols ZIP `maven` wrote")
     p.add_argument("--check", help="a Kotlin file, or a directory holding it as check.kt beside the files it reads")
     p.add_argument("--native", help="a directory holding the example built for the device, whose output the check must print, beside the libraries it needs")
     p = sub.add_parser("consume-jvm", help="run a check program, or a load, in a Gradle JVM app on the jar")
@@ -4647,7 +4715,7 @@ def main():
     elif args.command == "maven":
         print(maven(args))
     elif args.command == "consume-android":
-        consume_android(args.repo, args.check, args.native)
+        consume_android(args.repo, args.symbols, args.check, args.native)
     elif args.command == "consume-jvm":
         consume_jvm(args.repo, args.check, args.native)
     elif args.command == "consume-python":

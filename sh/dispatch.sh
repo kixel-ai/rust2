@@ -152,8 +152,11 @@ test_sh() {
 test_release() { python3 -I ffi/release/test_package.py; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
-# surface files lock on x86_64 Linux, the queue's runner, before the slower test build.
-test_ffi() {
+# surface files lock on x86_64 Linux, the queue's runner. They write target/export,
+# target/surface, target/moq-c-*, and .work, apart from the tests' target/tmp, so they run
+# beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
+# --bin` and nextest resolve it alike, so neither relinks the binary the other runs.
+test_ffi_exports() {
     python3 -I ffi/surface/test_surface.py
     if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
         # One invocation, so the export both read runs once: moq-c's checkout comes first.
@@ -162,13 +165,52 @@ test_ffi() {
         echo "test: the surface files are x86_64 Linux's exports, which the queue checks" >&2
         just ffi moq-c
     fi
-    just ffi test
 }
+test_ffi() { just ffi test; }
 test_go() { just go test; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
     just ts test
+}
+
+# Run each function at once, each line it prints led by its name, and return the first
+# failure once all have ended: a module's lanes read nothing another writes, so the slowest
+# lane, not their sum, is the wait for its verdict. A failed lane does not end the others,
+# since a test's program may run in a process group of its own, such as the JVM the
+# protocol fixture's deadline ends, which no signal to the lane would reach. Modules still
+# run one after another, since one module's lanes already fill a 4-core runner.
+declare -A running=()
+# Job control gives each lane its own process group, which a Ctrl-C to this script's group
+# would miss, so leaving early ends whatever still runs.
+end_lanes() {
+    local pid
+    for pid in "${!running[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done
+    wait || true
+    running=()
+}
+trap end_lanes EXIT
+trap 'end_lanes; exit 130' INT TERM
+lanes() {
+    local lane pid status failed=0
+    set -m
+    for lane in "$@"; do
+        # No lane reads the terminal, which would stop a background group that did.
+        ("$lane" </dev/null 2>&1 | sed -u "s/^/[${lane#test_}] /") &
+        running[$!]=$lane
+    done
+    set +m
+    while ((${#running[@]})); do
+        status=0
+        wait -n -p pid "${!running[@]}" || status=$?
+        lane=${running[$pid]}
+        unset "running[$pid]"
+        if ((status)); then
+            echo "==> test ${lane#test_} failed with $status${running[*]:+; waiting for ${running[*]#test_}}" >&2
+            ((failed)) || failed=$status
+        fi
+    done
+    return "$failed"
 }
 
 # Every check runs before any test, so within one run a lint fails before the test builds.
@@ -177,9 +219,28 @@ case "$action" in
     ci) phases=(check test) ;;
 esac
 for phase in "${phases[@]}"; do
-    for module in "${selected[@]}"; do
-        declare -F "${phase}_$module" >/dev/null || continue
-        echo "==> $phase $module" >&2
-        "${phase}_$module"
-    done
+    case "$phase" in
+        check)
+            for module in "${selected[@]}"; do
+                declare -F "check_$module" >/dev/null || continue
+                echo "==> check $module" >&2
+                "check_$module"
+            done
+            ;;
+        test)
+            # A module's lanes are test_<module> and each test_<module>_<lane>.
+            functions=$(declare -F)
+            for module in "${selected[@]}"; do
+                tests=()
+                while read -r _ _ lane; do
+                    if [[ "$lane" == "test_$module" || "$lane" == "test_${module}_"* ]]; then
+                        tests+=("$lane")
+                    fi
+                done <<<"$functions"
+                ((${#tests[@]})) || continue
+                echo "==> test ${tests[*]#test_}" >&2
+                lanes "${tests[@]}"
+            done
+            ;;
+    esac
 done

@@ -1,0 +1,50 @@
+# [L] Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle
+
+## Goal
+
+rust2-ffi exports a `&mut` of a `Vec<T>`, `String`, `Bytes`, `BytesMut`, or `Box<[u8]>`, and a
+`&mut [T]` borrowing one, in every position (a sync call, an `async fn` or `Poll`, an
+`Option<&mut>`, a callback, and a returned borrow tied to it) and in every binding, as a
+runtime handle the caller makes once and reuses, instead of copying it in and writing it
+back or refusing it. moq-net's `read_batch(&mut Vec<Frame>, max)` and
+moq's eight `&mut` byte-buffer cursors export through it, and Rust's semantics hold: the
+call or future borrows the handle exclusively, keeps its capacity, and leaves what it changed,
+a cancelled future's partial changes included.
+
+## Plan
+
+The [rs.* spike](/bench/ffi/rs.md) measured a handle against today's copy and writeback in
+every `just ffi bench` binding: a fill of 100 items costs 1.4 to 7 times less as one handle
+call in every managed binding, and 6 to 7 ns more in C and C++; reading the contents costs
+a native list's price only through one bulk copy, while a call per element costs 10 to 280
+ns; and per-`T` glue costs about 15 KiB a library, for the two element types moq needs.
+
+Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-ai/rust2/pull/1121) pick):
+
+- `&mut` of a container crosses as a reusable `rs.Vec<T>` (and `rs.String`, `rs.Bytes`)
+  handle in every position and every binding, including C and C++ sync calls (rejected:
+  keep C and C++'s copy and writeback in sync calls), with `len`, `get`, `set`, `push`,
+  `clear`, `to_vec`/`toNative`, `copy_into`, and `extend`.
+- A container taken by value or returned stays the language's own list, string, or bytes,
+  exposed behind uniform `rs.*` type aliases across every language (distinct from the `&mut`
+  handle type) so bindings do not randomly mix `rs.*` and bare native types per language
+  (rejected: also accept `rs.Vec` as a second signature; return handles everywhere).
+- Minimal per-`T` exports, emitted only for each `T` some export takes `&mut`; a type-erased
+  element vtable only once an export's instances pass [codegen size](/quest/m1/ffi-size/codegen-size.md)'s budget.
+- No record holds an `rs.*` handle, so no record needs disposal.
+- Differential tests against native Rust in the api fixture: a future that pends after
+  changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
+  write visible in the vector.
+
+## Audit
+
+- deps
+
+## Required
+
+- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` container handles live
+
+## Related
+
+- [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this
+- [Shrink generated glue](/quest/m1/ffi-size/codegen-size.md) - the glue budget per-`T` exports spend

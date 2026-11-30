@@ -676,9 +676,15 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					0 => base.member("value"),
 					_ => base.member("error"),
 				},
-				Some(Std::Range | Std::RangeInclusive | Std::RangeTo | Std::RangeFrom | Std::RangeToInclusive) => {
-					base.member(adt.non_enum_variant().fields[field].name.as_str())
-				}
+				// Read by a pattern of a constant, which compares each field in turn.
+				Some(
+					Std::Range
+					| Std::RangeInclusive
+					| Std::RangeTo
+					| Std::RangeFrom
+					| Std::RangeToInclusive
+					| Std::Duration,
+				) => base.member(adt.non_enum_variant().fields[field].name.as_str()),
 				Some(Std::Context | Std::NonNull | Std::Entry | Std::TableEntry) => base,
 				// `TryFromIntError`'s `IntErrorKind`.
 				Some(Std::TryFromIntError) => base.member("kind"),
@@ -1149,6 +1155,12 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	/// through held where they are now, as the borrow fixes them, for an `rs.Place` that
 	/// reads and writes it later.
 	pub(super) fn stable_target(&mut self, place: Place<'tcx>, target: Expr, span: Span, out: &mut Vec<Stmt>) -> Expr {
+		// `()`, as `&mut ()` borrows, which no variable holds and nothing can change.
+		if matches!(target.unlocated(), Expr::Lit(unit) if unit == "undefined")
+			&& self.b.t.zero_sized(place.ty(&self.mir.local_decls, self.tcx).ty)
+		{
+			return target;
+		}
 		// A store into a `Result`'s value makes the `Result` again, which a path can't.
 		for (base, elem) in self.through_aliases(place).iter_projections() {
 			if let ProjectionElem::Downcast(..) = elem
@@ -1275,6 +1287,10 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					.map(|(id, part)| StmtKind::Expr(base.clone().field(id).assign(part)).at(None))
 					.collect();
 				Expr::Arrow(vec![param], crate::ts::Type::Builtin("void"), sets)
+			}
+			// A write to `()`, which every value of its type is, changes nothing.
+			None if matches!(target.unlocated(), Expr::Lit(unit) if unit == "undefined") => {
+				Expr::Lambda(vec![param], Box::new(Expr::undefined()))
 			}
 			None => Expr::Lambda(vec![param], Box::new(target.assign(Expr::ident(value)))),
 		};

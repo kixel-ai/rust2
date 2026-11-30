@@ -293,6 +293,35 @@ pub mod cases {
 		a.weight() > b.weight()
 	}
 
+	/// A local trait named as a Lean type, whose class takes a `'`, as its method's path does,
+	/// with a default body, whose name its class's field takes.
+	pub trait Repr {
+		fn repr(&self) -> u8;
+
+		fn half(&self) -> u8 {
+			self.repr() / 2
+		}
+
+		/// A default body named by a Lean keyword, whose prime goes inside the escape.
+		fn r#match(&self) -> u8 {
+			self.repr()
+		}
+
+		/// A pure default body, whose class's field is still in `Rust.M`.
+		fn plain(&self) -> bool {
+			true
+		}
+	}
+
+	pub fn halved<R: Repr>(r: &R) -> u8 {
+		r.half() / 2
+	}
+
+	/// A call through the bound to a pure default body.
+	pub fn plainly<R: Repr>(r: &R) -> bool {
+		r.plain()
+	}
+
 	use std::collections::{BTreeMap, BTreeSet, VecDeque};
 	use std::time::Duration;
 
@@ -1451,6 +1480,295 @@ pub mod cases {
 			)
 		}
 	}
+
+	/// `scan`, whose closure decides where its items end as a consumer steps it, and adaptors
+	/// over an iterator written here, which only its `next` steps: each item is made when a
+	/// consumer asks, so a later panic never happens once `any` stops before it.
+	pub mod scans {
+		use super::adaptors::Fall;
+
+		/// The segments between `/`s, as moq-pattern's `Parts` walks a path.
+		pub struct Split<'a> {
+			pub rest: Option<&'a str>,
+		}
+
+		impl<'a> Iterator for Split<'a> {
+			type Item = &'a str;
+
+			fn next(&mut self) -> Option<&'a str> {
+				let s = self.rest?;
+				match s.find('/') {
+					Some(i) => {
+						self.rest = Some(&s[i + 1..]);
+						Some(&s[..i])
+					}
+					None => {
+						self.rest = None;
+						Some(s)
+					}
+				}
+			}
+		}
+
+		/// `s` and each prefix of it ending before a `/`, the shortest first, as moq-net's
+		/// `route::heads` makes them.
+		fn heads(s: &str) -> impl Iterator<Item = &str> {
+			let ends = Split {
+				rest: (!s.is_empty()).then_some(s),
+			}
+			.scan(0, |end, part| {
+				*end += part.len() + usize::from(*end > 0);
+				Some(*end)
+			});
+			std::iter::once(0).chain(ends).map(move |end| &s[..end])
+		}
+
+		/// Whether a prefix of `s` that `heads` makes is `n` bytes long.
+		pub fn within(s: &str, n: usize) -> bool {
+			heads(s).any(|h| h.len() == n)
+		}
+
+		/// `Fall`'s items plus `x`, which may overflow, until the 20th, where the scan stops, so a
+		/// `Fall` that never ends ends here.
+		fn plus(left: u16, step: u8, x: u8) -> impl Iterator<Item = u8> {
+			Fall { left, step }.scan(0u8, move |n, b| {
+				*n += 1;
+				if *n > 20 { None } else { Some(b + x) }
+			})
+		}
+
+		/// `plus`'s items searched, then behind a first item and doubled, which may overflow, and
+		/// before a last, which `chain` reaches once the scan stops.
+		pub fn fallen(left: u16, step: u8, x: u8, y: u8) -> (bool, bool, bool) {
+			(
+				plus(left, step, x).any(|b| b == y),
+				std::iter::once(y).chain(plus(left, step, x)).map(|b| b * 2).any(|b| b == x),
+				plus(left, step, x).chain(std::iter::once(y)).any(|b| b == y),
+			)
+		}
+
+		/// A scan over items a closure that may panic makes, and over a wide range, which it
+		/// stops once the total passes 1000.
+		pub fn totals(v: &[u8], d: u8, n: u64, y: u64) -> (bool, bool) {
+			let mut shares = v.iter().map(|&b| b / d).scan(0u8, |t, b| {
+				*t += b;
+				Some(*t)
+			});
+			let mut sums = (0..n).scan(0u64, |t, i| {
+				*t += i;
+				(*t <= 1000).then_some(*t)
+			});
+			(shares.any(|t| t == d), sums.any(|t| t == y))
+		}
+
+		/// A first item before a scan over a wide range whose filter keeps only its last index,
+		/// which `chain` steps only once the first item is past, as Rust does.
+		pub fn first_before(n: u64, y: u64) -> bool {
+			std::iter::once(y)
+				.chain((0..n).filter(|i| n - *i == 1).scan(0u64, |t, i| {
+					*t += i;
+					Some(*t)
+				}))
+				.any(|x| x == y)
+		}
+
+		/// A scan's closure made by a call that may panic, before any item is stepped.
+		fn stepper(d: u8) -> impl Fn(&mut u8, &u8) -> Option<u8> {
+			let k = 100 / d;
+			move |t, b| {
+				*t += *b / k;
+				Some(*t)
+			}
+		}
+
+		pub fn stepped(v: &[u8], d: u8, y: u8) -> bool {
+			v.iter().scan(0u8, stepper(d)).any(|t| t == y)
+		}
+
+		/// A scan of `v` or of `w`, picked on a branch, then searched.
+		pub fn picked(v: &[u8], w: &[u8], up: bool, y: u8) -> bool {
+			let f = |t: &mut u8, b: &u8| {
+				*t += *b;
+				Some(*t)
+			};
+			let mut it = if up { v.iter().scan(0u8, f) } else { w.iter().scan(1u8, f) };
+			it.any(|t| t == y)
+		}
+	}
+
+	/// Whether a map or set has ever held an item, which only `range`'s panic on bounds out of
+	/// order shows: each function readies one a way, then ranges over `a..=b`.
+	pub mod roots {
+		use std::cmp::{Ordering, Reverse};
+		use std::collections::btree_map::Entry;
+		use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+		/// A map in a type whose `==` and order are derived, which skip the flag as the map's do.
+		#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+		pub struct Rooted {
+			pub m: BTreeMap<u8, u8>,
+		}
+
+		/// The keys within `a..=b` of `m`, and within `a..b` of `s`.
+		pub fn ranged(m: &BTreeMap<u8, u8>, s: &BTreeSet<u8>, a: u8, b: u8) -> (Vec<u8>, Vec<u8>) {
+			(m.range(a..=b).map(|(k, _)| *k).collect(), s.range(a..b).copied().collect())
+		}
+
+		pub fn new_map(a: u8, b: u8) -> usize {
+			BTreeMap::<u8, u8>::new().range(a..=b).count()
+		}
+
+		pub fn default_map(a: u8, b: u8) -> usize {
+			let r = Rooted::default();
+			r.m.range(a..=b).count()
+		}
+
+		/// What `mem::take` leaves, and what it takes.
+		pub fn taken(mut m: BTreeMap<u8, u8>, a: u8, b: u8) -> (usize, usize) {
+			let t = std::mem::take(&mut m);
+			(m.range(a..=b).count(), t.range(a..=b).count())
+		}
+
+		pub fn removed(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.remove(&k);
+			m.range(a..=b).count()
+		}
+
+		pub fn popped(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.pop_first();
+			m.range(a..=b).count()
+		}
+
+		pub fn retained(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.retain(|_, v| *v > 1);
+			m.range(a..=b).count()
+		}
+
+		/// A clone, which of an empty map is a fresh one.
+		pub fn cloned(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.remove(&k);
+			m.clone().range(a..=b).count()
+		}
+
+		/// An entry matched, which inserts nothing.
+		pub fn entered(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> (bool, usize) {
+			let vacant = match m.entry(k) {
+				Entry::Vacant(_) => true,
+				Entry::Occupied(_) => false,
+			};
+			(vacant, m.range(a..=b).count())
+		}
+
+		pub fn or_inserted(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			*m.entry(k).or_insert(0) += 1;
+			m.remove(&k);
+			m.range(a..=b).count()
+		}
+
+		/// An emptied map against a fresh one, alone and in a type that derives `==` and `Ord`.
+		pub fn compared(k: u8) -> ((bool, Ordering), (bool, Ordering)) {
+			let mut e = BTreeMap::new();
+			e.insert(k, 1u8);
+			e.remove(&k);
+			let f = BTreeMap::new();
+			let (re, rf) = (Rooted { m: e.clone() }, Rooted { m: f.clone() });
+			((e == f, e.cmp(&f)), (re == rf, re.cmp(&rf)))
+		}
+
+		pub fn new_set(a: u8, b: u8) -> usize {
+			BTreeSet::<u8>::new().range(a..=b).count()
+		}
+
+		pub fn from_none(a: u8, b: u8) -> usize {
+			BTreeSet::<u8>::from([]).range(a..=b).count()
+		}
+
+		/// A set collected from what a filter keeps, which may be nothing.
+		pub fn collected(v: &[u8], a: u8, b: u8) -> usize {
+			let s: BTreeSet<u8> = v.iter().copied().filter(|x| *x > 200).collect();
+			s.range(a..=b).count()
+		}
+
+		pub fn extended(v: &[u8], a: u8, b: u8) -> usize {
+			let mut s = BTreeSet::new();
+			s.extend(v.iter().copied().filter(|x| *x > 200));
+			s.range(a..=b).count()
+		}
+
+		pub fn set_removed(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			s.range(a..=b).count()
+		}
+
+		pub fn set_popped(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.pop_first();
+			s.range(a..=b).count()
+		}
+
+		pub fn set_cloned(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			s.clone().range(a..=b).count()
+		}
+
+		/// A range a caller may have stepped past its last item, which then holds nothing.
+		pub fn range_by(m: &BTreeMap<u8, u8>, r: std::ops::RangeInclusive<u8>) -> usize {
+			m.range(r).count()
+		}
+
+		/// A set built from equal maps keeps the last, here the one that held an entry.
+		pub fn last_kept(k: u8, a: u8, b: u8) -> usize {
+			let mut e = BTreeMap::new();
+			e.insert(k, 1u8);
+			e.remove(&k);
+			let s = BTreeSet::from([BTreeMap::new(), e]);
+			s.first().map_or(0, BTreeMap::len) + s.first().expect("one item").range(a..=b).count()
+		}
+
+		pub trait HasMap {
+			type Map;
+		}
+
+		pub struct Marker;
+
+		impl HasMap for Marker {
+			type Map = BTreeMap<u8, u8>;
+		}
+
+		/// A map an associated type names, which Lean holds as a map, with no `DecidableEq`.
+		pub struct Projected {
+			pub m: <Marker as HasMap>::Map,
+		}
+
+		pub fn projected(k: u8) -> usize {
+			let mut p = Projected { m: BTreeMap::new() };
+			p.m.insert(k, 1);
+			p.m.len()
+		}
+
+		/// `cloned` over references to maps, which copies each reference.
+		pub fn cloned_refs(ms: &[&BTreeMap<u8, u8>]) -> usize {
+			ms.iter().cloned().filter(|m| m.is_empty()).count()
+		}
+
+		/// An emptied set against a fresh one, in an `Option`, a `VecDeque`, and a `Reverse`.
+		pub fn set_compared(k: u8) -> (bool, (bool, bool)) {
+			let mut e = BTreeSet::new();
+			e.insert(k);
+			e.remove(&k);
+			let (mut q, mut r) = (VecDeque::new(), VecDeque::new());
+			q.push_back(e.clone());
+			r.push_back(BTreeSet::new());
+			let o = Some(e.clone()) == Some(BTreeSet::new());
+			(o, (q == r, Reverse(e) == Reverse(BTreeSet::new())))
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1530,6 +1848,28 @@ pub mod refused {
 		dup(t)
 	}
 
+	pub fn clone_left<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	pub fn clone_right<U: Clone>(u: &U) -> U {
+		u.clone()
+	}
+
+	/// Passes both its parameters on, so one instantiation of it relies on two cloning functions.
+	pub fn relay<T: Clone, U: Clone>(t: &T, u: &U) -> (T, U) {
+		(clone_left(t), clone_right(u))
+	}
+
+	/// Instantiates `relay` at `Reset` twice in one place the translation does not reach, so both
+	/// `clone_left` and `clone_right` are refused.
+	pub static RELAYED: fn(&Reset, &Reset) -> (Reset, Reset) = relay::<Reset, Reset>;
+
+	/// Calls a function through a closure, whose refused callee its row names.
+	pub fn left_mapped(o: Option<u8>) -> Option<u8> {
+		o.map(|b| clone_left(&b))
+	}
+
 	pub fn dup_byte(b: &u8) -> u8 {
 		dup(b)
 	}
@@ -1543,12 +1883,28 @@ pub mod refused {
 		}
 	}
 
-	/// `Reset`'s `clone` does not copy, so `dup` is refused at this instantiation.
+	/// `Reset`'s `clone` does not copy, so this function, which instantiates `dup` with it, is
+	/// refused, while `dup` translates for the types that copy.
 	pub fn dup_reset(r: &Reset) -> Reset {
 		dup_via(r)
 	}
 
-	/// A static can name an instantiation no function does.
+	pub fn dup_kept<T: Clone>(t: &T) -> T {
+		t.clone()
+	}
+
+	/// `dup_kept` at a type that copies, which translates though `kept_reset` is refused.
+	pub fn kept_byte(b: &u8) -> u8 {
+		dup_kept(b)
+	}
+
+	/// Instantiates `dup_kept` at `Reset`, so this function is refused, not `dup_kept`.
+	pub fn kept_reset(r: &Reset) -> Reset {
+		dup_kept(r)
+	}
+
+	/// A static can name an instantiation no function does. The translation does not reach it,
+	/// so `dup` itself is refused, whose Lean would be wrong at `Reset`.
 	pub static RESET: fn(&Reset) -> Reset = dup::<Reset>;
 
 	/// The iterator is made before the loop, so each pass's `any` resumes where the last
@@ -1714,7 +2070,8 @@ pub mod refused {
 		}
 	}
 
-	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy.
+	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy, so
+	/// this function is refused.
 	pub fn again_reset(r: Reset) -> Vec<Reset> {
 		Again { item: r, left: 2 }.collect()
 	}
@@ -1828,6 +2185,91 @@ pub mod refused {
 		Folded.count()
 	}
 
+	pub enum Shade {
+		Dark,
+		Light,
+	}
+
+	/// An enum cast to its discriminant.
+	pub fn shade_code(s: Shade) -> u8 {
+		s as u8
+	}
+
+	/// An iterator stepped by its `next`, held in a field.
+	pub struct Falls {
+		pub it: std::iter::Chain<super::cases::adaptors::Fall, super::cases::adaptors::Fall>,
+	}
+
+	pub fn falls_any(f: Falls) -> bool {
+		let mut it = f.it;
+		it.any(|b| b == 3)
+	}
+
+	pub trait HasIter {
+		type Iter;
+	}
+
+	pub struct Marker;
+
+	impl HasIter for Marker {
+		type Iter = std::iter::Chain<super::cases::adaptors::Fall, super::cases::adaptors::Fall>;
+	}
+
+	/// The same iterator, named in a field by an associated type.
+	pub struct FallsVia {
+		pub it: <Marker as HasIter>::Iter,
+	}
+
+	pub fn falls_via(f: FallsVia) -> bool {
+		let mut it = f.it;
+		it.any(|b| b == 3)
+	}
+
+	/// `Folded` mapped, whose own `fold` an adaptor's `try_fold` may call instead of `next`.
+	pub fn map_folded() -> bool {
+		Folded.map(|x| x + 1).any(|x| x == 2)
+	}
+
+	fn running(v: &[u8]) -> impl Iterator<Item = u8> {
+		v.iter().scan(0u8, |t, b| {
+			*t ^= *b;
+			Some(*t)
+		})
+	}
+
+	/// A scan counted, which reads every item.
+	pub fn scan_counted(v: &[u8]) -> usize {
+		running(v).count()
+	}
+
+	/// A scan stepped by a `for` loop.
+	pub fn scan_looped(v: &[u8]) -> u8 {
+		let mut last = 0;
+		for t in running(v) {
+			last = t;
+		}
+		last
+	}
+
+	/// A scan filtered.
+	pub fn scan_filtered(v: &[u8]) -> bool {
+		running(v).filter(|t| *t > 3).any(|t| t == 9)
+	}
+
+	/// A scan by a closure that changes what it captures.
+	pub fn scan_stateful(v: &[u8]) -> (bool, u8) {
+		let mut seen = 0u8;
+		let found = v
+			.iter()
+			.scan(0u8, |t, b| {
+				seen ^= 1;
+				*t ^= *b;
+				Some(*t)
+			})
+			.any(|t| t == 9);
+		(found, seen)
+	}
+
 	/// An integer summed from items of another type, by an impl written here.
 	pub struct Reading(pub u8);
 
@@ -1870,6 +2312,20 @@ pub mod refused {
 
 	pub fn recursive(n: u8) -> u8 {
 		if n == 0 { 0 } else { recursive(n - 1) }
+	}
+
+	/// Each of two functions calling the other, which neither translates without.
+	pub fn ping(n: u8) -> u8 {
+		if n == 0 { 0 } else { pong(n - 1) }
+	}
+
+	fn pong(n: u8) -> u8 {
+		ping(n)
+	}
+
+	/// A caller of a refused function.
+	pub fn calls_recursive(n: u8) -> u8 {
+		recursive(n) + 1
 	}
 
 	pub fn reborrow(v: &mut [u8]) -> &mut u8 {
@@ -2082,10 +2538,24 @@ pub mod refused {
 		v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| c + b)).count()
 	}
 
-	/// `BTreeMap::range`, which panics on bounds out of order only once the map has held an
-	/// entry, even one since removed.
-	pub fn range_of(m: &std::collections::BTreeMap<u8, u8>, a: u8, b: u8) -> usize {
-		m.range(a..=b).count()
+	/// A range unbounded on one side, which has no model.
+	pub fn range_from(m: &std::collections::BTreeMap<u8, u8>, a: u8) -> usize {
+		m.range(a..).count()
+	}
+
+	/// A set passed where `PartialEq` is bound, whose Lean instance is a `DecidableEq`, which a
+	/// set has none of.
+	pub fn same_sets(a: &BTreeSet<u8>, b: &BTreeSet<u8>) -> bool {
+		same(a, b)
+	}
+
+	fn same<T: PartialEq>(a: &T, b: &T) -> bool {
+		a == b
+	}
+
+	/// A map of sets, whose clone clones each set, which forgets whether it held an item.
+	pub fn clone_nested(m: &std::collections::BTreeMap<u8, BTreeSet<u8>>) -> std::collections::BTreeMap<u8, BTreeSet<u8>> {
+		m.clone()
 	}
 
 	/// Stepping a `RangeInclusive`, which keeps whether it is exhausted.

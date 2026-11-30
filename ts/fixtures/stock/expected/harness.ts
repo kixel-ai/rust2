@@ -2,8 +2,11 @@
 
 import * as rs from "./rs.ts";
 import { bytesMut, far, reclaims, reads, deques, dyns, late, vecSpares, chunks, slices as buf_slices, writes, edits, owners, chains, vectored, strings as buf_strings, scalarEncodes } from "./buf.ts";
+import { isSomeAnd$1s2u5lz, unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
 import { strings as fixed_strings } from "./fixed.ts";
+import * as Forward from "./harness.Forward.ts";
 import * as Owner from "./harness.Owner.ts";
+import * as Xorshift from "./harness.Xorshift.ts";
 import { map as maps_map, table, capacity, linked, linkedIters, nested, ownHasher, ownFromIter, equal, defaultHasher } from "./maps.ts";
 import { ranges } from "./ranges.ts";
 import { ops, copies, zero, waiters } from "./small.ts";
@@ -51,7 +54,7 @@ export function cases(): rs.Vec<[string, (a0: rs.ByteSlice, a1: rs.ByteVec) => u
 		ops(a018.data, a018.start, a018.length, a118);
 	}] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["small::copies", (a019: rs.ByteSlice, a119: rs.ByteVec): undefined => {
 		copies(a019.data, a019.start, a019.length, a119);
-	}] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["small::zero", zero as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["small::waiters", waiters as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["buf::scalar_encodes", scalarEncodes as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["small::zero", zero as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["small::waiters", waiters as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["buf::scalar_encodes", scalarEncodes as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined], ["seeded", seeded as (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] as [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined]]);
 }
 
 /** Run one case. */
@@ -203,9 +206,9 @@ export function random(dataData: Uint8Array, dataStart: number, dataLen: number,
 		const kind: rs.u8 = dataData[dataStart];
 		const a: rs.u8 = dataData[dataStart + 1];
 		const b: rs.u8 = dataData[dataStart + 2];
-		rs.randRng();
+		const rng: rs.ThreadRng = rs.randRng();
 		b1: {
-			const _10: rs.u8 = rs.u8Rem(kind, 10);
+			const _10: rs.u8 = rs.u8Rem(kind, 11);
 			if (_10 === 0) {
 				const range4 = new rs.Range(a, b);
 				const x: rs.u8 = rs.randRange(range4.start, range4.end, 8, false) as rs.u8;
@@ -294,14 +297,36 @@ export function random(dataData: Uint8Array, dataStart: number, dataLen: number,
 					const _112: rs.u64 = rs.randRangeToInclusive({ end: hi4, inclusive: true }.end, 64) as rs.u64;
 					inRange = typeof _112 === "number" && typeof hi4 === "number" ? _112 <= hi4 : rs.u64Le(_112, hi4);
 				}
+			} else if (_10 === 9) {
+				const forward: Forward.Forward = { _0: rng };
+				const _119: [rs.u32, rs.u64] = [rs.resultUnwrap(Forward.tryNextU32$rand_TryRng(forward), (value: never, _f: rs.Formatter) => rs.unreachable(value)), rs.resultUnwrap(Forward.tryNextU64$rand_TryRng(forward), (value: never, _f: rs.Formatter) => rs.unreachable(value))];
+				const x7: rs.u32 = _119[0];
+				const y: rs.u64 = _119[1];
+				const bytes: Uint8Array = rs.bytes(3);
+				Forward.tryFillBytes$rand_TryRng(forward, rs.byteSliceFrom(bytes));
+				rs.resultUnwrap(rs.OK as rs.Result<undefined, never>, (value: never, _f: rs.Formatter) => rs.unreachable(value));
+				const _134: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(a, rs.max(b, a), rs.u8Step);
+				const rng2 = forward;
+				b3: {
+					const z: rs.u8 = rs.randRangeInclusiveWith(_134, 8, false, () => Forward.tryNextU32$rand_TryRng(rng2), () => Forward.tryNextU64$rand_TryRng(rng2)) as rs.u8;
+					const _137: rs.u64 = x7 as rs.u64;
+					const _138: rs.u64 = x7 as rs.u64;
+					if (typeof _137 === "number" && typeof _138 === "number" ? _137 === _138 : rs.u64Eq(_137, _138)) {
+						if (typeof y === "number" && typeof y === "number" ? y === y : rs.u64Eq(y, y)) {
+							inRange = z >= a;
+							break b3;
+						}
+					}
+					inRange = false;
+				}
 			} else {
-				const _117: [rs.u64, rs.i16] = [rs.randInt(64, false) as rs.u64, rs.randInt(16, true) as rs.i16];
-				const x7: rs.u64 = _117[0];
-				const y: rs.i16 = _117[1];
+				const _142: [rs.u64, rs.i16] = [rs.randInt(64, false) as rs.u64, rs.randInt(16, true) as rs.i16];
+				const x8: rs.u64 = _142[0];
+				const y2: rs.i16 = _142[1];
 				rs.randRng();
 				const flag: boolean = rs.randBool();
-				if (typeof x7 === "number" && typeof x7 === "number" ? x7 === x7 : rs.u64Eq(x7, x7)) {
-					if (y === y) {
+				if (typeof x8 === "number" && typeof x8 === "number" ? x8 === x8 : rs.u64Eq(x8, x8)) {
+					if (y2 === y2) {
 						if (!flag) {
 							inRange = !flag;
 							break b1;
@@ -314,6 +339,396 @@ export function random(dataData: Uint8Array, dataStart: number, dataLen: number,
 			}
 		}
 		rs.byteVecPush(out, inRange ? 1 : 0);
+	}
+}
+
+/** Up to 16 big-endian bytes of `data` from `from` on, zero-padded on the right. */
+export function word(data: rs.ByteSlice, from: rs.usize): rs.u128 {
+	const buf: Uint8Array = rs.bytes(16);
+	const part: rs.ByteSlice = option_unwrapOr$0yvilko(rs.byteSliceGetRange(data, from), rs.byteSliceFrom(Uint8Array.of()));
+	const n: rs.usize = rs.min(part.length, 16);
+	rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(buf), 0, n), rs.byteSliceRange(part, 0, n));
+	return rs.u128FromBeBytes(buf);
+}
+
+/**
+ * `RngExt`'s `random` and `random_range` of a generator of the crate's own, which the
+ * seed in the input picks the stream of: every integer type and `bool`, each form of range,
+ * a range of every value, which takes another draw, and a range that is empty, which panics.
+ * The values agree only if each draw is the next that `rand` takes, in its order.
+ */
+export function seeded(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const rng: Xorshift.Xorshift = { _0: rs.u64Or(rs.u64Cast(word(data, 0)), 1) };
+	const _9: [rs.u128, rs.u128] = [word(data, 8), word(data, 24)];
+	const a: rs.u128 = _9[0];
+	const b: rs.u128 = _9[1];
+	const shift: rs.u32 = rs.u8Rem(option_unwrapOr$1fr498u(rs.byteSliceGet(data, 40), 0), 128) as rs.u32;
+	const _20: [rs.u128, rs.u128] = [rs.u128Shr(a, shift), rs.u128Shr(b, shift)];
+	const a2: rs.u128 = _20[0];
+	const b2: rs.u128 = _20[1];
+	const rng2 = rng;
+	rs.byteVecPush(out, rs.randBoolWith(() => Xorshift.tryNextU32$rand_TryRng(rng2)) ? 1 : 0);
+	const _31: [rs.u8, rs.u8] = [rs.u128Low(a2) & 0xff, rs.u128Low(b2) & 0xff];
+	const x: rs.u8 = _31[0];
+	const y: rs.u8 = _31[1];
+	const _36: [rs.u8, rs.u8] = [rs.min(x, y), rs.max(x, y)];
+	const lo: rs.u8 = _36[0];
+	const hi: rs.u8 = _36[1];
+	const near: rs.u8 = rs.u8SaturatingAdd(lo, rs.u128Low(rs.u128Rem(rs.u128Shr(b2, 8), 7)) & 0xff);
+	const rng3 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randWith(8, false, () => Xorshift.tryNextU32$rand_TryRng(rng3), () => Xorshift.tryNextU64$rand_TryRng(rng3)) as rs.u8)), undefined, true);
+	if (lo < hi) {
+		const rng4 = rng;
+		const range = new rs.Range(lo, hi);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeWith(range.start, range.end, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng4), () => Xorshift.tryNextU64$rand_TryRng(rng4)) as rs.u8)), undefined, true);
+	}
+	if (lo < near) {
+		const rng5 = rng;
+		const range2 = new rs.Range(lo, near);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeWith(range2.start, range2.end, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng5), () => Xorshift.tryNextU64$rand_TryRng(rng5)) as rs.u8)), undefined, true);
+	}
+	const _66: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo, hi, rs.u8Step);
+	const rng6 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeInclusiveWith(_66, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng6), () => Xorshift.tryNextU64$rand_TryRng(rng6)) as rs.u8)), undefined, true);
+	const _71: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo, near, rs.u8Step);
+	const rng7 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeInclusiveWith(_71, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng7), () => Xorshift.tryNextU64$rand_TryRng(rng7)) as rs.u8)), undefined, true);
+	const _76: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+	const rng8 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeInclusiveWith(_76, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng8), () => Xorshift.tryNextU64$rand_TryRng(rng8)) as rs.u8)), undefined, true);
+	const _81: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo, lo, rs.u8Step);
+	const rng9 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeInclusiveWith(_81, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng9), () => Xorshift.tryNextU64$rand_TryRng(rng9)) as rs.u8)), undefined, true);
+	const hi2: rs.u8 = rs.max(rs.u128Low(a2) & 0xff, rs.u128Low(b2) & 0xff);
+	if (hi2 > 0) {
+		const rng10 = rng;
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeWith(0, { end: hi2 }.end, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng10), () => Xorshift.tryNextU64$rand_TryRng(rng10)) as rs.u8)), undefined, true);
+	}
+	const rng11 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u8ToBeBytes(rs.randRangeToInclusiveWith({ end: hi2, inclusive: true }.end, 8, false, () => Xorshift.tryNextU32$rand_TryRng(rng11), () => Xorshift.tryNextU64$rand_TryRng(rng11)) as rs.u8)), undefined, true);
+	const _98: [rs.u16, rs.u16] = [rs.u128Low(a2) & 0xffff, rs.u128Low(b2) & 0xffff];
+	const x2: rs.u16 = _98[0];
+	const y2: rs.u16 = _98[1];
+	const _103: [rs.u16, rs.u16] = [rs.min(x2, y2), rs.max(x2, y2)];
+	const lo2: rs.u16 = _103[0];
+	const hi3: rs.u16 = _103[1];
+	const near2: rs.u16 = rs.u16SaturatingAdd(lo2, rs.u128Low(rs.u128Rem(rs.u128Shr(b2, 8), 7)) & 0xffff);
+	const rng12 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randWith(16, false, () => Xorshift.tryNextU32$rand_TryRng(rng12), () => Xorshift.tryNextU64$rand_TryRng(rng12)) as rs.u16)), undefined, true);
+	if (lo2 < hi3) {
+		const rng13 = rng;
+		const range3 = new rs.Range(lo2, hi3);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeWith(range3.start, range3.end, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng13), () => Xorshift.tryNextU64$rand_TryRng(rng13)) as rs.u16)), undefined, true);
+	}
+	if (lo2 < near2) {
+		const rng14 = rng;
+		const range4 = new rs.Range(lo2, near2);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeWith(range4.start, range4.end, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng14), () => Xorshift.tryNextU64$rand_TryRng(rng14)) as rs.u16)), undefined, true);
+	}
+	const _133: rs.RangeInclusive<rs.u16> = new rs.RangeInclusive(lo2, hi3, rs.u16Step);
+	const rng15 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeInclusiveWith(_133, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng15), () => Xorshift.tryNextU64$rand_TryRng(rng15)) as rs.u16)), undefined, true);
+	const _138: rs.RangeInclusive<rs.u16> = new rs.RangeInclusive(lo2, near2, rs.u16Step);
+	const rng16 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeInclusiveWith(_138, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng16), () => Xorshift.tryNextU64$rand_TryRng(rng16)) as rs.u16)), undefined, true);
+	const _143: rs.RangeInclusive<rs.u16> = new rs.RangeInclusive(0, 65535, rs.u16Step);
+	const rng17 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeInclusiveWith(_143, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng17), () => Xorshift.tryNextU64$rand_TryRng(rng17)) as rs.u16)), undefined, true);
+	const _148: rs.RangeInclusive<rs.u16> = new rs.RangeInclusive(lo2, lo2, rs.u16Step);
+	const rng18 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeInclusiveWith(_148, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng18), () => Xorshift.tryNextU64$rand_TryRng(rng18)) as rs.u16)), undefined, true);
+	const hi4: rs.u16 = rs.max(rs.u128Low(a2) & 0xffff, rs.u128Low(b2) & 0xffff);
+	if (hi4 > 0) {
+		const rng19 = rng;
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeWith(0, { end: hi4 }.end, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng19), () => Xorshift.tryNextU64$rand_TryRng(rng19)) as rs.u16)), undefined, true);
+	}
+	const rng20 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(rs.randRangeToInclusiveWith({ end: hi4, inclusive: true }.end, 16, false, () => Xorshift.tryNextU32$rand_TryRng(rng20), () => Xorshift.tryNextU64$rand_TryRng(rng20)) as rs.u16)), undefined, true);
+	const _165: [rs.u32, rs.u32] = [rs.u128Low(a2), rs.u128Low(b2)];
+	const x3: rs.u32 = _165[0];
+	const y3: rs.u32 = _165[1];
+	const _170: [rs.u32, rs.u32] = [rs.min(x3, y3), rs.max(x3, y3)];
+	const lo3: rs.u32 = _170[0];
+	const hi5: rs.u32 = _170[1];
+	const near3: rs.u32 = rs.u32SaturatingAdd(lo3, rs.u128Low(rs.u128Rem(rs.u128Shr(b2, 8), 7)));
+	const rng21 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randWith(32, false, () => Xorshift.tryNextU32$rand_TryRng(rng21), () => Xorshift.tryNextU64$rand_TryRng(rng21)) as rs.u32)), undefined, true);
+	if (lo3 < hi5) {
+		const rng22 = rng;
+		const range5 = new rs.Range(lo3, hi5);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeWith(range5.start, range5.end, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng22), () => Xorshift.tryNextU64$rand_TryRng(rng22)) as rs.u32)), undefined, true);
+	}
+	if (lo3 < near3) {
+		const rng23 = rng;
+		const range6 = new rs.Range(lo3, near3);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeWith(range6.start, range6.end, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng23), () => Xorshift.tryNextU64$rand_TryRng(rng23)) as rs.u32)), undefined, true);
+	}
+	const _200: rs.RangeInclusive<rs.u32> = new rs.RangeInclusive(lo3, hi5, rs.u32Step);
+	const rng24 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeInclusiveWith(_200, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng24), () => Xorshift.tryNextU64$rand_TryRng(rng24)) as rs.u32)), undefined, true);
+	const _205: rs.RangeInclusive<rs.u32> = new rs.RangeInclusive(lo3, near3, rs.u32Step);
+	const rng25 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeInclusiveWith(_205, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng25), () => Xorshift.tryNextU64$rand_TryRng(rng25)) as rs.u32)), undefined, true);
+	const _210: rs.RangeInclusive<rs.u32> = new rs.RangeInclusive(0, 4294967295, rs.u32Step);
+	const rng26 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeInclusiveWith(_210, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng26), () => Xorshift.tryNextU64$rand_TryRng(rng26)) as rs.u32)), undefined, true);
+	const _215: rs.RangeInclusive<rs.u32> = new rs.RangeInclusive(lo3, lo3, rs.u32Step);
+	const rng27 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeInclusiveWith(_215, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng27), () => Xorshift.tryNextU64$rand_TryRng(rng27)) as rs.u32)), undefined, true);
+	const hi6: rs.u32 = rs.max(rs.u128Low(a2), rs.u128Low(b2));
+	if (hi6 > 0) {
+		const rng28 = rng;
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeWith(0, { end: hi6 }.end, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng28), () => Xorshift.tryNextU64$rand_TryRng(rng28)) as rs.u32)), undefined, true);
+	}
+	const rng29 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(rs.randRangeToInclusiveWith({ end: hi6, inclusive: true }.end, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng29), () => Xorshift.tryNextU64$rand_TryRng(rng29)) as rs.u32)), undefined, true);
+	const _232: [rs.u64, rs.u64] = [rs.u64Cast(a2), rs.u64Cast(b2)];
+	const x4: rs.u64 = _232[0];
+	const y4: rs.u64 = _232[1];
+	const _237: [rs.u64, rs.u64] = [rs.u64Min(x4, y4), rs.u64Max(x4, y4)];
+	const lo4: rs.u64 = _237[0];
+	const hi7: rs.u64 = _237[1];
+	const near4: rs.u64 = rs.u64SaturatingAdd(lo4, rs.u64Cast(rs.u128Rem(rs.u128Shr(b2, 8), 7)));
+	const rng30 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randWith(64, false, () => Xorshift.tryNextU32$rand_TryRng(rng30), () => Xorshift.tryNextU64$rand_TryRng(rng30)) as rs.u64)), undefined, true);
+	if (typeof lo4 === "number" && typeof hi7 === "number" ? lo4 < hi7 : rs.u64Lt(lo4, hi7)) {
+		const rng31 = rng;
+		const range7 = new rs.Range(lo4, hi7, rs.u64Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeWith(range7.start, range7.end, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng31), () => Xorshift.tryNextU64$rand_TryRng(rng31)) as rs.u64)), undefined, true);
+	}
+	if (typeof lo4 === "number" && typeof near4 === "number" ? lo4 < near4 : rs.u64Lt(lo4, near4)) {
+		const rng32 = rng;
+		const range8 = new rs.Range(lo4, near4, rs.u64Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeWith(range8.start, range8.end, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng32), () => Xorshift.tryNextU64$rand_TryRng(rng32)) as rs.u64)), undefined, true);
+	}
+	const _267: rs.RangeInclusive<rs.u64> = new rs.RangeInclusive(lo4, hi7, rs.u64Step);
+	const rng33 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeInclusiveWith(_267, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng33), () => Xorshift.tryNextU64$rand_TryRng(rng33)) as rs.u64)), undefined, true);
+	const _272: rs.RangeInclusive<rs.u64> = new rs.RangeInclusive(lo4, near4, rs.u64Step);
+	const rng34 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeInclusiveWith(_272, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng34), () => Xorshift.tryNextU64$rand_TryRng(rng34)) as rs.u64)), undefined, true);
+	const _277: rs.RangeInclusive<rs.u64> = new rs.RangeInclusive(0, { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, rs.u64Step);
+	const rng35 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeInclusiveWith(_277, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng35), () => Xorshift.tryNextU64$rand_TryRng(rng35)) as rs.u64)), undefined, true);
+	const _282: rs.RangeInclusive<rs.u64> = new rs.RangeInclusive(lo4, lo4, rs.u64Step);
+	const rng36 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeInclusiveWith(_282, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng36), () => Xorshift.tryNextU64$rand_TryRng(rng36)) as rs.u64)), undefined, true);
+	const hi8: rs.u64 = rs.u64Max(rs.u64Cast(a2), rs.u64Cast(b2));
+	if (typeof hi8 === "number" ? hi8 > 0 : rs.u64Gt(hi8, 0)) {
+		const rng37 = rng;
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeWith(0, { end: hi8 }.end, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng37), () => Xorshift.tryNextU64$rand_TryRng(rng37)) as rs.u64)), undefined, true);
+	}
+	const rng38 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.randRangeToInclusiveWith({ end: hi8, inclusive: true }.end, 64, false, () => Xorshift.tryNextU32$rand_TryRng(rng38), () => Xorshift.tryNextU64$rand_TryRng(rng38)) as rs.u64)), undefined, true);
+	const x5: rs.u128 = a2;
+	const y5: rs.u128 = b2;
+	const _302: [rs.u128, rs.u128] = [rs.u128Min(x5, y5), rs.u128Max(x5, y5)];
+	const lo5: rs.u128 = _302[0];
+	const hi9: rs.u128 = _302[1];
+	const near5: rs.u128 = rs.u128SaturatingAdd(lo5, rs.u128Rem(rs.u128Shr(b2, 8), 7));
+	const rng39 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randWith(128, false, () => Xorshift.tryNextU32$rand_TryRng(rng39), () => Xorshift.tryNextU64$rand_TryRng(rng39)) as rs.u128)), undefined, true);
+	if (typeof lo5 === "number" && typeof hi9 === "number" ? lo5 < hi9 : rs.u128Lt(lo5, hi9)) {
+		const rng40 = rng;
+		const range9 = new rs.Range(lo5, hi9, rs.u128Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeWith(range9.start, range9.end, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng40), () => Xorshift.tryNextU64$rand_TryRng(rng40)) as rs.u128)), undefined, true);
+	}
+	if (typeof lo5 === "number" && typeof near5 === "number" ? lo5 < near5 : rs.u128Lt(lo5, near5)) {
+		const rng41 = rng;
+		const range10 = new rs.Range(lo5, near5, rs.u128Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeWith(range10.start, range10.end, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng41), () => Xorshift.tryNextU64$rand_TryRng(rng41)) as rs.u128)), undefined, true);
+	}
+	const _331: rs.RangeInclusive<rs.u128> = new rs.RangeInclusive(lo5, hi9, rs.u128Step);
+	const rng42 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeInclusiveWith(_331, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng42), () => Xorshift.tryNextU64$rand_TryRng(rng42)) as rs.u128)), undefined, true);
+	const _336: rs.RangeInclusive<rs.u128> = new rs.RangeInclusive(lo5, near5, rs.u128Step);
+	const rng43 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeInclusiveWith(_336, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng43), () => Xorshift.tryNextU64$rand_TryRng(rng43)) as rs.u128)), undefined, true);
+	const _341: rs.RangeInclusive<rs.u128> = new rs.RangeInclusive(0, { hi: 0xffffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.u128, rs.u128Step);
+	const rng44 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeInclusiveWith(_341, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng44), () => Xorshift.tryNextU64$rand_TryRng(rng44)) as rs.u128)), undefined, true);
+	const _346: rs.RangeInclusive<rs.u128> = new rs.RangeInclusive(lo5, lo5, rs.u128Step);
+	const rng45 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeInclusiveWith(_346, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng45), () => Xorshift.tryNextU64$rand_TryRng(rng45)) as rs.u128)), undefined, true);
+	const hi10: rs.u128 = rs.u128Max(a2, b2);
+	if (typeof hi10 === "number" ? hi10 > 0 : rs.u128Gt(hi10, 0)) {
+		const rng46 = rng;
+		rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeWith(0, { end: hi10 }.end, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng46), () => Xorshift.tryNextU64$rand_TryRng(rng46)) as rs.u128)), undefined, true);
+	}
+	const rng47 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.u128ToBeBytes(rs.randRangeToInclusiveWith({ end: hi10, inclusive: true }.end, 128, false, () => Xorshift.tryNextU32$rand_TryRng(rng47), () => Xorshift.tryNextU64$rand_TryRng(rng47)) as rs.u128)), undefined, true);
+	const _361: [rs.i8, rs.i8] = [(rs.u128Low(a2) << 24) >> 24, (rs.u128Low(b2) << 24) >> 24];
+	const x6: rs.i8 = _361[0];
+	const y6: rs.i8 = _361[1];
+	const _366: [rs.i8, rs.i8] = [rs.min(x6, y6), rs.max(x6, y6)];
+	const lo6: rs.i8 = _366[0];
+	const hi11: rs.i8 = _366[1];
+	const near6: rs.i8 = rs.i8SaturatingAdd(lo6, (rs.u128Low(rs.u128Rem(rs.u128Shr(b2, 8), 7)) << 24) >> 24);
+	const rng48 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randWith(8, true, () => Xorshift.tryNextU32$rand_TryRng(rng48), () => Xorshift.tryNextU64$rand_TryRng(rng48)) as rs.i8)), undefined, true);
+	if (lo6 < hi11) {
+		const rng49 = rng;
+		const range11 = new rs.Range(lo6, hi11);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randRangeWith(range11.start, range11.end, 8, true, () => Xorshift.tryNextU32$rand_TryRng(rng49), () => Xorshift.tryNextU64$rand_TryRng(rng49)) as rs.i8)), undefined, true);
+	}
+	if (lo6 < near6) {
+		const rng50 = rng;
+		const range12 = new rs.Range(lo6, near6);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randRangeWith(range12.start, range12.end, 8, true, () => Xorshift.tryNextU32$rand_TryRng(rng50), () => Xorshift.tryNextU64$rand_TryRng(rng50)) as rs.i8)), undefined, true);
+	}
+	const _396: rs.RangeInclusive<rs.i8> = new rs.RangeInclusive(lo6, hi11, rs.i8Step);
+	const rng51 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randRangeInclusiveWith(_396, 8, true, () => Xorshift.tryNextU32$rand_TryRng(rng51), () => Xorshift.tryNextU64$rand_TryRng(rng51)) as rs.i8)), undefined, true);
+	const _401: rs.RangeInclusive<rs.i8> = new rs.RangeInclusive(lo6, near6, rs.i8Step);
+	const rng52 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randRangeInclusiveWith(_401, 8, true, () => Xorshift.tryNextU32$rand_TryRng(rng52), () => Xorshift.tryNextU64$rand_TryRng(rng52)) as rs.i8)), undefined, true);
+	const _406: rs.RangeInclusive<rs.i8> = new rs.RangeInclusive(-128, 127, rs.i8Step);
+	const rng53 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randRangeInclusiveWith(_406, 8, true, () => Xorshift.tryNextU32$rand_TryRng(rng53), () => Xorshift.tryNextU64$rand_TryRng(rng53)) as rs.i8)), undefined, true);
+	const _411: rs.RangeInclusive<rs.i8> = new rs.RangeInclusive(lo6, lo6, rs.i8Step);
+	const rng54 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i8ToBeBytes(rs.randRangeInclusiveWith(_411, 8, true, () => Xorshift.tryNextU32$rand_TryRng(rng54), () => Xorshift.tryNextU64$rand_TryRng(rng54)) as rs.i8)), undefined, true);
+	const _414: [rs.i16, rs.i16] = [(rs.u128Low(a2) << 16) >> 16, (rs.u128Low(b2) << 16) >> 16];
+	const x7: rs.i16 = _414[0];
+	const y7: rs.i16 = _414[1];
+	const _419: [rs.i16, rs.i16] = [rs.min(x7, y7), rs.max(x7, y7)];
+	const lo7: rs.i16 = _419[0];
+	const hi12: rs.i16 = _419[1];
+	const near7: rs.i16 = rs.i16SaturatingAdd(lo7, (rs.u128Low(rs.u128Rem(rs.u128Shr(b2, 8), 7)) << 16) >> 16);
+	const rng55 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randWith(16, true, () => Xorshift.tryNextU32$rand_TryRng(rng55), () => Xorshift.tryNextU64$rand_TryRng(rng55)) as rs.i16)), undefined, true);
+	if (lo7 < hi12) {
+		const rng56 = rng;
+		const range13 = new rs.Range(lo7, hi12);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randRangeWith(range13.start, range13.end, 16, true, () => Xorshift.tryNextU32$rand_TryRng(rng56), () => Xorshift.tryNextU64$rand_TryRng(rng56)) as rs.i16)), undefined, true);
+	}
+	if (lo7 < near7) {
+		const rng57 = rng;
+		const range14 = new rs.Range(lo7, near7);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randRangeWith(range14.start, range14.end, 16, true, () => Xorshift.tryNextU32$rand_TryRng(rng57), () => Xorshift.tryNextU64$rand_TryRng(rng57)) as rs.i16)), undefined, true);
+	}
+	const _449: rs.RangeInclusive<rs.i16> = new rs.RangeInclusive(lo7, hi12, rs.i16Step);
+	const rng58 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randRangeInclusiveWith(_449, 16, true, () => Xorshift.tryNextU32$rand_TryRng(rng58), () => Xorshift.tryNextU64$rand_TryRng(rng58)) as rs.i16)), undefined, true);
+	const _454: rs.RangeInclusive<rs.i16> = new rs.RangeInclusive(lo7, near7, rs.i16Step);
+	const rng59 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randRangeInclusiveWith(_454, 16, true, () => Xorshift.tryNextU32$rand_TryRng(rng59), () => Xorshift.tryNextU64$rand_TryRng(rng59)) as rs.i16)), undefined, true);
+	const _459: rs.RangeInclusive<rs.i16> = new rs.RangeInclusive(-32768, 32767, rs.i16Step);
+	const rng60 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randRangeInclusiveWith(_459, 16, true, () => Xorshift.tryNextU32$rand_TryRng(rng60), () => Xorshift.tryNextU64$rand_TryRng(rng60)) as rs.i16)), undefined, true);
+	const _464: rs.RangeInclusive<rs.i16> = new rs.RangeInclusive(lo7, lo7, rs.i16Step);
+	const rng61 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i16ToBeBytes(rs.randRangeInclusiveWith(_464, 16, true, () => Xorshift.tryNextU32$rand_TryRng(rng61), () => Xorshift.tryNextU64$rand_TryRng(rng61)) as rs.i16)), undefined, true);
+	const _467: [rs.i32, rs.i32] = [rs.u128Low(a2) | 0, rs.u128Low(b2) | 0];
+	const x8: rs.i32 = _467[0];
+	const y8: rs.i32 = _467[1];
+	const _472: [rs.i32, rs.i32] = [rs.min(x8, y8), rs.max(x8, y8)];
+	const lo8: rs.i32 = _472[0];
+	const hi13: rs.i32 = _472[1];
+	const near8: rs.i32 = rs.i32SaturatingAdd(lo8, rs.u128Low(rs.u128Rem(rs.u128Shr(b2, 8), 7)) | 0);
+	const rng62 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randWith(32, true, () => Xorshift.tryNextU32$rand_TryRng(rng62), () => Xorshift.tryNextU64$rand_TryRng(rng62)) as rs.i32)), undefined, true);
+	if (lo8 < hi13) {
+		const rng63 = rng;
+		const range15 = new rs.Range(lo8, hi13);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randRangeWith(range15.start, range15.end, 32, true, () => Xorshift.tryNextU32$rand_TryRng(rng63), () => Xorshift.tryNextU64$rand_TryRng(rng63)) as rs.i32)), undefined, true);
+	}
+	if (lo8 < near8) {
+		const rng64 = rng;
+		const range16 = new rs.Range(lo8, near8);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randRangeWith(range16.start, range16.end, 32, true, () => Xorshift.tryNextU32$rand_TryRng(rng64), () => Xorshift.tryNextU64$rand_TryRng(rng64)) as rs.i32)), undefined, true);
+	}
+	const _502: rs.RangeInclusive<rs.i32> = new rs.RangeInclusive(lo8, hi13, rs.i32Step);
+	const rng65 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randRangeInclusiveWith(_502, 32, true, () => Xorshift.tryNextU32$rand_TryRng(rng65), () => Xorshift.tryNextU64$rand_TryRng(rng65)) as rs.i32)), undefined, true);
+	const _507: rs.RangeInclusive<rs.i32> = new rs.RangeInclusive(lo8, near8, rs.i32Step);
+	const rng66 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randRangeInclusiveWith(_507, 32, true, () => Xorshift.tryNextU32$rand_TryRng(rng66), () => Xorshift.tryNextU64$rand_TryRng(rng66)) as rs.i32)), undefined, true);
+	const _512: rs.RangeInclusive<rs.i32> = new rs.RangeInclusive(-2147483648, 2147483647, rs.i32Step);
+	const rng67 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randRangeInclusiveWith(_512, 32, true, () => Xorshift.tryNextU32$rand_TryRng(rng67), () => Xorshift.tryNextU64$rand_TryRng(rng67)) as rs.i32)), undefined, true);
+	const _517: rs.RangeInclusive<rs.i32> = new rs.RangeInclusive(lo8, lo8, rs.i32Step);
+	const rng68 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i32ToBeBytes(rs.randRangeInclusiveWith(_517, 32, true, () => Xorshift.tryNextU32$rand_TryRng(rng68), () => Xorshift.tryNextU64$rand_TryRng(rng68)) as rs.i32)), undefined, true);
+	const _520: [rs.i64, rs.i64] = [rs.i64Cast(a2), rs.i64Cast(b2)];
+	const x9: rs.i64 = _520[0];
+	const y9: rs.i64 = _520[1];
+	const _525: [rs.i64, rs.i64] = [rs.i64Min(x9, y9), rs.i64Max(x9, y9)];
+	const lo9: rs.i64 = _525[0];
+	const hi14: rs.i64 = _525[1];
+	const near9: rs.i64 = rs.i64SaturatingAdd(lo9, rs.i64Cast(rs.u128Rem(rs.u128Shr(b2, 8), 7)));
+	const rng69 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randWith(64, true, () => Xorshift.tryNextU32$rand_TryRng(rng69), () => Xorshift.tryNextU64$rand_TryRng(rng69)) as rs.i64)), undefined, true);
+	if (typeof lo9 === "number" && typeof hi14 === "number" ? lo9 < hi14 : rs.i64Lt(lo9, hi14)) {
+		const rng70 = rng;
+		const range17 = new rs.Range(lo9, hi14, rs.i64Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randRangeWith(range17.start, range17.end, 64, true, () => Xorshift.tryNextU32$rand_TryRng(rng70), () => Xorshift.tryNextU64$rand_TryRng(rng70)) as rs.i64)), undefined, true);
+	}
+	if (typeof lo9 === "number" && typeof near9 === "number" ? lo9 < near9 : rs.i64Lt(lo9, near9)) {
+		const rng71 = rng;
+		const range18 = new rs.Range(lo9, near9, rs.i64Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randRangeWith(range18.start, range18.end, 64, true, () => Xorshift.tryNextU32$rand_TryRng(rng71), () => Xorshift.tryNextU64$rand_TryRng(rng71)) as rs.i64)), undefined, true);
+	}
+	const _555: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo9, hi14, rs.i64Step);
+	const rng72 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randRangeInclusiveWith(_555, 64, true, () => Xorshift.tryNextU32$rand_TryRng(rng72), () => Xorshift.tryNextU64$rand_TryRng(rng72)) as rs.i64)), undefined, true);
+	const _560: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo9, near9, rs.i64Step);
+	const rng73 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randRangeInclusiveWith(_560, 64, true, () => Xorshift.tryNextU32$rand_TryRng(rng73), () => Xorshift.tryNextU64$rand_TryRng(rng73)) as rs.i64)), undefined, true);
+	const _565: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive({ hi: -0x80000000, lo: 0 } as rs.i64, { hi: 0x7fffffff, lo: 0xffffffff } as rs.i64, rs.i64Step);
+	const rng74 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randRangeInclusiveWith(_565, 64, true, () => Xorshift.tryNextU32$rand_TryRng(rng74), () => Xorshift.tryNextU64$rand_TryRng(rng74)) as rs.i64)), undefined, true);
+	const _570: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo9, lo9, rs.i64Step);
+	const rng75 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i64ToBeBytes(rs.randRangeInclusiveWith(_570, 64, true, () => Xorshift.tryNextU32$rand_TryRng(rng75), () => Xorshift.tryNextU64$rand_TryRng(rng75)) as rs.i64)), undefined, true);
+	const _573: [rs.i128, rs.i128] = [rs.i128Cast(a2), rs.i128Cast(b2)];
+	const x10: rs.i128 = _573[0];
+	const y10: rs.i128 = _573[1];
+	const _578: [rs.i128, rs.i128] = [rs.i128Min(x10, y10), rs.i128Max(x10, y10)];
+	const lo10: rs.i128 = _578[0];
+	const hi15: rs.i128 = _578[1];
+	const near10: rs.i128 = rs.i128SaturatingAdd(lo10, rs.i128Cast(rs.u128Rem(rs.u128Shr(b2, 8), 7)));
+	const rng76 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randWith(128, true, () => Xorshift.tryNextU32$rand_TryRng(rng76), () => Xorshift.tryNextU64$rand_TryRng(rng76)) as rs.i128)), undefined, true);
+	if (typeof lo10 === "number" && typeof hi15 === "number" ? lo10 < hi15 : rs.i128Lt(lo10, hi15)) {
+		const rng77 = rng;
+		const range19 = new rs.Range(lo10, hi15, rs.i128Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randRangeWith(range19.start, range19.end, 128, true, () => Xorshift.tryNextU32$rand_TryRng(rng77), () => Xorshift.tryNextU64$rand_TryRng(rng77)) as rs.i128)), undefined, true);
+	}
+	if (typeof lo10 === "number" && typeof near10 === "number" ? lo10 < near10 : rs.i128Lt(lo10, near10)) {
+		const rng78 = rng;
+		const range20 = new rs.Range(lo10, near10, rs.i128Step);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randRangeWith(range20.start, range20.end, 128, true, () => Xorshift.tryNextU32$rand_TryRng(rng78), () => Xorshift.tryNextU64$rand_TryRng(rng78)) as rs.i128)), undefined, true);
+	}
+	const _608: rs.RangeInclusive<rs.i128> = new rs.RangeInclusive(lo10, hi15, rs.i128Step);
+	const rng79 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randRangeInclusiveWith(_608, 128, true, () => Xorshift.tryNextU32$rand_TryRng(rng79), () => Xorshift.tryNextU64$rand_TryRng(rng79)) as rs.i128)), undefined, true);
+	const _613: rs.RangeInclusive<rs.i128> = new rs.RangeInclusive(lo10, near10, rs.i128Step);
+	const rng80 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randRangeInclusiveWith(_613, 128, true, () => Xorshift.tryNextU32$rand_TryRng(rng80), () => Xorshift.tryNextU64$rand_TryRng(rng80)) as rs.i128)), undefined, true);
+	const _618: rs.RangeInclusive<rs.i128> = new rs.RangeInclusive({ hi: -0x80000000, w2: 0, w1: 0, lo: 0 } as rs.i128, { hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, rs.i128Step);
+	const rng81 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randRangeInclusiveWith(_618, 128, true, () => Xorshift.tryNextU32$rand_TryRng(rng81), () => Xorshift.tryNextU64$rand_TryRng(rng81)) as rs.i128)), undefined, true);
+	const _623: rs.RangeInclusive<rs.i128> = new rs.RangeInclusive(lo10, lo10, rs.i128Step);
+	const rng82 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.i128ToBeBytes(rs.randRangeInclusiveWith(_623, 128, true, () => Xorshift.tryNextU32$rand_TryRng(rng82), () => Xorshift.tryNextU64$rand_TryRng(rng82)) as rs.i128)), undefined, true);
+	const _626: [rs.usize, rs.usize] = [rs.min(rs.u128Low(a2), rs.u128Low(b2)), rs.max(rs.u128Low(a2), rs.u128Low(b2))];
+	const lo11: rs.usize = _626[0];
+	const hi16: rs.usize = _626[1];
+	const _637: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(lo11, hi16, rs.usizeStep);
+	const rng83 = rng;
+	rs.iterExtendBytes(out, rs.iterSlice(rs.usizeToBeBytes(rs.randRangeInclusiveWith(_637, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng83), () => Xorshift.tryNextU64$rand_TryRng(rng83)) as rs.usize)), undefined, true);
+	const bytes: Uint8Array = rs.bytes(5);
+	Xorshift.fillBytes$rand_Rng(rng, rs.byteSliceFrom(bytes));
+	rs.iterExtendBytes(out, rs.iterSlice(bytes), undefined, true);
+	const rng84 = rng;
+	rs.byteVecPush(out, rs.randBoolWith(() => Xorshift.tryNextU32$rand_TryRng(rng84)) ? 1 : 0);
+	if (isSomeAnd$1s2u5lz(rs.byteSliceGet(data, 41), (_2: rs.u8): boolean => {
+		return rs.u8Rem(_2, 5) === 0;
+	})) {
+		const rng85 = rng;
+		const range21 = new rs.Range(hi16, hi16);
+		rs.iterExtendBytes(out, rs.iterSlice(rs.usizeToBeBytes(rs.randRangeWith(range21.start, range21.end, 32, false, () => Xorshift.tryNextU32$rand_TryRng(rng85), () => Xorshift.tryNextU64$rand_TryRng(rng85)) as rs.usize)), undefined, true);
 	}
 }
 

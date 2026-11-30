@@ -40,9 +40,11 @@ Bump a pin in its own change, since numbers on either side of it do not compare.
 - `test-run`: run those tests, already built.
 - `test-edit`: rebuild the tests after the hub edit, as CI does when its compilation cache serves every dependency.
 
-The leaf and hub edits rewrite a marker function appended to the crate root, which nothing calls; the body edits rewrite a statement at the top of the body.
+The leaf and hub edits rewrite a marker function appended to the crate root, which nothing calls; the body edits rewrite a statement at the top of the body that prints a fresh number.
 Either way every run changes code that reaches codegen and moves no other line.
-The body edits run only on a corpus that names them and only for the variants that list them: cargo rebuilds the same crates for them as for `edit-hub`, so they set apart only the levers that skip work inside an edit, such as ra-jit and relinking without rebuilding.
+A body edit's timed run goes on until the program runs the edited code: the corpus's `exercise` script ([moq-relay.sh](moq-relay.sh) for moq) starts two moq-relays joined over a Unix socket, drains one with SIGTERM, and stops at the first marker either prints.
+A marker from an earlier build counts as a wrong result (`stale`), and none within 30 seconds as `none`; the report counts both, and how long the run took of the edit's time.
+The body edits run only on a corpus that names them and only for the variants that list them: cargo rebuilds the same crates for them as for `edit-hub`, so they set apart only the levers that skip work inside an edit, such as patching the changed functions into a linked program and relinking without rebuilding.
 The test scenarios run only on a corpus that names its tests (moq: every workspace crate `moq-relay` builds) and only for the variants that list them, since a test build costs more than `build`.
 They build without incremental compilation, as CI does.
 A test run runs every test even when some fail, and the report lists how many failed, since a failed test can end sooner than a passing one.
@@ -64,19 +66,7 @@ The `mostly-unused` variant enables Cargo's unstable profile hint and sets
 outside the workspace, leaving moq's own crates unchanged.
 It compares against `nightly`; [the bare-metal run](#reference-report-on-bare-metal) measured it slower, so no recommendation follows.
 
-The `ra-jit` variant builds with `cargo ra-jit` ([ra-jit](https://github.com/indexable-inc/ra-jit), pinned in `flake.nix` and compiled from source on a run that selects it), a daemon that compiles only the functions an edit changed and splices them into the program cargo linked, or hands the build back to cargo.
-ra-jit works with one rustc only, so its base, `ra-jit-baseline`, is plain cargo on that toolchain.
-Both run on the moq corpus only, since ra-jit needs a program to load, and skip `check`, which `cargo ra-jit` fails on moq.
-The daemon keeps working after a build returns, so each ra-jit run waits for it to go idle before and after, and none of its work overlaps another run.
-Its CPU time adds the daemon's, its peak RSS adds what the daemon holds, and its instructions read `n/a`; the report also says how many of its runs the daemon built, and why cargo built the rest.
-The leaf and hub markers are functions nothing calls: rustc recompiles their crate and every crate that depends on it, while ra-jit, when it builds the edit itself, compiles nothing, so its times there are a lower bound.
-The body edits are functions the program runs, which ra-jit compiles.
-
-ra-jit bugs seen on moq, not reported upstream:
-
-- Async body edits in moq-net go to cargo (every `edit-async` run): "`parsed_values_given` is not compiled by ra-jit and rustc's copy is from before the edit: an instance of it does not compile", a generic of usage-argv's. The daemon then loads the workspace again: on CI such an edit took 50.6 s and 196 CPU-s, against plain cargo's 10.5 s and 14.5 CPU-s ([run](https://github.com/kixel-ai/rust2/actions/runs/42351623273)).
-- At the previous pin (`f36c848`), `cargo ra-jit check` with no build loaded read every crate of the workspace, took minutes and GBs, and failed on errors rustc does not report (`unresolved macro moq_clock::test` in moq-net's integration tests).
-- On a library-only build, `cargo ra-jit build` returns after `cargo clean` without building anything.
+Blaze is no variant: the two that measured its pre-rename commit `d4f6027` (then named ra-jit) were removed on 2026-11-29, and [their results stay as history](#blaze-before-its-rename). [The warm edit quest](/quest/m2/warm-edit.md) adds current Blaze once a release builds moq-relay.
 
 The report shows wall time (trimmed mean, and mean ± standard deviation), CPU time and its change against the base, retired instructions, and peak RSS, all from hyperfine.
 A busy host adds an occasional slow run, which on an edit of a few seconds can move a mean by over 10%, so the change against a base compares trimmed means, which drop each variant's fastest and slowest run; CPU time and instructions are trimmed means too.
@@ -85,10 +75,10 @@ No threshold is set: the numbers inform a decision, they do not gate one.
 
 ## Reference report on bare metal
 
-The nightly and ra-jit jobs were measured on 2026-11-24 by a `bench.yml` dispatch at `main` ([run](https://github.com/kixel-ai/rust2/actions/runs/45450542634), rust2 [`963b34a`](https://github.com/kixel-ai/rust2/commit/963b34a692984a46eecaedc4d83218969da680d6)) on the `nixos` runner: a Ryzen 9 5900XT (32 CPUs, 63 GiB), the three jobs one after another, each holding the host lease.
+The nightly job and the [Blaze job](#blaze-before-its-rename) (then ra-jit, since removed) were measured on 2026-11-24 by a `bench.yml` dispatch at `main` ([run](https://github.com/kixel-ai/rust2/actions/runs/45450542634), rust2 [`963b34a`](https://github.com/kixel-ai/rust2/commit/963b34a692984a46eecaedc4d83218969da680d6)) on the `nixos` runner: a Ryzen 9 5900XT (32 CPUs, 63 GiB), the three jobs one after another, each holding the host lease.
 The stable job (mold and wild) comes from [its own section](#mold-and-wild-on-a-quiet-host), since it ran on a loaded host in that run.
 Rows are the trimmed-mean wall time in seconds, then the change against the base in wall time, CPU time, and retired instructions, from moq's `check`, `build`, and edits, 3 runs each (edits 5).
-Instructions are the signal here: the harness runs bash as the benchmarked program, which keeps hyperfine's counters, and ra-jit's daemon is the one row without them.
+Instructions are the signal here: the harness runs bash as the benchmarked program, which keeps hyperfine's counters, and Blaze's daemon is the one row without them.
 
 The controls repeat their base, so their change is the noise floor.
 In the nightly job it is small: wall -0.1%, +0.5%, +0.4%, and -0.6%, CPU +1%, +0.4%, -0.1%, and 0%, instructions +0.1% at most.
@@ -131,7 +121,7 @@ What it shows:
 - cache-proc-macros does nothing on `check` and `build` (+0.2% and +0.1% instructions) and saves 6.5% of the instructions of both edits, which wall and CPU time (-1.9 to -5.5% and -1.3 to -3.5%) hardly show. The earlier run's +30.9% `edit-hub` wall was a stalled run. It needs a nightly compiler, so no setting follows.
 - cranelift cuts `build` 16.5% of instructions (17.1% of CPU, 3.8% of wall) and `test-build` 19.6% (8.9% of wall), but `test-run` costs 43.2% more and 58 of 6379 tests fail (nightly: 1). Added up as CI runs them, a cold build and run saves 2% of instructions and 0.5% of CPU, and a warm one (`test-edit` and `test-run`) costs 2.7% more instructions and 6.6% more CPU, so [the earlier recommendation](#cranelift-for-moqs-ci) stands.
 - mold and wild: see [their own section](#mold-and-wild-on-a-quiet-host).
-- ra-jit, on its own job (24 minutes): edits 95.1 to 98.3% faster when the daemon builds them (a lower bound for the marker edits, which compile nothing), `build` +44.5% wall and +236.9% CPU (the daemon built 0 of 3, with no reason given), and every `edit-async` run handed to cargo for the `parsed_values_given` reason above (+75% wall, +1469.1% CPU).
+- Blaze `d4f6027`, on its own job (24 minutes): edits 95.1 to 98.3% faster when the daemon builds them (a lower bound for the marker edits, which compile nothing), `build` +44.5% wall and +236.9% CPU (the daemon built 0 of 3, with no reason given), and every `edit-async` run handed to cargo for the `parsed_values_given` reason [under Blaze before its rename](#blaze-before-its-rename) (+75% wall, +1469.1% CPU).
 
 No setting is recommended for moq's `.cargo/config.toml`: no lever is both cost-free and clear of the noise.
 
@@ -163,6 +153,54 @@ Neither linker belongs in moq's `.cargo/config.toml`:
 - wild ties the baseline on `check` and `build` and loses 2.6% on `edit-hub`, so its -17.8% and -37.7% on `edit-hub` in the loaded runs did not reproduce on a quiet host.
   Its one gain is `edit-leaf`, -23.1% against a control that moved -15.9%; its fastest run beats the baseline's by 0.31 s (12%), a hint inside the noise, not a win.
 - Both cut the edits' CPU time by 15 to 43%, but not their wall time.
+
+## Blaze before its rename
+
+[Blaze](https://github.com/indexable-inc/blaze) was named ra-jit until its 2026-10-24 rename. Until 2026-11-29 the benchmark measured its pre-rename commit `d4f6027` (compiled from source, pinned in `flake.nix`) as two variants on the moq corpus: `ra-jit`, which builds with `cargo ra-jit`, and its base `ra-jit-baseline`, plain cargo on the one rustc it works with (1.99.0).
+Both skipped `check` (which `cargo ra-jit` fails on moq) and ran moq only, since it needs a program to load. Rerunning them takes rust2 at [`b748552`](https://github.com/kixel-ai/rust2/commit/b748552b); current Blaze needs a new variant, and builds no moq-relay yet.
+Blaze keeps the workspace loaded in a daemon on rust-analyzer, and after an edit compiles only the changed functions with Cranelift and splices them into the program cargo linked, or hands the build back to cargo.
+The daemon kept working after a build returned, so each run waited for it to go idle before and after, and none of its work overlapped another run.
+Its CPU time added the daemon's, its peak RSS added what the daemon held, and its instructions read `n/a`; the report also said how many runs the daemon built, and why cargo built the rest.
+The leaf and hub markers are functions nothing calls: rustc recompiles their crate and every crate that depends on it, while Blaze, when it builds the edit itself, compiles nothing, so its times there are a lower bound.
+The body edits are functions the program runs, which Blaze compiles.
+
+Bugs seen on moq at `d4f6027`, not reported upstream:
+
+- After the hub and leaf edits, a sync body edit the daemon builds itself links a moq-relay that never runs the edit: the relay dialing its peer hangs at `connecting` ([Edit to run](#edit-to-run)).
+- Async body edits in moq-net go to cargo (every `edit-async` run): "`parsed_values_given` is not compiled by ra-jit and rustc's copy is from before the edit: an instance of it does not compile", a generic of usage-argv's. The daemon then loads the workspace again: on CI such an edit took 50.6 s and 196 CPU-s, against plain cargo's 10.5 s and 14.5 CPU-s ([run](https://github.com/kixel-ai/rust2/actions/runs/42351623273)).
+- At the previous pin (`f36c848`), `cargo ra-jit check` with no build loaded read every crate of the workspace, took minutes and GBs, and failed on errors rustc does not report (`unresolved macro moq_clock::test` in moq-net's integration tests).
+- On a library-only build, `cargo ra-jit build` returns after `cargo clean` without building anything.
+
+Its measured results are in the [reference report](#reference-report-on-bare-metal) and under [Edit to run](#edit-to-run).
+
+## Edit to run
+
+Measured on 2026-11-29 for the [warm edit quest](/quest/m2/warm-edit.md): how long after a moq-net body edit moq-relay runs the changed code.
+Rows are the ra-jit job of `just bench` at rust2 `9b3f632`, run on `desktop` (Core Ultra 7 270K Plus, 24 CPUs) while agents loaded it, 5 runs each; a second run of 2 each at `e9ee969` agreed. Cargo here is the `ra-jit-baseline` variant, rustc 1.99.0.
+The run is the [exercise](#scenarios), timed inside the edit's wall time.
+
+| edit | variant | edit to run | of it, the run | results |
+| --- | --- | ---: | ---: | --- |
+| `edit-sync` | Cargo | 5.22 s | 31 ms | 5 `ok` |
+| `edit-sync` | Blaze `d4f6027` | 30.2 s | 30 s | 5 `none` |
+| `edit-async` | Cargo | 6.0 s | 31 ms | 5 `ok` |
+| `edit-async` | Blaze `d4f6027` | 7.48 s | 42 ms | 5 `ok`, all built by cargo |
+
+- Warm Cargo spends over 99% of the edit compiling and linking; moq-relay reaches the edited code 31 ms after it starts.
+  100× is 52 to 60 ms, which leaves about 25 ms to compile the edit.
+- The nightly [attribution](#attribution) of the same edits: the sync edit's 6.45 s critical path holds 2.13 s in moq-net and 4.11 s in the 8 crates rebuilt only because moq-net changed, 0.32 s of it the final link; the async edit's 9.42 s holds 2.83 s and 6.38 s, 1.12 s of it the link.
+  Skipping every dependent, as [an early cutoff](/quest/m4/fork.md) would, saves at most 59% and 56%: 2.4×.
+- Blaze `d4f6027` compiled every sync edit itself in about 0.1 s, but the relays it linked never ran the edit: the dialing relay logs `connecting` to its peer and goes no further for 30 s, a wrong result.
+  Run alone, after one build, the same edit ran correctly in 74 ms, so it is the earlier hub and leaf edits the daemon patched in that break it.
+  Every async edit went to cargo for the `parsed_values_given` reason under [Blaze before its rename](#blaze-before-its-rename), and then took 25% longer than plain Cargo.
+
+On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit: macOS spends about 0.8 s on the first start of a newly linked binary, against 15 ms for a second start of the same one.
+
+Current Blaze builds no moq-relay, so no edit of it is supported:
+
+- Releases since 0.20261122.0 ship no x86-64 Linux build, so the benchmark's runner cannot run one; on that release, `blaze check` refuses moq-relay as "not one of its members" of a workspace that names it by glob (`rs/*`).
+- 0.20261127.0 (stable) and 0.20261127.1 (canary) on `mini`: blaze reads no `Cargo.lock` in which a crate depends on its own published version, as moq-auth's tests do (`moq-auth 0.2.1` names two packages).
+  With those two dev-dependencies removed, the build stops at 183 errors (stable) and 149 (canary): usage-derive, which moq's CLI and config derive with, compiles to a WebAssembly proc macro Wasmtime refuses ("too many locals"), 62 imports in moq-congestion do not resolve, kio gets two borrow errors rustc does not report (stable only), crossbeam-epoch's names fail (canary only), and 10 moq-cli examples are refused for a `path` outside the package.
 
 ## Nix builds for moq
 

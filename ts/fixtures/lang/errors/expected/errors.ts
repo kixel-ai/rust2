@@ -8,12 +8,15 @@ import type * as Error from "./core/error.Error.ts";
 import { fromStr$1t58fis as num_fromStr$1t58fis } from "./core/num.ts";
 import { eq$1uroq6x as num_error_eq$1uroq6x } from "./core/num/error.ts";
 import { map$1hw1osb as option_map$1hw1osb, map$0jqf1o0 as option_map$0jqf1o0, map$0p4jgzx as option_map$0p4jgzx } from "./core/option.ts";
-import { eq$0ypn0py as result_eq$0ypn0py, eq$1amzj8d as result_eq$1amzj8d, eq$1h622n4 as result_eq$1h622n4, eq$0q0qbov as result_eq$0q0qbov, eq$1w4olsu as result_eq$1w4olsu, eq$1nt6phd as result_eq$1nt6phd, eq$0y6o605 as result_eq$0y6o605, eq$1ow2tmy as result_eq$1ow2tmy, eq$17fo3dq as result_eq$17fo3dq, eq$0trkzzw as result_eq$0trkzzw, eq$1fss0tv as result_eq$1fss0tv, eq$0rz6big as result_eq$0rz6big, eq$06v73px as result_eq$06v73px, eq$096f56j as result_eq$096f56j, eq$031vf96 as result_eq$031vf96, eq$1qyqhny as result_eq$1qyqhny, eq$0hvarbg as result_eq$0hvarbg, eq$03c8d7v as result_eq$03c8d7v, err$11tr79p, err$0bvotqj, err$1tv7qwu, err$069ojhs, map$1w6ihbb as result_map$1w6ihbb, map$18dk705 as result_map$18dk705, map$07r5pce as result_map$07r5pce, mapErr$1102tun as result_mapErr$1102tun, mapErr$0ka0di9 as result_mapErr$0ka0di9, mapErr$1lqaapp as result_mapErr$1lqaapp, mapErr$09oysgi as result_mapErr$09oysgi, mapErr$1xpyw31 as result_mapErr$1xpyw31, clone$0688qis as result_clone$0688qis } from "./core/result.ts";
-import { parse$1yfzdza, parse$1kyj9pm, parse$02m1946, parse$04z9euf, parse$1p8sskw, parse$1brosjp } from "./core/str.ts";
+import { eq$0ypn0py as result_eq$0ypn0py, eq$1amzj8d as result_eq$1amzj8d, eq$1h622n4 as result_eq$1h622n4, eq$0q0qbov as result_eq$0q0qbov, eq$1w4olsu as result_eq$1w4olsu, eq$1nt6phd as result_eq$1nt6phd, eq$0y6o605 as result_eq$0y6o605, eq$1ow2tmy as result_eq$1ow2tmy, eq$17fo3dq as result_eq$17fo3dq, eq$0trkzzw as result_eq$0trkzzw, eq$1fss0tv as result_eq$1fss0tv, eq$0rz6big as result_eq$0rz6big, eq$06v73px as result_eq$06v73px, eq$096f56j as result_eq$096f56j, eq$031vf96 as result_eq$031vf96, eq$1qyqhny as result_eq$1qyqhny, eq$0hvarbg as result_eq$0hvarbg, eq$03c8d7v as result_eq$03c8d7v, err$11tr79p, err$0bvotqj, err$1tv7qwu, err$069ojhs, map$1w6ihbb as result_map$1w6ihbb, map$18dk705 as result_map$18dk705, map$14sf6ju as result_map$14sf6ju, map$07r5pce as result_map$07r5pce, mapErr$0xc27gy as result_mapErr$0xc27gy, mapErr$1102tun as result_mapErr$1102tun, mapErr$0ka0di9 as result_mapErr$0ka0di9, mapErr$1lqaapp as result_mapErr$1lqaapp, mapErr$09oysgi as result_mapErr$09oysgi, mapErr$1xpyw31 as result_mapErr$1xpyw31, clone$0688qis as result_clone$0688qis } from "./core/result.ts";
+import { parse$1yfzdza, parse$11mrjrv, parse$1kyj9pm, parse$02m1946, parse$04z9euf, parse$1p8sskw, parse$1brosjp } from "./core/str.ts";
 import { eq$1lr55px as str_error_eq$1lr55px } from "./core/str/error.ts";
+import * as Bad from "./errors.Bad.ts";
 import type * as Coded from "./errors.Coded.ts";
 import * as Failure from "./errors.Failure.ts";
 import * as Leaf from "./errors.Leaf.ts";
+import * as Tag from "./errors.Tag.ts";
+import * as TagError from "./errors.TagError.ts";
 import * as Transported from "./errors.Transported.ts";
 import { put } from "./harness.ts";
 import { set$1ljkjlf, get$0q7640n } from "./std/thread/local.ts";
@@ -437,6 +440,18 @@ export function parsed$char(all: rs.Slice<string>): rs.Vec<rs.Result<rs.char, rs
 	const v: rs.Vec<rs.Result<rs.char, rs.ParseCharError>> = rs.vecWithCapacity(back - front, 8);
 	while (!(front >= back)) {
 		const y: rs.Result<rs.char, rs.ParseCharError> = rs.charFromStr(s2[front++]);
+		v.items.push(y);
+	}
+	return v;
+}
+
+export function parsed$errors_Tag(all: rs.Slice<string>): rs.Vec<rs.Result<Tag.Tag, TagError.TagError>> {
+	const s2 = rs.sliceItems(all);
+	let front = 0;
+	let back = s2.length;
+	const v: rs.Vec<rs.Result<Tag.Tag, TagError.TagError>> = rs.vecWithCapacity(back - front, 12);
+	while (!(front >= back)) {
+		const y: rs.Result<Tag.Tag, TagError.TagError> = parse$11mrjrv(s2[front++]);
 		v.items.push(y);
 	}
 	return v;
@@ -939,6 +954,66 @@ export function downcast(e: Error.Error): rs.String {
 	});
 	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(is[0], f), (f: rs.Formatter) => rs.fmtBool(is[1], f), (f: rs.Formatter) => rs.fmtBool(is[2], f)], f), (f: rs.Formatter) => rs.fmtOption(source, f, (value: [boolean, rs.IntErrorKind | undefined], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(value[0], f), (f: rs.Formatter) => rs.fmtOption(value[1], f, (value: rs.IntErrorKind, f: rs.Formatter) => rs.fmtWriteStr(f, value))], f)), (f: rs.Formatter) => rs.fmtOption(_12, f, rs.u8Debug)];
 	return rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2]]);
+}
+
+/** A tag under `root`, which `?` parses and converts the error of. */
+export function under(root: string, tag: string): rs.Result<Tag.Tag, Bad.Bad> {
+	let _0!: rs.Result<Tag.Tag, Bad.Bad>;
+	const _4: rs.Result<Tag.Tag, TagError.TagError> = parse$11mrjrv(rs.strTrimMatches(root, "/"));
+	if (_4.ok) {
+		const root2: Tag.Tag = _4.value;
+		if (!(root2.segments.items.length === 0)) {
+			const under: Tag.Tag = root2;
+			const _17: rs.Result<Tag.Tag, TagError.TagError> = parse$11mrjrv(tag);
+			if (_17.ok) {
+				rs.iterExtend(under.segments, rs.vecIntoIter(_17.value.segments), undefined, 12, true);
+				_0 = rs.Ok(under);
+				return _0;
+			}
+			_0 = rs.Err(Bad.from$convert_From_errors_TagError((_17 as { ok: false; error: TagError.TagError }).error));
+		} else {
+			_0 = rs.Err({ tag: "Empty" } as Bad.Bad);
+		}
+	} else {
+		_0 = rs.Err(Bad.from$convert_From_errors_TagError((_4 as { ok: false; error: TagError.TagError }).error));
+	}
+	return _0;
+}
+
+/**
+ * `str::parse` of the crate's own `FromStr`, where the type is named, inferred, generic,
+ * and behind `?`, each as a `Result` the input's text makes: ASCII or not, and as many
+ * segments as it has slashes.
+ */
+export function parses(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const input: rs.String = rs.stringNew();
+	for (const _6 of rs.byteSliceView(data)) {
+		const _14: rs.usize = rs.usizeRem(_6 as rs.usize, 5);
+		if (!(_14 < 5)) {
+			rs.panic("index out of bounds: the len is " + 5 + " but the index is " + _14);
+		}
+		rs.stringPush(input, [47, 97, 98, 233, 47][_14]);
+	}
+	const head: rs.String = rs.stringFromChars(rs.iterTake(rs.strChars(input.v), rs.usizeDiv(data.length, 2)));
+	const tail: rs.String = rs.stringFromChars(rs.iterSkip(rs.strChars(input.v), rs.usizeDiv(data.length, 2)));
+	const _37: string = head.v;
+	const _39: string = tail.v;
+	const part = parse$11mrjrv(input.v);
+	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(part, f, (value: Tag.Tag, f: rs.Formatter) => Tag.fmt$fmt_Debug(value, f), (value: TagError.TagError, f: rs.Formatter) => TagError.fmt$fmt_Debug(value, f))]).v);
+	const part2 = result_map$14sf6ju(Tag.fromStr$str_FromStr(_37), (t: Tag.Tag): rs.usize => {
+		return t.segments.items.length;
+	});
+	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(part2, f, rs.usizeDebug, (value: TagError.TagError, f: rs.Formatter) => TagError.fmt$fmt_Debug(value, f))]).v);
+	const part3 = parsed$errors_Tag(rs.sliceFrom([_37, _39, ""]));
+	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(part3.items, f, (value: rs.Result<Tag.Tag, TagError.TagError>, f: rs.Formatter) => rs.fmtResult(value, f, (value: Tag.Tag, f: rs.Formatter) => Tag.fmt$fmt_Debug(value, f), (value: TagError.TagError, f: rs.Formatter) => TagError.fmt$fmt_Debug(value, f)))]).v);
+	const part5 = result_mapErr$0xc27gy(under(_37, _39), (e: Bad.Bad): rs.String => {
+		if (e.tag === "Tag") {
+			const part4 = e._0;
+			return rs.fmtFormat([(f: rs.Formatter) => TagError.fmt$fmt_Debug(part4, f)]);
+		}
+		return rs.stringFrom("empty");
+	});
+	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(part5, f, (value: Tag.Tag, f: rs.Formatter) => Tag.fmt$fmt_Debug(value, f), (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]).v);
 }
 
 //# sourceMappingURL=errors.ts.map

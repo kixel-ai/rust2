@@ -269,6 +269,14 @@ pub fn shadows(name: &str, reserved: &HashSet<String>) -> bool {
 	LEAN_NAMES.contains(&name) || reserved.contains(name)
 }
 
+/// `name` with a prime, inside an escaped name's guillemets, where Lean takes it.
+pub fn prime(name: &mut String) {
+	match name.strip_suffix('»') {
+		Some(inner) => *name = format!("{inner}'»"),
+		None => name.push('\''),
+	}
+}
+
 /// A Rust name as a Lean identifier.
 pub fn ident(name: &str) -> String {
 	let name = name.strip_prefix("r#").unwrap_or(name);

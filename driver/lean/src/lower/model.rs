@@ -157,7 +157,45 @@ impl<'tcx> Fx<'_, 'tcx> {
 			self.assign(call.destination, value, span, ops)?;
 			return Ok(true);
 		}
+		let dest = call.destination.ty(self.body, tcx).ty;
 		let value = match key {
+			"Iterator::map" if self.cx.iter_item(dest).is_some() => {
+				let it = self.iter_value(&call.args[0].node, span)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				compound(format!("Rust.Iter.map {} {}", f.action(), it.paren()), &[&it, &f.f])
+			}
+			"Iterator::chain" if self.cx.iter_item(dest).is_some() => {
+				let a = self.iter_value(&call.args[0].node, span)?;
+				let b = self.iter_value(&call.args[1].node, span)?;
+				compound(format!("Rust.Iter.chain {} {}", a.paren(), b.paren()), &[&a, &b])
+			}
+			"Iterator::scan" => {
+				if self.cx.iter_item(dest).is_none() {
+					return refuse(span, format!("`{dest}` has no Lean model"));
+				}
+				let it = self.iter_value(&call.args[0].node, span)?;
+				let init = self.operand(&call.args[1].node, span)?;
+				let f = self.closure_in(&call.args[2].node, span, Some(ops), Takes::Mut)?;
+				if !f.writes {
+					return refuse(span, "`scan` of this closure is not supported");
+				}
+				let action = match f.monadic {
+					true => f.f.paren(),
+					false => format!("(fun s x => pure ({} s x))", f.f.text),
+				};
+				compound(
+					format!("Rust.Iter.scan {} {action} {}", init.paren(), it.paren()),
+					&[&it, &init, &f.f],
+				)
+			}
+			"Iterator::any" if self.iter_place(call).is_some() => {
+				let it = self.iter_mut(call)?;
+				let f = self.closure(&call.args[1].node, span)?;
+				bound(compound(
+					format!("Rust.Iter.any {} {}", f.action(), it.paren()),
+					&[&it, &f.f],
+				))
+			}
 			"Iterator::map" | "Iterator::filter" | "Iterator::filter_map" => {
 				let it = self.list(call, 0)?;
 				let f = self.closure(&call.args[1].node, span)?;
@@ -243,7 +281,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let place = self.mutable_arg(&call.args[0].node, span)?;
 				let ty = place.ty(self.body, tcx).ty;
 				let Some((_, deferred)) = self.cx.iterator(ty) else {
-					return refuse(span, format!("`{ty}` has no Lean model"));
+					return self.unmodeled(ty, span);
 				};
 				self.whole(ty, span)?;
 				let f = match (self.cx.stepped(ty), deferred) {
@@ -354,7 +392,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					{
 						("rangeNext", false)
 					}
-					None => return refuse(span, format!("`{ty}` has no Lean model")),
+					None => return self.unmodeled(ty, span),
 				};
 				self.mutate(f, monadic, call, ops)?;
 				return Ok(true);
@@ -479,7 +517,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"Iterator::copied" | "Iterator::cloned" => {
 				let item = self.cx.iterator(call.gargs.type_at(0)).map(|(t, _)| t);
 				if key.ends_with("cloned") {
-					let t = item.map(|t| t.peel_refs());
+					// The item's own reference comes off: a reference beneath it copies.
+					let t = item.map(|t| match t.kind() {
+						ty::Ref(_, inner, _) => *inner,
+						_ => t,
+					});
 					if !t.is_some_and(|t| self.clones(t)) {
 						return refuse(span, "cloning these items may not copy them");
 					}
@@ -641,15 +683,35 @@ impl<'tcx> Fx<'_, 'tcx> {
 				self.cx.ty(call.destination.ty(self.body, tcx).ty, span)?;
 				atom_of(format!("({}, {}, false)", a.text, b.text), &[&a, &b])
 			}
-			// Whether out-of-order bounds panic depends on whether the map has held an entry, even
-			// one since removed, which its model does not record.
+			// Out-of-order bounds panic once the collection has held an item, even one since
+			// removed, which its model records.
 			"BTreeMap::range" | "BTreeSet::range" => {
-				return refuse(
-					span,
-					format!(
-						"`{key}` is not supported, since whether it panics depends on whether the collection has ever held an item"
-					),
+				let n = call.gargs.len();
+				let (k, q, r) = (
+					call.gargs.type_at(0),
+					call.gargs.type_at(n - 2),
+					call.gargs.type_at(n - 1),
 				);
+				if !self.same_key(k, q) {
+					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
+				}
+				self.ordered(k, span)?;
+				let bounds = match r.kind() {
+					ty::Adt(def, _) => match self.cx.ops_range(def.did()) {
+						Some("Range") => "Rust.Bound.range",
+						Some("RangeInclusive") => "Rust.Bound.rangeInclusive",
+						_ => return refuse(span, format!("`{key}` by `{r}` is not supported")),
+					},
+					_ => return refuse(span, format!("`{key}` by `{r}` is not supported")),
+				};
+				self.same_list(call, false)?;
+				let m = self.operand(&call.args[0].node, span)?;
+				let x = self.operand(&call.args[1].node, span)?;
+				let ns = key.split_once("::").expect("keys have a method").0;
+				bound(compound(
+					format!("Rust.{ns}.range {} ({bounds} {})", m.paren(), x.paren()),
+					&[&m, &x],
+				))
 			}
 			"Extend::extend for BTreeSet" | "Extend::extend for Vec" => {
 				// Extending by references to what the collection holds clones each item.
@@ -1873,8 +1935,29 @@ impl<'tcx> Fx<'_, 'tcx> {
 					steps,
 				})
 			}
-			_ => refuse(call.span, format!("`{ty}` has no Lean model")),
+			_ => self.unmodeled(ty, call.span),
 		}
+	}
+
+	/// Refuse iterator type `ty` where a model takes a list: why it has no model there.
+	fn unmodeled<T>(&self, ty: Ty<'tcx>, span: Span) -> R<T> {
+		let tcx = self.cx.tcx;
+		let ty = ty.peel_refs();
+		if self.cx.iter_item(ty).is_some() {
+			return refuse(
+				span,
+				format!("`{ty}`, stepped by its `next`, is taken only by `map`, `chain`, and `any`"),
+			);
+		}
+		if let Some((next, _)) = super::own_next(tcx, self.env, ty)
+			&& let Some(other) = super::beside_next(tcx, next)
+		{
+			return refuse(
+				span,
+				format!("an iterator whose impl writes `{other}` beside `next` is not supported"),
+			);
+		}
+		refuse(span, format!("`{ty}` has no Lean model"))
 	}
 
 	/// The iterator a consumer that reads every item takes as its first argument: a list, or
@@ -1939,23 +2022,77 @@ impl<'tcx> Fx<'_, 'tcx> {
 		let place = self.mutable_arg(&call.args[0].node, call.span)?;
 		let ty = place.ty(self.body, self.cx.tcx).ty;
 		let Some((_, deferred)) = self.cx.iterator(ty) else {
-			return refuse(call.span, format!("`{ty}` has no Lean model"));
+			return self.unmodeled(ty, call.span);
 		};
 		self.whole(ty, call.span)?;
-		if !place.projection.is_empty()
-			|| self.uses[place.local.as_usize()] != 1
-			|| self.reruns(call.block, place.local)
-		{
-			return refuse(
-				call.span,
-				"an iterator read after it is partly consumed is not supported",
-			);
-		}
+		self.consumed_whole(call, place)?;
 		Ok(List {
 			ex: self.read_place(place, call.span)?,
 			deferred,
 			steps: self.cx.stepped(ty),
 		})
+	}
+
+	/// The `Rust.Iter` that `call` borrows mutably as its first argument, if it is one.
+	fn iter_place(&self, call: &Call<'_, 'tcx>) -> Option<Place<'tcx>> {
+		let (Operand::Move(p) | Operand::Copy(p)) = &call.args[0].node else {
+			return None;
+		};
+		let ty = p.ty(self.body, self.cx.tcx).ty;
+		let ty::Ref(_, inner, ty::Mutability::Mut) = ty.kind() else {
+			return None;
+		};
+		self.cx.iter_item(*inner).map(|_| *p)
+	}
+
+	/// The `Rust.Iter` that `call` borrows mutably as its first argument, which nothing reads after.
+	fn iter_mut(&mut self, call: &Call<'_, 'tcx>) -> R<Ex> {
+		let place = self.mutable_arg(&call.args[0].node, call.span)?;
+		self.consumed_whole(call, place)?;
+		self.read_place(place, call.span)
+	}
+
+	/// Refuse consuming iterator `place` partly where it is read after, as a loop would read it.
+	fn consumed_whole(&self, call: &Call<'_, 'tcx>, place: Place<'tcx>) -> R<()> {
+		match !place.projection.is_empty()
+			|| self.uses[place.local.as_usize()] != 1
+			|| self.reruns(call.block, place.local)
+		{
+			true => refuse(
+				call.span,
+				"an iterator read after it is partly consumed is not supported",
+			),
+			false => Ok(()),
+		}
+	}
+
+	/// What `op` iterates as a `Rust.Iter`: itself, an iterator written in a translated crate,
+	/// stepped by its `next`, or a list or steps, as for `IntoIterator`.
+	fn iter_value(&mut self, op: &Operand<'tcx>, span: Span) -> R<Ex> {
+		let tcx = self.cx.tcx;
+		let ty = op.ty(self.body, tcx);
+		if self.cx.iter_item(ty).is_some() {
+			return self.operand(op, span);
+		}
+		if self.cx.own_iter(ty) {
+			let (next, args) = super::own_next(tcx, self.env, ty).expect("checked");
+			let v = self.operand(op, span)?;
+			let text = self.callee_text(next, args, span)?;
+			let step = match self.cx.shapes.get(&next).is_none_or(|s| s.monadic || s.failed) {
+				true => format!("({text})"),
+				false => format!("(pure ∘ ({text}))"),
+			};
+			return Ok(compound(format!("Rust.Iter.mk {} {step}", v.paren()), &[&v]));
+		}
+		// `any` may stop early, before a flat map's range ends.
+		self.whole(ty, span)?;
+		let it = self.iterated(op, span)?;
+		let of = match (it.steps, it.deferred) {
+			(true, _) => "ofSteps",
+			(false, true) => "ofLazy",
+			(false, false) => "ofList",
+		};
+		Ok(compound(format!("Rust.Iter.{of} {}", it.ex.paren()), &[&it.ex]))
 	}
 
 	/// Refuse a consumer that may stop before the end of an iterator of type `ty` over integer
@@ -2029,6 +2166,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 	fn iterated(&mut self, op: &Operand<'tcx>, span: Span) -> R<List> {
 		let ty = op.ty(self.body, self.cx.tcx);
 		let Some((items, deferred)) = self.cx.iterable(ty) else {
+			if self.cx.iter_item(ty.peel_refs()).is_some() || self.cx.own_iter(ty.peel_refs()) {
+				return self.unmodeled(ty, span);
+			}
 			return refuse(span, format!("iterating `{ty}` is not supported"));
 		};
 		let v = self.operand(op, span)?;

@@ -47,19 +47,22 @@ def ordering : D Ordering := do
   | 0 => pure .eq
   | 1 => pure .gt
   | _ => throw "an ordering"
+/-- A set native Rust built by `collect`, which holds a root only if it holds an item. -/
+def set (d : D α) : D (Rust.BTreeSet α) := do let l := (← arr d).toList; pure ⟨l, !l.isEmpty⟩
+/-- A map, as `set`. -/
+def map (k : D κ) (v : D ν) : D (Rust.BTreeMap κ ν) := do let l := (← arr (pair k v)).toList; pure ⟨l, !l.isEmpty⟩
 def ledger : D cases.Ledger := do
-  pure { m := ⟨(← arr (pair rank u16)).toList⟩, s := ⟨(← arr u8).toList⟩, q := ⟨(← arr u8).toList⟩ }
+  pure { m := ← map rank u16, s := ← set u8, q := ⟨(← arr u8).toList⟩ }
 def tally : D cases.lenses.Tally := do pure { hits := ← u16, last := ← u8 }
 def peer : D cases.lenses.Peer := do
-  let sent ← arr (pair u8 (opt u16))
-  pure { sent := ⟨sent.toList⟩, answering := ← boolean }
+  pure { sent := ← map u8 (opt u16), answering := ← boolean }
 def book : D cases.lenses.Book := do
-  let tallies ← arr (pair u8 tally)
-  let nested ← arr (pair u8 (do pure (⟨(← arr (pair u8 u16)).toList⟩ : Rust.BTreeMap UInt8 UInt16)))
-  let seeds ← arr (pair u8 (do pure (⟨← u16⟩ : cases.lenses.Seeded)))
+  let tallies ← map u8 tally
+  let nested ← map u8 (map u8 u16)
+  let seeds ← map u8 (do pure (⟨← u16⟩ : cases.lenses.Seeded))
   let log ← opt (arr u8)
-  let peers ← arr (pair u8 peer)
-  pure { tallies := ⟨tallies.toList⟩, nested := ⟨nested.toList⟩, seeds := ⟨seeds.toList⟩, log, peers := ⟨peers.toList⟩ }
+  let peers ← map u8 peer
+  pure { tallies, nested, seeds, log, peers }
 def result (a : D α) (e : D ε) : D (Except ε α) := do
   if (← int) == 0 then .error <$> e else .ok <$> a
 def instant : D kio.clock.instant.Instant := do pure ⟨← u64⟩
@@ -76,10 +79,10 @@ def str : D String := do
 
 /-- Checks the translation's outcome against native Rust's next, `0` and the message for a
 panic, else `1` and the value. Divergence never matches. -/
-def expect [DecidableEq α] (what : String) (got : Rust.M α) (d : D α) : D (List String) := do
+def expect [BEq α] (what : String) (got : Rust.M α) (d : D α) : D (List String) := do
   let rust ← (if (← boolean) then Except.ok <$> d else Except.error <$> str)
   match got.run, rust with
-  | some (.ok v), .ok w => pure (if v = w then [s!"+{what}"] else [s!"{what}: values differ"])
+  | some (.ok v), .ok w => pure (if v == w then [s!"+{what}"] else [s!"{what}: values differ"])
   | some (.error e), .error m => pure (if e = m then [s!"={what}"] else [s!"{what}: Lean threw {e}, Rust panicked with {m}"])
   | some (.ok _), .error m => pure [s!"{what}: Rust panicked with {m}, Lean returned"]
   | some (.error e), .ok _ => pure [s!"{what}: Lean threw {e}, Rust returned"]
@@ -89,8 +92,6 @@ def char : D Char := do
   let n ← nat
   if n.isValidChar then pure (Char.ofNat n) else throw "not a char"
 def queue (d : D α) : D (Rust.VecDeque α) := do pure ⟨(← arr d).toList⟩
-def set (d : D α) : D (Rust.BTreeSet α) := do pure ⟨(← arr d).toList⟩
-def map (k : D κ) (v : D ν) : D (Rust.BTreeMap κ ν) := do pure ⟨(← arr (pair k v)).toList⟩
 def held : D cases.calls.Held := do pure { n := ← u8, seen := ← arr u8 }
 
 open cases.text cases.adaptors in
@@ -115,8 +116,8 @@ def case : D (List String) := do
     expect "options" (cases.options o b) (pair boolean (pair (opt u16) (pair u8 (opt u8))))
   | 11 => let v ← arr u8; expect "shared" (pure (cases.shared v)) (arr u8)
   | 12 =>
-    let m ← arr (pair rank u16); let s ← arr u8; let r ← rank; let k ← u8
-    expect "lookups" (pure (cases.lookups ⟨m.toList⟩ ⟨s.toList⟩ r k))
+    let m ← map rank u16; let s ← set u8; let r ← rank; let k ← u8
+    expect "lookups" (pure (cases.lookups m s r k))
       (pair (opt u16) (pair boolean (pair boolean (pair u64 boolean))))
   | 13 =>
     let b ← boolean; let o ← opt u8
@@ -199,8 +200,8 @@ def case : D (List String) := do
     let v ← arr u8; let x ← u8
     expect "bumped" (do pure (← last_bumped v, ← find_bumped v x)) (pair (opt u8) (opt u8))
   | 40 =>
-    let n ← u8; let v ← arr u8; let m ← arr (pair u8 u16); let s ← arr u8; let o ← opt u8; let q ← queue u8
-    expect "loops" (loops n v ⟨m.toList⟩ ⟨s.toList⟩ o q) (pair u16 (pair u16 (pair u16 (pair u16 u16))))
+    let n ← u8; let v ← arr u8; let m ← map u8 u16; let s ← set u8; let o ← opt u8; let q ← queue u8
+    expect "loops" (loops n v m s o q) (pair u16 (pair u16 (pair u16 (pair u16 u16))))
   | 41 => let n ← u8; expect "countdown" (countdown n) u16
   | 42 => let c ← char; expect "classify" (pure (classify c)) (pair u8 (pair u32 (pair u8 (pair i8 (pair i64 char)))))
   | 43 => let s ← str; let b ← u8; expect "shadowed" (pure (shadowed s b () () () ⟨b⟩ () ⟨none, b⟩)) (pair boolean (pair char (pair u8 u8)))
@@ -227,12 +228,12 @@ def case : D (List String) := do
       ++ (← expect "sum_lazy" (sum_lazy v x) u8)
       ++ (← expect "least_lazy" (least_lazy v x) (opt u8)))
   | 48 =>
-    let m ← arr (pair u8 u16); let a ← u8; let b ← u8
-    expect "sources" (sources ⟨m.toList⟩ a b)
+    let m ← map u8 u16; let a ← u8; let b ← u8
+    expect "sources" (sources m a b)
       (pair (arr u8) (pair (arr u8) (pair (arr u16) u64)))
   | 49 =>
     let v ← arr u8; let x ← u8; let s ← set u8
-    let ms ← arr (do pure (⟨(← arr (pair u8 u16)).toList⟩ : Rust.BTreeMap UInt8 UInt16))
+    let ms ← arr (map u8 u16)
     pure ((← expect "gather" (gather v s ms)
         (pair (set u8) (pair (set u8) (pair (arr u8) (pair (arr u64) (pair (arr u8) (pair (arr u16) boolean)))))))
       ++ (← expect "peeked" (pure (peeked v x)) (pair (opt u8) (arr u8)))
@@ -305,6 +306,49 @@ def case : D (List String) := do
     let read ← expect "read" (cases.steps.read n x)
       (pair (pair (opt u8) (opt u8)) (pair u64 (pair (opt u8) (pair (opt u8) u8))))
     pure (first ++ sum ++ anyAll ++ searched ++ backwards ++ kept ++ gathered ++ read)
+  | 55 =>
+    let s ← str; let n ← u64
+    let within ← expect "within" (cases.scans.within s n) boolean
+    let left ← u16; let step ← u8; let x ← u8; let y ← u8
+    let fallen ← expect "fallen" (cases.scans.fallen left step x y) (pair boolean (pair boolean boolean))
+    let v ← arr u8; let d ← u8; let n ← u64; let t ← u64
+    let totals ← expect "totals" (cases.scans.totals v d n t) (pair boolean boolean)
+    let w ← arr u8; let up ← boolean; let y ← u8
+    let picked ← expect "picked" (cases.scans.picked v w up y) boolean
+    let wide ← u64; let first ← u64
+    let firstBefore ← expect "first_before" (cases.scans.first_before wide first) boolean
+    let d ← u8
+    let stepped ← expect "stepped" (cases.scans.stepped v d y) boolean
+    pure (within ++ fallen ++ totals ++ picked ++ firstBefore ++ stepped)
+  | 56 =>
+    let m ← map u8 u8; let s ← set u8; let v ← arr u8; let k ← u8; let a ← u8; let b ← u8
+    let checks := [
+      ← expect "ranged" (cases.roots.ranged m s a b) (pair (arr u8) (arr u8)),
+      ← expect "new_map" (cases.roots.new_map a b) u64,
+      ← expect "default_map" (cases.roots.default_map a b) u64,
+      ← expect "taken" (cases.roots.taken m a b) (pair u64 u64),
+      ← expect "removed" (cases.roots.removed m k a b) u64,
+      ← expect "popped" (cases.roots.popped m k a b) u64,
+      ← expect "retained" (cases.roots.retained m k a b) u64,
+      ← expect "cloned" (cases.roots.cloned m k a b) u64,
+      ← expect "entered" (cases.roots.entered m k a b) (pair boolean u64),
+      ← expect "or_inserted" (cases.roots.or_inserted m k a b) u64,
+      ← expect "compared" (pure (cases.roots.compared k)) (pair (pair boolean ordering) (pair boolean ordering)),
+      ← expect "new_set" (cases.roots.new_set a b) u64,
+      ← expect "from_none" (cases.roots.from_none a b) u64,
+      ← expect "collected" (cases.roots.collected v a b) u64,
+      ← expect "extended" (cases.roots.extended v a b) u64,
+      ← expect "set_removed" (cases.roots.set_removed s k a b) u64,
+      ← expect "set_popped" (cases.roots.set_popped s k a b) u64,
+      ← expect "set_cloned" (cases.roots.set_cloned s k a b) u64,
+      ← expect "set_compared" (pure (cases.roots.set_compared k)) (pair boolean (pair boolean boolean))]
+    let r ← pair u8 (pair u8 boolean)
+    let rangeBy ← expect "range_by" (cases.roots.range_by m r) u64
+    let lastKept ← expect "last_kept" (cases.roots.last_kept k a b) u64
+    let projected ← expect "projected" (pure (cases.roots.projected k)) u64
+    let ms ← arr (map u8 u8)
+    let clonedRefs ← expect "cloned_refs" (pure (cases.roots.cloned_refs ms)) u64
+    pure (checks.flatten ++ rangeBy ++ lastKept ++ projected ++ clonedRefs)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do
