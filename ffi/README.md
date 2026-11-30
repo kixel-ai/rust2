@@ -113,6 +113,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | Rust | C |
 | --- | --- |
 | a struct whose fields are all `pub`, not `#[non_exhaustive]`, which map, with no `Drop` of its own | a record: a struct, copied across |
+| a struct with one private field, of an opaque value, and its other fields `pub` and mapping, not `Copy` or `#[non_exhaustive]`, with a derived `Clone`, no `Drop` of its own, no `pub` `&mut self` method, and no padding on the target, such as moq's `Frame` | a sealed record: a record whose private field is that opaque value, copied with it; a language makes one only through the type's functions or a copy whose `pub` fields it assigns, as Rust's derived `Clone` and an assignment do, and a method returning a copy of the private field reads it in place where `<prefix>_proven()` says the library runs the body the export read |
 | an enum with variants whose fields map, with no `Drop` of its own | a C enum without fields, or a struct of a tag and a union |
 | any other type that is `Copy` and `Send`, with no padding under any order of its fields, such as moq's `stats::Traffic` | an opaque value: a struct of its bytes, copied across, which only Rust makes, reads, or changes; its `pub` fields are a getter and a setter, and a `&mut self` method writes back the caller's copy alone, one returning a future or a `Result` refused, since a language raising the error would lose the change; one no export returns is left out, since C could never make one |
 | any other type | an object: an opaque handle to an `Arc`, freed with `_free`; one that is `Copy`, such as std's `Instant`, whose padding a `rustc` may place anywhere, is copied out of its handle where Rust takes it by value, and a closure neither takes nor returns one by value; one that is not `Send`, such as kio's `clock::Entered`, stays on the thread that made it, as [the C ABI](#the-c-abi)'s threads say |
@@ -441,6 +442,14 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   what it holds. Its size and alignment are the largest of the export's targets, so one
   header serves them all, a few bytes past a 32-bit target's own. A change of size is an
   ABI change, as a record's field change is.
+- **Sealed records** are records whose one private field is an opaque value's struct,
+  under its Rust name, which C copies with the rest and never makes, reads, or changes:
+  it copies a record Rust returned and assigns its `pub` fields. The glue finds the
+  private field's offset at compile time, as what the `pub` fields' offsets leave, so it
+  reads and writes it without naming it. A method whose body only copies that field out,
+  as moq's `Frame::arrived` does, is marked in the IR, and `bool <prefix>_proven(void)`
+  says whether the library runs the bodies the export read, under which a binding reads
+  the field in place of the call.
 - **In and out**: a `&mut` of a value is two parameters, the value passed in as one taken
   by value is, and a `<name>_out` pointer, through which Rust writes what the call left in
   it on every path, its errors included. C keeps what it passed, but for an owned buffer,
@@ -607,6 +616,13 @@ a binding added later, such as [m3's targets](../quest/m3/README.md), keeps the 
   waiter, polls on each wake and at the deadline the poll returns, and frees the driver to
   cancel it; in Go, that loop is a goroutine living as long as the driver. A cancelled
   call ends only that call, as in Rust, and leaves its object usable.
+- It hides a sealed record's private field: C++ and Kotlin as a private or internal
+  member, Swift, C#, and Dart as an internal or library-private one, Python and
+  TypeScript as `_` and its name, and Go, whose packages convert each other's records, as
+  an exported `<Name>_` its docs mark. Each makes one only through the type's functions or
+  its own copy idiom: assigning a copy's field in C++, Swift, Go, and C#,
+  `copy(payload = p)` in Kotlin, `copy.replace(frame, payload=p)` in Python,
+  `copyWith(payload: p)` in Dart, and a spread in TypeScript.
 - It is measured, with its generated size raw and gzipped, on
   [the binding benchmark](../bench/ffi/README.md), whose `just ffi bench` covers it.
 
