@@ -246,6 +246,14 @@ static partial class Script
 	/// A duration in whole milliseconds, cut to a `u64` as Rust's `as` does.
 	static ulong Millis(api.Duration d) => unchecked(d.Secs * 1000UL + d.Nanos / 1000000);
 
+	/// `frame` with `payload` in place of its own: a copy, whose private field is the frame's.
+	static api.Frame Recopied(api.Frame frame, api.Bytes payload)
+	{
+		var copy = frame;
+		copy.Payload = payload;
+		return copy;
+	}
+
 	static uint Code(api.Scalar c) => c.Value;
 
 	static T[] Reversed<T>(T[] list) => list.Reverse().ToArray();
