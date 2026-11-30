@@ -150,6 +150,9 @@ String seconds(api.RustDuration d) => '${d.secs.toRadixString(10)}.${d.nanos.toS
 api.U64 millis(api.RustDuration d) =>
     api.U64.fromBigInt((d.secs.toBigInt() * BigInt.from(1000) + BigInt.from(d.nanos ~/ 1000000)).toUnsigned(64));
 
+/// [frame] with [payload] in place of its own: a copy, whose private field is the frame's.
+api.Frame recopied(api.Frame frame, Uint8List payload) => frame.copyWith(payload: payload);
+
 /// A char's code point.
 int code(String c) => c.runes.single;
 

@@ -219,6 +219,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		}
 		false => "",
 	};
+	// A copy's nullable field's default, which no value given is.
+	let keep = match g.types.contains("= _keep") {
+		true => "/// What a copy's nullable field is unless given, which no value is.\nconst Object _keep = Object();\n\n",
+		false => "",
+	};
 	let on_fn = match checks {
 		true => format!(
 			"/// The index of the library's target among those this file serves, read once [_n] has checked\n\
@@ -244,6 +249,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		bool _contract() => {contract_fn}() == 0x{contract:016x};\n\n\
 		{on_fn}\
 		{proven}\
+		{keep}\
 		/// Throws unless [status], which the call [what] wrote, is zero: a run-time check failed.\n\
 		// ignore: unused_element\n\
 		void _status(int status, String what) {{\n\tif (status == 0) return;\n\t_n.status.value = 0;\n\tfinal m = _statusMessage(status);\n\tvar n = 0;\n\twhile (m[n] != 0) {{\n\t\tn++;\n\t}}\n\tthrow StateError('$what: ${{const convert.Utf8Decoder().convert(m.asTypedList(n))}}');\n}}\n\n"
@@ -1414,7 +1420,7 @@ impl<'a> Gen<'a> {
 			Type::Record(i) => {
 				let record = &abi.api.records[*i];
 				let mut lines = Vec::new();
-				for (field, name) in record.fields.iter().zip(field_names(&record.fields)) {
+				for (field, name) in record.fields.iter().zip(sealed_names(&record.fields)) {
 					let e = format!("v.{name}");
 					let dst = format!("c.{}", slot(&abi::escape(&field.name)));
 					lines.push(self.write(&field.ty, &e, &dst, "t"));
@@ -1544,15 +1550,20 @@ impl<'a> Gen<'a> {
 			Type::Record(i) => {
 				let class = self.struct_class(&Ty::Struct(c.to_string()));
 				let record = &abi.api.records[*i];
+				let sealed = record.fields.iter().any(|f| f.private);
 				let mut args = Vec::new();
 				for (field, name) in record.fields.iter().zip(field_names(&record.fields)) {
 					let value = self.lift(&field.ty, &format!("c.{}", slot(&abi::escape(&field.name))));
-					args.push(match record.tuple {
+					args.push(match record.tuple || sealed {
 						true => value,
 						false => format!("{name}: {value}"),
 					});
 				}
-				(class, format!("{dt}({})", args.join(", ")))
+				let made = match sealed {
+					true => format!("{dt}._"),
+					false => dt.clone(),
+				};
+				(class, format!("{made}({})", args.join(", ")))
 			}
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let e = &abi.api.enums[*i];
@@ -2226,26 +2237,61 @@ impl<'a> Gen<'a> {
 			);
 			return;
 		}
-		let fields: Vec<(String, String)> = (record.fields.iter().zip(field_names(&record.fields)))
+		let fields: Vec<(String, String)> = (record.fields.iter().zip(sealed_names(&record.fields)))
 			.map(|(f, name)| {
-				crate::lock::field(&mut self.locked, &record.shown, &f.name, &name);
+				if !f.private {
+					crate::lock::field(&mut self.locked, &record.shown, &f.name, &name);
+				}
 				(name, self.dt(&f.ty))
 			})
 			.collect();
 		let mut members: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
 		let mut body: Vec<String> = (record.fields.iter().zip(&fields))
-			.map(|(f, (name, dt))| format!("{}\tfinal {dt} {name};\n", docs(&f.docs, f.deprecated.as_deref(), "\t")))
+			.map(|(f, (name, dt))| match f.private {
+				true => format!("\t/// Rust's private field, which only Rust reads or writes.\n\tfinal {dt} {name};\n"),
+				false => format!("{}\tfinal {dt} {name};\n", docs(&f.docs, f.deprecated.as_deref(), "\t")),
+			})
 			.collect();
-		let params: Vec<String> = match record.tuple {
+		// Rust's private field, which only Rust sets: Dart makes one only through the type's
+		// own functions or a copy, `frame.copyWith(payload: p)`, which keeps it. Its
+		// constructor is positional, as a named parameter cannot be private.
+		let sealed = record.fields.iter().any(|f| f.private);
+		let params: Vec<String> = match record.tuple || sealed {
 			true => fields.iter().map(|(f, _)| format!("this.{f}")).collect(),
 			false => fields.iter().map(|(f, _)| format!("required this.{f}")).collect(),
 		};
-		let params = match (record.tuple, params.is_empty()) {
+		let params = match (record.tuple || sealed, params.is_empty()) {
 			(_, true) => String::new(),
 			(true, false) => params.join(", "),
 			(false, false) => format!("{{{}}}", params.join(", ")),
 		};
-		body.push(format!("\tconst {name}({params});\n"));
+		match sealed {
+			true => {
+				body.push(format!("\tconst {name}._({params});\n"));
+				// A nullable field's parameter is `_keep` unless given, as `null` is a value.
+				let copied: Vec<String> = (record.fields.iter().zip(&fields))
+					.filter(|(f, _)| !f.private)
+					.map(|(_, (f, dt))| match dt.ends_with('?') {
+						true => format!("Object? {f} = _keep"),
+						false => format!("{dt}? {f}"),
+					})
+					.collect();
+				let args: Vec<String> = (record.fields.iter().zip(&fields))
+					.map(|(field, (f, dt))| match (field.private, dt.ends_with('?')) {
+						(true, _) => format!("this.{f}"),
+						(false, true) => format!("identical({f}, _keep) ? this.{f} : {f} as {dt}"),
+						(false, false) => format!("{f} ?? this.{f}"),
+					})
+					.collect();
+				body.push(format!(
+					"\t/// A copy, with each field given in place of its own, as Rust's derived `Clone` and an\n\t/// assignment make one: only Rust makes one otherwise.\n\t{name} copyWith({{{}}}) => {name}._({});\n",
+					copied.join(", "),
+					args.join(", ")
+				));
+				members.push("copyWith".to_string());
+			}
+			false => body.push(format!("\tconst {name}({params});\n")),
+		}
 		self.traits(&ty, &c, record.traits, &mut body, &mut members);
 		self.methods(&record.methods, &Ty::Struct(c.clone()), &ty, &mut body, &mut members);
 		self.check_members(&rust, &mut members);
@@ -3003,6 +3049,16 @@ impl<'a> Gen<'a> {
 		}
 
 		let mut body = Vec::new();
+		// A copy of a private field, read from this one where the library runs the body the
+		// export read.
+		if let (Some(k), Some(Type::Record(i)), Some(_), true) =
+			(function.copies, owner_ty, receiver, abi.api.everywhere(function.on))
+		{
+			body.push(format!(
+				"if (_proven) {{\n\treturn {};\n}}",
+				sealed_names(&abi.api.records[*i].fields).swap_remove(k)
+			));
+		}
 		let ret_type;
 		let mut pull = None;
 		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
@@ -3774,6 +3830,16 @@ fn callback_members(methods: &[Function]) -> Vec<String> {
 
 /// The Dart names of `fields`, one scope's, each [`field_name`], kept apart as [`abi::named`]
 /// keeps them.
+/// A record's field names, each private one `_` and its name, which only the binding reads.
+fn sealed_names(fields: &[crate::ir::Field]) -> Vec<String> {
+	(fields.iter().zip(field_names(fields)))
+		.map(|(f, name)| match f.private {
+			true => format!("_{name}"),
+			false => name,
+		})
+		.collect()
+}
+
 fn field_names(fields: &[crate::ir::Field]) -> Vec<String> {
 	let rust: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
 	let spelled = rust.iter().map(|name| field_name(name)).collect();
