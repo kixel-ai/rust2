@@ -169,6 +169,11 @@ impl Header<'_> {
 		self.line(format!(
 			"/** The index of the library's target among those this header serves:{targets} */\nuint32_t {p}_target(void);\n"
 		));
+		if api.copies() {
+			self.line(format!(
+				"/** Whether the library runs the bodies the export read, so a binding may read a record's\n * private field in place of a method whose body only copies it out. */\nbool {p}_proven(void);\n"
+			));
+		}
 		let statuses: String = (crate::abi::STATUSES.iter().enumerate())
 			.map(|(n, (status, _))| format!("\t{upper}_STATUS_{} = {},\n", status.to_uppercase(), n + 1))
 			.collect();

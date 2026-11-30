@@ -181,6 +181,13 @@ std::uint64_t millis(api::duration d) {
 	return d.secs * 1000 + d.nanos / 1000000;
 }
 
+// A copy of frame with payload in place of its own: its private field copied with it.
+api::Frame recopied(const api::Frame &frame, api::view payload) {
+	api::Frame copy = frame;
+	copy.payload = api::buf(payload);
+	return copy;
+}
+
 std::uint32_t code(char32_t c) {
 	return static_cast<std::uint32_t>(c);
 }

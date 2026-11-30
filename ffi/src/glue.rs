@@ -1911,6 +1911,11 @@ impl Gen<'_> {
 			"/// Whether the leaves the export proved are the bodies this build runs: its build script\n/// found the check's profile, and the crate compiles with the check's panic strategy, which\n/// a build script cannot see, and debug assertions, which `RUSTFLAGS` may turn on or off.\npub(crate) const PROVEN: bool = cfg!(any({}));\n",
 			proven.join(", ")
 		));
+		if api.copies() {
+			self.line(format!(
+				"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_proven() -> bool {{\n\tPROVEN\n}}\n"
+			));
+		}
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n"
 		));
