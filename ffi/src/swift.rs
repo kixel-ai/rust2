@@ -2115,7 +2115,7 @@ impl<'a> Gen<'a> {
 		}
 		// A copy of a private field, read from this one where the library runs the body the
 		// export read.
-		if let (Some(k), Some(Type::Record(i))) = (function.copies, owner_ty) {
+		if let (Some(k), Some(Type::Record(i))) = (abi.api.copied(function), owner_ty) {
 			prelude.push(format!(
 				"if Native.proven {{ return self.{} }}",
 				sealed_names(&abi.api.records[*i].fields)[k]

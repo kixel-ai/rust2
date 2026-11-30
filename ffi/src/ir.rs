@@ -172,6 +172,12 @@ impl Api {
 		self.records.iter().flat_map(|r| &r.methods).any(|m| m.copies.is_some())
 	}
 
+	/// The private field a binding reads in place of `function`'s call: one it copies out,
+	/// of a method on every target, so no read skips a target's check that it lacks it.
+	pub(crate) fn copied(&self, function: &Function) -> Option<usize> {
+		function.copies.filter(|_| self.everywhere(function.on))
+	}
+
 	/// Whether an item on `on` is on every target the API serves.
 	pub(crate) fn everywhere(&self, on: On) -> bool {
 		on.0 & self.all().0 == self.all().0

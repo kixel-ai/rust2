@@ -3903,7 +3903,7 @@ impl Gen<'_> {
 		};
 		// A copy of a private field, read from this one where the library runs the body the
 		// export read.
-		let body = match (function.copies, owner_ty, receiver) {
+		let body = match (abi.api.copied(function), owner_ty, receiver) {
 			(Some(k), Some(Type::Record(i)), Some(_)) => format!(
 				"\tif (rt.proven) {{\n\t\treturn self.{};\n\t}}\n{body}",
 				field_names(&abi.api.records[*i].fields)[k]

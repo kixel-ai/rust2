@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x1697b4469441e573ULL)
+#define MOQ_CONTRACT ((uint64_t)0x51b93ec2da61d11aULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 bool moq_proven(void);

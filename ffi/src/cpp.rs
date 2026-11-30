@@ -1903,7 +1903,7 @@ impl<'a> Header<'a> {
 			prelude.insert(0, format!("{d}::arena a_;"));
 		}
 		// A copy of the private field, read from this one where the library runs the body read.
-		if function.copies.is_some() && !free {
+		if self.abi.api.copied(function).is_some() && !free {
 			prelude.insert(0, format!("if ({d}::proven) {{\n\t\treturn sealed_;\n\t}}"));
 		}
 		let mut templates = Vec::new();
