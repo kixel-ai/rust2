@@ -30,7 +30,7 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
   handle type) so bindings do not randomly mix `rs.*` and bare native types per language
   (rejected: also accept `rs.Vec` as a second signature; return handles everywhere).
 - Minimal per-`T` exports, emitted only for each `T` some export takes `&mut`; a type-erased
-  element vtable only once an export's instances pass [codegen size](/quest/m1/ffi-size/codegen-size.md)'s budget.
+  element vtable only once an export's instances pass the [binding package size](/quest/m1/ffi-size/README.md) budget.
 - No record holds an `rs.*` handle, so no record needs disposal.
 - Differential tests against native Rust in the api fixture: a future that pends after
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
@@ -51,4 +51,4 @@ Decided 2026-11-30 (maintainer, /quest-run):
 ## Related
 
 - [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this
-- [Shrink generated glue](/quest/m1/ffi-size/codegen-size.md) - the glue budget per-`T` exports spend
+- [Shrink rust2-ffi binding packages](/quest/m1/ffi-size/README.md) - the glue budget per-`T` exports spend

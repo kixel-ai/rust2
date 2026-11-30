@@ -808,7 +808,7 @@ pub(crate) mod span {
 	use std::path::{Path, PathBuf};
 
 	use rustc_span::source_map::SourceMap;
-	use rustc_span::{BytePos, DUMMY_SP, FileName, Span};
+	use rustc_span::{BytePos, DUMMY_SP, FileName, RealFileName, RemapPathScopeComponents, Span};
 	use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 	/// Each file and directory a session's staged spans name, each looked for once rather
@@ -828,6 +828,12 @@ pub(crate) mod span {
 	pub(crate) struct Spans<'a> {
 		source_map: &'a SourceMap,
 		roots: &'a [PathBuf],
+		/// Each of `roots` resolved, as the working directory a relative path joins is, which
+		/// cargo's spelling of a root need not be, as `/tmp` is `/private/tmp` on macOS.
+		resolved: Vec<PathBuf>,
+		/// The root mbx's workspace placeholder stands for: its session's, which may hold the
+		/// workspace, else the workspace's own.
+		mbx_root: Option<PathBuf>,
 		loaded: &'a Loaded,
 	}
 
@@ -835,9 +841,19 @@ pub(crate) mod span {
 		/// Spans in `source_map`, relative to `roots`, sharing `loaded` with each read of
 		/// the session.
 		pub(crate) fn new(source_map: &'a SourceMap, roots: &'a [PathBuf], loaded: &'a Loaded) -> Self {
+			let resolved = roots
+				.iter()
+				.map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
+				.collect();
+			let mbx_root = std::env::var_os("MBX_WORKSPACE_ROOT")
+				.filter(|root| !root.is_empty())
+				.map(PathBuf::from)
+				.or_else(|| roots.first().cloned());
 			Self {
 				source_map,
 				roots,
+				resolved,
+				mbx_root,
 				loaded,
 			}
 		}
@@ -873,6 +889,16 @@ pub(crate) mod span {
 
 	thread_local! {
 		static CONTEXT: Cell<Option<*const Spans<'static>>> = const { Cell::new(None) };
+		/// Whether spans are written as none, for a key that an edit moving them keeps.
+		static BLANK: Cell<bool> = const { Cell::new(false) };
+	}
+
+	/// Run `f` with every span written as none, as a dummy span is.
+	pub(crate) fn blank<R>(f: impl FnOnce() -> R) -> R {
+		let previous = BLANK.replace(true);
+		let result = f();
+		BLANK.set(previous);
+		result
 	}
 
 	/// Run `f` with spans read and written through `spans`.
@@ -903,16 +929,40 @@ pub(crate) mod span {
 		len: u32,
 	}
 
-	/// `path` relative to the first of `roots` it is in.
-	fn relative(path: &Path, roots: &[PathBuf]) -> Option<(usize, PathBuf)> {
-		roots.iter().enumerate().find_map(|(i, root)| {
-			let rest = path.strip_prefix(root).ok()?;
+	/// `path` relative to the first of the roots it is in, by either spelling of it.
+	fn relative(path: &Path, spans: &Spans<'_>) -> Option<(usize, PathBuf)> {
+		let roots = spans.roots.iter().zip(&spans.resolved);
+		roots.enumerate().find_map(|(i, (root, resolved))| {
+			let rest = path.strip_prefix(root).or_else(|_| path.strip_prefix(resolved)).ok()?;
 			let parts: Option<Vec<&str>> = rest.components().map(|c| c.as_os_str().to_str()).collect();
 			Some((i, PathBuf::from(parts?.join("/"))))
 		})
 	}
 
+	/// What mbx's `share_workspace_root` remaps its session's root to, in each crate under it
+	/// mbx compiles.
+	const MBX_WORKSPACE: &str = "${workspace}";
+
+	/// Where `real` is on this host, absolute: its local path, against the working directory
+	/// if relative, or for a file from another crate's metadata, which keeps only the remapped
+	/// name, that name with mbx's workspace placeholder put back as the root it stands for.
+	fn local(real: &RealFileName, spans: &Spans<'_>) -> Option<PathBuf> {
+		let Some(path) = real.local_path() else {
+			// Absolute, as a relative name stays one when only the working directory remaps.
+			let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
+			let rest = remapped.strip_prefix(MBX_WORKSPACE).ok()?;
+			return Some(spans.mbx_root.as_ref()?.join(rest));
+		};
+		match spans.source_map.working_dir().local_path() {
+			Some(dir) if path.is_relative() => Some(dir.join(path)),
+			_ => Some(path.to_path_buf()),
+		}
+	}
+
 	pub(crate) fn serialize<S: Serializer>(span: &Span, s: S) -> Result<S::Ok, S::Error> {
+		if BLANK.get() {
+			return None::<Located>.serialize(s);
+		}
 		let located = context(|spans| {
 			// A staged span whose file was not on this host as it was: no file names it.
 			if span.is_dummy() {
@@ -923,10 +973,10 @@ pub(crate) mod span {
 			let FileName::Real(real) = &file.name else {
 				return None;
 			};
-			let path = real.local_path()?;
-			let (root, path) = match relative(path, spans.roots) {
+			let path = local(real, spans)?;
+			let (root, path) = match relative(&path, spans) {
 				Some((root, path)) => (Some(root), path),
-				None => (None, path.to_path_buf()),
+				None => (None, path),
 			};
 			Some(Located {
 				root,
@@ -944,12 +994,21 @@ pub(crate) mod span {
 			return Ok(DUMMY_SP);
 		};
 		Ok(context(|spans| {
+			// One under the working directory loads by its path from there, as cargo names a
+			// workspace crate's files to rustc, so a diagnostic names it as rustc's own do.
+			let dir = spans.source_map.working_dir().local_path();
+			let under_dir = |path: &Path| Some(dir.and_then(|dir| path.strip_prefix(dir).ok())?.to_path_buf());
 			let path = match located.root {
-				Some(root) => match spans.roots.get(root) {
-					Some(root) => root.join(&located.file),
-					None => return DUMMY_SP,
+				Some(root) => match (spans.roots.get(root), spans.resolved.get(root)) {
+					(Some(root), Some(resolved)) => {
+						let path = root.join(&located.file);
+						under_dir(&path)
+							.or_else(|| under_dir(&resolved.join(&located.file)))
+							.unwrap_or(path)
+					}
+					_ => return DUMMY_SP,
 				},
-				None => located.file,
+				None => under_dir(&located.file).unwrap_or(located.file),
 			};
 			match spans.load(path) {
 				Some((start, len)) if len == located.len && located.hi <= located.len => {

@@ -101,8 +101,12 @@ already pays and a batch amortizes.
 ## Waiting
 
 - moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: `Frame::created` becomes a `pub` field (dropping the `created()` getter), so `Frame` crosses as an ordinary record and `Vec<Frame>` and `&[Frame]` need no sealed record; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/frame.rs` has `pub created`.
 
 ## Required
 
 - [Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle](/quest/m1/ffi-rs/mut-containers.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
-- [A struct with private fields by value](/quest/m2/private-field-value.md) - rust2-ffi crosses `Frame` by value rather than as a handle a frame
+
+## Related
+
+- [A struct with private fields by value](/quest/m2/private-field-value.md) - parked until a consumer's struct has a private field; moq's `Frame` needs it only while `created` is private

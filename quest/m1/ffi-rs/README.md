@@ -36,4 +36,4 @@ Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 Coordination with other quests:
 
 - `quest/m2/future-mut-value.md` (from [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)) is retired in favor of [mutable containers](/quest/m1/ffi-rs/mut-containers.md), which [frame delivery](/quest/m2/frame-delivery.md) now requires.
-- [kixel-ai/rust2#1114](https://github.com/kixel-ai/rust2/pull/1114) ([codegen size](/quest/m1/ffi-size/codegen-size.md)) establishes the glue size baseline that any `rs.*` wrapper ABI must stay within.
+- [kixel-ai/rust2#1114](https://github.com/kixel-ai/rust2/pull/1114) ([binding package size](/quest/m1/ffi-size/README.md)) establishes the glue size baseline that any `rs.*` wrapper ABI must stay within.

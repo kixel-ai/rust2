@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 /// The facade: the package whose library's `pub` API is exported, as the CLI resolves it
 /// for the wrapper.
+#[derive(serde::Serialize)]
 pub(crate) struct Package {
 	pub(crate) name: String,
 	/// Its library's crate name, Cargo's `[lib] name`: the prefix of every C name.
@@ -56,7 +57,7 @@ pub(crate) mod env {
 	/// The other targets' APIs the export merges with its own, as a list of paths.
 	pub(crate) const MERGE: &str = "RUST2_FFI_MERGE";
 	/// The directories a staged API's spans are relative to, as a list of paths: the
-	/// workspace's root and cargo's home, so an API staged on another host keeps them.
+	/// workspace's root, first, and cargo's home, so an API staged on another host keeps them.
 	pub(crate) const ROOTS: &str = "RUST2_FFI_ROOTS";
 	/// The facade's [`Package`](super::Package).
 	pub(crate) const PACKAGE: &str = "RUST2_FFI_PACKAGE";
@@ -65,6 +66,9 @@ pub(crate) mod env {
 	/// The dependency the glue would name each crate the facade builds with by, as a TOML
 	/// table from its library's crate name to its keys.
 	pub(crate) const CRATES: &str = "RUST2_FFI_CRATES";
+	/// The file an export records what it wrote in, for the next export into the same
+	/// directory to reuse, absolute: in the check's target directory, which a clean empties.
+	pub(crate) const REUSE: &str = "RUST2_FFI_REUSE";
 	/// The `PROFILE` cargo gives a build script of the check: `release` or `debug`.
 	pub(crate) const PROFILE: &str = "RUST2_FFI_PROFILE";
 	/// The directory cargo builds the check's profile in, or empty where a build under

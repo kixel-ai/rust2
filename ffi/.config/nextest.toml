@@ -10,6 +10,13 @@ slow-timeout = { period = "60s", terminate-after = 2 }
 filter = "binary(fixtures)"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# The longest tests start first, so none begins after the rest have finished: the loom
+# models, 10 to 22 seconds each, would otherwise start last, behind every fixture test, and
+# lock, which runs about ten exports one after another.
+[[profile.default.overrides]]
+filter = "binary(future) | binary(hold) | binary(thread) | binary(borrow) | test(=lock)"
+priority = 50
+
 # The nightly's ignored runs, each its whole job, bounded below their job's timeout, so a
 # hang names its test. Overrides, since the default profile's would win over a profile's own
 # setting, and the first that matches applies. A corpus shard has its 120-minute job to

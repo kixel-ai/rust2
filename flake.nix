@@ -23,14 +23,6 @@
       inputs.flake-utils.follows = "flake-utils";
       inputs.quest.follows = "quest";
     };
-    # The daemon the benchmark's ra-jit variant measures. Bumping the rev is a
-    # benchmark corpus change: numbers before and after it do not compare.
-    ra-jit = {
-      url = "github:indexable-inc/ra-jit/d4f6027e82d312bf805ebfe6252369f6048a1e18";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.rust-overlay.follows = "rust-overlay";
-      inputs.flake-utils.follows = "flake-utils";
-    };
   };
 
   outputs =
@@ -41,7 +33,6 @@
       rust-overlay,
       quest,
       swole,
-      ra-jit,
       ...
     }:
     flake-utils.lib.eachSystem
@@ -56,7 +47,28 @@
         let
           pkgs = import nixpkgs {
             inherit system;
-            overlays = [ (import rust-overlay) ];
+            overlays = [
+              (import rust-overlay)
+              # This nixpkgs' swift-collections fails on macOS in install_name_tool, which finds
+              # no room in its dylibs' load commands for the rpaths it adds. Link with the
+              # headerpad that newer nixpkgs sets, which also fixes everything Swift built on it.
+              # Drop it once quest's nixpkgs carries that.
+              (final: prev: {
+                swiftPackages =
+                  if prev.stdenv.hostPlatform.isDarwin then
+                    prev.swiftPackages.overrideScope (
+                      _: swift: {
+                        swift-collections = swift.swift-collections.overrideAttrs (old: {
+                          env = (old.env or { }) // {
+                            NIX_LDFLAGS = "-headerpad_max_install_names";
+                          };
+                        });
+                      }
+                    )
+                  else
+                    prev.swiftPackages;
+              })
+            ];
           };
           toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           # Playwright's WPE build of WebKit, headless over Mesa's software EGL, so a host
@@ -115,35 +127,6 @@
           nightly = pkgs.rust-bin.nightly."2026-10-22".minimal.override {
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
-          # ra-jit works with one rustc only. This is the toolchain its flake builds
-          # with, so the daemon and the variant's plain cargo share it.
-          raJitToolchain = pkgs.rust-bin.stable."1.99.0".default.override {
-            extensions = [ "rust-src" ];
-          };
-          # ra-jit's dist build finds libzstd through pkg-config, which its flake never declares,
-          # so it built only where nixpkgs put pkg-config on the build's PATH. Declare both here.
-          # nixpkgs also points tikv-jemalloc-sys at a jemalloc path that does not exist, which
-          # the build refuses. Unset it, so jemalloc builds from source as it did before.
-          # Then wrap the binaries as ra-jit's `daemon` does, over the toolchain above.
-          raJitDist = ra-jit.packages.${system}.dist.overrideAttrs (old: {
-            nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.pkg-config ];
-            buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.zstd ];
-            preBuild = ''
-              unset JEMALLOC_OVERRIDE
-            ''
-            + (old.preBuild or "");
-          });
-          raJitDaemon =
-            pkgs.runCommand "ra-jit-${raJitDist.version}"
-              {
-                nativeBuildInputs = [ pkgs.makeWrapper ];
-              }
-              ''
-                mkdir -p $out/bin
-                for bin in ${raJitDist}/bin/*; do
-                  makeWrapper $bin $out/bin/$(basename $bin) --prefix PATH : ${raJitToolchain}/bin
-                done
-              '';
           # The TypeScript driver's own nightly, kept off PATH so the other projects keep
           # the repo toolchain. ts/justfile puts it first for its recipes.
           tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./ts/rust-toolchain.toml;
@@ -311,22 +294,10 @@
             ffi = rust2-ffi;
             # Built only when a recipe running on it asks: it compiles from source.
             inherit hermes;
-          }
-          # ra-jit and its toolchain for the benchmark's ra-jit variants, which build it
-          # only when they run: it compiles from source. ra-jit skips Intel macOS.
-          // pkgs.lib.optionalAttrs (ra-jit.packages ? ${system}) {
-            bench-ra-jit = pkgs.symlinkJoin {
-              name = "bench-ra-jit";
-              paths = [
-                raJitDaemon
-                raJitToolchain
-              ];
-            };
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
           # so stable remains the default. It holds only what the benchmark runs:
-          # a PR runs bench.yml only when this shell, or another output it lists
-          # (bench-ra-jit), changes derivation.
+          # a PR runs bench.yml only when this shell changes derivation.
           devShells.build-bench = pkgs.mkShell {
             packages =
               with pkgs;

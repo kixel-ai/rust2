@@ -101,6 +101,17 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let roots = std::env::join_paths(std::iter::once(workspace).chain(cargo_home))
 		.map_err(|err| format!("joining the roots of spans: {err}"))?;
 	let baseline = own.baseline.unwrap_or_default();
+	// Kept beside the check's build, one file for each directory the export writes.
+	let reuse = match output.0 == config::env::OUT {
+		true => {
+			let mut hasher = rustc_data_structures::stable_hash::StableHasher::new();
+			std::hash::Hasher::write(&mut hasher, output.1.as_os_str().as_encoded_bytes());
+			let name = format!("{:016x}.json", std::hash::Hasher::finish(&hasher));
+			let dir = rust2_driver::cargo::target_dir("rust2-ffi", Some(&args.manifest))?;
+			dir.join("exports").join(name).into_os_string()
+		}
+		false => Default::default(),
+	};
 	// Where the wrapper writes each target's `cfg`s on cargo's query of it, which comes before
 	// cargo makes its target directory, and so outside it.
 	let queried = private_dir("cfgs")?;
@@ -140,6 +151,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 					(config::env::CRATES, crates.as_ref()),
 					(config::env::MERGE, merge),
 					(config::env::BASELINE, baseline.as_os_str()),
+					(config::env::REUSE, reuse.as_os_str()),
 					(config::env::ROOTS, roots.as_ref()),
 					(config::env::PROFILE, profile.root.as_ref()),
 					(

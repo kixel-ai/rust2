@@ -249,12 +249,7 @@ pub fn call<T>(f: impl FnOnce() -> T) -> T {
 	// A call inside another keeps its loop: none starts on a thread one runs on.
 	let outer = RUNNING.get();
 	if outer == 0 && WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0)) {
-		let running = running_loop();
-		if running == 0 {
-			// Until a loop polls or takes here again, which it does once it runs.
-			WAITS.take();
-		}
-		RUNNING.set(running);
+		RUNNING.set(waited_loop());
 	}
 	// SAFETY: this thread is attached, and touches no Python object until it attaches again.
 	let state = unsafe { PyEval_SaveThread() };
@@ -270,6 +265,20 @@ pub fn call<T>(f: impl FnOnce() -> T) -> T {
 		resume();
 	}
 	result
+}
+
+/// The event loop running here, forgetting what waited once none runs: [`call`]'s branch for
+/// a thread something waits on a loop from, kept out of line so every extension function
+/// that inlines `call` doesn't carry it (3.4% of the extension's code).
+#[cold]
+#[inline(never)]
+fn waited_loop() -> usize {
+	let running = running_loop();
+	if running == 0 {
+		// Until a loop polls or takes here again, which it does once it runs.
+		WAITS.take();
+	}
+	running
 }
 
 /// Call a leaf, as `Abi::leaf` proves it, attached, keeping any GIL, which nothing in it waits on, when

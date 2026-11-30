@@ -5533,7 +5533,9 @@ fn go(module: &Path, args: &[&str]) -> Command {
 
 /// Exporting an unchanged crate again moves no file's mtime, the lockfile's included, so a
 /// build of the export stays fresh, and drops a file it no longer writes from a directory
-/// it owns, but none from React Native's `libs/`, which the app builds into.
+/// it owns, but none from React Native's `libs/`, which the app builds into. That export
+/// reuses the first's files, but writes again one changed since, and every file once the
+/// API changes.
 #[test]
 fn reexport() {
 	let package = package("reexport", &[]);
@@ -5569,6 +5571,17 @@ fn reexport() {
 		let file = std::fs::File::options().write(true).open(file).unwrap();
 		file.set_modified(past).unwrap();
 	}
+	// The record of what the export wrote, which an export that reuses it leaves alone.
+	let exports = package.join("build").join("exports");
+	let records = files(&exports);
+	assert_eq!(records.len(), 1, "{records:?}");
+	let record = &records[0];
+	std::fs::File::options()
+		.write(true)
+		.open(record)
+		.unwrap()
+		.set_modified(past)
+		.unwrap();
 	let stray = out.join("go").join("stray").join("stray.go");
 	step::write(&stray, "package stray\n");
 	let built = out
@@ -5594,6 +5607,67 @@ fn reexport() {
 	assert!(
 		!stray.parent().unwrap().exists(),
 		"the export kept what it no longer writes"
+	);
+	let reused = || std::fs::metadata(record).unwrap().modified().unwrap() == past;
+	assert!(reused(), "the export of an unchanged crate generated its files again");
+	let header = out.join("include").join("reexport.h");
+	let written = std::fs::read_to_string(&header).unwrap();
+	step::write(&header, "changed\n");
+	export();
+	assert_eq!(
+		std::fs::read_to_string(&header).unwrap(),
+		written,
+		"the export reused a file changed since"
+	);
+	assert!(!reused(), "the export kept the record of files that changed since");
+	// A directory the export owns, or one within it, moved away and linked back, is replaced
+	// by the files.
+	#[cfg(unix)]
+	for dir in [out.join("go"), out.join("go").join("rt")] {
+		let moved = scratch().join("reexport-moved");
+		let _ = std::fs::remove_dir_all(&moved);
+		std::fs::rename(&dir, &moved).unwrap();
+		std::os::unix::fs::symlink(&moved, &dir).unwrap();
+		let linked = files(&dir);
+		assert!(!linked.is_empty(), "the export wrote nothing in {}", dir.display());
+		export();
+		assert!(!dir.is_symlink(), "the export kept the link at {}", dir.display());
+		assert_eq!(files(&dir), linked, "the export reused files behind a link it removed");
+	}
+	step::write(
+		&package.join("src").join("lib.rs"),
+		"pub fn one() -> u32 {\n\t1\n}\n\npub fn two() -> u32 {\n\t2\n}\n",
+	);
+	export();
+	assert!(
+		std::fs::read_to_string(&header).unwrap().contains("reexport_two("),
+		"the export reused the files of another API"
+	);
+	// An item it refuses leaves the exported API as it was, but the export fails, writing nothing.
+	let api = out.join("api.json");
+	std::fs::File::options()
+		.write(true)
+		.open(&api)
+		.unwrap()
+		.set_modified(past)
+		.unwrap();
+	step::write(
+		&package.join("src").join("lib.rs"),
+		"pub fn one() -> u32 {\n\t1\n}\n\npub fn two() -> u32 {\n\t2\n}\n\npub fn pair(pair: (&str, u8)) -> u8 {\n\tpair.1\n}\n",
+	);
+	let failed = rust2_ffi()
+		.arg("--manifest-path")
+		.arg(package.join("Cargo.toml"))
+		.arg("--out")
+		.arg(&out)
+		.env("CARGO_TARGET_DIR", package.join("build"))
+		.output()
+		.unwrap();
+	assert!(!failed.status.success(), "the export of a refused item passed");
+	assert_eq!(
+		std::fs::metadata(&api).unwrap().modified().unwrap(),
+		past,
+		"a failed export wrote its API"
 	);
 }
 
@@ -6320,6 +6394,91 @@ fn argfile() {
 /// the exporter as rustc, the consumer's rustflags and then the export's on its command
 /// line, which the cache keys it by. A crate of the workspace's own that the export only
 /// compiles the exporter hands back to the cache, as cargo runs a crate outside it.
+/// A sibling crate compiled with its workspace's root remapped, as mbx's
+/// `share_workspace_root` remaps its session's root, keeps the spans an export records for
+/// its items: each the same as with no remap, relative to the workspace, and the session's
+/// own the same way, whichever spelling of the workspace's root cargo is given.
+#[cfg(unix)]
+#[test]
+fn remapped_spans() {
+	// With no symlink in it, so each spelling of the root is the one given here.
+	let scratch = std::fs::canonicalize(scratch()).unwrap();
+	let root = scratch.join("remapped_spans");
+	write_all(
+		&root,
+		&[
+			(
+				"Cargo.toml",
+				"[package]\nname = \"remapped\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+				[dependencies]\nsibling = { package = \"remapped-sibling\", path = \"sibling\" }\n\n\
+				[workspace]\nmembers = [\"sibling\"]\n",
+			),
+			("src/lib.rs", "pub use sibling::two;\n\npub fn one() -> u32 {\n\t1\n}\n"),
+			(
+				"sibling/Cargo.toml",
+				"[package]\nname = \"remapped-sibling\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"sibling\"\n",
+			),
+			("sibling/src/lib.rs", "pub fn two() -> u32 {\n\t2\n}\n"),
+			// mbx compiles each crate but the facade, which the exporter compiles itself.
+			(
+				"remap.sh",
+				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
+				exec \"$@\" \"--remap-path-prefix=$MBX_WORKSPACE_ROOT=\\${workspace}\"\n",
+			),
+		],
+	);
+	let wrapper = root.join("remap.sh");
+	std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	let linked = scratch.join("remapped_spans_link");
+	if std::fs::symlink_metadata(&linked).is_err() {
+		std::os::unix::fs::symlink(&root, &linked).unwrap();
+	}
+	let spans = |name: &str, workspace: &Path, session: Option<&Path>| {
+		let out = root.join(name);
+		// Cargo's fingerprint lacks the flag a wrapper adds, so a sibling built without it stays.
+		let build = root.join(format!("build-{name}"));
+		let _ = std::fs::remove_dir_all(&build);
+		let mut export = rust2_ffi();
+		export
+			.arg("--manifest-path")
+			.arg(workspace.join("Cargo.toml"))
+			.arg("--out")
+			.arg(&out)
+			.env("CARGO_TARGET_DIR", &build)
+			.env_remove("RUSTC_WRAPPER")
+			.env_remove("MBX_WORKSPACE_ROOT");
+		if let Some(session) = session {
+			export.env("RUSTC_WRAPPER", &wrapper).env("MBX_WORKSPACE_ROOT", session);
+		}
+		run(&mut export);
+		let api: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api.json")).unwrap()).unwrap();
+		let mut spans = Vec::new();
+		let mut values = vec![&api];
+		while let Some(value) = values.pop() {
+			match value {
+				serde_json::Value::Object(map) => {
+					spans.extend(map.get("span").cloned());
+					values.extend(map.values());
+				}
+				serde_json::Value::Array(items) => values.extend(items),
+				_ => {}
+			}
+		}
+		spans
+	};
+	let plain = spans("plain", &root, None);
+	for file in ["src/lib.rs", "sibling/src/lib.rs"] {
+		assert!(
+			plain.iter().any(|span| span["root"] == 0 && span["file"] == file),
+			"no span in {file}: {plain:?}"
+		);
+	}
+	assert_eq!(spans("remapped", &root, Some(&root)), plain);
+	// A session outside the workspace, as the tests' own holds each export under it.
+	assert_eq!(spans("session", &root, Some(&scratch)), plain);
+	assert_eq!(spans("linked", &linked, None), plain);
+}
+
 #[cfg(unix)]
 #[test]
 fn cached() {

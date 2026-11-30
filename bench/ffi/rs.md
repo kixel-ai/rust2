@@ -163,7 +163,7 @@ symbols, one costs 7.0 KiB in the C ABI library with Dart's glue, 5.6 KiB in Kot
 library, 9.2 KiB in the CPython extension, and at least 0.8 KiB in the Node-API addon, which
 inlines most of it into its dispatch: 0.6 to 1 KiB a method a flavor, beside 27 to 32 MiB
 of `.text` a library and the 8.15 MiB of glue
-[codegen size](/quest/m1/ffi-size/codegen-size.md) counts. A full `rs.Vec<T>` of about 16
+[binding package size](/quest/m1/ffi-size/README.md) counts. A full `rs.Vec<T>` of about 16
 methods would cost 12 to 16 KiB a `T` a library. moq's export crosses 49 distinct `Vec<T>`
 element types today, 0.6 to 0.8 MiB if each were one, 7 to 10% more glue. But it takes only
 eight `&mut` containers, all byte buffers (`Frame::encode`, the codec configs' `parse`,
@@ -229,7 +229,7 @@ for Rust's safety whatever the types say.
    drop, and clone a `T`) would bound the glue for an API with many mutable element types,
    at an indirect call per element, a nanosecond or two inside a 10 to 280 ns crossing;
    nothing measured here needs it, so it waits until an export's `rs.Vec` instances pass
-   the size budget [codegen size](/quest/m1/ffi-size/codegen-size.md) sets.
+   the [binding package size](/quest/m1/ffi-size/README.md) budget.
 4. **Wrappers and aliases, and `Result`.** A lossless scalar is the language's own type
    (`rs.Bool` an alias of `bool`, `rs.U32` of `UInt` or `u32`). A runtime type crosses
    where the language's own can hold a value Rust cannot and a check once saves work or an

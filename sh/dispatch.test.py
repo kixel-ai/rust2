@@ -9,10 +9,10 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "release", "driver", "ffi", "go", "ts"]
-# A shared input runs everything but the parked go, which only `just gate` and
-# its own diff select.
-SHARED = [m for m in EVERYTHING if m != "go"]
+EVERYTHING = ["lint", "quest", "sh", "release", "driver", "ffi", "go", "ts", "lean"]
+# A shared input runs everything but go and lean, which only `just gate` and
+# their own diff select.
+SHARED = [m for m in EVERYTHING if m not in ("go", "lean")]
 
 
 class SelectTests(unittest.TestCase):
@@ -88,13 +88,21 @@ class SelectTests(unittest.TestCase):
         self.change("driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
+    def test_rust2_lean_selects_its_comparisons(self):
+        self.change("driver/lean/compare/Ranked.lean")
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts", "lean"])
+
+    def test_a_lean_diff_with_a_shared_input_still_selects_lean(self):
+        self.change("driver/lean/src/lib.rs", "flake.nix")
+        self.assertEqual(self.select(), SHARED + ["lean"])
+
     def test_the_shared_nightly_selects_each_project_on_it(self):
         self.change("ts/rust-toolchain.toml")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_a_go_diff_with_a_shared_input_still_selects_go(self):
         self.change("go/src/lib.rs", "flake.nix")
-        self.assertEqual(self.select(), EVERYTHING)
+        self.assertEqual(self.select(), [m for m in EVERYTHING if m != "lean"])
 
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
@@ -266,8 +274,10 @@ class LaneTests(unittest.TestCase):
     def test_each_lane_runs_and_names_its_lines(self):
         result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 0, result.stderr)
+        # Any host but x86_64 Linux also prints a note that the queue checks the surface files.
+        lines = [line for line in result.stdout.splitlines() if "the queue checks" not in line]
         self.assertEqual(
-            sorted(result.stdout.splitlines()),
+            sorted(lines),
             ["[ffi] tests ok", "[ffi_exports] exports ok", "[ffi_exports] surface ok"],
         )
 

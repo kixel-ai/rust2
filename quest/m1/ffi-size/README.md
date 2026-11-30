@@ -1,4 +1,4 @@
-# Shrink rust2-ffi binding packages
+# [S] Shrink rust2-ffi binding packages
 
 ## Goal
 
@@ -26,9 +26,18 @@ Decided 2026-11-28 (maintainer, `/quest-plan` in rust2):
 - ✅ Broaden the goal to all `rust2-ffi` binding packages (rejected: Kotlin/Maven only; drop). Shared glue, export, and linker wins help React Native (a 99.7 MB npm tarball), Python wheels, Swift, Go, Dart, C, and Node alongside Maven Central.
 - ✅ Strip DWARF from Android AARs and publish native debug symbols as a GitHub Release asset (rejected: strip without publishing symbols; keep line tables in the AAR). Saves ~105 MB on Maven Central while keeping Play Console crash symbolication. Swift XCFramework keeps line tables because GitHub Releases allows 2 GiB assets and Apple apps need static-lib line tables to generate dSYMs.
 - ✅ Omit C ABI exports (`moq_*`) in `kotlin`, `python`/`python-abi3t`, and `node` builds (rejected: keep additive features and add separate `*-only` features). Those bindings never call C ABI symbols dynamically.
-- ✅ Take all three codegen/linker levers: ELF `-Wl,--icf=safe`, benchmarked `opt-level = "s"` on the generated glue crate, and a C-ABI/JNI glue codegen audit (rejected: ELF `--icf=safe` only; none). Every codegen change is gated on zero throughput regression in `just ffi bench`.
+- ✅ Take all three codegen/linker levers: ELF `-Wl,--icf=safe`, benchmarked `opt-level = "s"` on the generated glue crate, and a C-ABI/JNI glue codegen audit (rejected: ELF `--icf=safe` only; none). Every codegen change is gated on zero throughput regression in `just ffi bench`. Measured 2026-11-29 ([Glue size levers](/bench/ffi/README.md#glue-size-levers)): ICF folds nothing rustc's LTO left, a glue-only `opt-level` slows moq's own crates under fat LTO, and the codegen pass took only the Python glue's cold path out of line (3.4% of the CPython extension's code); the rest failed the gate.
 - ✅ Add a CI size report across every binding package and XZ-compress desktop JVM native libraries in the Maven JAR (rejected: CI size report only; also split per-platform desktop JVM artifacts, which does not lower Maven Central's monthly quota).
+
+Decided 2026-11-29 (maintainer, on [#1114](https://github.com/kixel-ai/rust2/pull/1114)):
+
+- ✅ Keep only the cold-path move in the Python extension (rejected: take the full `rt::call` outlining). The full outlining saved 12.6% of the CPython extension's `.text` but cost every call that leaves the GIL about four instructions, failing the zero-regression gate.
+- ✅ Finish the codegen-size quest with ICF and the glue-only opt level rejected by measurement (rejected: keep it open for a deeper C ABI codegen pass). What remains is moq's own crates and the inherent per-function C ABI bodies, with no further win measured.
+
+Decided 2026-11-30 (maintainer, on [#1114](https://github.com/kixel-ai/rust2/pull/1114)):
+
+- ✅ Keep this quest open, sized [S], as the end-to-end package-size verification now that its last child is done (rejected: close it in #1114 by running the nightly size check there).
 
 Milestone: m1, because `moq` is waiting on `rust2-ffi` for its binding switch (`moq-dev/moq`'s `quest/m3/ffi-exporter.md`) and Maven releases already hit Central's monthly limit.
 
-When the last child finishes, verify the end-to-end `moq-ffi` package sizes in a nightly `bindings-test.yml` run against the `46160797506` baseline above and record the final numbers in the closing PR.
+Remaining work: verify the end-to-end `moq-ffi` package sizes in a nightly `bindings-test.yml` run against the `46160797506` baseline above, and record the final numbers in the closing PR.

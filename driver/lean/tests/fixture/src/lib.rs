@@ -110,13 +110,238 @@ pub mod cases {
 		v.clone()
 	}
 
-	/// A type parameter's `clone` copies where every type the crate passes for it does.
+	/// A type parameter's `clone` uses the implementation chosen at the call site.
 	pub fn dup_generic<T: Clone>(t: &T) -> T {
 		t.clone()
 	}
 
 	pub fn dup_pair(x: u8) -> (u8, u8) {
 		(dup_generic(&x), dup_generic(&x))
+	}
+
+	pub mod cloning {
+		pub struct Fresh(pub u8);
+
+		impl Clone for Fresh {
+			fn clone(&self) -> Self {
+				Fresh(0)
+			}
+		}
+
+		pub struct Kept<T>(pub T);
+
+		pub trait Renew {
+			fn renew(&self) -> Self;
+		}
+
+		impl<T: Clone> Renew for Kept<T> {
+			fn renew(&self) -> Self {
+				Kept(super::dup_generic(&self.0))
+			}
+		}
+
+		pub fn renew_of<G: Renew>(g: &G) -> G {
+			g.renew()
+		}
+
+		pub fn trait_clone(x: u8) -> u8 {
+			renew_of(&Kept(Fresh(x))).0.0
+		}
+
+		impl<T: Clone> Kept<T> {
+			pub const DUP: fn(&T) -> T = super::dup_generic::<T>;
+		}
+
+		/// An instantiation outside the reached definitions has no effect on `dup_generic`.
+		pub static UNREACHED: fn(&Fresh) -> Fresh = super::dup_generic::<Fresh>;
+
+		pub fn constant_clone(x: u8) -> u8 {
+			(Kept::<Fresh>::DUP)(&Fresh(x)).0
+		}
+
+		pub trait Read {
+			fn id(&self) -> u8;
+		}
+
+		impl Read for Fresh {
+			fn id(&self) -> u8 {
+				self.0
+			}
+		}
+
+		impl<T: Clone + Read> Read for Kept<T> {
+			fn id(&self) -> u8 {
+				super::dup_generic(&self.0).id()
+			}
+		}
+
+		fn read(obj: &dyn Read) -> u8 {
+			obj.id()
+		}
+
+		pub fn dyn_clone(x: u8) -> u8 {
+			read(&Kept(Fresh(x)))
+		}
+
+		pub trait Plus {
+			/// Early-bound lifetimes, which a dictionary resolves erased.
+			fn plus<'a, 'b: 'a>(&'a self, by: &'b u8) -> u8;
+		}
+
+		impl Plus for Fresh {
+			fn plus<'a, 'b: 'a>(&'a self, by: &'b u8) -> u8 {
+				self.0 + by
+			}
+		}
+
+		impl<T: Clone + Plus> Plus for Kept<T> {
+			fn plus<'a, 'b: 'a>(&'a self, by: &'b u8) -> u8 {
+				super::dup_generic(&self.0).plus(by)
+			}
+		}
+
+		fn plus_of<G: Plus>(g: &G, by: u8) -> u8 {
+			g.plus(&by)
+		}
+
+		pub fn bound_lifetimes(x: u8, y: u8) -> u8 {
+			plus_of(&Kept(Fresh(x)), y) + plus_of(&Fresh(x), y)
+		}
+
+		pub fn arc_clone(x: u8) -> u8 {
+			let obj: std::sync::Arc<dyn Read> = std::sync::Arc::new(Kept(Fresh(x)));
+			obj.id()
+		}
+
+		struct Checked(u8);
+
+		impl Clone for Checked {
+			fn clone(&self) -> Self {
+				Checked(self.0 + 1)
+			}
+		}
+
+		struct Dropped<'a, A, B: Clone>(&'a A, &'a B);
+
+		impl<B: Clone, A> Drop for Dropped<'_, A, B> {
+			fn drop(&mut self) {
+				let _ = super::dup_generic(self.1);
+			}
+		}
+
+		pub fn drop_clone(x: u8) -> u8 {
+			let input = Checked(x);
+			let _dropped = Dropped(&(), &input);
+			input.0
+		}
+
+		#[derive(Clone)]
+		pub struct Outer<T>(Option<T>);
+
+		fn via_closure<T: Clone>(x: &T) -> T {
+			let f = || super::dup_generic(x);
+			f()
+		}
+
+		pub fn derived_clone(x: u8) -> Option<u8> {
+			via_closure(&Outer(Some(Fresh(x)))).0.map(|fresh| fresh.0)
+		}
+
+		#[derive(Clone)]
+		struct Tagged<T>(u8, std::sync::Arc<T>);
+
+		struct NotClone;
+
+		impl Clone for Tagged<NotClone> {
+			fn clone(&self) -> Self {
+				Tagged(0, self.1.clone())
+			}
+		}
+
+		pub fn selected_clone(x: u8) -> u8 {
+			super::dup_generic(&Tagged(x, std::sync::Arc::new(NotClone))).0
+		}
+
+		/// A hand-written `Clone` carrying the attribute a derive emits, which proves no copy.
+		pub struct Marked(pub u8);
+
+		#[automatically_derived]
+		impl Clone for Marked {
+			fn clone(&self) -> Self {
+				Marked(self.0 ^ 1)
+			}
+		}
+
+		pub fn marked_clone(x: u8) -> u8 {
+			super::dup_generic(&Marked(x)).0
+		}
+
+		pub fn lazy_clone(x: u8, y: u8) -> bool {
+			[Checked(x), Checked(y)].iter().cloned().any(|c| c.0 == 1)
+		}
+
+		pub fn flat_clone(x: u8) -> bool {
+			[Checked(x), Checked(255)]
+				.iter()
+				.cloned()
+				.flat_map(|c| [c, Checked(255)].into_iter().map(|inner| inner.clone()))
+				.any(|c| c.0 == 2)
+		}
+
+		pub fn map_clone(x: u8) -> Option<u8> {
+			let mut original = std::collections::BTreeMap::new();
+			original.insert(1, Fresh(x));
+			super::dup_generic(&original).get(&1).map(|fresh| fresh.0)
+		}
+
+		#[derive(Copy, PartialEq, Eq, PartialOrd, Ord)]
+		pub struct Zeroed(pub u8);
+
+		impl Clone for Zeroed {
+			fn clone(&self) -> Self {
+				Zeroed(0)
+			}
+		}
+
+		pub fn extend_copy(v: &mut Vec<Zeroed>, s: &[Zeroed]) {
+			v.extend_from_slice(s)
+		}
+
+		/// Extending by references clones each item, which `Zeroed`'s `clone` does not copy.
+		pub fn extend_refs(v: &mut Vec<Zeroed>, z: &Zeroed) {
+			v.extend(std::iter::once(z))
+		}
+
+		/// An iterator written here whose `next` clones its `T`.
+		pub struct Again<T> {
+			pub item: T,
+			pub left: u8,
+		}
+
+		impl<T: Clone> Iterator for Again<T> {
+			type Item = T;
+
+			fn next(&mut self) -> Option<T> {
+				self.left = self.left.checked_sub(1)?;
+				Some(self.item.clone())
+			}
+		}
+
+		/// `collect` calls `Again`'s `next` with the selected `Clone` of `Fresh`.
+		pub fn again_reset(r: Fresh) -> Vec<Fresh> {
+			Again { item: r, left: 2 }.collect()
+		}
+
+		/// Lazy iterators flattened out of lazy items, whose distinct panics show their order.
+		pub fn flat_lazy(v: &[u8], w: &[u8]) -> usize {
+			v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| b / c)).count()
+		}
+
+		pub fn extend_set(z: &Zeroed) -> Option<Zeroed> {
+			let mut set = std::collections::BTreeSet::new();
+			set.extend(std::iter::once(z));
+			set.pop_first()
+		}
 	}
 
 	/// Rust unwraps `o` whatever `b` is.
@@ -1485,6 +1710,27 @@ pub mod cases {
 	/// over an iterator written here, which only its `next` steps: each item is made when a
 	/// consumer asks, so a later panic never happens once `any` stops before it.
 	pub mod scans {
+		pub(crate) fn running(v: &[u8]) -> impl Iterator<Item = u8> {
+			v.iter().scan(0u8, |t, b| {
+				*t ^= *b;
+				Some(*t)
+			})
+		}
+
+		/// A scan counted, which reads every item.
+		pub fn scan_counted(v: &[u8]) -> usize {
+			running(v).count()
+		}
+
+		/// A scan stepped by a `for` loop.
+		pub fn scan_looped(v: &[u8]) -> u8 {
+			let mut last = 0;
+			for t in running(v) {
+				last = t;
+			}
+			last
+		}
+
 		use super::adaptors::Fall;
 
 		/// The segments between `/`s, as moq-pattern's `Parts` walks a path.
@@ -1595,6 +1841,189 @@ pub mod cases {
 			it.any(|t| t == y)
 		}
 	}
+
+	/// Whether a map or set has ever held an item, which only `range`'s panic on bounds out of
+	/// order shows: each function readies one a way, then ranges over `a..=b`.
+	pub mod roots {
+		use std::cmp::{Ordering, Reverse};
+		use std::collections::btree_map::Entry;
+		use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+		/// A map in a type whose `==` and order are derived, which skip the flag as the map's do.
+		#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+		pub struct Rooted {
+			pub m: BTreeMap<u8, u8>,
+		}
+
+		/// The keys within `a..=b` of `m`, and within `a..b` of `s`.
+		pub fn ranged(m: &BTreeMap<u8, u8>, s: &BTreeSet<u8>, a: u8, b: u8) -> (Vec<u8>, Vec<u8>) {
+			(m.range(a..=b).map(|(k, _)| *k).collect(), s.range(a..b).copied().collect())
+		}
+
+		pub fn new_map(a: u8, b: u8) -> usize {
+			BTreeMap::<u8, u8>::new().range(a..=b).count()
+		}
+
+		pub fn default_map(a: u8, b: u8) -> usize {
+			let r = Rooted::default();
+			r.m.range(a..=b).count()
+		}
+
+		/// What `mem::take` leaves, and what it takes.
+		pub fn taken(mut m: BTreeMap<u8, u8>, a: u8, b: u8) -> (usize, usize) {
+			let t = std::mem::take(&mut m);
+			(m.range(a..=b).count(), t.range(a..=b).count())
+		}
+
+		pub fn removed(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.remove(&k);
+			m.range(a..=b).count()
+		}
+
+		pub fn popped(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.pop_first();
+			m.range(a..=b).count()
+		}
+
+		pub fn retained(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.retain(|_, v| *v > 1);
+			m.range(a..=b).count()
+		}
+
+		/// A clone, which of an empty map is a fresh one.
+		pub fn cloned(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			m.insert(k, 1);
+			m.remove(&k);
+			m.clone().range(a..=b).count()
+		}
+
+		/// An entry matched, which inserts nothing.
+		pub fn entered(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> (bool, usize) {
+			let vacant = match m.entry(k) {
+				Entry::Vacant(_) => true,
+				Entry::Occupied(_) => false,
+			};
+			(vacant, m.range(a..=b).count())
+		}
+
+		pub fn or_inserted(mut m: BTreeMap<u8, u8>, k: u8, a: u8, b: u8) -> usize {
+			*m.entry(k).or_insert(0) += 1;
+			m.remove(&k);
+			m.range(a..=b).count()
+		}
+
+		/// An emptied map against a fresh one, alone and in a type that derives `==` and `Ord`.
+		pub fn compared(k: u8) -> ((bool, Ordering), (bool, Ordering)) {
+			let mut e = BTreeMap::new();
+			e.insert(k, 1u8);
+			e.remove(&k);
+			let f = BTreeMap::new();
+			let (re, rf) = (Rooted { m: e.clone() }, Rooted { m: f.clone() });
+			((e == f, e.cmp(&f)), (re == rf, re.cmp(&rf)))
+		}
+
+		pub fn new_set(a: u8, b: u8) -> usize {
+			BTreeSet::<u8>::new().range(a..=b).count()
+		}
+
+		pub fn from_none(a: u8, b: u8) -> usize {
+			BTreeSet::<u8>::from([]).range(a..=b).count()
+		}
+
+		/// A set collected from what a filter keeps, which may be nothing.
+		pub fn collected(v: &[u8], a: u8, b: u8) -> usize {
+			let s: BTreeSet<u8> = v.iter().copied().filter(|x| *x > 200).collect();
+			s.range(a..=b).count()
+		}
+
+		pub fn extended(v: &[u8], a: u8, b: u8) -> usize {
+			let mut s = BTreeSet::new();
+			s.extend(v.iter().copied().filter(|x| *x > 200));
+			s.range(a..=b).count()
+		}
+
+		pub fn set_removed(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			s.range(a..=b).count()
+		}
+
+		pub fn set_popped(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.pop_first();
+			s.range(a..=b).count()
+		}
+
+		pub fn set_cloned(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			s.clone().range(a..=b).count()
+		}
+
+		/// A map of sets cloned, which clones each set: an emptied one to a fresh one.
+		pub fn nested_cloned(mut s: BTreeSet<u8>, k: u8, a: u8, b: u8) -> usize {
+			s.insert(k);
+			s.remove(&k);
+			let mut m = BTreeMap::new();
+			m.insert(k, s);
+			m.clone()[&k].range(a..=b).count()
+		}
+
+		/// A range a caller may have stepped past its last item, which then holds nothing.
+		pub fn range_by(m: &BTreeMap<u8, u8>, r: std::ops::RangeInclusive<u8>) -> usize {
+			m.range(r).count()
+		}
+
+		/// A set built from equal maps keeps the last, here the one that held an entry.
+		pub fn last_kept(k: u8, a: u8, b: u8) -> usize {
+			let mut e = BTreeMap::new();
+			e.insert(k, 1u8);
+			e.remove(&k);
+			let s = BTreeSet::from([BTreeMap::new(), e]);
+			s.first().map_or(0, BTreeMap::len) + s.first().expect("one item").range(a..=b).count()
+		}
+
+		pub trait HasMap {
+			type Map;
+		}
+
+		pub struct Marker;
+
+		impl HasMap for Marker {
+			type Map = BTreeMap<u8, u8>;
+		}
+
+		/// A map an associated type names, which Lean holds as a map, with no `DecidableEq`.
+		pub struct Projected {
+			pub m: <Marker as HasMap>::Map,
+		}
+
+		pub fn projected(k: u8) -> usize {
+			let mut p = Projected { m: BTreeMap::new() };
+			p.m.insert(k, 1);
+			p.m.len()
+		}
+
+		/// `cloned` over references to maps, which copies each reference.
+		pub fn cloned_refs(ms: &[&BTreeMap<u8, u8>]) -> usize {
+			ms.iter().cloned().filter(|m| m.is_empty()).count()
+		}
+
+		/// An emptied set against a fresh one, in an `Option`, a `VecDeque`, and a `Reverse`.
+		pub fn set_compared(k: u8) -> (bool, (bool, bool)) {
+			let mut e = BTreeSet::new();
+			e.insert(k);
+			e.remove(&k);
+			let (mut q, mut r) = (VecDeque::new(), VecDeque::new());
+			q.push_back(e.clone());
+			r.push_back(BTreeSet::new());
+			let o = Some(e.clone()) == Some(BTreeSet::new());
+			(o, (q == r, Reverse(e) == Reverse(BTreeSet::new())))
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -1630,6 +2059,19 @@ unsafe impl std::alloc::Allocator for Arena {
 
 /// Outside the subset, each refused at its span.
 pub mod refused {
+	struct Guard<'a>(&'a u8);
+
+	impl Drop for Guard<'_> {
+		fn drop(&mut self) {
+			let _ = *self.0 + 1;
+		}
+	}
+
+	/// `unwrap_or` drops an unused default inside the standard library.
+	pub fn drop_unused(a: u8, b: u8) -> u8 {
+		*Some(Guard(&a)).unwrap_or(Guard(&b)).0
+	}
+
 	use super::Arena;
 	use std::cell::Cell;
 	use std::collections::BTreeSet;
@@ -1651,55 +2093,6 @@ pub mod refused {
 		a == b
 	}
 
-	pub struct Norm(pub u8);
-
-	impl Clone for Norm {
-		fn clone(&self) -> Self {
-			Norm(0)
-		}
-	}
-
-	pub fn extend(v: &mut Vec<Norm>, s: &[Norm]) {
-		v.extend_from_slice(s)
-	}
-
-	/// Clones its `T`, which translates as a copy only if every type the crate passes for it
-	/// copies.
-	pub fn dup<T: Clone>(t: &T) -> T {
-		t.clone()
-	}
-
-	/// Passes its own `T` on, so `dup` relies on each type passed here too.
-	pub fn dup_via<T: Clone>(t: &T) -> T {
-		dup(t)
-	}
-
-	pub fn clone_left<T: Clone>(t: &T) -> T {
-		t.clone()
-	}
-
-	pub fn clone_right<U: Clone>(u: &U) -> U {
-		u.clone()
-	}
-
-	/// Passes both its parameters on, so one instantiation of it relies on two cloning functions.
-	pub fn relay<T: Clone, U: Clone>(t: &T, u: &U) -> (T, U) {
-		(clone_left(t), clone_right(u))
-	}
-
-	/// Instantiates `relay` at `Reset` twice in one place the translation does not reach, so both
-	/// `clone_left` and `clone_right` are refused.
-	pub static RELAYED: fn(&Reset, &Reset) -> (Reset, Reset) = relay::<Reset, Reset>;
-
-	/// Calls a function through a closure, whose refused callee its row names.
-	pub fn left_mapped(o: Option<u8>) -> Option<u8> {
-		o.map(|b| clone_left(&b))
-	}
-
-	pub fn dup_byte(b: &u8) -> u8 {
-		dup(b)
-	}
-
 	#[derive(PartialEq)]
 	pub struct Reset(pub u8);
 
@@ -1708,30 +2101,6 @@ pub mod refused {
 			Reset(0)
 		}
 	}
-
-	/// `Reset`'s `clone` does not copy, so this function, which instantiates `dup` with it, is
-	/// refused, while `dup` translates for the types that copy.
-	pub fn dup_reset(r: &Reset) -> Reset {
-		dup_via(r)
-	}
-
-	pub fn dup_kept<T: Clone>(t: &T) -> T {
-		t.clone()
-	}
-
-	/// `dup_kept` at a type that copies, which translates though `kept_reset` is refused.
-	pub fn kept_byte(b: &u8) -> u8 {
-		dup_kept(b)
-	}
-
-	/// Instantiates `dup_kept` at `Reset`, so this function is refused, not `dup_kept`.
-	pub fn kept_reset(r: &Reset) -> Reset {
-		dup_kept(r)
-	}
-
-	/// A static can name an instantiation no function does. The translation does not reach it,
-	/// so `dup` itself is refused, whose Lean would be wrong at `Reset`.
-	pub static RESET: fn(&Reset) -> Reset = dup::<Reset>;
 
 	/// The iterator is made before the loop, so each pass's `any` resumes where the last
 	/// stopped, which a list read again does not.
@@ -1742,28 +2111,6 @@ pub mod refused {
 			n += 1;
 		}
 		n
-	}
-
-	pub trait Weigh {
-		fn weigh(&self) -> u64;
-	}
-
-	#[derive(PartialEq)]
-	pub struct Heavy(pub u64);
-
-	impl Weigh for Heavy {
-		fn weigh(&self) -> u64 {
-			self.0
-		}
-	}
-
-	pub fn weigh_of<W: Weigh>(w: &W) -> u64 {
-		w.weigh()
-	}
-
-	/// `Weigh for Heavy` would be a Lean instance, which the translation does not emit.
-	pub fn weigh_heavy(h: &Heavy) -> u64 {
-		weigh_of(h)
 	}
 
 	/// Lean's `Except` has no `Ord`.
@@ -1782,11 +2129,6 @@ pub mod refused {
 		s.contains(&k)
 	}
 
-	/// An inline constant can name an instantiation no function does.
-	pub fn reset_const() -> fn(&Reset) -> Reset {
-		const { dup::<Reset> }
-	}
-
 	pub trait Light {
 		fn light(&self) -> u64;
 	}
@@ -1801,7 +2143,7 @@ pub mod refused {
 		l.light()
 	}
 
-	/// `T`'s `Light` comes from the blanket impl, so this function has no Lean instance for it.
+	/// The selected blanket impl would require translating `Into::into` through its bound.
 	pub fn copy_light<T: Copy + Into<u64>>(t: &T) -> u64 {
 		light_of(t)
 	}
@@ -1854,19 +2196,6 @@ pub mod refused {
 		it.any(|x| x == 0)
 	}
 
-	#[derive(Copy)]
-	pub struct Zeroed(pub u8);
-
-	impl Clone for Zeroed {
-		fn clone(&self) -> Self {
-			Zeroed(0)
-		}
-	}
-
-	pub fn extend_copy(v: &mut Vec<Zeroed>, s: &[Zeroed]) {
-		v.extend_from_slice(s)
-	}
-
 	#[derive(Clone)]
 	pub struct Tree {
 		pub children: Vec<Tree>,
@@ -1874,32 +2203,6 @@ pub mod refused {
 
 	pub fn grow(v: &mut Vec<Tree>, s: &[Tree]) {
 		v.extend_from_slice(s)
-	}
-
-	/// Extending by references clones each item, which `Zeroed`'s `clone` does not copy.
-	pub fn extend_refs(v: &mut Vec<Zeroed>, z: &Zeroed) {
-		v.extend(std::iter::once(z))
-	}
-
-	/// An iterator written here whose `next` clones its `T`.
-	pub struct Again<T> {
-		pub item: T,
-		pub left: u8,
-	}
-
-	impl<T: Clone> Iterator for Again<T> {
-		type Item = T;
-
-		fn next(&mut self) -> Option<T> {
-			self.left = self.left.checked_sub(1)?;
-			Some(self.item.clone())
-		}
-	}
-
-	/// `collect` calls `Again`'s `next`, which clones `Reset`, whose `clone` does not copy, so
-	/// this function is refused.
-	pub fn again_reset(r: Reset) -> Vec<Reset> {
-		Again { item: r, left: 2 }.collect()
 	}
 
 	/// An iterator written here whose `next` clones its `T`, which only `Skipped`'s
@@ -2056,30 +2359,9 @@ pub mod refused {
 		Folded.map(|x| x + 1).any(|x| x == 2)
 	}
 
-	fn running(v: &[u8]) -> impl Iterator<Item = u8> {
-		v.iter().scan(0u8, |t, b| {
-			*t ^= *b;
-			Some(*t)
-		})
-	}
-
-	/// A scan counted, which reads every item.
-	pub fn scan_counted(v: &[u8]) -> usize {
-		running(v).count()
-	}
-
-	/// A scan stepped by a `for` loop.
-	pub fn scan_looped(v: &[u8]) -> u8 {
-		let mut last = 0;
-		for t in running(v) {
-			last = t;
-		}
-		last
-	}
-
 	/// A scan filtered.
 	pub fn scan_filtered(v: &[u8]) -> bool {
-		running(v).filter(|t| *t > 3).any(|t| t == 9)
+		super::cases::scans::running(v).filter(|t| *t > 3).any(|t| t == 9)
 	}
 
 	/// A scan by a closure that changes what it captures.
@@ -2359,15 +2641,38 @@ pub mod refused {
 		v.iter().map(|&b| b + 1).flat_map(|b| [b, b]).map(|c| c + 1).collect()
 	}
 
-	/// Lazy iterators flattened out of lazy items.
-	pub fn flat_lazy(v: &[u8], w: &[u8]) -> usize {
-		v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| c + b)).count()
+	/// A range unbounded on one side, which has no model.
+	pub fn range_from(m: &std::collections::BTreeMap<u8, u8>, a: u8) -> usize {
+		m.range(a..).count()
 	}
 
-	/// `BTreeMap::range`, which panics on bounds out of order only once the map has held an
-	/// entry, even one since removed.
-	pub fn range_of(m: &std::collections::BTreeMap<u8, u8>, a: u8, b: u8) -> usize {
-		m.range(a..=b).count()
+	fn count_cloned<T: Clone>(it: std::iter::Cloned<std::slice::Iter<'_, T>>) -> usize {
+		it.count()
+	}
+
+	/// Cloned items a generic callee declares lazy, since its `T` may clone with effects, and
+	/// the caller's `u8` makes at once.
+	pub fn cloned_through(v: &[u8]) -> usize {
+		count_cloned(v.iter().cloned())
+	}
+
+	fn make_cloned<T: Clone>(v: &[T]) -> std::iter::Cloned<std::slice::Iter<'_, T>> {
+		v.iter().cloned()
+	}
+
+	/// Cloned items a generic callee returns lazy, while the caller's `u8` would make them at once.
+	pub fn cloned_back(v: &[u8]) -> Option<u8> {
+		make_cloned(v).next()
+	}
+
+	/// A set passed where `PartialEq` is bound, whose Lean instance is a `DecidableEq`, which a
+	/// set has none of.
+	pub fn same_sets(a: &BTreeSet<u8>, b: &BTreeSet<u8>) -> bool {
+		same(a, b)
+	}
+
+	fn same<T: PartialEq>(a: &T, b: &T) -> bool {
+		a == b
 	}
 
 	/// Stepping a `RangeInclusive`, which keeps whether it is exhausted.

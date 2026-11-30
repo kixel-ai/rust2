@@ -462,14 +462,20 @@ pub(crate) struct Crate<'a> {
 	/// The dependency on each crate the facade builds with, by its crate name, as this
 	/// host resolves it, which a staged API's crates are named by too.
 	pub(crate) crates: &'a std::collections::BTreeMap<String, String>,
+	/// The Go module the export's packages are in, as [`go_module`] finds it.
+	pub(crate) go: &'a GoModule,
 }
 
 /// Generated files and the names checked before any file is written.
 pub(crate) struct Output {
 	pub(crate) names: crate::lock::Names,
 	files: Vec<(PathBuf, String)>,
-	/// Directories the export owns, where an earlier export may have written files for
-	/// crates or packages this one has not.
+	owned: Owned,
+}
+
+/// The directories an export owns, where an earlier export may have written files for
+/// crates or packages this one has not.
+pub(crate) struct Owned {
 	stale: Vec<PathBuf>,
 	/// Paths inside those that the export never writes and leaves as they are: React
 	/// Native's `libs/`, which the app builds its Rust libraries into, and Node's addon,
@@ -481,39 +487,62 @@ pub(crate) struct Output {
 	obsolete: Vec<(PathBuf, PathBuf)>,
 }
 
-impl Output {
-	fn file(&mut self, path: &Path, text: &str) {
-		self.files.push((path.to_path_buf(), text.to_string()));
-	}
-
-	/// Refuse a baseline below a directory the export owns, which removes what it did not write.
-	pub(crate) fn check_baseline(&self, baseline: &Path) -> Result<(), String> {
-		let baseline =
-			std::fs::canonicalize(baseline).map_err(|err| format!("reading {}: {err}", baseline.display()))?;
-		for dir in &self.stale {
-			if baseline.starts_with(resolve(dir)?) {
-				return Err(format!(
-					"--baseline {} lies inside {} which the export replaces: commit the baseline outside --out",
-					baseline.display(),
-					dir.display()
-				));
-			}
+impl Owned {
+	/// Those of the export into `out` of the library whose C prefix is `prefix`.
+	pub(crate) fn of(out: &Path, prefix: &str) -> Self {
+		Self {
+			stale: vec![
+				out.join("include").join(prefix),
+				out.join("go"),
+				out.join("web"),
+				out.join("src").join("web"),
+				out.join("react-native"),
+				out.join("node"),
+				out.join("src").join("node"),
+			],
+			spared: vec![
+				out.join("react-native").join("libs"),
+				out.join("node").join(format!("{prefix}.node")),
+			],
+			// The runtime an export kept in its own crate before `std/`, which a Python source
+			// distribution would still ship.
+			obsolete: [
+				"rt.rs",
+				"rt/android.rs",
+				"rt/borrow.rs",
+				"rt/thread.rs",
+				"rt/future.rs",
+				"dart/runtime.rs",
+			]
+			.into_iter()
+			.map(|file| (out.to_path_buf(), Path::new("src").join(file)))
+			.collect(),
 		}
-		Ok(())
 	}
 
-	/// Write a validated export, removing the C++ headers and Go files an earlier one wrote
-	/// that this one does not. A file whose content is unchanged keeps its mtime, so a build
-	/// of the export that cargo or a consumer fingerprints stays fresh.
-	pub(crate) fn write(self) -> Result<crate::lock::Names, String> {
-		let files: HashSet<&Path> = self.files.iter().map(|(path, _)| path.as_path()).collect();
+	/// Whether a directory holding one of `files` within these is a link, which
+	/// [`prune`](Self::prune) removes rather than follows, so only an export that writes the
+	/// files again leaves them in place.
+	pub(crate) fn linked(&self, files: &[PathBuf]) -> bool {
+		let mut seen = HashSet::new();
+		let owned = |dir: &Path| self.stale.iter().any(|stale| dir.starts_with(stale));
+		files.iter().any(|file| {
+			// A directory seen already was checked with each above it.
+			(file.ancestors().skip(1))
+				.take_while(|dir| owned(dir) && seen.insert(*dir))
+				.any(|dir| std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_symlink()))
+		})
+	}
+
+	/// Remove from each directory what is not one of `files` or spared, and each obsolete file.
+	pub(crate) fn prune(&self, files: &HashSet<&Path>) -> Result<(), String> {
 		for dir in &self.stale {
 			match std::fs::symlink_metadata(dir) {
 				// A link, as the export never writes, goes itself: pruning would follow it.
 				Ok(meta) if meta.is_symlink() => {
 					std::fs::remove_file(dir).map_err(|err| format!("removing {}: {err}", dir.display()))?
 				}
-				Ok(_) => prune(dir, &files, &self.spared)?,
+				Ok(_) => prune(dir, files, &self.spared)?,
 				Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
 				Err(err) => return Err(format!("reading {}: {err}", dir.display())),
 			}
@@ -533,13 +562,49 @@ impl Output {
 				}
 				break;
 			}
-			if skip {
+			if skip || files.contains(path.as_path()) {
 				continue;
 			}
 			std::fs::remove_file(&path).map_err(|err| format!("removing {}: {err}", path.display()))?;
 			// Its directory, if that leaves it empty, as `src/rt/` does.
 			let _ = path.parent().map(std::fs::remove_dir);
 		}
+		Ok(())
+	}
+}
+
+impl Output {
+	fn file(&mut self, path: &Path, text: &str) {
+		self.files.push((path.to_path_buf(), text.to_string()));
+	}
+
+	/// Each file the export writes, with its content.
+	pub(crate) fn files(&self) -> impl Iterator<Item = (&Path, &str)> {
+		self.files.iter().map(|(path, text)| (path.as_path(), text.as_str()))
+	}
+
+	/// Refuse a baseline below a directory the export owns, which removes what it did not write.
+	pub(crate) fn check_baseline(&self, baseline: &Path) -> Result<(), String> {
+		let baseline =
+			std::fs::canonicalize(baseline).map_err(|err| format!("reading {}: {err}", baseline.display()))?;
+		for dir in &self.owned.stale {
+			if baseline.starts_with(resolve(dir)?) {
+				return Err(format!(
+					"--baseline {} lies inside {} which the export replaces: commit the baseline outside --out",
+					baseline.display(),
+					dir.display()
+				));
+			}
+		}
+		Ok(())
+	}
+
+	/// Write a validated export, removing the C++ headers and Go files an earlier one wrote
+	/// that this one does not. A file whose content is unchanged keeps its mtime, so a build
+	/// of the export that cargo or a consumer fingerprints stays fresh.
+	pub(crate) fn write(self) -> Result<crate::lock::Names, String> {
+		let files: HashSet<&Path> = self.files.iter().map(|(path, _)| path.as_path()).collect();
+		self.owned.prune(&files)?;
 		for (path, text) in &self.files {
 			crate::driver::write(path, text)?;
 		}
@@ -765,8 +830,8 @@ impl Crate<'_> {
 		let kotlin = crate::kotlin::generate(self.abi, &self.packages(), contract)?;
 		let python = crate::python::generate(&rest, &self.packages(), contract)?;
 		let swift = crate::swift::generate(&rest, &self.packages(), contract)?;
-		let (module, go_mod) = go_module(out, &self.abi.prefix)?;
-		let go = crate::go::generate(&rest, &self.packages(), contract, &module)?;
+		let GoModule { module, go_mod } = self.go;
+		let go = crate::go::generate(&rest, &self.packages(), contract, module)?;
 		let dart = crate::dart::generate(&rest, &self.packages(), contract)?;
 		let csharp = crate::csharp::generate(&rest, &self.packages(), contract)?;
 		let web = crate::web::generate(&rest, self.facade, contract)?;
@@ -805,32 +870,7 @@ impl Crate<'_> {
 		let mut output = Output {
 			names,
 			files: Vec::new(),
-			stale: vec![
-				out.join("include").join(&self.abi.prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
-			// The runtime an export kept in its own crate before `std/`, which a Python source
-			// distribution would still ship.
-			obsolete: [
-				"rt.rs",
-				"rt/android.rs",
-				"rt/borrow.rs",
-				"rt/thread.rs",
-				"rt/future.rs",
-				"dart/runtime.rs",
-			]
-			.into_iter()
-			.map(|file| (out.to_path_buf(), Path::new("src").join(file)))
-			.collect(),
-			spared: vec![
-				out.join("react-native").join("libs"),
-				out.join("node").join(format!("{}.node", self.abi.prefix)),
-			],
+			owned: Owned::of(out, &self.abi.prefix),
 		};
 		let mut generator = Gen {
 			abi: self.abi,
@@ -940,7 +980,7 @@ impl Crate<'_> {
 		// What an earlier export wrote may name packages this one has not.
 		let go_dir = out.join("go");
 		if let Some(go_mod) = go_mod {
-			output.file(&go_dir.join("go.mod"), &go_mod);
+			output.file(&go_dir.join("go.mod"), go_mod);
 		}
 		for (path, text) in go.files {
 			output.file(&go_dir.join(path), &text);
@@ -1128,7 +1168,7 @@ fn relative(from: &Path, to: &Path) -> Option<String> {
 }
 
 /// Resolve existing symlinks and missing path components without creating output.
-fn resolve(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolve(path: &Path) -> Result<PathBuf, String> {
 	// Resolved without creating it, since an export the lock refuses writes nothing.
 	let absolute = std::path::absolute(path).map_err(|err| format!("reading {}: {err}", path.display()))?;
 	let mut out = PathBuf::new();
@@ -1148,10 +1188,19 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
 	Ok(out)
 }
 
+/// The Go module of an export's packages.
+#[derive(serde::Serialize)]
+pub(crate) struct GoModule {
+	/// Its path.
+	pub(crate) module: String,
+	/// The `go.mod` the export writes in `go/`, if no module above it holds the packages.
+	pub(crate) go_mod: Option<String>,
+}
+
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
 /// its own, which the export keeps as it is, or one above it; or else the module `prefix`,
 /// with the `go.mod` declaring it there. The `go.mod` to write in `go/` comes with it.
-fn go_module(out: &Path, prefix: &str) -> Result<(String, Option<String>), String> {
+pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
 	let default = format!("module {prefix}\n\ngo 1.24\n");
 	let own = out.join("go").join("go.mod");
@@ -1170,7 +1219,10 @@ fn go_module(out: &Path, prefix: &str) -> Result<(String, Option<String>), Strin
 			Some(path) => path.to_string(),
 			None => module_path(&own)?,
 		};
-		return Ok((module, Some(text)));
+		return Ok(GoModule {
+			module,
+			go_mod: Some(text),
+		});
 	}
 	for dir in out.ancestors() {
 		let path = dir.join("go.mod");
@@ -1184,9 +1236,15 @@ fn go_module(out: &Path, prefix: &str) -> Result<(String, Option<String>), Strin
 			.components()
 			.map(|c| c.as_os_str().to_string_lossy().into_owned())
 			.collect();
-		return Ok((format!("{module}/{}", rest.join("/")), None));
+		return Ok(GoModule {
+			module: format!("{module}/{}", rest.join("/")),
+			go_mod: None,
+		});
 	}
-	Ok((prefix.to_string(), Some(default)))
+	Ok(GoModule {
+		module: prefix.to_string(),
+		go_mod: Some(default),
+	})
 }
 
 struct Gen<'a> {
@@ -3858,9 +3916,10 @@ fn go_module_resolves_missing_parent() {
 	let _cleanup = RemoveOnDrop(root.clone());
 	std::fs::write(root.join("go.mod"), "module example.com/lock\n\ngo 1.24\n").unwrap();
 	let output = root.join("new/../bind");
+	let found = go_module(&output, "lock").unwrap();
 	assert_eq!(
-		go_module(&output, "lock").unwrap(),
-		("example.com/lock/bind/go".into(), None)
+		(found.module.as_str(), found.go_mod),
+		("example.com/lock/bind/go", None)
 	);
 	assert!(!root.join("new").exists());
 	assert!(!root.join("bind").exists());
@@ -3869,9 +3928,11 @@ fn go_module_resolves_missing_parent() {
 	let generated = Output {
 		names: Default::default(),
 		files: vec![],
-		stale: vec![output.join("go")],
-		spared: vec![],
-		obsolete: Vec::new(),
+		owned: Owned {
+			stale: vec![output.join("go")],
+			spared: vec![],
+			obsolete: Vec::new(),
+		},
 	};
 	assert!(generated.check_baseline(&baseline).is_ok());
 	assert!(!root.join("new").exists());
@@ -3880,7 +3941,11 @@ fn go_module_resolves_missing_parent() {
 	{
 		std::os::unix::fs::symlink(&root, root.join("alias")).unwrap();
 		let generated = Output {
-			stale: vec![root.join("alias/new/..")],
+			owned: Owned {
+				stale: vec![root.join("alias/new/..")],
+				spared: vec![],
+				obsolete: Vec::new(),
+			},
 			..generated
 		};
 		assert!(
@@ -3930,12 +3995,14 @@ fn rewrite_keeps_unchanged_files() {
 			.iter()
 			.map(|(path, text)| (root.join(path), text.to_string()))
 			.collect(),
-		stale: vec![go.clone()],
-		spared: vec![go.join("staged.node")],
-		obsolete: vec![
-			(root.clone(), PathBuf::from("src/rt/old.rs")),
-			(root.clone(), PathBuf::from("src/linked/old.rs")),
-		],
+		owned: Owned {
+			stale: vec![go.clone()],
+			spared: vec![go.join("staged.node")],
+			obsolete: vec![
+				(root.clone(), PathBuf::from("src/rt/old.rs")),
+				(root.clone(), PathBuf::from("src/linked/old.rs")),
+			],
+		},
 	};
 	let first = [
 		("Cargo.toml", "a"),
