@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every glue crate one native library links depends on the same `rust2-std` package, so the library holds one borrow table, one set of thread ids, one set of nurseries, and one future executor, even when a family's crates' glue compiles apart ([moq-packages](/quest/m1/ffi-rs/moq-packages.md)). rust2 publishes `rust2-std` to crates.io once per `rust2_std::ABI` number. An export's glue then depends on that published version instead of writing its own `std/` crate.
+Every glue crate one native library links depends on the same `rust2-std` package, so the library holds one borrow table, one set of thread ids, one set of nurseries, and one future executor, even when a family's crates' glue compiles apart ([moq-packages](/quest/m1/ffi-rs/moq-packages.md)). rust2 publishes `rust2-std` to crates.io with one major version line per `rust2_std::ABI` number: the major version is the ABI, and a change to the crate's code that keeps the ABI publishes a new minor or patch release on that line. An export's glue then depends on the line of its ABI instead of writing its own `std/` crate.
 
 ## Plan
 

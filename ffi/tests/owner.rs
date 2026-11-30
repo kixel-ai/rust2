@@ -15,11 +15,12 @@ mod rt;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Another library's owner: its vtable first, as every owner's, then what it owns.
+/// Another library's owner: its vtable first, as every owner's, then what it owns, which a
+/// second owner shares, as the vtable's `share` requires.
 #[repr(C)]
 struct Other {
 	vtable: &'static rt::Vtable,
-	bytes: Box<[u8]>,
+	bytes: std::sync::Arc<[u8]>,
 }
 
 static FREES: AtomicUsize = AtomicUsize::new(0);
@@ -110,12 +111,15 @@ fn shares_frees_and_reads_another_librarys_buffer_through_its_vtable() {
 	let shared = unsafe { buf.share("test") };
 	assert_eq!(SHARES.load(Ordering::SeqCst), 1);
 	assert_ne!(shared.owner, buf.owner);
+	// The second owner holds the same bytes, which the shared buffer points into.
 	let read = unsafe { rt::Buf::of_owner(shared.owner) };
-	assert_eq!(unsafe { read.bytes("test") }, b"kept");
+	assert_eq!((shared.ptr, shared.len), (read.ptr, read.len));
 	let kept = unsafe { buf.shared("test") };
 	assert_eq!(&kept[..], b"kept");
-	unsafe { shared.free() };
+	// Freed first, the original leaves the shared buffer readable.
 	unsafe { buf.free() };
+	assert_eq!(unsafe { shared.bytes("test") }, b"kept");
+	unsafe { shared.free() };
 	assert_eq!(FREES.load(Ordering::SeqCst), 2);
 	drop(kept);
 	assert_eq!(FREES.load(Ordering::SeqCst), 3, "the second owner `shared` made, too");
