@@ -23,7 +23,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 # What every `just` reads as it loads the root justfile: each module's justfile, and
 # the manifest ts's reads its moq pin from.
-justs='(ffi|go|ts|driver)/justfile$|ts/fixtures/model/Cargo\.toml$'
+justs='(ffi|go|ts|driver|kla)/justfile$|ts/fixtures/model/Cargo\.toml$'
 # The impact map: a module runs when a changed path matches its pattern. An
 # empty pattern runs on every diff.
 declare -A scope=(
@@ -34,6 +34,8 @@ declare -A scope=(
     [sh]='^sh/(dispatch|coverage)\.test\.py'
     # The release builder's scripts, which only their own tests and the release run.
     [release]='^ffi/release/'
+    # The model checker, on the repo's stable toolchain.
+    [kla]="^(kla/|$justs)"
     # The driver and ffi link ts's toolchain, and both of the others build on
     # the driver's front end.
     [driver]="^(driver/|ts/rust-toolchain\\.toml$|$justs)"
@@ -55,7 +57,7 @@ declare -A except=(
     [ffi]='^ffi/release/'
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh release driver ffi go ts lean)
+modules=(lint quest sh release kla driver ffi go ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
@@ -148,6 +150,7 @@ check_quest() { quest check; }
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_go() { just go "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -173,6 +176,7 @@ test_ffi_exports() {
 }
 test_ffi() { just ffi test; }
 test_go() { just go test; }
+test_kla() { just kla test; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq

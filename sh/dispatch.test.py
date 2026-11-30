@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "release", "driver", "ffi", "go", "ts", "lean"]
+EVERYTHING = ["lint", "quest", "sh", "release", "kla", "driver", "ffi", "go", "ts", "lean"]
 # A shared input runs everything but go and lean, which only `just gate` and
 # their own diff select.
 SHARED = [m for m in EVERYTHING if m not in ("go", "lean")]
@@ -70,6 +70,7 @@ class SelectTests(unittest.TestCase):
             (["ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
             (["go/src/lib.rs"], ["lint", "quest", "go"]),
+            (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
             (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
@@ -136,15 +137,16 @@ class SelectTests(unittest.TestCase):
             "ffi/justfile",
             "ts/justfile",
             "driver/justfile",
+            "kla/justfile",
             "ts/fixtures/model/Cargo.toml",
         ):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
+                self.assertEqual(self.select(), ["lint", "quest", "kla", "driver", "ffi", "ts"])
                 self.git("clean", "-fdq")
         # The parked go's own still selects it.
         self.change("go/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "go", "ts"])
+        self.assertEqual(self.select(), ["lint", "quest", "kla", "driver", "ffi", "go", "ts"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
