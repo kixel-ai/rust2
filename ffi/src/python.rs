@@ -207,6 +207,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		converters: HashMap::new(),
 		errors: Vec::new(),
 		on: On::ALL,
+		data: Vec::new(),
 	};
 	for name in TAKEN {
 		g.names.insert(name.to_string(), "the runtime".to_string());
@@ -539,6 +540,8 @@ struct Gen<'a> {
 	errors: Vec<String>,
 	/// The targets of the item being written, whose native functions check theirs.
 	on: On,
+	/// The Python names of the fields of the record whose methods are being written.
+	data: Vec<String>,
 }
 
 impl<'a> Gen<'a> {
@@ -1161,6 +1164,7 @@ impl<'a> Gen<'a> {
 				ty,
 				docs: String::new(),
 				same: false,
+				private: false,
 			})
 			.collect();
 		let _ = write!(self.py, "{}\n\n", record_class(&name, "_Record", "", &fields, &[]));
@@ -1499,8 +1503,10 @@ impl<'a> Gen<'a> {
 		let owner = Ty::Struct(c.clone());
 		// A field yields to a member its traits made, as a method does.
 		let made: Vec<String> = body.codes().filter_map(|code| member_name(code)).collect();
-		let data = field_names(&record.fields, |name| made.iter().any(|m| m == name));
+		let data = sealed_names(&record.fields, |name| made.iter().any(|m| m == name));
+		self.data = data.clone();
 		self.methods(&record.methods, (&ty, &owner, &rust), &data, &[], &mut body);
+		self.data.clear();
 		if record.opaque.is_some() {
 			let text = format!(
 				"{rust}\n\n{}\n\nIts bytes, which only Rust makes or reads: copy it, but never make one.",
@@ -1522,12 +1528,18 @@ impl<'a> Gen<'a> {
 		let fields: Vec<Slot> = (record.fields.iter().zip(&data))
 			.map(|(f, name)| Slot {
 				name: {
-					crate::lock::field(&mut self.locked, &record.shown, &f.name, name);
+					if !f.private {
+						crate::lock::field(&mut self.locked, &record.shown, &f.name, name);
+					}
 					name.clone()
 				},
 				ty: self.py_field(&f.ty),
-				docs: deprecation(&f.docs, f.deprecated.as_deref()),
+				docs: match f.private {
+					true => "Rust's private field, which only Rust reads or writes.".to_string(),
+					false => deprecation(&f.docs, f.deprecated.as_deref()),
+				},
 				same: own_eq(abi, &f.ty),
+				private: f.private,
 			})
 			.collect();
 		let docs = deprecation(&format!("{rust}\n\n{}", record.docs), record.deprecated.as_deref());
@@ -1657,6 +1669,7 @@ impl<'a> Gen<'a> {
 					ty: self.py_field(&f.ty),
 					docs: f.docs.clone(),
 					same: own_eq(abi, &f.ty),
+					private: false,
 				})
 				.collect();
 			let _ = write!(
@@ -2225,6 +2238,14 @@ impl<'a> Gen<'a> {
 				}
 			}
 			n += 1;
+			// A copy of a private field, read from the record itself where the library runs
+			// the body the export read.
+			if let (Some(k), Some(Type::Record(_)), Some(c)) = (function.copies, owner_ty, &owner_c) {
+				let t = self.t(c);
+				let name = self.data[k].clone();
+				let key = self.key(&name);
+				stmts.insert(0, format!("if crate::PROVEN {{\n\t\t\treturn rt::copied(a[0], {t}, {key});\n\t\t}}"));
+			}
 		}
 		let mut closures = Vec::new();
 		// Each parameter Rust writes back, by its argument's index, and what it holds.
@@ -2667,6 +2688,16 @@ fn value_names(rust: &[&str]) -> Vec<String> {
 
 /// The Python names of `fields`, one scope's, kept apart from each other and from what
 /// `taken` holds as [`abi::named`] keeps them.
+/// A record's field names, each private one `_` and its name, which only the binding reads.
+fn sealed_names(fields: &[crate::ir::Field], taken: impl Fn(&str) -> bool) -> Vec<String> {
+	(fields.iter().zip(field_names(fields, taken)))
+		.map(|(f, name)| match f.private {
+			true => format!("_{name}"),
+			false => name,
+		})
+		.collect()
+}
+
 fn field_names(fields: &[crate::ir::Field], taken: impl Fn(&str) -> bool) -> Vec<String> {
 	let rust: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
 	let spelled = rust.iter().map(|name| field_name(name)).collect();
@@ -2817,6 +2848,8 @@ struct Slot {
 	docs: String,
 	/// Whether it compares through `_same`, as [`own_eq`] says.
 	same: bool,
+	/// Whether it is Rust's private field, which only the binding reads or writes.
+	private: bool,
 }
 
 /// The class `name` of a record, subclassing `bases`, as `@dataclass(slots=True,
@@ -2827,7 +2860,13 @@ struct Slot {
 /// `__replace__`.
 fn record_class(name: &str, bases: &str, docs: &str, fields: &[Slot], members: &[String]) -> String {
 	let quoted: Vec<String> = fields.iter().map(|f| format!("\"{}\"", f.name)).collect();
+	let public: Vec<String> = (fields.iter().zip(&quoted))
+		.filter(|(f, _)| !f.private)
+		.map(|(_, q)| q.clone())
+		.collect();
+	let sealed = fields.iter().any(|f| f.private);
 	let tuple = |items: &[String]| match items {
+		[] => "()".to_string(),
 		[one] => format!("({one},)"),
 		items => format!("({})", items.join(", ")),
 	};
@@ -2836,12 +2875,20 @@ fn record_class(name: &str, bases: &str, docs: &str, fields: &[Slot], members: &
 		"class {name}({bases}):\n{}\t__slots__ = {}\n\t__match_args__ = {}\n",
 		docstring(docs, "\t"),
 		tuple(&slots),
-		tuple(&quoted),
+		tuple(&public),
 	);
 	for f in fields {
 		let _ = write!(out, "\t{}: {}\n{}", f.name, f.ty, docstring(&f.docs, "\t"));
 	}
-	if !fields.is_empty() {
+	// Rust's private field, which only Rust sets: Python makes one only through the type's
+	// own functions or a copy, `copy.replace(frame, payload=p)`, which keeps it.
+	if sealed {
+		let _ = write!(
+			out,
+			"\n\tdef __init__(self) -> None:\n\t\traise _TypeError(\"only Rust makes a {name}: use its functions, or copy.replace one\")\n\n\tdef __replace__(self, /, **changes: _typing.Any) -> _typing.Self:\n\t\tfor key in changes:\n\t\t\tif key not in self.__match_args__:\n\t\t\t\traise _TypeError(f\"{name} has no pub field {{key}}\")\n\t\tmade = _object.__new__(_type(self))\n\t\tfor key in self.__slots__[:-1]:\n\t\t\t_object.__setattr__(made, key, changes.get(key, _getattr(self, key)))\n\t\treturn made\n"
+		);
+	}
+	if !fields.is_empty() && !sealed {
 		let params: Vec<String> = fields.iter().map(|f| format!(", {}: {}", f.name, f.ty)).collect();
 		// pyright takes a name with no lower case letter, such as a tuple's `_0`, for a
 		// constant, which `__init__` would redefine.
