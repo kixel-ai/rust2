@@ -655,6 +655,13 @@ namespace Moq {
 		public FrameInfo(ulong size, Timestamp timestamp);
 		public string Debug();
 	}
+	public unsafe partial struct FrameFrame {
+		public Timestamp Timestamp;
+		public Bytes Payload;
+		public string Debug();
+		public static FrameFrame New(Timestamp timestamp, ReadOnlySpan<byte> payload);
+		public ClockInstant Arrived();
+	}
 	public unsafe partial struct GroupInfo : IEquatable<GroupInfo>, IComparable<GroupInfo> {
 		public ulong Start;
 		public GroupInfo(ulong start);
@@ -3378,14 +3385,6 @@ namespace Moq {
 		public void Abort(Error err);
 		public ulong Size { get; }
 		public Timestamp Timestamp { get; }
-	}
-	public sealed unsafe partial class FrameFrame : RustObject {
-		public FrameFrame Clone();
-		public string Debug();
-		public Timestamp Timestamp { get; set; }
-		public Bytes Payload { get; set; }
-		public static FrameFrame New(Timestamp timestamp, ReadOnlySpan<byte> payload);
-		public ClockInstant Arrived();
 	}
 	public sealed unsafe partial class FrameConsumer : RustObject {
 		public FrameConsumer Clone();

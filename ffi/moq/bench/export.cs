@@ -202,7 +202,7 @@ static class Bench
 				for (var f = 0; f < Frames; f++)
 				{
 					group.WriteFrame(at, frame);
-					using var read = (await reader.ReadFrame())!;
+					var read = (await reader.ReadFrame())!.Value;
 					using var payload = read.Payload;
 					sink += payload.Span[0];
 				}
@@ -213,8 +213,8 @@ static class Bench
 		return new Span(1e3 / ns.Wall, 1e3 / ns.Cpu);
 	}
 
-	/// `frame.payload` of one frame of `size` bytes, read and disposed N times: up to 512 bytes
-	/// a copy, past it a lend of Rust's buffer.
+	/// `frame.Payload` of one frame of `size` bytes, a field of the record read N times: up to
+	/// 512 bytes a copy, past it a lend of Rust's buffer, made as the frame crossed.
 	static async Task<Span> Payload(BroadcastProducer broadcast, int size)
 	{
 		var name = $"payload[{size}]";
@@ -226,17 +226,16 @@ static class Bench
 		using (var reader = (await subscriber.RecvGroup())!)
 		{
 			group.WriteFrame(at, new byte[size]);
-			read = (await reader.ReadFrame())!;
+			read = (await reader.ReadFrame())!.Value;
 		}
 		group.Finish().Dispose();
 		var start = Begin();
 		for (var i = 0; i < N; i++)
 		{
-			using var payload = read.Payload;
-			sink += payload.Span[0];
+			sink += read.Payload.Span[0];
 		}
 		var ns = End(start, name);
-		read.Dispose();
+		read.Payload.Dispose();
 		return ns;
 	}
 
@@ -376,7 +375,7 @@ static class Bench
 					for (var f = 0; f < Frames; f++)
 					{
 						group.WriteFrame(at, frame);
-						last?.Dispose();
+						last?.Payload.Dispose();
 						last = (await reader.ReadFrame())!;
 					}
 				}
@@ -401,7 +400,7 @@ static class Bench
 					{
 						var pending = reader.ReadFrame();
 						group.WriteFrame(at, frame);
-						(await pending)!.Dispose();
+						(await pending)!.Value.Payload.Dispose();
 					}
 				}
 				group.Finish().Dispose();
@@ -437,7 +436,7 @@ static class Bench
 					for (var f = 0; f < Frames; f++)
 					{
 						permits.Release();
-						(await reader.ReadFrame())!.Dispose();
+						(await reader.ReadFrame())!.Value.Payload.Dispose();
 					}
 				}
 				permits.Release();
@@ -451,15 +450,14 @@ static class Bench
 			out_[$"mbps:{size}"] = await Throughput(broadcast, size);
 		}
 
-		// The last frame's 100 bytes, copied across, and one of them read.
+		// The last frame's 100 bytes, a field of the record C# holds, and one of them read.
 		start = Begin();
 		for (var i = 0; i < N; i++)
 		{
-			using var payload = last!.Payload;
-			sink += payload.Span[0];
+			sink += last!.Value.Payload.Span[0];
 		}
 		out_["payload"] = End(start, "payload");
-		last!.Dispose();
+		last!.Value.Payload.Dispose();
 		foreach (var size in Payloads)
 		{
 			out_[$"payload:{size}"] = await Payload(broadcast, size);

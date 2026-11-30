@@ -540,6 +540,15 @@ namespace Api {
 		public ulong End();
 		public ulong Slide(ulong by);
 	}
+	public unsafe partial struct Frame {
+		public ulong Seq;
+		public Bytes Payload;
+		public string Debug();
+		public static Frame New(ulong seq, ReadOnlySpan<byte> payload);
+		public Moment Arrived();
+		public ulong Age(Moment now);
+		public Frame Delayed(ulong ticks);
+	}
 	public unsafe partial struct PairSizeU8 : IEquatable<PairSizeU8> {
 		public Size Left;
 		public byte Right;
@@ -2396,6 +2405,8 @@ namespace Api {
 		public static Moment Shifted(Moment moment, Func<Moment, Moment> shift);
 		public static uint JvmSum(JvmField field, JvmStatic method, OptIn opt);
 		public static Clocked ClockedAfter(Clocked clocked, ulong ticks);
+		public static Frame[] Frames(ulong n);
+		public static ulong FramesWeight(Frame[] frames);
 		public static uint Emit(Log log, ReadOnlySpan<byte> lines);
 		public static uint Sensed(Sensor sensor);
 		public static ValueTask<uint> Counted(uint n, Action<uint> count, CancellationToken cancellationToken = default);

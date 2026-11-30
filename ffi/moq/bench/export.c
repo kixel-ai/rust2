@@ -88,14 +88,14 @@ static moq_group_Consumer *recv_group(moq_track_Subscriber *subscriber) {
 }
 
 /* A read ready at once: made and polled in one call, with no handle. */
-static moq_frame_Frame *read_frame(moq_group_Consumer *reader) {
+static moq_frame_Frame read_frame(moq_group_Consumer *reader) {
 	moq_group_Consumer_read_frame_future *reading = NULL;
-	moq_frame_Frame *read = NULL;
+	moq_option_frame_Frame read = {0};
 	moq_Error *err = NULL;
-	if (moq_group_Consumer_read_frame_start(reader, &read, &err, &reading, NULL) != MOQ_POLL_READY || read == NULL) {
+	if (moq_group_Consumer_read_frame_start(reader, &read, &err, &reading, NULL) != MOQ_POLL_READY || !read.some) {
 		fail("read_frame");
 	}
-	return read;
+	return read.value;
 }
 
 /* A timestamp `micros` microseconds in. */
@@ -186,11 +186,9 @@ static span throughput(moq_broadcast_Producer *broadcast, uint64_t *micros, size
 		moq_group_Consumer *reader = recv_group(subscriber);
 		for (int f = 0; f < FRAMES; f++) {
 			write_frame(group, at, frame);
-			moq_frame_Frame *read = read_frame(reader);
-			moq_buf bytes = moq_frame_Frame_payload_get(read, NULL);
-			*sum += bytes.ptr[0];
-			moq_buf_free(bytes);
-			moq_frame_Frame_free(read);
+			moq_frame_Frame read = read_frame(reader);
+			*sum += read.payload.ptr[0];
+			moq_frame_Frame_free(&read);
 		}
 		finish(group);
 		moq_group_Consumer_free(reader);
@@ -364,7 +362,8 @@ static void round_(int print) {
 	/* Each frame written, then read through a new future ready at its first poll. */
 	moq_track_Producer *readying = create_track(broadcast, "ready");
 	moq_track_Subscriber *subscriber = subscribe(readying);
-	moq_frame_Frame *last = NULL;
+	moq_frame_Frame last;
+	int held = 0;
 	start = begin();
 	for (int g = 0; g < GROUPS; g++) {
 		moq_Timestamp at = stamp(micros++);
@@ -372,10 +371,11 @@ static void round_(int print) {
 		moq_group_Consumer *reader = recv_group(subscriber);
 		for (int f = 0; f < FRAMES; f++) {
 			write_frame(group, at, frame);
-			if (last != NULL) {
-				moq_frame_Frame_free(last);
+			if (held) {
+				moq_frame_Frame_free(&last);
 			}
 			last = read_frame(reader);
+			held = 1;
 		}
 		finish(group);
 		moq_group_Consumer_free(reader);
@@ -394,16 +394,16 @@ static void round_(int print) {
 		moq_group_Consumer *reader = recv_group(subscriber);
 		for (int f = 0; f < FRAMES; f++) {
 			moq_group_Consumer_read_frame_future *reading = moq_group_Consumer_read_frame(reader, NULL);
-			moq_frame_Frame *read = NULL;
+			moq_option_frame_Frame read = {0};
 			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != MOQ_POLL_PENDING) {
 				fail("woken read_frame ready");
 			}
 			write_frame(group, at, frame);
-			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != MOQ_POLL_READY || read == NULL) {
+			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != MOQ_POLL_READY || !read.some) {
 				fail("woken read_frame");
 			}
 			moq_group_Consumer_read_frame_future_free(reading);
-			moq_frame_Frame_free(read);
+			moq_frame_Frame_free(&read.value);
 		}
 		finish(group);
 		moq_group_Consumer_free(reader);
@@ -412,15 +412,13 @@ static void round_(int print) {
 	moq_track_Subscriber_free(subscriber);
 	moq_track_Producer_free(waking);
 
-	/* The last frame's 100 bytes, owned without a copy, then freed. */
+	/* The last frame's 100 bytes, a field of the record C holds. */
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		moq_buf bytes = moq_frame_Frame_payload_get(last, NULL);
-		sum += bytes.ptr[0];
-		moq_buf_free(bytes);
+		sum += last.payload.ptr[0];
 	}
 	span payload_ = end(start, N, "payload");
-	moq_frame_Frame_free(last);
+	moq_frame_Frame_free(&last);
 
 	span mbps[sizeof sizes / sizeof sizes[0]];
 	for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {

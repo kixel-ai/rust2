@@ -1102,6 +1102,15 @@ namespace api {
 		::std::uint64_t end() const;
 		::std::uint64_t slide(::std::uint64_t by);
 	};
+	struct Frame {
+		::std::uint64_t seq;
+		::api::buf payload;
+		::api::buf debug() const;
+		static ::api::Frame new_(::std::uint64_t seq_, ::api::input payload_);
+		::api::Moment arrived() const;
+		::std::uint64_t age(const ::api::Moment &now) const;
+		::api::Frame delayed(::std::uint64_t ticks) const;
+	};
 	struct Pair_Size_u8 {
 		::api::Size left;
 		::std::uint8_t right;
@@ -1851,6 +1860,8 @@ namespace api {
 	template <class F0> inline ::api::Moment shifted(const ::api::Moment &moment, F0 &&shift);
 	inline ::std::uint32_t jvm_sum(const ::api::JvmField &field, const ::api::JvmStatic &method, const ::api::OptIn &opt);
 	inline ::api::Clocked clocked_after(const ::api::Clocked &clocked, ::std::uint64_t ticks);
+	inline ::std::vector<::api::Frame> frames(::std::uint64_t n);
+	inline ::std::uint64_t frames_weight(const ::std::vector<::api::Frame> &frames);
 	inline ::std::uint32_t emit(::std::unique_ptr<::api::Log> log, ::api::input lines);
 	inline ::std::uint32_t sensed(::std::unique_ptr<::api::Sensor> sensor);
 	template <class F0> inline ::api::counted_future counted(::std::uint32_t n, F0 &&count);
@@ -2439,6 +2450,7 @@ namespace api {
 	class Hits;
 	class Regs;
 	class Extent;
+	struct Frame;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;
 	struct Pair_u32;

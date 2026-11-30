@@ -175,7 +175,7 @@ func throughput(_ broadcast: borrowing BroadcastProducer, _ micros: inout UInt64
 		var reader = try await subscriber.recvGroup()!
 		for _ in 0..<frames {
 			try frame.withSpan { try group.writeFrame(at, $0) }
-			sum += Int(try await reader.readFrame()!.payloadGet[0])
+			sum += Int(try await reader.readFrame()!.payload[0])
 		}
 		_ = try group.finish()
 	}
@@ -404,10 +404,10 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	precondition(done.value == true)
 	out.append(("drained", end(start, "drained")))
 
-	// The last frame's 100 bytes, returned as Bytes, and one of them read.
+	// The last frame's 100 bytes, a field of the record Swift holds, and one of them read.
 	start = begin()
 	for _ in 0..<n {
-		sum += try Int(last.payloadGet[0])
+		sum += Int(last.payload[0])
 	}
 	out.append(("payload", end(start, "payload")))
 	return (out, sum)

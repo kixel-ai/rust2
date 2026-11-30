@@ -128,8 +128,7 @@ func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *u
 		for range frames {
 			check(group.WriteFrame(at, frame))
 			read := must(reader.ReadFrame(ctx))
-			sink += int(must(read.PayloadGet()).At(0))
-			read.Close()
+			sink += int(read.Payload.At(0))
 		}
 		reader.Close()
 		must(group.Finish()).Close()
@@ -310,9 +309,6 @@ func round(measured bool) []result {
 		reader := must(subscriber.RecvGroup(ctx))
 		for range frames {
 			check(group.WriteFrame(at, frame))
-			if last != nil {
-				last.Close()
-			}
 			last = must(reader.ReadFrame(ctx))
 		}
 		reader.Close()
@@ -337,7 +333,7 @@ func round(measured bool) []result {
 			go func() { read <- must(reader.ReadFrame(ctx)) }()
 			runtime.Gosched()
 			check(group.WriteFrame(at, frame))
-			(<-read).Close()
+			<-read
 		}
 		reader.Close()
 		must(group.Finish()).Close()
@@ -371,7 +367,7 @@ func round(measured bool) []result {
 	for range groups {
 		reader := must(subscriber.RecvGroup(ctx))
 		for range frames {
-			must(reader.ReadFrame(pending)).Close()
+			_ = must(reader.ReadFrame(pending))
 		}
 		reader.Close()
 		permits <- struct{}{}
@@ -388,13 +384,12 @@ func round(measured bool) []result {
 		out = append(out, result{fmt.Sprintf("mbps:%d", size), throughput(ctx, broadcast, &micros, size)})
 	}
 
-	// The last frame's 100 bytes, as a Bytes, and one of them read.
+	// The last frame's 100 bytes, a field of the record Go holds, and one of them read.
 	start = begin()
 	for range n {
-		sink += int(must(last.PayloadGet()).At(0))
+		sink += int(last.Payload.At(0))
 	}
 	out = append(out, result{"payload", end(start, "payload", n)})
-	last.Close()
 	broadcast.Close()
 	return out
 }

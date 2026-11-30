@@ -136,7 +136,7 @@ suspend fun throughput(broadcast: BroadcastProducer, next: () -> Timestamp, size
 				subscriber.recvGroup()!!.use { reader ->
 					repeat(FRAMES) {
 						group.writeFrame(at, frame)
-						reader.readFrame()!!.use { read -> sum += read.payloadGet[0] }
+						sum += reader.readFrame()!!.payload[0]
 					}
 				}
 				group.finish().close()
@@ -255,7 +255,6 @@ fun round(measured: Boolean): Map<String, Span> {
 					subscriber.recvGroup()!!.use { reader ->
 						repeat(FRAMES) {
 							group.writeFrame(at, frame)
-							last?.close()
 							last = reader.readFrame()!!
 						}
 					}
@@ -276,7 +275,7 @@ fun round(measured: Boolean): Map<String, Span> {
 						repeat(FRAMES) {
 							val pending = async(start = CoroutineStart.UNDISPATCHED) { reader.readFrame() }
 							group.writeFrame(at, frame)
-							pending.await()!!.close()
+							pending.await()!!
 						}
 					}
 					group.finish().close()
@@ -306,7 +305,7 @@ fun round(measured: Boolean): Map<String, Span> {
 				subscriber.recvGroup()!!.use { reader ->
 					repeat(FRAMES) {
 						permits.send(Unit)
-						reader.readFrame()!!.close()
+						reader.readFrame()!!
 					}
 				}
 				permits.send(Unit)
@@ -319,11 +318,10 @@ fun round(measured: Boolean): Map<String, Span> {
 		for (size in SIZES) out["mbps:$size"] = throughput(broadcast, next, size)
 	}
 
-	// The last frame's 100 bytes, copied across, and one of them read.
+	// The last frame's 100 bytes, a field of the record Kotlin holds, and one of them read.
 	start = begin()
-	last!!.use { read ->
-		repeat(N) { sum += read.payloadGet[0] }
-	}
+	val read = last!!
+	repeat(N) { sum += read.payload[0] }
 	out["payload"] = end(start, "payload")
 	track.close()
 	broadcast.close()

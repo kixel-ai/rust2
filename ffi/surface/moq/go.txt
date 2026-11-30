@@ -5773,17 +5773,13 @@ func (self *FrameConsumer) ReadChunk(ctx context.Context) (*p_rt.Bytes, error)
 func (self *FrameConsumer) SizeGet() (uint64, error)
 func (self *FrameConsumer) TimestampGet() (Timestamp, error)
 type FrameFrame struct {
-	Handle_ *p_rt.Handle_
+	Timestamp Timestamp
+	Payload p_rt.Bytes
+	Arrived_ p_kio.ClockInstant
 }
-func NewFrameFrame(timestamp Timestamp, payload p_rt.Bytes) *FrameFrame
-func (self *FrameFrame) Arrived() (p_kio.ClockInstant, error)
-func (self *FrameFrame) Clone() (*FrameFrame, error)
-func (self *FrameFrame) Close() error
-func (self *FrameFrame) GoString() string
-func (self *FrameFrame) PayloadGet() (p_rt.Bytes, error)
-func (self *FrameFrame) PayloadSet(value p_rt.Bytes) error
-func (self *FrameFrame) TimestampGet() (Timestamp, error)
-func (self *FrameFrame) TimestampSet(value Timestamp) error
+func NewFrameFrame(timestamp Timestamp, payload p_rt.Bytes) FrameFrame
+func (self FrameFrame) Arrived() p_kio.ClockInstant
+func (self FrameFrame) GoString() string
 type FrameInfo struct {
 	Size uint64
 	Timestamp Timestamp
@@ -7722,6 +7718,7 @@ VARIABLES
 var ErrBorrowed = errors.New("borrowed")
 var ErrClosed = errors.New("closed")
 var ErrInvalid = errors.New("invalid")
+var Proven_ = bool(C.moq_proven())
 
 FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)

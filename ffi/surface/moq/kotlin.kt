@@ -525,6 +525,19 @@ data class FrameInfo(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.ULong, 
 	fun debug(): kotlin.String
 	companion object {}
 }
+class FrameFrame internal constructor(val timestamp: moq.Timestamp, val payload: moq.Bytes, @get:kotlin.jvm.JvmName("get_arrived-kotlin") internal val _arrived: moq.ClockInstant) {
+	fun copy(timestamp: moq.Timestamp = this.timestamp, payload: moq.Bytes = this.payload): FrameFrame
+	operator fun component1(): moq.Timestamp
+	operator fun component2(): moq.Bytes
+	override fun toString(): kotlin.String
+	fun debug(): kotlin.String
+	@kotlin.jvm.JvmName("arrived-kotlin") fun arrived(): moq.ClockInstant
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: moq.Bytes): moq.FrameFrame
+	}
+}
 data class GroupInfo(@get:kotlin.jvm.JvmName("getStart") val start: kotlin.ULong) : kotlin.Comparable<GroupInfo> {
 	fun debug(): kotlin.String
 	fun partialCompareTo(other: moq.GroupInfo): kotlin.Int?
@@ -2873,19 +2886,6 @@ class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
 	@get:kotlin.jvm.JvmName("getSizeGet") val sizeGet: kotlin.ULong
 	val timestampGet: moq.Timestamp
-}
-class FrameFrame internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.FrameFrame
-	val timestampGet: moq.Timestamp
-	fun timestampSet(value: moq.Timestamp)
-	val payloadGet: moq.Bytes
-	fun payloadSet(value: moq.Bytes)
-	@kotlin.jvm.JvmName("arrived-kotlin") fun arrived(): moq.ClockInstant
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: moq.Bytes): moq.FrameFrame
-	}
 }
 class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
