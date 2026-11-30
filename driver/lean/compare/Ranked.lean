@@ -167,4 +167,13 @@ theorem options_rank_below {N : UInt64} (self : Relay N) (hn : Numbered self) (h
     split <;> simpa using options_loop_ok self hn u mine _ 1 (by decide) (by simp)
   · simpa using options_loop_ok self hn u mine _ 1 (by decide) (by simp)
 
+-- Fails if the proof, or anything it reaches in the translation or `Rust.lean`, rests on
+-- `sorry` or an `axiom` beyond Lean's own; a declared axiom is no warning, so
+-- `-DwarningAsError` alone would pass it.
+/--
+info: 'kio_pure_machine.warm_settle.options_rank_below' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms options_rank_below
+
 end kio_pure_machine.warm_settle
