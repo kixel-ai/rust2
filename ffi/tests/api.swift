@@ -392,6 +392,13 @@ func millis(_ d: RustDuration) -> UInt64 {
 	d.secs * 1000 + UInt64(d.nanos) / 1_000_000
 }
 
+/// `frame` with `payload` in place of its own: a copy, whose private field is the frame's.
+func recopied(_ frame: Frame, _ payload: Bytes) -> Frame {
+	var copy = frame
+	copy.payload = payload
+	return copy
+}
+
 /// A char's code point.
 func code(_ c: Unicode.Scalar) -> UInt32 {
 	c.value
