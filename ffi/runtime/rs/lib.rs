@@ -1,7 +1,8 @@
 //! `rs`, the runtime every export shares: buffers, handles, lent functions, wakers, and
 //! futures across the C ABI. rust2-ffi writes it as its own crate, `rs/`, beside the
-//! generated code, which depends on it, so a library holds one borrow table, one set of
-//! thread ids, and one future executor however many crates' glue it links.
+//! generated code, which depends on it. A library holds one borrow table, one set of
+//! thread ids, and one future executor only while every glue crate it links depends on the
+//! same `rust2-rs` package, which an export's own `rs/` is to its glue alone.
 //!
 //! A buffer crosses between two libraries in one process, such as two rust2 exports',
 //! through its owner's [`Vtable`]: each library frees, shares, and reads only its own
