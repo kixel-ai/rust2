@@ -53,6 +53,7 @@ mod lock;
 mod merge;
 mod node;
 mod python;
+mod reuse;
 mod swift;
 mod wasm;
 mod web;
