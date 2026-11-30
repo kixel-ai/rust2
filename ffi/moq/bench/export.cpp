@@ -316,10 +316,12 @@ void round(bool print) {
 		woken = end(start, "woken");
 	}
 
-	// The last frame's 100 bytes, a field of the record C++ holds.
+	// The last frame's 100 bytes, a field of the record C++ holds, read through a volatile
+	// pointer so each iteration loads it.
+	auto *volatile kept = &*last;
 	start = begin();
 	for (int i = 0; i < n; i++) {
-		sum += last->payload.data()[0];
+		sum += kept->payload.data()[0];
 	}
 	span payload = end(start, "payload");
 

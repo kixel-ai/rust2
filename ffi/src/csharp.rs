@@ -2618,7 +2618,7 @@ impl<'a> Gen<'a> {
 				..
 			}),
 			Some(_),
-		) = (function.copies, owner, receiver)
+		) = (abi.api.copied(function), owner, receiver)
 		{
 			pre.push(format!(
 				"if (Native.Proven)\n\t\t{{\n\t\t\treturn this.{};\n\t\t}}",

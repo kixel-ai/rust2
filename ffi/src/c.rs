@@ -170,8 +170,18 @@ impl Header<'_> {
 			"/** The index of the library's target among those this header serves:{targets} */\nuint32_t {p}_target(void);\n"
 		));
 		if api.copies() {
+			// Each such method and the field it copies, which the contract hashes, so a binding
+			// that reads one in place never meets a library whose method copies another.
+			let copies: String = (api.records.iter().enumerate())
+				.flat_map(|(i, r)| r.methods.iter().map(move |m| (i, r, m)))
+				.filter_map(|(i, r, m)| {
+					let k = m.copies?;
+					let call = abi.export(m, Some(&crate::abi::Ty::Struct(abi.record(i)))).call.name;
+					Some(format!("\n * {call}: {}", r.fields[k].name))
+				})
+				.collect();
 			self.line(format!(
-				"/** Whether the library runs the bodies the export read, so a binding may read a record's\n * private field in place of a method whose body only copies it out. */\nbool {p}_proven(void);\n"
+				"/** Whether the library runs the bodies the export read, so a binding may read a record's\n * private field in place of a method whose body only copies it out, of these:{copies} */\nbool {p}_proven(void);\n"
 			));
 		}
 		let statuses: String = (crate::abi::STATUSES.iter().enumerate())

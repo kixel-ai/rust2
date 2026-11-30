@@ -412,10 +412,12 @@ static void round_(int print) {
 	moq_track_Subscriber_free(subscriber);
 	moq_track_Producer_free(waking);
 
-	/* The last frame's 100 bytes, a field of the record C holds. */
+	/* The last frame's 100 bytes, a field of the record C holds, read through a volatile
+	 * pointer so each iteration loads it. */
+	moq_frame_Frame *volatile kept = &last;
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		sum += last.payload.ptr[0];
+		sum += kept->payload.ptr[0];
 	}
 	span payload_ = end(start, N, "payload");
 	moq_frame_Frame_free(&last);

@@ -113,7 +113,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | Rust | C |
 | --- | --- |
 | a struct whose fields are all `pub`, not `#[non_exhaustive]`, which map, with no `Drop` of its own | a record: a struct, copied across |
-| a struct with one private field, of an opaque value, and its other fields `pub` and mapping, not `Copy` or `#[non_exhaustive]`, with a derived `Clone`, no `Drop` of its own, no `pub` `&mut self` method, and no padding on the target, such as moq's `Frame` | a sealed record: a record whose private field is that opaque value, copied with it; a language makes one only through the type's functions or a copy whose `pub` fields it assigns, as Rust's derived `Clone` and an assignment do, and a method returning a copy of the private field reads it in place where `<prefix>_proven()` says the library runs the body the export read |
+| a struct with one private field, of an opaque value, and at least one other field, each `pub` and mapping, `Send`, not packed, `Copy`, or `#[non_exhaustive]`, with a derived `Clone`, no `Drop` of its own, no `pub` `&mut self` method, and no padding on the target, such as moq's `Frame` | a sealed record: a record whose private field is that opaque value, copied with it; a language makes one only through the type's functions or a copy whose `pub` fields it assigns, as Rust's derived `Clone` and an assignment do, and a method returning a copy of the private field reads it in place where `<prefix>_proven()` says the library runs the body the export read |
 | an enum with variants whose fields map, with no `Drop` of its own | a C enum without fields, or a struct of a tag and a union |
 | any other type that is `Copy` and `Send`, with no padding under any order of its fields, such as moq's `stats::Traffic` | an opaque value: a struct of its bytes, copied across, which only Rust makes, reads, or changes; its `pub` fields are a getter and a setter, and a `&mut self` method writes back the caller's copy alone, one returning a future or a `Result` refused, since a language raising the error would lose the change; one no export returns is left out, since C could never make one |
 | any other type | an object: an opaque handle to an `Arc`, freed with `_free`; one that is `Copy`, such as std's `Instant`, whose padding a `rustc` may place anywhere, is copied out of its handle where Rust takes it by value, and a closure neither takes nor returns one by value; one that is not `Send`, such as kio's `clock::Entered`, stays on the thread that made it, as [the C ABI](#the-c-abi)'s threads say |
@@ -444,7 +444,10 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   ABI change, as a record's field change is.
 - **Sealed records** are records whose one private field is an opaque value's struct,
   under its Rust name, which C copies with the rest and never makes, reads, or changes:
-  it copies a record Rust returned and assigns its `pub` fields. The glue finds the
+  it copies a record Rust returned and assigns its `pub` fields. A struct copy borrows
+  the original's buffers, so a copy C frees on its own takes each through
+  `<prefix>_buf_clone` first, as `moq_frame_Frame copy = frame; copy.payload =
+  moq_buf_clone(frame.payload);` does. The glue finds the
   private field's offset at compile time, as what the `pub` fields' offsets leave, so it
   reads and writes it without naming it. A method whose body only copies that field out,
   as moq's `Frame::arrived` does, is marked in the IR, and `bool <prefix>_proven(void)`

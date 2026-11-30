@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xb25cab3f2bddded3ULL)
+#define API_CONTRACT ((uint64_t)0x58ec813ad77cf603ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 bool api_proven(void);

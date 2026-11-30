@@ -23,9 +23,8 @@ def expect(ok, what):
 
 
 def text(view):
-	"""The bytes a memoryview lends as text, releasing it."""
-	with view:
-		return bytes(view).decode()
+	"""The bytes a record's memoryview holds, as text, leaving the view to the record."""
+	return bytes(view).decode()
 
 
 def step(loop):

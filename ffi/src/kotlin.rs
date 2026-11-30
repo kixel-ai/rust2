@@ -3989,7 +3989,7 @@ impl<'a> Gen<'a> {
 			};
 		}
 		// A copy of a private field, read from this one where the library runs the body read.
-		if let (Some(k), Some(Type::Record(i)), Place::Member) = (function.copies, owner_ty, place) {
+		if let (Some(k), Some(Type::Record(i)), Place::Member) = (abi.api.copied(function), owner_ty, place) {
 			let field = &sealed_names(&abi.api.records[*i].fields)[k];
 			code = format!(
 				"if (_Native.proven) this.{field} else run {{\n{}\n}}",

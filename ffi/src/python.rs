@@ -2240,7 +2240,7 @@ impl<'a> Gen<'a> {
 			n += 1;
 			// A copy of a private field, read from the record itself where the library runs
 			// the body the export read.
-			if let (Some(k), Some(Type::Record(_)), Some(c)) = (function.copies, owner_ty, &owner_c) {
+			if let (Some(k), Some(Type::Record(_)), Some(c)) = (abi.api.copied(function), owner_ty, &owner_c) {
 				let t = self.t(c);
 				let name = self.data[k].clone();
 				let key = self.key(&name);

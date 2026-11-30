@@ -2324,14 +2324,20 @@ impl<'tcx> Collector<'tcx> {
 	/// `Copy`, which would make it an opaque value, its `Clone` is derived, so a language's
 	/// copy of it is Rust's clone, no `pub` method takes `&mut self`, which a record refuses,
 	/// and its fields fill it, so the glue finds the private field where the `pub` fields
-	/// leave room, as it proves when it builds ([`unpadded`]). Its `Drop`, lifetimes, and
-	/// `#[non_exhaustive]` were refused before. [`Self::fields`] checks the private field is
-	/// an opaque value.
+	/// leave room, as it proves when it builds ([`unpadded`]). It has a `pub` field, since a
+	/// copy of one with none is the value itself, is `Send`, as a record has no thread to
+	/// check, and is not `repr(packed)`, whose private field may lie unaligned. Its `Drop`,
+	/// lifetimes, and `#[non_exhaustive]` were refused before. [`Self::fields`] checks the
+	/// private field is an opaque value.
 	fn sealed(&self, site: &Site<'tcx>) -> bool {
 		let (tcx, ty, def_id) = (self.tcx, self.site_ty(site), site.key.def_id);
-		let variant = tcx.adt_def(def_id).non_enum_variant();
+		let adt = tcx.adt_def(def_id);
+		let variant = adt.non_enum_variant();
 		let private = variant.fields.iter().filter(|f| !in_api(tcx, f)).count();
 		private == 1
+			&& variant.fields.len() > 1
+			&& !adt.repr().packed()
+			&& implements(tcx, ty, def_id, sym::Send)
 			&& !self.mutated(def_id)
 			&& !ty.has_non_region_param()
 			&& !implements(tcx, ty, def_id, sym::Copy)
