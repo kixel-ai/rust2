@@ -30,6 +30,12 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-a
 - ✅ rust2 publishes the `rs` binding packages once per `rs` ABI number across all eight registries, so unrelated families share `rs` types (rejected: each family publishes its own copy under its own namespace).
 - ✅ Owned buffers cross between two families' native libraries through an owner header with the owning library's vtable, keeping `Buf`'s 24-byte layout zero-copy with one pointer compare on the own-library path (rejected: add a `free` field to `Buf`; tag and copy across families in the binding).
 
+## Waiting
+
+- Maintainer: How should every glue crate one native library links (the per-crate split in [moq-packages](/quest/m1/ffi-rs/moq-packages.md)) share one `rust2-rs` package? Today each export writes its own `rs/`, whose version hashes that export's sources, so two exports' glue would get two runtimes and two borrow tables in one library.
+  - One exporter run writes one `rs/` that every crate's glue in the family depends on (Recommended) - matches the decided one-library-per-family layout and needs no registry
+  - Publish `rust2-rs` to crates.io per `rs` ABI number - lets unrelated builds share it too, but adds a release step and pins the glue to a published runtime
+
 ## Related
 
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md) - the first consumer of a shared `rs`

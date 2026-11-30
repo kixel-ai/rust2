@@ -641,7 +641,7 @@ impl Crate<'_> {
 		// The crate's own `bytes`, unless the facade's stands for it.
 		let own = match api.reached.iter().any(|r| r.krate == "bytes") {
 			true => "",
-			false => "bytes = \"1\"\n",
+			false => "bytes = \"1.9\"\n",
 		};
 		let dependencies = format!("{dependencies}{foreign}{every}{own}");
 		// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
@@ -658,7 +658,7 @@ impl Crate<'_> {
 		// The runtime's `bytes` is the glue's, so a buffer it makes holds the facade's `Bytes`.
 		let rs_bytes = match api.reached.iter().any(|r| r.krate == "bytes") {
 			true => Paths::of(&out.join("rs"))?.dependency(&self.crates["bytes"], false)?,
-			false => "\"1\"".to_string(),
+			false => "\"1.9\"".to_string(),
 		};
 		let rs_manifest = |version: &str| {
 			format!(

@@ -323,6 +323,7 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 	let generated: Metadata =
 		serde_json::from_slice(&output).map_err(|err| format!("reading cargo metadata: {err}"))?;
+	runtime_bytes(&generated)?;
 	// The check's resolution holds more than its build: cargo metadata enables what the
 	// facade's dev-dependencies enable, too. So each dependency the glue builds the facade
 	// with must be one the check resolved for the same dependent, not the other way around.
@@ -363,6 +364,26 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 		false => Err(format!(
 			"the export's library resolves these packages to other versions than the check did: {}",
 			moved.join(", ")
+		)),
+	}
+}
+
+/// Refuse a `bytes` older than the runtime's oldest, 1.9, whose `Bytes::from_owner` takes a
+/// buffer another library owns: a facade's own `bytes` is the runtime's, which its lockfile pins.
+fn runtime_bytes(generated: &Metadata) -> Result<(), String> {
+	let packages: BTreeMap<&str, &Package> = generated.packages.iter().map(|p| (p.id.as_str(), p)).collect();
+	let rs = generated.packages.iter().find(|p| p.name == "rust2-rs" && p.source.is_none());
+	let node = rs.and_then(|rs| generated.resolve.nodes.iter().find(|n| n.id == rs.id));
+	let bytes = node.and_then(|n| n.deps.iter().find(|d| d.name == "bytes"));
+	let Some(bytes) = bytes.and_then(|d| packages.get(d.pkg.as_str())) else {
+		return Err("the export's runtime resolves no bytes".to_string());
+	};
+	let mut parts = bytes.version.split(['.', '-', '+']).map(|p| p.parse::<u64>().unwrap_or(0));
+	match (parts.next(), parts.next()) {
+		(Some(1), Some(minor)) if minor >= 9 => Ok(()),
+		_ => Err(format!(
+			"the facade builds with bytes {}, and the export's runtime needs bytes 1.9 or later: update it in the facade's Cargo.lock",
+			bytes.version
 		)),
 	}
 }
