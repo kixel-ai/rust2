@@ -96,8 +96,9 @@ def written(path):
 
 
 # The runtime every binding's glue builds, in the export's `std/` crate: all of it but the
-# Dart and Node runtimes, which those bindings' rows count.
-RUNTIME = ["std/src/lib.rs", "std/src/android.rs", "std/src/borrow.rs", "std/src/thread.rs", "std/src/future.rs"]
+# Dart and Node runtimes, which those bindings' rows count, and Android's, which neither the
+# desktop nor the wasm build compiles.
+RUNTIME = ["std/src/lib.rs", "std/src/borrow.rs", "std/src/thread.rs", "std/src/future.rs"]
 
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.

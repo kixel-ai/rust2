@@ -475,6 +475,9 @@ pub(crate) struct Output {
 	/// Native's `libs/`, which the app builds its Rust libraries into, and Node's addon,
 	/// which the consumer stages beside its package.
 	spared: Vec<PathBuf>,
+	/// Files an earlier rust2-ffi wrote that the export no longer does, removed by name, and
+	/// their directory once that leaves it empty.
+	obsolete: Vec<PathBuf>,
 }
 
 impl Output {
@@ -512,6 +515,16 @@ impl Output {
 				Ok(_) => prune(dir, &files, &self.spared)?,
 				Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
 				Err(err) => return Err(format!("reading {}: {err}", dir.display())),
+			}
+		}
+		for path in &self.obsolete {
+			match std::fs::remove_file(path) {
+				Ok(()) => {
+					// Its directory, if that leaves it empty, as `src/rt/` does.
+					let _ = path.parent().map(std::fs::remove_dir);
+				}
+				Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+				Err(err) => return Err(format!("removing {}: {err}", path.display())),
 			}
 		}
 		for (path, text) in &self.files {
@@ -783,14 +796,17 @@ impl Crate<'_> {
 				out.join("include").join(&self.abi.prefix),
 				out.join("go"),
 				out.join("web"),
+				out.join("src").join("web"),
 				out.join("react-native"),
 				out.join("node"),
-				// The crate's own sources and its runtime's, all of which the export writes: what
-				// an earlier export wrote and this one does not, such as the runtime it once kept
-				// in `src/rt/`, would ship in a Python source distribution.
-				out.join("src"),
-				out.join("std"),
+				out.join("src").join("node"),
 			],
+			// The runtime an export kept in its own crate before `std/`, which a Python source
+			// distribution would still ship.
+			obsolete: ["rt.rs", "rt/android.rs", "rt/borrow.rs", "rt/thread.rs", "rt/future.rs", "dart/runtime.rs"]
+				.into_iter()
+				.map(|file| out.join("src").join(file))
+				.collect(),
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{}.node", self.abi.prefix)),
@@ -3835,6 +3851,7 @@ fn go_module_resolves_missing_parent() {
 		files: vec![],
 		stale: vec![output.join("go")],
 		spared: vec![],
+		obsolete: Vec::new(),
 	};
 	assert!(generated.check_baseline(&baseline).is_ok());
 	assert!(!root.join("new").exists());
@@ -3895,6 +3912,7 @@ fn rewrite_keeps_unchanged_files() {
 			.collect(),
 		stale: vec![go.clone()],
 		spared: vec![go.join("staged.node")],
+		obsolete: vec![root.join("src/rt/old.rs")],
 	};
 	let first = [
 		("Cargo.toml", "a"),
@@ -3906,6 +3924,9 @@ fn rewrite_keeps_unchanged_files() {
 	std::fs::write(root.join("go/rt/stray.go"), "stray").unwrap();
 	std::fs::write(go.join("staged.node"), "staged").unwrap();
 	std::fs::write(root.join("kept.txt"), "kept").unwrap();
+	std::fs::create_dir_all(root.join("src/rt")).unwrap();
+	std::fs::write(root.join("src/rt/old.rs"), "old").unwrap();
+	std::fs::write(root.join("src/mine.rs"), "mine").unwrap();
 	// Set in the past, so a rewrite would move it.
 	let past = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
 	for path in ["Cargo.toml", "go/rt/rt.go"] {
@@ -3931,6 +3952,8 @@ fn rewrite_keeps_unchanged_files() {
 		go.join("staged.node").exists(),
 		"a spared file the consumer staged went"
 	);
+	assert!(!root.join("src/rt").exists(), "an obsolete file, or its emptied directory, stays");
+	assert!(root.join("src/mine.rs").exists(), "a file beside an obsolete one went");
 	std::fs::remove_file(go.join("staged.node")).unwrap();
 	output(&[("Cargo.toml", "b")]).write().unwrap();
 	assert_eq!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), "b");
