@@ -411,6 +411,7 @@ static void drive(void);
 static void readers(void);
 static void streams(void);
 static void local_later(const api_Local *local);
+static api_Frame recopied(api_Frame frame, api_buf payload);
 static api_buf hex(api_buf bytes);
 static api_buf escaped(api_buf path);
 static api_buf path_hex(api_buf path);
@@ -701,6 +702,14 @@ static void streams(void) {
 	}
 	api_Feed_free(feed);
 	api_Channel_free(channel);
+}
+
+/* A copy of frame, lent as a view, with payload in place of its own: its private field
+ * copied as its bytes, and the buffer the copy takes in place of frame's view. */
+static api_Frame recopied(api_Frame frame, api_buf payload) {
+	api_Frame copy = frame;
+	copy.payload = payload;
+	return copy;
 }
 
 /* Futures of a value that is not Send, polled on this thread until each is ready. */
