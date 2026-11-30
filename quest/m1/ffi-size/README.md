@@ -1,4 +1,4 @@
-# Shrink rust2-ffi binding packages
+# [S] Shrink rust2-ffi binding packages
 
 ## Goal
 
@@ -34,6 +34,10 @@ Decided 2026-11-29 (maintainer, on [#1114](https://github.com/kixel-ai/rust2/pul
 - ✅ Keep only the cold-path move in the Python extension (rejected: take the full `rt::call` outlining). The full outlining saved 12.6% of the CPython extension's `.text` but cost every call that leaves the GIL about four instructions, failing the zero-regression gate.
 - ✅ Finish the codegen-size quest with ICF and the glue-only opt level rejected by measurement (rejected: keep it open for a deeper C ABI codegen pass). What remains is moq's own crates and the inherent per-function C ABI bodies, with no further win measured.
 
+Decided 2026-11-30 (maintainer, on [#1114](https://github.com/kixel-ai/rust2/pull/1114)):
+
+- ✅ Keep this quest open, sized [S], as the end-to-end package-size verification now that its last child is done (rejected: close it in #1114 by running the nightly size check there).
+
 Milestone: m1, because `moq` is waiting on `rust2-ffi` for its binding switch (`moq-dev/moq`'s `quest/m3/ffi-exporter.md`) and Maven releases already hit Central's monthly limit.
 
-When the last child finishes, verify the end-to-end `moq-ffi` package sizes in a nightly `bindings-test.yml` run against the `46160797506` baseline above and record the final numbers in the closing PR.
+Remaining work: verify the end-to-end `moq-ffi` package sizes in a nightly `bindings-test.yml` run against the `46160797506` baseline above, and record the final numbers in the closing PR.
