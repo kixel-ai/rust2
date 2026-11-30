@@ -15,10 +15,7 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
 - ✅ Share one runtime across a family's glue crates by publishing the runtime crate to crates.io once per ABI number (rejected: one generated `std/` per exporter run).
-
-## Waiting
-
-- Maintainer (action): Bitwarden Secrets Manager holds nothing named as a crates.io publish token; its one cargo secret, `cargo-ci-credential`, is not known to be one. Either configure crates.io trusted publishing for `rust2-std` against this repository's release workflow, which needs the crate's first publish, or add a crates.io publish token to Bitwarden Secrets Manager. Verify with `bws secret list | jq -r '.[].key'` or the crate's crates.io settings page.
+- ✅ Publish the first `rust2-std` with Bitwarden Secrets Manager's `cargo-ci-credential`, a crates.io token with publish-new scope, since crates.io enables trusted publishing only for a crate already published; then an agent adds this repository's release workflow as the crate's trusted publisher on crates.io (crate Settings, Trusted Publishing) by driving Chrome, so later releases need no token (rejected: a maintainer sets up publishing by hand).
 
 ## Related
 
