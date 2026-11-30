@@ -6,9 +6,12 @@ Every [rust2-ffi](/ffi/README.md) export shares one `rs` runtime instead of vend
 
 ## Plan
 
-[The multi-package report](/bench/ffi/multi-package.md#the-shared-rs-package) measured and designed this:
+[The multi-package report](/bench/ffi/multi-package.md#the-shared-rs-package) measured and designed this.
 
-- `ffi/runtime/rt.rs` and `rt/` become a crate that each export's glue depends on, so a library's borrow table, thread ids, nurseries, and future executor exist once, even when its crates' glue compiles apart.
+Done: the Rust runtime is the `rust2-rs` crate (`ffi/runtime/rs/`), which an export writes as `rs/` and its glue depends on. Every returned buffer's owner starts with its library's `Vtable` (`abi`, `free`, `share`, `view`), a foreign owner is taken zero-copy and freed through it, and each library exports `<prefix>_rs_abi` (ABI 1). `ffi/tests/owner.rs` checks the crossing against a stand-in library. What remains:
+
+- One `rust2-rs` package for every glue crate a library links, so its borrow table, thread ids, nurseries, and future executor exist once even when its crates' glue compiles apart: today each export writes its own `rs/`, whose version hashes that export's sources.
+- Each binding checks `<prefix>_rs_abi` once at load, failing loudly on a mismatch.
 - One binding package per language, holding only what is the same in every export and naming no family's C symbol:
   - `@rust2/rs` (web, Node, React Native)
   - Maven `rs`, with `FastNative.kt` only in raw-source builds, as `ffi/release/package.py` already does against `android.jar`
@@ -18,8 +21,7 @@ Every [rust2-ffi](/ffi/README.md) export shares one `rs` runtime instead of vend
   - Dart `rust2_rs`
   - C# `Rust2.Rs`
   - C and C++ `rs.h` / `rs.hpp`, with `rs_*` C types and family-prefixed functions
-- `rs` carries an ABI number. Each library exports it, and each binding checks it once at load, failing loudly on a mismatch.
-- `Buf.owner` points at a header whose first field is the owning library's vtable. A library takes its own owner after one pointer comparison, and wraps a foreign one in a `Bytes` whose drop calls the owner's `free`. `Buf` keeps its 24-byte layout. A foreign `rs.Vec` stays opaque and dispatches growth, reallocation, and drop to its owner. On the web, families are separate WebAssembly instances, whose pointers and function-table indices mean nothing to each other. So the binding keeps each value's source instance, copies into the destination's memory when they differ, and leaves the drop to the source.
+- A foreign `rs.Vec` stays opaque and dispatches growth, reallocation, and drop to its owner. On the web, families are separate WebAssembly instances, whose pointers and function-table indices mean nothing to each other. So the binding keeps each value's source instance, copies into the destination's memory when they differ, and leaves the drop to the source.
 - Coordinate the type list with [rs.* std wrappers](/bench/ffi/rs.md) and its follow-up quests ([mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md), and [check-once types](/quest/m1/ffi-rs/check-once.md)), which define the `rs.*` types it exports.
 - Prove it with two exports from unrelated facades in one process per language: an `rs.Bytes` one returns crosses into the other and drops through its owner, which the tests check by address and drop count. On the web, check byte equality across instances, and that the source dropped its buffer.
 
