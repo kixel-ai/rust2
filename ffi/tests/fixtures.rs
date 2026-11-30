@@ -6377,6 +6377,91 @@ fn argfile() {
 /// the exporter as rustc, the consumer's rustflags and then the export's on its command
 /// line, which the cache keys it by. A crate of the workspace's own that the export only
 /// compiles the exporter hands back to the cache, as cargo runs a crate outside it.
+/// A sibling crate compiled with its workspace's root remapped, as mbx's
+/// `share_workspace_root` remaps its session's root, keeps the spans an export records for
+/// its items: each the same as with no remap, relative to the workspace, and the session's
+/// own the same way, whichever spelling of the workspace's root cargo is given.
+#[cfg(unix)]
+#[test]
+fn remapped_spans() {
+	// With no symlink in it, so each spelling of the root is the one given here.
+	let scratch = std::fs::canonicalize(scratch()).unwrap();
+	let root = scratch.join("remapped_spans");
+	write_all(
+		&root,
+		&[
+			(
+				"Cargo.toml",
+				"[package]\nname = \"remapped\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+				[dependencies]\nsibling = { package = \"remapped-sibling\", path = \"sibling\" }\n\n\
+				[workspace]\nmembers = [\"sibling\"]\n",
+			),
+			("src/lib.rs", "pub use sibling::two;\n\npub fn one() -> u32 {\n\t1\n}\n"),
+			(
+				"sibling/Cargo.toml",
+				"[package]\nname = \"remapped-sibling\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"sibling\"\n",
+			),
+			("sibling/src/lib.rs", "pub fn two() -> u32 {\n\t2\n}\n"),
+			// mbx compiles each crate but the facade, which the exporter compiles itself.
+			(
+				"remap.sh",
+				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
+				exec \"$@\" \"--remap-path-prefix=$MBX_WORKSPACE_ROOT=\\${workspace}\"\n",
+			),
+		],
+	);
+	let wrapper = root.join("remap.sh");
+	std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	let linked = scratch.join("remapped_spans_link");
+	if std::fs::symlink_metadata(&linked).is_err() {
+		std::os::unix::fs::symlink(&root, &linked).unwrap();
+	}
+	let spans = |name: &str, workspace: &Path, session: Option<&Path>| {
+		let out = root.join(name);
+		// Cargo's fingerprint lacks the flag a wrapper adds, so a sibling built without it stays.
+		let build = root.join(format!("build-{name}"));
+		let _ = std::fs::remove_dir_all(&build);
+		let mut export = rust2_ffi();
+		export
+			.arg("--manifest-path")
+			.arg(workspace.join("Cargo.toml"))
+			.arg("--out")
+			.arg(&out)
+			.env("CARGO_TARGET_DIR", &build)
+			.env_remove("RUSTC_WRAPPER")
+			.env_remove("MBX_WORKSPACE_ROOT");
+		if let Some(session) = session {
+			export.env("RUSTC_WRAPPER", &wrapper).env("MBX_WORKSPACE_ROOT", session);
+		}
+		run(&mut export);
+		let api: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api.json")).unwrap()).unwrap();
+		let mut spans = Vec::new();
+		let mut values = vec![&api];
+		while let Some(value) = values.pop() {
+			match value {
+				serde_json::Value::Object(map) => {
+					spans.extend(map.get("span").cloned());
+					values.extend(map.values());
+				}
+				serde_json::Value::Array(items) => values.extend(items),
+				_ => {}
+			}
+		}
+		spans
+	};
+	let plain = spans("plain", &root, None);
+	for file in ["src/lib.rs", "sibling/src/lib.rs"] {
+		assert!(
+			plain.iter().any(|span| span["root"] == 0 && span["file"] == file),
+			"no span in {file}: {plain:?}"
+		);
+	}
+	assert_eq!(spans("remapped", &root, Some(&root)), plain);
+	// A session outside the workspace, as the tests' own holds each export under it.
+	assert_eq!(spans("session", &root, Some(&scratch)), plain);
+	assert_eq!(spans("linked", &linked, None), plain);
+}
+
 #[cfg(unix)]
 #[test]
 fn cached() {

@@ -35,8 +35,10 @@ def arr (d : D α) : D (Array α) := do
   for _ in [0:n] do a := a.push (← d)
   pure a
 def rev (d : D α) : D (Rust.Reverse α) := do pure ⟨← d⟩
-def map (k : D κ) (v : D ν) : D (Rust.BTreeMap κ ν) := do pure ⟨(← arr (pair k v)).toList⟩
-def set (k : D κ) : D (Rust.BTreeSet κ) := do pure ⟨(← arr k).toList⟩
+/-- A map native Rust built by `collect`, which holds a root only if it holds an entry. -/
+def map (k : D κ) (v : D ν) : D (Rust.BTreeMap κ ν) := do let l := (← arr (pair k v)).toList; pure ⟨l, !l.isEmpty⟩
+/-- A set, as `map`. -/
+def set (k : D κ) : D (Rust.BTreeSet κ) := do let l := (← arr k).toList; pure ⟨l, !l.isEmpty⟩
 
 /-- `moq_diff.rs`'s `Gen`, and its `Item` impl as written there. -/
 structure Gen where

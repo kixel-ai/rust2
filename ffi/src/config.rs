@@ -57,7 +57,7 @@ pub(crate) mod env {
 	/// The other targets' APIs the export merges with its own, as a list of paths.
 	pub(crate) const MERGE: &str = "RUST2_FFI_MERGE";
 	/// The directories a staged API's spans are relative to, as a list of paths: the
-	/// workspace's root and cargo's home, so an API staged on another host keeps them.
+	/// workspace's root, first, and cargo's home, so an API staged on another host keeps them.
 	pub(crate) const ROOTS: &str = "RUST2_FFI_ROOTS";
 	/// The facade's [`Package`](super::Package).
 	pub(crate) const PACKAGE: &str = "RUST2_FFI_PACKAGE";

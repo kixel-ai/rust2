@@ -517,7 +517,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 			"Iterator::copied" | "Iterator::cloned" => {
 				let item = self.cx.iterator(call.gargs.type_at(0)).map(|(t, _)| t);
 				if key.ends_with("cloned") {
-					let t = item.map(|t| t.peel_refs());
+					// The item's own reference comes off: a reference beneath it copies.
+					let t = item.map(|t| match t.kind() {
+						ty::Ref(_, inner, _) => *inner,
+						_ => t,
+					});
 					if !t.is_some_and(|t| self.clones(t)) {
 						return refuse(span, "cloning these items may not copy them");
 					}
@@ -679,15 +683,35 @@ impl<'tcx> Fx<'_, 'tcx> {
 				self.cx.ty(call.destination.ty(self.body, tcx).ty, span)?;
 				atom_of(format!("({}, {}, false)", a.text, b.text), &[&a, &b])
 			}
-			// Whether out-of-order bounds panic depends on whether the map has held an entry, even
-			// one since removed, which its model does not record.
+			// Out-of-order bounds panic once the collection has held an item, even one since
+			// removed, which its model records.
 			"BTreeMap::range" | "BTreeSet::range" => {
-				return refuse(
-					span,
-					format!(
-						"`{key}` is not supported, since whether it panics depends on whether the collection has ever held an item"
-					),
+				let n = call.gargs.len();
+				let (k, q, r) = (
+					call.gargs.type_at(0),
+					call.gargs.type_at(n - 2),
+					call.gargs.type_at(n - 1),
 				);
+				if !self.same_key(k, q) {
+					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
+				}
+				self.ordered(k, span)?;
+				let bounds = match r.kind() {
+					ty::Adt(def, _) => match self.cx.ops_range(def.did()) {
+						Some("Range") => "Rust.Bound.range",
+						Some("RangeInclusive") => "Rust.Bound.rangeInclusive",
+						_ => return refuse(span, format!("`{key}` by `{r}` is not supported")),
+					},
+					_ => return refuse(span, format!("`{key}` by `{r}` is not supported")),
+				};
+				self.same_list(call, false)?;
+				let m = self.operand(&call.args[0].node, span)?;
+				let x = self.operand(&call.args[1].node, span)?;
+				let ns = key.split_once("::").expect("keys have a method").0;
+				bound(compound(
+					format!("Rust.{ns}.range {} ({bounds} {})", m.paren(), x.paren()),
+					&[&m, &x],
+				))
 			}
 			"Extend::extend for BTreeSet" | "Extend::extend for Vec" => {
 				// Extending by references to what the collection holds clones each item.

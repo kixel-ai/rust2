@@ -447,8 +447,9 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   ABI change, as a record's field change is.
 - **In and out**: a `&mut` of a value is two parameters, the value passed in as one taken
   by value is, and a `<name>_out` pointer, through which Rust writes what the call left in
-  it on every path, its errors included. C keeps what it passed, and frees what Rust wrote
-  as a returned value. C++ takes a reference, Swift an `inout`, and Go a pointer, each
+  it on every path, its errors included. C keeps what it passed, but for an owned buffer,
+  which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
+  value. C++ takes a reference, Swift an `inout`, and Go a pointer, each
   assigned what Rust wrote; Kotlin, Python, and Dart take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one

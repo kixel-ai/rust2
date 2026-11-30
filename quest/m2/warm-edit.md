@@ -16,8 +16,8 @@ moq-relay runs it and counts wrong results. Measured on 2026-11-29: warm Cargo t
 edit, so 100× leaves about 25 ms to compile it. Compiling and linking set the rest: an
 early cutoff of the dependents saves at most 2.4× ([fork ledger](/quest/m4/fork.md)),
 so only compiling the changed functions alone, as Blaze does, can get there.
-It does not on moq today: ra-jit, Blaze's name until its 2026-10-24 rename, pinned at
-`d4f6027`, hands every async edit to cargo and links a relay that never runs the sync edit,
+It does not on moq today: Blaze at `d4f6027`, named ra-jit until its 2026-10-24 rename,
+hands every async edit to cargo and links a relay that never runs the sync edit,
 and current Blaze builds no moq-relay at all.
 
 Decided 2026-11-29 by the `/quest-run` coordinator while the maintainer was away, open to
@@ -35,7 +35,6 @@ variant against Cargo on Blaze's own rustc, with the sync and async body edits a
 exercise, and record the result beside the measurements above. Record evidence for a
 maintained fork in [its ledger](/quest/m4/fork.md).
 The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when they land.
-[Fold ra-jit into Blaze](/quest/m2/bench-ra-jit.md) drops the stale variant first.
 
 ## Waiting
 
