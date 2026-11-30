@@ -1049,6 +1049,7 @@ mod tests {
 					docs: String::new(),
 					deprecated: None,
 					ty: Type::Enum(ty),
+					private: false,
 				}],
 				tuple: true,
 				on: On(variant),
@@ -1147,6 +1148,7 @@ mod tests {
 				unfrozen,
 				copy: read != Read::Take,
 			},
+			copies: None,
 			instance: None,
 			home: Home::default(),
 		};

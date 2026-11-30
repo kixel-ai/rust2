@@ -501,11 +501,11 @@ impl Header<'_> {
 				.iter()
 				.zip(&fields)
 				.map(|(f, ty)| {
-					format!(
-						"{}\t{};",
-						comment(&deprecation(&f.docs, f.deprecated.as_deref()), "\t"),
-						self.decl(ty, &abi::escape(&f.name))
-					)
+					let docs = match f.private {
+						true => "Rust's private field, which only Rust reads or writes: copy it with the record, but never make or change one.".to_string(),
+						false => deprecation(&f.docs, f.deprecated.as_deref()),
+					};
+					format!("{}\t{};", comment(&docs, "\t"), self.decl(ty, &abi::escape(&f.name)))
 				})
 				.collect();
 			self.line(format!(

@@ -2171,6 +2171,7 @@ impl<'tcx> Collector<'tcx> {
 			leaf: false,
 			ties: false,
 			access: Access::Parse,
+			copies: None,
 			instance: None,
 			home: Home::default(),
 		};
@@ -2231,6 +2232,7 @@ impl<'tcx> Collector<'tcx> {
 						leaf: false,
 						ties: false,
 						access: Access::Text,
+						copies: None,
 						instance: None,
 						home: Home::default(),
 					},
@@ -2300,10 +2302,9 @@ impl<'tcx> Collector<'tcx> {
 			DefKind::Struct | DefKind::Enum if tcx.adt_destructor(def_id).is_some() => self.object(site),
 			DefKind::Struct => {
 				let variant = tcx.adt_def(def_id).non_enum_variant();
-				let record = !variant.fields.is_empty()
-					&& variant.fields.iter().all(|f| in_api(tcx, f))
-					&& !variant.is_field_list_non_exhaustive();
-				match record {
+				let open = !variant.fields.is_empty() && !variant.is_field_list_non_exhaustive();
+				let record = open && variant.fields.iter().all(|f| in_api(tcx, f));
+				match record || open && self.sealed(site) {
 					true => Decl::Record(0),
 					false => self.object(site),
 				}
@@ -2316,6 +2317,52 @@ impl<'tcx> Collector<'tcx> {
 			},
 			_ => Decl::Callback(0),
 		}
+	}
+
+	/// Whether a struct with private fields crosses as a record all the same, its one private
+	/// field an opaque value's bytes it carries, which only Rust reads or writes: it is not
+	/// `Copy`, which would make it an opaque value, its `Clone` is derived, so a language's
+	/// copy of it is Rust's clone, no `pub` method takes `&mut self`, which a record refuses,
+	/// and its fields fill it, so the glue finds the private field where the `pub` fields
+	/// leave room, as it proves when it builds ([`unpadded`]). Its `Drop`, lifetimes, and
+	/// `#[non_exhaustive]` were refused before. [`Self::fields`] checks the private field is
+	/// an opaque value.
+	fn sealed(&self, site: &Site<'tcx>) -> bool {
+		let (tcx, ty, def_id) = (self.tcx, self.site_ty(site), site.key.def_id);
+		let variant = tcx.adt_def(def_id).non_enum_variant();
+		let private = variant.fields.iter().filter(|f| !in_api(tcx, f)).count();
+		private == 1
+			&& !self.mutated(def_id)
+			&& !ty.has_non_region_param()
+			&& !implements(tcx, ty, def_id, sym::Copy)
+			&& self.derived_clone(ty)
+			&& unpadded(tcx, ty)
+	}
+
+	/// Whether a `pub` inherent method of `def_id` takes `&mut self`, which a record refuses,
+	/// as C passes it a copy: such a struct stays the object it was.
+	fn mutated(&self, def_id: DefId) -> bool {
+		let tcx = self.tcx;
+		(tcx.inherent_impls(def_id).iter())
+			.flat_map(|&imp| tcx.associated_items(imp).in_definition_order())
+			.filter(|item| item.is_method() && tcx.visibility(item.def_id).is_public())
+			.any(|item| {
+				let sig = tcx.fn_sig(item.def_id).skip_binder().skip_binder();
+				matches!(sig.inputs().first().map(|ty| ty.kind()), Some(ty::Ref(_, _, ty::Mutability::Mut)))
+			})
+	}
+
+	/// Whether `ty`'s `Clone` is core's derive, which clones each field.
+	fn derived_clone(&self, ty: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let env = TypingEnv::fully_monomorphized();
+		tcx.lang_items().clone_fn().is_some_and(|clone| {
+			ty::Instance::try_resolve(tcx, env, clone, tcx.mk_args(&[ty.into()]))
+				.ok()
+				.flatten()
+				.and_then(|instance| tcx.impl_of_assoc(instance.def_id()))
+				.is_some_and(|imp| self.builtin_derived(imp))
+		})
 	}
 
 	/// The arguments an instance is named by, each type of which must export as a value or
@@ -2539,12 +2586,27 @@ impl<'tcx> Collector<'tcx> {
 			let mut fields = Vec::new();
 			for field in &variant.fields {
 				let ty = field.ty(tcx, identity).skip_norm_wip();
+				// A struct's private field, which only a sealed record has, crosses as the
+				// bytes of an opaque value, which no language reads.
+				let private = adt.is_struct() && !in_api(tcx, field);
+				let opaque = match ty.kind() {
+					ty::Adt(inner, args) => {
+						matches!(self.decl(inner.did(), *args), Some(Decl::Value(_)))
+							|| self.foreign.iter().any(|&(did, _)| did == inner.did()) && self.foreign_value(inner.did())
+					}
+					_ => false,
+				};
+				if private && !opaque {
+					errs.push(why("private field that is no opaque value", field.name.to_string()));
+					continue;
+				}
 				match self.ty(ty, Pos::Field) {
 					Ok(ty) => fields.push(Field {
 						name: field.name.to_string(),
 						docs: self.docs(field.did),
 						deprecated: self.deprecated(field.did),
 						ty,
+						private,
 					}),
 					Err(why) => errs.push(why),
 				}
@@ -2834,6 +2896,8 @@ impl<'tcx> Collector<'tcx> {
 					_ => false,
 				})
 				.map(|mut m| {
+					// The object holds no copy of the record to read a private field from.
+					m.copies = None;
 					// The glue reaches a `&mut self` member, a setter's too, through `DerefMut`.
 					let exclusive = m.receiver == Some(Receiver::Mut);
 					m.leaf &= froms.iter().all(|&ty| self.leaves.deref(ty, exclusive));
@@ -3098,6 +3162,7 @@ impl<'tcx> Collector<'tcx> {
 							unfrozen: self.unfrozen(ty),
 							copy: self.copies(site, ty),
 						},
+						copies: None,
 						instance: None,
 						home: Home::default(),
 					};
@@ -4187,6 +4252,12 @@ impl<'tcx> Collector<'tcx> {
 			&& ok.as_ref().is_some_and(|ok| ok.scalar() || matches!(ok, Type::Unit))
 			&& params.iter().all(|p| p.ty.scalar())
 			&& self.leaves.call(def_id, args);
+		let copies = match (receiver, self_ty) {
+			(Some(Receiver::Ref), Some(self_ty)) if params.is_empty() && !future && err.is_none() => {
+				self.field_copy(def_id, self_ty)
+			}
+			_ => None,
+		};
 		match (errs.is_empty(), ok) {
 			(true, Some(ok)) => Ok(Function {
 				path,
@@ -4212,11 +4283,65 @@ impl<'tcx> Collector<'tcx> {
 				leaf,
 				ties,
 				access: Access::Call,
+				copies,
 				instance,
 				home: Home::default(),
 			}),
 			_ => Err(errs),
 		}
+	}
+
+	/// The private field of the sealed record `self_ty` whose copy is all the body of
+	/// `def_id`, a `&self` method of it taking nothing else, returns, as
+	/// `fn arrived(&self) -> Instant { self.arrived }` does, read from the MIR of the check's
+	/// profile: a binding reads its own copy of the field instead of calling, where a build
+	/// runs the body read here (`PROVEN`).
+	fn field_copy(&self, def_id: DefId, self_ty: Ty<'tcx>) -> Option<usize> {
+		use rustc_middle::mir::{self, Operand, ProjectionElem, Rvalue, StatementKind, TerminatorKind};
+		let tcx = self.tcx;
+		let ty::Adt(adt, args) = self_ty.kind() else {
+			return None;
+		};
+		if !adt.is_struct() || !matches!(self.decl(adt.did(), *args), Some(Decl::Record(_))) {
+			return None;
+		}
+		if !tcx.is_mir_available(def_id) {
+			return None;
+		}
+		let body = tcx.instance_mir(ty::InstanceKind::Item(def_id));
+		if body.basic_blocks.len() != 1 {
+			return None;
+		}
+		let block = &body.basic_blocks[mir::START_BLOCK];
+		if !matches!(block.terminator().kind, TerminatorKind::Return) {
+			return None;
+		}
+		let mut effects = (block.statements.iter()).filter(|statement| {
+			!matches!(
+				statement.kind,
+				StatementKind::StorageLive(_) | StatementKind::StorageDead(_) | StatementKind::Nop
+			)
+		});
+		let (Some(statement), None) = (effects.next(), effects.next()) else {
+			return None;
+		};
+		let StatementKind::Assign(assign) = &statement.kind else {
+			return None;
+		};
+		let (to, Rvalue::Use(Operand::Copy(from), ..)) = &**assign else {
+			return None;
+		};
+		let receiver = mir::Local::from_u32(1);
+		let field = match (to.as_local(), from.local, &from.projection[..]) {
+			(Some(mir::RETURN_PLACE), local, [ProjectionElem::Deref, ProjectionElem::Field(field, _)])
+				if local == receiver =>
+			{
+				*field
+			}
+			_ => return None,
+		};
+		let def = adt.non_enum_variant().fields.get(field)?;
+		(!in_api(tcx, def)).then_some(field.as_usize())
 	}
 
 	/// The generic arguments a function is exported with: its parent's (an impl's at the
@@ -6134,6 +6259,7 @@ impl<'tcx> Collector<'tcx> {
 				leaf: false,
 				ties: false,
 				access: Access::Const,
+				copies: None,
 				instance: None,
 				home: Home::default(),
 			}),
@@ -7483,6 +7609,26 @@ fn full<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
 		return false;
 	};
 	least(tcx, env, ty).is_some_and(|least| least.bytes == layout.size.bytes())
+}
+
+/// Whether the struct `ty`'s fields fill it on this target, with no padding between or after
+/// them: the room its `pub` fields leave is then its private field's alone, wherever a
+/// `rustc` puts it, which the glue's build proves again of its own `rustc`'s layout.
+fn unpadded<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
+	let env = TypingEnv::fully_monomorphized();
+	let ty = tcx.erase_and_anonymize_regions(ty);
+	let size = |ty: Ty<'tcx>| tcx.layout_of(env.as_query_input(ty)).ok().map(|layout| layout.size.bytes());
+	let ty::Adt(adt, args) = ty.kind() else {
+		return false;
+	};
+	let fields: Option<u64> = (adt.all_fields())
+		.map(|field| {
+			let field = field.ty(tcx, *args).skip_norm_wip();
+			let field = tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(field)).ok()?;
+			size(field)
+		})
+		.sum();
+	fields.is_some() && fields == size(ty)
 }
 
 /// Whether `ty`, the type `def_id` at some arguments, implements the std trait `item`.

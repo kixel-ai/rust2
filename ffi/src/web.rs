@@ -3978,6 +3978,7 @@ mod tests {
 				docs: String::new(),
 				deprecated: None,
 				ty: Type::Unit,
+				private: false,
 			})
 			.collect()
 	}

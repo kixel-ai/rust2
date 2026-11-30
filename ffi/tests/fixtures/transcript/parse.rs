@@ -869,8 +869,7 @@ impl Scope<'_> {
 					&& let Some(name) = p.path.get_ident()
 					&& self.locals.contains_key(&name.to_string())
 				{
-					self.local_params(&name.to_string());
-					let args: Vec<Expr> = call.args.iter().map(|a| self.infer(a)).collect();
+					let args = self.local_args(&name.to_string(), &call.args.iter().cloned().collect::<Vec<_>>());
 					self.ordered(call, args.iter().collect());
 					return Expr::new(Kind::Local(name.to_string(), args), ty.clone());
 				}
@@ -932,6 +931,14 @@ impl Scope<'_> {
 			})
 			.collect();
 		self.params.insert(name.to_string(), params);
+	}
+
+	/// The arguments of a call of the function `name` that `transcript.rs` defines, each
+	/// typed as its parameter, so a literal such as `Bytes::from_static` passes as one.
+	fn local_args(&mut self, name: &str, args: &[syn::Expr]) -> Vec<Expr> {
+		self.local_params(name);
+		let params = self.params[name].clone();
+		(args.iter().zip(&params)).map(|(a, p)| self.check(a, p)).collect()
 	}
 
 	/// Whether `m` calls a method of the API's, not a conversion of the same name.
@@ -1609,12 +1616,11 @@ impl Scope<'_> {
 			&& let Some(signature) = self.locals.get(&name)
 		{
 			let output = signature.output.clone();
-			self.local_params(&name);
 			let ty = match output {
 				syn::ReturnType::Default => Type::Unit,
 				syn::ReturnType::Type(_, ty) => self.ty(&ty),
 			};
-			let args: Vec<Expr> = args.iter().map(|a| self.infer(a)).collect();
+			let args = self.local_args(&name, &args);
 			self.ordered(call, args.iter().collect());
 			return Expr::new(Kind::Local(name, args), ty);
 		}

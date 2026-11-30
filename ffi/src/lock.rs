@@ -968,6 +968,7 @@ mod tests {
 				leaf: false,
 				ties: false,
 				access: Access::Call,
+				copies: None,
 				instance: None,
 				home: Home {
 					krate: "lock_a".into(),
