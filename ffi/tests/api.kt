@@ -81,6 +81,9 @@ fun escaped(path: PathBuf): String = path.toByteArray().joinToString("") {
 /** Bytes in hex, as transcript.rs prints them. */
 fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
+/** A copy of `frame` with `payload` in place of its own, its private field copied with it. */
+fun recopied(frame: Frame, payload: Bytes): Frame = frame.copy(payload = payload)
+
 fun hex(array: ArrayU8x4): String = hex(array.toByteArray())
 
 fun pathHex(path: PathBuf): String = hex(path.toByteArray())

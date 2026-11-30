@@ -168,8 +168,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 			n = g.slots
 		);
 	}
-	if !g.fast.is_empty() {
-		helpers.push_str("\t/** Whether the library runs the bodies its leaves were proven against, which a `@FastNative` call needs: else each is made as any other. */\n\tprivate val proven = __proven()\n\n\t@kotlin.jvm.JvmStatic external fun __proven(): Boolean\n\n");
+	if !g.fast.is_empty() || g.abi.api.copies() {
+		helpers.push_str("\t/** Whether the library runs the bodies the export read, which a `@FastNative` call and a read of a record's private field in place of its method need: else each is made as any other call. */\n\t@kotlin.jvm.JvmField internal val proven = __proven()\n\n\t@kotlin.jvm.JvmStatic external fun __proven(): Boolean\n\n");
 		let _ = write!(
 			g.glue,
 			"#[unsafe(no_mangle)]\npub extern \"system\" fn Java_{}__1Native__1_1proven(_: *mut JNIEnv, _: jclass) -> jboolean {{\n\tcrate::PROVEN as jboolean\n}}\n\n",
@@ -1932,10 +1932,13 @@ impl<'a> Gen<'a> {
 		let name = self.class(&c);
 		let rust = abi.api.rust(&record.path, &record.args);
 		let ty = Type::Record(i);
-		let named = field_names(&record.fields);
+		let named = sealed_names(&record.fields);
+		let sealed = record.fields.iter().any(|f| f.private);
 		let fields: Vec<(String, String)> = (record.fields.iter().zip(&named))
 			.map(|(f, field)| {
-				crate::lock::field(&mut self.locked, &record.shown, &f.name, field);
+				if !f.private {
+					crate::lock::field(&mut self.locked, &record.shown, &f.name, field);
+				}
 				(field.clone(), self.kt(&f.ty))
 			})
 			.collect();
@@ -1960,10 +1963,14 @@ impl<'a> Gen<'a> {
 		let typed: Vec<(&str, &str, Option<&Type>)> = (fields.iter().zip(&record.fields))
 			.map(|((field, kt), f)| (field.as_str(), kt.as_str(), Some(&f.ty)))
 			.collect();
-		let (annotations, java_members, java_statics) = match record.opaque {
+		let (annotations, java_members, mut java_statics) = match record.opaque {
 			Some(_) => (vec![String::new(); fields.len()], Vec::new(), Vec::new()),
 			None => self.java_fields(&class, &typed),
 		};
+		// Java makes one no more than Kotlin does.
+		if sealed {
+			java_statics.clear();
+		}
 		// A data class's `componentN`, which Kotlin declares for each field, and the factory
 		// Java makes one by, which takes its name before any Rust function.
 		let components = (1..=fields.len()).map(|n| format!("component{n}"));
@@ -1995,7 +2002,8 @@ impl<'a> Gen<'a> {
 			}
 		}
 		// A data class compares arrays by identity and floats by their bits, and Rust both by IEEE `==`.
-		if record.fields.iter().any(|f| self.by_contents(&f.ty)) {
+		// A class with a private field is no data class, whose `copy` would set the field.
+		if sealed || record.fields.iter().any(|f| self.by_contents(&f.ty)) {
 			let fields: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
 			body.push(Self::contents(&name, &fields));
 		}
@@ -2018,6 +2026,51 @@ impl<'a> Gen<'a> {
 			return;
 		}
 		match fields.is_empty() {
+			false if sealed => {
+				let params: Vec<String> = (fields.iter().zip(&record.fields).zip(&annotations))
+					.map(|(((f, kt), field), annotation)| match field.private {
+						true => format!("\t/** Rust's private field, which only Rust reads or writes. */\n\t{annotation}internal val {f}: {kt},"),
+						false => format!(
+							"{}\t{annotation}val {f}: {kt},",
+							docs(&field.docs, field.deprecated.as_deref(), "\t")
+						),
+					})
+					.collect();
+				let public: Vec<(&(String, String), &Field)> =
+					(fields.iter().zip(&record.fields)).filter(|(_, f)| !f.private).collect();
+				let copied: Vec<String> = public.iter().map(|((f, kt), _)| format!("{f}: {kt} = this.{f}")).collect();
+				let args: Vec<String> = (fields.iter().zip(&record.fields))
+					.map(|((f, _), field)| match field.private {
+						true => format!("this.{f}"),
+						false => f.clone(),
+					})
+					.collect();
+				let mut members = vec![format!(
+					"\t/** A copy, with each field given in place of its own, as Rust's derived `Clone` and an assignment make one: only Rust makes one otherwise. */\n\tfun copy({}): {name} = {name}({})\n",
+					copied.join(", "),
+					args.join(", ")
+				)];
+				members.extend(
+					(public.iter().enumerate())
+						.map(|(k, ((f, kt), _))| format!("\toperator fun component{}(): {kt} = this.{f}\n", k + 1)),
+				);
+				if !body.contains("fun toString()") {
+					let shown: Vec<String> = public.iter().map(|((f, _), _)| format!("{0}=${{this.{0}}}", f.trim_matches('`'))).collect();
+					members.push(format!(
+						"\toverride fun toString(): kotlin.String = \"{name}({})\"\n",
+						shown.join(", ")
+					));
+				}
+				let body = match body.is_empty() {
+					true => format!(" {{\n{}}}", members.join("\n")),
+					false => body.replacen(" {\n", &format!(" {{\n{}\n", members.join("\n")), 1),
+				};
+				let _ = write!(
+					self.types,
+					"{comment}class {name} internal constructor(\n{}\n){supers}{body}\n\n",
+					params.join("\n")
+				);
+			}
 			true => {
 				let _ = write!(
 					self.types,
@@ -3004,7 +3057,7 @@ impl<'a> Gen<'a> {
 			doc::Target::Field(i, n) => format!(
 				"{}.{}",
 				owner(doc::Owner::Record(i)),
-				field_names(&abi.api.records[i].fields).swap_remove(n)
+				sealed_names(&abi.api.records[i].fields).swap_remove(n)
 			),
 			doc::Target::Constant(c) => self.locked.get(&format!("const {}", c.path.join("::")))?.clone(),
 			doc::Target::Function(of, f) => {
@@ -3926,6 +3979,11 @@ impl<'a> Gen<'a> {
 				None => inner.join("\n"),
 			};
 		}
+		// A copy of a private field, read from this one where the library runs the body read.
+		if let (Some(k), Some(Type::Record(i)), Place::Member) = (function.copies, owner_ty, place) {
+			let field = &sealed_names(&abi.api.records[*i].fields)[k];
+			code = format!("if (_Native.proven) this.{field} else run {{\n{}\n}}", indent_by(&code, 1));
+		}
 
 		let mut text = doc::sections(&function.docs).body;
 		if handed.is_some() {
@@ -4179,7 +4237,7 @@ impl<'a> Gen<'a> {
 			return from_kotlin(&opaque, &words);
 		}
 		let mut fields = Vec::new();
-		let names = field_names(&abi.api.records[i].fields);
+		let names = sealed_names(&abi.api.records[i].fields);
 		for (k, (field, name)) in abi.api.records[i].fields.iter().zip(&names).enumerate() {
 			let e = format!("{e}.{name}");
 			let value = match &field.ty {
@@ -4963,6 +5021,16 @@ fn variant_names(e: &crate::ir::Enum) -> Vec<String> {
 
 /// The Kotlin names of `fields`, one scope's, in camel case as [`abi::named`] keeps them
 /// apart, and quoted where a keyword.
+/// A record's field names, each private one `_` and its name, which only the binding reads.
+fn sealed_names(fields: &[Field]) -> Vec<String> {
+	(fields.iter().zip(field_names(fields)))
+		.map(|(f, name)| match f.private {
+			true => format!("_{}", name.trim_matches('`')),
+			false => name,
+		})
+		.collect()
+}
+
 fn field_names(fields: &[Field]) -> Vec<String> {
 	let rust: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
 	let spelled = rust.iter().map(|name| camel(name)).collect();
