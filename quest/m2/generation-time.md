@@ -29,7 +29,8 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   alone, under the release profile, with `-Z` flags the leaf proofs need and only the
   exporter's nightly takes, while the glue builds code with the rustc cargo resolved, in the
   caller's profile. On a shared host, mbx's scheduler gates compiles on
-  memory pressure for minutes, which is the host's, not the route's.
+  memory pressure for minutes, which is the host's, not the route's
+  ([mbx-test-pool](/quest/m0/mbx-test-pool.md) tracks its whole-pool test reservations).
 - **TypeScript**: rust2-ts's own lowering, writing, and `tsc` check are about 4 s of the 5.5 s
   translation. Profile them on the body edit before choosing.
 - **Lean**: `Rust.lean`, which no edit changes, is rechecked on every run for 2 to 4 s; the
@@ -49,3 +50,12 @@ at review ([#1109](https://github.com/kixel-ai/rust2/pull/1109)):
   leaving it off.
 - The Lean and TypeScript gains land now, and this quest keeps the work above. Rejected:
   holding them until the FFI route gains.
+
+Decided 2026-11-29 (maintainer, /quest-run on
+[#1125](https://github.com/kixel-ai/rust2/pull/1125#issuecomment-7264647067)):
+
+- ✅ Drop the lever of sharing one compilation between the check and the glue's build, since
+  the two never produce a shareable artifact. Rejected: prototyping a dev-only export that
+  skips the leaf proofs and builds with the glue's flags.
+- ✅ Land the export's reuse now, and keep the dev build, link, signature-edit generation, and
+  release LTO levers here. Rejected: holding #1125 until the dev build or link gains too.
