@@ -21,7 +21,7 @@ Work, given the decided layout:
 - The exporter learns which package owns a type from a lower package's `api.json` (`--import`), and names that type instead of exporting it again. Exported alone, mux re-exported 98 of net's types and 3,273 of its C functions.
 - Static targets ship one `all` archive. A program naming only net's functions, linked from the net+mux archive with `--gc-sections`, came out within 0.6% of one linked from a net-only archive. Verify ld64's `-dead_strip` does the same for an iOS app from the XCFramework, and for a net-only Go program on macOS built with `-ldflags=-extldflags=-Wl,-dead_strip`, before documenting that flag.
 - The web ships a `default` module beside the `all` one (for moq: 1,642 KiB brotli'd against 2,951).
-- `ffi/release/package.py` publishes per-crate packages over the [shared rs package](/quest/m1/ffi-rs/shared-rs.md), plus automatic `default` and `all` native variants on targets that cannot dead-strip (dynamic registries and WASM) when `default` is a strict subset of the full feature set (while static targets publish one `all` archive).
+- `ffi/release/package.py` publishes per-crate packages over the [shared std packages](/quest/m1/ffi-rs/std-packages/README.md), plus automatic `default` and `all` native variants on targets that cannot dead-strip (dynamic registries and WASM) when `default` is a strict subset of the full feature set (while static targets publish one `all` archive).
 - A family's packages build from one Cargo resolution per target, so each shared crate has the features the full feature set turns on: moq-mux turns on `moq-net/async`.
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick and follow-up `/quest-plan`):
@@ -31,9 +31,14 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-a
 - ✅ Variant selection: Gradle and NuGet choose by version alone, with `V.0` for `default` and `V.1` for `all` (`1.0.1.0`/`1.0.1.1` for stable, `1.0.2-rc.1.0`/`1.0.2-rc.1.1` for prereleases, keeping the variant suffix after any prerelease tag), failing cross-release mixes at resolution via Gradle `strictly` pins and NuGet closed ranges (bindings whose full required ABI is supplied by `default` ask for `[V.0, V.1]`, bindings needing optional-feature symbols such as `moq-mux` ask for `[V.1]`). On pip, npm, and pub, ship two package names (`default` and `all`) and a loader preferring the fuller installed library (rejected: one package name with an extra or feature the app configures).
 - ✅ Go: one module holding every crate's package and the `all` archive, plus a documented per-linker dead-strip flag (`-ldflags=-extldflags=-Wl,--gc-sections` on ELF and Windows MinGW GNU ld targets, `-ldflags=-extldflags=-Wl,-dead_strip` on Apple ones, verified on macOS before documenting) (rejected: a separate `default`/net-only Go module path).
 
+Decided 2026-11-30 (maintainer, /quest-run):
+
+- ✅ Share one runtime across a family's glue crates by publishing the runtime crate, `rust2-std`, to crates.io once per ABI number (rejected: one generated `std/` per exporter run).
+
 ## Required
 
-- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - per-crate packages share `rs` types and one runtime
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - per-crate packages share `std` types
+- [Publish rust2-std](/quest/m1/ffi-rs/std-publish.md) - every crate's glue links one runtime
 
 ## Related
 

@@ -375,7 +375,7 @@ fn runtime_bytes(generated: &Metadata) -> Result<(), String> {
 	let rs = generated
 		.packages
 		.iter()
-		.find(|p| p.name == "rust2-rs" && p.source.is_none());
+		.find(|p| p.name == "rust2-std" && p.source.is_none());
 	let node = rs.and_then(|rs| generated.resolve.nodes.iter().find(|n| n.id == rs.id));
 	let bytes = node.and_then(|n| n.deps.iter().find(|d| d.name == "bytes"));
 	let Some(bytes) = bytes.and_then(|d| packages.get(d.pkg.as_str())) else {

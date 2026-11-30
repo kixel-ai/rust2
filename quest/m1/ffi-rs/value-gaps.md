@@ -32,10 +32,14 @@ these needs a handle or disposal.
 - `&mut self` on a record writes back the caller's copy, as an opaque value's does.
 - Differential tests against native Rust for each, in the api fixture.
 
+Decided 2026-11-30 (maintainer, /quest-run):
+
+- ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
+
 ## Audit
 
 - deps
 
 ## Required
 
-- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where `rs.Option`, `rs.Result`, and `rs.I128` live
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Option`, `std.Result`, and `std.I128` live

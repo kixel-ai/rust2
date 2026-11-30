@@ -19,7 +19,7 @@ extern "C" {
 #endif
 #define MOQ_CONTRACT ((uint64_t)0xa36bbbbeb2dc1458ULL)
 uint64_t moq_contract(void);
-uint32_t moq_rs_abi(void);
+uint32_t moq_std_abi(void);
 uint32_t moq_target(void);
 typedef int32_t moq_status;
 enum {

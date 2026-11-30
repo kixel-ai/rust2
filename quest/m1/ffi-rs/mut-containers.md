@@ -36,13 +36,17 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
   write visible in the vector.
 
+Decided 2026-11-30 (maintainer, /quest-run):
+
+- ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
+
 ## Audit
 
 - deps
 
 ## Required
 
-- [Shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md) - where the `rs.*` container handles live
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where the `std.*` container handles live
 
 ## Related
 

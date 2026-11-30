@@ -1,8 +1,8 @@
-//! `rs`, the runtime every export shares: buffers, handles, lent functions, wakers, and
-//! futures across the C ABI. rust2-ffi writes it as its own crate, `rs/`, beside the
+//! `rust2-std`, the runtime every export shares: buffers, handles, lent functions, wakers, and
+//! futures across the C ABI. rust2-ffi writes it as its own crate, `std/`, beside the
 //! generated code, which depends on it. A library holds one borrow table, one set of
 //! thread ids, and one future executor only while every glue crate it links depends on the
-//! same `rust2-rs` package, which an export's own `rs/` is to its glue alone.
+//! same `rust2-std` package, which an export's own `std/` is to its glue alone.
 //!
 //! A buffer crosses between two libraries in one process, such as two rust2 exports',
 //! through its owner's [`Vtable`]: each library frees, shares, and reads only its own
@@ -321,8 +321,8 @@ impl Owned {
 	}
 }
 
-/// The number of `rs`'s ABI: the layout of every type it shares between libraries and of
-/// [`Vtable`], and their contracts. Each library returns it from `<prefix>_rs_abi`, which a
+/// The number of `rust2-std`'s ABI: the layout of every type it shares between libraries and of
+/// [`Vtable`], and their contracts. Each library returns it from `<prefix>_std_abi`, which a
 /// binding checks once as it loads; a change to either bumps it.
 pub const ABI: u32 = 1;
 
@@ -377,7 +377,7 @@ impl Owner {
 		if vtable.abi != ABI {
 			fail(
 				what,
-				&format!("a buffer's library has rs ABI {}, and this one {ABI}", vtable.abi),
+				&format!("a buffer's library has std ABI {}, and this one {ABI}", vtable.abi),
 			);
 		}
 		Err(vtable)

@@ -17,7 +17,7 @@
 //! Rust through.
 //!
 //! Dart runs code only on its isolate's thread, so Rust reaches Dart from any other through
-//! [`runtime/rs/dart.rs`](../runtime/rs/dart.rs): a waker posts to the isolate's port, and a call
+//! [`runtime/std/dart.rs`](../runtime/std/dart.rs): a waker posts to the isolate's port, and a call
 //! into a closure, a reader, or a trait's implementation waits for the isolate to run it.
 //! Each call into Rust runs on a thread of its own while Rust holds an implementation, a
 //! closure, or a reader, while the isolate's runs those calls.
@@ -34,7 +34,7 @@ use crate::kotlin::strip_refs;
 const RUNTIME: &str = include_str!("../runtime/rt.dart");
 
 /// The Rust runtime the crate's `dart` feature builds.
-pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/rs/dart.rs");
+pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/std/dart.rs");
 
 /// The package's build hook, `hook/build.dart`, which bundles its library.
 pub(crate) const HOOK: &str = include_str!("../runtime/hook.dart");
@@ -1100,7 +1100,7 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The Dart function calling `call` through a thunk that serves the isolate while it
-	/// waits, as [`runtime/rs/dart.rs`](../runtime/rs/dart.rs)'s `Home::serve` does, which takes
+	/// waits, as [`runtime/std/dart.rs`](../runtime/std/dart.rs)'s `Home::serve` does, which takes
 	/// the isolate's home first.
 	fn served(&mut self, call: &Sig) -> String {
 		let name = format!("{}_serve_{}", self.space, self.bare(&call.name));

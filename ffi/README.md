@@ -45,7 +45,7 @@ is the library's crate name, Cargo's `[lib] name`, which defaults to the package
 snake case, without its leading and trailing `_`s and keeping one `_` of each run, since C
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
 starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, the crate of its runtime,
-`rs/`, which it depends on, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
+`std/` (`rust2-std`), which it depends on, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
 exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
@@ -523,8 +523,8 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   each function, since a consumer links statically and a mismatch should fail loud. The
   header asserts no layouts: mainstream ABIs agree on them, and [the API lock](#the-api-lock)
   catches a layout change.
-- **The rs ABI** is the number `<prefix>_rs_abi()` returns: the layout of what the
-  runtime, `rs`, shares with another rust2 export's library in the process, and how a
+- **The std ABI** is the number `<prefix>_std_abi()` returns: the layout of what the
+  runtime, `rust2-std`, shares with another rust2 export's library in the process, and how a
   buffer's owner reaches the library that made it. Every owner a returned buffer carries
   points first at its library's vtable, of that number, a `free`, a `share`, and a `view`.
   So a buffer one library returned passes into another's function as is: the other takes
@@ -1754,7 +1754,7 @@ names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
 [`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), [`src/dart.rs`](src/dart.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
-agree; the runtime crate the glue depends on, `rs`, is [`runtime/rs/`](runtime/rs/lib.rs), the one the C++
+agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the one the C++
 header includes [`runtime/rt.hpp`](runtime/rt.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
@@ -1762,7 +1762,7 @@ Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include
-[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/rs/dart.rs`](runtime/rs/dart.rs), and the
+[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), and the
 one the C# includes [`runtime/rt.cs`](runtime/rt.cs).
 
 ## Census

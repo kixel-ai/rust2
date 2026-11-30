@@ -838,15 +838,15 @@ fn api_miri() {
 		std::fs::copy(api.out.join(file), copy.join(file)).unwrap();
 	}
 	std::fs::copy(api.out.join("src").join("lib.rs"), copy.join("src").join("lib.rs")).unwrap();
-	std::fs::create_dir_all(copy.join("rs").join("src")).unwrap();
+	std::fs::create_dir_all(copy.join("std").join("src")).unwrap();
 	std::fs::copy(
-		api.out.join("rs").join("Cargo.toml"),
-		copy.join("rs").join("Cargo.toml"),
+		api.out.join("std").join("Cargo.toml"),
+		copy.join("std").join("Cargo.toml"),
 	)
 	.unwrap();
-	for entry in std::fs::read_dir(api.out.join("rs").join("src")).unwrap() {
+	for entry in std::fs::read_dir(api.out.join("std").join("src")).unwrap() {
 		let entry = entry.unwrap();
-		std::fs::copy(entry.path(), copy.join("rs").join("src").join(entry.file_name())).unwrap();
+		std::fs::copy(entry.path(), copy.join("std").join("src").join(entry.file_name())).unwrap();
 	}
 	let mut lib = std::fs::read_to_string(copy.join("src").join("lib.rs")).unwrap();
 	for (module, file) in [("miri", "api.rs"), ("protocol", "protocol.rs")] {

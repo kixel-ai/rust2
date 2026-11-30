@@ -98,22 +98,22 @@ def written(path):
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
 BINDINGS = [
-	("C", ["include/moq.h"], None, ["src/lib.rs", "rs/src/lib.rs"]),
+	("C", ["include/moq.h"], None, ["src/lib.rs", "std/src/lib.rs"]),
 	("C++", ["include/moq.hpp", "include/moq"], None, []),
 	("Kotlin", ["kotlin/moq.kt", "kotlin/moq.pro"], None, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	("Swift", ["swift"], None, []),
 	("Go", ["go"], None, []),
-	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", "rs/src/dart.rs"]),
+	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", "std/src/dart.rs"]),
 	("C#", ["csharp/moq.cs"], None, []),
 	# Its TypeScript and JSI module, and the TurboModule's package around them.
 	("React Native", ["react-native"], written, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
-	("Node", ["node"], typescript, ["src/node", "rs/src/node.rs"]),
+	("Node", ["node"], typescript, ["src/node", "std/src/node.rs"]),
 ]
 
 # The TypeScript, under the wasm32 stand-in's export, and the glue its module builds with.
-WEB_BINDING = ("TypeScript", ["web"], typescript, ["src/lib.rs", "rs/src/lib.rs", "src/web"])
+WEB_BINDING = ("TypeScript", ["web"], typescript, ["src/lib.rs", "std/src/lib.rs", "src/web"])
 
 # Brotli at its densest, as a host precompresses what it serves; Python's standard library
 # lacks it, so Node's.
