@@ -32,10 +32,34 @@ A batch write still makes each frame with `Frame::new`, a call a frame. Measure 
 frame delivery's benchmark against copying one frame and assigning its `pub` fields, and
 plan what closes any gap that call leaves.
 
+Decided 2026-11-30 (maintainer, /quest-run,
+[#1133](https://github.com/kixel-ai/rust2/pull/1133#issuecomment-7287067908)), for when this
+resumes:
+
+- ✅ Allow any number of private fields, with per-target offsets from the driver's layout
+  query asserted in the glue (rejected: one private field).
+- ✅ Require a derived `Clone` (rejected: seal without it).
+- ✅ A struct with a pub `&mut self` method seals, with the record written back after the
+  call (rejected: stay an object).
+- ✅ Use the target's own layout for padding (rejected: the opaque value's any-order rule).
+- ✅ A `Copy` struct with a private field stays an opaque value (rejected: seal it too).
+- ✅ Stronger hiding: TypeScript under a runtime symbol key, Go unexported with conversions
+  in the home package (rejected: as shipped).
+- ✅ Accept the moq API break (moot while moq's `Frame` has no private field).
+- Still open: the field-copy read gate (`<prefix>_proven()`), TypeScript payload lending,
+  the private-field type guard, and the `Copy` clone exemption.
+
 Prove it with a differential test against native Rust in the api fixture: a struct with a
 private `Copy` field and a `pub` non-`Copy` one, returned in a `Vec`, passed in a slice,
 copied and changed, and read through a field-copy method, in every binding.
 
+## Waiting
+
+- Maintainer: a consumer whose struct crosses with a private field, which no consumer has
+  while moq's `Frame::created` is a `pub` field. Resume the parked implementation,
+  [#1133](https://github.com/kixel-ai/rust2/pull/1133) (branch `quest/m2/private-field-value`,
+  draft, one-private-field), then settle its open items above.
+
 ## Related
 
-- [Frame delivery](/quest/m2/frame-delivery.md) - moq's batch read and write cross a `Vec<Frame>` and `&[Frame]` and require this
+- [Frame delivery](/quest/m2/frame-delivery.md) - moq's batch read and write cross `Frame`, which moq made a record instead of needing this
