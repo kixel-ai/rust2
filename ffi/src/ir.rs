@@ -166,6 +166,12 @@ impl Api {
 				.any(|f| f.future && !f.send)
 	}
 
+	/// Whether a binding reads a private field in place of a method's call, which it does
+	/// only where `<prefix>_proven()` says the library runs the body the export read.
+	pub(crate) fn copies(&self) -> bool {
+		self.records.iter().flat_map(|r| &r.methods).any(|m| m.copies.is_some())
+	}
+
 	/// Whether an item on `on` is on every target the API serves.
 	pub(crate) fn everywhere(&self, on: On) -> bool {
 		on.0 & self.all().0 == self.all().0

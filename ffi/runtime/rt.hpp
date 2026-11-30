@@ -979,6 +979,16 @@ struct access {
 	static T make(const C &c) noexcept {
 		return T(c);
 	}
+	// A record with a private field, made of each of its fields, which only the binding does.
+	template <class T, class... F>
+	static T seal(F &&...fields) {
+		return T(::std::forward<F>(fields)...);
+	}
+	// A record's private field, which only Rust reads.
+	template <class T>
+	static const auto &sealed(const T &record) noexcept {
+		return record.sealed_;
+	}
 	// `raw` owned by a `T`.
 	template <class T, class R>
 	static T wrap(R *raw) {
