@@ -67,8 +67,12 @@ impl Reuse {
 
 	/// The names of the earlier export of the same inputs into `out`, once each file it wrote
 	/// is still as written and what the export no longer writes is pruned, as writing the
-	/// export again would leave them; `None` if there was none, or a file differs.
+	/// export again would leave them; `None` if there was none, a file differs, or one of the
+	/// directories the export owns is a link, which pruning removes.
 	pub(crate) fn reused(&self, out: &Path, owned: &Owned) -> Result<Option<Names>, String> {
+		if owned.linked() {
+			return Ok(None);
+		}
 		let Ok(json) = std::fs::read(&self.path) else {
 			return Ok(None);
 		};

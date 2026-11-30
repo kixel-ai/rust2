@@ -503,6 +503,12 @@ impl Owned {
 		}
 	}
 
+	/// Whether one of the directories is a link, which [`prune`](Self::prune) removes rather
+	/// than follows, so only an export that writes its files again leaves them in place.
+	pub(crate) fn linked(&self) -> bool {
+		(self.stale.iter()).any(|dir| std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_symlink()))
+	}
+
 	/// Remove from each directory what is not one of `files` or spared.
 	pub(crate) fn prune(&self, files: &HashSet<&Path>) -> Result<(), String> {
 		for dir in &self.stale {

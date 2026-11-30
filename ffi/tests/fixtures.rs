@@ -5617,6 +5617,20 @@ fn reexport() {
 		"the export reused a file changed since"
 	);
 	assert!(!reused(), "the export kept the record of files that changed since");
+	// A directory the export owns, moved away and linked back, is replaced by the files.
+	#[cfg(unix)]
+	{
+		let go = out.join("go");
+		let moved = scratch().join("reexport-go");
+		let _ = std::fs::remove_dir_all(&moved);
+		std::fs::rename(&go, &moved).unwrap();
+		std::os::unix::fs::symlink(&moved, &go).unwrap();
+		let linked = files(&go);
+		assert!(!linked.is_empty(), "the export wrote no Go files");
+		export();
+		assert!(!go.is_symlink(), "the export kept the link");
+		assert_eq!(files(&go), linked, "the export reused files behind a link it removed");
+	}
 	step::write(
 		&package.join("src").join("lib.rs"),
 		"pub fn one() -> u32 {\n\t1\n}\n\npub fn two() -> u32 {\n\t2\n}\n",
