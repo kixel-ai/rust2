@@ -342,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(56);
+	let kind = 1 + rng.below(58);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -876,6 +876,44 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || scans::stepped(&v, d, y));
 		}
 		56 => {
+			let x = rng.byte();
+			w.put(x);
+			outcome(&mut w, || cases::dup_pair(x));
+			outcome(&mut w, || cases::cloning::trait_clone(x));
+			outcome(&mut w, || cases::cloning::constant_clone(x));
+			outcome(&mut w, || cases::cloning::dyn_clone(x));
+			outcome(&mut w, || cases::cloning::bound_lifetimes(x, x));
+			outcome(&mut w, || cases::cloning::arc_clone(x));
+			outcome(&mut w, || cases::cloning::drop_clone(x));
+			outcome(&mut w, || cases::cloning::derived_clone(x));
+			outcome(&mut w, || cases::cloning::selected_clone(x));
+			outcome(&mut w, || cases::cloning::marked_clone(x));
+			outcome(&mut w, || cases::cloning::lazy_clone(x, u8::MAX));
+			outcome(&mut w, || cases::cloning::flat_clone(x));
+			outcome(&mut w, || cases::cloning::map_clone(x));
+		}
+		57 => {
+			use cases::cloning::{self, Fresh, Zeroed};
+			let (v, s, x) = (rng.bytes(), rng.bytes(), rng.byte());
+			w.put(&v).put(&s).put(x);
+			outcome(&mut w, || {
+				let mut v: Vec<_> = v.iter().copied().map(Zeroed).collect();
+				let s: Vec<_> = s.iter().copied().map(Zeroed).collect();
+				cloning::extend_copy(&mut v, &s);
+				v.into_iter().map(|z| z.0).collect::<Vec<_>>()
+			});
+			outcome(&mut w, || {
+				let mut v: Vec<_> = v.iter().copied().map(Zeroed).collect();
+				cloning::extend_refs(&mut v, &Zeroed(x));
+				v.into_iter().map(|z| z.0).collect::<Vec<_>>()
+			});
+			outcome(&mut w, || cloning::extend_set(&Zeroed(x)).map(|z| z.0));
+			outcome(&mut w, || cloning::again_reset(Fresh(x)).into_iter().map(|a| a.0).collect::<Vec<_>>());
+			outcome(&mut w, || scans::scan_counted(&v));
+			outcome(&mut w, || scans::scan_looped(&v));
+			outcome(&mut w, || cloning::flat_lazy(&v, &s));
+		}
+		58 => {
 			// Bounds from few keys, out of order often, against collections empty half the time.
 			let m: BTreeMap<u8, u8> = (0..rng.below(3)).map(|_| (rng.key(), rng.byte())).collect();
 			let s: BTreeSet<u8> = (0..rng.below(3)).map(|_| rng.key()).collect();
@@ -900,6 +938,7 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || roots::set_removed(s.clone(), k, a, b));
 			outcome(&mut w, || roots::set_popped(s.clone(), k, a, b));
 			outcome(&mut w, || roots::set_cloned(s.clone(), k, a, b));
+			outcome(&mut w, || roots::nested_cloned(s.clone(), k, a, b));
 			outcome(&mut w, || roots::set_compared(k));
 			// An inclusive range stepped up to past its end, as a caller may pass one: stepping
 			// past `u8::MAX` wraps its start to 0 and marks it exhausted.

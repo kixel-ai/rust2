@@ -12,6 +12,15 @@ namespace Rust
 ends. Loops are `partial_fixpoint` definitions in it. -/
 abbrev M := ExceptT String Option
 
+/-- The Rust `Clone` operation chosen for a type, including any panic it can raise. -/
+class Clone (α : Type) where
+  clone : α → M α
+
+/-- Clone the active variant of a Rust `Result`. -/
+def cloneResult (ok : α → M α) (err : ε → M ε) : Except ε α → M (Except ε α)
+  | .ok a => Except.ok <$> ok a
+  | .error e => Except.error <$> err e
+
 /-- Whether `m` returns `v`, for differential tests. -/
 def returns {α : Type} [BEq α] (m : M α) (v : α) : Bool :=
   match m.run with
@@ -205,6 +214,10 @@ structure Reverse (α : Type) where
   x0 : α
 deriving Repr, DecidableEq, BEq, Inhabited
 
+/-- Clone the value inside `Reverse`. -/
+def Reverse.cloneM (f : α → M α) (x : Reverse α) : M (Reverse α) :=
+  Reverse.mk <$> f x.x0
+
 instance {α : Type} [Ord α] : Ord (Reverse α) where
   compare a b := compare b.x0 a.x0
 
@@ -288,6 +301,10 @@ structure VecDeque (α : Type) where
 deriving Repr, DecidableEq, BEq, Inhabited, Ord
 
 namespace VecDeque
+
+/-- Clone the items from front to back. -/
+def cloneM (f : α → M α) (q : VecDeque α) : M (VecDeque α) :=
+  VecDeque.mk <$> q.items.mapM f
 
 /-- `VecDeque::new`. -/
 def empty {α : Type} : VecDeque α := ⟨[]⟩
@@ -990,6 +1007,42 @@ def map {σ α β : Type} (f : α → M β) (it : Iter σ α) : Iter σ β :=
     | (none, s) => pure (none, s)
     | (some a, s) => pure (some (← f a), s)⟩
 
+/-- `Iterator::flat_map`, stepping its current inner iterator before making the next one. The
+outer iterator is dropped at its first `none`, as Rust fuses it, so a `scan` that would yield
+again is never stepped after it. -/
+def flatMap {σ τ α β : Type} (f : α → M (Iter τ β)) (it : Iter σ α) :
+    Iter (Option σ × Option (Iter τ β)) β :=
+  ⟨(some it.state, none), step⟩
+where
+  step : (Option σ × Option (Iter τ β)) → M (Option β × (Option σ × Option (Iter τ β)))
+    | (s, some inner) => do
+      let (x, t) ← inner.next inner.state
+      match x with
+      | some x => pure (some x, (s, some { inner with state := t }))
+      | none => step (s, none)
+    | (none, none) => pure (none, (none, none))
+    | (some s, none) => do
+      match ← it.next s with
+      | (none, _) => pure (none, (none, none))
+      | (some x, s) => step (some s, some (← f x))
+  partial_fixpoint
+
+/-- `Iterator::next`, returning the iterator's updated state before the item. -/
+def nextItem {σ α : Type} (it : Iter σ α) : M (Iter σ α × Option α) := do
+  let (x, state) ← it.next it.state
+  pure ({ it with state }, x)
+
+/-- Fold in each item before requesting the next. -/
+def fold {σ α β : Type} (f : β → α → M β) (b : β) (it : Iter σ α) : M β :=
+  drainFold it.next f b it.state
+
+/-- Collect all items in source order. -/
+def items {σ α : Type} (it : Iter σ α) : M (List α) := drain it.next it.state
+
+/-- `Iterator::min_by_key`, evaluating each key as its item arrives. -/
+def minByKey {σ α κ : Type} [Ord κ] (f : α → M κ) (it : Iter σ α) : M (Option α) :=
+  drainMinByKey it.next f it.state
+
 /-- `Iterator::scan`: `f` takes the state and each item, returning what it yields, `none` to
 stop, and the state it wrote. The source is stepped again on the next call, as Rust's is. -/
 def scan {σ α β γ : Type} (st : β) (f : β → α → M (Option γ × β)) (it : Iter σ α) : Iter (σ × β) γ :=
@@ -1177,6 +1230,12 @@ def popFirst {κ ν : Type} (m : BTreeMap κ ν) : BTreeMap κ ν × Option (κ 
 /-- `BTreeMap::clone` of a map whose keys and values clone by copy: an empty one clones to a
 fresh map, as Rust's does. -/
 def clone {κ ν : Type} (m : BTreeMap κ ν) : BTreeMap κ ν := if m.entries.isEmpty then empty else m
+
+/-- `BTreeMap::clone` of a map whose keys clone by copy, cloning the values in tree order: an
+empty one clones to a fresh map, as `clone`. -/
+def cloneValues {κ ν : Type} (value : ν → M ν) (m : BTreeMap κ ν) : M (BTreeMap κ ν) := do
+  let entries ← m.entries.mapM fun (k, v) => do pure (k, ← value v)
+  pure (clone { m with entries })
 
 /-- `BTreeMap::range`: the entries within `r`, after its panic on bounds out of order, which
 only a map that has held an entry checks. -/

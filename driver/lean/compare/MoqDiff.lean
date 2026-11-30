@@ -46,6 +46,9 @@ structure Gen where
   epoch : UInt64
 deriving DecidableEq, Inhabited, Repr
 
+instance : Rust.Clone Gen where
+  clone := pure
+
 instance : route.Item Gen where
   lowered g n := do pure { g with above := ← g.above +? n }
   above g := pure g.above
@@ -119,10 +122,10 @@ def case : D (List String) := do
       (pair boolean (pair (rev i8) (pair u64 (pair boolean (pair boolean (pair u64 (pair node u64)))))))
   | 5 =>
     let c ← claim; let o ← offer
-    expect "Claim::over" (pure (c.over o)) claim
+    expect "Claim::over" (c.over o) claim
   | 6 =>
     let c ← claim; let me ← u64; let forwards ← boolean; let upstream ← boolean
-    expect "Claim::exported" (pure (c.exported me forwards upstream)) (opt claim)
+    expect "Claim::exported" (c.exported me forwards upstream) (opt claim)
   | 7 =>
     let c ← claim; let me ← u64; let forwards ← boolean; let p ← port
     expect "Claim::adopted" (c.adopted me forwards p) (opt claim)

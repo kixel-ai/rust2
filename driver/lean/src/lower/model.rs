@@ -86,6 +86,10 @@ impl List {
 		}
 	}
 
+	fn cloned(&self, f: &str) -> Ex {
+		compound(format!("{} {f} {}", self.lazy_fn("lazyMap"), self.lazy()), &[&self.ex])
+	}
+
 	/// Every item made, in order, as a consumer that reads each makes them.
 	fn made(self) -> Ex {
 		match self.deferred {
@@ -214,6 +218,26 @@ impl<'tcx> Fx<'_, 'tcx> {
 					true => format!("{} {} {}", it.lazy_fn(lazy), f.action(), it.lazy()),
 				};
 				compound(text, &[&it.ex, &f.f])
+			}
+			"Iterator::flat_map" if self.cx.iter_item(dest).is_some() => {
+				let it = self.iter_value(&call.args[0].node, span)?;
+				// Made before the call, as Rust makes it, since the `fun` below cannot lift a bind.
+				let f = self.closure_in(&call.args[1].node, span, Some(ops), Takes::Values)?;
+				let inner = if self.cx.stepped(call.gargs.type_at(1)) {
+					"ofSteps"
+				} else if self.cx.iterator(call.gargs.type_at(1)).is_some_and(|(_, d)| d) {
+					"ofLazy"
+				} else {
+					"ofList"
+				};
+				compound(
+					format!(
+						"Rust.Iter.flatMap (fun a' => Rust.Iter.{inner} <$> {} a') {}",
+						f.action(),
+						it.paren()
+					),
+					&[&it, &f.f],
+				)
 			}
 			"Iterator::flat_map" | "Iterator::flatten" => {
 				let it = self.list(call, 0)?;
@@ -381,6 +405,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 				if self.cx.iterator(ty).is_some() {
 					self.whole(ty, span)?;
 				}
+				if self.cx.iter_item(ty).is_some() {
+					self.mutate("Iter.nextItem", true, call, ops)?;
+					return Ok(true);
+				}
 				let (f, monadic) = match self.cx.iterator(ty) {
 					Some(_) if self.cx.stepped(ty) => ("Steps.listNextM", true),
 					Some((_, false)) => ("listNext", false),
@@ -439,11 +467,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 				compound(format!("{}.takeWhile {}", it.ex.paren(), f.f.paren()), &[&it.ex, &f.f])
 			}
 			"Iterator::count" => match self.drain(call)? {
-				Some((step, it)) => bound(compound(
-					format!(
-						"Rust.drainFold {step} (fun n _ => pure (n + 1)) (0 : UInt64) {}",
-						it.paren()
-					),
+				Some(it) => bound(compound(
+					format!("Rust.Iter.fold (fun n _ => pure (n + 1)) (0 : UInt64) {}", it.paren()),
 					&[&it],
 				)),
 				None => {
@@ -515,18 +540,22 @@ impl<'tcx> Fx<'_, 'tcx> {
 				compound(format!("{}[{}.toNat]?", s.paren(), i.paren()), &[&s, &i])
 			}
 			"Iterator::copied" | "Iterator::cloned" => {
-				let item = self.cx.iterator(call.gargs.type_at(0)).map(|(t, _)| t);
+				let it = self.list(call, 0)?;
 				if key.ends_with("cloned") {
-					// The item's own reference comes off: a reference beneath it copies.
-					let t = item.map(|t| match t.kind() {
-						ty::Ref(_, inner, _) => *inner,
-						_ => t,
-					});
-					if !t.is_some_and(|t| self.clones(t)) {
-						return refuse(span, "cloning these items may not copy them");
+					let source = call.gargs.type_at(0);
+					let Some(item) = self.cx.item(source).and_then(|t| match *t.kind() {
+						ty::Ref(_, elem, ty::Mutability::Not) => Some(elem),
+						_ => None,
+					}) else {
+						return refuse(span, "cloned items must be shared references");
+					};
+					if let Some(f) = self.clone_fn(item, span)? {
+						self.no_runs(call)?;
+						self.same_shape(call, true, it.steps)?;
+						self.assign(call.destination, it.cloned(&f), span, ops)?;
+						return Ok(true);
 					}
 				}
-				let it = self.list(call, 0)?;
 				self.same_shape(call, it.deferred, it.steps)?;
 				it.ex
 			}
@@ -606,8 +635,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 					false => "(fun a b => pure (a + b))",
 				};
 				match self.drain(call)? {
-					Some((step, it)) => bound(compound(
-						format!("Rust.drainFold {step} {add} (Rust.Scalar.ofInt 0) {}", it.paren()),
+					Some(it) => bound(compound(
+						format!("Rust.Iter.fold {add} (Rust.Scalar.ofInt 0) {}", it.paren()),
 						&[&it],
 					)),
 					None => {
@@ -631,8 +660,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let f = self.closure(&call.args[1].node, span)?;
 				self.ordered(call.gargs.type_at(1), span)?;
 				match self.drain(call)? {
-					Some((step, it)) => bound(compound(
-						format!("Rust.drainMinByKey {step} {} {}", f.action(), it.paren()),
+					Some(it) => bound(compound(
+						format!("Rust.Iter.minByKey {} {}", f.action(), it.paren()),
 						&[&it, &f.f],
 					)),
 					None => {
@@ -656,10 +685,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				self.ordered(item, span)?;
 				match self.drain(call)? {
-					Some((step, it)) => bound(compound(
-						format!("Rust.drainMinByKey {step} pure {}", it.paren()),
-						&[&it],
-					)),
+					Some(it) => bound(compound(format!("Rust.Iter.minByKey pure {}", it.paren()), &[&it])),
 					None => {
 						let it = self.consumed(call, false)?;
 						match it.deferred {
@@ -714,21 +740,27 @@ impl<'tcx> Fx<'_, 'tcx> {
 				))
 			}
 			"Extend::extend for BTreeSet" | "Extend::extend for Vec" => {
-				// Extending by references to what the collection holds clones each item.
+				// Both impls for references delegate to `cloned`; the Vec's slice
+				// specialization on `TrivialClone` copies directly.
 				let item = call.gargs.type_at(1);
-				if let ty::Ref(_, t, _) = item.kind()
-					&& element(call.gargs.type_at(0)) != item
-					&& !self.clones(*t)
-				{
-					return refuse(span, "cloning these items may not copy them");
-				}
 				let place = self.mutable_arg(&call.args[0].node, span)?;
 				let source = &call.args[1].node;
 				self.through(source.ty(self.body, tcx), span, false)?;
 				if key == "Extend::extend for Vec" {
 					self.unreserved(source.ty(self.body, tcx), span)?;
 				}
-				let it = self.iterated(source, span)?;
+				let mut it = self.iterated(source, span)?;
+				if let ty::Ref(_, t, _) = item.kind()
+					&& element(call.gargs.type_at(0)) != item
+					&& let Some(f) = self.clone_fn(*t, span)?
+				{
+					self.through(source.ty(self.body, tcx), span, true)?;
+					if self.cx.runs(source.ty(self.body, tcx)) {
+						return refuse(span, "cloning items made in runs may panic out of order");
+					}
+					it.ex = it.cloned(&f);
+					it.deferred = true;
+				}
 				let cur = self.read_place(place, span)?;
 				let new = match key {
 					"Extend::extend for Vec" => {
@@ -1035,10 +1067,11 @@ impl<'tcx> Fx<'_, 'tcx> {
 			}
 			"Option::cloned" => {
 				let t = call.gargs.type_at(0);
-				if !self.clones(t) {
-					return refuse(span, format!("cloning `{t}` may not copy it"));
+				let value = self.operand(&call.args[0].node, span)?;
+				match self.clone_fn(t, span)? {
+					Some(f) => bound(compound(format!("Option.mapM {f} {}", value.paren()), &[&value])),
+					None => value,
 				}
-				self.operand(&call.args[0].node, span)?
 			}
 			"bool::then_some" => {
 				let b = self.operand(&call.args[0].node, span)?;
@@ -1738,6 +1771,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			};
 			text += &format!(" ({} := {value})", self.cx.param(did.krate, param.name));
 		}
+		text += &self.clone_args(did, cargs, span)?;
 		Ok(text)
 	}
 
@@ -1824,6 +1858,16 @@ impl<'tcx> Fx<'_, 'tcx> {
 	fn fn_value(&mut self, f: DefId, args: GenericArgsRef<'tcx>, span: Span, takes: Takes) -> R<Lambda> {
 		let tcx = self.cx.tcx;
 		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(f).instantiate(tcx, args).skip_norm_wip());
+		if self.cx.is_clone_method(f) && tcx.trait_of_assoc(f).is_some() {
+			let clone = self.clone_fn(args.type_at(0), span)?;
+			return Ok(Lambda {
+				monadic: clone.is_some(),
+				f: atom(clone.unwrap_or_else(|| "id".into())),
+				writes: false,
+				unit: false,
+				state: None,
+			});
+		}
 		// A translated function's definition returns what it wrote through each `&mut` after its
 		// result, as a parameter bounded by `Fn` returns it.
 		let lone_mut =
@@ -1946,7 +1990,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 		if self.cx.iter_item(ty).is_some() {
 			return refuse(
 				span,
-				format!("`{ty}`, stepped by its `next`, is taken only by `map`, `chain`, and `any`"),
+				format!("`{ty}`, stepped by its `next`, is unsupported by this operation"),
 			);
 		}
 		if let Some((next, _)) = super::own_next(tcx, self.env, ty)
@@ -1964,8 +2008,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 	/// an iterator written in a translated crate, whose `next` makes them.
 	fn drained(&mut self, call: &Call<'_, 'tcx>) -> R<List> {
 		match self.drain(call)? {
-			Some((step, it)) => Ok(List {
-				ex: bound(compound(format!("Rust.drain {step} {}", it.paren()), &[&it])),
+			Some(it) => Ok(List {
+				ex: bound(compound(format!("Rust.Iter.items {}", it.paren()), &[&it])),
 				deferred: false,
 				steps: false,
 			}),
@@ -1980,11 +2024,14 @@ impl<'tcx> Fx<'_, 'tcx> {
 		self.list(call, 0)
 	}
 
-	/// The `next` of an iterator written in a translated crate that consumer `call` reads every
-	/// item of, as a Lean function into `Rust.M`, and the iterator: `None` for another iterator.
-	fn drain(&mut self, call: &Call<'_, 'tcx>) -> R<Option<(String, Ex)>> {
+	/// A stepped iterator a consumer reads to exhaustion.
+	fn drain(&mut self, call: &Call<'_, 'tcx>) -> R<Option<Ex>> {
 		let tcx = self.cx.tcx;
-		let Some((next, args)) = super::drained_next(tcx, self.env, call.callee, call.gargs) else {
+		let op = &call.args[0].node;
+		if self.cx.iter_item(op.ty(self.body, tcx)).is_some() {
+			return self.operand(op, call.span).map(Some);
+		}
+		let Some((next, _)) = super::drained_next(tcx, self.env, call.callee, call.gargs) else {
 			return Ok(None);
 		};
 		// The consumer reaches `next` through `fold`, `size_hint`, and the like, so it calls
@@ -1995,13 +2042,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				format!("an iterator whose impl writes `{other}` beside `next` is not supported"),
 			);
 		}
-		let it = self.operand(&call.args[0].node, call.span)?;
-		let text = self.callee_text(next, args, call.span)?;
-		let step = match self.cx.shapes.get(&next).is_none_or(|s| s.monadic || s.failed) {
-			true => format!("({text})"),
-			false => format!("(pure ∘ ({text}))"),
-		};
-		Ok(Some((step, it)))
+		self.iter_value(op, call.span).map(Some)
 	}
 
 	/// Refuse a closure that may panic over `call`'s iterator, if that may make several items
