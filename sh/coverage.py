@@ -8,9 +8,10 @@ or executes. A diff of any one of them must select the module: dispatch is asked
 diff alone selects, and the check fails on each path whose diff leaves the module out. A
 directory stands for a file added to it, which changes what a listing of it reads.
 
-Ignored paths, such as target directories, are no source a diff touches. The parked go, which
-only its own diff selects by design, has nothing to check here. Its builds must run cold,
-outside a compilation cache, since a cached build reads no source it would compile.
+Ignored paths, such as target directories, are no source a diff touches. The parked go and
+rust2-lean's comparisons, lean, which only their own diff selects by design, have nothing to
+check here. A module's builds must run cold, outside a compilation cache, since a cached build
+reads no source it would compile.
 """
 
 import os
@@ -232,8 +233,9 @@ def main():
     modules = sys.argv[1:]
     if not modules or any(m.startswith("-") for m in modules):
         raise SystemExit(__doc__.split("\n\n")[1])
-    if "go" in modules:
-        raise SystemExit("go is parked: only its own diff selects it, by design")
+    for module in ("go", "lean"):
+        if module in modules:
+            raise SystemExit(f"only {module}'s own diff selects it, by design")
     if shutil.which("strace") is None:
         raise SystemExit("strace is not on PATH")
     root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,

@@ -63,6 +63,10 @@ Refused at the span: recursion, a closure that changes what it captures passed o
 - Each loop is a function of its own over what it carries, a `partial_fixpoint`, so a proof of termination is induction on its equation, separate from the translation.
 - Names follow the Rust path: `send_credit::Session::step` is `send_credit.Session.step`, and a method or type whose name a field or Lean already takes gets a `'`. A variable named like a crate-root item or a dependency gets a number, so it never hides the namespace, and a generic parameter named like one or like a name Lean takes gets a `''`.
 
+## Comparisons
+
+The kio, moq, and fixture comparisons below each run in `just ci`, and so in the merge queue, whenever a diff touches `driver/lean/`; a diff elsewhere, such as the driver's front end, the toolchain, or the flake, reaches them only in the nightly's `just gate`, so it never pays for the Lean shell.
+
 ## kio comparison
 
 [compare/](compare) runs the translation on kio's pure `SendCredit` and `WarmSettle` machines, at the revision kio's own Aeneas proof uses: `nix develop .#lean --command just driver lean-kio`.
