@@ -321,6 +321,34 @@ def case : D (List String) := do
     let stepped ← expect "stepped" (cases.scans.stepped v d y) boolean
     pure (within ++ fallen ++ totals ++ picked ++ firstBefore ++ stepped)
   | 56 =>
+    let x ← u8
+    let copied ← expect "dup_pair" (cases.dup_pair x) (pair u8 u8)
+    let bound ← expect "trait_clone" (cases.cloning.trait_clone x) u8
+    let constant ← expect "constant_clone" (cases.cloning.constant_clone x) u8
+    let borrowed ← expect "dyn_clone" (cases.cloning.dyn_clone x) u8
+    let lifetimes ← expect "bound_lifetimes" (cases.cloning.bound_lifetimes x x) u8
+    let shared ← expect "arc_clone" (cases.cloning.arc_clone x) u8
+    let dropped ← expect "drop_clone" (cases.cloning.drop_clone x) u8
+    let derived ← expect "derived_clone" (cases.cloning.derived_clone x) (opt u8)
+    let selected ← expect "selected_clone" (cases.cloning.selected_clone x) u8
+    let marked ← expect "marked_clone" (cases.cloning.marked_clone x) u8
+    let lazy ← expect "lazy_clone" (cases.cloning.lazy_clone x 255) boolean
+    let flat ← expect "flat_clone" (cases.cloning.flat_clone x) boolean
+    let map ← expect "map_clone" (cases.cloning.map_clone x) (opt u8)
+    pure (copied ++ bound ++ constant ++ borrowed ++ lifetimes ++ shared ++ dropped ++ derived ++ selected ++ marked ++ lazy ++ flat ++ map)
+  | 57 =>
+    let v ← arr u8; let s ← arr u8; let x ← u8
+    let values := v.map cases.cloning.Zeroed.mk
+    let zeroed := cases.cloning.Zeroed.mk <$> u8
+    let copied ← expect "extend_copy" (cases.cloning.extend_copy values (s.map cases.cloning.Zeroed.mk)) (arr zeroed)
+    let refs ← expect "extend_refs" (cases.cloning.extend_refs values ⟨x⟩) (arr zeroed)
+    let set ← expect "extend_set" (cases.cloning.extend_set ⟨x⟩) (opt zeroed)
+    let again ← expect "again_reset" (cases.cloning.again_reset ⟨x⟩) (arr (cases.cloning.Fresh.mk <$> u8))
+    let counted ← expect "scan_counted" (cases.scans.scan_counted v) u64
+    let looped ← expect "scan_looped" (cases.scans.scan_looped v) u8
+    let flat ← expect "flat_lazy" (cases.cloning.flat_lazy v s) u64
+    pure (copied ++ refs ++ set ++ again ++ counted ++ looped ++ flat)
+  | 58 =>
     let m ← map u8 u8; let s ← set u8; let v ← arr u8; let k ← u8; let a ← u8; let b ← u8
     let checks := [
       ← expect "ranged" (cases.roots.ranged m s a b) (pair (arr u8) (arr u8)),
@@ -341,6 +369,7 @@ def case : D (List String) := do
       ← expect "set_removed" (cases.roots.set_removed s k a b) u64,
       ← expect "set_popped" (cases.roots.set_popped s k a b) u64,
       ← expect "set_cloned" (cases.roots.set_cloned s k a b) u64,
+      ← expect "nested_cloned" (cases.roots.nested_cloned s k a b) u64,
       ← expect "set_compared" (pure (cases.roots.set_compared k)) (pair boolean (pair boolean boolean))]
     let r ← pair u8 (pair u8 boolean)
     let rangeBy ← expect "range_by" (cases.roots.range_by m r) u64
