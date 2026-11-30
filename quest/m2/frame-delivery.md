@@ -45,10 +45,9 @@ Decided the same day by the maintainer
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260737043)): the batch
 carries moq's own `Frame`, not tuples, and if `Frame` crossing as a handle costs the
 measured gain, the exporter fixes that (rejected: `(Timestamp, Bytes, Instant)` and
-`(Timestamp, Bytes)` tuples). It does today: `Frame`'s private `arrived` makes it neither a
-record, whose fields are all `pub`, nor an opaque value, which is `Copy`, so it is an
-object, a handle a frame; [a struct with private fields by
-value](/quest/m2/private-field-value.md) closes that gap. The API:
+`(Timestamp, Bytes)` tuples). It does: `Frame` crosses as a sealed record, its private
+`arrived` the bytes of kio's `Instant` copied with it, and `Frame::arrived` reads them in
+place, so a `Vec<Frame>` crosses as a list of values with no handle a frame. The API:
 
 ```rust
 impl group::Consumer {
@@ -105,4 +104,4 @@ already pays and a batch amortizes.
 ## Required
 
 - [Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle](/quest/m1/ffi-rs/mut-containers.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
-- [A struct with private fields by value](/quest/m2/private-field-value.md) - rust2-ffi crosses `Frame` by value rather than as a handle a frame
+- [Measure making a sealed record by its function against copying one](/quest/m2/private-field-value.md) - times `Frame::new` a frame against a copy, which a batch write weighs; the quest's `Waiting` asks whether to fold it in here

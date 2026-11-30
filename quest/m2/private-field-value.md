@@ -1,41 +1,35 @@
-# [L] Cross a struct with private fields by value
+# [S] Measure making a sealed record by its function against copying one
 
 ## Goal
 
-rust2-ffi exports a struct whose private fields are each an opaque value, such as moq-net's
-`Frame` (`pub timestamp`, `pub payload`, and a private `arrived` that is kio's `Instant`), by
-value in every binding, the browser's included, instead of as a handle: a `Vec<Frame>`
-crosses as a list of values, with no handle made, borrowed, or freed a frame. Rust's
-privacy holds: no language reads or writes a private field except through the type's own
-`pub` functions.
+Frame delivery's benchmark times, in every binding, a batch write's frames made each with
+`Frame::new`, a call a frame, against copying one frame the language holds and assigning
+its `pub` fields, which crosses no call, and plans what closes any gap that call leaves.
 
 ## Plan
 
-Today such a struct is an object (`ffi/README.md`'s type table): a record needs every field
-`pub`, and an opaque value needs the whole type `Copy`, which `Bytes` isn't. So a
-`Vec<Frame>` crosses as a handle a frame, which [frame delivery's
-measurement](/bench/ffi/README.md#frame-delivery) found pays the call-per-frame ownership a
-batch removes.
+rust2-ffi crosses a struct with one private field of an opaque value, such as moq-net's
+`Frame`, as a sealed record (`ffi/README.md`'s type table): its private field is the
+opaque value's bytes, copied with it, which only Rust reads or writes; a language makes
+one only through the type's functions or by copying one and assigning its `pub` fields;
+and a method that only copies the private field out, as `Frame::arrived` does, reads it in
+place where the library runs the body the export read. What remains is the measurement
+the original plan asked for: a batch write still makes each frame with `Frame::new`, a call
+a frame, unless the caller copies one it already holds.
 
-Recommended: a struct with no `Drop` of its own, not `#[non_exhaustive]`, whose `pub` fields
-map and whose private fields are each an opaque value, crosses as a record whose private
-fields are opaque bytes, copied with it, which only Rust reads or writes. Its `pub` fields
-are the language's own, read and assigned in place, as a record's are. The language makes
-one only through the type's functions, such as `Frame::new`, or by copying one it holds
-when the type's `Clone` is derived, as `let mut f = g.clone(); f.payload = p;` does in Rust.
-A `pub` method whose body only copies a private field out, as `Frame::arrived` does, reads
-those bytes in the language without a call, so a batch read needs no call a frame. Rejected:
-exposing private fields as the language's own, which breaks Rust's privacy; keeping such a
-struct a handle, which costs a batch its gain.
+Add a case to each language's `ffi/moq/bench/export.*` beside `write`: groups of 100 frames
+of 100 B, each made by `Frame::new` and then by copying the last frame read and assigning
+its `timestamp` and `payload`, the time to make each excluding the write. The copy crosses
+no call in any binding, so the gap is `Frame::new`'s call; if it exceeds the batch's gain
+per frame that frame delivery measured, plan a quest for what closes it.
 
-A batch write still makes each frame with `Frame::new`, a call a frame. Measure it in
-frame delivery's benchmark against copying one frame and assigning its `pub` fields, and
-plan what closes any gap that call leaves.
+## Waiting
 
-Prove it with a differential test against native Rust in the api fixture: a struct with a
-private `Copy` field and a `pub` non-`Copy` one, returned in a `Vec`, passed in a slice,
-copied and changed, and read through a field-copy method, in every binding.
+- Maintainer: where should the measurement of `Frame::new` per frame against copying a frame and assigning its `pub` fields live, now that `Frame` crosses by value? moq-net has no batch write at the pin, so the case times frame making alone.
+  - Fold it into frame delivery (Recommended) - its batch write case is where making each frame costs anything, so it measures the call against the batch it is weighed against; delete this quest and drop frame delivery's `Required` link to it
+  - Keep this quest - it lands the case beside `write` now, apart from any batch, and frame delivery stays `Required` on it
+  - Measure in the sealed-record PR - it lands before the PR merges, at about a day's bench rounds more
 
 ## Related
 
-- [Frame delivery](/quest/m2/frame-delivery.md) - moq's batch read and write cross a `Vec<Frame>` and `&[Frame]` and require this
+- [Frame delivery](/quest/m2/frame-delivery.md) - moq's batch read and write cross a `Vec<Frame>` and `&[Frame]`, which this measurement weighs
