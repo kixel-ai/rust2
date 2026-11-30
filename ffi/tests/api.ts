@@ -28,6 +28,7 @@ import * as Countdown from "./web/Countdown.ts";
 import * as Digest from "./web/Digest.ts";
 import * as Error_ from "./web/Error_.ts";
 import * as Feed from "./web/Feed.ts";
+import type { Frame } from "./web/Frame.ts";
 import type * as Event from "./web/Event.ts";
 import * as Key from "./web/Key.ts";
 import * as Labelled from "./web/Labelled.ts";
@@ -464,6 +465,11 @@ export function seconds(d: rt.Duration): string {
 /** A duration in whole milliseconds. */
 export function millis(d: rt.Duration): rt.u64 {
 	return rt.u64FromBig(rt.u64ToBig(d.secs) * 1000n + BigInt(Math.floor(d.nanos / 1e6)));
+}
+
+/** `frame` with `payload` in place of its own: a copy, whose private field is the frame's. */
+export function recopied(frame: Frame, payload: Frame["payload"]): Frame {
+	return { ...frame, payload };
 }
 
 /** A char's code point, which is how the binding holds one. */

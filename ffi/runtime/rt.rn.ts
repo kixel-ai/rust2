@@ -19,6 +19,13 @@ export let n: Record<string, (...args: any[]) => any> = new Proxy(
 	},
 );
 
+/**
+ * Whether the library runs the bodies the export read, which a read of a record's private
+ * field in place of its method needs: else each is a call as any other. The JSI module has
+ * its function only in a library that has such a method.
+ */
+export let proven = false;
+
 /** The index of the library's target among those the binding serves, once it is read. */
 let target: number | undefined;
 
@@ -255,6 +262,7 @@ export function load(m: Module): Promise<void> {
 		if (!m.targets.includes(target)) {
 			throw new Error(`${m.file}: the library's target, ${target}, is none this binding serves`);
 		}
+		proven = Object.hasOwn(natives, "proven") && natives.proven() === true;
 		n = natives;
 	})().catch((e: unknown) => {
 		// A load that failed leaves the next free to try again.

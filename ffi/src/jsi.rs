@@ -128,9 +128,16 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	}
 	out.push_str("} // namespace\n\n");
 	// Installing it.
-	let regs: String = (g.fns.iter())
+	let mut regs: String = (g.fns.iter())
 		.map(|(name, argc)| format!("\tfn(\"{name}\", {argc}, &f_{name});\n"))
 		.collect();
+	// Whether the library runs the bodies the export read, which `rt.proven` reads once.
+	if abi.api.copies() {
+		let _ = write!(
+			regs,
+			"\tfn(\"proven\", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\t\treturn ::{p}_proven();\n\t}});\n"
+		);
+	}
 	let _ = write!(
 		out,
 		"void install(jsi::Runtime &rt, ::std::function<void(::std::function<void(jsi::Runtime &)>)> post, jsi::Object kit) {{\n\
