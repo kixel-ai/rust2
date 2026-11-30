@@ -24,17 +24,20 @@ use std::task::Context;
 
 #[cfg(target_os = "android")]
 mod android;
+mod borrow;
 #[cfg(feature = "dart")]
 pub mod dart;
 #[cfg(feature = "node")]
 pub mod node;
-mod borrow;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
-pub use thread::Thread;
 use thread::Dropped;
+pub use thread::Thread;
 mod future;
-#[allow(unused_imports, reason = "the runtime serves every API, and an API may poll no future")]
+#[allow(
+	unused_imports,
+	reason = "the runtime serves every API, and an API may poll no future"
+)]
 pub use future::{ERROR, Future, PENDING, READY, Returned, Waker};
 // What thread.rs builds on beside the imports above, which its loom model swaps for
 // loom's: a lock in a static apart, since loom makes one anew each run.
@@ -45,7 +48,10 @@ use std::thread as os;
 /// `value`'s `Hash`, through std's hasher with its fixed keys, so a value hashes alike on
 /// every call.
 pub fn hash<T: std::hash::Hash + ?Sized>(value: &T) -> u64 {
-	std::hash::BuildHasher::hash_one(&std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(), value)
+	std::hash::BuildHasher::hash_one(
+		&std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default(),
+		value,
+	)
 }
 
 /// `a`'s `PartialOrd` against `b`, as C reads it: -1 less, 0 equal, 1 greater, or 2 when
@@ -228,8 +234,7 @@ impl Opaque {
 
 	/// The `Arc` it holds, lent.
 	pub fn get<T: ?Sized + Send + Sync + 'static>(&self, what: &str) -> &Arc<T> {
-		(self.0.any().downcast_ref())
-			.unwrap_or_else(|| fail(what, "an opaque handle holds another type"))
+		(self.0.any().downcast_ref()).unwrap_or_else(|| fail(what, "an opaque handle holds another type"))
 	}
 
 	/// A clone of the `Arc` it holds.
@@ -351,11 +356,7 @@ static VTABLE: Vtable = Vtable {
 
 impl Owner {
 	fn new(bytes: bytes::Bytes) -> *mut c_void {
-		Box::into_raw(Box::new(Self {
-			vtable: &VTABLE,
-			bytes,
-		}))
-		.cast()
+		Box::into_raw(Box::new(Self { vtable: &VTABLE, bytes })).cast()
 	}
 
 	/// The owner `owner` points at, if this library made it; else its library's vtable.
@@ -1267,7 +1268,9 @@ impl Unsent<()> {
 	/// The name of `U`, an `Unsent`, as the value it holds.
 	fn named<U>() -> &'static str {
 		let name = std::any::type_name::<U>();
-		let inner = name.split_once("Unsent<").and_then(|(_, inner)| inner.strip_suffix('>'));
+		let inner = name
+			.split_once("Unsent<")
+			.and_then(|(_, inner)| inner.strip_suffix('>'));
 		inner.unwrap_or(name)
 	}
 }
@@ -1515,7 +1518,11 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::arc(handle, what) };
 		let epoch = object.epoch.load(Ordering::Acquire);
-		Lender { handle: object, epoch, local }
+		Lender {
+			handle: object,
+			epoch,
+			local,
+		}
 	}
 
 	/// The value: its own, or the one it was lent.
@@ -1556,7 +1563,8 @@ impl<T> Object<T> {
 	/// End a shared borrow [`Self::acquire`] took.
 	fn release(&self, column: usize, level: u32, listed: u64) {
 		self.release_lender(column, level + 1, listed);
-		self.borrow.unshare(&TABLE, column, level < LEVELS && listed >> level & 1 != 0);
+		self.borrow
+			.unshare(&TABLE, column, level < LEVELS && listed >> level & 1 != 0);
 	}
 
 	/// Borrow a value that is not `Sync` shared: any number of times on one thread, as
@@ -2126,7 +2134,14 @@ impl<T> Object<Unsent<T>> {
 
 	/// [`Self::lend_mut`] of a value that is not `Send`, on this thread.
 	pub fn lend_mut_unsent<R>(value: &mut T, what: &str, f: impl FnOnce(*const c_void) -> R) -> R {
-		Self::lending(std::ptr::from_mut(Unsent::from_mut(value)), 0, 0, Some(Thread::here()), what, f)
+		Self::lending(
+			std::ptr::from_mut(Unsent::from_mut(value)),
+			0,
+			0,
+			Some(Thread::here()),
+			what,
+			f,
+		)
 	}
 }
 
@@ -2184,7 +2199,12 @@ impl<'a> Takes<'a> {
 
 	/// Mark every value reserved moved out, for the call to move out.
 	pub fn commit(&mut self) {
-		for state in self.first.iter_mut().filter_map(Option::take).chain(self.rest.drain(..)) {
+		for state in self
+			.first
+			.iter_mut()
+			.filter_map(Option::take)
+			.chain(self.rest.drain(..))
+		{
 			state.set(TAKEN);
 		}
 	}

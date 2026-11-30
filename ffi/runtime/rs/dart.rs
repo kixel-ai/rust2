@@ -40,7 +40,8 @@ pub type Finalize = unsafe extern "C" fn(*mut c_void, *mut c_void);
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api() -> &'static Api {
-	API.get().unwrap_or_else(|| rt::fail("dart", "Dart's API is not initialized"))
+	API.get()
+		.unwrap_or_else(|| rt::fail("dart", "Dart's API is not initialized"))
 }
 
 /// `NativeApi.initializeApiDLData`'s table, as `dart_api_dl.c` reads it.
@@ -153,7 +154,9 @@ pub unsafe fn nursery(object: *mut c_void, len: usize) -> *mut *mut c_void {
 			let raw = slots[1 + i];
 			if !raw.is_null() {
 				// SAFETY: Dart's contract: each handle beside the function that frees it.
-				let free = unsafe { std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void)>(slots[1 + len + i]) };
+				let free = unsafe {
+					std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void)>(slots[1 + len + i])
+				};
 				// SAFETY: as above, and this frees each at most once, as no Dart object owns it.
 				unsafe { free(raw) };
 			}
@@ -373,7 +376,12 @@ impl Worker {
 	fn park(self: Arc<Self>) {
 		loop {
 			let mut call = self.call.lock().unwrap_or_else(|e| e.into_inner());
-			let Lent { run, home, done, acting } = loop {
+			let Lent {
+				run,
+				home,
+				done,
+				acting,
+			} = loop {
 				match call.take() {
 					Some(lent) => break lent,
 					None => call = self.ready.wait(call).unwrap_or_else(|e| e.into_inner()),
@@ -566,12 +574,17 @@ pub unsafe fn reader_read(data: *mut c_void, buf: *mut u8, len: usize, n: *mut u
 	let relay = unsafe { &*data.cast::<Relay>() };
 	// SAFETY: as above; Dart made the table's first entry so.
 	let f = unsafe {
-		std::mem::transmute::<*const c_void, unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize, *mut rt::Buf) -> bool>(
-			(*relay.f.cast::<ReaderTable>())[0],
-		)
+		std::mem::transmute::<
+			*const c_void,
+			unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize, *mut rt::Buf) -> bool,
+		>((*relay.f.cast::<ReaderTable>())[0])
 	};
 	// SAFETY: `f` only calls into Dart.
-	unsafe { relay.home.call("a reader's read", move || f(relay.token, buf, len, n, err)) }
+	unsafe {
+		relay
+			.home
+			.call("a reader's read", move || f(relay.token, buf, len, n, err))
+	}
 }
 
 /// A reader's `seek`, through its relay on the isolate's thread.
@@ -589,12 +602,17 @@ pub unsafe fn reader_seek(
 	let relay = unsafe { &*data.cast::<Relay>() };
 	// SAFETY: as above; Dart made the table's second entry so.
 	let f = unsafe {
-		std::mem::transmute::<*const c_void, unsafe extern "C" fn(*mut c_void, std::ffi::c_int, i64, *mut u64, *mut rt::Buf) -> bool>(
-			(*relay.f.cast::<ReaderTable>())[1],
-		)
+		std::mem::transmute::<
+			*const c_void,
+			unsafe extern "C" fn(*mut c_void, std::ffi::c_int, i64, *mut u64, *mut rt::Buf) -> bool,
+		>((*relay.f.cast::<ReaderTable>())[1])
 	};
 	// SAFETY: `f` only calls into Dart.
-	unsafe { relay.home.call("a reader's seek", move || f(relay.token, whence, offset, position, err)) }
+	unsafe {
+		relay
+			.home
+			.call("a reader's seek", move || f(relay.token, whence, offset, position, err))
+	}
 }
 
 /// A future Dart runs that Rust polls: Rust and Dart each hold it, Rust until it frees the

@@ -839,7 +839,11 @@ fn api_miri() {
 	}
 	std::fs::copy(api.out.join("src").join("lib.rs"), copy.join("src").join("lib.rs")).unwrap();
 	std::fs::create_dir_all(copy.join("rs").join("src")).unwrap();
-	std::fs::copy(api.out.join("rs").join("Cargo.toml"), copy.join("rs").join("Cargo.toml")).unwrap();
+	std::fs::copy(
+		api.out.join("rs").join("Cargo.toml"),
+		copy.join("rs").join("Cargo.toml"),
+	)
+	.unwrap();
 	for entry in std::fs::read_dir(api.out.join("rs").join("src")).unwrap() {
 		let entry = entry.unwrap();
 		std::fs::copy(entry.path(), copy.join("rs").join("src").join(entry.file_name())).unwrap();

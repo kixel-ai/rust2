@@ -1919,7 +1919,9 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_contract() -> u64 {{\n\t0x{:016x}\n}}\n",
 			self.contract
 		));
-		self.line(format!("#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_rs_abi() -> u32 {{\n\trt::ABI\n}}\n"));
+		self.line(format!(
+			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_rs_abi() -> u32 {{\n\trt::ABI\n}}\n"
+		));
 		// Its index among the targets the header serves, by which a binding checks a call of
 		// an item only some have before making it.
 		for (i, target) in api.targets.iter().enumerate() {
