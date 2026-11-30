@@ -68,7 +68,7 @@ Refused at the span: recursion, a closure that changes what it captures passed o
 [compare/](compare) runs the translation on kio's pure `SendCredit` and `WarmSettle` machines, at the revision kio's own Aeneas proof uses: `nix develop .#lean --command just driver lean-kio`.
 
 - It fails if the translation differs from [compare/KioPureMachine.lean](compare/KioPureMachine.lean); `--write` replaces it.
-- [compare/Ranked.lean](compare/Ranked.lean) proves kio's `options_rank_below` on it, with the statement kio's Aeneas proof uses.
+- [compare/Ranked.lean](compare/Ranked.lean) proves kio's `options_rank_below` on it, with the statement kio's Aeneas proof uses. It is checked with warnings as errors, so a `sorry` fails, and pins the axioms the theorem rests on to Lean's `propext`, `Classical.choice`, and `Quot.sound`, so an `axiom` declared anywhere it reaches fails too.
 - [compare/lean_diff.rs](compare/lean_diff.rs) records native Rust's outcomes on every reachable state of kio's seven `SendCredit` configs, sampled, and on random relays and events, panics and their messages included. [compare/Diff.lean](compare/Diff.lean) replays them on the translation and fails on any difference.
 
 [compare/verus-kio.sh](compare/verus-kio.sh) proves two lemmas with Verus on the same machines' Rust, with no extraction step, at kio `8013885`, whose `lab/pure-machine` is identical: `just driver verus-kio`, which enters kio's own `.#verus` shell (Linux only).
