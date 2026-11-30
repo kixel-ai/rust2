@@ -378,7 +378,10 @@ impl Owner {
 		// SAFETY: every ABI's vtable starts with its number.
 		let abi = unsafe { vtable.cast::<u32>().read() };
 		if abi != ABI {
-			fail(what, &format!("a buffer's library has std ABI {abi}, and this one {ABI}"));
+			fail(
+				what,
+				&format!("a buffer's library has std ABI {abi}, and this one {ABI}"),
+			);
 		}
 		// SAFETY: a vtable of this ABI, which lives as long as its library.
 		Err(unsafe { &*vtable })
