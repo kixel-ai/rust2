@@ -2328,7 +2328,8 @@ impl<'tcx> Collector<'tcx> {
 	/// copy of one with none is the value itself, is `Send`, as a record has no thread to
 	/// check, and is not `repr(packed)`, whose private field may lie unaligned. Its `Drop`,
 	/// lifetimes, and `#[non_exhaustive]` were refused before. [`Self::fields`] checks the
-	/// private field is an opaque value.
+	/// private field is an opaque value, and that each value it holds clones fieldwise too
+	/// ([`Self::cloned_by_hand`]).
 	fn sealed(&self, site: &Site<'tcx>) -> bool {
 		let (tcx, ty, def_id) = (self.tcx, self.site_ty(site), site.key.def_id);
 		let adt = tcx.adt_def(def_id);
@@ -2630,10 +2631,48 @@ impl<'tcx> Collector<'tcx> {
 				on: On::ALL,
 			});
 		}
+		let sealed = adt.is_struct() && adt.non_enum_variant().fields.iter().any(|f| !in_api(tcx, f));
+		if let Some(name) = sealed.then(|| self.cloned_by_hand(site)).flatten() {
+			errs.push(why("sealed record holding a value whose Clone is not derived", name));
+		}
 		match errs.is_empty() {
 			true => Ok(variants),
 			false => Err(errs),
 		}
+	}
+
+	/// A record or enum a sealed record's fields hold, at any depth, neither `Copy` nor with
+	/// core's derived `Clone`: a language copies each field, so the record's copy is Rust's
+	/// clone only where every value it holds clones fieldwise too.
+	fn cloned_by_hand(&self, start: &Site<'tcx>) -> Option<String> {
+		let tcx = self.tcx;
+		let mut seen = rustc_data_structures::fx::FxHashSet::default();
+		let mut stack = vec![(start.key.def_id, start.args)];
+		while let Some((def_id, args)) = stack.pop() {
+			for field in tcx.adt_def(def_id).all_fields() {
+				for arg in field.ty(tcx, args).skip_norm_wip().walk() {
+					let Some(ty) = arg.as_type() else {
+						continue;
+					};
+					let ty::Adt(inner, inner_args) = ty.kind() else {
+						continue;
+					};
+					let key = self.key(inner.did(), *inner_args);
+					if !matches!(self.decls.get(&key), Some(Decl::Record(_) | Decl::Enum(_))) {
+						continue;
+					}
+					// A `Copy` value's clone is its copy, however written.
+					let copy = implements(tcx, ty, start.key.def_id, sym::Copy);
+					if !copy && !self.derived_clone(tcx.erase_and_anonymize_regions(ty)) {
+						return Some(tcx.def_path_str(inner.did()));
+					}
+					if seen.insert(key) {
+						stack.push((inner.did(), *inner_args));
+					}
+				}
+			}
+		}
+		None
 	}
 
 	/// Fill in every declaration, then the functions and constants.
