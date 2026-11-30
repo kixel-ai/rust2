@@ -67,19 +67,17 @@ impl Reuse {
 
 	/// The names of the earlier export of the same inputs into `out`, once each file it wrote
 	/// is still as written and what the export no longer writes is pruned, as writing the
-	/// export again would leave them; `None` if there was none, a file differs, or one of the
-	/// directories the export owns is a link, which pruning removes.
+	/// export again would leave them; `None` if there was none, a file differs, or a directory
+	/// holding one within those the export owns is a link, which pruning removes.
 	pub(crate) fn reused(&self, out: &Path, owned: &Owned) -> Result<Option<Names>, String> {
-		if owned.linked() {
-			return Ok(None);
-		}
 		let Ok(json) = std::fs::read(&self.path) else {
 			return Ok(None);
 		};
 		let Ok(stamp) = serde_json::from_slice::<Stamp>(&json) else {
 			return Ok(None);
 		};
-		if stamp.key != self.key {
+		let files: Vec<PathBuf> = stamp.files.iter().map(|(path, _)| out.join(path)).collect();
+		if stamp.key != self.key || owned.linked(&files) {
 			return Ok(None);
 		}
 		for (path, hash) in &stamp.files {
@@ -88,7 +86,6 @@ impl Reuse {
 				_ => return Ok(None),
 			}
 		}
-		let files: Vec<PathBuf> = stamp.files.iter().map(|(path, _)| out.join(path)).collect();
 		owned.prune(&files.iter().map(PathBuf::as_path).collect::<HashSet<_>>())?;
 		Ok(Some(stamp.names))
 	}

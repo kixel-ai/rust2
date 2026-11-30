@@ -503,10 +503,18 @@ impl Owned {
 		}
 	}
 
-	/// Whether one of the directories is a link, which [`prune`](Self::prune) removes rather
-	/// than follows, so only an export that writes its files again leaves them in place.
-	pub(crate) fn linked(&self) -> bool {
-		(self.stale.iter()).any(|dir| std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_symlink()))
+	/// Whether a directory holding one of `files` within these is a link, which
+	/// [`prune`](Self::prune) removes rather than follows, so only an export that writes the
+	/// files again leaves them in place.
+	pub(crate) fn linked(&self, files: &[PathBuf]) -> bool {
+		let mut seen = HashSet::new();
+		let owned = |dir: &Path| self.stale.iter().any(|stale| dir.starts_with(stale));
+		files.iter().any(|file| {
+			// A directory seen already was checked with each above it.
+			(file.ancestors().skip(1))
+				.take_while(|dir| owned(dir) && seen.insert(*dir))
+				.any(|dir| std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_symlink()))
+		})
 	}
 
 	/// Remove from each directory what is not one of `files` or spared.
