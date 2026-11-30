@@ -29,6 +29,9 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		"recursive value" => {
 			"hold the child behind an `Arc`, or make the type an object by giving it a private field, so it is no value that holds itself"
 		}
+		"private field that is no opaque value" => {
+			"make the field `pub`, or its type an opaque value, `Copy` and `Send` with no padding and returned by an export, so the struct is a record rather than an object"
+		}
 		"generic type" => "give the trait no type parameters, since only a trait C can implement exports",
 		"type argument" => {
 			"instantiate it at types that map, such as integers, `String`, or an exported type; `&str`, `Cow`, and other borrows do not"

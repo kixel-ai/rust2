@@ -2610,10 +2610,20 @@ impl<'a> Gen<'a> {
 		}
 		// A copy of a private field, read from this one where the library runs the body the
 		// export read.
-		if let (Some(k), Some(Owner { ty: Type::Record(i), extension: false, .. }), Some(_)) =
-			(function.copies, owner, receiver)
+		if let (
+			Some(k),
+			Some(Owner {
+				ty: Type::Record(i),
+				extension: false,
+				..
+			}),
+			Some(_),
+		) = (function.copies, owner, receiver)
 		{
-			pre.push(format!("if (Native.Proven)\n\t\t{{\n\t\t\treturn this.{};\n\t\t}}", self.record_fields[*i][k]));
+			pre.push(format!(
+				"if (Native.Proven)\n\t\t{{\n\t\t\treturn this.{};\n\t\t}}",
+				self.record_fields[*i][k]
+			));
 		}
 		let mut arena = false;
 		let mut args: Vec<Arg> = Vec::new();

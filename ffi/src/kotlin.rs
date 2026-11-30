@@ -2029,16 +2029,22 @@ impl<'a> Gen<'a> {
 			false if sealed => {
 				let params: Vec<String> = (fields.iter().zip(&record.fields).zip(&annotations))
 					.map(|(((f, kt), field), annotation)| match field.private {
-						true => format!("\t/** Rust's private field, which only Rust reads or writes. */\n\t{annotation}internal val {f}: {kt},"),
+						true => format!(
+							"\t/** Rust's private field, which only Rust reads or writes. */\n\t{annotation}internal val {f}: {kt},"
+						),
 						false => format!(
 							"{}\t{annotation}val {f}: {kt},",
 							docs(&field.docs, field.deprecated.as_deref(), "\t")
 						),
 					})
 					.collect();
-				let public: Vec<(&(String, String), &Field)> =
-					(fields.iter().zip(&record.fields)).filter(|(_, f)| !f.private).collect();
-				let copied: Vec<String> = public.iter().map(|((f, kt), _)| format!("{f}: {kt} = this.{f}")).collect();
+				let public: Vec<(&(String, String), &Field)> = (fields.iter().zip(&record.fields))
+					.filter(|(_, f)| !f.private)
+					.collect();
+				let copied: Vec<String> = public
+					.iter()
+					.map(|((f, kt), _)| format!("{f}: {kt} = this.{f}"))
+					.collect();
 				let args: Vec<String> = (fields.iter().zip(&record.fields))
 					.map(|((f, _), field)| match field.private {
 						true => format!("this.{f}"),
@@ -2055,7 +2061,10 @@ impl<'a> Gen<'a> {
 						.map(|(k, ((f, kt), _))| format!("\toperator fun component{}(): {kt} = this.{f}\n", k + 1)),
 				);
 				if !body.contains("fun toString()") {
-					let shown: Vec<String> = public.iter().map(|((f, _), _)| format!("{0}=${{this.{0}}}", f.trim_matches('`'))).collect();
+					let shown: Vec<String> = public
+						.iter()
+						.map(|((f, _), _)| format!("{0}=${{this.{0}}}", f.trim_matches('`')))
+						.collect();
 					members.push(format!(
 						"\toverride fun toString(): kotlin.String = \"{name}({})\"\n",
 						shown.join(", ")
@@ -3982,7 +3991,10 @@ impl<'a> Gen<'a> {
 		// A copy of a private field, read from this one where the library runs the body read.
 		if let (Some(k), Some(Type::Record(i)), Place::Member) = (function.copies, owner_ty, place) {
 			let field = &sealed_names(&abi.api.records[*i].fields)[k];
-			code = format!("if (_Native.proven) this.{field} else run {{\n{}\n}}", indent_by(&code, 1));
+			code = format!(
+				"if (_Native.proven) this.{field} else run {{\n{}\n}}",
+				indent_by(&code, 1)
+			);
 		}
 
 		let mut text = doc::sections(&function.docs).body;

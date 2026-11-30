@@ -2244,7 +2244,10 @@ impl<'a> Gen<'a> {
 				let t = self.t(c);
 				let name = self.data[k].clone();
 				let key = self.key(&name);
-				stmts.insert(0, format!("if crate::PROVEN {{\n\t\t\treturn rt::copied(a[0], {t}, {key});\n\t\t}}"));
+				stmts.insert(
+					0,
+					format!("if crate::PROVEN {{\n\t\t\treturn rt::copied(a[0], {t}, {key});\n\t\t}}"),
+				);
 			}
 		}
 		let mut closures = Vec::new();
