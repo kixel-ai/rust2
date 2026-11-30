@@ -183,6 +183,31 @@ pub mod cases {
 			read(&Kept(Fresh(x)))
 		}
 
+		pub trait Plus {
+			/// Early-bound lifetimes, which a dictionary resolves erased.
+			fn plus<'a, 'b: 'a>(&'a self, by: &'b u8) -> u8;
+		}
+
+		impl Plus for Fresh {
+			fn plus<'a, 'b: 'a>(&'a self, by: &'b u8) -> u8 {
+				self.0 + by
+			}
+		}
+
+		impl<T: Clone + Plus> Plus for Kept<T> {
+			fn plus<'a, 'b: 'a>(&'a self, by: &'b u8) -> u8 {
+				super::dup_generic(&self.0).plus(by)
+			}
+		}
+
+		fn plus_of<G: Plus>(g: &G, by: u8) -> u8 {
+			g.plus(&by)
+		}
+
+		pub fn bound_lifetimes(x: u8, y: u8) -> u8 {
+			plus_of(&Kept(Fresh(x)), y) + plus_of(&Fresh(x), y)
+		}
+
 		pub fn arc_clone(x: u8) -> u8 {
 			let obj: std::sync::Arc<dyn Read> = std::sync::Arc::new(Kept(Fresh(x)));
 			obj.id()

@@ -2439,14 +2439,14 @@ fn sysroot(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 
 /// Whether impl `imp` is a derive built into the compiler, whose body the models assume.
 /// `#[automatically_derived]` alone proves nothing: any macro, or a hand-written impl, can
-/// carry it.
+/// carry it. The derive must come from the sysroot's `core`, found by its `Clone` lang item,
+/// since a crate's name can be another's under a Cargo alias.
 fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
 	let expn = tcx.def_span(imp).ctxt().outer_expn_data();
+	let core = tcx.lang_items().clone_trait().map(|c| c.krate);
 	tcx.is_automatically_derived(imp)
 		&& matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
-		&& expn
-			.macro_def_id
-			.is_some_and(|m| tcx.crate_name(m.krate) == rustc_span::sym::core)
+		&& expn.macro_def_id.is_some_and(|m| Some(m.krate) == core)
 }
 
 /// Whether a function is left out of the translation: a derived impl's, which is modeled
@@ -2662,9 +2662,28 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	/// The methods of a concrete Rust impl, partially applied to their generic arguments.
 	fn trait_methods(&mut self, tr: DefId, ty: Ty<'tcx>, span: Span) -> R<Vec<(String, String)>> {
 		let tcx = self.cx.tcx;
-		let args = tcx.mk_args(&[ty.into()]);
 		let mut methods = Vec::new();
 		for m in tcx.associated_items(tr).in_definition_order() {
+			// `Self`, and each of the method's own lifetimes erased.
+			let mut generic = None;
+			let args = ty::GenericArgs::for_item(tcx, m.def_id, |param, _| match param.kind {
+				ty::GenericParamDefKind::Lifetime => tcx.lifetimes.re_erased.into(),
+				_ => {
+					if param.index != 0 {
+						generic = Some(param.name);
+					}
+					ty.into()
+				}
+			});
+			if let Some(name) = generic {
+				return refuse(
+					span,
+					format!(
+						"building a dictionary for `{}`, generic over `{name}`, is not supported",
+						tcx.def_path_str(m.def_id)
+					),
+				);
+			}
 			let Some((did, args)) = resolve_local(tcx, self.env, m.def_id, args) else {
 				return refuse(
 					span,

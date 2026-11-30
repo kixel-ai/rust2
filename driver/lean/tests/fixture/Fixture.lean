@@ -219,6 +219,10 @@ structure cases.cloning.Read.Dyn' where
   id' : (Unit → Rust.M UInt8)
   deriving Inhabited
 
+/-- `cases::cloning::Plus` -/
+class cases.cloning.Plus (Self : Type) where
+  plus : Self → UInt8 → Rust.M UInt8
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -364,6 +368,24 @@ def cases.cloning.read (obj : cases.cloning.Read.Dyn') : Rust.M UInt8 := do
 def cases.cloning.dyn_clone (x : UInt8) : Rust.M UInt8 := do
   let t4 := ({ x0 := ({ x0 := x } : cases.cloning.Fresh) } : (cases.cloning.Kept cases.cloning.Fresh))
   return (← cases.cloning.read ((let obj' := t4; ({ id' := fun _ => (cases.cloning.Kept.Read.id' (rustTrait'0'0 := { id' := fun x'0 => pure (cases.cloning.Fresh.Read.id' x'0) }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) obj'  } : cases.cloning.Read.Dyn'))))
+
+def cases.cloning.Fresh.Plus.plus (self : cases.cloning.Fresh) («by» : UInt8) : Rust.M UInt8 := do
+  return (← self.x0 +? «by»)
+
+def cases.cloning.Kept.Plus.plus {T : Type} [Inhabited T] [rustTrait'0'0 : cases.cloning.Plus T] [rustClone'0 : Rust.Clone T] (self : (cases.cloning.Kept T)) («by» : UInt8) : Rust.M UInt8 := do
+  let t6 := self.x0
+  return (← cases.cloning.Plus.plus (← cases.dup_generic (rustClone'0 := rustClone'0) t6) «by»)
+
+def cases.cloning.plus_of {G : Type} [Inhabited G] [rustTrait'0'0 : cases.cloning.Plus G] (g : G) («by» : UInt8) : Rust.M UInt8 := do
+  let t5 := «by»
+  return (← cases.cloning.Plus.plus g t5)
+
+def cases.cloning.bound_lifetimes (x : UInt8) (y : UInt8) : Rust.M UInt8 := do
+  let t5 := ({ x0 := ({ x0 := x } : cases.cloning.Fresh) } : (cases.cloning.Kept cases.cloning.Fresh))
+  let t3 := (← cases.cloning.plus_of (rustTrait'0'0 := { plus := cases.cloning.Kept.Plus.plus (rustTrait'0'0 := { plus := cases.cloning.Fresh.Plus.plus }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩) }) t5 y)
+  let t12 := ({ x0 := x } : cases.cloning.Fresh)
+  let t10 := (← cases.cloning.plus_of (rustTrait'0'0 := { plus := cases.cloning.Fresh.Plus.plus }) t12 y)
+  return (← t3 +? t10)
 
 def cases.cloning.arc_clone (x : UInt8) : Rust.M UInt8 := do
   let obj := (let obj' := ({ x0 := ({ x0 := x } : cases.cloning.Fresh) } : (cases.cloning.Kept cases.cloning.Fresh)); ({ id' := fun _ => (cases.cloning.Kept.Read.id' (rustTrait'0'0 := { id' := fun x'0 => pure (cases.cloning.Fresh.Read.id' x'0) }) (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0))⟩)) obj'  } : cases.cloning.Read.Dyn'))

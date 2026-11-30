@@ -882,6 +882,7 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || cases::cloning::trait_clone(x));
 			outcome(&mut w, || cases::cloning::constant_clone(x));
 			outcome(&mut w, || cases::cloning::dyn_clone(x));
+			outcome(&mut w, || cases::cloning::bound_lifetimes(x, x));
 			outcome(&mut w, || cases::cloning::arc_clone(x));
 			outcome(&mut w, || cases::cloning::drop_clone(x));
 			outcome(&mut w, || cases::cloning::derived_clone(x));
