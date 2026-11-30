@@ -89,6 +89,12 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	);
 	(g.types, g.top) = (types, top);
 	let p = &abi.prefix;
+	if abi.api.copies() {
+		let _ = write!(
+			g.natives,
+			"\t/// Whether the library runs the bodies the export read, which a read of a record's private\n\t/// field in place of its method needs: else each is a call as any other.\n\tstatic let proven = {p}_proven()\n"
+		);
+	}
 	let upper = p.to_uppercase();
 	let module = module(p);
 	let mut swift = format!(
@@ -1169,12 +1175,15 @@ impl<'a> Gen<'a> {
 		if record.opaque.is_some() {
 			return self.opaque(i);
 		}
-		let fields: Vec<(String, String)> = (record.fields.iter().zip(field_names(&record.fields, RECORD)))
+		let fields: Vec<(String, String)> = (record.fields.iter().zip(sealed_names(&record.fields)))
 			.map(|(f, name)| (name, self.sw(&f.ty)))
 			.collect();
-		for (f, (name, _)) in record.fields.iter().zip(&fields) {
+		for (f, (name, _)) in record.fields.iter().zip(&fields).filter(|(f, _)| !f.private) {
 			crate::lock::field(&mut self.locked, &record.shown, &f.name, &unquote(name));
 		}
+		// Rust's private field, which only Rust sets: Swift makes one only through the type's
+		// own functions or a copy, `var copy = frame; copy.payload = p`, which keeps it.
+		let sealed = record.fields.iter().any(|f| f.private);
 		let mut members: Vec<String> = fields.iter().map(|(f, _)| unquote(f)).collect();
 		// A deprecated field is stored apart, under `_` and its name, so its own code's uses
 		// do not warn as a caller's do: Swift has no way to silence one.
@@ -1197,6 +1206,7 @@ impl<'a> Gen<'a> {
 			.map(|((f, (name, sw)), stored)| {
 				let docs = docs(&f.docs, f.deprecated.as_deref(), "\t");
 				match f.deprecated {
+					_ if f.private => format!("\t/// Rust's private field, which only Rust reads or writes.\n\tlet {name}: {sw}\n"),
 					Some(_) => format!(
 						"\tvar {stored}: {sw}\n\n{docs}\tpublic var {name}: {sw} {{\n\t\tget {{ {stored} }}\n\t\tset {{ {stored} = newValue }}\n\t}}\n"
 					),
@@ -1214,7 +1224,11 @@ impl<'a> Gen<'a> {
 		let assigns: String = (fields.iter().zip(&stored))
 			.map(|((f, _), stored)| format!("\t\tself.{stored} = {f}\n"))
 			.collect();
-		body.push(format!("\tpublic init({}) {{\n{assigns}\t}}\n", params.join(", ")));
+		let access = match sealed {
+			true => "",
+			false => "public ",
+		};
+		body.push(format!("\t{access}init({}) {{\n{assigns}\t}}\n", params.join(", ")));
 		let mut protocols = self.sendable(&ty);
 		self.traits(&ty, &c, record.traits, &mut body, &mut members, &mut protocols);
 		self.methods(&record.methods, &Ty::Struct(c.clone()), &ty, &mut body, &mut members);
@@ -2099,6 +2113,14 @@ impl<'a> Gen<'a> {
 		if !object {
 			prelude.push("Native.check()".to_string());
 		}
+		// A copy of a private field, read from this one where the library runs the body the
+		// export read.
+		if let (Some(k), Some(Type::Record(i))) = (function.copies, owner_ty) {
+			prelude.push(format!(
+				"if Native.proven {{ return self.{} }}",
+				sealed_names(&abi.api.records[*i].fields)[k]
+			));
+		}
 		if !everywhere {
 			prelude.push(format!(
 				"try Native.on({}, \"{c_name}\")",
@@ -2875,6 +2897,17 @@ fn case_names(e: &crate::ir::Enum) -> Vec<String> {
 /// A record's members its fields keep apart from: the initializer, and the properties
 /// `Display` and `Debug` give it, so a record that gains either renames no field.
 const RECORD: &[&str] = &["init", "description", "debugDescription"];
+
+/// The Swift names of a record's `fields`, each private one `_` and its name, which only the
+/// binding reads.
+fn sealed_names(fields: &[crate::ir::Field]) -> Vec<String> {
+	(fields.iter().zip(field_names(fields, RECORD)))
+		.map(|(f, name)| match f.private {
+			true => format!("_{}", unquote(&name)),
+			false => name,
+		})
+		.collect()
+}
 
 /// The Swift names of `fields`, one scope's, in camel case as [`abi::named`] keeps them
 /// apart from each other and from `taken`, and quoted where a keyword.
