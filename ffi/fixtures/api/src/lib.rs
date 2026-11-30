@@ -2392,7 +2392,9 @@ impl Frame {
 /// `n` frames, each arrived at its own time: a list of records with private fields, which
 /// crosses with no handle.
 pub fn frames(n: u64) -> Vec<Frame> {
-	(1..=n).map(|seq| Frame::new(seq * 3, Bytes::from(vec![b'f'; seq as usize]))).collect()
+	(1..=n)
+		.map(|seq| Frame::new(seq * 3, Bytes::from(vec![b'f'; seq as usize])))
+		.collect()
 }
 
 /// Each frame's sequence, payload length, and arrival in milliseconds, summed: a slice of

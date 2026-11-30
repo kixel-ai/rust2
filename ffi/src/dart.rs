@@ -221,7 +221,9 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	};
 	// A copy's nullable field's default, which no value given is.
 	let keep = match g.types.contains("= _keep") {
-		true => "/// What a copy's nullable field is unless given, which no value is.\nconst Object _keep = Object();\n\n",
+		true => {
+			"/// What a copy's nullable field is unless given, which no value is.\nconst Object _keep = Object();\n\n"
+		}
 		false => "",
 	};
 	let on_fn = match checks {

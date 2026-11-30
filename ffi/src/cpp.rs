@@ -1038,7 +1038,10 @@ impl<'a> Header<'a> {
 			hash: false,
 			..record.traits
 		};
-		let rust: Vec<String> = (record.fields.iter()).filter(|f| !f.private).map(|f| f.name.clone()).collect();
+		let rust: Vec<String> = (record.fields.iter())
+			.filter(|f| !f.private)
+			.map(|f| f.name.clone())
+			.collect();
 		let members = Self::made(emitted, &name);
 		let named = named(&rust, |n| members.iter().any(|t| t == n));
 		// A private field is the private member `sealed_`, which only the binding reads.

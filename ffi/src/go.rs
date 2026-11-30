@@ -2135,7 +2135,9 @@ impl<'a> Gen<'a> {
 		// frame; copy.Payload = p`, which keeps it.
 		let body: String = (record.fields.iter().zip(&fields))
 			.map(|(f, (name, go))| match f.private {
-				true => format!("\t// {name} is Rust's private field, for the generated packages: use none of it.\n\t{name} {go}\n"),
+				true => format!(
+					"\t// {name} is Rust's private field, for the generated packages: use none of it.\n\t{name} {go}\n"
+				),
 				false => format!("{}\t{name} {go}\n", docs(&f.docs, f.deprecated.as_deref(), "\t")),
 			})
 			.collect();

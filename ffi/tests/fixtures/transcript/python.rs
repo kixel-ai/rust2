@@ -672,7 +672,9 @@ impl Emitter<'_> {
 				format!("(lambda {target}: {none} if {target} is None else {some})({option})")
 			}
 			// A record keeps its field, which a release would break.
-			Kind::Utf8(inner) if matches!(inner.kind, Kind::Field(..)) => format!("bytes({}).decode()", self.expr(inner, out)),
+			Kind::Utf8(inner) if matches!(inner.kind, Kind::Field(..)) => {
+				format!("bytes({}).decode()", self.expr(inner, out))
+			}
 			Kind::Utf8(inner) => format!("_text({})", self.expr(inner, out)),
 			Kind::Len(inner) => format!("len({})", self.expr(inner, out)),
 		}

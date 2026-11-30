@@ -2348,7 +2348,10 @@ impl<'tcx> Collector<'tcx> {
 			.filter(|item| item.is_method() && tcx.visibility(item.def_id).is_public())
 			.any(|item| {
 				let sig = tcx.fn_sig(item.def_id).skip_binder().skip_binder();
-				matches!(sig.inputs().first().map(|ty| ty.kind()), Some(ty::Ref(_, _, ty::Mutability::Mut)))
+				matches!(
+					sig.inputs().first().map(|ty| ty.kind()),
+					Some(ty::Ref(_, _, ty::Mutability::Mut))
+				)
 			})
 	}
 
@@ -2592,7 +2595,8 @@ impl<'tcx> Collector<'tcx> {
 				let opaque = match ty.kind() {
 					ty::Adt(inner, args) => {
 						matches!(self.decl(inner.did(), *args), Some(Decl::Value(_)))
-							|| self.foreign.iter().any(|&(did, _)| did == inner.did()) && self.foreign_value(inner.did())
+							|| self.foreign.iter().any(|&(did, _)| did == inner.did())
+								&& self.foreign_value(inner.did())
 					}
 					_ => false,
 				};
@@ -7617,14 +7621,20 @@ fn full<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
 fn unpadded<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
 	let env = TypingEnv::fully_monomorphized();
 	let ty = tcx.erase_and_anonymize_regions(ty);
-	let size = |ty: Ty<'tcx>| tcx.layout_of(env.as_query_input(ty)).ok().map(|layout| layout.size.bytes());
+	let size = |ty: Ty<'tcx>| {
+		tcx.layout_of(env.as_query_input(ty))
+			.ok()
+			.map(|layout| layout.size.bytes())
+	};
 	let ty::Adt(adt, args) = ty.kind() else {
 		return false;
 	};
 	let fields: Option<u64> = (adt.all_fields())
 		.map(|field| {
 			let field = field.ty(tcx, *args).skip_norm_wip();
-			let field = tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(field)).ok()?;
+			let field = tcx
+				.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(field))
+				.ok()?;
 			size(field)
 		})
 		.sum();
