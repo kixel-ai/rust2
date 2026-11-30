@@ -2646,6 +2646,16 @@ pub mod refused {
 		m.range(a..).count()
 	}
 
+	fn count_cloned<T: Clone>(it: std::iter::Cloned<std::slice::Iter<'_, T>>) -> usize {
+		it.count()
+	}
+
+	/// Cloned items a generic callee declares lazy, since its `T` may clone with effects, and
+	/// the caller's `u8` makes at once.
+	pub fn cloned_through(v: &[u8]) -> usize {
+		count_cloned(v.iter().cloned())
+	}
+
 	/// A set passed where `PartialEq` is bound, whose Lean instance is a `DecidableEq`, which a
 	/// set has none of.
 	pub fn same_sets(a: &BTreeSet<u8>, b: &BTreeSet<u8>) -> bool {

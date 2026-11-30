@@ -65,18 +65,19 @@ src/lib.rs:2629:20: 2629:32: a call returning a mutable reference is not support
 src/lib.rs:2636:27: 2636:49: `take_while` where an item or the closure may panic is not supported
 src/lib.rs:2641:49: 2641:63: a closure that may panic over a flat map's items, which may panic, is not supported
 src/lib.rs:2646:5: 2646:15: `BTreeMap::range` by `std::ops::RangeFrom<u8>` is not supported
-src/lib.rs:2652:3: 2652:13: `std::collections::BTreeSet<u8>`, which holds a map or set, passed where `PartialEq` is bound is not supported
-src/lib.rs:2661:13: 2661:19: `std::ops::RangeInclusive<u8>` has no Lean model
-src/lib.rs:2666:14: 2666:20: `std::ops::Range<char>` has no Lean model
-src/lib.rs:2671:5: 2671:15: `str::find` of a `&str` pattern has no Lean model
-src/lib.rs:2675:5: 2675:12: indexing a `str` by `std::ops::RangeInclusive<usize>` is not supported
-src/lib.rs:2679:5: 2679:14: `slice::get` by `std::ops::Range<usize>` is not supported
-src/lib.rs:2685:17: 2685:29: an `Option` holding a mutable reference through `zip` or `flatten` is not supported
+src/lib.rs:2656:3: 2656:34: passing `std::iter::Cloned<std::slice::Iter<'_, u8>>` where the callee declares `std::iter::Cloned<std::slice::Iter<'_, T>>`, whose items differ in whether they are lazy, is not supported
+src/lib.rs:2662:3: 2662:13: `std::collections::BTreeSet<u8>`, which holds a map or set, passed where `PartialEq` is bound is not supported
+src/lib.rs:2671:13: 2671:19: `std::ops::RangeInclusive<u8>` has no Lean model
+src/lib.rs:2676:14: 2676:20: `std::ops::Range<char>` has no Lean model
+src/lib.rs:2681:5: 2681:15: `str::find` of a `&str` pattern has no Lean model
+src/lib.rs:2685:5: 2685:12: indexing a `str` by `std::ops::RangeInclusive<usize>` is not supported
+src/lib.rs:2689:5: 2689:14: `slice::get` by `std::ops::Range<usize>` is not supported
+src/lib.rs:2695:17: 2695:29: an `Option` holding a mutable reference through `zip` or `flatten` is not supported
 dep/src/lib.rs:18:42: 18:63: `core::num::<impl u64>::wrapping_sub` has no Lean model
 moq-net/src/lib.rs:11:10: 11:16: reading moq-net's `Path` representation is not supported: its model holds the string alone
 moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, which this `Path` lacks
 
-18 of 100 reached functions translated; 77 refusals
+19 of 102 reached functions translated; 78 refusals
     9  _ has no Lean model
     4  _ of _ may not match a Lean order
     4  filling a _ from an iterator over a wide integer range is not supported, since Rust reserves its length first
@@ -124,6 +125,7 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     1  flattening iterators over a wide integer range, one per item, is not supported
     1  indexing a _ by _ is not supported
     1  ordering _ needs an _ bound on it
+    1  passing _ where the callee declares _, whose items differ in whether they are lazy, is not supported
     1  passing a map entry's handle is not supported
     1  reading moq-net's _ representation is not supported: its model holds the string alone
     1  recursive type _ is not supported
@@ -216,6 +218,8 @@ refused    refused::last_mut
 refused    refused::take_bumped
 refused    refused::flat_then_bump
 refused    refused::range_from
+translated refused::count_cloned
+refused    refused::cloned_through
 translated refused::same
 refused    refused::same_sets
 refused    refused::step_inclusive

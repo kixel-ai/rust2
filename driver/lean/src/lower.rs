@@ -4950,6 +4950,24 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let through_class = tcx.trait_of_assoc(callee).is_some() && tcx.impl_of_assoc(callee).is_none();
 		let monadic = through_class || shape.is_none_or(|s| s.monadic || s.failed);
 		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
+		// An iterator's items are lazy when making one may panic, as a type parameter's clone
+		// may and its argument's may not, so the callee's Lean type would differ from the caller's.
+		for pty in sig.inputs() {
+			for t in pty.walk().filter_map(|a| a.as_type()) {
+				let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
+				let outer = std::mem::replace(&mut self.cx.env, TypingEnv::post_analysis(tcx, callee));
+				let declared = self.cx.iterator(t).map(|(_, lazy)| lazy);
+				self.cx.env = outer;
+				if declared.is_some_and(|lazy| self.cx.iterator(given).map(|(_, l)| l) != Some(lazy)) {
+					return refuse(
+						span,
+						format!(
+							"passing `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
+						),
+					);
+				}
+			}
+		}
 		let mut text = self.callee_text(callee, gargs, span)?;
 		let mut reads = Vec::new();
 		let mut writebacks = Vec::new();
