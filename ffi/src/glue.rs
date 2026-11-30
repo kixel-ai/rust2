@@ -783,10 +783,13 @@ impl Crate<'_> {
 				out.join("include").join(&self.abi.prefix),
 				out.join("go"),
 				out.join("web"),
-				out.join("src").join("web"),
 				out.join("react-native"),
 				out.join("node"),
-				out.join("src").join("node"),
+				// The crate's own sources and its runtime's, all of which the export writes: what
+				// an earlier export wrote and this one does not, such as the runtime it once kept
+				// in `src/rt/`, would ship in a Python source distribution.
+				out.join("src"),
+				out.join("std"),
 			],
 			spared: vec![
 				out.join("react-native").join("libs"),
@@ -1904,6 +1907,9 @@ impl Gen<'_> {
 		}
 		// The facade may export nothing, which cargo would call unused.
 		self.line(format!("use {} as _;\n", self.dependency));
+		// The log the runtime's abort writes to on Android, linked here rather than in the
+		// runtime's crate, so rustc lists it after every dependency's native libraries.
+		self.line("#[cfg(target_os = \"android\")]\n#[link(name = \"log\")]\nunsafe extern \"C\" {}\n");
 
 		let p = self.abi.prefix.clone();
 		self.line(format!(

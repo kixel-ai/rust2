@@ -50,8 +50,6 @@ pub(crate) fn header(abi: &Abi<'_>, packages: &str) -> (String, u64, BTreeMap<St
 		/** A hash of everything below, which {p}_contract returns from a library built with\n * this header. Check it before any other call: a header and a library that declare\n * different APIs must not mix. */\n\
 		#define {upper}_CONTRACT ((uint64_t)0x{contract:016x}ULL)\n\
 		uint64_t {p}_contract(void);\n\n\
-		/** The number of the std ABI the library was built with: the layout of the types it shares\n * with any other rust2 export's library in the process, and of a buffer owner's vtable. */\n\
-		uint32_t {p}_std_abi(void);\n\n\
 		{body}\n\
 		#ifdef __cplusplus\n}}\n#endif\n\n\
 		#endif /* {guard} */\n",
@@ -170,6 +168,9 @@ impl Header<'_> {
 			.collect();
 		self.line(format!(
 			"/** The index of the library's target among those this header serves:{targets} */\nuint32_t {p}_target(void);\n"
+		));
+		self.line(format!(
+			"/** The number of the std ABI the library was built with: the layout of the types it shares\n * with any other rust2 export's library in the process, and of a buffer owner's vtable. */\nuint32_t {p}_std_abi(void);\n"
 		));
 		let statuses: String = (crate::abi::STATUSES.iter().enumerate())
 			.map(|(n, (status, _))| format!("\t{upper}_STATUS_{} = {},\n", status.to_uppercase(), n + 1))

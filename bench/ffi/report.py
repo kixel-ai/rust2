@@ -95,10 +95,14 @@ def written(path):
 	return not (path.endswith(".js") or path.endswith(".d.ts") or "/react-native/include/" in path)
 
 
+# The runtime every binding's glue builds, in the export's `std/` crate: all of it but the
+# Dart and Node runtimes, which those bindings' rows count.
+RUNTIME = ["std/src/lib.rs", "std/src/android.rs", "std/src/borrow.rs", "std/src/thread.rs", "std/src/future.rs"]
+
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
 BINDINGS = [
-	("C", ["include/moq.h"], None, ["src/lib.rs", "std/src/lib.rs"]),
+	("C", ["include/moq.h"], None, ["src/lib.rs", *RUNTIME]),
 	("C++", ["include/moq.hpp", "include/moq"], None, []),
 	("Kotlin", ["kotlin/moq.kt", "kotlin/moq.pro"], None, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
@@ -113,7 +117,7 @@ BINDINGS = [
 ]
 
 # The TypeScript, under the wasm32 stand-in's export, and the glue its module builds with.
-WEB_BINDING = ("TypeScript", ["web"], typescript, ["src/lib.rs", "std/src/lib.rs", "src/web"])
+WEB_BINDING = ("TypeScript", ["web"], typescript, ["src/lib.rs", *RUNTIME, "src/web"])
 
 # Brotli at its densest, as a host precompresses what it serves; Python's standard library
 # lacks it, so Node's.

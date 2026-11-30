@@ -368,19 +368,20 @@ impl Owner {
 	/// # Safety
 	/// `owner` came from some library's `Buf`, and is not yet freed.
 	unsafe fn of<'a>(owner: *mut c_void, what: &str) -> Result<&'a Self, &'static Vtable> {
-		// SAFETY: the caller's contract: every owner starts with its vtable.
-		let vtable = unsafe { *owner.cast::<&'static Vtable>() };
+		// SAFETY: the caller's contract: every owner starts with a pointer to its vtable.
+		let vtable = unsafe { *owner.cast::<*const Vtable>() };
 		if std::ptr::eq(vtable, &VTABLE) {
 			// SAFETY: this library's, so an `Owner`.
 			return Ok(unsafe { &*owner.cast::<Self>() });
 		}
-		if vtable.abi != ABI {
-			fail(
-				what,
-				&format!("a buffer's library has std ABI {}, and this one {ABI}", vtable.abi),
-			);
+		// Only the ABI number is read before it matches: another ABI's vtable may be shorter.
+		// SAFETY: every ABI's vtable starts with its number.
+		let abi = unsafe { vtable.cast::<u32>().read() };
+		if abi != ABI {
+			fail(what, &format!("a buffer's library has std ABI {abi}, and this one {ABI}"));
 		}
-		Err(vtable)
+		// SAFETY: a vtable of this ABI, which lives as long as its library.
+		Err(unsafe { &*vtable })
 	}
 }
 
