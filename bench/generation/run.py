@@ -73,9 +73,9 @@ class Run:
             sys.exit(f"failed ({done.returncode}): {' '.join(map(str, cmd))}")
         return done
 
-    def binary(self, cwd, *args):
+    def binary(self, cwd, *args, env=None):
         """The executable `cargo build` builds in `cwd` with `args`, as its recipe's `cargo run` does."""
-        built = self.sh("cargo", "build", "--locked", "--message-format=json-render-diagnostics", *args, cwd=cwd, capture=True)
+        built = self.sh("cargo", "build", "--locked", "--message-format=json-render-diagnostics", *args, cwd=cwd, env=env, capture=True)
         exes = [m["executable"] for m in map(json.loads, built.stdout.splitlines()) if m.get("reason") == "compiler-artifact" and m.get("executable")]
         if len(exes) != 1:
             sys.exit(f"cargo build in {cwd} built {len(exes)} executables, not one")
@@ -130,6 +130,11 @@ class Ffi:
     def tools(self):
         self.run.sh("just", "ffi", "run", "--help", capture=True)
 
+    def verifier(self):
+        # As ffi/justfile builds it, under clippy, so cargo reuses the recipe's build.
+        clippy = {"CARGO_BUILD_WARNINGS": "deny", "RUSTC_WORKSPACE_WRAPPER": f"{self.run.env['RUST2_TS_TOOLCHAIN']}/bin/clippy-driver"}
+        return self.run.binary(ROOT / "ffi", "--bin", "rust2-ffi", env=clippy), ROOT / "ffi"
+
     def clean(self, tree):
         for d in (self.out, self.facade / "target", tree / "target"):
             shutil.rmtree(d, ignore_errors=True)
@@ -140,12 +145,20 @@ class Ffi:
     def generate(self, tree, consumer):
         r = self.run
         r.stage("standin", "just", "ffi", "standin", tree)
-        r.stage("export", "just", "ffi", "run", "--manifest-path", self.facade / "Cargo.toml", "--out", self.out / "export")
+        r.stage("export", "just", "ffi", "run", *self.translate(tree, self.out))
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "build", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")
         exe = self.out / "consumer"
         r.stage("link", "cc", "-std=c11", "-Wall", "-Werror", "-I", self.out / "export/include", HERE / f"consumers/{consumer}.c", self.lib(), "-lpthread", "-ldl", "-lm", "-o", exe)
         return r.stage("run", exe, capture=True).stdout.strip()
+
+    def translate(self, tree, out):
+        # The export one level down, so the glue's paths up to the facade match the timed one's.
+        return ["--manifest-path", self.facade / "Cargo.toml", "--out", out / "export"]
+
+    def generated(self, out):
+        export = out / "export"
+        return {p.relative_to(export): p.read_bytes() for p in export.rglob("*") if p.is_file() and "target" not in p.relative_to(export).parts[:1]}
 
     def stale(self):
         return self.run.sh("cc", "-fsyntax-only", "-std=c11", "-Werror", "-I", self.out / "export/include", HERE / "consumers/base.c", check=False, capture=True).returncode != 0
@@ -339,7 +352,7 @@ def main():
     p.add_argument("--results", type=Path, default=OUT / "results.tsv", help="where to write each stage's times")
     p.add_argument("--incremental", action="store_true", help="compile with CARGO_INCREMENTAL=1, stock cargo's default for the edited crates")
     p.add_argument("--lean-reuse", action="store_true", help="check only the Lean modules whose source or imports changed, as lake would")
-    p.add_argument("--verify", action="store_true", help="after each warm run, fail unless its output equals a clean translation's")
+    p.add_argument("--verify", action="store_true", help="after each warm run, fail unless its output equals a clean translation's or export's")
     p.add_argument("--report", type=Path, help="print the tables of an earlier run's results.tsv and exit")
     args = p.parse_args()
     if args.report:
@@ -352,8 +365,6 @@ def main():
     # ffi-release's fat LTO build takes minutes an edit, so only --route ffi-release runs it.
     for name in args.route or ["ffi-dev", "ts", "lean"]:
         route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run), "lean": lambda: Lean(run, args.lean_reuse)}[name]()
-        if args.verify and not hasattr(route, "verifier"):
-            sys.exit(f"--verify covers the translators' routes, not {name}")
         bench(run, route, args.rounds, args.verify)
     report(results)
 

@@ -889,6 +889,16 @@ pub(crate) mod span {
 
 	thread_local! {
 		static CONTEXT: Cell<Option<*const Spans<'static>>> = const { Cell::new(None) };
+		/// Whether spans are written as none, for a key that an edit moving them keeps.
+		static BLANK: Cell<bool> = const { Cell::new(false) };
+	}
+
+	/// Run `f` with every span written as none, as a dummy span is.
+	pub(crate) fn blank<R>(f: impl FnOnce() -> R) -> R {
+		let previous = BLANK.replace(true);
+		let result = f();
+		BLANK.set(previous);
+		result
 	}
 
 	/// Run `f` with spans read and written through `spans`.
@@ -950,6 +960,9 @@ pub(crate) mod span {
 	}
 
 	pub(crate) fn serialize<S: Serializer>(span: &Span, s: S) -> Result<S::Ok, S::Error> {
+		if BLANK.get() {
+			return None::<Located>.serialize(s);
+		}
 		let located = context(|spans| {
 			// A staged span whose file was not on this host as it was: no file names it.
 			if span.is_dummy() {
