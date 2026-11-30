@@ -49,8 +49,8 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 | woken read | a read started before its frame is written, as the language starts work concurrently, so it suspends and the write's wake resumes it | `await yield_once()`, plus a write |
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
-| payload | `frame.payload` of 100 B, handed to the language | none |
-| payload by size | the same from 16 B to 1 MiB, TypeScript only, where it finds where lending beats a copy | none |
+| payload | `frame.payload` of 100 B, a field of the frame record the language holds, which crossed with the frame | none |
+| payload by size | the same from 16 B to 1 MiB, TypeScript only: the field read alone, as the read that made the frame copied or lent its bytes | none |
 | throughput | groups of 100 frames written and read, each payload's first byte touched, about 64 MiB | throughput |
 
 The four threaded cases start their threads, wait until all are ready, then time each

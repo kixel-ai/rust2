@@ -1911,6 +1911,11 @@ impl Gen<'_> {
 			"/// Whether the leaves the export proved are the bodies this build runs: its build script\n/// found the check's profile, and the crate compiles with the check's panic strategy, which\n/// a build script cannot see, and debug assertions, which `RUSTFLAGS` may turn on or off.\npub(crate) const PROVEN: bool = cfg!(any({}));\n",
 			proven.join(", ")
 		));
+		if api.copies() {
+			self.line(format!(
+				"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_proven() -> bool {{\n\tPROVEN\n}}\n"
+			));
+		}
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n"
 		));
@@ -2275,18 +2280,7 @@ impl Gen<'_> {
 			.map(|(n, f)| self.lift(&f.ty, &format!("c.f{n}"), "take"))
 			.collect();
 		self.checking.set(false);
-		let build = match record.tuple {
-			true => format!("{path}({})", lifted.join(", ")),
-			false => {
-				let fields: Vec<String> = record
-					.fields
-					.iter()
-					.zip(&lifted)
-					.map(|(f, l)| format!("{}: {l}", ident(&f.name)))
-					.collect();
-				format!("{path} {{ {} }}", fields.join(", "))
-			}
-		};
+		let build = self.build(i, &lifted);
 		let (ret, build) = match checks {
 			true => (
 				format!("::std::result::Result<{path}, rt::Status>"),
@@ -2298,9 +2292,19 @@ impl Gen<'_> {
 			"fn lift_{name}(c: &{name}, w: &str, take: bool) -> {ret} {{\n\tlet _ = (w, take);\n\t{build}\n}}\n"
 		));
 		let bindings: Vec<String> = (0..record.fields.len()).map(|n| format!("f{n}")).collect();
-		let pattern = match record.tuple {
-			true => format!("{path}({})", bindings.join(", ")),
-			false => {
+		let sealed = record.fields.iter().position(|f| f.private);
+		let pattern = match (record.tuple, sealed) {
+			// A pattern names no private field, which `..` leaves in place: `Copy`, so
+			// read before it.
+			(_, Some(_)) => {
+				let fields: Vec<String> = (record.fields.iter().zip(&bindings))
+					.filter(|(f, _)| !f.private)
+					.map(|(f, b)| format!("{}: {b}", ident(&f.name)))
+					.collect();
+				format!("{path} {{ {}, .. }}", fields.join(", "))
+			}
+			(true, None) => format!("{path}({})", bindings.join(", ")),
+			(false, None) => {
 				let fields: Vec<String> = record
 					.fields
 					.iter()
@@ -2321,10 +2325,20 @@ impl Gen<'_> {
 			.enumerate()
 			.map(|(n, f)| format!("f{n}: {}", self.lower(&f.ty, &format!("f{n}"))))
 			.collect();
+		let read = match sealed {
+			Some(n) => format!(
+				"// SAFETY: the private field lies at `PRIVATE`, as `{name}::PRIVATE` proves, and is `Copy`.\n\tlet f{n} = unsafe {{ ::std::ptr::addr_of!(v).cast::<u8>().add({name}::PRIVATE).cast::<{}>().read() }};\n\t",
+				self.rust(&record.fields[n].ty)
+			),
+			None => String::new(),
+		};
 		self.item(format!(
-			"fn lower_{name}(v: {path}) -> {name} {{\n\tlet {pattern} = v;\n\t{name} {{ {} }}\n}}\n",
+			"fn lower_{name}(v: {path}) -> {name} {{\n\t{read}let {pattern} = v;\n\t{name} {{ {} }}\n}}\n",
 			lowered.join(", ")
 		));
+		if let Some(n) = sealed {
+			self.private_offset(i, &name, &path, n);
+		}
 		if self.abi.owns(&ty) {
 			let frees: Vec<String> = record
 				.fields
@@ -2355,15 +2369,7 @@ impl Gen<'_> {
 				.map(|(n, f)| self.lift(&f.ty, &format!("c.f{n}"), "take"))
 				.collect();
 			self.reserved.set(false);
-			let build = match record.tuple {
-				true => format!("{path}({})", lifted.join(", ")),
-				false => {
-					let fields: Vec<String> = (record.fields.iter().zip(&lifted))
-						.map(|(f, l)| format!("{}: {l}", ident(&f.name)))
-						.collect();
-					format!("{path} {{ {} }}", fields.join(", "))
-				}
-			};
+			let build = self.build(i, &lifted);
 			self.reserved_helpers(&name, &path, &reserves.join("\n\t"), &build);
 		}
 		self.value_traits(&name, &path, &ty, record.traits);
@@ -2371,6 +2377,61 @@ impl Gen<'_> {
 		for method in &record.methods {
 			self.function(method, Some((&owner, ty.clone())));
 		}
+	}
+
+	/// The record `i` built of its fields' `lifted` values, each evaluated in order. A sealed
+	/// record's private field, which no struct expression names, is written in place, where
+	/// [`Self::private_offset`] proved it lies.
+	fn build(&self, i: usize, lifted: &[String]) -> String {
+		let record = &self.abi.api.records[i];
+		let path = self.rust(&Type::Record(i));
+		let name = self.abi.record(i);
+		if !record.fields.iter().any(|f| f.private) {
+			return match record.tuple {
+				true => format!("{path}({})", lifted.join(", ")),
+				false => {
+					let fields: Vec<String> = (record.fields.iter().zip(lifted))
+						.map(|(f, l)| format!("{}: {l}", ident(&f.name)))
+						.collect();
+					format!("{path} {{ {} }}", fields.join(", "))
+				}
+			};
+		}
+		let lets: String = (lifted.iter().enumerate())
+			.map(|(k, l)| format!("\n\t\tlet f{k} = {l};"))
+			.collect();
+		let writes: String = (record.fields.iter().enumerate())
+			.map(|(k, f)| match f.private {
+				true => format!(
+					"\n\t\t\tp.cast::<u8>().add({name}::PRIVATE).cast::<{}>().write(f{k});",
+					self.rust(&f.ty)
+				),
+				false => format!("\n\t\t\t::std::ptr::addr_of_mut!((*p).{}).write(f{k});", ident(&f.name)),
+			})
+			.collect();
+		format!(
+			"{{{lets}\n\t\tlet mut v = ::std::mem::MaybeUninit::<{path}>::uninit();\n\t\tlet p = v.as_mut_ptr();\n\t\t// SAFETY: each field is written once, the private one where `{name}::PRIVATE` proves it lies.\n\t\tunsafe {{{writes}\n\t\t\tv.assume_init()\n\t\t}}\n\t}}"
+		)
+	}
+
+	/// Where the sealed record `i`'s private field `n` lies in its Rust value, `{name}::PRIVATE`:
+	/// the room its `pub` fields leave, which [`rt::private_offset`] proves as the glue
+	/// compiles, as Rust's privacy refuses the field's `offset_of!`.
+	fn private_offset(&mut self, i: usize, name: &str, path: &str, n: usize) {
+		let record = &self.abi.api.records[i];
+		let public: String = (record.fields.iter())
+			.filter(|f| !f.private)
+			.map(|f| {
+				let field = ident(&f.name);
+				format!(
+					"\n\t\t(::std::mem::offset_of!({path}, {field}), rt::field_size(|v: *const {path}| unsafe {{ ::std::ptr::addr_of!((*v).{field}) }})),"
+				)
+			})
+			.collect();
+		let private = self.rust(&record.fields[n].ty);
+		self.item(format!(
+			"impl {name} {{\n\tconst PRIVATE: usize = rt::private_offset(\n\t\t::std::mem::size_of::<{path}>(),\n\t\t::std::mem::size_of::<{private}>(),\n\t\t&[{public}\n\t\t],\n\t);\n}}\n"
+		));
 	}
 
 	/// An opaque value: its bytes in a struct of `MaybeUninit` units, which any bytes a

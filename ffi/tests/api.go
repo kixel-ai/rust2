@@ -120,6 +120,14 @@ func millis(d rt.Duration) uint64 {
 	return d.Secs()*1000 + uint64(d.Nanos())/1_000_000
 }
 
+// recopied is frame with payload in place of its own: a copy, whose private field is the
+// frame's.
+func recopied(frame api.Frame, payload rt.Bytes) api.Frame {
+	copy := frame
+	copy.Payload = payload
+	return copy
+}
+
 // code is a char's code point.
 func code(c rune) uint32 {
 	return uint32(c)

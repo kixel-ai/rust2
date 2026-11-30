@@ -52,6 +52,52 @@ pub fn cmp<T: Ord + ?Sized>(a: &T, b: &T) -> i8 {
 	a.cmp(b) as i8
 }
 
+/// The size of the field `field` projects out of a `T`, for [`private_offset`]: a field's
+/// type the glue cannot spell, as the IR maps it, Rust infers from its place.
+pub const fn field_size<T, F>(field: fn(*const T) -> *const F) -> usize {
+	let _ = field;
+	std::mem::size_of::<F>()
+}
+
+/// Where a sealed record's one private field lies in its Rust value of `size` bytes: the
+/// room its `pub` fields, each an offset and a size, leave. A private field's place the
+/// glue cannot name, as Rust's privacy refuses its `offset_of!`, so it is proven here, as
+/// the build compiles: the fields must fill the value, as the export found they do under
+/// any order of them, so the room left is the private field's alone.
+pub const fn private_offset(size: usize, private: usize, public: &[(usize, usize)]) -> usize {
+	let mut filled = private;
+	let mut i = 0;
+	while i < public.len() {
+		filled += public[i].1;
+		i += 1;
+	}
+	if filled != size {
+		panic!("a sealed record's fields leave padding, so its private field's place is unknown");
+	}
+	// The private field starts at 0 or where a `pub` field ends, wherever none overlaps it.
+	let mut candidate = 0;
+	let mut start = 0;
+	loop {
+		let mut free = start + private <= size;
+		let mut j = 0;
+		while j < public.len() {
+			let (at, len) = public[j];
+			if len > 0 && private > 0 && at < start + private && start < at + len {
+				free = false;
+			}
+			j += 1;
+		}
+		if free {
+			return start;
+		}
+		if candidate == public.len() {
+			panic!("no room a sealed record's pub fields leave holds its private field");
+		}
+		start = public[candidate].0 + public[candidate].1;
+		candidate += 1;
+	}
+}
+
 /// Abort with a message naming the C function whose contract was broken.
 #[cold]
 pub fn fail(what: &str, msg: &str) -> ! {

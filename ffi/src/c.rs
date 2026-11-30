@@ -169,6 +169,21 @@ impl Header<'_> {
 		self.line(format!(
 			"/** The index of the library's target among those this header serves:{targets} */\nuint32_t {p}_target(void);\n"
 		));
+		if api.copies() {
+			// Each such method and the field it copies, which the contract hashes, so a binding
+			// that reads one in place never meets a library whose method copies another.
+			let copies: String = (api.records.iter().enumerate())
+				.flat_map(|(i, r)| r.methods.iter().map(move |m| (i, r, m)))
+				.filter_map(|(i, r, m)| {
+					let k = m.copies?;
+					let call = abi.export(m, Some(&crate::abi::Ty::Struct(abi.record(i)))).call.name;
+					Some(format!("\n * {call}: {}", r.fields[k].name))
+				})
+				.collect();
+			self.line(format!(
+				"/** Whether the library runs the bodies the export read, so a binding may read a record's\n * private field in place of a method whose body only copies it out, of these:{copies} */\nbool {p}_proven(void);\n"
+			));
+		}
 		let statuses: String = (crate::abi::STATUSES.iter().enumerate())
 			.map(|(n, (status, _))| format!("\t{upper}_STATUS_{} = {},\n", status.to_uppercase(), n + 1))
 			.collect();
@@ -501,11 +516,11 @@ impl Header<'_> {
 				.iter()
 				.zip(&fields)
 				.map(|(f, ty)| {
-					format!(
-						"{}\t{};",
-						comment(&deprecation(&f.docs, f.deprecated.as_deref()), "\t"),
-						self.decl(ty, &abi::escape(&f.name))
-					)
+					let docs = match f.private {
+						true => "Rust's private field, which only Rust reads or writes: copy it with the record, but never make or change one.".to_string(),
+						false => deprecation(&f.docs, f.deprecated.as_deref()),
+					};
+					format!("{}\t{};", comment(&docs, "\t"), self.decl(ty, &abi::escape(&f.name)))
 				})
 				.collect();
 			self.line(format!(

@@ -166,6 +166,18 @@ impl Api {
 				.any(|f| f.future && !f.send)
 	}
 
+	/// Whether a binding reads a private field in place of a method's call, which it does
+	/// only where `<prefix>_proven()` says the library runs the body the export read.
+	pub(crate) fn copies(&self) -> bool {
+		self.records.iter().flat_map(|r| &r.methods).any(|m| m.copies.is_some())
+	}
+
+	/// The private field a binding reads in place of `function`'s call: one it copies out,
+	/// of a method on every target, so no read skips a target's check that it lacks it.
+	pub(crate) fn copied(&self, function: &Function) -> Option<usize> {
+		function.copies.filter(|_| self.everywhere(function.on))
+	}
+
 	/// Whether an item on `on` is on every target the API serves.
 	pub(crate) fn everywhere(&self, on: On) -> bool {
 		on.0 & self.all().0 == self.all().0
@@ -338,6 +350,11 @@ pub(crate) struct Field {
 	#[serde(default)]
 	pub(crate) deprecated: Option<String>,
 	pub(crate) ty: Type,
+	/// Whether it is a struct's private field, an opaque value's bytes the record carries,
+	/// which only Rust reads or writes: a binding hides it, and makes the record only through
+	/// the type's own functions or a copy. A baseline written before it has none.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub(crate) private: bool,
 }
 
 /// An enum: a value, copied across. Without fields in any variant, it is a plain
@@ -595,6 +612,12 @@ pub(crate) struct Function {
 	pub(crate) ties: bool,
 	/// What it reads: Rust's function, a field it reads or writes, or a constant named as it is.
 	pub(crate) access: Access,
+	/// For a record's `&self` method whose body only copies out a private field, that
+	/// field's index: a binding reads it from its own copy of the record, with no call,
+	/// where the library is proven to run the body the export read. A baseline written
+	/// before it has none.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub(crate) copies: Option<usize>,
 	/// The instance it is, if a type parameter exports at several.
 	pub(crate) instance: Option<Instance>,
 	/// Where it belongs: a method with its type, unless its instance names a later crate's
@@ -1068,6 +1091,7 @@ impl Function {
 			derefs: 0,
 			ties: false,
 			access: Access::Call,
+			copies: None,
 			instance: None,
 			home: Home {
 				krate: "ns".into(),

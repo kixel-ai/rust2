@@ -1752,6 +1752,17 @@ pub fn field(obj: *mut PyObject, index: usize, key: &Key, s: &mut Scope) -> R<*m
 	}
 }
 
+/// The field `key` of the record `obj`, after checking it is of the class registered at
+/// `index`: what a method that returns a copy of the field returns, as the field's
+/// value is immutable.
+pub fn copied(obj: *mut PyObject, index: usize, key: &Key) -> R<Obj> {
+	match is(obj, index) {
+		// SAFETY: the thread is attached, and `obj` is live.
+		true => unsafe { Obj::new(PyObject_GetAttr(obj, key.get()?)) },
+		false => expected(obj, index),
+	}
+}
+
 /// Check `obj` is of the class registered at `index`.
 pub fn check(obj: *mut PyObject, index: usize) -> R<()> {
 	match is(obj, index) {

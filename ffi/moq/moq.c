@@ -43,6 +43,15 @@ static int is(moq_buf buf, const char *s) {
 	return same;
 }
 
+/* Whether a buffer a record still owns holds `s`. */
+static int holds(moq_buf buf, const char *s) {
+	int same = buf.len == strlen(s) && memcmp(buf.ptr, s, buf.len) == 0;
+	if (!same) {
+		fprintf(stderr, "got \"%.*s\", want \"%s\"\n", (int)buf.len, (const char *)buf.ptr, s);
+	}
+	return same;
+}
+
 /* Moves the stats track in data into the lent catalog, in place. */
 static void sets_stats(void *data, moq_hang_Catalog_Extra *catalog) {
 	moq_hang_Catalog_Extra_stats_set(catalog, data, NULL);
@@ -201,20 +210,21 @@ int main(void) {
 
 	/* So does a frame's. */
 	moq_group_Consumer_read_frame_future *reading = moq_group_Consumer_read_frame(group, NULL);
-	moq_frame_Frame *frame = NULL;
+	/* A frame is a record, its private field the bytes of when it arrived, which C copies
+	 * with it but never reads. */
+	moq_option_frame_Frame frame = {0};
 	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_PENDING);
 	CHECK(moq_group_Producer_write_frame(writer, key, str("hello"), &err, NULL));
 	CHECK(wakes == 2);
 	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_READY);
 	moq_group_Consumer_read_frame_future_free(reading);
-	CHECK(frame != NULL && is(moq_frame_Frame_payload_get(frame, NULL), "hello"));
-	moq_Timestamp stamp = moq_frame_Frame_timestamp_get(frame, NULL);
-	CHECK(!moq_Timestamp_scale(&stamp).some);
+	CHECK(frame.some && holds(frame.value.payload, "hello"));
+	CHECK(!moq_Timestamp_scale(&frame.value.timestamp).some);
 	/* When it arrived: kio's clock's `Instant`, from kio's own export. */
-	moq_clock_Instant arrived = moq_frame_Frame_arrived(frame, NULL);
+	moq_clock_Instant arrived = moq_frame_Frame_arrived(&frame.value);
 	moq_clock_Instant now = moq_clock_now();
 	CHECK(moq_clock_Instant_checked_duration_since(&now, arrived).some);
-	moq_frame_Frame_free(frame);
+	moq_frame_Frame_free(&frame.value);
 
 	/* A timestamp is copied into a call, which leaves C's as it was. The track is untimed,
 	 * so a timed frame is refused. */
@@ -243,12 +253,12 @@ int main(void) {
 	reading = moq_group_Consumer_read_frame(group, NULL);
 	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_READY);
 	moq_group_Consumer_read_frame_future_free(reading);
-	CHECK(frame != NULL && is(moq_frame_Frame_payload_get(frame, NULL), "\xffworld"));
-	moq_frame_Frame_free(frame);
+	CHECK(frame.some && holds(frame.value.payload, "\xffworld"));
+	moq_frame_Frame_free(&frame.value);
 	reading = moq_group_Consumer_read_frame(group, NULL);
-	frame = (moq_frame_Frame *)1;
+	frame.some = true;
 	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_READY);
-	CHECK(frame == NULL);
+	CHECK(!frame.some);
 	moq_group_Consumer_read_frame_future_free(reading);
 
 	moq_group_Consumer_free(group);
@@ -482,15 +492,17 @@ int main(void) {
 	moq_group_Consumer *status_group = NULL;
 	CHECK(moq_track_Subscriber_recv_group_poll(status_receiving, waker, &status_group, &err) == MOQ_POLL_READY);
 	moq_track_Subscriber_recv_group_future_free(status_receiving);
-	moq_frame_Frame *status_frame = NULL;
+	moq_option_frame_Frame status_frame = {0};
 	if (status_group != NULL) {
 		moq_group_Consumer_read_frame_future *status_reading = moq_group_Consumer_read_frame(status_group, NULL);
 		CHECK(moq_group_Consumer_read_frame_poll(status_reading, waker, &status_frame, &err) == MOQ_POLL_READY);
 		moq_group_Consumer_read_frame_future_free(status_reading);
 		moq_group_Consumer_free(status_group);
 	}
-	CHECK(status_frame != NULL && is(moq_frame_Frame_payload_get(status_frame, NULL), "{\"on\":true}"));
-	moq_frame_Frame_free(status_frame);
+	CHECK(status_frame.some && holds(status_frame.value.payload, "{\"on\":true}"));
+	if (status_frame.some) {
+		moq_frame_Frame_free(&status_frame.value);
+	}
 	moq_track_Subscriber_free(status_subscriber);
 	moq_Json *app = NULL;
 	CHECK(moq_Json_parse(str("{\"v\": [1, true]}"), &app, &json_err));
@@ -700,11 +712,13 @@ int main(void) {
 	moq_track_Subscriber_recv_group_future_free(receiving);
 	CHECK(group != NULL);
 	reading = moq_group_Consumer_read_frame(group, NULL);
-	frame = NULL;
+	frame.some = false;
 	AWAIT(moq_group_Consumer_read_frame_poll(reading, session_waker, &frame, &err));
 	moq_group_Consumer_read_frame_future_free(reading);
-	CHECK(frame != NULL && is(moq_frame_Frame_payload_get(frame, NULL), "hello"));
-	moq_frame_Frame_free(frame);
+	CHECK(frame.some && holds(frame.value.payload, "hello"));
+	if (frame.some) {
+		moq_frame_Frame_free(&frame.value);
+	}
 	moq_group_Consumer_free(group);
 	moq_track_Subscriber_free(subscriber);
 	moq_track_Consumer_free(remote_track);

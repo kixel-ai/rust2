@@ -597,6 +597,16 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		});
 	}
 	if node {
+		// Whether the library runs the bodies the export read, which `rt.proven` reads once.
+		if abi.api.copies() {
+			let sig = NodeSig {
+				params: Vec::new(),
+				ret: (Ty::Bool, Cross::Number),
+				names: Vec::new(),
+				direct: true,
+			};
+			g.calls.insert(format!("{p}_proven"), sig);
+		}
 		let glue = crate::node::glue(p, &space, &g.rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
 		return Ok(Output {
 			names: g.locked,
@@ -2110,17 +2120,24 @@ fn field_name(name: &str) -> String {
 
 /// The names of a record's fields, each a field's, kept apart as [`abi::named`] keeps them,
 /// by an [`abi::numbered`] step: `foo` and `foo_`, both `foo` in camel case, are `foo` and
-/// `foo2` in either order.
+/// `foo2` in either order. Rust's private field is `_` and its name, which only the binding
+/// reads.
 pub(crate) fn field_names(fields: &[crate::ir::Field]) -> Vec<String> {
 	let rust: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
 	let spelled = rust.iter().map(|name| field_name(name)).collect();
-	abi::named(
+	let names = abi::named(
 		&rust,
 		spelled,
 		|rust, name| abi::snake(name) == rust,
 		|_, _| false,
 		abi::numbered,
-	)
+	);
+	(fields.iter().zip(names))
+		.map(|(f, name)| match f.private {
+			true => format!("_{name}"),
+			false => name,
+		})
+		.collect()
 }
 
 /// The names of a data enum variant's fields: a record's, but `tag$` for one named `tag`,
@@ -2954,14 +2971,22 @@ impl Gen<'_> {
 				)
 			}
 			None => {
+				// Rust's private field, which only Rust sets: TypeScript makes one only through
+				// the type's own functions or a copy, `{ ...frame, payload: p }`, which keeps it.
 				let fields: Vec<String> = (record.fields.iter().zip(field_names(&record.fields)))
-					.map(|(f, name)| {
-						crate::lock::field(&mut self.locked, &record.shown, &f.name, &name);
-						format!(
-							"{}\t{name}: {};\n",
-							docs(&f.docs, f.deprecated.as_deref(), "\t"),
+					.map(|(f, name)| match f.private {
+						true => format!(
+							"\t/** Rust's private field, which only Rust reads or writes. */\n\treadonly {name}: {};\n",
 							self.tt(&f.ty)
-						)
+						),
+						false => {
+							crate::lock::field(&mut self.locked, &record.shown, &f.name, &name);
+							format!(
+								"{}\t{name}: {};\n",
+								docs(&f.docs, f.deprecated.as_deref(), "\t"),
+								self.tt(&f.ty)
+							)
+						}
 					})
 					.collect();
 				let text = format!("{rust}\n\n{}", record.docs);
@@ -3876,6 +3901,15 @@ impl Gen<'_> {
 			}
 			false => self.frame(&lines),
 		};
+		// A copy of a private field, read from this one where the library runs the body the
+		// export read.
+		let body = match (abi.api.copied(function), owner_ty, receiver) {
+			(Some(k), Some(Type::Record(i)), Some(_)) => format!(
+				"\tif (rt.proven) {{\n\t\treturn self.{};\n\t}}\n{body}",
+				field_names(&abi.api.records[*i].fields)[k]
+			),
+			_ => body,
+		};
 		// Node's one package serves each of its targets: a function only some have fails on
 		// the others before it reaches Rust, as the library's target says.
 		let body = match self.lacks(function.on, &c_name) {
@@ -3978,6 +4012,7 @@ mod tests {
 				docs: String::new(),
 				deprecated: None,
 				ty: Type::Unit,
+				private: false,
 			})
 			.collect()
 	}

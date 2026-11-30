@@ -95,7 +95,7 @@ function some<T>(v: T | undefined, what: string): T {
 	return v;
 }
 
-const text = (bytes: rt.Bytes | undefined): string | undefined =>
+const text = (bytes: Uint8Array | undefined): string | undefined =>
 	bytes === undefined ? undefined : String.fromCharCode(...bytes.slice());
 
 const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -189,12 +189,10 @@ async function local(): Promise<void> {
 	const reading = GroupConsumer.readFrame(first);
 	expect(!(await settled(reading)), "a read waits for a frame");
 	ok(GroupProducer.writeFrame(writer, Timestamp.unscaled(0), ascii("hello")), "writeFrame");
-	using hello = some(ok(await reading, "readFrame"), "readFrame");
-	{
-		using payload = FrameFrame.payloadGet(hello);
-		expect(text(payload) === "hello", "a frame has its payload");
-	}
-	expect(Timestamp.scale(FrameFrame.timestampGet(hello)) === undefined, "an untimed frame's timestamp has no scale");
+	// A frame is a plain object, its private field when it arrived, which a spread copies.
+	const hello = some(ok(await reading, "readFrame"), "readFrame");
+	expect(text(hello.payload) === "hello", "a frame has its payload");
+	expect(Timestamp.scale(hello.timestamp) === undefined, "an untimed frame's timestamp has no scale");
 	// When it arrived: kio's clock's `Instant`, from kio's own export.
 	expect(
 		ClockInstant.checkedDurationSince(moq.clockNow(), FrameFrame.arrived(hello)) !== undefined,
@@ -222,9 +220,8 @@ async function local(): Promise<void> {
 	ok(GroupProducer.writeFrame(writer, Timestamp.unscaled(0), world), "writeFrame");
 	ok(GroupProducer.finish(writer), "finish")[Symbol.dispose]();
 	{
-		using last = some(ok(await GroupConsumer.readFrame(first), "readFrame"), "readFrame");
-		using payload = FrameFrame.payloadGet(last);
-		expect(same(payload.slice(), world), "the last frame reads");
+		const last = some(ok(await GroupConsumer.readFrame(first), "readFrame"), "readFrame");
+		expect(same(last.payload, world), "the last frame reads");
 	}
 	expect(ok(await GroupConsumer.readFrame(first), "readFrame") === undefined, "a finished group reads none");
 }
@@ -362,9 +359,8 @@ async function catalog(): Promise<void> {
 		ok(MuxJsonSnapshotJson.update(status, on, ok(Timestamp.fromMillis(1), "fromMillis")), "update");
 		using subscriber = MuxJsonSnapshotJson.consume(status);
 		using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-		using frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
-		using payload = FrameFrame.payloadGet(frame);
-		expect(text(payload) === `{"on":true}`, "a subscriber reads the latest value");
+		const frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
+		expect(text(frame.payload) === `{"on":true}`, "a subscriber reads the latest value");
 	}
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
@@ -501,11 +497,8 @@ async function session(): Promise<void> {
 	using track = ok(BroadcastConsumer.track(broadcast, "video"), "track");
 	using subscriber = ok(await TrackConsumer.subscribe(track, undefined), "subscribe");
 	using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-	using frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
-	{
-		using payload = FrameFrame.payloadGet(frame);
-		expect(text(payload) === "hello", "a session reads the frame the server serves");
-	}
+	const frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
+	expect(text(frame.payload) === "hello", "a session reads the frame the server serves");
 
 	ok(await TokioConnection.close(established), "close");
 	await TokioClient.close(client);

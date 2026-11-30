@@ -23,9 +23,8 @@ def expect(ok, what):
 
 
 def text(view):
-	"""The bytes a memoryview lends as text, releasing it."""
-	with view:
-		return bytes(view).decode()
+	"""The bytes a record's memoryview holds, as text, leaving the view to the record."""
+	return bytes(view).decode()
 
 
 def step(loop):
@@ -80,8 +79,8 @@ def local(loop):
 	expect(not read.done(), "a read waits for a frame")
 	writer.write_frame(moq.Timestamp.unscaled(0), b"hello")
 	hello = loop.run_until_complete(asyncio.wait_for(read, 5))
-	expect(text(hello.payload_get) == "hello", "a frame has its payload")
-	expect(hello.timestamp_get.scale() is None, "an untimed frame's timestamp has no scale")
+	expect(text(hello.payload) == "hello", "a frame has its payload")
+	expect(hello.timestamp.scale() is None, "an untimed frame's timestamp has no scale")
 	# When it arrived: kio's clock's `Instant`, from kio's own export.
 	expect(moq.clock_now().checked_duration_since(hello.arrived()) is not None, "a frame arrived before now")
 
@@ -106,7 +105,7 @@ def local(loop):
 	writer.write_frame(moq.Timestamp.unscaled(0), world)
 	writer.finish()
 	last = loop.run_until_complete(first.read_frame())
-	expect(last is not None and bytes(last.payload_get) == world, "the last frame reads")
+	expect(last is not None and bytes(last.payload) == world, "the last frame reads")
 	expect(loop.run_until_complete(first.read_frame()) is None, "a finished group reads None")
 
 
@@ -235,7 +234,7 @@ def catalog(loop):
 		return None if group is None else await group.read_frame()
 
 	frame = loop.run_until_complete(latest())
-	expect(frame is not None and text(frame.payload_get) == '{"on":true}', "a subscriber reads the latest value")
+	expect(frame is not None and text(frame.payload) == '{"on":true}', "a subscriber reads the latest value")
 
 	def section(lent):
 		sections = lent.ext_get
@@ -352,7 +351,7 @@ async def session():
 	subscriber = await broadcast.track("video").subscribe(None)
 	group = await subscriber.recv_group()
 	frame = None if group is None else await group.read_frame()
-	expect(frame is not None and text(frame.payload_get) == "hello", "a session reads the frame the server serves")
+	expect(frame is not None and text(frame.payload) == "hello", "a session reads the frame the server serves")
 
 	await established.close()
 	await client.close()

@@ -10,7 +10,7 @@
 import * as api from "./web/index.ts";
 import * as BroadcastInfo from "./web/BroadcastInfo.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
-import * as FrameFrame from "./web/FrameFrame.ts";
+import type * as FrameFrame from "./web/FrameFrame.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
 import * as GroupDemand from "./web/GroupDemand.ts";
 import * as GroupProducer from "./web/GroupProducer.ts";
@@ -171,10 +171,7 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 		for (let f = 0; f < frames; f++) {
 			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
 			const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
-			const bytes = FrameFrame.payloadGet(read);
-			sink += bytes.at(0)!;
-			bytes[Symbol.dispose]();
-			read[Symbol.dispose]();
+			sink += read.payload.at(0)!;
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -185,9 +182,9 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 	return { wall: 1e3 / ns.wall, cpu: 1e3 / ns.cpu };
 }
 
-/** `frame.payload` of one frame of `size` bytes, read many times, a byte of each touched. */
+/** `frame.payload` of one frame of `size` bytes, a field of the record read many times, a byte of each touched. */
 async function payload(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
-	// A call a frame, at most a GiB of them copied.
+	// A read a frame, at most a GiB of them touched.
 	const calls = Math.min(n, Math.max(1000, Math.floor((1 << 30) / size)));
 	const track = createTrack(broadcast, `payload[${size}]`);
 	const subscriber = await subscribe(track);
@@ -202,13 +199,9 @@ async function payload(broadcast: BroadcastProducer.BroadcastProducer, size: num
 	track[Symbol.dispose]();
 	const start = begin();
 	for (let i = 0; i < calls; i++) {
-		const bytes = FrameFrame.payloadGet(read);
-		sink += bytes.at(0)!;
-		bytes[Symbol.dispose]();
+		sink += read.payload.at(0)!;
 	}
-	const ns = end(start, `payload[${size}]`, calls);
-	read[Symbol.dispose]();
-	return ns;
+	return end(start, `payload[${size}]`, calls);
 }
 
 async function round(): Promise<Map<string, Span>> {
@@ -286,7 +279,6 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
-			last?.[Symbol.dispose]();
 			last = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
 		}
 		reader[Symbol.dispose]();
@@ -308,7 +300,7 @@ async function round(): Promise<Map<string, Span>> {
 		for (let f = 0; f < frames; f++) {
 			const pending = GroupConsumer.readFrame(reader);
 			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
-			some(ok(await pending, "readFrame"), "readFrame")[Symbol.dispose]();
+			some(ok(await pending, "readFrame"), "readFrame");
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -339,7 +331,7 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			permits.give();
-			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame")[Symbol.dispose]();
+			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
 		}
 		reader[Symbol.dispose]();
 		permits.give();
@@ -351,15 +343,12 @@ async function round(): Promise<Map<string, Span>> {
 
 	for (const size of sizes) out.set(`mbps:${size}`, await throughput(broadcast, size));
 
-	// The last frame's 100 bytes, handed to JavaScript, one of them read, and disposed.
+	// The last frame's 100 bytes, a field of the record JavaScript holds, and one of them read.
 	start = begin();
 	for (let i = 0; i < n; i++) {
-		const bytes = FrameFrame.payloadGet(last!);
-		sink += bytes.at(0)!;
-		bytes[Symbol.dispose]();
+		sink += last!.payload.at(0)!;
 	}
 	out.set("payload", end(start, "payload"));
-	last![Symbol.dispose]();
 
 	for (const size of payloads) out.set(`payload:${size}`, await payload(broadcast, size));
 	broadcast[Symbol.dispose]();

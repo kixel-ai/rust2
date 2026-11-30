@@ -116,8 +116,8 @@ Future<void> local() async {
   expect(!ready, 'a read waits for a frame');
   writer.writeFrame(moq.Timestamp.unscaled(moq.U64(0)), utf8.encode('hello'));
   final hello = (await read.timeout(const Duration(seconds: 5)))!;
-  expect(utf8.decode(hello.payloadGet) == 'hello', 'a frame has its payload');
-  expect(hello.timestampGet.scale() == null, "an untimed frame's timestamp has no scale");
+  expect(utf8.decode(hello.payload) == 'hello', 'a frame has its payload');
+  expect(hello.timestamp.scale() == null, "an untimed frame's timestamp has no scale");
   // When it arrived: kio's clock's `Instant`, from kio's own export.
   expect(moq.clockNow().checkedDurationSince(hello.arrived()) != null, 'a frame arrived before now');
 
@@ -142,7 +142,7 @@ Future<void> local() async {
   writer.writeFrame(moq.Timestamp.unscaled(moq.U64(0)), Uint8List.fromList(world));
   writer.finish();
   final last = await first.readFrame();
-  expect(same(last?.payloadGet, world), 'the last frame reads');
+  expect(same(last?.payload, world), 'the last frame reads');
   expect(await first.readFrame() == null, 'a finished group reads null');
 }
 
@@ -258,7 +258,7 @@ Future<void> catalog() async {
   status.update(on, moq.Timestamp.fromMillis(moq.U64(1)));
   on.close();
   final latest = await (await status.consume().recvGroup())?.readFrame();
-  expect(latest != null && utf8.decode(latest.payloadGet) == '{"on":true}', 'a subscriber reads the latest value');
+  expect(latest != null && utf8.decode(latest.payload) == '{"on":true}', 'a subscriber reads the latest value');
   producer.mutate((lent) {
     final sections = lent.extGet;
     sections.set('app', moq.Json.parse('{"v": [1, true]}'));
@@ -381,7 +381,7 @@ Future<void> session() async {
   final subscriber = await broadcast.track('video').subscribe(null);
   final group = await subscriber.recvGroup();
   final frame = await group?.readFrame();
-  expect(frame != null && utf8.decode(frame.payloadGet) == 'hello', 'a session reads the frame the server serves');
+  expect(frame != null && utf8.decode(frame.payload) == 'hello', 'a session reads the frame the server serves');
 
   await established.close_();
   await client.close_();

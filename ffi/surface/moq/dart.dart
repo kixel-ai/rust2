@@ -564,6 +564,14 @@ final class FrameInfo {
 	const FrameInfo({required this.size, required this.timestamp});
 	String debug();
 }
+final class FrameFrame {
+	final Timestamp timestamp;
+	final typed.Uint8List payload;
+	FrameFrame copyWith({Timestamp? timestamp, typed.Uint8List? payload});
+	String debug();
+	factory FrameFrame.new_(Timestamp timestamp, typed.Uint8List payload);
+	ClockInstant arrived();
+}
 final class GroupInfo implements Comparable<GroupInfo> {
 	final U64 start;
 	const GroupInfo({required this.start});
@@ -3244,16 +3252,6 @@ final class FrameProducer extends _Object {
 	void abort(Error err);
 	U64 get sizeGet;
 	Timestamp get timestampGet;
-}
-final class FrameFrame extends _Object {
-	String debug();
-	FrameFrame clone();
-	Timestamp get timestampGet;
-	void timestampSet(Timestamp value);
-	typed.Uint8List get payloadGet;
-	void payloadSet(typed.Uint8List value);
-	factory FrameFrame(Timestamp timestamp, typed.Uint8List payload);
-	ClockInstant arrived();
 }
 final class FrameConsumer extends _Object {
 	FrameConsumer clone();

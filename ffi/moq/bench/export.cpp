@@ -165,7 +165,7 @@ span throughput(const moq::broadcast_Producer &broadcast, std::uint64_t &micros,
 		for (int f = 0; f < frames; f++) {
 			must(group.write_frame(at, payload), "write_frame");
 			auto read = ready(reader.read_frame(), "read_frame");
-			sum += read.payload_get().data()[0];
+			sum += read.payload.data()[0];
 		}
 		must(std::move(group).finish(), "finish");
 	}
@@ -316,10 +316,12 @@ void round(bool print) {
 		woken = end(start, "woken");
 	}
 
-	// The last frame's 100 bytes, owned without a copy, then freed.
+	// The last frame's 100 bytes, a field of the record C++ holds, read through a volatile
+	// pointer so each iteration loads it.
+	auto *volatile kept = &*last;
 	start = begin();
 	for (int i = 0; i < n; i++) {
-		sum += last->payload_get().data()[0];
+		sum += kept->payload.data()[0];
 	}
 	span payload = end(start, "payload");
 

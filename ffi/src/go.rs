@@ -760,6 +760,12 @@ impl<'a> Gen<'a> {
 			\t*position = C.uint64_t(at)\n\treturn true\n}}\n\n"
 		);
 		out.push_str(RUNTIME);
+		if self.abi.api.copies() {
+			let _ = write!(
+				out,
+				"\n// Proven_ is whether the library runs the bodies the export read, which a read of a\n// record's private field in place of its method needs: else each is a call as any other.\nvar Proven_ = bool(C.{p}_proven())\n"
+			);
+		}
 		out
 	}
 
@@ -2124,8 +2130,16 @@ impl<'a> Gen<'a> {
 			.map(|(name, f)| (name, self.go(&f.ty)))
 			.collect();
 		let mut members: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
+		// Rust's private field is exported for the generated packages, which convert a record
+		// of another's: Go makes one only through the type's functions or a copy, `copy :=
+		// frame; copy.Payload = p`, which keeps it.
 		let body: String = (record.fields.iter().zip(&fields))
-			.map(|(f, (name, go))| format!("{}\t{name} {go}\n", docs(&f.docs, f.deprecated.as_deref(), "\t")))
+			.map(|(f, (name, go))| match f.private {
+				true => format!(
+					"\t// {name} is Rust's private field, for the generated packages: use none of it.\n\t{name} {go}\n"
+				),
+				false => format!("{}\t{name} {go}\n", docs(&f.docs, f.deprecated.as_deref(), "\t")),
+			})
 			.collect();
 		let text = format!("{name} is `{rust}`.\n\n{}", record.docs);
 		let _ = write!(
@@ -2152,10 +2166,15 @@ impl<'a> Gen<'a> {
 		let record = &self.abi.api.records[i];
 		let taken = self.trait_methods(&Type::Record(i), record.traits);
 		let names = field_names(&record.fields, &taken);
-		for (f, name) in record.fields.iter().zip(&names) {
+		for (f, name) in record.fields.iter().zip(&names).filter(|(f, _)| !f.private) {
 			crate::lock::field(&mut self.locked, &record.shown, &f.name, name);
 		}
-		names
+		(record.fields.iter().zip(names))
+			.map(|(f, name)| match f.private {
+				true => format!("{name}_"),
+				false => name,
+			})
+			.collect()
 	}
 
 	/// The Go names of a data enum's variant's fields, clear of the methods its traits add.
@@ -3040,6 +3059,15 @@ impl<'a> Gen<'a> {
 						true => "*",
 						false => "",
 					};
+					// A copy of a private field, read from this one where the library runs the
+					// body the export read.
+					if let (Some(k), Type::Record(i), true) = (function.copies, &ty, everywhere) {
+						let field = self.record_fields(*i).swap_remove(k);
+						let proven = self.qualify(Packages::RT, "Proven_");
+						let mut values = vec![format!("self.{field}")];
+						values.extend((results.len() > 1).then(|| "nil".to_string()));
+						prelude.push(format!("if {proven} {{\n\treturn {}\n}}", values.join(", ")));
+					}
 					prelude.push(format!("c_self_ := lower_{c}({a}{deref}self)"));
 					args.push("c_self_".to_string());
 					checked |= self.fails(&ty);

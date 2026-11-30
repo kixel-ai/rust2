@@ -431,6 +431,7 @@ function instantiate(path: string | URL, glue: Glue): void {
 	space = glue.space;
 	target = BigInt(built);
 	w = exports;
+	proven = Object.hasOwn(exports, `${glue.prefix}_proven`) && exports[`${glue.prefix}_proven`]() === true;
 	committed = 0;
 	top = BOTTOM;
 	const p = alloc(6 * WORD, WORD);

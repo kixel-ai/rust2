@@ -180,6 +180,11 @@ def code(c):
 	return ord(c)
 
 
+# A copy of frame with payload in place of its own: its private field copied with it.
+def recopied(frame, payload):
+	return frame.__replace__(payload=payload)
+
+
 def reversed(items):
 	return items[::-1]
 
@@ -1403,6 +1408,15 @@ def idioms():
 	if sys.version_info >= (3, 13):
 		check(copy.replace(p, y=7) == api.Point(1, 7), "copy.replace")
 	check(copy.copy(p) == p and copy.copy(p) is not p, "copy")
+	frame = api.Frame.new(1, b"ab")
+	check(api.Frame.__match_args__ == ("seq", "payload") and [f.name for f in dataclasses.fields(frame)] == ["seq", "payload"], "a private field is no field")
+	check(frame.arrived() == frame._arrived and copy.copy(frame).arrived() == frame.arrived(), "a copy keeps the private field")
+	with contextlib.suppress(TypeError):
+		api.Frame()
+		check(False, "only Rust makes a record with a private field")
+	with contextlib.suppress(TypeError):
+		frame.__replace__(_arrived=frame._arrived)
+		check(False, "a copy sets only pub fields")
 	match api.Platform.Native(64):
 		case api.Platform.Native(bits):
 			check(bits == 64, "matched positionally")

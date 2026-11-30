@@ -1983,9 +1983,14 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 				unreachable.push(format!("{class}: {method}"));
 			}
 		}
-		// A data class or an exception Java makes.
+		// A data class or an exception Java makes, but a record with a private field, whose
+		// internal getter Kotlin names with its module, which Java makes no more than Kotlin does.
 		let data = methods.iter().any(|m| m.contains(" copy(") || m.contains(" copy-"));
-		if (data || header.contains(" extends java.lang.Exception")) && !made {
+		let sealed = methods.iter().any(|m| {
+			let name = name(m);
+			name.starts_with("get_") && name.contains('$')
+		});
+		if (data && !sealed || header.contains(" extends java.lang.Exception")) && !made {
 			unreachable.push(format!("{class}: no constructor"));
 		}
 	}

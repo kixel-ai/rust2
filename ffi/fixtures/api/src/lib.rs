@@ -2349,6 +2349,62 @@ impl Message {
 	}
 }
 
+/// A frame: a record whose private field is an opaque value's bytes it carries, as moq's
+/// `Frame` is, so a language makes one only by `new` or a copy, reads `arrived` without a
+/// call, and a list of them crosses with no handle.
+#[derive(Clone, Debug)]
+pub struct Frame {
+	pub seq: u64,
+	pub payload: Bytes,
+	arrived: Moment,
+}
+
+impl Frame {
+	/// A frame of `payload`, arrived at `seq` hundredths of a second.
+	pub fn new(seq: u64, payload: Bytes) -> Self {
+		Self {
+			seq,
+			payload,
+			arrived: Moment::new(seq, 100).expect("a rate of 100"),
+		}
+	}
+
+	/// When it arrived: a copy of its private field, which a binding reads in place.
+	pub fn arrived(&self) -> Moment {
+		self.arrived
+	}
+
+	/// Whole milliseconds from its arrival to `now`'s, through a call, which reads the
+	/// private field Rust got back.
+	pub fn age(&self, now: Moment) -> u64 {
+		now.millis().wrapping_sub(self.arrived.millis())
+	}
+
+	/// It, arrived again `ticks` later: a change of its private field in Rust, returned.
+	pub fn delayed(&self, ticks: u64) -> Self {
+		Self {
+			arrived: self.arrived.after(ticks),
+			..self.clone()
+		}
+	}
+}
+
+/// `n` frames, each arrived at its own time: a list of records with private fields, which
+/// crosses with no handle.
+pub fn frames(n: u64) -> Vec<Frame> {
+	(1..=n)
+		.map(|seq| Frame::new(seq * 3, Bytes::from(vec![b'f'; seq as usize])))
+		.collect()
+}
+
+/// Each frame's sequence, payload length, and arrival in milliseconds, summed: a slice of
+/// records with private fields, which Rust reads back as they were made.
+pub fn frames_weight(frames: &[Frame]) -> u64 {
+	(frames.iter())
+		.map(|f| f.seq + f.payload.len() as u64 + f.arrived.millis())
+		.sum()
+}
+
 /// A sink: a callback interface, implemented in C.
 pub trait Log: Send + Sync {
 	/// Whether the line was kept.

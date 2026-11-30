@@ -225,6 +225,8 @@ pub(crate) fn bare_function(f: &Function) -> Function {
 		f.on = On::ALL;
 		// Merged apart, as a trait's leaves are.
 		f.leaf = false;
+		// Merged apart too: a body one target copies a field in, another may compute.
+		f.copies = None;
 		// Merged to the greatest, as a target's layout may decide it.
 		if let Access::Field {
 			read, unfrozen, copy, ..
@@ -658,6 +660,10 @@ impl Merged {
 			}
 			ours[at].on.0 |= function.on.0;
 			ours[at].leaf &= function.leaf;
+			// Read in place only where every target's body copies the same field.
+			if ours[at].copies != function.copies {
+				ours[at].copies = None;
+			}
 			linked(&mut ours[at].docs, function.docs);
 		}
 		ours
@@ -1095,6 +1101,7 @@ mod tests {
 					docs: String::new(),
 					deprecated: None,
 					ty: Type::Enum(ty),
+					private: false,
 				}],
 				tuple: true,
 				on: On(variant),
@@ -1193,6 +1200,7 @@ mod tests {
 				unfrozen,
 				copy: read != Read::Take,
 			},
+			copies: None,
 			instance: None,
 			home: Home::default(),
 		};

@@ -358,6 +358,42 @@ fn main() {
 	message.stamp = None;
 	println!("stamp {}", message.stamp.is_some());
 
+	// A record with a private field: made only by `new` or a copy, its field read only
+	// through `arrived`, which copies it, and a list of them crossing with no handle.
+	let frame = api::Frame::new(5, Bytes::from_static(b"five"));
+	let now = api::Moment::new(200, 100).unwrap();
+	println!(
+		"frame {} {} {} {}",
+		frame.seq,
+		String::from_utf8_lossy(&frame.payload),
+		frame.arrived().millis(),
+		frame.age(now)
+	);
+	let edited = recopied(&frame, Bytes::from_static(b"edited"));
+	let late = frame.delayed(100);
+	println!(
+		"recopied {} {} {} {} {}",
+		String::from_utf8_lossy(&edited.payload),
+		edited.arrived().millis(),
+		String::from_utf8_lossy(&frame.payload),
+		late.arrived().millis(),
+		late.age(now)
+	);
+	let frames = api::frames(3);
+	println!(
+		"frames {}",
+		frames
+			.iter()
+			.map(|f| format!("{}:{}:{}", f.seq, f.payload.len(), f.arrived().millis()))
+			.collect::<Vec<_>>()
+			.join(" ")
+	);
+	println!(
+		"weighed {} {}",
+		api::frames_weight(&frames),
+		api::frames_weight(&[frame.clone(), edited.clone(), late.clone()])
+	);
+
 	// A value past a word, copied across: a closure takes and returns one by value.
 	let moment = api::Moment::new(1500, 1000).unwrap();
 	println!("moment {} {}", moment.millis(), api::Moment::new(1, 0).is_none());
@@ -1402,6 +1438,14 @@ fn unspelled() -> std::path::PathBuf {
 }
 
 /// Lowercase hex of `bytes`, two digits each.
+/// `frame` with `payload` in place of its own: a copy changed, as each language copies a
+/// record with a private field and assigns its `pub` field in its own idiom.
+fn recopied(frame: &api::Frame, payload: Bytes) -> api::Frame {
+	let mut copy = frame.clone();
+	copy.payload = payload;
+	copy
+}
+
 fn hex(bytes: &[u8]) -> String {
 	bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

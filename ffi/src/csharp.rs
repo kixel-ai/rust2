@@ -330,6 +330,14 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	cs.push('\n');
 	// The C functions and the runtime's, each blittable.
 	let unity_lib = "__Internal";
+	let copies = abi.api.copies();
+	let (proven_set, proven_decl) = match copies {
+		true => (
+			"\t\tProven = proven() != 0;\n",
+			"\t/// Whether the library runs the bodies the export read, which a read of a record's private\n\t/// field in place of its method needs: else each is a call as any other.\n\tinternal static readonly bool Proven;\n\n",
+		),
+		false => ("", ""),
+	};
 	let _ = write!(
 		cs,
 		"internal static unsafe partial class Native\n{{\n\
@@ -343,7 +351,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t/// A mismatch throws from every use after.\n\
 		\tstatic Native()\n\t{{\n\
 		\t\tif (contract() != Contract)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library are from different builds\");\n\t\t}}\n\
-		\t\tTarget = (int)target();\n\t}}\n\n\
+		\t\tTarget = (int)target();\n{proven_set}\t}}\n\n{proven_decl}\
 		\tinternal static int HashBytes(ReadOnlySpan<byte> bytes)\n\t{{\n\t\tunchecked\n\t\t{{\n\t\t\tvar h = (int)2166136261;\n\t\t\tforeach (var b in bytes)\n\t\t\t{{\n\t\t\t\th = (h ^ b) * 16777619;\n\t\t\t}}\n\t\t\treturn h;\n\t\t}}\n\t}}\n\n"
 	);
 	for (name, params, ret) in [
@@ -354,7 +362,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		("buf_clone", "Buf buf", "Buf"),
 		("status_message", "int status", "byte*"),
 		("close_drain", "IntPtr handle", "byte"),
-	] {
+	]
+	.into_iter()
+	.chain(copies.then_some(("proven", "", "byte")))
+	{
 		let _ = write!(
 			cs,
 			"\t[DllImport(Lib, EntryPoint = \"{p}_{name}\", CallingConvention = CallingConvention.Cdecl)]\n\tinternal static extern {ret} {name}({params});\n\n"
@@ -1240,7 +1251,14 @@ impl<'a> Gen<'a> {
 			let name = self.class(&abi.record(i));
 			let taken = self.base_members(&Type::Record(i), &name);
 			let rust = record.fields.iter().map(|f| f.name.as_str()).collect();
-			self.record_fields.push(apart(rust, &taken));
+			// Rust's private field is internal, in lower case and `_` as the runtime's own are.
+			let names = (record.fields.iter().zip(apart(rust, &taken)))
+				.map(|(f, name)| match f.private {
+					true => format!("{}{}_", name[..1].to_lowercase(), &name[1..]),
+					false => name,
+				})
+				.collect();
+			self.record_fields.push(names);
 		}
 		for (i, e) in api.enums.iter().enumerate() {
 			let name = self.class(&abi.enumeration(i));
@@ -1922,16 +1940,33 @@ impl<'a> Gen<'a> {
 			let names = ctor_params(record.fields.iter().map(|f| f.name.as_str()));
 			for (f, param) in record.fields.iter().zip(names) {
 				let member = self.field_member(i, &f.name);
-				crate::lock::field(&mut self.locked, &record.shown, &f.name, &member);
 				members.push(member.clone());
-				let _ = writeln!(body, "{}\tpublic {} {member};", docs(&f.docs, "\t"), self.cs(&f.ty));
+				match f.private {
+					true => {
+						let _ = writeln!(
+							body,
+							"\t/// Rust's private field, which only Rust reads or writes.\n\tinternal {} {member};",
+							self.cs(&f.ty)
+						);
+					}
+					false => {
+						crate::lock::field(&mut self.locked, &record.shown, &f.name, &member);
+						let _ = writeln!(body, "{}\tpublic {} {member};", docs(&f.docs, "\t"), self.cs(&f.ty));
+					}
+				}
 				params.push(format!("{} {param}", self.cs(&f.ty)));
 				sets.push(format!("\t\tthis.{member} = {param};"));
 			}
+			// Rust's private field, which only Rust sets: C# makes one only through the type's
+			// own functions or a copy, `var copy = frame; copy.Payload = p;`, which keeps it.
+			let access = match record.fields.iter().any(|f| f.private) {
+				true => "internal",
+				false => "public",
+			};
 			if !record.fields.is_empty() {
 				let _ = write!(
 					body,
-					"\n\tpublic {name}({})\n\t{{\n{}\n\t}}\n\n",
+					"\n\t{access} {name}({})\n\t{{\n{}\n\t}}\n\n",
 					params.join(", "),
 					sets.join("\n")
 				);
@@ -2572,6 +2607,23 @@ impl<'a> Gen<'a> {
 		let everywhere = abi.api.everywhere(function.on);
 		if !everywhere {
 			pre.push(format!("Native.On({}, \"{c_name}\");", function.on.0 & abi.api.all().0));
+		}
+		// A copy of a private field, read from this one where the library runs the body the
+		// export read.
+		if let (
+			Some(k),
+			Some(Owner {
+				ty: Type::Record(i),
+				extension: false,
+				..
+			}),
+			Some(_),
+		) = (abi.api.copied(function), owner, receiver)
+		{
+			pre.push(format!(
+				"if (Native.Proven)\n\t\t{{\n\t\t\treturn this.{};\n\t\t}}",
+				self.record_fields[*i][k]
+			));
 		}
 		let mut arena = false;
 		let mut args: Vec<Arg> = Vec::new();

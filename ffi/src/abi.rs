@@ -1773,6 +1773,7 @@ impl<'a> Abi<'a> {
 		for runtime in [
 			"contract",
 			"target",
+			"proven",
 			"status",
 			"status_message",
 			"buf",

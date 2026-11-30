@@ -705,6 +705,11 @@ impl<'a> Header<'a> {
 			"\nnamespace detail {{\n\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n}} // namespace detail\n",
 			upper = p.to_uppercase()
 		));
+		if abi.api.copies() {
+			self.line(format!(
+				"namespace detail {{\n\n// Whether the library runs the bodies the export read, so a record's method that only\n// copies out its private field reads it in place.\ninline const bool proven = ::{p}_proven();\n\n}} // namespace detail\n"
+			));
+		}
 		let mut aliases = fixed_aliases(abi);
 		aliases.extend(abi.ranges.keys().map(|name| (self.name(name), name.clone())));
 		for (alias, c) in aliases {
@@ -1033,9 +1038,20 @@ impl<'a> Header<'a> {
 			hash: false,
 			..record.traits
 		};
-		let rust: Vec<String> = record.fields.iter().map(|f| f.name.clone()).collect();
+		let rust: Vec<String> = (record.fields.iter())
+			.filter(|f| !f.private)
+			.map(|f| f.name.clone())
+			.collect();
 		let members = Self::made(emitted, &name);
-		let fields = named(&rust, |n| members.iter().any(|t| t == n));
+		let named = named(&rust, |n| members.iter().any(|t| t == n));
+		// A private field is the private member `sealed_`, which only the binding reads.
+		let mut public = named.into_iter();
+		let fields: Vec<String> = (record.fields.iter())
+			.map(|f| match f.private {
+				true => "sealed_".to_string(),
+				false => public.next().expect("a name for each pub field"),
+			})
+			.collect();
 		let mut taken = fields.clone();
 		taken.extend(made);
 		taken.push(name);
@@ -1398,10 +1414,8 @@ impl<'a> Header<'a> {
 				}
 				let name = self.name(&c);
 				let (fields, taken) = self.fields(*i);
-				let mut body: Vec<String> = record
-					.fields
-					.iter()
-					.zip(&fields)
+				let mut body: Vec<String> = (record.fields.iter().zip(&fields))
+					.filter(|(f, _)| !f.private)
 					.map(|(f, field)| {
 						format!(
 							"{}\t{}{} {field}{};",
@@ -1481,6 +1495,30 @@ impl<'a> Header<'a> {
 							docs(text.trim(), ""),
 							suffixed(record.deprecated.as_deref()),
 							body.join("\n"),
+							d = self.d()
+						));
+					}
+					// A private field, which only Rust reads or writes: the binding makes one of
+					// its fields, and C++ copies one, but makes none of its own.
+					None if record.fields.iter().any(|f| f.private) => {
+						// Its parameters are `f0`, `f1`, ..., which shadow no member.
+						let params: Vec<String> = (record.fields.iter().enumerate())
+							.map(|(n, f)| format!("{} f{n}", self.owned(&f.ty)))
+							.collect();
+						let inits: Vec<String> = (fields.iter().enumerate())
+							.map(|(n, field)| format!("{field}(::std::move(f{n}))"))
+							.collect();
+						let private = (record.fields.iter())
+							.find(|f| f.private)
+							.map(|f| self.owned(&f.ty))
+							.expect("a private field");
+						self.line(format!(
+							"{}struct{} {name} {{\n{}\n\nprivate:\n\tfriend struct {d}::access;\n\n\t{name}({}) : {} {{}}\n\n\t{private} sealed_;\n}};\n",
+							docs(&record.docs, ""),
+							suffixed(record.deprecated.as_deref()),
+							body.join("\n"),
+							params.join(", "),
+							inits.join(", "),
 							d = self.d()
 						));
 					}
@@ -1625,15 +1663,31 @@ impl<'a> Header<'a> {
 				));
 				continue;
 			}
+			let d = self.d();
 			let lowered: Vec<String> = (record.fields.iter())
 				.zip(self.fields(i).0)
-				.map(|(f, field)| self.lower(&f.ty, &format!("v.{field}")))
+				.map(|(f, field)| match f.private {
+					true => self.lower(&f.ty, &format!("{d}::access::sealed(v)")),
+					false => self.lower(&f.ty, &format!("v.{field}")),
+				})
 				.collect();
 			let lifted: Vec<String> = record
 				.fields
 				.iter()
 				.map(|f| self.lift(&f.ty, &format!("c.{}", abi::escape(&f.name))))
 				.collect();
+			if record.fields.iter().any(|f| f.private) {
+				let arena = self.arena_param(&Type::Record(i));
+				self.line(format!(
+					"inline ::{c} lower(const ::{ns}::{name} &v{arena}) {{\n\treturn ::{c}{{{}}};\n}}\n",
+					lowered.join(", ")
+				));
+				self.line(format!(
+					"inline ::{ns}::{name} lift(const ::{c} &c) {{\n\treturn {d}::access::seal<::{ns}::{name}>({});\n}}\n",
+					lifted.join(", ")
+				));
+				continue;
+			}
 			let (v, cc) = match record.fields.is_empty() {
 				true => ("", ""),
 				false => (" &v", " &c"),
@@ -1847,6 +1901,10 @@ impl<'a> Header<'a> {
 		}
 		if lowered.iter().any(|ty| self.arena(ty)) {
 			prelude.insert(0, format!("{d}::arena a_;"));
+		}
+		// A copy of the private field, read from this one where the library runs the body read.
+		if self.abi.api.copied(function).is_some() && !free {
+			prelude.insert(0, format!("if ({d}::proven) {{\n\t\treturn sealed_;\n\t}}"));
 		}
 		let mut templates = Vec::new();
 		// Whether an argument takes Rust's bytes from its parameter, and the arguments that

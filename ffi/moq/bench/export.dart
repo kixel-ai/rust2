@@ -128,8 +128,7 @@ Future<Span> throughput(moq.BroadcastProducer broadcast, int size) async {
     for (var f = 0; f < frames; f++) {
       group.writeFrame(at, frame);
       final read = (await reader.readFrame())!;
-      sink += read.payloadGet[0];
-      read.close();
+      sink += read.payload[0];
     }
     reader.close();
     group.finish().close();
@@ -244,7 +243,6 @@ Future<Map<String, Span>> round() async {
     final reader = (await subscriber.recvGroup())!;
     for (var f = 0; f < frames; f++) {
       group.writeFrame(at, frame);
-      last?.close();
       last = (await reader.readFrame())!;
     }
     reader.close();
@@ -267,7 +265,7 @@ Future<Map<String, Span>> round() async {
     for (var f = 0; f < frames; f++) {
       final pending = reader.readFrame();
       group.writeFrame(at, frame);
-      (await pending)!.close();
+      await pending;
     }
     reader.close();
     group.finish().close();
@@ -303,7 +301,7 @@ Future<Map<String, Span>> round() async {
     final reader = (await subscriber.recvGroup())!;
     for (var f = 0; f < frames; f++) {
       permits.add(null);
-      (await reader.readFrame())!.close();
+      await reader.readFrame();
     }
     reader.close();
     permits.add(null);
@@ -318,13 +316,12 @@ Future<Map<String, Span>> round() async {
     out['mbps:$size'] = await throughput(broadcast, size);
   }
 
-  // The last frame's 100 bytes, copied into a list, and one of them read.
+  // The last frame's 100 bytes, a field of the record Dart holds, and one of them read.
   start = begin();
   for (var i = 0; i < n; i++) {
-    sink += last!.payloadGet[0];
+    sink += last!.payload[0];
   }
   out['payload'] = end(start, 'payload');
-  last!.close();
   broadcast.close();
   return out;
 }

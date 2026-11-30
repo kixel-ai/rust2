@@ -205,6 +205,13 @@ export let w: Exports = new Proxy(
 	},
 );
 
+/**
+ * Whether the library runs the bodies the export read, which a read of a record's private
+ * field in place of its method needs: else each is a call as any other. Its C function is
+ * only in a library that has such a method.
+ */
+export let proven = false;
+
 // #region web memory
 let memory: WebAssembly.Memory;
 let view = new DataView(new ArrayBuffer(0));
@@ -1982,6 +1989,7 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 		throw new Error(`${glue.file}: the module was built for another target than wasm32-wasip1`);
 	}
 	w = exports;
+	proven = Object.hasOwn(exports, `${prefix}_proven`) && exports[`${prefix}_proven`]() === 1;
 	base = exports[`${space}_alloc`](STACK, 16);
 	const p = exports[`${space}_fns`]();
 	const d = dv();

@@ -112,8 +112,7 @@ async def throughput(broadcast, micros, size):
 		for _ in range(FRAMES):
 			group.write_frame(at, frame)
 			read = await reader.read_frame()
-			with read.payload_get as payload:
-				total += payload[0]
+			total += read.payload[0]
 		group.finish()
 	wall, cpu = end(start, name.encode(), groups * FRAMES * size)
 	return (1e3 / wall, 1e3 / cpu), micros
@@ -272,11 +271,10 @@ def round(loop, measured):
 
 	last = loop.run_until_complete(reads())
 
-	# The last frame's 100 bytes, lent without a copy, then released.
+	# The last frame's 100 bytes, a field of the record Python holds, and one of them read.
 	start = begin()
 	for _ in range(N):
-		with last.payload_get as payload:
-			payload[0]
+		last.payload[0]
 	out["payload"] = end(start, b"payload")
 	return out
 

@@ -113,6 +113,7 @@ func Find(haystack p_rt.Bytes, needle p_rt.Bytes) *p_rt.Tuple2[uint, uint]
 func Fingerprint(hex string) ([4]byte, error)
 func FirstOf(items []string) (*string, error)
 func Flip(ip p_rt.IpAddr) p_rt.IpAddr
+func FramesWeight(frames []Frame) uint64
 func GREETINGS() []string
 func Greet(name string, shape Shape) (string, error)
 func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
@@ -1111,6 +1112,17 @@ func (self *Forged) Equal(other *Forged) (bool, error)
 func (self *Forged) GoString() string
 func (self *Forged) NGet() (uint64, error)
 func (self *Forged) NSet(value uint64) error
+type Frame struct {
+	Seq     uint64
+	Payload p_rt.Bytes
+	Arrived_ Moment
+}
+func Frames(n uint64) []Frame
+func NewFrame(seq uint64, payload p_rt.Bytes) Frame
+func (self Frame) Age(now Moment) uint64
+func (self Frame) Arrived() Moment
+func (self Frame) Delayed(ticks uint64) Frame
+func (self Frame) GoString() string
 type Gap struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2186,6 +2198,7 @@ VARIABLES
 var ErrBorrowed = errors.New("borrowed")
 var ErrClosed = errors.New("closed")
 var ErrInvalid = errors.New("invalid")
+var Proven_ = bool(C.api_proven())
 
 FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)

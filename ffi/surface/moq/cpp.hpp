@@ -6065,18 +6065,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::uint64_t size_get() const;
 		RUST2_FFI_CALLABLE ::moq::Timestamp timestamp_get() const;
 	};
-	class RUST2_FFI_CONSUMABLE frame_Frame {
-		RUST2_FFI_UNCONSUMED frame_Frame(frame_Frame &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		frame_Frame &operator=(frame_Frame &&other) noexcept = default;
-		RUST2_FFI_CALLABLE frame_Frame clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		RUST2_FFI_CALLABLE ::moq::Timestamp timestamp_get() const;
-		RUST2_FFI_CALLABLE void timestamp_set(const ::moq::Timestamp &value);
-		RUST2_FFI_CALLABLE ::moq::buf payload_get() const;
-		RUST2_FFI_CALLABLE void payload_set(::moq::input value);
-		static ::moq::frame_Frame new_(const ::moq::Timestamp &timestamp, ::moq::input payload);
-		RUST2_FFI_CALLABLE ::moq::clock_Instant arrived() const;
-	};
 	class RUST2_FFI_CONSUMABLE frame_Consumer {
 		RUST2_FFI_UNCONSUMED frame_Consumer(frame_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		frame_Consumer &operator=(frame_Consumer &&other) noexcept = default;
@@ -6900,6 +6888,13 @@ namespace moq {
 		::std::uint64_t size;
 		::moq::Timestamp timestamp;
 		::moq::buf debug() const;
+	};
+	struct frame_Frame {
+		::moq::Timestamp timestamp;
+		::moq::buf payload;
+		::moq::buf debug() const;
+		static ::moq::frame_Frame new_(const ::moq::Timestamp &timestamp_, ::moq::input payload_);
+		::moq::clock_Instant arrived() const;
 	};
 	struct group_Info {
 		::std::uint64_t start;
@@ -7804,6 +7799,7 @@ namespace moq {
 	class bandwidth_Rate;
 	struct datagram_Datagram;
 	struct frame_Info;
+	struct frame_Frame;
 	struct group_Info;
 	struct track_Delay;
 	class track_Position;
@@ -7940,7 +7936,6 @@ namespace moq {
 	class datagram_Consumer;
 	class datagram_Info;
 	class frame_Producer;
-	class frame_Frame;
 	class frame_Consumer;
 	class group_Producer;
 	class group_Finished;
