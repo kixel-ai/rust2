@@ -221,7 +221,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 			}
 			"Iterator::flat_map" if self.cx.iter_item(dest).is_some() => {
 				let it = self.iter_value(&call.args[0].node, span)?;
-				let f = self.closure(&call.args[1].node, span)?;
+				// Made before the call, as Rust makes it, since the `fun` below cannot lift a bind.
+				let f = self.closure_in(&call.args[1].node, span, Some(ops), Takes::Values)?;
 				let inner = if self.cx.stepped(call.gargs.type_at(1)) {
 					"ofSteps"
 				} else if self.cx.iterator(call.gargs.type_at(1)).is_some_and(|(_, d)| d) {

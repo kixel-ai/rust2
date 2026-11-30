@@ -67,6 +67,11 @@ deriving Repr, DecidableEq, Inhabited
 structure cases.cloning.NotClone where
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::cloning::Marked` -/
+structure cases.cloning.Marked where
+  x0 : UInt8
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::cloning::Zeroed` -/
 structure cases.cloning.Zeroed where
   x0 : UInt8
@@ -402,6 +407,14 @@ def cases.cloning.selected_clone (x : UInt8) : Rust.M UInt8 := do
   let t2 := (← cases.dup_generic (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Tagged.Clone.clone x'0))⟩) t4)
   return t2.x0
 
+def cases.cloning.Marked.Clone.clone (self : cases.cloning.Marked) : cases.cloning.Marked :=
+  ({ x0 := self.x0 ^^^ 1 } : cases.cloning.Marked)
+
+def cases.cloning.marked_clone (x : UInt8) : Rust.M UInt8 := do
+  let t4 := ({ x0 := x } : cases.cloning.Marked)
+  let t2 := (← cases.dup_generic (rustClone'0 := ⟨(fun x'0 => pure (cases.cloning.Marked.Clone.clone x'0))⟩) t4)
+  return t2.x0
+
 def cases.cloning.lazy_clone.closure0 (arg1 : Unit) (c : cases.cloning.Checked) : Bool :=
   decide (c.x0 = 1)
 
@@ -467,8 +480,9 @@ def cases.cloning.flat_lazy.closure0 (arg1 : Unit) (arg2 : UInt8) : Rust.M UInt8
 
 def cases.cloning.flat_lazy.closure1.closure0 (arg1 : UInt8) (arg2 : UInt8) : Rust.M UInt8 := do
   let c := arg2
-  let t5 := arg1
-  return (← c +? t5)
+  let t4 := arg1
+  unless ¬(c = 0) do throw "attempt to divide by zero"
+  return t4 / c
 
 def cases.cloning.flat_lazy.closure1 (arg1 : (Array UInt8)) (b : UInt8) : (List (Rust.Lazy UInt8)) := Id.run do
   let t6 := arg1

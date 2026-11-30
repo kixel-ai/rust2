@@ -22,6 +22,7 @@ use rustc_middle::ty::{self, CallerBoundsIterator as _, Interner as _, Ty, TyCtx
 
 type GenericArgsRef<'tcx> = ty::GenericArgs<'tcx>;
 use rustc_span::Span;
+use rustc_span::hygiene::{ExpnKind, MacroKind};
 
 use crate::structure::{self, Ex, Node, Op, Term, Var};
 
@@ -1021,7 +1022,7 @@ impl<'tcx> Cx<'tcx> {
 					let derived = self
 						.clone_instance(ty)
 						.and_then(|i| self.tcx.trait_impl_of_assoc(i.def_id()))
-						.is_some_and(|i| self.tcx.is_automatically_derived(i));
+						.is_some_and(|i| builtin_derived(self.tcx, i));
 					// A derived `TrivialClone` copies even when a field's `Clone` does not.
 					derived
 						&& (self.derives(def.did(), self.tcx.lang_items().trivial_clone_trait())
@@ -1090,7 +1091,7 @@ impl<'tcx> Cx<'tcx> {
 		};
 		tcx.all_impls(tr).any(|imp| {
 			matches!(tcx.type_of(imp).instantiate_identity().skip_norm_wip().kind(), ty::Adt(d, _) if d.did() == adt)
-				&& tcx.is_automatically_derived(imp)
+				&& builtin_derived(tcx, imp)
 		})
 	}
 
@@ -1569,7 +1570,7 @@ impl<'tcx> Cx<'tcx> {
 				),
 				"Map" => self.iter_state(args.type_at(0), span)?,
 				"FlatMap" => format!(
-					"({} × Option (Rust.Iter {} {}))",
+					"(Option {} × Option (Rust.Iter {} {}))",
 					self.iter_state(args.type_at(0), span)?,
 					self.iter_state(args.type_at(1), span)?,
 					self.ty(self.item(ty).expect("modeled iterator"), span)?,
@@ -2392,11 +2393,22 @@ fn sysroot(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 		.any(|p| roots.iter().any(|r| p.starts_with(r)))
 }
 
+/// Whether impl `imp` is a derive built into the compiler, whose body the models assume.
+/// `#[automatically_derived]` alone proves nothing: any macro, or a hand-written impl, can
+/// carry it.
+fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
+	let expn = tcx.def_span(imp).ctxt().outer_expn_data();
+	tcx.is_automatically_derived(imp)
+		&& matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
+		&& expn
+			.macro_def_id
+			.is_some_and(|m| tcx.crate_name(m.krate) == rustc_span::sym::core)
+}
+
 /// Whether a function is left out of the translation: a derived impl's, which is modeled
 /// structurally where it is called, or `Debug` formatting, which the translation leaves out.
 fn skipped(tcx: TyCtxt<'_>, did: DefId) -> bool {
-	tcx.impl_of_assoc(did)
-		.is_some_and(|imp| tcx.is_automatically_derived(imp))
+	tcx.impl_of_assoc(did).is_some_and(|imp| builtin_derived(tcx, imp))
 		|| tcx.trait_impl_of_assoc(did).is_some_and(|imp| {
 			Some(tcx.impl_trait_ref(imp).instantiate_identity().skip_norm_wip().def_id)
 				== tcx.get_diagnostic_item(rustc_span::sym::Debug)

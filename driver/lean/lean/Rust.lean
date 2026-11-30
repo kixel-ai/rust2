@@ -1007,21 +1007,24 @@ def map {σ α β : Type} (f : α → M β) (it : Iter σ α) : Iter σ β :=
     | (none, s) => pure (none, s)
     | (some a, s) => pure (some (← f a), s)⟩
 
-/-- `Iterator::flat_map`, stepping its current inner iterator before making the next one. -/
+/-- `Iterator::flat_map`, stepping its current inner iterator before making the next one. The
+outer iterator is dropped at its first `none`, as Rust fuses it, so a `scan` that would yield
+again is never stepped after it. -/
 def flatMap {σ τ α β : Type} (f : α → M (Iter τ β)) (it : Iter σ α) :
-    Iter (σ × Option (Iter τ β)) β :=
-  ⟨(it.state, none), step⟩
+    Iter (Option σ × Option (Iter τ β)) β :=
+  ⟨(some it.state, none), step⟩
 where
-  step : (σ × Option (Iter τ β)) → M (Option β × (σ × Option (Iter τ β)))
+  step : (Option σ × Option (Iter τ β)) → M (Option β × (Option σ × Option (Iter τ β)))
     | (s, some inner) => do
       let (x, t) ← inner.next inner.state
       match x with
       | some x => pure (some x, (s, some { inner with state := t }))
       | none => step (s, none)
-    | (s, none) => do
+    | (none, none) => pure (none, (none, none))
+    | (some s, none) => do
       match ← it.next s with
-      | (none, s) => pure (none, (s, none))
-      | (some x, s) => step (s, some (← f x))
+      | (none, _) => pure (none, (none, none))
+      | (some x, s) => step (some s, some (← f x))
   partial_fixpoint
 
 /-- `Iterator::next`, returning the iterator's updated state before the item. -/

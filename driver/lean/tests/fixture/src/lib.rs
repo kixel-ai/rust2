@@ -237,6 +237,20 @@ pub mod cases {
 			super::dup_generic(&Tagged(x, std::sync::Arc::new(NotClone))).0
 		}
 
+		/// A hand-written `Clone` carrying the attribute a derive emits, which proves no copy.
+		pub struct Marked(pub u8);
+
+		#[automatically_derived]
+		impl Clone for Marked {
+			fn clone(&self) -> Self {
+				Marked(self.0 ^ 1)
+			}
+		}
+
+		pub fn marked_clone(x: u8) -> u8 {
+			super::dup_generic(&Marked(x)).0
+		}
+
 		pub fn lazy_clone(x: u8, y: u8) -> bool {
 			[Checked(x), Checked(y)].iter().cloned().any(|c| c.0 == 1)
 		}
@@ -293,9 +307,9 @@ pub mod cases {
 			Again { item: r, left: 2 }.collect()
 		}
 
-		/// Lazy iterators flattened out of lazy items.
+		/// Lazy iterators flattened out of lazy items, whose distinct panics show their order.
 		pub fn flat_lazy(v: &[u8], w: &[u8]) -> usize {
-			v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| c + b)).count()
+			v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| b / c)).count()
 		}
 
 		pub fn extend_set(z: &Zeroed) -> Option<Zeroed> {
