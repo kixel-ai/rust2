@@ -9,7 +9,12 @@ Measure and decide two structural changes to [rust2-ffi](/ffi/README.md) before 
 
 Non-goals: changing [rust2-ts](/ts/README.md)'s JavaScript runtime or bundler model, breaking `moq`'s binding switch before spike measurements justify each ABI change, or dynamically linking Rust's unstable `libstd.so` across independently versioned releases.
 
-Implementation quests are planned only after the two spike reports land and the maintainer settles the ABI and linking choices from their measurements.
+Both spike reports have landed ([rs.* std wrappers](/bench/ffi/rs.md) and
+[multi-package exports](/bench/ffi/multi-package.md)), and the maintainer settled every
+open design pick. Implementation starts with [shared rs runtime package](/quest/m1/ffi-rs/shared-rs.md),
+which [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md),
+[check-once types](/quest/m1/ffi-rs/check-once.md), and [moq per-crate packages](/quest/m1/ffi-rs/moq-packages.md)
+all build on.
 
 ## Plan
 
@@ -28,7 +33,7 @@ Decided 2026-11-29 (maintainer, `/quest-plan` in rust2):
 - ✅ Cover the full std wrapper, `&mut` gap, and [AGENTS.md](/AGENTS.md) check-once scope in the first spike, keeping lossless primitives as type aliases such as `rs.Bool` and `rs.U32` (rejected: containers and `&mut` only; `rs.Vec` only first).
 - ✅ Extract a shared `rs` binding package and spike both native linking strategies side by side: (a) co-versioned Rust `dylib` on dynamic targets plus unified static/WASM builds on iOS/Go/web, and (b) independent C-ABI `cdylib`s (`--import api.json`) with self-freeing `rs` buffers (rejected: co-versioned `dylib` only; independent `cdylib`s only).
 
-Open overlaps to coordinate when the spikes run:
+Coordination with other quests:
 
-- [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112) (draft, `quest/m2/frame-delivery`) adds `quest/m2/future-mut-value.md`; update or retire that quest once the `rs.*` spike reports.
-- [kixel-ai/rust2#1114](https://github.com/kixel-ai/rust2/pull/1114) (draft, [codegen size](/quest/m1/ffi-size/codegen-size.md)) establishes the glue size baseline that any `rs.*` wrapper ABI must stay within.
+- `quest/m2/future-mut-value.md` (from [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)) is retired in favor of [mutable containers](/quest/m1/ffi-rs/mut-containers.md), which [frame delivery](/quest/m2/frame-delivery.md) now requires.
+- [kixel-ai/rust2#1114](https://github.com/kixel-ai/rust2/pull/1114) ([codegen size](/quest/m1/ffi-size/codegen-size.md)) establishes the glue size baseline that any `rs.*` wrapper ABI must stay within.

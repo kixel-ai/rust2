@@ -767,6 +767,39 @@ impl<'tcx> Cx<'tcx> {
 		}
 	}
 
+	/// Whether `did` is `BTreeMap` or `BTreeSet`, whose model records whether it ever held an
+	/// item.
+	fn btree(&self, did: DefId) -> bool {
+		matches!(self.std_name(did).as_str(), "BTreeMap" | "BTreeSet")
+	}
+
+	/// Whether `ty`'s Lean type holds a `BTreeMap` or `BTreeSet`, whose `==` skips the flag
+	/// Lean's `=` sees, so it has no `DecidableEq` and is compared by `==`.
+	fn holds_map(&self, ty: Ty<'tcx>) -> bool {
+		self.holds_map_in(ty, &mut HashSet::new())
+	}
+
+	fn holds_map_in(&self, ty: Ty<'tcx>, seen: &mut HashSet<DefId>) -> bool {
+		ty.walk().filter_map(|a| a.as_type()).any(|t| match t.kind() {
+			ty::Adt(def, _) if self.btree(def.did()) => true,
+			ty::Adt(def, _) if self.translated(def.did()) && !self.moq_path_ty(t) => {
+				let tcx = self.tcx;
+				let args = ty::GenericArgs::identity_for_item(tcx, def.did());
+				// A field an associated type names is the type it normalizes to, as Lean's is.
+				let env = TypingEnv::post_analysis(tcx, def.did());
+				seen.insert(def.did())
+					&& def.all_fields().any(|f| {
+						let fty = f.ty(tcx, args).skip_norm_wip();
+						let fty = tcx
+							.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(fty))
+							.unwrap_or(fty);
+						self.holds_map_in(fty, seen)
+					})
+			}
+			_ => false,
+		})
+	}
+
 	/// Whether the type's `Ord` is the lexicographic order Lean derives, and its
 	/// `PartialOrd` agrees, so a comparison and a `BTreeMap` key order as Lean's `compare`.
 	fn structural_ord(&self, ty: Ty<'tcx>) -> bool {
@@ -1014,6 +1047,8 @@ impl<'tcx> Cx<'tcx> {
 			// Its derived `Clone` copies the string the model holds.
 			ty::Adt(..) if self.moq_path_ty(ty) => true,
 			ty::Array(t, _) => self.clone_copies_in(*t, active),
+			// An empty one clones to a fresh one, which forgets that it held an item.
+			ty::Adt(def, _) if self.btree(def.did()) => false,
 			ty::Adt(def, args) => {
 				if !active.insert(ty) {
 					return false;
@@ -1851,10 +1886,19 @@ impl<'tcx> Cx<'tcx> {
 				out += "\n";
 			}
 		}
-		out += "deriving Repr, DecidableEq, Inhabited";
+		// A map's `==` is not Lean's `=`, so a type holding one derives `BEq` alone. A generic
+		// type derives both, since its parameter may hold one.
+		let ty = tcx.type_of(did).instantiate_identity().skip_norm_wip();
+		out += if self.holds_map(ty) {
+			"deriving Repr, BEq, Inhabited"
+		} else if args.types().next().is_some() {
+			"deriving Repr, DecidableEq, BEq, Inhabited"
+		} else {
+			"deriving Repr, DecidableEq, Inhabited"
+		};
 		// Only an order Rust's agrees with: Lean orders variants by declaration and Rust's
 		// derive by discriminant, so an enum whose two disagree gets none.
-		if self.structural_ord(tcx.type_of(did).instantiate_identity().skip_norm_wip()) {
+		if self.structural_ord(ty) {
 			out += ", Ord";
 		}
 		out += "\n";
@@ -2552,6 +2596,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				"Result" => "Rust.cloneResult",
 				"Vec" => "Array.mapM",
 				"VecDeque" => "Rust.VecDeque.cloneM",
+				// An empty one clones to a fresh one.
+				"BTreeMap" | "BTreeSet" if elems.iter().all(|t| self.cx.clone_copies(*t)) => {
+					let ns = self.cx.std_name(def.did());
+					return Ok(Some(format!("(pure ∘ Rust.{ns}.clone)")));
+				}
 				"BTreeMap" if self.cx.clone_copies(args.type_at(0)) => {
 					elems.remove(0);
 					"Rust.BTreeMap.cloneValues"
@@ -4356,13 +4405,19 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			let b = self.operand(&args[1].node, span)?;
 			let (a, b) = strip_lits(a, b);
 			let name = tcx.item_name(callee);
-			let prop = match name.as_str() {
-				"eq" => format!("{} = {}", a.paren(), b.paren()),
-				"ne" => format!("{} ≠ {}", a.paren(), b.paren()),
+			let (sym, beq) = match name.as_str() {
+				"eq" => ("=", "=="),
+				"ne" => ("≠", "!="),
 				_ => return refuse(span, format!("`PartialEq::{name}` is not supported")),
 			};
-			let mut ex = compound(format!("decide ({prop})"), &[&a, &b]);
-			ex.prop = Some(prop);
+			let ex = if self.cx.holds_map(self_ty) {
+				compound(format!("{} {beq} {}", a.paren(), b.paren()), &[&a, &b])
+			} else {
+				let prop = format!("{} {sym} {}", a.paren(), b.paren());
+				let mut ex = compound(format!("decide ({prop})"), &[&a, &b]);
+				ex.prop = Some(prop);
+				ex
+			};
 			self.assign(*destination, ex, span, ops)?;
 			return Ok(false);
 		}
@@ -4423,9 +4478,22 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			"Clone::clone" => {
 				let t = gargs.type_at(0);
 				let v = arg(self, 0)?;
-				let v = match self.clone_fn(t, span)? {
-					Some(f) => bound(compound(format!("{f} {}", v.paren()), &[&v])),
-					None => v,
+				// An empty one clones to a fresh one, which needs no bind when its items copy.
+				let v = match t.kind() {
+					ty::Adt(def, args)
+						if self.cx.btree(def.did())
+							&& self
+								.cx
+								.std_container(def.did(), args)
+								.is_some_and(|mut tys| tys.all(|t| self.cx.clone_copies(t))) =>
+					{
+						let ns = self.cx.std_name(def.did());
+						compound(format!("Rust.{ns}.clone {}", v.paren()), &[&v])
+					}
+					_ => match self.clone_fn(t, span)? {
+						Some(f) => bound(compound(format!("{f} {}", v.paren()), &[&v])),
+						None => v,
+					},
 				};
 				self.assign(*destination, v, span, ops)?;
 			}
@@ -4791,8 +4859,19 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(span, "a type with a `Drop` impl as a generic argument is not supported");
 				}
 				let bounds = self.cx.param_bounds(callee, param.index);
-				if eq.is_some_and(|eq| bounds.contains(&eq)) && !self.cx.structural_eq(t) {
-					return refuse(span, format!("`{t}` passed where `PartialEq` must be structural"));
+				if eq.is_some_and(|eq| bounds.contains(&eq)) {
+					if !self.cx.structural_eq(t) {
+						return refuse(span, format!("`{t}` passed where `PartialEq` must be structural"));
+					}
+					// The bound is a `DecidableEq`, which a map has none of.
+					if self.cx.holds_map(t) {
+						return refuse(
+							span,
+							format!(
+								"`{t}`, which holds a map or set, passed where `PartialEq` is bound is not supported"
+							),
+						);
+					}
 				}
 				// For a concrete type, fill the dictionary where Rust selects its implementation.
 				let ours = match t.kind() {

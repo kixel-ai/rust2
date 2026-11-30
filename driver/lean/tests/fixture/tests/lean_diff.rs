@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use fixture::cases::calls::{self, Held};
 use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, scans, steps, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, roots, scans, steps, text};
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -342,7 +342,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(57);
+	let kind = 1 + rng.below(58);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -911,6 +911,47 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || scans::scan_counted(&v));
 			outcome(&mut w, || scans::scan_looped(&v));
 			outcome(&mut w, || cloning::flat_lazy(&v, &s));
+		}
+		58 => {
+			// Bounds from few keys, out of order often, against collections empty half the time.
+			let m: BTreeMap<u8, u8> = (0..rng.below(3)).map(|_| (rng.key(), rng.byte())).collect();
+			let s: BTreeSet<u8> = (0..rng.below(3)).map(|_| rng.key()).collect();
+			let v: Vec<u8> = (0..rng.below(3)).map(|_| [0, 3, 201][rng.below(3) as usize]).collect();
+			let (k, a, b) = (rng.key(), rng.key(), rng.key());
+			w.put(&m).put(&s).put(&v).put(k).put(a).put(b);
+			outcome(&mut w, || roots::ranged(&m, &s, a, b));
+			outcome(&mut w, || roots::new_map(a, b));
+			outcome(&mut w, || roots::default_map(a, b));
+			outcome(&mut w, || roots::taken(m.clone(), a, b));
+			outcome(&mut w, || roots::removed(m.clone(), k, a, b));
+			outcome(&mut w, || roots::popped(m.clone(), k, a, b));
+			outcome(&mut w, || roots::retained(m.clone(), k, a, b));
+			outcome(&mut w, || roots::cloned(m.clone(), k, a, b));
+			outcome(&mut w, || roots::entered(m.clone(), k, a, b));
+			outcome(&mut w, || roots::or_inserted(m.clone(), k, a, b));
+			outcome(&mut w, || roots::compared(k));
+			outcome(&mut w, || roots::new_set(a, b));
+			outcome(&mut w, || roots::from_none(a, b));
+			outcome(&mut w, || roots::collected(&v, a, b));
+			outcome(&mut w, || roots::extended(&v, a, b));
+			outcome(&mut w, || roots::set_removed(s.clone(), k, a, b));
+			outcome(&mut w, || roots::set_popped(s.clone(), k, a, b));
+			outcome(&mut w, || roots::set_cloned(s.clone(), k, a, b));
+			outcome(&mut w, || roots::nested_cloned(s.clone(), k, a, b));
+			outcome(&mut w, || roots::set_compared(k));
+			// An inclusive range stepped up to past its end, as a caller may pass one: stepping
+			// past `u8::MAX` wraps its start to 0 and marks it exhausted.
+			let ends = [0, 3, 254, 255];
+			let mut r = ends[rng.below(4) as usize]..=ends[rng.below(4) as usize];
+			(0..rng.below(4)).for_each(|_| _ = r.next());
+			let exhausted = r.is_empty() && r.start() <= r.end();
+			w.put(*r.start()).put(*r.end()).put(exhausted);
+			outcome(&mut w, || roots::range_by(&m, r.clone()));
+			outcome(&mut w, || roots::last_kept(k, a, b));
+			outcome(&mut w, || roots::projected(k));
+			let ms: Vec<BTreeMap<u8, u8>> = (0..rng.below(3)).map(|_| (0..rng.below(2)).map(|_| (rng.key(), 0)).collect()).collect();
+			w.put(&ms);
+			outcome(&mut w, || roots::cloned_refs(&ms.iter().collect::<Vec<_>>()));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();
