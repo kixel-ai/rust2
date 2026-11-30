@@ -14,6 +14,9 @@
 //! polled after it finished) aborts with a message naming the C function: no binding
 //! makes one, and there is no Rust caller to return an error to.
 
+#![allow(unused_unsafe, reason = "each unsafe call is in its own block, nested or not")]
+#![allow(dead_code, reason = "the runtime serves every API and binding feature")]
+
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
