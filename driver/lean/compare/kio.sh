@@ -49,7 +49,8 @@ cp "$here/Ranked.lean" "$here/Diff.lean" .
 export LEAN_PATH=.
 timed lean -o Rust.olean Rust.lean
 timed lean -o KioPureMachine.olean KioPureMachine.lean
-timed lean Ranked.lean
+# A `sorry` is only a warning by default.
+timed lean -DwarningAsError=true Ranked.lean
 
 # Native Rust's outcomes, with the overflow checks the translation keeps.
 cp "$here/lean_diff.rs" "$kio/lab/pure-machine/examples/lean_diff.rs"

@@ -16,10 +16,13 @@ for the exporter itself, but a wrapper cargo starts goes through a shell, and ma
 wrapper fail.
 
 - Reproduce with `nix develop --command just ci` on mini.
-- Fix at the root: link `rust2-ffi` with an rpath to the sysroot's libraries on macOS, so no
-  environment variable has to survive a shell, rather than chasing each caller.
-- Then run `just ffi moq-swift` on mini, which `moq-write` blocks, and the lanes `just ci`
-  stopped before.
+- rust2-lean aborts the same way when the `lean` lanes (`just driver lean-kio`, `lean-moq`,
+  `lean-fixture`) run `driver/target/release/rust2-lean` directly, with no `DYLD_LIBRARY_PATH`
+  at all; `just ci` runs them on any `driver/lean/` diff.
+- Fix at the root: link `rust2-ffi` and `rust2-lean` with an rpath to the sysroot's libraries on
+  macOS, so no environment variable has to survive a shell, rather than chasing each caller.
+- Then run `just ffi moq-swift` on mini, which `moq-write` blocks, the lanes `just ci`
+  stopped before, and `just ci --only=lean`'s equivalent, `sh/dispatch.sh test --only=lean`.
 
 ## Hosts
 

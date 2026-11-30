@@ -43,13 +43,19 @@ declare -A scope=(
     # `just gate`, whose failure issue reports a break.
     [go]='^go/'
     [ts]="^((ts|driver)/|$justs)"
+    # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
+    # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
+    # nightly's `just gate`, as they reach go.
+    [lean]='^driver/lean/'
 )
+# The modules only their own diff, or `just gate`, selects.
+own='^(go|lean)$'
 # A path a module's pattern matches that it never reads, since another module owns it.
 declare -A except=(
     [ffi]='^ffi/release/'
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh release driver ffi go ts)
+modules=(lint quest sh release driver ffi go ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
@@ -97,7 +103,7 @@ else
 
     # A path no module claims is a shared input, such as the flake, a
     # toolchain, the root justfile, .github, or this map, so it selects
-    # every module but the parked go, which only its own diff selects. A new
+    # every module but go and lean, which only their own diff selects. A new
     # project selects everything until it is mapped.
     claimed=''
     for module in "${modules[@]}"; do
@@ -105,10 +111,9 @@ else
     done
     shared=$(grep -vE "$claimed" <<<"$changed" | grep . || true)
     if [[ -n "$shared" ]]; then
-        echo "$action: running everything but the parked go for $(paste -sd ' ' <<<"$shared")" >&2
-        # Everything but the parked go, which only its own diff selects.
+        echo "$action: running everything but go and lean for $(paste -sd ' ' <<<"$shared")" >&2
         for module in "${modules[@]}"; do
-            if [[ "$module" != go ]] || grep -qE "${scope[go]}" <<<"$changed"; then
+            if [[ ! "$module" =~ $own ]] || grep -qE "${scope[$module]}" <<<"$changed"; then
                 selected+=("$module")
             fi
         done
@@ -173,6 +178,14 @@ test_ts() {
     just ts moq
     just ts test
 }
+
+# rust2-lean's comparisons, each in the Lean shell, which the binary cache substitutes. Each
+# builds rust2-lean, which cargo's lock on driver/target builds once, then works in its own
+# driver/target/lean-* directory.
+in_lean() { nix develop .#lean --command just driver "$@"; }
+test_lean_kio() { in_lean lean-kio; }
+test_lean_moq() { in_lean lean-moq; }
+test_lean_fixture() { in_lean lean-fixture; }
 
 # Run each function at once, each line it prints led by its name, and return the first
 # failure once all have ended: a module's lanes read nothing another writes, so the slowest
