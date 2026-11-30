@@ -803,10 +803,17 @@ impl Crate<'_> {
 			],
 			// The runtime an export kept in its own crate before `std/`, which a Python source
 			// distribution would still ship.
-			obsolete: ["rt.rs", "rt/android.rs", "rt/borrow.rs", "rt/thread.rs", "rt/future.rs", "dart/runtime.rs"]
-				.into_iter()
-				.map(|file| out.join("src").join(file))
-				.collect(),
+			obsolete: [
+				"rt.rs",
+				"rt/android.rs",
+				"rt/borrow.rs",
+				"rt/thread.rs",
+				"rt/future.rs",
+				"dart/runtime.rs",
+			]
+			.into_iter()
+			.map(|file| out.join("src").join(file))
+			.collect(),
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{}.node", self.abi.prefix)),
@@ -3952,7 +3959,10 @@ fn rewrite_keeps_unchanged_files() {
 		go.join("staged.node").exists(),
 		"a spared file the consumer staged went"
 	);
-	assert!(!root.join("src/rt").exists(), "an obsolete file, or its emptied directory, stays");
+	assert!(
+		!root.join("src/rt").exists(),
+		"an obsolete file, or its emptied directory, stays"
+	);
 	assert!(root.join("src/mine.rs").exists(), "a file beside an obsolete one went");
 	std::fs::remove_file(go.join("staged.node")).unwrap();
 	output(&[("Cargo.toml", "b")]).write().unwrap();
