@@ -18,21 +18,30 @@ whole route from 11.6 s to 6.3 s, or 2.6 s with only changed modules rechecked, 
 would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
 
 - **FFI**: an export whose bindings are generated from what the last one's were, as after a
-  body edit, now reuses them, so the facade's compile fell from 6.9 to 2.6 s. What sets the
-  time now ([results](/bench/generation/README.md#results)): a signature edit still generates
-  every binding, about 5.5 s, of which Node, Dart, and React Native take about 1 s each, and
-  `doc::links` rebuilds its index for every file it renders; the dev glue build recompiles
-  moq-net and every moq crate above it, and writes a 417 MB `libmoq.a` and links a 137 MB
-  `libmoq.so` every time, both crate types and full debug info; the C caller's link of that
-  archive takes 3.6 s. In `ffi-release`, the glue's fat-LTO build, 260 to 420 s an edit, sets
-  the time. The check cannot share its compilation with the glue's build: it emits metadata
-  alone, under the release profile, with `-Z` flags the leaf proofs need and only the
-  exporter's nightly takes, while the glue builds code with the rustc cargo resolved, in the
-  caller's profile. On a shared host, mbx's scheduler gates compiles on
+  body edit, now reuses them, so the facade's compile fell from 6.9 to 2.6 s. A signature
+  edit's generation fell from 8 to 13 s to under 1 to 2 s: the C ABI names each type once a
+  renaming round rather than on every lookup, and the bindings are generated at once
+  ([results](/bench/generation/README.md#the-exports-generation)). What sets the time now:
+  collecting the API, 2 to 7 s of the facade's compile on every edit, mostly the trait
+  solver; the dev glue build, which recompiles
+  moq-net and every moq crate above it, and writes a 312 to 417 MB `libmoq.a` and links a
+  123 to 137 MB `libmoq.so` every time, both crate types and full debug info, of which a C
+  caller links only the archive (one round built the archive alone in 9.0 CPU s, against
+  12.6 for both, within the host's noise; line tables alone saved nothing); and the C
+  caller's link of that archive, 1.7 to 3.6 s. In `ffi-release`, the glue's fat-LTO build,
+  260 to 420 s an edit, sets the time. The check cannot share its compilation with the glue's
+  build: it emits metadata alone, under the release profile, with `-Z` flags the leaf proofs
+  need and only the exporter's nightly takes, while the glue builds code with the rustc cargo
+  resolved, in the caller's profile. On a shared host, mbx's scheduler gates compiles on
   memory pressure for minutes, which is the host's, not the route's
   ([mbx-test-pool](/quest/m0/mbx-test-pool.md) tracks its whole-pool test reservations).
-- **TypeScript**: rust2-ts's own lowering, writing, and `tsc` check are about 4 s of the 5.5 s
-  translation. Profile them on the body edit before choosing.
+- **TypeScript**: profiled on the body edit
+  ([results](/bench/generation/README.md#rust2-tss-translation)): lowering takes 1.4 s, of
+  which 60% reads every body of moq-net for what it writes, once in each of the two rounds
+  translation settles in, making the traces and parts of written types again for every
+  operand. Next: keep the first round's reading for the bodies it read, if what it judges
+  does not hang on what the round reached, and make each type's parts once a body. `tsc`
+  takes 0.2 to 0.4 s and rustc's analysis 0.2 to 0.9 s.
 - **Lean**: `Rust.lean`, which no edit changes, is rechecked on every run for 2 to 4 s; the
   translation's 1.7 s is near the incremental check of moq-net.
 - **Proof**: the benchmark checks each consumer's result against values worked out by hand,

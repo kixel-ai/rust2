@@ -22,7 +22,7 @@
 //! Each call into Rust runs on a thread of its own while Rust holds an implementation, a
 //! closure, or a reader, while the isolate's runs those calls.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
@@ -160,7 +160,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		trampolines: Vec::new(),
 		constructors: BTreeMap::new(),
 		tabled: BTreeSet::new(),
-		arrays: BTreeMap::new(),
+		arrays: BTreeSet::new(),
 		written: BTreeSet::new(),
 		fresh: 0,
 		on: On::ALL,
@@ -591,13 +591,13 @@ struct Gen<'a> {
 	relays: Vec<Ty>,
 	/// Each closure type, whose trampoline is `_t<n>`.
 	trampolines: Vec<Type>,
-	/// Each object class's `_` constructor, with the native that frees what it builds, and its
-	/// `_lent` one, which go if nothing calls them.
-	constructors: BTreeMap<String, (String, String, String)>,
+	/// Each object class's `_lent` constructor and the native that frees what its `_` one
+	/// builds: each constructor goes if nothing calls it.
+	constructors: BTreeMap<String, (String, String)>,
 	/// The callbacks whose tables are written, which only one given to Rust has.
 	tabled: BTreeSet<String>,
-	/// Each array class's `_of` and `_write`, which go if nothing reads or writes the class.
-	arrays: BTreeMap<String, (String, String)>,
+	/// Each array class, whose `_of` and `_write` go if nothing reads or writes the class.
+	arrays: BTreeSet<String>,
 	/// The array classes written into Rust.
 	written: BTreeSet<String>,
 	fresh: usize,
@@ -684,21 +684,24 @@ impl<'a> Gen<'a> {
 			.collect();
 		let counts = constructor_calls(&code);
 		let calls = |name: &str, ctor: &str| counts.get(&(name, ctor)).copied().unwrap_or(0);
-		for (name, (of, write)) in std::mem::take(&mut self.arrays) {
+		// What each marked constructor becomes, by its key: kept as it is unless here.
+		let mut edits: HashMap<String, String> = HashMap::new();
+		for name in std::mem::take(&mut self.arrays) {
 			if calls(&name, "_of") == 0 {
-				self.types = self.types.replace(&of, "");
+				edits.insert(format!("_of {name}"), String::new());
 			}
 			if !self.written.contains(&name) {
-				self.types = self.types.replace(&write, "");
+				edits.insert(format!("_write {name}"), String::new());
 			}
 		}
-		for (name, (owned, lent, freeing)) in std::mem::take(&mut self.constructors) {
+		let mut freed = HashSet::new();
+		for (name, (lent, freeing)) in std::mem::take(&mut self.constructors) {
 			// Each declares itself once.
 			let owned_unused = calls(&name, "_") == 1;
 			let lent_unused = calls(&name, "_lent") == 1;
 			if owned_unused {
-				self.types = self.types.replace(&owned, "");
-				self.natives.retain(|_, decl| !decl.contains(&format!(" {freeing}(")));
+				edits.insert(format!("_ {name}"), String::new());
+				freed.insert(format!(" {freeing}("));
 			}
 			// A class nothing makes, an object only ever passed to Rust, keeps one constructor, as
 			// Dart's implicit one would call `_Object()`, which takes arguments.
@@ -709,9 +712,12 @@ impl<'a> Gen<'a> {
 					),
 					false => String::new(),
 				};
-				self.types = self.types.replace(&lent, &kept);
+				edits.insert(format!("_lent {name}"), kept);
 			}
 		}
+		self.natives
+			.retain(|_, decl| !freed.iter().any(|freeing| decl.contains(freeing.as_str())));
+		self.types = unmark(&self.types, &edits);
 	}
 
 	/// The Dart type of `ty`, as a value, a parameter, or a result.
@@ -1768,10 +1774,14 @@ impl<'a> Gen<'a> {
 			let write = format!(
 				"void _write({s} c) {{\n\t\tfor (var i = 0; i < {n}; i++) {{\n\t\t\tc.items[i] = _bytes[i];\n\t\t}}\n\t}}\n\n\t"
 			);
-			self.arrays.insert(name.clone(), (of.clone(), write.clone()));
+			let (marked_of, marked_write) = (
+				removable(&format!("_of {name}"), &of),
+				removable(&format!("_write {name}"), &write),
+			);
+			self.arrays.insert(name.clone());
 			let _ = write!(
 				self.types,
-				"/// A Rust `[u8; {n}]`: exactly {n} bytes, copied in and out, so it never changes.\nfinal class {name} {{\n\tfinal typed.Uint8List _bytes;\n\n\t/// A copy of [bytes], which must hold exactly {n}, each from 0 through 255.\n\t{name}(List<int> bytes) : _bytes = typed.Uint8List.fromList(bytes) {{\n\t\tif (bytes.length != {n} || bytes.any((b) => b < 0 || b > 255)) {{\n\t\t\tthrow ArgumentError.value(bytes, 'bytes', 'is no [u8; {n}]');\n\t\t}}\n\t}}\n\n\tint operator [](int index) => _bytes[index];\n\n\ttyped.Uint8List toBytes() => typed.Uint8List.fromList(_bytes);\n\n\t{of}{write}@override\n\tbool operator ==(Object other) => other is {name} && _equal(other._bytes);\n\n\tbool _equal(typed.Uint8List other) {{\n\t\tfor (var i = 0; i < {n}; i++) {{\n\t\t\tif (other[i] != _bytes[i]) return false;\n\t\t}}\n\t\treturn true;\n\t}}\n\n\t@override\n\tint get hashCode => Object.hashAll(_bytes);\n\n\t@override\n\tString toString() => _bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();\n}}\n\n"
+				"/// A Rust `[u8; {n}]`: exactly {n} bytes, copied in and out, so it never changes.\nfinal class {name} {{\n\tfinal typed.Uint8List _bytes;\n\n\t/// A copy of [bytes], which must hold exactly {n}, each from 0 through 255.\n\t{name}(List<int> bytes) : _bytes = typed.Uint8List.fromList(bytes) {{\n\t\tif (bytes.length != {n} || bytes.any((b) => b < 0 || b > 255)) {{\n\t\t\tthrow ArgumentError.value(bytes, 'bytes', 'is no [u8; {n}]');\n\t\t}}\n\t}}\n\n\tint operator [](int index) => _bytes[index];\n\n\ttyped.Uint8List toBytes() => typed.Uint8List.fromList(_bytes);\n\n\t{marked_of}{marked_write}@override\n\tbool operator ==(Object other) => other is {name} && _equal(other._bytes);\n\n\tbool _equal(typed.Uint8List other) {{\n\t\tfor (var i = 0; i < {n}; i++) {{\n\t\t\tif (other[i] != _bytes[i]) return false;\n\t\t}}\n\t\treturn true;\n\t}}\n\n\t@override\n\tint get hashCode => Object.hashAll(_bytes);\n\n\t@override\n\tString toString() => _bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();\n}}\n\n"
 			);
 		}
 		for constant in &api.constants {
@@ -2401,10 +2411,11 @@ impl<'a> Gen<'a> {
 		);
 		let lent_ctor = format!("\t{name}._lent(ffi.Pointer<ffi.Void> raw) : super(raw, false, {checked});\n\n");
 		let body = format!(
-			"{owned_ctor}{lent_ctor}\t@override\n\tString get _type => '{name}';\n\n\t@override\n\tvoid _register() => _own = {own}(this, _raw);\n\n{close}"
+			"{}{}\t@override\n\tString get _type => '{name}';\n\n\t@override\n\tvoid _register() => _own = {own}(this, _raw);\n\n{close}",
+			removable(&format!("_ {name}"), &owned_ctor),
+			removable(&format!("_lent {name}"), &lent_ctor),
 		);
-		self.constructors
-			.insert(name.clone(), (owned_ctor, lent_ctor, freeing.clone()));
+		self.constructors.insert(name.clone(), (lent_ctor, freeing.clone()));
 		let mut body = vec![body];
 		self.traits(&ty, &c, object.traits, &mut body, &mut members);
 		self.methods(&object.methods, &owner, &ty, &mut body, &mut members);
@@ -3608,6 +3619,29 @@ fn calls(code: &str, call: &str) -> usize {
 
 /// How often `code` calls each `Name.ctor(`, by name and constructor, as [`calls`] counts one:
 /// in one pass, since a binding's every class asks.
+/// `text` marked as a part [`unmark`] may remove or replace by `key`, in one pass over the
+/// whole code, which a `str::replace` of each would scan once each.
+fn removable(key: &str, text: &str) -> String {
+	format!("\u{1}{key}\u{2}{text}\u{3}")
+}
+
+/// `code` with each part [`removable`] marked as `edits` says by its key, or else kept.
+fn unmark(code: &str, edits: &HashMap<String, String>) -> String {
+	let mut out = String::with_capacity(code.len());
+	let mut rest = code;
+	while let Some(at) = rest.find('\u{1}') {
+		out.push_str(&rest[..at]);
+		let marked = &rest[at + 1..];
+		let key_end = marked.find('\u{2}').expect("a marked part has a key");
+		let end = marked.find('\u{3}').expect("a marked part ends");
+		let (key, text) = (&marked[..key_end], &marked[key_end + 1..end]);
+		out.push_str(edits.get(key).map_or(text, String::as_str));
+		rest = &marked[end + 1..];
+	}
+	out.push_str(rest);
+	out
+}
+
 fn constructor_calls(code: &str) -> HashMap<(&str, &str), usize> {
 	let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
 	let mut counts = HashMap::new();
