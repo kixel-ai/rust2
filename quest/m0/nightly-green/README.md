@@ -28,7 +28,7 @@ root cause:
 |---|---|---|---|
 | Export to Kotlin on Android (API 24, 32-bit) | 2026-11-24 | `api.kt` names `WORD`, which a 32-bit export lacks | [Kotlin's WORD](/quest/m0/nightly-green/kotlin-word.md) |
 | Export moq-net to C++ (MSVC), `api_cpp` | 2026-11-20 | the C++ transcript narrows `int` literals (C4244 under `-WX`) | [C++ transcript literals](/quest/m0/nightly-green/cpp-transcript-literals.md) |
-| Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | [dyn auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) |
+| Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | fixed by [#1165](https://github.com/kixel-ai/rust2/pull/1165) |
 | Shapes in every language | 2026-11-20 | the hosted runner shuts down mid-run | [shapes runner](/quest/m0/nightly-green/shapes-runner.md) |
 | Dispatch coverage (ffi) | 2026-11-28 | loom models time out under strace | [coverage's loom timeouts](/quest/m0/nightly-green/coverage-loom.md) |
 | Binding packages, api fixture, Windows build | 1 of 14 runs | `api.lib` differs between two builds | [Windows static library](/quest/m0/nightly-green/windows-lib-repro.md) |
