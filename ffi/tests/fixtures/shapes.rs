@@ -1782,7 +1782,7 @@ fn c(built: &Built, calls: &[Call]) -> String {
 					let (ret, _) = proto(Item::Made, n).pointer("f");
 					let made = make.call(&fname(Item::Make), &["seed".into()], &ret, "v", None);
 					// A buffer C hands Rust is one buf_copy made.
-					let value = match ret == format!("{name}_buf") {
+					let value = match ret == "std_buf" {
 						true => format!("{name}_buf_copy(v)"),
 						false => "v".into(),
 					};
@@ -1806,10 +1806,10 @@ fn c(built: &Built, calls: &[Call]) -> String {
 				block += &make.call(&fname(Item::Make), &[format!("{seed}u")], later.param("v"), "a", None);
 				let _ = writeln!(block, "\t\t{future} *f = {}(a{});", fname(Item::Later), later.tail());
 				// Ready at once: an async fn that awaits nothing.
-				let ready = format!("{}_POLL_READY", name.to_uppercase());
+				let ready = "STD_POLL_READY".to_string();
 				let polled = poll.call(
 					&format!("{}_poll", fname(Item::Later)),
-					&["f".into(), format!("({name}_waker){{0}}")],
+					&["f".into(), "(std_waker){0}".into()],
 					&digested,
 					"b",
 					Some(&ready),
