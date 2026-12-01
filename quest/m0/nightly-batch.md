@@ -36,27 +36,59 @@ Guidance:
   it, and check that Kixel Quest still finds it there.
 - `nightly.yml`'s `concurrency` becomes one group per workflow on `main` with
   `cancel-in-progress: false`, as quest's guidance asks, so a run longer than 6 h coalesces
-  rather than being cancelled. The Report job's `needs` gains the Valgrind call.
+  rather than being cancelled.
+- The Report job's `needs` gains the batch job and the Valgrind call. It comments on or
+  opens the nightly issue ([#766](https://github.com/kixel-ai/rust2/issues/766)'s title,
+  "The nightly fails") when any needed job failed, and closes it only when every needed job
+  succeeded. Today it closes on "nothing failed", so a batch step that fails to read the run
+  history would skip every suite and close the issue on a run that tested nothing. A run the
+  batch step cancelled because `main` is unchanged reports nothing.
 - Only the batch job gets `actions: write`; every test job keeps read-only permissions.
-- Release paths here today: none publish yet. The first are rust2-std's crates.io release
-  ([std-publish](/quest/m1/ffi-rs/std-publish.md), open as
-  [#1145](https://github.com/kixel-ai/rust2/pull/1145)) and the shared std binding packages
-  ([std-packages](/quest/m1/ffi-rs/std-packages/README.md)). Whichever of this quest and
-  those lands second adds quest's nightly-green check to their publish workflows, so a
-  dispatch on a red commit fails and a cron cut picks the newest green one. With the nightly
-  red, no release can publish until [the nightly-green epic](/quest/m0/nightly-green/README.md)
-  is done; that is the decided trade.
-- A `continue-on-error` job, such as the "Newest nightly" canary while
-  [its decision](/quest/m0/nightly-green/canary.md) is open, must not count as a pass or a
-  failure in the nightly-green check. Check how quest's check reads it before adopting.
+- Release eligibility: a `main` commit is eligible only when a scheduled entry run that
+  started after this quest's cutover tested it and passed, the Valgrind call included. A
+  Nightly-only success from before the cutover never counts, even on the same commit, since
+  it skipped Valgrind. Quest's nightly-green check must be pointed at (or filter to) those
+  runs; if it reads every successful `nightly.yml` run, require the run to include the
+  Valgrind job.
+- Release paths here today: none publish yet. Each publish path carries quest's
+  nightly-green check from its first enabled run, so no release ever publishes an
+  unchecked commit: a dispatch on a red commit fails, and a cron cut picks the newest green
+  one. Known paths:
+  - rust2-std's crates.io release ([std-publish](/quest/m1/ffi-rs/std-publish.md), open as
+    [#1145](https://github.com/kixel-ai/rust2/pull/1145), whose `std.yml` publishes on
+    merge). `std.yml` needs the check in place before it first publishes, whichever of it and
+    this quest lands first. How #1145 meets that if it lands before quest's check exists is
+    under Waiting.
+  - The shared std binding packages ([std-packages](/quest/m1/ffi-rs/std-packages/README.md)),
+    the same way.
+  - This quest adds the check to every publish workflow on `main` when it lands; a publish
+    workflow that lands later adds it itself.
+  With the nightly red, no release can publish until
+  [the nightly-green epic](/quest/m0/nightly-green/README.md) is done; that is the decided
+  trade.
+- The "Newest nightly" canary leaves `nightly.yml` for a dispatch-only workflow
+  ([canary](/quest/m0/nightly-green/canary.md)). Until it does, it is `continue-on-error`
+  and outside Report's `needs`; check that quest's nightly-green check ignores it rather
+  than counting it as a pass or a failure.
 
 Validate on the real surface: a second scheduled run with `main` unchanged cancels itself,
-the summary names the batch range, Valgrind's counts still reach Kixel Quest, and a release
-dispatch on a red commit fails.
+the summary names the batch range, Valgrind's counts still reach Kixel Quest, a failed batch
+step leaves the nightly issue open, and a release dispatch on a red commit, or on a commit
+only a pre-cutover run passed, fails.
 
 ## Waiting
 
 - kixel-ai/quest: quest/m0/ci/nightly-batch.md lands; check it is deleted on main
+- Maintainer: rust2-std's publish workflow `std.yml`, added by the draft
+  [#1145](https://github.com/kixel-ai/rust2/pull/1145), publishes each new rust2-std version
+  on a push to `main`, after a manual 0.1.0 bootstrap publish from the reviewed head
+  (crates.io trusts a workflow only for a crate that exists). The decided rule is that every
+  release path carries the nightly-green check from its first enabled run, but quest's check
+  does not exist until kixel-ai/quest's nightly-batch lands, and #1145 may land first. How
+  should #1145 meet the rule?
+  - Land with the automatic publish off (Recommended) - `std.yml` lands with no trigger that publishes (a dispatch would publish ungated too) until this quest adds the check and the push trigger; #1145's code lands now and nothing publishes ungated, while the 0.1.0 bootstrap stays a one-time maintainer step outside the gate
+  - Wait for this quest - #1145 gains a Required link here and lands with the check from the start, holding its exporter change until kixel-ai/quest's batch lands
+  - Exempt rust2-std until the check exists - `std.yml` publishes ungated meanwhile and this quest adds the check later, breaking the first-enabled-run rule for that window
 
 ## Related
 
