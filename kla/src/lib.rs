@@ -313,9 +313,8 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool, rec
 				panic!("more than 2^32 states");
 			};
 			let print = fingerprint(&next);
-			let new = record.visit(print, child);
-			record.step(&state, &event, &next, print);
-			if !new {
+			if !record.visit(print, child) {
+				record.step(&state, &event, &next, print);
 				continue;
 			}
 			nodes.push(Node {
@@ -327,6 +326,10 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool, rec
 				deeper = Some(broken(&init, &nodes, child, None, rule));
 				continue;
 			}
+			// Recorded once the invariant holds, so a property's step predicate never sees a
+			// state that breaks it.
+			let event = nodes[child as usize].event.as_ref().expect("just pushed");
+			record.step(&state, event, &next, print);
 			queue.push_back((next, child));
 		}
 		stats.queue = stats.queue.max(queue.len());

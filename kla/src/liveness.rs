@@ -1078,7 +1078,16 @@ mod tests {
 			}
 		}
 
-		let violation = live(Capped(0), &[Property::eventually("never", |_| false)]).unwrap_err();
+		// The predicates assume the invariant, as a property may, so they never see 3.
+		let within = |c: &Capped| {
+			assert!(c.0 <= 2, "saw a state breaking the invariant");
+			false
+		};
+		let properties = [
+			Property::eventually("never", within),
+			Property::steps_settle("still", move |a, b| within(a) || within(b)),
+		];
+		let violation = live(Capped(0), &properties).unwrap_err();
 		assert_eq!(violation.rule, "cap");
 		assert!(violation.cycle.is_none());
 	}
