@@ -62,7 +62,7 @@ pub enum Op {
 		cond: Ex,
 		msg: String,
 	},
-	Throw(String),
+	Throw(Ex),
 }
 
 /// How a node leaves.
@@ -80,7 +80,7 @@ pub enum Term {
 		default: Option<usize>,
 	},
 	Return,
-	Throw(String),
+	Throw(Ex),
 	Unreachable,
 }
 
@@ -952,7 +952,14 @@ impl<'f> Structurer<'f> {
 					return Ok(out);
 				}
 				Term::Unreachable => {
-					out.push(Stmt::Op(Op::Throw("\"entered unreachable code\"".into())));
+					out.push(Stmt::Op(Op::Throw(Ex {
+						text: "\"entered unreachable code\"".into(),
+						atom: true,
+						monadic: false,
+						reads: BTreeSet::new(),
+						prop: None,
+						lit: None,
+					})));
 					return Ok(out);
 				}
 				Term::Goto(t) => {
@@ -1063,12 +1070,13 @@ fn clean(f: &mut Function) {
 				match op {
 					Op::Set { value, .. } => count(value),
 					Op::Check { cond, .. } => count(cond),
-					Op::Throw(_) => {}
+					Op::Throw(msg) => count(msg),
 				}
 			}
 			match &node.term {
 				Term::Cases { arms, .. } => arms.iter().for_each(|(c, _)| count(c)),
 				Term::Match { scrut, .. } => count(scrut),
+				Term::Throw(msg) => count(msg),
 				_ => {}
 			}
 		}
@@ -1098,12 +1106,13 @@ fn clean(f: &mut Function) {
 					value.reads.iter().for_each(|&r| _ = read_in[r].insert(i));
 				}
 				Op::Check { cond, .. } => cond.reads.iter().for_each(|&r| _ = read_in[r].insert(i)),
-				Op::Throw(_) => {}
+				Op::Throw(msg) => msg.reads.iter().for_each(|&r| _ = read_in[r].insert(i)),
 			}
 		}
 		let term_reads: Vec<usize> = match &node.term {
 			Term::Cases { arms, .. } => arms.iter().flat_map(|(c, _)| c.reads.iter().copied()).collect(),
 			Term::Match { scrut, .. } => scrut.reads.iter().copied().collect(),
+			Term::Throw(msg) => msg.reads.iter().copied().collect(),
 			Term::Return => f.ret_value.reads.iter().copied().collect(),
 			_ => Vec::new(),
 		};
@@ -1139,7 +1148,7 @@ fn clean(f: &mut Function) {
 			let p_once = f.nodes[t].ops[1..].iter().all(|op| match op {
 				Op::Set { value, .. } => !value.reads.contains(&p),
 				Op::Check { cond, .. } => !cond.reads.contains(&p),
-				Op::Throw(_) => true,
+				Op::Throw(msg) => !msg.reads.contains(&p),
 			});
 			if f.vars[x].user && sets[x] == 1 && only_here && p_once {
 				renames.push((a, i, p, x, t));
@@ -1287,7 +1296,7 @@ fn liveness(f: &Function, succs: &[Vec<usize>]) -> Vec<BTreeSet<usize>> {
 					defs[i].insert(*var);
 				}
 				Op::Check { cond, .. } => read(&cond.reads, &defs[i], &mut uses[i]),
-				Op::Throw(_) => {}
+				Op::Throw(msg) => read(&msg.reads, &defs[i], &mut uses[i]),
 			}
 		}
 		match &node.term {
@@ -1298,6 +1307,7 @@ fn liveness(f: &Function, succs: &[Vec<usize>]) -> Vec<BTreeSet<usize>> {
 			}
 			Term::Match { scrut, .. } => read(&scrut.reads, &defs[i], &mut uses[i]),
 			Term::Return => read(&f.ret_value.reads, &defs[i], &mut uses[i]),
+			Term::Throw(msg) => read(&msg.reads, &defs[i], &mut uses[i]),
 			_ => {}
 		}
 	}
@@ -1414,7 +1424,7 @@ fn refs(stmt: &Stmt, v: usize) -> bool {
 	match stmt {
 		Stmt::Op(Op::Set { var, value, .. }) => *var == v || value.reads.contains(&v),
 		Stmt::Op(Op::Check { cond, .. }) => cond.reads.contains(&v),
-		Stmt::Op(Op::Throw(_)) => false,
+		Stmt::Op(Op::Throw(msg)) => msg.reads.contains(&v),
 		Stmt::If { cond, then, els } => {
 			cond.reads.contains(&v) || then.iter().any(|s| refs(s, v)) || els.iter().any(|s| refs(s, v))
 		}
@@ -1461,7 +1471,7 @@ fn collect_vars(stmts: &[Stmt], out: &mut BTreeSet<usize>, bound: &mut HashSet<u
 				out.extend(value.reads.iter().copied());
 			}
 			Stmt::Op(Op::Check { cond, .. }) => out.extend(cond.reads.iter().copied()),
-			Stmt::Op(Op::Throw(_)) => {}
+			Stmt::Op(Op::Throw(msg)) => out.extend(msg.reads.iter().copied()),
 			Stmt::If { cond, then, els } => {
 				out.extend(cond.reads.iter().copied());
 				collect_vars(then, out, bound);
@@ -1582,7 +1592,7 @@ impl Printer<'_> {
 					*out += &format!("{pad}{} {arrow} {}\n", self.names[*var], value.text);
 				}
 				Stmt::Op(Op::Check { cond, msg }) => *out += &format!("{pad}unless {} do throw {msg}\n", cond.cond()),
-				Stmt::Op(Op::Throw(msg)) => *out += &format!("{pad}throw {msg}\n"),
+				Stmt::Op(Op::Throw(msg)) => *out += &format!("{pad}throw {}\n", msg.text),
 				Stmt::Return(e) => *out += &format!("{pad}return {}\n", e.text),
 				Stmt::Let {
 					var,

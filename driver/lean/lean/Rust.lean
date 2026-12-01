@@ -598,6 +598,50 @@ def findChar (c : Char) : List Char → Nat → Option Nat
 /-- `str::find` of a character: the byte index it first starts at. -/
 def strFind (s : String) (c : Char) : Option UInt64 := (findChar c s.toList 0).map (·.toUInt64)
 
+/-- What a `Display` impl's `fmt`, a `fmt::Arguments`, or one of its arguments writes: from
+the text a `Formatter` holds, whether it failed, and the text after. The `Formatter` is the
+text alone, since a placeholder with options is refused. -/
+abbrev Fmt := String → M (Except Unit Unit × String)
+
+namespace Fmt
+
+/-- Writing `s`, as `Display` of a `str` with no options and `Formatter::write_str` do. -/
+def str (s : String) : Fmt := fun out => pure (.ok (), out ++ s)
+
+/-- A piece of a `fmt::Arguments` template: text, or a placeholder for the next argument. -/
+inductive Piece where
+  | lit (s : String)
+  | arg
+
+/-- `fmt::Arguments::new`: its pieces in order, each placeholder writing the next argument,
+stopping at the first that fails, as `fmt::write`. The translation passes as many arguments
+as placeholders. -/
+def new : List Piece → List Fmt → Fmt
+  | [], _, out => pure (.ok (), out)
+  | .lit s :: ps, args, out => new ps args (out ++ s)
+  | .arg :: ps, a :: args, out => do
+    let (r, out) ← a out
+    match r with
+    | .error e => pure (.error e, out)
+    | .ok () => new ps args out
+  | .arg :: _, [], out => pure (.ok (), out)
+
+end Fmt
+
+/-- `alloc::fmt::format`, which panics where a `Display` impl failed, since the `String` it
+writes to never does. -/
+def format (a : Fmt) : M String := do
+  let (r, s) ← a ""
+  match r with
+  | .ok () => pure s
+  | .error () =>
+    throw "a formatting trait implementation returned an error when the underlying stream did not: Error"
+
+/-- A `panic!`'s message: what its arguments write, which only `std`'s `Display` impls do, so
+nothing fails. -/
+def panicMessage (a : Fmt) : M String := do
+  pure (← a "").2
+
 /-- `Iterator::next` on a `Range`, as its bounds: the range after, and the item. -/
 def rangeNext {α : Type} [Scalar α] (r : α × α) : (α × α) × Option α :=
   if val r.1 < val r.2 then ((r.1 + Scalar.ofInt 1, r.2), some r.1) else (r, none)

@@ -8,6 +8,13 @@ set_option synthInstance.maxSize 1024
 
 namespace moq_net
 
+/-- `route::prefix::Descendants` -/
+structure route.«prefix».Descendants where
+  lo : String
+  hi : (Option String)
+  root : Bool
+deriving Repr, DecidableEq, Inhabited
+
 /-- `route::relay::NodeId` -/
 structure route.relay.NodeId where
   relay : UInt64
@@ -145,6 +152,58 @@ def path.Path.head (self : String) (n : UInt64) : Rust.M (Option String) := do
 def path.Path.is_empty (self : String) : Bool := Id.run do
   let t3 := path.Path.as_str self
   return t3.isEmpty
+
+def path.Path.Display.fmt (self : String) (f : String) : Rust.M ((Except Unit Unit) × String) := do
+  let mut f := f
+  let args := (path.Path.as_str self)
+  let t16 := args
+  let args1 := #v[(Rust.Fmt.str t16)]
+  let t15 := args1
+  let r ← (Rust.Fmt.new [.arg] t15.toList) f
+  let ret := r.1
+  f := r.2
+  return (ret, f)
+
+def route.«prefix».Descendants.new.closure0 (arg1 : String) : Rust.M String := do
+  let t13 := arg1
+  let args := (t13)
+  let t14 := args
+  let args1 := #v[(path.Path.Display.fmt t14)]
+  let t12 := args1
+  return (← Rust.format (Rust.Fmt.new [.arg, .lit "0"] t12.toList))
+
+def route.«prefix».Descendants.new («prefix» : String) : Rust.M route.«prefix».Descendants := do
+  let mut t2 : String := default
+  if path.Path.is_empty «prefix» then
+    t2 := ""
+  else
+    let args := («prefix»)
+    let t24 := args
+    let args1 := #v[(path.Path.Display.fmt t24)]
+    let t15 := args1
+    t2 := (← Rust.format (Rust.Fmt.new [.arg, .lit "/"] t15.toList))
+  return ({ lo := t2, hi := (← Rust.thenM (!(path.Path.is_empty «prefix»)) (fun _ => (route.«prefix».Descendants.new.closure0 «prefix»))), root := path.Path.is_empty «prefix» } : route.«prefix».Descendants)
+
+def route.«prefix».Descendants.RangeBounds.start_bound (self : route.«prefix».Descendants) : (Rust.Bound String) := Id.run do
+  if self.root then
+    let t6 := self.lo
+    let t4 := t6
+    return (Rust.Bound.excluded t4 : (Rust.Bound String))
+  else
+    let t10 := self.lo
+    let t8 := t10
+    return (Rust.Bound.included t8 : (Rust.Bound String))
+
+def route.«prefix».Descendants.RangeBounds.end_bound (self : route.«prefix».Descendants) : (Rust.Bound String) :=
+  self.hi.elim (Rust.Bound.unbounded : (Rust.Bound String)) Rust.Bound.excluded
+
+def route.prefix.below {V : Type} [Inhabited V] (map : (Rust.BTreeMap String V)) («prefix» : String) : Rust.M (List (String × V)) := do
+  let range := (← route.«prefix».Descendants.new «prefix»)
+  return (← Rust.BTreeMap.range map (route.«prefix».Descendants.RangeBounds.start_bound range, route.«prefix».Descendants.RangeBounds.end_bound range))
+
+def route.prefix.within_set (set : (Rust.BTreeSet String)) («prefix» : String) : Rust.M (List String) := do
+  let range := (← route.«prefix».Descendants.new «prefix»)
+  return ((set.get «prefix»).toList) ++ (← Rust.BTreeSet.range set (route.«prefix».Descendants.RangeBounds.start_bound range, route.«prefix».Descendants.RangeBounds.end_bound range))
 
 def route.relay.Offer.rank (self : route.relay.Offer) : (Bool × (Rust.Reverse Int8) × UInt64) :=
   (self.draining, ({ x0 := self.priority } : (Rust.Reverse Int8)), self.cost)
