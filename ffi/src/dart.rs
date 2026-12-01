@@ -22,7 +22,7 @@
 //! Each call into Rust runs on a thread of its own while Rust holds an implementation, a
 //! closure, or a reader, while the isolate's runs those calls.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
@@ -160,7 +160,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		trampolines: Vec::new(),
 		constructors: BTreeMap::new(),
 		tabled: BTreeSet::new(),
-		arrays: BTreeMap::new(),
+		arrays: BTreeSet::new(),
+		removable: Vec::new(),
 		written: BTreeSet::new(),
 		fresh: 0,
 		on: On::ALL,
@@ -412,8 +413,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		Some(_) => None,
 		None => g.link(link.target).map(|target| format!("[{target}]")),
 	};
-	dart.push_str(&doc::links(&g.types, abi.api, render));
-	dart.push_str(&doc::links(&g.top, abi.api, render));
+	dart.push_str(&doc::links(&g.types, abi, render));
+	dart.push_str(&doc::links(&g.top, abi, render));
 	for code in g.helpers.values() {
 		dart.push_str(code);
 	}
@@ -594,13 +595,15 @@ struct Gen<'a> {
 	relays: Vec<Ty>,
 	/// Each closure type, whose trampoline is `_t<n>`.
 	trampolines: Vec<Type>,
-	/// Each object class's `_` constructor, with the native that frees what it builds, and its
-	/// `_lent` one, which go if nothing calls them.
-	constructors: BTreeMap<String, (String, String, String)>,
+	/// Each object class's `_lent` constructor and the native that frees what its `_` one
+	/// builds: each constructor goes if nothing calls it.
+	constructors: BTreeMap<String, (String, String)>,
 	/// The callbacks whose tables are written, which only one given to Rust has.
 	tabled: BTreeSet<String>,
-	/// Each array class's `_of` and `_write`, which go if nothing reads or writes the class.
-	arrays: BTreeMap<String, (String, String)>,
+	/// Each array class, whose `_of` and `_write` go if nothing reads or writes the class.
+	arrays: BTreeSet<String>,
+	/// Where in `types` each part [`Gen::unconstructed`] may remove lies, by its key, in order.
+	removable: Vec<(String, std::ops::Range<usize>)>,
 	/// The array classes written into Rust.
 	written: BTreeSet<String>,
 	fresh: usize,
@@ -675,6 +678,27 @@ impl<'a> Gen<'a> {
 		abi::assert_apart(rust, "Dart", members, collides);
 	}
 
+	/// Appends `text` to `types` as a part [`Gen::unconstructed`] may remove or replace by `key`.
+	fn push_removable(&mut self, key: String, text: &str) {
+		let start = self.types.len();
+		self.types.push_str(text);
+		self.removable.push((key, start..self.types.len()));
+	}
+
+	/// `types` with each part [`Gen::push_removable`] wrote as `edits` says by its key, or else
+	/// kept: in one pass, where a `str::replace` of each would scan all of the types' code.
+	fn unmark(&mut self, edits: &HashMap<String, String>) -> String {
+		let mut out = String::with_capacity(self.types.len());
+		let mut at = 0;
+		for (key, range) in std::mem::take(&mut self.removable) {
+			out.push_str(&self.types[at..range.start]);
+			out.push_str(edits.get(&key).map_or(&self.types[range.clone()], String::as_str));
+			at = range.end;
+		}
+		out.push_str(&self.types[at..]);
+		out
+	}
+
 	/// Drops the constructors of the object classes that nothing calls: a type only ever lent
 	/// to a callback has no `_`, and one only ever returned has no `_lent`, which Dart's
 	/// analyzer would report as unused.
@@ -687,21 +711,24 @@ impl<'a> Gen<'a> {
 			.collect();
 		let counts = constructor_calls(&code);
 		let calls = |name: &str, ctor: &str| counts.get(&(name, ctor)).copied().unwrap_or(0);
-		for (name, (of, write)) in std::mem::take(&mut self.arrays) {
+		// What each marked constructor becomes, by its key: kept as it is unless here.
+		let mut edits: HashMap<String, String> = HashMap::new();
+		for name in std::mem::take(&mut self.arrays) {
 			if calls(&name, "_of") == 0 {
-				self.types = self.types.replace(&of, "");
+				edits.insert(format!("_of {name}"), String::new());
 			}
 			if !self.written.contains(&name) {
-				self.types = self.types.replace(&write, "");
+				edits.insert(format!("_write {name}"), String::new());
 			}
 		}
-		for (name, (owned, lent, freeing)) in std::mem::take(&mut self.constructors) {
+		let mut freed = HashSet::new();
+		for (name, (lent, freeing)) in std::mem::take(&mut self.constructors) {
 			// Each declares itself once.
 			let owned_unused = calls(&name, "_") == 1;
 			let lent_unused = calls(&name, "_lent") == 1;
 			if owned_unused {
-				self.types = self.types.replace(&owned, "");
-				self.natives.retain(|_, decl| !decl.contains(&format!(" {freeing}(")));
+				edits.insert(format!("_ {name}"), String::new());
+				freed.insert(format!(" {freeing}("));
 			}
 			// A class nothing makes, an object only ever passed to Rust, keeps one constructor, as
 			// Dart's implicit one would call `_Object()`, which takes arguments.
@@ -712,9 +739,12 @@ impl<'a> Gen<'a> {
 					),
 					false => String::new(),
 				};
-				self.types = self.types.replace(&lent, &kept);
+				edits.insert(format!("_lent {name}"), kept);
 			}
 		}
+		self.natives
+			.retain(|_, decl| !freed.iter().any(|freeing| decl.contains(freeing.as_str())));
+		self.types = self.unmark(&edits);
 	}
 
 	/// The Dart type of `ty`, as a value, a parameter, or a result.
@@ -1771,10 +1801,16 @@ impl<'a> Gen<'a> {
 			let write = format!(
 				"void _write({s} c) {{\n\t\tfor (var i = 0; i < {n}; i++) {{\n\t\t\tc.items[i] = _bytes[i];\n\t\t}}\n\t}}\n\n\t"
 			);
-			self.arrays.insert(name.clone(), (of.clone(), write.clone()));
+			self.arrays.insert(name.clone());
 			let _ = write!(
 				self.types,
-				"/// A Rust `[u8; {n}]`: exactly {n} bytes, copied in and out, so it never changes.\nfinal class {name} {{\n\tfinal typed.Uint8List _bytes;\n\n\t/// A copy of [bytes], which must hold exactly {n}, each from 0 through 255.\n\t{name}(List<int> bytes) : _bytes = typed.Uint8List.fromList(bytes) {{\n\t\tif (bytes.length != {n} || bytes.any((b) => b < 0 || b > 255)) {{\n\t\t\tthrow ArgumentError.value(bytes, 'bytes', 'is no [u8; {n}]');\n\t\t}}\n\t}}\n\n\tint operator [](int index) => _bytes[index];\n\n\ttyped.Uint8List toBytes() => typed.Uint8List.fromList(_bytes);\n\n\t{of}{write}@override\n\tbool operator ==(Object other) => other is {name} && _equal(other._bytes);\n\n\tbool _equal(typed.Uint8List other) {{\n\t\tfor (var i = 0; i < {n}; i++) {{\n\t\t\tif (other[i] != _bytes[i]) return false;\n\t\t}}\n\t\treturn true;\n\t}}\n\n\t@override\n\tint get hashCode => Object.hashAll(_bytes);\n\n\t@override\n\tString toString() => _bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();\n}}\n\n"
+				"/// A Rust `[u8; {n}]`: exactly {n} bytes, copied in and out, so it never changes.\nfinal class {name} {{\n\tfinal typed.Uint8List _bytes;\n\n\t/// A copy of [bytes], which must hold exactly {n}, each from 0 through 255.\n\t{name}(List<int> bytes) : _bytes = typed.Uint8List.fromList(bytes) {{\n\t\tif (bytes.length != {n} || bytes.any((b) => b < 0 || b > 255)) {{\n\t\t\tthrow ArgumentError.value(bytes, 'bytes', 'is no [u8; {n}]');\n\t\t}}\n\t}}\n\n\tint operator [](int index) => _bytes[index];\n\n\ttyped.Uint8List toBytes() => typed.Uint8List.fromList(_bytes);\n\n\t"
+			);
+			self.push_removable(format!("_of {name}"), &of);
+			self.push_removable(format!("_write {name}"), &write);
+			let _ = write!(
+				self.types,
+				"@override\n\tbool operator ==(Object other) => other is {name} && _equal(other._bytes);\n\n\tbool _equal(typed.Uint8List other) {{\n\t\tfor (var i = 0; i < {n}; i++) {{\n\t\t\tif (other[i] != _bytes[i]) return false;\n\t\t}}\n\t\treturn true;\n\t}}\n\n\t@override\n\tint get hashCode => Object.hashAll(_bytes);\n\n\t@override\n\tString toString() => _bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();\n}}\n\n"
 			);
 		}
 		for constant in &api.constants {
@@ -1854,8 +1890,13 @@ impl<'a> Gen<'a> {
 				let at = at.or_else(|| self.types.find(&format!("{marker}extends _Object {{")));
 				if let Some(at) = at {
 					let open = at + self.types[at..].find('{').expect("a body");
-					self.types
-						.insert_str(open, &format!("implements {} ", interfaces.join(", ")));
+					let implements = format!("implements {} ", interfaces.join(", "));
+					self.types.insert_str(open, &implements);
+					for (_, range) in &mut self.removable {
+						if range.start >= open {
+							*range = range.start + implements.len()..range.end + implements.len();
+						}
+					}
 					break;
 				}
 			}
@@ -2404,21 +2445,23 @@ impl<'a> Gen<'a> {
 		);
 		let lent_ctor = format!("\t{name}._lent(ffi.Pointer<ffi.Void> raw) : super(raw, false, {checked});\n\n");
 		let body = format!(
-			"{owned_ctor}{lent_ctor}\t@override\n\tString get _type => '{name}';\n\n\t@override\n\tvoid _register() => _own = {own}(this, _raw);\n\n{close}"
+			"\t@override\n\tString get _type => '{name}';\n\n\t@override\n\tvoid _register() => _own = {own}(this, _raw);\n\n{close}"
 		);
 		self.constructors
-			.insert(name.clone(), (owned_ctor, lent_ctor, freeing.clone()));
+			.insert(name.clone(), (lent_ctor.clone(), freeing.clone()));
 		let mut body = vec![body];
 		self.traits(&ty, &c, object.traits, &mut body, &mut members);
 		self.methods(&object.methods, &owner, &ty, &mut body, &mut members);
 		self.distinct(&rust, &members);
 		let text = format!("`{rust}`\n\n{}", object.docs);
-		let _ = write!(
+		let _ = writeln!(
 			self.types,
-			"{}final class {name} extends _Object {{\n{}}}\n\n",
-			docs(text.trim(), object.deprecated.as_deref(), ""),
-			body.join("\n")
+			"{}final class {name} extends _Object {{",
+			docs(text.trim(), object.deprecated.as_deref(), "")
 		);
+		self.push_removable(format!("_ {name}"), &owned_ctor);
+		self.push_removable(format!("_lent {name}"), &lent_ctor);
+		let _ = write!(self.types, "{}}}\n\n", body.join("\n"));
 	}
 
 	fn callback(&mut self, i: usize) {
