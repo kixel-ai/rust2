@@ -43,21 +43,47 @@ its wait for the run's reserved capacity: `lacks`, which replays in 0.07 s alone
 The loom binaries alone went from 181 CPU s to 2.2, and `lock` from 126 to 180 s to 82 s
 (5 s replayed). A `python.rs` edit that breaks the Python backend failed the six Python
 tests and passed the rest, as the full suite did; its revert reran and passed them.
-What remains:
 
-- **What still reruns with unchanged inputs.**
-  - The exports of scratch packages (`package()`: `leaf_profile`, `reexport`,
-    `go_reserved_packages`, `target`, `remapped_spans`, `standard_names`, the census tests)
-    and `shapes::build`'s. Each package holds its own `out` and `build`, so its `reads` must
-    list its sources rather than its directory. `leaf_profile` (about 80 s), `reexport`,
-    `go_reserved_packages`, and `lacks` also export one after another, as `lock` did.
-  - The runs of C, C++, Swift, Go, Dart, and C# programs outside protocol checks, and
-    `kotlinc`.
+A step also keeps an expected failure that aborts (`SIGABRT`), as a binding's broken
+contracts do, so those cases replay too; until then each rerun every time, `api_node`'s 15
+of them about 25 s, much of it the host's crash handler. The shapes crate is written only
+when what it keeps changes: the census reads every item from a crate of its own,
+`<name>-census`, where its source was written twice each run before, so cargo rebuilt both
+glue libraries every run. The shapes census and export, `runtime_names`'s export, and each of
+`leaf_profile`'s exports (each set of cargo args into a directory of its own) replay over
+`package_reads`, the package's manifest, lockfile, sources, and cargo's config; each copies
+its Python beside the extension apart from the export, which its stamp digests. Each of the
+corpus's language checks replays over its own language's part of the export, and the XZ
+packing of the library `api_kotlin` loads replays while the library is unchanged. An
+`strace -e trace=openat` of each of these runs opened nothing in its package besides what
+its `reads` list. Measured on a 24-core Linux host shared with other agents, `just ffi test`'s
+test phase:
+
+| edit | before | after |
+|---|---|---|
+| none | 34 s | 11 to 14 s |
+| `python.rs`, changing the generated Python | 30 and 35 s | 24 s |
+
+The `python.rs` edit's run took 208 CPU s before and 166 after, its exporter build restored
+from the cache in both. A C# backend that emits invalid C# failed the four C# tests, the
+shapes' and `runtime_names`'s among them, and passed the other 222, as the full suite did;
+its revert passed all. After an edit the api fixture's export and glue, about 10 s, lead
+every test that loads it, and then each binding's own runs. What remains:
+
+- **What still reruns with unchanged inputs.** With no edit, the slowest tests now take 7
+  to 9 s each under a full run's load: `reexport`, `api_web`, `go_module`,
+  `go_reserved_packages`, `export_is_relocatable`, `target`, `remapped_spans`.
+  - The exports of the other scratch packages (`package()`: `reexport`,
+    `go_reserved_packages`, `target`, `remapped_spans`, `standard_names`, the census
+    tests), through `package_exported`. `reexport`, `go_reserved_packages`, and `lacks`
+    also export one after another, as `lock` did.
+  - The runs of the api fixture's C, C++, Swift, Go, Dart, and C# programs outside protocol
+    checks, and the shapes' drivers' runs.
   - In one full run after a `python.rs` edit, `api_kotlin` reran its runs, though its
     classes and glue were unchanged; its keys then held. Find which read moved.
   - The glue `cargo build`s, which cargo finds fresh, but each through mbx's shim.
-  - No `reads` list is checked yet against an `strace -e trace=openat` of its run: the Linux
-    hosts were overloaded. Do it before keying more runs.
+  - Check each `reads` list against an `strace -e trace=openat` of its run before keying
+    it, as this round did for its own.
 - **Each export's fixed cost.** Through mbx's cargo shim an unchanged export of the small
   `lock` fixture took about 8 s wall and 5 CPU s, most of it in four cargo invocations of
   about 2 s each rather than in analysis. Every export a backend edit reruns pays it.
