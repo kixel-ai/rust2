@@ -32,8 +32,9 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     [sh]='^sh/(dispatch|coverage)\.test\.py'
-    # The release builder's scripts, which only their own tests and the release run.
-    [release]='^ffi/release/'
+    # The release builder's scripts, which only their own tests and the release run, and
+    # rust2-std, which std.py checks against crates.io.
+    [release]='^ffi/(release/|runtime/std/)'
     # The model checker, on the repo's stable toolchain.
     [kla]="^(kla/|$justs)"
     # The driver and ffi link ts's toolchain, and both of the others build on
@@ -157,7 +158,12 @@ test_sh() {
     python3 -I sh/dispatch.test.py
     python3 -I sh/coverage.test.py
 }
-test_release() { python3 -I ffi/release/test_package.py; }
+test_release() {
+    python3 -I ffi/release/test_package.py
+    python3 -I ffi/release/test_std.py
+}
+# rust2-std's version against crates.io's: a change to the crate needs a new one.
+test_release_std() { python3 -I ffi/release/std.py; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock on x86_64 Linux, the queue's runner. They write target/export,

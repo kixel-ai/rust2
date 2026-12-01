@@ -33,9 +33,6 @@ use crate::kotlin::strip_refs;
 
 const RUNTIME: &str = include_str!("../runtime/rt.dart");
 
-/// The Rust runtime the crate's `dart` feature builds.
-pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/std/dart.rs");
-
 /// The package's build hook, `hook/build.dart`, which bundles its library.
 pub(crate) const HOOK: &str = include_str!("../runtime/hook.dart");
 

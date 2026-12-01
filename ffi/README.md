@@ -44,8 +44,8 @@ public path in its own crate ([Rules](#rules)). The prefix of every C name
 is the library's crate name, Cargo's `[lib] name`, which defaults to the package's name in
 snake case, without its leading and trailing `_`s and keeping one `_` of each run, since C
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
-starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, the crate of its runtime,
-`std/` (`rust2-std`), which it depends on, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
+starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
+[`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
 exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
@@ -53,7 +53,7 @@ which an item the target compiles would be missing, or one it leaves out left ov
 layouts, `usize` included, are the target's the crate builds for. It builds `--locked` against the `Cargo.lock` written beside
 the manifest: the facade's, with what the crate adds of its own resolved in. If that moves
 any package the exports build with from the version the check resolved, the export fails.
-Its manifest declares the facade's `rust-version`. That crate enables the facade's features as the check did;
+Its manifest declares the facade's `rust-version`, raised to the runtime's. That crate enables the facade's features as the check did;
 a feature named in a dependency, `--features <dependency>/<feature>`, is an error, since
 the facade enables what its dependencies build with. It resolves them as the check did,
 wherever it is built: its manifest carries, as a `[patch]`, each patch or `[replace]` cargo applied
@@ -546,6 +546,29 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   C11 compiles them; the functions stay each export's, `<prefix>_buf_free` and the rest,
   and any library's frees any buffer through its owner. The C and C++ package holds it apart,
   as [the release builder's std packages](release/README.md#std-packages) say.
+
+### The runtime crate
+
+The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
+glue crate one library links, such as each of a family's crates', shares one borrow table,
+one set of thread ids, and one future executor. Its major version is its ABI, `rust2_std::ABI`:
+a change to the layout of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among
+them, or a breaking change to its Rust API bumps both, and any other change to the crate the
+minor or patch version. The glue depends on the version the exporter ships, so on any release
+of that major version at least as new, which cargo unifies across a library's glue crates.
+The runtime's `bytes` is the glue's, at least 1.9, whose `Bytes::from_owner` takes a buffer
+another library owns: a facade's `bytes` from a path or git patches crates.io's in the glue's
+manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
+export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
+
+[`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
+trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
+`just ci` runs too, refuses a version crates.io holds with other contents, and a new one whose
+ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
+items the crate defines, which `tests/abi.rs` checks against its source and its major
+version against `ABI`. rust2's own exports, through `just` and the tests, build with the
+checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
+in.
 - **Panics** abort, as an `extern "C"` function's do.
 - **Must-use returns**: a function returning a handle, a buffer, a waker, a value holding
   any of those or a `Vec`, such as a record with a `String` field, a poll, or a fallible

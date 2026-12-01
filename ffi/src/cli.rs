@@ -336,7 +336,7 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 	let generated: Metadata =
 		serde_json::from_slice(&output).map_err(|err| format!("reading cargo metadata: {err}"))?;
-	runtime_bytes(&generated)?;
+	runtime_bytes(&generated, out)?;
 	// The check's resolution holds more than its build: cargo metadata enables what the
 	// facade's dev-dependencies enable, too. So each dependency the glue builds the facade
 	// with must be one the check resolved for the same dependent, not the other way around.
@@ -381,19 +381,38 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 }
 
-/// Refuse a `bytes` older than the runtime's oldest, 1.9, whose `Bytes::from_owner` takes a
-/// buffer another library owns: a facade's own `bytes` is the runtime's, which its lockfile pins.
-fn runtime_bytes(generated: &Metadata) -> Result<(), String> {
+/// Refuse a runtime whose `bytes` is not the glue's, as when the facade builds with a `bytes`
+/// from another source than crates.io's without patching it, since a buffer the runtime makes
+/// must hold the facade's `Bytes`; or one older than the runtime's oldest, 1.9, whose
+/// `Bytes::from_owner` takes a buffer another library owns, which the facade's lockfile pins.
+fn runtime_bytes(generated: &Metadata, out: &Path) -> Result<(), String> {
 	let packages: BTreeMap<&str, &Package> = generated.packages.iter().map(|p| (p.id.as_str(), p)).collect();
-	let rs = generated
+	let bytes_of = |package: Option<&Package>| {
+		let node = package.and_then(|p| generated.resolve.nodes.iter().find(|n| n.id == p.id));
+		let bytes = node.and_then(|n| {
+			n.deps
+				.iter()
+				.find(|d| packages.get(d.pkg.as_str()).is_some_and(|p| p.name == "bytes"))
+		});
+		bytes.and_then(|d| packages.get(d.pkg.as_str()).copied())
+	};
+	let manifest = out.join("Cargo.toml");
+	let glue = generated
 		.packages
 		.iter()
-		.find(|p| p.name == "rust2-std" && p.source.is_none());
-	let node = rs.and_then(|rs| generated.resolve.nodes.iter().find(|n| n.id == rs.id));
-	let bytes = node.and_then(|n| n.deps.iter().find(|d| d.name == "bytes"));
-	let Some(bytes) = bytes.and_then(|d| packages.get(d.pkg.as_str())) else {
+		.find(|p| p.source.is_none() && same_file(&p.manifest_path, &manifest));
+	let runtime = generated.packages.iter().find(|p| p.name == "rust2-std");
+	let (Some(glue), Some(bytes)) = (bytes_of(glue), bytes_of(runtime)) else {
 		return Err("the export's runtime resolves no bytes".to_string());
 	};
+	if glue.id != bytes.id {
+		return Err(format!(
+			"the facade builds with bytes {} from {}, and the export's runtime, rust2-std, with bytes {} from crates.io: patch crates.io's bytes in the facade's workspace to the facade's",
+			glue.version,
+			glue.source.as_deref().unwrap_or("a path"),
+			bytes.version
+		));
+	}
 	let mut parts = bytes
 		.version
 		.split(['.', '-', '+'])
@@ -632,7 +651,22 @@ mod decode_tests {
 /// it builds, as TOML with each path absolute, which the glue writes relative to its export,
 /// and the `[profile]` the exports build with.
 fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
-	let (patch, built) = patch(metadata, top)?;
+	let (mut patch, built) = patch(metadata, top)?;
+	// rust2's own tests build the glue with the runtime of the exporter's checkout, which
+	// crates.io may not hold yet, in place of the published `rust2-std`.
+	if let Some(runtime) = std::env::var_os("RUST2_STD") {
+		let runtime = std::fs::canonicalize(&runtime)
+			.map_err(|err| format!("reading RUST2_STD, {}: {err}", Path::new(&runtime).display()))?;
+		let runtime = runtime
+			.to_str()
+			.ok_or_else(|| format!("RUST2_STD, {}, is not UTF-8", runtime.display()))?;
+		let into = patch.entry("crates-io").or_insert_with(|| toml::Table::new().into());
+		let into = into.as_table_mut().expect("a patch's source is a table");
+		if into.contains_key("rust2-std") {
+			return Err("the facade patches rust2-std, which RUST2_STD patches too".to_string());
+		}
+		into.insert("rust2-std".to_string(), toml::toml! { path = runtime }.into());
+	}
 	let mut overrides = toml::Table::new();
 	if !patch.is_empty() {
 		overrides.insert("patch".to_string(), patch.into());

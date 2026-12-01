@@ -1,8 +1,7 @@
 //! `rust2-std`, the runtime every export shares: buffers, handles, lent functions, wakers, and
-//! futures across the C ABI. rust2-ffi writes it as its own crate, `std/`, beside the
-//! generated code, which depends on it. A library holds one borrow table, one set of
-//! thread ids, and one future executor only while every glue crate it links depends on the
-//! same `rust2-std` package, which an export's own `std/` is to its glue alone.
+//! futures across the C ABI. The glue rust2-ffi generates depends on it from crates.io, where
+//! its major version is [`ABI`]. A library holds one borrow table, one set of thread ids, and
+//! one future executor while every glue crate it links depends on the same major version.
 //!
 //! A buffer crosses between two libraries in one process, such as two rust2 exports',
 //! through its owner's [`Vtable`]: each library frees, shares, and reads only its own
@@ -16,6 +15,15 @@
 
 #![allow(unused_unsafe, reason = "each unsafe call is in its own block, nested or not")]
 #![allow(dead_code, reason = "the runtime serves every API and binding feature")]
+#![allow(
+	clippy::new_ret_no_self,
+	clippy::missing_safety_doc,
+	clippy::not_unsafe_ptr_arg_deref,
+	clippy::result_unit_err,
+	clippy::missing_transmute_annotations,
+	clippy::type_complexity,
+	reason = "the generated glue is its one caller, under the contracts of the C ABI it serves"
+)]
 
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
