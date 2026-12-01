@@ -144,6 +144,9 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		\tfn(\"contract\", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
 		\t\treturn jsi::BigInt::fromUint64(rt, ::{p}_contract());\n\
 		\t}});\n\
+		\tfn(\"stdAbi\", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
+		\t\treturn static_cast<double>(::{p}_std_abi());\n\
+		\t}});\n\
 		\tfn(\"target\", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
 		\t\treturn static_cast<double>(::{p}_target());\n\
 		\t}});\n\

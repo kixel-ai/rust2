@@ -220,6 +220,7 @@ export type Module = {
 	readonly module: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly stdAbi: number;
 	readonly targets: readonly number[];
 };
 
@@ -250,6 +251,10 @@ export function load(m: Module): Promise<void> {
 			throw new Error(
 				`${m.file}: the library's contract is 0x${contract.toString(16)}, but this binding's is 0x${m.contract.toString(16)}: rebuild one of them`,
 			);
+		}
+		const stdAbi = natives.stdAbi() as number;
+		if (stdAbi !== m.stdAbi) {
+			throw new Error(`${m.file}: the library's std ABI is ${stdAbi}, but this binding's is ${m.stdAbi}: rebuild one of them`);
 		}
 		const target = natives.target() as number;
 		if (!m.targets.includes(target)) {

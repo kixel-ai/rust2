@@ -955,39 +955,51 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 	}
 }
 
-/// A C++ program whose header names another contract than its library's aborts at load,
-/// non-dumpable from a constructor that runs before the header's check, as `broken` is.
+/// A C++ program whose header names another contract or std ABI than its library's aborts
+/// at load, non-dumpable from a constructor that runs before the header's check, as `broken`
+/// is.
 fn cpp_contract(api: &Api) {
-	let mismatched = scratch().join("api").join("contract.cpp");
-	step::write(
-		&mismatched,
-		r#"#ifdef __linux__
+	for (name, header, message) in [
+		(
+			"contract",
+			"#undef API_CONTRACT\n#define API_CONTRACT ((uint64_t)0)",
+			"api/rt.hpp and the library are from different builds",
+		),
+		(
+			"std-abi",
+			"#undef API_STD_ABI\n#define API_STD_ABI ((uint32_t)0)",
+			"api/rt.hpp and the library use different std ABIs",
+		),
+	] {
+		let mismatched = scratch().join("api").join(format!("{name}.cpp"));
+		step::write(
+			&mismatched,
+			format!(
+				r#"#ifdef __linux__
 #include <cstdio>
 #include <cstdlib>
 #include <sys/prctl.h>
-__attribute__((constructor(101))) static void nodump() {
-	if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+__attribute__((constructor(101))) static void nodump() {{
+	if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {{
 		std::perror("prctl");
 		std::_Exit(1);
-	}
-}
+	}}
+}}
 #endif
 #include "api.h"
-#undef API_CONTRACT
-#define API_CONTRACT ((uint64_t)0)
+{header}
 #include "api.hpp"
-int main() {}
-"#,
-	);
-	let contract = scratch().join("api").join(format!("contract{EXE_SUFFIX}"));
-	cxx(&api.link(), 17, false, &mismatched, &contract);
-	let output = Command::new(&contract).output().unwrap();
-	failed(&output, "a mismatched contract");
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		stderr.contains("api/rt.hpp and the library are from different builds"),
-		"a mismatched contract printed {stderr}"
-	);
+int main() {{}}
+"#
+			),
+		);
+		let exe = scratch().join("api").join(format!("{name}{EXE_SUFFIX}"));
+		cxx(&api.link(), 17, false, &mismatched, &exe);
+		let output = Command::new(&exe).output().unwrap();
+		failed(&output, &format!("a mismatched {name}"));
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(stderr.contains(message), "a mismatched {name} printed {stderr}");
+	}
 }
 
 /// Clang's ownership, must-use, and reserved-name checks: the whole script builds clean

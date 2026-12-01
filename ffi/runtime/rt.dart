@@ -1361,6 +1361,9 @@ final class _Native {
     if (!_contract()) {
       throw StateError('$_file and the library are from different builds');
     }
+    if (!_stdAbi()) {
+      throw StateError('$_file and the library use different std ABIs');
+    }
     if (!_dartInit(ffi.NativeApi.initializeApiDLData)) {
       throw StateError("$_file: the library was built for another major version of Dart's API");
     }

@@ -480,6 +480,9 @@ extension Native {
 		if !contract() {
 			fatalError("\(file) and the library are from different builds")
 		}
+		if !stdAbi() {
+			fatalError("\(file) and the library use different std ABIs")
+		}
 		return true
 	}()
 
