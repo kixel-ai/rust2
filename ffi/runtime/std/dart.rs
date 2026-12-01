@@ -187,8 +187,12 @@ pub struct Home {
 
 /// The isolate the calling thread is in, whose port is `port` and which `dropped` tells
 /// of each implementation Rust drops on its thread.
-pub fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Home {
-	// SAFETY: a call from Dart.
+///
+/// # Safety
+/// A call from Dart, after [`init`], whose `port` is the isolate's: `dropped` may be called
+/// on the isolate's thread with the token of any implementation the isolate gives Rust.
+pub unsafe fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Home {
+	// SAFETY: the caller's contract.
 	let isolate = unsafe { (api().isolate)() } as usize;
 	Box::leak(Box::new(Home {
 		port,
@@ -636,7 +640,8 @@ impl Foreign {
 unsafe extern "C" fn poll_foreign(data: *mut c_void, waker: rt::Waker) -> bool {
 	// SAFETY: `future` made `data`, which Rust holds until `free_foreign`.
 	let foreign = unsafe { &*data.cast::<Foreign>() };
-	let waker = waker.lift();
+	// SAFETY: the future's contract: Rust's poll gives it a waker it owns.
+	let waker = unsafe { waker.lift() };
 	if foreign.done.load(Ordering::Acquire) {
 		return true;
 	}

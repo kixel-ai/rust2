@@ -23,8 +23,8 @@ use crate::ir::{
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
 
-/// The `key` of `rust2-std`'s `[package]`: its `version`, which the glue depends on, so any
-/// release of its major version, the runtime's ABI, at least as new; or its `rust-version`.
+/// The `key` of `rust2-std`'s `[package]`: its `version`, `0.<ABI>.<patch>`, which the glue
+/// depends on, so any release of the runtime's ABI at least as new; or its `rust-version`.
 fn runtime(key: &str) -> String {
 	let manifest: toml::Table = RUNTIME.parse().expect("rust2-std's manifest is TOML");
 	let value = manifest["package"][key].as_str();
@@ -1661,8 +1661,15 @@ impl Gen<'_> {
 			Type::Array(_) => format!("{e}.items"),
 			Type::Duration => format!("{e}.lift(w)"),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("{e}.lift()"),
-			Type::Waker => format!("{e}.lift()"),
-			Type::Future | Type::Reader => format!("{e}.lift(w)"),
+			Type::Waker => format!(
+				"/* SAFETY: the header hands the call this waker, which it now owns, and its functions may be called from any thread. */ unsafe {{ {e}.lift() }}"
+			),
+			Type::Future => format!(
+				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time. */ unsafe {{ {e}.lift(w) }}"
+			),
+			Type::Reader => format!(
+				"/* SAFETY: the header lends the call this reader, whose functions may be called from any thread, one at a time, until it returns. */ unsafe {{ {e}.lift(w) }}"
+			),
 			Type::Jni(_) => unreachable!("a JNI value is lent by `function`"),
 			// A block is copied out whole.
 			Type::List(c, _) if ty.block().is_some() => format!(
@@ -1855,7 +1862,9 @@ impl Gen<'_> {
 			}
 		};
 		let data = match closure.kept {
-			true => format!("rt::Kept::new({e}_data, {e}_free)"),
+			true => format!(
+				"/* SAFETY: the header hands the call this closure, whose `free` frees its data once, from any thread. */ unsafe {{ rt::Kept::new({e}_data, {e}_free) }}"
+			),
 			false => format!("rt::Data::new({e}_data)"),
 		};
 		let Ty::Fn(c_params, c_ret) = self.abi.closure(closure) else {
@@ -2110,7 +2119,7 @@ impl Gen<'_> {
 				"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_thread_drain() {{\n\trt::Thread::drain_here()\n}}\n"
 			));
 			self.line(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_wake(wake: rt::Waker) {{\n\tlet wake = wake.lift();\n\trt::Thread::wake_here(::std::sync::Arc::new(move || wake.wake_by_ref()))\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_wake(wake: rt::Waker) {{\n\t// SAFETY: the binding hands over a waker it no longer uses, whose functions may be called from any thread.\n\tlet wake = unsafe {{ wake.lift() }};\n\trt::Thread::wake_here(::std::sync::Arc::new(move || wake.wake_by_ref()))\n}}\n"
 			));
 		}
 
@@ -3349,7 +3358,7 @@ impl Gen<'_> {
 					(
 						String::new(),
 						format!(
-							"let a{n}_waker = p{n}.lift();\n\t{binding} a{n} = ::std::task::Context::from_waker(&a{n}_waker);"
+							"// SAFETY: the header hands the call this waker, which it now owns, and its functions may be called from any thread.\n\tlet a{n}_waker = unsafe {{ p{n}.lift() }};\n\t{binding} a{n} = ::std::task::Context::from_waker(&a{n}_waker);"
 						),
 						pass,
 					)
@@ -3377,7 +3386,9 @@ impl Gen<'_> {
 				// each poll.
 				Some(_) if function.future && param.ty == Type::Future => (
 					String::new(),
-					format!("let mut a{n} = p{n}.lift(w);"),
+					format!(
+						"// SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time.\n\tlet mut a{n} = unsafe {{ p{n}.lift(w) }};"
+					),
 					format!("::std::pin::Pin::new(&mut a{n})"),
 				),
 				_ => {
