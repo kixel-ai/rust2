@@ -10,10 +10,11 @@ faster or cheaper, and the schedule itself.
 ## Plan
 
 Decided 2026-11-30 by the maintainer, in a cross-repository CI planning session in
-kixel-ai/dotfiles: heavy suites run on `main` every 6 h whenever `main` changed (coalesced
-batches), and every red scheduled workflow or job is fixed or deliberately removed. rust2's
-releases don't wait on a green nightly (maintainer, 2026-12-01; see
-[nightly-batch](/quest/m0/nightly-batch.md)), so a red job here blocks no publish.
+kixel-ai/dotfiles: every red scheduled workflow or job is fixed or deliberately removed.
+rust2's releases don't wait on a green nightly (maintainer,
+[2026-12-01](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7316684003)), so a red
+job here blocks no publish. The epic works on the schedules as they are today and needs
+nothing from [nightly-batch](/quest/m0/nightly-batch.md), which is paused.
 
 Measured 2026-11-23 to 2026-11-30 on scheduled runs of `main`: Nightly passed 0 of 7 (97%
 red over 30 days, about 526 job-minutes a run) and Valgrind 1 of 6. Triaged from the
@@ -53,9 +54,9 @@ only CI build on 2026-11-28 ([#1078](https://github.com/kixel-ai/rust2/pull/1078
 
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
-finishes when scheduled runs on `main` pass every job of both suites. Before
-[nightly-batch](/quest/m0/nightly-batch.md)'s cutover that is one Nightly run and one
-Valgrind run, each passing; Nightly's Report job closes
+finishes when scheduled runs on `main` pass every job of both suites: one Nightly run and
+one Valgrind run, each passing. Nightly's Report job closes
 [#766](https://github.com/kixel-ai/rust2/issues/766), "The nightly fails", on a Nightly pass
-alone, so check Valgrind's run separately. After the cutover, when Valgrind's own schedule
-is gone, it is one Nightly run whose Valgrind call passed too.
+alone, so check Valgrind's run separately. If [nightly-batch](/quest/m0/nightly-batch.md)
+resumes and lands first, Valgrind's own schedule is gone and it is one Nightly run whose
+Valgrind call passed too.
