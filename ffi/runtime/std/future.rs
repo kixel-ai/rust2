@@ -34,7 +34,12 @@ impl Waker {
 	/// The Rust waker around it, which calls `drop` once its last clone drops. One Rust
 	/// returned stays wrapped too, so its `data` names it for as long as a future may
 	/// compare it.
-	pub fn lift(self) -> std::task::Waker {
+	///
+	/// # Safety
+	/// It is a waker C owns, not yet dropped: `wake` and `drop` may be called with `data`
+	/// from any thread, and the Rust waker now owns it, so neither it nor any copy of it is
+	/// used again.
+	pub unsafe fn lift(self) -> std::task::Waker {
 		match (self.wake, self.drop) {
 			// Nothing to wake or release: a ready future's first poll takes no allocation.
 			(None, None) => std::task::Waker::noop().clone(),
@@ -378,7 +383,9 @@ unsafe fn poll_typed<F: std::future::Future, L: Fn(F::Output, &[*mut c_void], *m
 		fail(what, "a future is polled after it finished");
 	};
 	if !last.as_ref().is_some_and(|(last, _)| last.same(&waker)) {
-		*last = Some((waker, waker.lift()));
+		// SAFETY: the caller's contract: C gave this poll the waker, which Rust now owns. The
+		// copy kept beside it is only compared, never woken or dropped.
+		*last = Some((waker, unsafe { waker.lift() }));
 	}
 	let (_, rust) = last.as_ref().expect("set above");
 	let mut cx = Context::from_waker(rust);

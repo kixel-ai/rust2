@@ -803,7 +803,9 @@ impl<'a> Gen<'a> {
 			}
 			Type::Bound(_) | Type::Bounds(_) => format!("w_{}({v})", abi.range(ty)),
 			Type::Tuple(_) => format!("w_{}({v})", self.converter(ty)),
-			Type::Waker => format!("rt::waker_out({v})"),
+			Type::Waker => format!(
+				"/* SAFETY: a waker the C function returned, which this call now owns. */ unsafe {{ rt::waker_out({v}) }}"
+			),
 			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}

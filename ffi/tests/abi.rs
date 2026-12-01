@@ -1,4 +1,4 @@
-//! `rust2-std`'s ABI: its major version is `ABI`, and `runtime/std/abi.txt` holds every
+//! `rust2-std`'s ABI: its version is `0.<ABI>.<patch>`, and `runtime/std/abi.txt` holds every
 //! `#[repr(C)]` item it defines, as its source has them, without their docs. crates.io keeps
 //! each release's `abi.txt`, which `release/std.py` refuses to change within one ABI number.
 //! `UPDATE_EXPECT=1` writes it anew.
@@ -33,17 +33,17 @@ fn abi() -> u64 {
 }
 
 #[test]
-fn major_is_abi() {
+fn minor_is_abi() {
 	let manifest: toml::Table = std::fs::read_to_string(runtime().join("Cargo.toml"))
 		.unwrap()
 		.parse()
 		.unwrap();
 	let version = manifest["package"]["version"].as_str().unwrap();
-	let major: u64 = version.split('.').next().unwrap().parse().unwrap();
+	let parts: Vec<u64> = version.split('.').map(|part| part.parse().unwrap()).collect();
 	assert_eq!(
-		major,
-		abi(),
-		"rust2-std {version}'s major version is not its ABI: bump them together"
+		parts[..2],
+		[0, abi()],
+		"rust2-std {version} is not 0.<ABI>.<patch>: bump the minor version with ABI"
 	);
 }
 
@@ -51,7 +51,7 @@ fn major_is_abi() {
 fn layout() {
 	let mut out = format!(
 		"# The ABI of rust2-std: each #[repr(C)] item it defines, which ffi/tests/abi.rs renders\n\
-		# from its source. A change to any bumps ABI and the crate's major version.\nabi {}\n",
+		# from its source. A change to any bumps ABI and the crate's minor version.\nabi {}\n",
 		abi()
 	);
 	let mut files: Vec<String> = std::fs::read_dir(runtime())
@@ -75,7 +75,7 @@ fn layout() {
 	assert!(
 		expected == out,
 		"rust2-std's #[repr(C)] items are not runtime/std/abi.txt's: if they changed, bump ABI and \
-		the crate's major version, then write it anew with UPDATE_EXPECT=1\n{out}"
+		the crate's minor version, then write it anew with UPDATE_EXPECT=1\n{out}"
 	);
 }
 

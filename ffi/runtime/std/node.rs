@@ -220,7 +220,7 @@ unsafe impl<T> Sync for Js<T> {}
 impl<T> Js<T> {
 	/// # Safety
 	/// Called on JavaScript's thread, and no other borrow of the value is live.
-	#[allow(clippy::mut_from_ref)]
+	#[allow(clippy::mut_from_ref, reason = "the caller's contract makes the borrow unique")]
 	unsafe fn get(&self) -> &mut T {
 		// SAFETY: the caller's contract.
 		unsafe { &mut *self.0.get() }
@@ -881,7 +881,8 @@ impl<const N: usize> Cx<N> {
 	/// The id of a new slot of the handle `p`.
 	///
 	/// # Safety
-	/// On JavaScript's thread.
+	/// On JavaScript's thread, and `p` is a live handle the slot now holds: JavaScript passes
+	/// its id back to calls that use it as one.
 	#[inline]
 	pub unsafe fn indexed(&self, p: *const c_void) -> Value {
 		// SAFETY: the caller's contract.
@@ -922,11 +923,14 @@ impl<const N: usize> Cx<N> {
 
 /// The 64 bits of `v`, a value of at most 8 bytes, zero-extended: a function's address, or
 /// a struct of one scalar.
+///
+/// # Safety
+/// Every byte of `v` is initialized: `T` has no padding.
 #[inline]
-pub fn bits<T: Copy>(v: T) -> u64 {
+pub unsafe fn bits<T: Copy>(v: T) -> u64 {
 	const { assert!(size_of::<T>() <= 8) };
 	let mut out = 0u64;
-	// SAFETY: `T` fits, and every byte of it is initialized, as a C ABI value's.
+	// SAFETY: `T` fits, and the caller's contract.
 	unsafe { std::ptr::copy_nonoverlapping((&raw const v).cast::<u8>(), (&raw mut out).cast::<u8>(), size_of::<T>()) };
 	out
 }
@@ -1050,8 +1054,11 @@ impl Out {
 	}
 
 	/// The id of a new slot of the handle `p`.
-	pub fn handle(&self, p: *const c_void) -> Value {
-		// SAFETY: on JavaScript's thread, as an `Out` is.
+	///
+	/// # Safety
+	/// `p` is a live handle the slot now holds, as [`Cx::indexed`] takes one.
+	pub unsafe fn handle(&self, p: *const c_void) -> Value {
+		// SAFETY: on JavaScript's thread, as an `Out` is, and the caller's contract.
 		self.number(unsafe { index(p) } as f64)
 	}
 
@@ -1112,8 +1119,12 @@ impl Out {
 
 	/// Call import `i` with `args`, aborting on what it throws, as Rust has nowhere to
 	/// unwind to: the binding's own `out` aborts on any, so only an abort throws here.
-	pub fn invoke(&self, i: usize, args: &[Value]) -> Value {
-		match self.attempt(i, args) {
+	///
+	/// # Safety
+	/// Each of `args` is a value this `Out` made.
+	pub unsafe fn invoke(&self, i: usize, args: &[Value]) -> Value {
+		// SAFETY: the caller's contract.
+		match unsafe { self.attempt(i, args) } {
 			Ok(result) => result,
 			Err(status) => rt::fail(
 				"node",
@@ -1124,8 +1135,12 @@ impl Out {
 
 	/// [`Out::invoke`], or the status of a call that threw, or that JavaScript, exiting,
 	/// refused.
-	fn attempt(&self, i: usize, args: &[Value]) -> Result<Value, Status> {
-		// SAFETY: on JavaScript's thread, with the imports `$init` took.
+	///
+	/// # Safety
+	/// As [`Out::invoke`].
+	unsafe fn attempt(&self, i: usize, args: &[Value]) -> Result<Value, Status> {
+		// SAFETY: on JavaScript's thread, with the imports `$init` took, and the caller's
+		// contract.
 		unsafe {
 			let imports = IMPORTS.get();
 			let Some(&f) = imports.get(i) else {
@@ -1175,7 +1190,10 @@ impl Out {
 	}
 
 	/// What JavaScript returned, a number, as an integer.
-	pub fn int(&self, v: Value) -> i64 {
+	///
+	/// # Safety
+	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
+	pub unsafe fn int(&self, v: Value) -> i64 {
 		Cx {
 			env: self.env,
 			argv: [v],
@@ -1184,7 +1202,10 @@ impl Out {
 	}
 
 	/// What JavaScript returned, a `bigint`, as its 64 bits.
-	pub fn big(&self, v: Value) -> i64 {
+	///
+	/// # Safety
+	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
+	pub unsafe fn big(&self, v: Value) -> i64 {
 		Cx {
 			env: self.env,
 			argv: [v],
@@ -1193,7 +1214,10 @@ impl Out {
 	}
 
 	/// What JavaScript returned, an `rt.u64`, aborting on what is none, as on what it throws.
-	pub fn u64(&self, v: Value) -> u64 {
+	///
+	/// # Safety
+	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
+	pub unsafe fn u64(&self, v: Value) -> u64 {
 		match (Cx {
 			env: self.env,
 			argv: [v],
@@ -1209,7 +1233,10 @@ impl Out {
 	}
 
 	/// What JavaScript returned, an `rt.i64`, as [`Out::u64`] reads a `u64`.
-	pub fn i64(&self, v: Value) -> i64 {
+	///
+	/// # Safety
+	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
+	pub unsafe fn i64(&self, v: Value) -> i64 {
 		match (Cx {
 			env: self.env,
 			argv: [v],
@@ -1226,7 +1253,10 @@ impl Out {
 
 	/// What JavaScript returned, a handle's id, as its address: the addon aborts for a closed
 	/// one, as Rust takes no error from it.
-	pub fn address(&self, v: Value) -> *const c_void {
+	///
+	/// # Safety
+	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
+	pub unsafe fn address(&self, v: Value) -> *const c_void {
 		// SAFETY: on JavaScript's thread.
 		unsafe {
 			address(
@@ -1402,7 +1432,8 @@ impl Home {
 				// SAFETY: the caller's contract.
 				let out = unsafe { Out::new() };
 				let t = out.token(token as *mut c_void);
-				out.invoke(import, &[t]);
+				// SAFETY: `out` made the value.
+				unsafe { out.invoke(import, &[t]) };
 			}
 			Task::Drain => rt::Thread::drain_here(),
 		}
@@ -1780,7 +1811,7 @@ unsafe extern "C" fn on_loop(env: Env, _: Value, _: *mut c_void, _: *mut c_void)
 	}
 	HOME.told.store(false, Ordering::Release);
 	// SAFETY: on JavaScript's thread, which runs no call from JavaScript meanwhile: what it
-	// runs is counted as one, as `rt.ts` counts a call.
+	// runs is counted as one, as `rt.ts` counts a call. Each call passes values `out` made.
 	unsafe {
 		let out = Out::new();
 		let entering = out.int32(1);
@@ -1821,7 +1852,8 @@ fn token(import: usize, data: *mut c_void) {
 		// SAFETY: on JavaScript's thread.
 		let out = unsafe { Out::new() };
 		let t = out.token(data);
-		out.invoke(import, &[t]);
+		// SAFETY: `out` made the value.
+		unsafe { out.invoke(import, &[t]) };
 		return;
 	}
 	// One JavaScript has exited has nothing left to wake or close.
@@ -1833,7 +1865,8 @@ unsafe extern "C" fn rust2_future_poll(data: *mut c_void, waker: rt::Waker) -> b
 		let t = out.token(data);
 		let at = out.value(&waker);
 		let w = out.offset(at);
-		out.int(out.invoke(3, &[t, w])) != 0
+		// SAFETY: `out` made each value, and the call returned the result to it.
+		unsafe { out.int(out.invoke(3, &[t, w])) != 0 }
 	})
 }
 
@@ -1851,7 +1884,8 @@ unsafe extern "C" fn rust2_reader_read(
 		// SAFETY: Rust's reader passes places for each.
 		let (n_at, err_at) = unsafe { (out.place(n, false), out.place(err, false)) };
 		let (np, errp) = (out.offset(n_at), out.offset(err_at));
-		let ok = out.int(out.invoke(4, &[t, b, l, np, errp])) != 0;
+		// SAFETY: as in `rust2_future_poll`.
+		let ok = unsafe { out.int(out.invoke(4, &[t, b, l, np, errp])) != 0 };
 		// SAFETY: JavaScript wrote the count, or the error where it failed.
 		unsafe {
 			match ok {
@@ -1877,7 +1911,8 @@ unsafe extern "C" fn rust2_reader_seek(
 		// SAFETY: Rust's reader passes places for each.
 		let (p_at, err_at) = unsafe { (out.place(position, false), out.place(err, false)) };
 		let (pp, errp) = (out.offset(p_at), out.offset(err_at));
-		let ok = out.int(out.invoke(5, &[t, w, o, pp, errp])) != 0;
+		// SAFETY: as in `rust2_future_poll`.
+		let ok = unsafe { out.int(out.invoke(5, &[t, w, o, pp, errp])) != 0 };
 		// SAFETY: JavaScript wrote the position, or the error where it failed.
 		unsafe {
 			match ok {
@@ -2116,6 +2151,9 @@ unsafe extern "C" fn native_pends(env: Env, info: Info) -> Value {
 }
 
 /// `<space>_call(f, data)`: call the C function `f` with `data`, a waker's wake or drop.
+///
+/// # Safety
+/// A call from JavaScript, of a function Rust gave and its data.
 pub unsafe extern "C" fn native_call(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript, of a function Rust gave and its data.
 	unsafe {
@@ -2130,6 +2168,9 @@ pub unsafe extern "C" fn native_call(env: Env, info: Info) -> Value {
 }
 
 /// `<space>_abort(at, len)`: abort with the message of `len` bytes at `at`.
+///
+/// # Safety
+/// A call from JavaScript, whose place holds the message.
 pub unsafe extern "C" fn native_abort(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript, whose place holds the message.
 	unsafe {

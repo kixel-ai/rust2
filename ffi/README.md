@@ -551,11 +551,14 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
-one set of thread ids, and one future executor. Its major version is its ABI, `rust2_std::ABI`:
-a change to the layout of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among
-them, or a breaking change to its Rust API bumps both, and any other change to the crate the
-minor or patch version. The glue depends on the version the exporter ships, so on any release
-of that major version at least as new, which cargo unifies across a library's glue crates.
+one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
+compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
+of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, or a breaking
+change to its Rust API bumps both, and any other change to the crate the patch version. The
+glue depends on the version the exporter ships, so on any release of that ABI at least as new,
+which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
+soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
+the glue states the contract it upholds beside each call.
 The runtime's `bytes` is the glue's, at least 1.9, whose `Bytes::from_owner` takes a buffer
 another library owns: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
@@ -565,7 +568,7 @@ export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
 `just ci` runs too, refuses a version crates.io holds with other contents, and a new one whose
 ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
-items the crate defines, which `tests/abi.rs` checks against its source and its major
+items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
 in.

@@ -1,8 +1,9 @@
 """Check rust2-std, the runtime every export's glue depends on, against what crates.io holds.
 
-It refuses a version crates.io holds with other contents, and a new version of an ABI number,
-its major version, whose `abi.txt` differs from the one crates.io holds for that number. Else
-it prints `new`, a version the release workflow publishes, or `published`.
+Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
+ABI. It refuses a version crates.io holds with other contents, and a new version of an ABI
+number whose `abi.txt` differs from the one crates.io holds for that number. Else it prints
+`new`, a version the release workflow publishes, or `published`.
 """
 
 import gzip
@@ -66,14 +67,19 @@ def local():
             for p in sorted(CRATE.rglob("*")) if p.is_file() and not p.name.startswith(".")}
 
 
-def major(version):
-    return version.split(".")[0]
+def abi(version):
+    """The ABI number of `version`, its minor version under 0."""
+    major, minor = version.split(".")[:2]
+    if major != "0":
+        raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch>, which every version is until 1.0 is chosen")
+    return minor
 
 
 def check():
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds."""
     version = tomllib.loads((CRATE / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+    number = abi(version)
     ours = local()
     versions = published()
     if version in versions:
@@ -83,12 +89,12 @@ def check():
             raise SystemExit(f"crates.io holds {NAME} {version} with other contents ({', '.join(changed)}): "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         return "published"
-    line = [v for v in versions if major(v) == major(version)]
+    line = [v for v in versions if abi(v) == number]
     if line:
         newest = max(line, key=lambda v: tuple(int(p) for p in v.split("-")[0].split(".")))
         if files(newest).get("abi.txt") != ours["abi.txt"]:
-            raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {major(version)}: "
-                             f"bump ABI in lib.rs and the major version in {CRATE / 'Cargo.toml'}")
+            raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
+                             f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
     return "new"
 
 

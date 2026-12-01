@@ -2932,8 +2932,12 @@ unsafe fn returned_obj(obj: *mut PyObject) -> *mut ReturnedObj {
 }
 
 /// A waker Rust returned, as a `Waker` whose node is a `Returned`.
-pub fn waker_out(waker: rt::Waker) -> R<Obj> {
-	let waker = waker.lift();
+///
+/// # Safety
+/// As [`rt::Waker::lift`]'s.
+pub unsafe fn waker_out(waker: rt::Waker) -> R<Obj> {
+	// SAFETY: the caller's contract.
+	let waker = unsafe { waker.lift() };
 	let returned = RETURNED.get().expect("made with the module").ptr().cast();
 	// SAFETY: the thread is attached, `returned` is `Returned`, and `T_WAKER` the `Waker` class.
 	unsafe {

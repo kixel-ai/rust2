@@ -52,35 +52,40 @@ class Check(unittest.TestCase):
         return files
 
     def test_unpublished_crate_is_new(self):
-        self.write("1.0.0")
+        self.write("0.1.0")
         self.assertEqual(std.check(), "new")
 
     def test_same_contents_are_published(self):
-        self.crates["1.0.0"] = crate("1.0.0", self.write("1.0.0"))
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.assertEqual(std.check(), "published")
 
     def test_changed_contents_need_a_version(self):
-        self.crates["1.0.0"] = crate("1.0.0", self.write("1.0.0"))
-        self.write("1.0.0", lib=b"// changed\n")
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        self.write("0.1.0", lib=b"// changed\n")
         with self.assertRaisesRegex(SystemExit, r"other contents \(lib\.rs\): bump its version"):
             std.check()
 
     def test_new_version_keeping_the_abi_is_new(self):
-        self.crates["1.0.0"] = crate("1.0.0", self.write("1.0.0"))
-        self.write("1.1.0", lib=b"// changed\n")
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        self.write("0.1.1", lib=b"// changed\n")
         self.assertEqual(std.check(), "new")
 
-    def test_changed_abi_needs_a_major_version(self):
-        self.crates["1.0.0"] = crate("1.0.0", self.write("1.0.0"))
-        self.crates["1.1.0"] = crate("1.1.0", self.write("1.1.0"))
-        self.write("1.2.0", abi=b"abi 1\nchanged\n")
-        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 1\.1\.0's.*bump ABI"):
+    def test_changed_abi_needs_a_minor_version(self):
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        self.crates["0.1.1"] = crate("0.1.1", self.write("0.1.1"))
+        self.write("0.1.2", abi=b"abi 1\nchanged\n")
+        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 0\.1\.1's.*bump ABI"):
             std.check()
 
-    def test_new_major_version_may_change_the_abi(self):
-        self.crates["1.0.0"] = crate("1.0.0", self.write("1.0.0"))
-        self.write("2.0.0", abi=b"abi 2\n")
+    def test_new_minor_version_may_change_the_abi(self):
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
+
+    def test_a_version_past_0_is_refused(self):
+        self.write("1.0.0")
+        with self.assertRaisesRegex(SystemExit, r"not 0\.<ABI>\.<patch>"):
+            std.check()
 
 
 if __name__ == "__main__":

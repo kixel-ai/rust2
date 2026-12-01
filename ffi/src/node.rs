@@ -217,7 +217,7 @@ fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool) {
 	let body = lines.join("\n").replace('\n', "\n\t\t");
 	let _ = write!(
 		out,
-		"/// `{name}`.\nunsafe extern \"C\" fn n{i}(env: runtime::Env, info: runtime::Info) -> runtime::Value {{\n\tunsafe {{\n\t\t{body}\n\t}}\n}}\n\n"
+		"/// `{name}`.\nunsafe extern \"C\" fn n{i}(env: runtime::Env, info: runtime::Info) -> runtime::Value {{\n\t// SAFETY: a call from JavaScript, of `env` and `info`, whose arguments `rt.ts` lowered as the header's types: a handle stays held while the call uses it, a place in the scratch memory holds its type, and the bits of a raw value are an initialized C value.\n\tunsafe {{\n\t\t{body}\n\t}}\n}}\n\n"
 	);
 }
 
@@ -297,7 +297,7 @@ fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig) {
 		.collect();
 	let _ = write!(
 		out,
-		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\truntime::call(\"{name}\", |out| unsafe {{\n\t\t{}\n\t}})\n}}\n\n",
+		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\t// SAFETY: Rust calls it as the header's C function, with `data` JavaScript's token: each handle is live, each pointer null or a place of its type, and each raw value an initialized C value. Each value `out.invoke` takes `out` made, and the import's result is one it returned.\n\truntime::call(\"{name}\", |out| unsafe {{\n\t\t{}\n\t}})\n}}\n\n",
 		lines.join("\n\t\t")
 	);
 }
