@@ -1470,12 +1470,13 @@ function fetchUrl(url: URL): Promise<BufferSource | Response> {
 	return files ? files.readFile(url) : fetch(url);
 }
 
-/** What a binding's `load` passes: its C prefix and glue's namespace, its contract and target, and its imports. */
+/** What a binding's `load` passes: its C prefix and glue's namespace, its contract, std ABI, and target, and its imports. */
 export type Glue = {
 	readonly prefix: string;
 	readonly space: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly stdAbi: number;
 	readonly target: number;
 	readonly imports: Record<string, (...args: never[]) => unknown>;
 };
@@ -1536,6 +1537,9 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	exports._initialize?.();
 	if (exports[`${prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the module are from different builds`);
+	}
+	if (exports[`${prefix}_std_abi`]() !== glue.stdAbi) {
+		throw new Error(`${glue.file} and the module use different std ABIs`);
 	}
 	if (exports[`${prefix}_target`]() !== glue.target) {
 		throw new Error(`${glue.file}: the module was built for another target than wasm32-wasip1`);

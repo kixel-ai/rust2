@@ -1629,7 +1629,7 @@ async function main(): Promise<void> {
 	const path = process.env["RUST2_WASM"];
 	const module = path === undefined ? undefined : await WebAssembly.compile(process.getBuiltinModule("node:fs").readFileSync(path));
 	// A load that fails leaves the next free to succeed, and a load while one runs is refused.
-	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, target: 0, imports: g.imports };
+	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, stdAbi: 0, target: 0, imports: g.imports };
 	const message = (p: Promise<void>) => p.then(() => "", (e: unknown) => (e instanceof Error ? e.message : String(e)));
 	if (module !== undefined) {
 		check((await message(rt.load(module, glue))) === "stale.ts and the module are from different builds", "a stale load");

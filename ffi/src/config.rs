@@ -43,6 +43,14 @@ impl Package {
 	}
 }
 
+/// The workspace and Cargo roots passed to the compiler.
+pub(crate) fn span_roots() -> Vec<PathBuf> {
+	let roots = std::env::var_os(env::ROOTS).unwrap_or_default();
+	std::env::split_paths(&roots)
+		.filter(|path| !path.as_os_str().is_empty())
+		.collect()
+}
+
 /// Environment variables the CLI hands the wrapper.
 pub(crate) mod env {
 	/// The output directory, absolute.

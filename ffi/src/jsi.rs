@@ -128,12 +128,20 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	}
 	out.push_str("} // namespace\n\n");
 	// Installing it.
+	let upper = p.to_uppercase();
 	let regs: String = (g.fns.iter())
 		.map(|(name, argc)| format!("\tfn(\"{name}\", {argc}, &f_{name});\n"))
 		.collect();
 	let _ = write!(
 		out,
 		"void install(jsi::Runtime &rt, ::std::function<void(::std::function<void(jsi::Runtime &)>)> post, jsi::Object kit) {{\n\
+		\t// Checked before the runtime passes the library its first value, a waker.\n\
+		\tif (::{p}_contract() != {upper}_CONTRACT) {{\n\
+		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library are from different builds\");\n\
+		\t}}\n\
+		\tif (::{p}_std_abi() != {upper}_STD_ABI) {{\n\
+		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library use different std ABIs\");\n\
+		\t}}\n\
 		\tr::install(rt, ::std::move(post), ::std::move(kit));\n\
 		\tjsi::Object n = r::W(rt).kit.getPropertyAsObject(rt, \"natives\");\n\
 		\tr::natives(rt, n);\n\
@@ -141,10 +149,13 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		\t\tjsi::PropNameID id = jsi::PropNameID::forUtf8(rt, name);\n\
 		\t\tn.setProperty(rt, id, jsi::Function::createFromHostFunction(rt, id, argc, f));\n\
 		\t}};\n\
-		\tfn(\"contract\", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
+		\tfn(\"$contract\", 0, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
 		\t\treturn jsi::BigInt::fromUint64(rt, ::{p}_contract());\n\
 		\t}});\n\
-		\tfn(\"target\", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
+		\tfn(\"$stdAbi\", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
+		\t\treturn static_cast<double>(::{p}_std_abi());\n\
+		\t}});\n\
+		\tfn(\"$target\", 0, [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, ::std::size_t) -> jsi::Value {{\n\
 		\t\treturn static_cast<double>(::{p}_target());\n\
 		\t}});\n\
 		{regs}}}\n\n\

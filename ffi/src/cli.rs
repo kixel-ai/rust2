@@ -251,6 +251,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			added,
 			(crate::wasm::env::PACKAGE, glue.as_ref()),
 			(crate::wasm::env::OWN, own.as_ref()),
+			(config::env::ROOTS, roots.as_ref()),
 		],
 	}
 	.run()

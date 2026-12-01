@@ -170,7 +170,8 @@ impl Header<'_> {
 			"/** The index of the library's target among those this header serves:{targets} */\nuint32_t {p}_target(void);\n"
 		));
 		self.line(format!(
-			"/** The number of the std ABI the library was built with: the layout of the types it shares\n * with any other rust2 export's library in the process, and of a buffer owner's vtable. */\nuint32_t {p}_std_abi(void);\n"
+			"/** The number of the std ABI the library was built with: the layout of the types it shares\n * with any other rust2 export's library in the process, and of a buffer owner's vtable.\n * {upper}_STD_ABI is the one this header was generated with; check the two match before\n * any other call, as the contract's. */\n#define {upper}_STD_ABI ((uint32_t){std_abi})\nuint32_t {p}_std_abi(void);\n",
+			std_abi = crate::glue::STD_ABI,
 		));
 		let statuses: String = (crate::abi::STATUSES.iter().enumerate())
 			.map(|(n, (status, _))| format!("\t{upper}_STATUS_{} = {},\n", status.to_uppercase(), n + 1))

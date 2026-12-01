@@ -2532,6 +2532,7 @@ export type Module = {
     readonly module: string;
     readonly file: string;
     readonly contract: bigint;
+    readonly stdAbi: number;
     readonly targets: readonly number[];
 };
 export declare function load(m: Module): Promise<void>;
