@@ -282,6 +282,24 @@ fn transcripts() {
 	}
 }
 
+/// The api fixture's surface files, `surface/api`, each binding's API as its language
+/// renders it, match the export its tests make, or with `UPDATE_EXPECT` are written from it.
+/// They are x86_64 Linux's, whose targets they name, so another host checks nothing.
+#[test]
+fn api_surface() {
+	if host() != "x86_64-unknown-linux-gnu" {
+		eprintln!("the surface files are x86_64 Linux's exports, which the queue checks");
+		return;
+	}
+	let check = std::env::var_os("UPDATE_EXPECT").is_none().then_some("--check");
+	run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("surface").join("surface.py"))
+		.args(check)
+		.arg(&api().out)
+		.arg(manifest_dir().join("surface").join("api")));
+}
+
 /// `contents` written as `file` in a scratch directory of `language`'s, which the
 /// language's test puts on its path.
 fn generated(language: &str, file: &str, contents: &str) -> PathBuf {
