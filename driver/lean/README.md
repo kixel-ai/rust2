@@ -78,6 +78,7 @@ The prelude's `@[spec]` triples cover `+?`, `-?`, and `*?`, so an overflow check
 A loop's theorem rewrites with the loop's equation, passes itself to `rust_spec` for the recursive call, and gives a `termination_by` measure, which `decreasing_by all_goals rust_arith` proves.
 A predicate the precondition names is `@[simp]`, so `rust_arith` sees through it, and `Rust.Spec.of_triple` turns a triple into a `Spec`.
 `rust_spec` runs `Std.Do`'s `mvcgen`, which Lean 4.35 deprecates for `Std.WP`'s experimental `vcgen`; `vcgen` loses a recursive call's arguments, so a loop's `decreasing_by` cannot see them.
+`rust_spec` moves to `vcgen` once it keeps them.
 [compare/Ranked.lean](compare/Ranked.lean) is the worked example.
 
 ## Comparisons

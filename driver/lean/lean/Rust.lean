@@ -1459,8 +1459,8 @@ syntax "rust_spec" (" [" withoutPosition((Lean.Parser.Tactic.simpStar <|>
   Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),*,?) "]")? : tactic
 
 -- `mvcgen` is deprecated for `Std.WP`'s experimental `vcgen`, which loses a recursive call's
--- arguments, so a loop's `decreasing_by` cannot see them. Its `trivial` pass fails on a
--- range check `rust_arith` closes, so it is off.
+-- arguments, so a loop's `decreasing_by` cannot see them. Switch to `vcgen` once it keeps
+-- them. `mvcgen`'s `trivial` pass fails on a range check `rust_arith` closes, so it is off.
 macro_rules
   | `(tactic| rust_spec $[[$args,*]]?) => do
     let args := args.getD {}
