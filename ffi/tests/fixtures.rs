@@ -2314,8 +2314,8 @@ fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
 	dir
 }
 
-/// `cmd` without the sysconfig data a Nix shell names for its own CPython, which another
-/// version, or a free-threaded build, has none of.
+/// `cmd` without the sysconfig settings a Nix shell exports for its own CPython, so
+/// another version, a debug build, or a free-threaded build can find its own data.
 fn sysconfig_free(mut cmd: Command) -> Command {
 	cmd.env_remove("_PYTHON_SYSCONFIGDATA_NAME")
 		.env_remove("_PYTHON_HOST_PLATFORM");
@@ -2353,7 +2353,7 @@ fn api_python_debug() {
 	let interpreter = std::env::var_os("RUST2_PYTHON_DEBUG")
 		.expect("RUST2_PYTHON_DEBUG names a debug CPython: run this in the sanitize shell");
 	python_checks(&interpreter, &api().python, &[]);
-	let output = run(Command::new(&interpreter)
+	let output = run(sysconfig_free(Command::new(&interpreter))
 		.args(["-P", "-X", "dev", "-W", "error"])
 		.arg(manifest_dir().join("tests").join("api.py"))
 		.arg("leaks")
