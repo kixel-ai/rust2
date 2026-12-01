@@ -251,8 +251,6 @@ pub(crate) struct Translator<'a, 'tcx> {
 	pub(crate) deferred: rustc_data_structures::fx::FxHashSet<SymId>,
 	/// The types the crate writes into in place, which alone are copied.
 	writes: copy::Writes<'tcx>,
-	/// The instances whose writes count: those the runs before reached.
-	read: rustc_data_structures::fx::FxHashSet<Instance<'tcx>>,
 	/// The instances whose bodies lowered from MIR, a closure's included.
 	lowered: rustc_data_structures::fx::FxHashSet<Instance<'tcx>>,
 	/// The closures whose clones can't share them that the runs before reached, each made
@@ -444,22 +442,28 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 		census: bool,
 		mut reach: impl FnMut(&mut Self) -> R,
 	) -> Option<(Self, R)> {
-		let mut read = rustc_data_structures::fx::FxHashSet::default();
+		let mut writes = copy::Writes::default();
+		let mut reached = None;
 		let mut cloned = rustc_data_structures::fx::FxHashSet::default();
 		let mut compared = rustc_data_structures::fx::FxHashSet::default();
 		let mut hooked = false;
 		loop {
-			let mut t = Self::new(tcx, config, census, read, cloned, compared, hooked)?;
+			let mut t = Self::new(tcx, config, census, cloned, compared, hooked)?;
 			t.bind();
+			match reached {
+				None => writes.scan(&t, tcx.mir_keys(()).iter().map(|did| did.to_def_id())),
+				Some(instances) => writes.reach(&t, instances),
+			}
+			t.writes = writes;
 			let out = reach(&mut t);
-			let reached: Vec<Instance<'tcx>> = t
+			let unread: Vec<_> = t
 				.instances
 				.keys()
 				.chain(&t.lowered)
 				.copied()
 				.filter(|&instance| t.crates.translates(instance.def_id()) && t.writes.unread(instance))
 				.collect();
-			if reached.is_empty()
+			if unread.is_empty()
 				&& t.cloning.is_subset(&t.cloned)
 				&& t.comparing.is_subset(&t.compared)
 				&& (t.hooked || !t.hooking)
@@ -467,8 +471,8 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				t.refuse_cyclic_pointers();
 				return Some((t, out));
 			}
-			read = std::mem::take(&mut t.read);
-			read.extend(reached);
+			reached = Some(unread);
+			writes = std::mem::take(&mut t.writes);
 			cloned = std::mem::take(&mut t.cloned);
 			cloned.extend(t.cloning.drain());
 			compared = std::mem::take(&mut t.compared);
@@ -530,7 +534,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 		tcx: TyCtxt<'tcx>,
 		config: &'a Config,
 		census: bool,
-		read: rustc_data_structures::fx::FxHashSet<Instance<'tcx>>,
 		cloned: rustc_data_structures::fx::FxHashSet<DefId>,
 		compared: rustc_data_structures::fx::FxHashSet<Ty<'tcx>>,
 		hooked: bool,
@@ -576,7 +579,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			deferred: Default::default(),
 			// Once the bindings are known.
 			writes: Default::default(),
-			read,
 			lowered: Default::default(),
 			cloned,
 			cloning: Default::default(),

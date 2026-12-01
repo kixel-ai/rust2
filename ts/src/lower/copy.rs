@@ -703,7 +703,7 @@ pub(crate) struct Writes<'tcx> {
 	read: FxHashSet<DefId>,
 	/// The arguments of each body's instances that translation reached, without type
 	/// parameters.
-	reached: FxHashMap<DefId, Vec<ty::GenericArgs<'tcx>>>,
+	reached: FxHashMap<DefId, FxHashSet<ty::GenericArgs<'tcx>>>,
 }
 
 /// Types, each without type parameters or over those of the body naming it.
@@ -720,25 +720,16 @@ struct Types<'tcx> {
 }
 
 impl<'tcx> Writes<'tcx> {
-	/// The writes of every function, closure, and coroutine body of `bodies` and of
-	/// `reached`, the instances translation reached, that `own` says translates, and of the
-	/// closures and coroutines they hold: a binding stands in for any other, which counts
-	/// as code it doesn't read.
-	pub(crate) fn of_bodies(
-		t: &Translator<'_, 'tcx>,
-		bodies: impl IntoIterator<Item = DefId>,
-		reached: &FxHashSet<ty::Instance<'tcx>>,
-		own: &dyn Fn(DefId) -> bool,
-	) -> Self {
+	/// Read each new body, including its closures and coroutines. The walk uses MIR,
+	/// typing environments, and bindings, so its facts hold across translation rounds.
+	pub(super) fn scan(&mut self, t: &Translator<'_, 'tcx>, bodies: impl IntoIterator<Item = DefId>) {
 		let tcx = t.tcx;
 		let memo = RefCell::default();
-		let mut writes = Writes::default();
-		for instance in reached.iter().filter(|instance| !instance.args.has_param()) {
-			writes.reached.entry(instance.def_id()).or_default().push(instance.args);
-		}
-		let mut queue: Vec<DefId> = bodies.into_iter().chain(reached.iter().map(|i| i.def_id())).collect();
+		// A binding's code, a bound type's methods' included, is code it doesn't read.
+		let own = |did| t.crates.translates(did) && !t.bound(did);
+		let mut queue: Vec<_> = bodies.into_iter().collect();
 		while let Some(def_id) = queue.pop() {
-			if !writes.read.insert(def_id) || !own(def_id) {
+			if !self.read.insert(def_id) || !own(def_id) {
 				continue;
 			}
 			let body = match tcx.def_kind(def_id) {
@@ -760,15 +751,34 @@ impl<'tcx> Writes<'tcx> {
 				t,
 				body,
 				def_id,
-				writes: &mut writes,
-				own,
+				writes: self,
+				own: &own,
 				borrows: borrows(body),
 				trace: Trace::new(t, body, ty::TypingEnv::post_analysis(tcx, def_id), &memo),
+				parts: FxHashMap::default(),
 				live: None,
 			}
 			.visit_body(body);
 		}
-		writes
+	}
+
+	/// Count each newly reached instance's writes, reading only bodies still unread.
+	pub(super) fn reach(&mut self, t: &Translator<'_, 'tcx>, instances: Vec<ty::Instance<'tcx>>) {
+		if instances.is_empty() {
+			return;
+		}
+		// New bodies or arguments can turn a cached miss into a hit.
+		for types in [&mut self.into, &mut self.replaced, &mut self.taken]
+			.into_iter()
+			.chain(self.holders.values_mut())
+			.chain(self.taken_in.values_mut())
+		{
+			types.found.get_mut().clear();
+		}
+		for instance in instances.iter().filter(|instance| !instance.args.has_param()) {
+			self.reached.entry(instance.def_id()).or_default().insert(instance.args);
+		}
+		self.scan(t, instances.into_iter().map(|instance| instance.def_id()));
 	}
 
 	/// Whether translation must run again to judge the writes `instance` reaches: its body
@@ -1185,6 +1195,8 @@ struct BodyWrites<'w, 'm, 'a, 'tcx> {
 	borrows: IndexVec<mir::Local, Option<Place<'tcx>>>,
 	/// The body's pointers, which tell whether a write fills memory nothing points into.
 	trace: Trace<'m, 'a, 'tcx>,
+	/// The written types' inline parts in this body's typing environment.
+	parts: FxHashMap<Ty<'tcx>, &'tcx ty::List<Ty<'tcx>>>,
 	/// Rustc's liveness of the body's locals, found the first time it is needed.
 	live: Option<ResultsCursor<'m, 'tcx, MaybeLiveLocals>>,
 }
@@ -1202,7 +1214,7 @@ impl<'tcx> BodyWrites<'_, '_, '_, 'tcx> {
 		if !ty.is_sized(self.tcx, ty::TypingEnv::post_analysis(self.tcx, self.def_id)) {
 			return;
 		}
-		for ty in self.parts(ty) {
+		for ty in self.parts(ty).iter() {
 			self.writes.replaced.insert(self.tcx, self.def_id, ty);
 		}
 	}
@@ -1233,9 +1245,16 @@ impl<'tcx> BodyWrites<'_, '_, '_, 'tcx> {
 
 	/// `ty` and each type it holds by value, at any depth, a part of which may be kept as a
 	/// JS object.
-	fn parts(&self, ty: Ty<'tcx>) -> Vec<Ty<'tcx>> {
+	fn parts(&mut self, ty: Ty<'tcx>) -> &'tcx ty::List<Ty<'tcx>> {
+		if let Some(&parts) = self.parts.get(&ty) {
+			return parts;
+		}
 		let env = ty::TypingEnv::post_analysis(self.tcx, self.def_id);
-		by_value(self.tcx, env, ty).filter(|&ty| self.inline(ty)).collect()
+		let parts = self
+			.tcx
+			.mk_type_list_from_iter(by_value(self.tcx, env, ty).filter(|&ty| self.inline(ty)));
+		self.parts.insert(ty, parts);
+		parts
 	}
 
 	/// Whether a `ty` may be kept as a JS object that a pointer to it is: a tuple, an
@@ -1284,7 +1303,7 @@ impl<'tcx> BodyWrites<'_, '_, '_, 'tcx> {
 			_ => None,
 		};
 		if (!replaced.is_empty() || holder.is_some()) && !self.fresh(place, at, None) {
-			for ty in replaced {
+			for ty in replaced.iter() {
 				self.writes.replaced.insert(self.tcx, self.def_id, ty);
 			}
 			if let Some(at) = holder {

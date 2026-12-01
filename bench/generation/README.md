@@ -179,11 +179,33 @@ build took no less. One round is within this host's noise.
 
 The same host, a replay of moq-net's check after the body edit under `quest gate`: rustc's
 analysis takes 0.2 to 0.9 s, lowering 1.4 s, writing under 0.1 s, and the `tsc` check 0.2 to
-0.4 s. Translation settles in two rounds, and each makes the translator anew and reads every
-body of moq-net for what it writes (`Writes::of_bodies`), 0.4 to 0.5 s a round, 60% of
-lowering; reaching and lowering what the roots reach takes 0.1 s a round. Most of that reading
-is the trace of what each write fills (`Trace::fresh`) and the parts of each written type
-(`BodyWrites::parts`), made again for every operand.
+0.4 s. Before write reuse, both rounds read every body of moq-net for what it writes,
+0.4 to 0.5 s a round, 60% of lowering. Reaching and lowering what the roots reach takes
+0.1 s a round. Most of the read time went to tracing what each write fills (`Trace::fresh`)
+and repeatedly finding each written type's inline parts (`BodyWrites::parts`).
+
+On 2026-12-01, the translator kept the write facts across rounds, scanned only newly
+reached bodies, and cached each written type's inline parts within its body. New bodies
+or generic arguments clear the cached answers about which types are written.
+
+`--route ts --rounds 3 --incremental` before (`7d8cecd1`) and after, on a shared 15-core
+arm64 macOS host with mbx 1.31.0. Both runs used the local cache and `scheduler.tests = false`,
+with the scheduler and pressure admission enabled and priority `low`. Median seconds:
+
+| edit | translate wall before → after | translate CPU before → after | total wall before → after | total CPU before → after |
+|---|---|---|---|---|
+| body | 9.56 → 3.75 | 4.84 → 3.41 | 10.10 → 4.28 | 5.73 → 4.40 |
+| sig | 9.00 → 4.12 | 4.75 → 3.79 | 9.55 → 4.57 | 5.61 → 4.69 |
+
+The runs were sequential, with median translation load about 18 to 19 before and 12
+after. The wall-time differences include host contention. Translation still sets the
+time, with the caller's type check and run together taking about half a wall second.
+
+Replaying each edit's captured moq-net rustc invocation directly took cargo and mbx
+admission out of the measurement. Over three paired replays in alternating order, median
+CPU seconds fell from 3.72 to 3.41 for the body edit and from 3.72 to 3.42 for the signature
+edit, about 8% each. Both translators wrote byte-identical TypeScript and source maps for
+both edits.
 
 Not measured: the replay of native outcomes `just driver lean-moq` adds, a `cargo test` of
 moq-net.
