@@ -30,6 +30,17 @@ pub(crate) struct Step<'a> {
 }
 
 impl Step<'_> {
+	/// This step, for one whose outcome depends on how threads are scheduled, such as a
+	/// thread case or a protocol script: under `RUST2_FRESH`, which the nightly sets, it
+	/// forgets its last run, so the nightly samples scheduling afresh each day while edits
+	/// and the merge queue replay it.
+	pub(crate) fn scheduled(self) -> Self {
+		if std::env::var_os("RUST2_FRESH").is_some() {
+			remove(self.stamp);
+		}
+		self
+	}
+
 	/// The output of `cmd`, which must succeed.
 	pub(crate) fn run(&self, cmd: &mut Command) -> Output {
 		let output = self.execute(cmd, true, false);

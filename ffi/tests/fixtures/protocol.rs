@@ -82,11 +82,13 @@ pub fn check(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn(&P
 		.copied()
 		.chain(paths.iter().map(PathBuf::as_path))
 		.collect();
+	let stamp = super::step::stamp(dir);
 	let step = Step {
-		stamp: &super::step::stamp(dir),
+		stamp: &stamp,
 		reads: &reads,
 		writes: &[],
-	};
+	}
+	.scheduled();
 	step.check(&driver(dir), || check_each(scripts, &paths, driver));
 }
 
@@ -192,11 +194,13 @@ pub fn check_all(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl F
 		.copied()
 		.chain(paths.iter().map(PathBuf::as_path))
 		.collect();
+	let stamp = super::step::stamp(dir);
 	let step = Step {
-		stamp: &super::step::stamp(dir),
+		stamp: &stamp,
 		reads: &reads,
 		writes: &[],
-	};
+	}
+	.scheduled();
 	step.check(&driver(), || check_batches(scripts, &paths, driver));
 }
 

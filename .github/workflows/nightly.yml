@@ -16,6 +16,11 @@ concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
+# Thread cases and protocol scripts, whose outcome depends on how threads are scheduled,
+# rerun here rather than replay a pass, so each day samples scheduling afresh.
+env:
+  RUST2_FRESH: "1"
+
 jobs:
   bindings:
     name: Binding packages

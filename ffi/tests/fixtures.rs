@@ -1334,7 +1334,7 @@ fn api_kotlin() {
 	kotlin(
 		&api.transcript,
 		&|args| java(&[&classes], args),
-		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success),
+		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, false),
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
@@ -2407,7 +2407,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 			dir.file_name().unwrap().display(),
 			args.join("-")
 		);
-		replayed(&name, &[dir, &scripts, &script], &mut cmd, success)
+		replayed(&name, &[dir, &scripts, &script], &mut cmd, success, args == ["threads"])
 	};
 	let py = python(dir, &[], true);
 	assert_eq!(
@@ -3094,7 +3094,7 @@ fn web() -> &'static Web {
 		);
 		step::write(&dir.join("tsconfig.json"), TSCONFIG);
 		// It emits nothing, so its check replays while the directory is unchanged.
-		replayed("tsc/web", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true);
+		replayed("tsc/web", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
 		// Deno's own types too, which JSR checks a package with as it publishes.
 		run(Command::new("deno")
 			.args(["check", "api.ts", "protocol.ts"])
@@ -3130,14 +3130,19 @@ impl From<Output> for Ran {
 /// A run of a program over `reads`, which hold what it runs and loads besides its runtime,
 /// as a step that writes nothing: replayed while the program, its arguments, directory,
 /// environment, and `reads` are unchanged, keeping only the outcome `success` expects. Its
-/// stamp is `runs/<name>`, which no other run shares.
-fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool) -> Output {
+/// stamp is `runs/<name>`, which no other run shares. A `scheduled` run, whose outcome
+/// depends on how its threads are scheduled, reruns under `RUST2_FRESH`, as
+/// [`Step::scheduled`] says.
+fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool, scheduled: bool) -> Output {
 	let stamp = scratch().join("runs").join(format!("{}.stamp", name.replace(' ', "-")));
-	let step = Step {
+	let mut step = Step {
 		stamp: &stamp,
 		reads,
 		writes: &[],
 	};
+	if scheduled {
+		step = step.scheduled();
+	}
 	match success {
 		true => step.run(cmd),
 		false => step.output(cmd),
@@ -3455,7 +3460,7 @@ fn node_dir() -> &'static Path {
 			.replace("\"web/*.ts\"", "\"node.ts\", \"node/*.ts\"")
 			.replace("web/*.d.ts", "node/*.d.ts");
 		step::write(&dir.join("tsconfig.json"), tsconfig);
-		replayed("tsc/node", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true);
+		replayed("tsc/node", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
 		dir
 	})
 }
@@ -3507,7 +3512,8 @@ fn api_node() {
 					.env("NO_COLOR", "1");
 			}
 			let name = format!("node/{runtime}-{}", case.unwrap_or("transcript"));
-			replayed(&name, &[dir], cmd.arg("node.ts").args(case).current_dir(dir), success).into()
+			let threads = case == Some("threads");
+			replayed(&name, &[dir], cmd.arg("node.ts").args(case).current_dir(dir), success, threads).into()
 		};
 		let transcript = ran(None, true);
 		assert_eq!(

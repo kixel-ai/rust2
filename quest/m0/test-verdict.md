@@ -19,6 +19,11 @@ outside cargo's build lock, which `cargo run` held for a whole export; Windows k
 the fixtures' workspace, cargo's config, and any `go.mod` above its output), the api
 fixture's Python, Node, and Kotlin runs, every protocol check (a pass replays while its
 driver and scripts are unchanged), and the web and Node `tsc` checks.
+Decided 2026-12-01 (maintainer, /quest-run): ✅ replay the runs whose outcome depends on
+thread scheduling (the bindings' `threads` cases and the protocol scripts) on dev edits and
+in the merge queue, but have the nightly always rerun them fresh (rejected: replay
+everywhere including the nightly; never replay them). The nightly sets `RUST2_FRESH`, under
+which `Step::scheduled` drops those steps' stamps, so each day samples scheduling afresh.
 `tests/loom/verdict.rs` replays each loom model's pass while its test binary's bytes are
 unchanged, which a backend edit leaves them. `lock`'s checks run at once, each export in a
 target directory of its own. `api_surface` checks `surface/api` against the tests' export,
