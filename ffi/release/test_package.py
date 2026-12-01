@@ -848,20 +848,25 @@ public final class rust2.check.Check extends android.app.Instrumentation {
 
 
 class Std(unittest.TestCase):
-    def test_the_lock_names_this_checkouts_packages(self):
-        # A change to a std package's files fails until `std --lock` gives it a new version.
-        self.assertEqual(package.std_lock()["c"].split(".")[0], str(package.std_abi()))
+    def test_the_crate_holds_each_packages_digests(self):
+        # So a change to a std package's files is a change to the crate, which std.py refuses at
+        # a version crates.io holds: every package's version is the crate's.
+        self.assertEqual(package.std_digests(), json.loads(package.STD_DIGESTS.read_text(encoding="utf-8")))
+        self.assertEqual(package.std_version(), tomllib.loads((package.STD_CRATE / "Cargo.toml").read_text())["package"]["version"])
 
-    def test_a_changed_package_takes_the_next_minor_or_a_new_abis_first(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_LOCK", Path(tmp) / "std.json"):
-            abi = package.std_abi()
-            package.STD_LOCK.write_text(json.dumps({"c": {"version": f"{abi}.3.1", "sha256": "stale"}}))
-            with self.assertRaisesRegex(SystemExit, "without a new version"):
-                package.std_lock()
-            self.assertEqual(package.std_lock(write=True), {"c": f"{abi}.4.0"})
-            self.assertEqual(package.std_lock(), {"c": f"{abi}.4.0"})
-            package.STD_LOCK.write_text(json.dumps({"c": {"version": f"{abi - 1}.7.0", "sha256": package.std_digest("c")}}))
-            self.assertEqual(package.std_lock(write=True), {"c": f"{abi}.0.0"})
+    def test_a_changed_file_fails_until_its_digest_is_rewritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            header, digests = Path(tmp) / "std.h", Path(tmp) / "packages.json"
+            header.write_text("one")
+            with (mock.patch.object(package, "STD_FILES", {"c": {"include/rust2/std.h": header}}),
+                  mock.patch.object(package, "STD_DIGESTS", digests)):
+                with self.assertRaisesRegex(SystemExit, "just ffi fix"):
+                    package.std_digests()
+                package.std_digests(write=True)
+                package.std_digests()
+                header.write_text("two")
+                with self.assertRaisesRegex(SystemExit, "bump rust2-std's version"):
+                    package.std_digests()
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -870,7 +875,7 @@ class Std(unittest.TestCase):
             self.assertEqual(archive.read_bytes(), again.read_bytes())
             with tarfile.open(archive) as tar:
                 names = set(tar.getnames())
-            root = f"rust2-std-{package.std_version('c')}"
+            root = f"rust2-std-{package.std_version()}"
             for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
                          "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)

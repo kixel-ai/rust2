@@ -410,15 +410,18 @@ What every export's binding shares, rust2-std's types and runtime, is a package 
 each language, published once by rust2, so two exports in one program share it: one
 `std_buf`, one `rs::buf`. Each export's package depends on it rather than carrying it.
 
-- **Versions.** Each language's std package has its own version, whose major is
-  `rust2_std::ABI`. [`std.json`](std.json) holds each version beside a hash of the files
-  the package holds, and the gate fails where the files changed without a new version, so
-  a published version never changes. `just ffi fix` gives each changed package its next
-  version: the next minor of its ABI's line, or the first of a new ABI's.
-- **Publishing.** [`std.yml`](/.github/workflows/std.yml) runs on main when `std.json`
-  changes and publishes each version not yet published, with `package.py std`, which writes
-  each package from the checkout's runtime. A language's package goes where its exports'
-  packages are found.
+- **Versions.** Every language's std package takes the version of the
+  [`rust2-std`](../runtime/std/Cargo.toml) crate, whose major is `rust2_std::ABI`, so one
+  version names the runtime and every package that binds it. The crate holds
+  [`packages.json`](../runtime/std/packages.json), the digest of each file of each package,
+  which the gate keeps current (`just ffi fix` rewrites it). So a change to a package's files
+  changes the crate, which [`std.py`](std.py) refuses at a version crates.io holds: it needs
+  a new crate version on its ABI's line, and a published version never changes.
+- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
+  environment, publishes each new crate version to crates.io, then each language's package at
+  that version, with `package.py std`, which writes each package from the checkout's runtime.
+  A language's package goes where its exports' packages are found, and its job skips a
+  version already published, so every crate version has every package, changed or not.
 - **Depending.** An export's package requires the std package of the version the
   builder's checkout holds, up to its ABI's next major, which merged to main, and so was
   published, before any release could pin that checkout.

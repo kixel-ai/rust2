@@ -1120,58 +1120,35 @@ def cps(info, files, natives):
 
 
 # rust2-std's binding packages, the same for every export: each language's files by their path in
-# its package, from this checkout's runtime. rust2 publishes each version once, and each export's
-# package depends on the version its checkout's names (README.md's std packages).
+# its package, from this checkout's runtime. Each takes the version of the `rust2-std` crate, and
+# rust2 publishes each package at each of the crate's versions (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
+STD_CRATE = RUNTIME / "std"
 STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
-# Each std package's version and the digest of the files it holds, which `std --lock` keeps.
-STD_LOCK = HERE / "std.json"
+# The digest of each file of each std package, inside the crate, so a change to any of them is a
+# change to the crate, which `release/std.py` refuses at a version crates.io already holds.
+STD_DIGESTS = STD_CRATE / "packages.json"
 
 
-def std_abi():
-    """`rust2_std::ABI`, the number of the runtime's std ABI, which each std package's major version is."""
-    found = re.findall(r"^pub const ABI: u32 = ([0-9]+);$", (RUNTIME / "std/lib.rs").read_text(encoding="utf-8"), re.M)
-    if len(found) != 1:
-        raise SystemExit("runtime/std/lib.rs no longer defines `pub const ABI: u32`: update the packager")
-    return int(found[0])
+def std_digests(write=False):
+    """The sha256 of each std package's files, by language and path in its package, as
+    `packages.json` must hold them: without `write`, a stale file fails; with it, it is rewritten."""
+    digests = {language: {path: hashlib.sha256(source.read_bytes()).hexdigest() for path, source in sorted(files.items())}
+               for language, files in sorted(STD_FILES.items())}
+    text = json.dumps(digests, indent=2, sort_keys=True) + "\n"
+    if write:
+        STD_DIGESTS.write_text(text, encoding="utf-8")
+    elif not STD_DIGESTS.exists() or STD_DIGESTS.read_text(encoding="utf-8") != text:
+        raise SystemExit(f"{STD_DIGESTS} no longer matches the std packages' files: run `just ffi fix`, "
+                         "and bump rust2-std's version if crates.io holds this one")
+    return digests
 
 
-def std_digest(language):
-    """A hash of the files `language`'s std package holds, by their paths in it."""
-    hasher = hashlib.sha256()
-    for path, source in sorted(STD_FILES[language].items()):
-        data = source.read_bytes()
-        hasher.update(f"{path}\0{len(data)}\0".encode() + data)
-    return hasher.hexdigest()
-
-
-def std_lock(write=False):
-    """Each std package's version, by language, as `std.json` names it: one whose files changed is a
-    new version, the next minor of its ABI's line, or the line's first where the ABI changed.
-
-    Without `write`, a stale entry fails, since a published version never changes; with it, each
-    stale entry moves on.
-    """
-    lock = json.loads(STD_LOCK.read_text(encoding="utf-8")) if STD_LOCK.exists() else {}
-    abi, stale = std_abi(), []
-    for language in STD_FILES:
-        digest, entry = std_digest(language), lock.get(language)
-        major, minor = map(int, entry["version"].split(".")[:2]) if entry else (None, None)
-        if entry and entry["sha256"] == digest and major == abi:
-            continue
-        stale.append(language)
-        version = f"{abi}.{minor + 1}.0" if major == abi else f"{abi}.0.0"
-        lock[language] = {"version": version, "sha256": digest}
-    if stale and not write:
-        raise SystemExit(f"the std package of {', '.join(stale)} changed without a new version: run `just ffi fix`")
-    if stale:
-        STD_LOCK.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return {language: entry["version"] for language, entry in lock.items()}
-
-
-def std_version(language):
-    """The version of `language`'s std package this checkout holds, which an export's package requires."""
-    return std_lock()[language]
+def std_version():
+    """The version of every std package this checkout holds, the `rust2-std` crate's, once its
+    digests are current, which an export's package requires."""
+    std_digests()
+    return tomllib.loads((STD_CRATE / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 
 
 STD_C = "rust2_std"
@@ -1180,7 +1157,7 @@ STD_C = "rust2_std"
 def std_c(out):
     """The C and C++ std package, `rust2-std-<version>.tar.gz`: rust2-std's headers, for every target,
     found as the CMake package and CPS and pkg-config name `rust2_std`."""
-    version = std_version("c")
+    version = std_version()
     url = "https://github.com/kixel-ai/rust2"
     name = f"rust2-std-{version}"
     with tempfile.TemporaryDirectory() as raw:
@@ -1429,7 +1406,7 @@ def check_soname(shared, soname, target):
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files,
     each requiring the std package of this checkout's version for rust2-std's headers."""
-    info = {**info, "std": std_version("c")}
+    info = {**info, "std": std_version()}
     lib, version = info["lib"], info["version"]
     files = c_files(lib, target, version)
     soname = Path(files["shared"]).name
@@ -4763,11 +4740,11 @@ def main():
     group.add_argument("--check")
     group.add_argument("--import", dest="module")
     p.add_argument("--native")
-    p = sub.add_parser("std", help="write rust2-std's binding packages, or keep their versions in std.json")
+    p = sub.add_parser("std", help="write rust2-std's binding packages, or keep their digests in the crate")
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", help="the directory each language's package goes under")
-    action.add_argument("--lock", action="store_true", help="give each package whose files changed its next version")
-    action.add_argument("--version", choices=sorted(STD_FILES), help="print the version of a language's package")
+    action.add_argument("--lock", action="store_true", help="rewrite the crate's packages.json from the packages' files")
+    action.add_argument("--version", action="store_true", help="print the packages' version, the crate's")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -4876,9 +4853,9 @@ def main():
         if args.out:
             print(std_c(Path(args.out)))
         elif args.lock:
-            std_lock(write=True)
+            std_digests(write=True)
         else:
-            print(std_version(args.version))
+            print(std_version())
     elif args.command == "consume-c":
         consume_c(args.archive, args.check, args.native)
     elif args.command == "pub":
