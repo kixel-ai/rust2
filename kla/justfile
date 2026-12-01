@@ -5,6 +5,9 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# Clippy enforced from the compile itself, which the tests share.
+clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(require("clippy-driver"))
+
 default:
     @just --list
 
@@ -20,9 +23,10 @@ lint:
     cargo sort --workspace --check --no-format
 
 # Run the unit tests, enforcing clippy from the same compile, then the doctests nextest cannot run.
+# The doctests share the prefix so the library is not rebuilt; the crate denies warnings in them.
 test *args:
-    CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked {{ args }}
-    cargo test --locked --doc
+    {{ clippy }} cargo nextest run --locked {{ args }}
+    {{ clippy }} cargo test --locked --doc
 
 # Apply formatters without changing program behavior.
 fix:

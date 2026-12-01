@@ -74,6 +74,8 @@
 //! assert_eq!(violation.trace.steps.len(), 4);
 //! ```
 
+#![doc(test(attr(deny(warnings))))]
+
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
