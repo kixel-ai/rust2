@@ -299,8 +299,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 		Ok(())
 	}
 
-	/// Whether the `fmt::Arguments` `op` holds has an argument a translated `Display` impl
-	/// formats: a local [`Self::displayed`] holds, among those it is made from.
+	/// Whether the `fmt::Arguments` `op` holds may have an argument a translated `Display` impl
+	/// formats: a local [`Self::displayed`] holds, among those it is made from, or one made other
+	/// than by `std`'s formatting calls and moves, such as a parameter or another call's result,
+	/// whose formatters the trace cannot see.
 	fn formats_translated(&self, op: &Operand<'tcx>) -> bool {
 		let tcx = self.cx.tcx;
 		let (Operand::Move(p) | Operand::Copy(p)) = op else {
@@ -317,9 +319,10 @@ impl<'tcx> Fx<'_, 'tcx> {
 			if !seen.insert(local) {
 				continue;
 			}
-			if self.displayed.contains(&local) {
+			if self.displayed.contains(&local) || local.as_usize() <= self.body.arg_count {
 				return true;
 			}
+			let mut made = false;
 			for bb in self.body.basic_blocks.iter() {
 				for stmt in &bb.statements {
 					let StatementKind::Assign(assign) = &stmt.kind else {
@@ -328,25 +331,39 @@ impl<'tcx> Fx<'_, 'tcx> {
 					if assign.0.local != local {
 						continue;
 					}
+					made = true;
 					match &assign.1 {
 						Rvalue::Use(op, _) => push(&mut todo, op),
 						Rvalue::Ref(_, _, p) | Rvalue::CopyForDeref(p) => todo.push(p.local),
 						Rvalue::Aggregate(_, ops) => ops.iter().for_each(|op| push(&mut todo, op)),
-						_ => {}
+						_ => return true,
 					}
 				}
-				if let TerminatorKind::Call {
+				let TerminatorKind::Call {
 					func,
 					args,
 					destination,
 					..
 				} = &bb.terminator().kind
-					&& destination.local == local
-					&& let ty::FnDef(callee, _) = *func.ty(self.body, tcx).kind()
-					&& self.cx.std_key(callee) == "Arguments::new"
-				{
-					push(&mut todo, &args[1].node);
+				else {
+					continue;
+				};
+				if destination.local != local {
+					continue;
 				}
+				made = true;
+				let ty::FnDef(callee, _) = *func.ty(self.body, tcx).kind() else {
+					return true;
+				};
+				match self.cx.std_key(callee).as_str() {
+					"Arguments::new" => push(&mut todo, &args[1].node),
+					// A `std` formatter, or a translated one [`Self::displayed`] holds.
+					"Arguments::from_str" | "Arguments::from_str_nonconst" | "Argument::new_display" => {}
+					_ => return true,
+				}
+			}
+			if !made {
+				return true;
 			}
 		}
 		false

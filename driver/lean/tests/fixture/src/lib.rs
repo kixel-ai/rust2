@@ -2,6 +2,7 @@
 //! kixel-ai/kio#9, written as kio first wrote them.
 
 #![feature(allocator_api)]
+#![feature(panic_internals)]
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Sub {
@@ -2846,6 +2847,16 @@ pub mod refused {
 	/// A panic's message written by a translated `Display`, which could panic while panicking.
 	pub fn panic_shown(x: u8) {
 		panic!("count {}", crate::cases::formats::Count(x));
+	}
+
+	/// The `fmt::Arguments` `panic_passed` panics with, whose formatters the panic's trace cannot see.
+	fn handed(a: core::fmt::Arguments<'_>) -> core::fmt::Arguments<'_> {
+		a
+	}
+
+	/// A panic's message by `core`'s own `panic_fmt`, of arguments another call returns.
+	pub fn panic_passed(x: u8) {
+		core::panicking::panic_fmt(handed(format_args!("count {}", crate::cases::formats::Count(x))));
 	}
 
 	/// `panic!("{}", x)` of a translated `Display`, which writes `x` alone.
