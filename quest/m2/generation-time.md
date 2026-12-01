@@ -68,3 +68,10 @@ Decided 2026-11-29 (maintainer, /quest-run on
   skips the leaf proofs and builds with the glue's flags.
 - ✅ Land the export's reuse now, and keep the dev build, link, signature-edit generation, and
   release LTO levers here. Rejected: holding #1125 until the dev build or link gains too.
+
+Decided 2026-12-01 (maintainer, /quest-run on
+[#1149](https://github.com/kixel-ai/rust2/pull/1149#issuecomment-7301812935)):
+
+- ✅ Land the FFI signature-edit gains now, and keep the API collection, dev build, link,
+  release LTO, TypeScript, Lean, and proof levers here. Rejected: holding #1149 until another
+  route gains too.
