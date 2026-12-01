@@ -3460,7 +3460,13 @@ fn node_dir() -> &'static Path {
 			.replace("\"web/*.ts\"", "\"node.ts\", \"node/*.ts\"")
 			.replace("web/*.d.ts", "node/*.d.ts");
 		step::write(&dir.join("tsconfig.json"), tsconfig);
-		replayed("tsc/node", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
+		replayed(
+			"tsc/node",
+			&[&dir],
+			Command::new("tsc").arg("-p").arg(&dir),
+			true,
+			false,
+		);
 		dir
 	})
 }
@@ -3513,7 +3519,14 @@ fn api_node() {
 			}
 			let name = format!("node/{runtime}-{}", case.unwrap_or("transcript"));
 			let threads = case == Some("threads");
-			replayed(&name, &[dir], cmd.arg("node.ts").args(case).current_dir(dir), success, threads).into()
+			replayed(
+				&name,
+				&[dir],
+				cmd.arg("node.ts").args(case).current_dir(dir),
+				success,
+				threads,
+			)
+			.into()
 		};
 		let transcript = ran(None, true);
 		assert_eq!(
