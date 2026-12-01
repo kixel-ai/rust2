@@ -1560,7 +1560,9 @@ fn relays() -> u32 {
 ///
 /// # Safety
 /// A call from JavaScript, and `f` is a call through the C ABI, which, with what it captures
-/// and returns, may run on a worker while this thread waits.
+/// and returns, may run on a worker while this thread waits; this thread may then receive,
+/// use, and drop what `f` returned. `R` is not bound by `Send` because a C value, such as a
+/// handle's pointer, is not.
 #[inline]
 pub unsafe fn serve<R>(f: impl FnOnce() -> R) -> R {
 	let mut out = MaybeUninit::uninit();
@@ -1953,7 +1955,8 @@ pub const FREE: unsafe extern "C" fn(*mut c_void) = rust2_free;
 ///
 /// # Safety
 /// What `f` captures, and what it returns, may be used and dropped on JavaScript's thread
-/// while this one waits.
+/// while this one waits, and this thread may then receive, use, and drop what `f` returned.
+/// `R` is not bound by `Send` because a C value, such as a handle's pointer, is not.
 pub unsafe fn call<R>(what: &str, f: impl FnOnce(&mut Out) -> R) -> R {
 	HOME.call(what, f)
 }

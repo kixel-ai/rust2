@@ -210,9 +210,9 @@ impl Future {
 	/// # Safety
 	/// `future` is a live future handle, each of `outs` and `err` is null or points where
 	/// the function's result types go, and `status` is null or points where an `int32_t` goes.
-	/// `waker` is C's to give: unless it is the waker this future last adopted, given again,
-	/// the poll takes it over as [`Waker::lift`] does, so neither it nor any copy of it is
-	/// used again, and its functions may be called from any thread.
+	/// `waker` is C's to give: unless it is the waker this future holds, given again, the
+	/// poll takes it over as [`Waker::lift`] does, even when it refuses to poll, so neither
+	/// it nor any copy of it is used again, and its functions may be called from any thread.
 	pub unsafe fn poll(
 		future: *mut Self,
 		waker: Waker,

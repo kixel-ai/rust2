@@ -254,7 +254,9 @@ impl Home {
 	///
 	/// # Safety
 	/// `f` only calls into Dart, and what it captures, and what it returns, may be used and
-	/// dropped on the isolate's thread while this one waits.
+	/// dropped on the isolate's thread while this one waits, and this thread may then
+	/// receive, use, and drop what `f` returned. `R` is not bound by `Send` because a C
+	/// value, such as a handle's pointer, is not.
 	pub unsafe fn call<R>(&self, what: &str, f: impl FnOnce() -> R) -> R {
 		if self.here() {
 			return f();
@@ -292,7 +294,9 @@ impl Home {
 	///
 	/// # Safety
 	/// Called from Dart in this isolate, and `f` is a call through the C ABI, which, with
-	/// what it captures and returns, may run on a worker while this thread waits.
+	/// what it captures and returns, may run on a worker while this thread waits; this
+	/// thread may then receive, use, and drop what `f` returned. `R` is not bound by `Send`
+	/// because a C value, such as a handle's pointer, is not.
 	pub unsafe fn serve<R>(&'static self, f: impl FnOnce() -> R) -> R {
 		// Only this thread makes a relay, so none appears before `f` returns.
 		if self.relays.load(Ordering::Acquire) == 0 {

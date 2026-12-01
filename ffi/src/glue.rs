@@ -3710,7 +3710,7 @@ impl Gen<'_> {
 			// Only a poll of a future that is not `Send` can fail, on another thread.
 			let poll_status = poll.status().unwrap_or("::std::ptr::null_mut()");
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(future: *mut rt::Future, waker: rt::Waker{}) -> i32 {{\n\t// SAFETY: as the header says, C polls a live future it made with a waker it hands over, or the one it last gave, and places for the results.\n\tunsafe {{ rt::Future::poll(future, waker, &[{outs}], {err}, {poll_status}, \"{}\") }}\n}}\n",
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(future: *mut rt::Future, waker: rt::Waker{}) -> i32 {{\n\t// SAFETY: as the header says, C polls a live future it made, with places for the results and either the waker the future holds or one it hands over, which even a refused poll takes.\n\tunsafe {{ rt::Future::poll(future, waker, &[{outs}], {err}, {poll_status}, \"{}\") }}\n}}\n",
 				poll.name,
 				poll_params.iter().map(|p| format!(", {p}")).collect::<String>(),
 				poll.name
