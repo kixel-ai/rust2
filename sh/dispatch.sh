@@ -33,8 +33,8 @@ declare -A scope=(
     [quest]=''
     [sh]='^sh/(dispatch|coverage)\.test\.py'
     # The release builder's scripts, which only their own tests and the release run, and
-    # rust2-std, which std.py checks against crates.io.
-    [release]='^ffi/(release/|runtime/std/)'
+    # rust2-std, which std.py checks against crates.io, with the licenses it ships.
+    [release]='^(ffi/(release/|runtime/std/)|LICENSE-)'
     # The driver and ffi link ts's toolchain, and both of the others build on
     # the driver's front end.
     [driver]="^(driver/|ts/rust-toolchain\\.toml$|$justs)"
@@ -61,7 +61,7 @@ modules=(lint quest sh release driver ffi go ts lean)
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|bench/(build|ffi)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|LICENSE-|\.(editorconfig|taplo\.toml)$|ffi/(FACADE|release/README)\.md$)'
+lints='^(quest/|bench/(build|ffi)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$|ffi/(FACADE|release/README)\.md$)'
 
 selected=()
 if [[ "$base" == --all ]]; then
