@@ -2357,7 +2357,8 @@ def consume_go(proxy, check, native):
         (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {modules[module]}\n\n{replacements}",
                                          encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CGO_") or k == "CGO_ENABLED"}
-        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
+        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOMODCACHE=str(work / "cache"), GONOPROXY="none",
+                   GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
         run("go", "vet", f"{module}/...", ".", cwd=consumer, env=env)
         exe = consumer / ("check.exe" if sys.platform == "win32" else "check")
         run("go", "build", "-o", exe, ".", cwd=consumer, env=env)

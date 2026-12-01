@@ -712,7 +712,7 @@ class Go(unittest.TestCase):
             (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {version}\n")
             (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n')
             env = {**os.environ, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
-                   "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
+                   "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GONOPROXY": "none"}
             subprocess.run(["go", "mod", "tidy"], cwd=consumer, env=env, check=True, capture_output=True)
             for archive in archives:
                 self.assertTrue((root / "cache/cache/download" / archive.relative_to(proxy)).is_file(), archive)
