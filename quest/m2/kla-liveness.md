@@ -8,7 +8,7 @@ Boundaries and non-goals: keep `kla` free of MoQ concepts; no general LTL parser
 
 ## Plan
 
-Decided 2026-11-28 in moq-dev/moq (maintainer, `/quest-plan` on finding and proving implicit invariants): ✅ extend the checker with liveness/SCC checking so Rust can replace all TLA+ models in moq's `rs/moq-net/verify/` (including the liveness-dependent specs `WarmSettle.tla`, `SendCredit.tla`, `ReceiveCredit.tla`, `ResumeReader.tla`, and `SubscribeDedup.tla`) rather than keeping TLC alive for liveness alone (rejected: keeping TLA+ for liveness models; keeping all TLA+ models). Decided 2026-11-30 (maintainer): the checker moves out of kio's `model` feature into `kla` here, so this quest moved from moq's `quest/m4/formal-invariants/kio-model-liveness.md`.
+Decided 2026-11-28 in moq-dev/moq (maintainer, `/quest-plan` on finding and proving implicit invariants): ✅ extend the checker with liveness/SCC checking so Rust can replace all TLA+ models in moq's `rs/moq-net/verify/` (including the liveness-dependent specs `WarmSettle.tla`, `SendCredit.tla`, `ReceiveCredit.tla`, `ResumeReader.tla`, and `SubscribeDedup.tla`) rather than keeping TLC alive for liveness alone (rejected: keeping TLA+ for liveness models; keeping all TLA+ models). Decided 2026-11-30 (maintainer): the checker moves out of kio's `model` feature into `kla` here, so this quest moved from moq's `quest/m4/formal-invariants/kio-model-liveness.md`. Decided 2026-12-01 (maintainer, `/quest-run` pick on [#1141](https://github.com/kixel-ai/rust2/pull/1141)): ✅ keep this quest in m2 (rejected: drop it).
 
 Guidance:
 - Today `kla` tracks 64-bit state fingerprints and parent pointers in BFS, which checks `invariant`, `transition`, and terminal `quiet` states.
