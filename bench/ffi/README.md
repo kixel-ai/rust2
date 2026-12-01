@@ -1657,7 +1657,9 @@ OpenH264, `moq-opus`, `moq-audio`): each nightly's artifact as GitHub stores it 
 nightly [46160797506](https://github.com/kixel-ai/rust2/actions/runs/46160797506) at
 `49339b0d` before the size work and
 [46549831559](https://github.com/kixel-ai/rust2/actions/runs/46549831559) at `c34b2116`
-after it. Each run's `Sizes` step summaries hold the per-library tables.
+after it. The after run's `Sizes` step summaries hold the per-library tables; the before run predates them, so its column is GitHub's artifact totals alone.
+
+Before the size work, `jni/x86_64/libmoq.so` held 28.47 MiB of `.text` in 45,038 functions, 8.15 MiB (28.6%) of it generated glue (`moq::*` 5.24 MiB, `Java_*` 1.65 MiB, `moq_*` 1.26 MiB), and exported 13,831 dynamic symbols (6,485 `Java_*` plus about 7,346 unused C ABI exports).
 
 | Artifact | Before | After | Change | Published |
 |---|---:|---:|---:|---|
