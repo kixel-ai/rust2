@@ -28,6 +28,11 @@ it, and what is unsupported fails the export, not the run. The
 target, the translator an experiment against that, and build speed a side track that
 keeps only what costs nothing, except for the four performance quests decided below.
 
+Decided with the maintainer on 2026-11-30: rust2 also holds new Rust projects until each
+earns its own repository, as swole and crabx did. The first is [kla](/kla/README.md), moq's
+model checker for pure state machines, moved out of kio's unreleased `model` feature
+(rejected: keeping it in kio; its own crate in moq).
+
 Decided with the maintainer on 2026-11-28 for the 100× performance work:
 
 - ✅ Cover all four workflows: [warm Rust edits](/quest/m2/warm-edit.md),
