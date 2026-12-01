@@ -162,9 +162,13 @@ fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 	reads
 }
 
-/// The export of the fixture `name`, with `args` for rust2-ffi besides.
+/// The export of the fixture `name`, with `args` for rust2-ffi besides. It checks in a
+/// target directory beside `out` of its own: cargo locks one for the whole of a check, so
+/// exports sharing one would run one at a time.
 fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr], cargo: &[&str]) -> Command {
 	let fixture = manifest_dir().join("fixtures").join(name);
+	let mut build = out.as_os_str().to_owned();
+	build.push(".build");
 	let mut command = rust2_ffi();
 	command
 		.arg("--manifest-path")
@@ -175,7 +179,7 @@ fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr],
 		.args(args)
 		.arg("--")
 		.args(cargo)
-		.env("CARGO_TARGET_DIR", scratch().join(name).join("build"));
+		.env("CARGO_TARGET_DIR", build);
 	command
 }
 
@@ -6065,13 +6069,388 @@ fn lock_swift_removed_overload() {
 	assert!(!out.join("api.json").exists());
 }
 
+/// The lock fixture exported for wasm32 and the host, whose API each check of the lock takes
+/// as its baseline.
+struct LockBase {
+	dir: PathBuf,
+	targets: [&'static str; 2],
+	baseline: PathBuf,
+	before: Vec<u8>,
+}
+
+impl LockBase {
+	/// A baseline without names, of every language or of one, refuses the export, and one
+	/// without any still has its structure checked.
+	fn missing_names(&self) {
+		let LockBase {
+			dir, targets, before, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let json: serde_json::Value = serde_json::from_slice(before).unwrap();
+		for missing in ["all", "Dart"] {
+			let mut bad = json.clone();
+			if missing == "all" {
+				bad.as_object_mut().unwrap().remove("names");
+			} else {
+				bad["names"].as_object_mut().unwrap().remove(missing);
+			}
+			let path = dir.join(format!("missing-{missing}.json"));
+			std::fs::write(&path, serde_json::to_vec(&bad).unwrap()).unwrap();
+			let args = ["--baseline".as_ref(), path.as_os_str()];
+			let out = dir.join(format!("missing-{missing}"));
+			let _ = std::fs::remove_dir_all(&out);
+			let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+			assert!(!output.status.success());
+			assert_eq!(
+				String::from_utf8_lossy(&output.stderr)
+					.matches("baseline lacks")
+					.count(),
+				1
+			);
+			assert!(!out.exists(), "a baseline without names wrote {}", out.display());
+		}
+		// A baseline from before names were kept still has its structure checked.
+		let path = dir.join("missing-all.json");
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("missing-next");
+		let _ = std::fs::remove_dir_all(&out);
+		let output = refused(
+			&mut exporter("lock", &out, targets, &args, &["--features", "next"]),
+			&out,
+			&[&path],
+		);
+		assert!(!out.exists(), "a refused export wrote {}", out.display());
+		assert!(!output.status.success());
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(stderr.contains("baseline lacks binding names"), "{stderr}");
+		assert!(
+			stderr.contains("the API breaks the baseline at fn `lock::removed`: it is removed"),
+			"no structural break against a baseline without names:\n{stderr}"
+		);
+	}
+
+	/// A baseline the export would overwrite, by its path or a hard link, refuses it.
+	fn own_baseline(&self) {
+		let LockBase {
+			dir,
+			targets,
+			baseline,
+			before,
+		} = self;
+		let targets: &[&str] = targets;
+		let args = ["--baseline".as_ref(), baseline.as_os_str()];
+		let itself = exporter("lock", &dir.join("base"), targets, &args, &[])
+			.output()
+			.expect("running rust2-ffi");
+		assert!(!itself.status.success(), "a baseline the export would overwrite passed");
+		assert_eq!(
+			std::fs::read(baseline).unwrap(),
+			*before,
+			"the export overwrote its baseline"
+		);
+		let linked = dir.join("linked");
+		let _ = std::fs::remove_dir_all(&linked);
+		std::fs::create_dir_all(&linked).unwrap();
+		std::fs::hard_link(baseline, linked.join("api.json")).unwrap();
+		let args = ["--baseline".as_ref(), baseline.as_os_str()];
+		let link = exporter("lock", &linked, targets, &args, &[])
+			.output()
+			.expect("running rust2-ffi");
+		assert!(
+			!link.status.success(),
+			"a hard-linked baseline the export would overwrite passed"
+		);
+		assert_eq!(
+			std::fs::read(baseline).unwrap(),
+			*before,
+			"the export overwrote its hard-linked baseline"
+		);
+	}
+
+	/// A baseline of another library breaks, as every path starts with the library's name.
+	fn other_library(&self) {
+		let LockBase {
+			dir, targets, before, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let renamed = dir.join("renamed.json");
+		std::fs::write(
+			&renamed,
+			String::from_utf8(before.clone())
+				.unwrap()
+				.replace("\"lock\"", "\"other\""),
+		)
+		.unwrap();
+		let args = ["--baseline".as_ref(), renamed.as_os_str()];
+		let out = dir.join("renamed");
+		let other = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&renamed]);
+		assert!(!other.status.success(), "a baseline of another library passed");
+		let stderr = String::from_utf8_lossy(&other.stderr);
+		assert!(
+			stderr.contains("library `other`: it is now `lock`"),
+			"no library error:\n{stderr}"
+		);
+	}
+
+	/// A baseline an earlier export wrote, before records had their sizes, still reads.
+	fn older(&self) {
+		let LockBase {
+			dir, targets, before, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let older = dir.join("older.json");
+		let mut json = String::from_utf8(before.clone()).unwrap();
+		while let Some(at) = json.find(",\"sizes\":{") {
+			let end = at + json[at..].find('}').unwrap() + 1;
+			json.replace_range(at..end, "");
+		}
+		std::fs::write(&older, json).unwrap();
+		let args = ["--baseline".as_ref(), older.as_os_str()];
+		let out = dir.join("older");
+		exported(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&older]);
+	}
+
+	/// The export with the baseline and `feature`, which must break it.
+	fn locked(&self, feature: &str) -> Output {
+		let LockBase {
+			dir, targets, baseline, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let args = ["--baseline".as_ref(), baseline.as_os_str()];
+		let out = dir.join(feature);
+		let cargo = ["--features", feature];
+		refused(&mut exporter("lock", &out, targets, &args, &cargo), &out, &[baseline])
+	}
+
+	/// An addition passes.
+	fn added(&self) {
+		let LockBase {
+			dir, targets, baseline, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let args = ["--baseline".as_ref(), baseline.as_os_str()];
+		let out = dir.join("added");
+		exported(
+			&mut exporter("lock", &out, targets, &args, &["--features", "added"]),
+			&out,
+			&[baseline],
+		);
+		// Kotlin throws `samples` and `samples_set` apart under one error key, which the
+		// transcript, knowing no Kotlin type, refuses to resolve rather than name either class.
+		let source = dir.join("added-transcript.rs");
+		std::fs::write(&source, "fn main() {}").unwrap();
+		let t = transcript::Transcript::load(&dir.join("added").join("api.json"), &source);
+		for name in ["samples", "samples_set"] {
+			let f = t.api.functions.iter().find(|f| f.path == ["lock", name]).unwrap();
+			let err = f.err.as_ref().unwrap();
+			let panic = std::panic::catch_unwind(|| t.error("Kotlin", err))
+				.err()
+				.unwrap_or_else(|| panic!("Kotlin's exception of {name} resolved"));
+			let message = panic.downcast_ref::<String>().unwrap();
+			assert!(message.contains("cannot tell apart"), "{message}");
+		}
+	}
+
+	/// A baseline from before an exception was known by its native type too, whose key alone
+	/// names one class of those an addition gives it, passes an addition.
+	fn legacy(&self) {
+		let LockBase {
+			dir, targets, before, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let original: serde_json::Value = serde_json::from_slice(before).unwrap();
+		let mut legacy = original.clone();
+		for names in legacy["names"].as_object_mut().unwrap().values_mut() {
+			names.as_object_mut().unwrap().retain(|key, _| !key.contains(" / as "));
+		}
+		assert_ne!(legacy, original, "the baseline holds no native exception key to drop");
+		let path = dir.join("legacy.json");
+		std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		// An addition passes it too.
+		let out = dir.join("legacy");
+		exported(
+			&mut exporter("lock", &out, targets, &args, &["--features", "added"]),
+			&out,
+			&[&path],
+		);
+	}
+
+	/// A generator that respells a native type, such as an alias it renames, renames no class.
+	fn respelled(&self) {
+		let LockBase {
+			dir, targets, before, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let original: serde_json::Value = serde_json::from_slice(before).unwrap();
+		let mut respelled = original.clone();
+		for names in respelled["names"].as_object_mut().unwrap().values_mut() {
+			let names = names.as_object_mut().unwrap();
+			*names = std::mem::take(names)
+				.into_iter()
+				.map(|(key, name)| match key.contains(" / as ") {
+					true => (format!("{key}_respelled"), name),
+					false => (key, name),
+				})
+				.collect();
+		}
+		assert_ne!(
+			respelled, original,
+			"the baseline holds no native exception key to respell"
+		);
+		let path = dir.join("respelled.json");
+		std::fs::write(&path, serde_json::to_vec(&respelled).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("respelled");
+		exported(
+			&mut exporter("lock", &out, targets, &args, &["--features", "added"]),
+			&out,
+			&[&path],
+		);
+	}
+
+	/// Binding renames that keep every C name break the lock.
+	fn names(&self) {
+		let LockBase { dir, .. } = self;
+		let names = self.locked("names");
+		assert!(!names.status.success(), "binding renames passed the lock");
+		let stderr = String::from_utf8_lossy(&names.stderr);
+		// Dart's lints allow no `_` in a type's name, so it takes a number instead.
+		for (language, new) in [
+			("Kotlin", "GraphicsEncoder_Finish"),
+			("Swift", "GraphicsEncoder_Finish"),
+			("Go", "GraphicsEncoder_Finish"),
+			("Dart", "GraphicsEncoderFinish2"),
+			("Python", "GraphicsEncoder_Finish"),
+			("C#", "GraphicsEncoder_Finish"),
+		] {
+			assert!(
+				stderr.contains(&format!("its {language} name `GraphicsEncoderFinish` is now `{new}`")),
+				"missing class rename for {language}:\n{stderr}"
+			);
+		}
+		for (language, old, new) in [
+			("Kotlin", "smoothStep", "smoothStep_"),
+			("Swift", "smoothStep", "smoothStep_"),
+			("Dart", "smoothStep", "smoothStep_"),
+			("C#", "SmoothStep", "SmoothStep_"),
+		] {
+			assert!(
+				stderr.contains(&format!("its {language} name `{old}` is now `{new}`")),
+				"missing member rename for {language}:\n{stderr}"
+			);
+		}
+		// Python's and Go's cases spell `smooth_step` alone as its Rust, so it keeps its name.
+		for (language, old) in [("Python", "smooth_step"), ("Go", "SmoothStep")] {
+			assert!(
+				!stderr.contains(&format!("its {language} name `{old}` is now")),
+				"a {language} name spelled as its Rust moved:\n{stderr}"
+			);
+		}
+
+		assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
+		assert!(!dir.join("names/api.json").exists());
+	}
+
+	/// A C++ member rename breaks the lock.
+	fn members(&self) {
+		let members = self.locked("members");
+		assert!(!members.status.success());
+		let stderr = String::from_utf8_lossy(&members.stderr);
+		assert!(
+			stderr.contains("its C++ name `value` is now `value_`"),
+			"C++ member rename missing:\n{stderr}"
+		);
+		assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
+	}
+
+	/// Renamed wrappers and exception classes break the lock.
+	fn wrappers(&self) {
+		let wrappers = self.locked("wrappers");
+		assert!(!wrappers.status.success());
+		let stderr = String::from_utf8_lossy(&wrappers.stderr);
+		for text in [
+			"its Kotlin name `StringException` is now `StringException_`",
+			"its Python name `StringException` is now `StringException_`",
+			"its Swift name `StringError` is now `StringError_`",
+			"its Dart name `StringException` is now `StringException2`",
+			"its Dart name `ShapeCircle` is now `ShapeCircle2`",
+			"its Go name `ModeFast` is now `ModeFast_`",
+			"its Go name `GoString` is now `GoString_`",
+			"/ overload omitting Rust parameter indices 0 (zero-based): its Swift name `debugDescription` is now `debugDescription_`",
+		] {
+			assert!(stderr.contains(text), "missing {text}:\n{stderr}");
+		}
+		assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
+		// C# names the added record apart from the exception class, which keeps its name.
+		assert!(!stderr.contains("its C# name"), "a C# name changed:\n{stderr}");
+	}
+
+	/// A Go `Default` rename breaks the lock.
+	fn defaults(&self) {
+		let defaults = self.locked("defaults");
+		assert!(!defaults.status.success(), "a Go Default rename passed the lock");
+		let stderr = String::from_utf8_lossy(&defaults.stderr);
+		assert!(
+			stderr.contains("type `lock::Meter` / Default: its Go name `MeterDefault` is now `MeterDefault_`"),
+			"Go Default rename missing:\n{stderr}"
+		);
+	}
+
+	/// An exception class a closure's error names is locked too.
+	fn closures(&self) {
+		let LockBase { dir, targets, .. } = self;
+		let targets: &[&str] = targets;
+		let closure_base = dir.join("closure-base");
+		export("lock", &closure_base, targets, &["--features", "closures"]);
+		let closure_baseline = closure_base.join("api.json");
+		let args = ["--baseline".as_ref(), closure_baseline.as_os_str()];
+		let out = dir.join("closure-break");
+		let output = refused(
+			&mut exporter("lock", &out, targets, &args, &["--features", "closures,wrappers"]),
+			&out,
+			&[&closure_baseline],
+		);
+		assert!(!output.status.success());
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		for (language, new) in [
+			("Kotlin", "StringException_"),
+			("Python", "StringException_"),
+			("Dart", "StringException2"),
+		] {
+			assert!(
+				stderr.contains(&format!(
+					"exception class for `string`: its {language} name `StringException` is now `{new}`"
+				)),
+				"{stderr}"
+			);
+		}
+	}
+
+	/// Breaking the baseline fails at each break, as `expected.txt` lists them.
+	fn next(&self) {
+		let LockBase { dir, .. } = self;
+		let next = self.locked("next");
+		assert!(!next.status.success(), "breaking the baseline passed");
+		assert!(
+			!dir.join("next").join("api.json").exists(),
+			"a broken export wrote its API"
+		);
+		let errors = errors(&next).join("\n") + "\n";
+		let expected = manifest_dir().join("fixtures/lock/expected.txt");
+		if std::env::var_os("UPDATE_EXPECT").is_some() {
+			std::fs::write(&expected, errors).unwrap();
+			return;
+		}
+		assert_eq!(errors, std::fs::read_to_string(expected).unwrap());
+	}
+}
+
 /// The lock fixture exported for wasm32, staged, and the host, then again against that
 /// export's API as the baseline: with `next`, which must fail at each break, and with
 /// `added`, which must pass.
 #[test]
 fn lock() {
-	lock_baseline_cleanup();
-	lock_swift_removed_overload();
 	let dir = scratch().join("lock");
 	let targets = [WASM, host()];
 	export("lock", &dir.join("base"), &targets, &[]);
@@ -6084,281 +6463,31 @@ fn lock() {
 			"{language} constant name missing"
 		);
 	}
-	for missing in ["all", "Dart"] {
-		let mut bad = json.clone();
-		if missing == "all" {
-			bad.as_object_mut().unwrap().remove("names");
-		} else {
-			bad["names"].as_object_mut().unwrap().remove(missing);
-		}
-		let path = dir.join(format!("missing-{missing}.json"));
-		std::fs::write(&path, serde_json::to_vec(&bad).unwrap()).unwrap();
-		let args = ["--baseline".as_ref(), path.as_os_str()];
-		let out = dir.join(format!("missing-{missing}"));
-		let _ = std::fs::remove_dir_all(&out);
-		let output = refused(&mut exporter("lock", &out, &targets, &args, &[]), &out, &[&path]);
-		assert!(!output.status.success());
-		assert_eq!(
-			String::from_utf8_lossy(&output.stderr)
-				.matches("baseline lacks")
-				.count(),
-			1
-		);
-		assert!(!out.exists(), "a baseline without names wrote {}", out.display());
-	}
-	// A baseline from before names were kept still has its structure checked.
-	let path = dir.join("missing-all.json");
-	let args = ["--baseline".as_ref(), path.as_os_str()];
-	let out = dir.join("missing-next");
-	let _ = std::fs::remove_dir_all(&out);
-	let output = refused(
-		&mut exporter("lock", &out, &targets, &args, &["--features", "next"]),
-		&out,
-		&[&path],
-	);
-	assert!(!out.exists(), "a refused export wrote {}", out.display());
-	assert!(!output.status.success());
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(stderr.contains("baseline lacks binding names"), "{stderr}");
-	assert!(
-		stderr.contains("the API breaks the baseline at fn `lock::removed`: it is removed"),
-		"no structural break against a baseline without names:\n{stderr}"
-	);
-	let args = ["--baseline".as_ref(), baseline.as_os_str()];
-	let itself = exporter("lock", &dir.join("base"), &targets, &args, &[])
-		.output()
-		.expect("running rust2-ffi");
-	assert!(!itself.status.success(), "a baseline the export would overwrite passed");
-	assert_eq!(
-		std::fs::read(&baseline).unwrap(),
+	let base = LockBase {
+		dir,
+		targets,
+		baseline,
 		before,
-		"the export overwrote its baseline"
-	);
-	let linked = dir.join("linked");
-	let _ = std::fs::remove_dir_all(&linked);
-	std::fs::create_dir_all(&linked).unwrap();
-	std::fs::hard_link(&baseline, linked.join("api.json")).unwrap();
-	let args = ["--baseline".as_ref(), baseline.as_os_str()];
-	let link = exporter("lock", &linked, &targets, &args, &[])
-		.output()
-		.expect("running rust2-ffi");
-	assert!(
-		!link.status.success(),
-		"a hard-linked baseline the export would overwrite passed"
-	);
-	assert_eq!(
-		std::fs::read(&baseline).unwrap(),
-		before,
-		"the export overwrote its hard-linked baseline"
-	);
-	// Every path starts with the library's name, so a baseline of another library breaks.
-	let renamed = dir.join("renamed.json");
-	std::fs::write(
-		&renamed,
-		String::from_utf8(before.clone())
-			.unwrap()
-			.replace("\"lock\"", "\"other\""),
-	)
-	.unwrap();
-	let args = ["--baseline".as_ref(), renamed.as_os_str()];
-	let out = dir.join("renamed");
-	let other = refused(&mut exporter("lock", &out, &targets, &args, &[]), &out, &[&renamed]);
-	assert!(!other.status.success(), "a baseline of another library passed");
-	let stderr = String::from_utf8_lossy(&other.stderr);
-	assert!(
-		stderr.contains("library `other`: it is now `lock`"),
-		"no library error:\n{stderr}"
-	);
-	// A baseline an earlier export wrote, before records had their sizes, still reads.
-	let older = dir.join("older.json");
-	let mut json = String::from_utf8(before.clone()).unwrap();
-	while let Some(at) = json.find(",\"sizes\":{") {
-		let end = at + json[at..].find('}').unwrap() + 1;
-		json.replace_range(at..end, "");
-	}
-	std::fs::write(&older, json).unwrap();
-	let args = ["--baseline".as_ref(), older.as_os_str()];
-	let out = dir.join("older");
-	exported(&mut exporter("lock", &out, &targets, &args, &[]), &out, &[&older]);
-	// Each export with the baseline and the feature, which must break it.
-	let args = ["--baseline".as_ref(), baseline.as_os_str()];
-	let locked = |feature: &str| {
-		let out = dir.join(feature);
-		let cargo = ["--features", feature];
-		refused(&mut exporter("lock", &out, &targets, &args, &cargo), &out, &[&baseline])
 	};
-	// An addition passes.
-	let out = dir.join("added");
-	exported(
-		&mut exporter("lock", &out, &targets, &args, &["--features", "added"]),
-		&out,
-		&[&baseline],
-	);
-	// Kotlin throws `samples` and `samples_set` apart under one error key, which the
-	// transcript, knowing no Kotlin type, refuses to resolve rather than name either class.
-	let source = dir.join("added-transcript.rs");
-	std::fs::write(&source, "fn main() {}").unwrap();
-	let t = transcript::Transcript::load(&dir.join("added").join("api.json"), &source);
-	for name in ["samples", "samples_set"] {
-		let f = t.api.functions.iter().find(|f| f.path == ["lock", name]).unwrap();
-		let err = f.err.as_ref().unwrap();
-		let panic = std::panic::catch_unwind(|| t.error("Kotlin", err))
-			.err()
-			.unwrap_or_else(|| panic!("Kotlin's exception of {name} resolved"));
-		let message = panic.downcast_ref::<String>().unwrap();
-		assert!(message.contains("cannot tell apart"), "{message}");
-	}
-	// A baseline from before an exception was known by its native type too, whose key alone
-	// names one class of those an addition gives it.
-	let original: serde_json::Value = serde_json::from_slice(&before).unwrap();
-	let mut legacy = original.clone();
-	for names in legacy["names"].as_object_mut().unwrap().values_mut() {
-		names.as_object_mut().unwrap().retain(|key, _| !key.contains(" / as "));
-	}
-	assert_ne!(legacy, original, "the baseline holds no native exception key to drop");
-	let path = dir.join("legacy.json");
-	std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
-	let args = ["--baseline".as_ref(), path.as_os_str()];
-	// An addition passes it too.
-	let out = dir.join("legacy");
-	exported(
-		&mut exporter("lock", &out, &targets, &args, &["--features", "added"]),
-		&out,
-		&[&path],
-	);
-	// A generator that respells a native type, such as an alias it renames, renames no class.
-	let mut respelled = original.clone();
-	for names in respelled["names"].as_object_mut().unwrap().values_mut() {
-		let names = names.as_object_mut().unwrap();
-		*names = std::mem::take(names)
-			.into_iter()
-			.map(|(key, name)| match key.contains(" / as ") {
-				true => (format!("{key}_respelled"), name),
-				false => (key, name),
-			})
-			.collect();
-	}
-	assert_ne!(
-		respelled, original,
-		"the baseline holds no native exception key to respell"
-	);
-	let path = dir.join("respelled.json");
-	std::fs::write(&path, serde_json::to_vec(&respelled).unwrap()).unwrap();
-	let args = ["--baseline".as_ref(), path.as_os_str()];
-	let out = dir.join("respelled");
-	exported(
-		&mut exporter("lock", &out, &targets, &args, &["--features", "added"]),
-		&out,
-		&[&path],
-	);
-	let names = locked("names");
-	assert!(!names.status.success(), "binding renames passed the lock");
-	let stderr = String::from_utf8_lossy(&names.stderr);
-	// Dart's lints allow no `_` in a type's name, so it takes a number instead.
-	for (language, new) in [
-		("Kotlin", "GraphicsEncoder_Finish"),
-		("Swift", "GraphicsEncoder_Finish"),
-		("Go", "GraphicsEncoder_Finish"),
-		("Dart", "GraphicsEncoderFinish2"),
-		("Python", "GraphicsEncoder_Finish"),
-		("C#", "GraphicsEncoder_Finish"),
-	] {
-		assert!(
-			stderr.contains(&format!("its {language} name `GraphicsEncoderFinish` is now `{new}`")),
-			"missing class rename for {language}:\n{stderr}"
-		);
-	}
-	for (language, old, new) in [
-		("Kotlin", "smoothStep", "smoothStep_"),
-		("Swift", "smoothStep", "smoothStep_"),
-		("Dart", "smoothStep", "smoothStep_"),
-		("C#", "SmoothStep", "SmoothStep_"),
-	] {
-		assert!(
-			stderr.contains(&format!("its {language} name `{old}` is now `{new}`")),
-			"missing member rename for {language}:\n{stderr}"
-		);
-	}
-	// Python's and Go's cases spell `smooth_step` alone as its Rust, so it keeps its name.
-	for (language, old) in [("Python", "smooth_step"), ("Go", "SmoothStep")] {
-		assert!(
-			!stderr.contains(&format!("its {language} name `{old}` is now")),
-			"a {language} name spelled as its Rust moved:\n{stderr}"
-		);
-	}
-
-	assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
-	assert!(!dir.join("names/api.json").exists());
-	let members = locked("members");
-	assert!(!members.status.success());
-	let stderr = String::from_utf8_lossy(&members.stderr);
-	assert!(
-		stderr.contains("its C++ name `value` is now `value_`"),
-		"C++ member rename missing:\n{stderr}"
-	);
-	assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
-	let wrappers = locked("wrappers");
-	assert!(!wrappers.status.success());
-	let stderr = String::from_utf8_lossy(&wrappers.stderr);
-	for text in [
-		"its Kotlin name `StringException` is now `StringException_`",
-		"its Python name `StringException` is now `StringException_`",
-		"its Swift name `StringError` is now `StringError_`",
-		"its Dart name `StringException` is now `StringException2`",
-		"its Dart name `ShapeCircle` is now `ShapeCircle2`",
-		"its Go name `ModeFast` is now `ModeFast_`",
-		"its Go name `GoString` is now `GoString_`",
-		"/ overload omitting Rust parameter indices 0 (zero-based): its Swift name `debugDescription` is now `debugDescription_`",
-	] {
-		assert!(stderr.contains(text), "missing {text}:\n{stderr}");
-	}
-	assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
-	// C# names the added record apart from the exception class, which keeps its name.
-	assert!(!stderr.contains("its C# name"), "a C# name changed:\n{stderr}");
-	let defaults = locked("defaults");
-	assert!(!defaults.status.success(), "a Go Default rename passed the lock");
-	let stderr = String::from_utf8_lossy(&defaults.stderr);
-	assert!(
-		stderr.contains("type `lock::Meter` / Default: its Go name `MeterDefault` is now `MeterDefault_`"),
-		"Go Default rename missing:\n{stderr}"
-	);
-	let closure_base = dir.join("closure-base");
-	export("lock", &closure_base, &targets, &["--features", "closures"]);
-	let closure_baseline = closure_base.join("api.json");
-	let args = ["--baseline".as_ref(), closure_baseline.as_os_str()];
-	let out = dir.join("closure-break");
-	let output = refused(
-		&mut exporter("lock", &out, &targets, &args, &["--features", "closures,wrappers"]),
-		&out,
-		&[&closure_baseline],
-	);
-	assert!(!output.status.success());
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	for (language, new) in [
-		("Kotlin", "StringException_"),
-		("Python", "StringException_"),
-		("Dart", "StringException2"),
-	] {
-		assert!(
-			stderr.contains(&format!(
-				"exception class for `string`: its {language} name `StringException` is now `{new}`"
-			)),
-			"{stderr}"
-		);
-	}
-	let next = locked("next");
-	assert!(!next.status.success(), "breaking the baseline passed");
-	assert!(
-		!dir.join("next").join("api.json").exists(),
-		"a broken export wrote its API"
-	);
-	let errors = errors(&next).join("\n") + "\n";
-	let expected = manifest_dir().join("fixtures/lock/expected.txt");
-	if std::env::var_os("UPDATE_EXPECT").is_some() {
-		std::fs::write(&expected, errors).unwrap();
-		return;
-	}
-	assert_eq!(errors, std::fs::read_to_string(expected).unwrap());
+	// Every check at once, as each export checks in a target directory of its own.
+	let base = &base;
+	step::parallel(vec![
+		Box::new(lock_baseline_cleanup),
+		Box::new(lock_swift_removed_overload),
+		Box::new(|| base.missing_names()),
+		Box::new(|| base.own_baseline()),
+		Box::new(|| base.other_library()),
+		Box::new(|| base.older()),
+		Box::new(|| base.added()),
+		Box::new(|| base.legacy()),
+		Box::new(|| base.respelled()),
+		Box::new(|| base.names()),
+		Box::new(|| base.members()),
+		Box::new(|| base.wrappers()),
+		Box::new(|| base.defaults()),
+		Box::new(|| base.closures()),
+		Box::new(|| base.next()),
+	]);
 }
 
 /// The C library builds the facade's dependencies with what the facade enables in them,
