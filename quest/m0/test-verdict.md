@@ -23,11 +23,13 @@ Decided 2026-12-01 (maintainer, /quest-run): ✅ replay the runs whose outcome d
 thread scheduling (the bindings' `threads` cases and the protocol scripts) on dev edits and
 in the merge queue, but have the nightly always rerun them fresh (rejected: replay
 everywhere including the nightly; never replay them). The nightly sets `RUST2_FRESH`, under
-which `Step::scheduled` drops those steps' stamps, so each day samples scheduling afresh.
+which `Step::scheduled` drops the stamps of every protocol check and every run of a binding's
+cases (many race threads besides `threads`), so each day samples scheduling afresh.
 `tests/loom/verdict.rs` replays each loom model's pass while its test binary's bytes are
 unchanged, which a backend edit leaves them. `lock`'s checks run at once, each export in a
-target directory of its own. `api_surface` checks `surface/api` against the tests' export,
-so `just ffi surface --check` exports the api fixture no more. Measured on a 15-core Mac
+target directory of its own under the scratch directory's `builds/`. `api_surface` checks
+`surface/api` against the tests' export, so `just ffi surface --check` exports the api
+fixture no more. Measured on a 15-core Mac
 shared with other agents, `just ffi test`:
 
 | edit | test phase, before | after | CPU s, before | after |
