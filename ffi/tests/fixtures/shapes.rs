@@ -2295,7 +2295,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 	}
 	// Awaited in a loop: top-level code awaiting each shape in turn is one async function
 	// of an await per shape, whose codegen took 8 GB for the nightly's.
-	out.push_str("let shapes: [() async throws -> Void] = [\n");
+	out.push_str("let shapes: [@Sendable () async throws -> Void] = [\n");
 	for (n, _) in &shapes {
 		let _ = writeln!(out, "\tshape{n},");
 	}
