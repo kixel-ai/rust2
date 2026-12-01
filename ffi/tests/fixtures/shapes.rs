@@ -2291,9 +2291,13 @@ fn swift(calls: &[Call], source: &str) -> String {
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "func shape{n}() async throws {{\n{lines}}}\n");
 	}
+	// Awaited in a loop: top-level code awaiting each shape in turn is one async function
+	// of an await per shape, whose codegen took 8 GB for the nightly's.
+	out.push_str("let shapes: [() async throws -> Void] = [\n");
 	for (n, _) in &shapes {
-		let _ = writeln!(out, "try await shape{n}()");
+		let _ = writeln!(out, "\tshape{n},");
 	}
+	out.push_str("]\nfor shape in shapes {\n\ttry await shape()\n}\n");
 	out
 }
 
