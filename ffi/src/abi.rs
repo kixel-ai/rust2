@@ -437,6 +437,9 @@ fn owned(ty: &Type) -> Type {
 /// The suffix naming each instance of a generic item, by its arguments.
 type Suffixes = HashMap<Vec<Type>, String>;
 
+/// A generic item: whether it is a function, a method's owner's C name, and its Rust path.
+type SuffixKey = (bool, Option<String>, Vec<String>);
+
 /// The `cfg` the crate's build script sets to the target it builds for.
 pub(crate) const CFG: &str = "rust2_ffi_target";
 
@@ -444,9 +447,10 @@ pub(crate) struct Abi<'a> {
 	pub(crate) api: &'a Api,
 	/// The library's name as [`prefix`] makes it a C name's first segment.
 	pub(crate) prefix: String,
-	/// Each generic item's instances, by whether it is a function and its C name, with
-	/// the suffix that names each by its arguments.
-	suffixes: std::sync::Mutex<HashMap<(bool, String), Suffixes>>,
+	/// Each generic item's instances, by whether it is a function, a method's owner's C
+	/// name, and its Rust path, with the suffix that names each by its arguments. Two items
+	/// may join as one C name, as `a::b_c` and `a_b::c` do, so the path keys them.
+	suffixes: std::sync::Mutex<HashMap<SuffixKey, Suffixes>>,
 	/// Each `Option<T>` struct by C name, with `T`.
 	pub(crate) options: BTreeMap<String, Type>,
 	/// Each range, bound, and pair of bounds struct by C name, with its type.
@@ -906,7 +910,7 @@ impl<'a> Abi<'a> {
 	/// the type's every instance, whichever kind each is.
 	fn type_instance(&self, path: &[String], shown: &[String], args: &[Type]) -> String {
 		let api = self.api;
-		self.instance(false, self.name(shown), args, || {
+		self.instance((false, None, path.to_vec()), self.name(shown), args, || {
 			let records = api.records.iter().map(|r| (&r.path, &r.args));
 			let enums = api.enums.iter().map(|e| (&e.path, &e.args));
 			let objects = api.objects.iter().map(|o| (&o.path, &o.args));
@@ -919,14 +923,13 @@ impl<'a> Abi<'a> {
 
 	/// An instance's C name: its generic item's, `name`, then the suffix naming `args`
 	/// apart from the arguments of the item's other instances, which `group` lists.
-	fn instance(&self, function: bool, name: String, args: &[Type], group: impl FnOnce() -> Vec<Vec<Type>>) -> String {
+	fn instance(&self, key: SuffixKey, name: String, args: &[Type], group: impl FnOnce() -> Vec<Vec<Type>>) -> String {
 		if args.is_empty() {
 			return name;
 		}
-		let key = (function, name);
 		let known = self.suffixes.lock().expect("no generator panicked holding it");
 		if let Some(suffix) = known.get(&key).and_then(|suffixes| suffixes.get(args)) {
-			return format!("{}_{suffix}", key.1);
+			return format!("{name}_{suffix}");
 		}
 		drop(known);
 		let group = group();
@@ -938,8 +941,8 @@ impl<'a> Abi<'a> {
 		self.suffixes
 			.lock()
 			.expect("no generator panicked holding it")
-			.insert(key.clone(), suffixes);
-		format!("{}_{suffix}", key.1)
+			.insert(key, suffixes);
+		format!("{name}_{suffix}")
 	}
 
 	/// The names an instance's argument `ty` may take, shortest first: a type's path's
@@ -995,7 +998,8 @@ impl<'a> Abi<'a> {
 		let Some(instance) = function.instance.as_ref() else {
 			return name;
 		};
-		self.instance(true, name, &instance.named, || {
+		let key = (true, owner.map(str::to_string), function.path.clone());
+		self.instance(key, name, &instance.named, || {
 			let api = self.api;
 			let records = (0..api.records.len()).map(|i| (Some(self.record(i)), &api.records[i].methods));
 			let enums = (0..api.enums.len()).map(|i| (Some(self.enumeration(i)), &api.enums[i].methods));
