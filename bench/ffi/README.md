@@ -1698,6 +1698,10 @@ sources and libraries, split into a binding module and eight platform modules.
 The Go ZIPs total 118.44 MiB. The JSR Wasm module accounts for 14.17 MiB,
 including a 2.49 MiB custom function-name section.
 
+The branch's Nightly run at the 90% threshold measured the JSR package at 16.04 MiB
+(80.20% of its cap). Its Wasm module was 11.68 MiB after removing the custom `name`
+section. [Nightly 46681932596](https://github.com/kixel-ai/rust2/actions/runs/46681932596)
+
 ## BoltFFI comparison
 
 The targets. Before forking UniFFI, moq compared it with [BoltFFI](https://github.com/boltffi/boltffi) 0.31.1 on a slice of moq-ffi bound by each generator, measured from Python and Kotlin with a Rust floor.
