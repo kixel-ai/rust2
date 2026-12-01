@@ -806,22 +806,11 @@ pub(crate) mod span {
 	use std::cell::{Cell, RefCell};
 	use std::collections::HashMap;
 	use std::path::{Path, PathBuf};
+	use std::sync::Arc;
 
 	use rustc_span::source_map::SourceMap;
-	use rustc_span::{BytePos, DUMMY_SP, FileName, RealFileName, RemapPathScopeComponents, Span};
+	use rustc_span::{BytePos, DUMMY_SP, FileName, RealFileName, RemapPathScopeComponents, SourceFile, Span};
 	use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-	/// Each file and directory a session's staged spans name, each looked for once rather
-	/// than once per span: a merge of 15 targets reads about 75,000 spans, and on macOS a
-	/// look for another host's path under `/home`, which autofs serves, takes about 11 ms.
-	#[derive(Default)]
-	pub(crate) struct Loaded {
-		/// A file found is its start in the source map and its length.
-		files: RefCell<HashMap<PathBuf, Option<(BytePos, u32)>>>,
-		/// Whether each directory is on this host, so another host's checkout costs one
-		/// look, at its first missing directory, not one per file.
-		dirs: RefCell<HashMap<PathBuf, bool>>,
-	}
 
 	/// What spans are read and written through: the session's source map, the roots their
 	/// files are relative to, and the files its reads loaded.
@@ -834,13 +823,15 @@ pub(crate) mod span {
 		/// The root mbx's workspace placeholder stands for: its session's, which may hold the
 		/// workspace, else the workspace's own.
 		mbx_root: Option<PathBuf>,
-		loaded: &'a Loaded,
+		files: RefCell<HashMap<PathBuf, Option<Arc<SourceFile>>>>,
+		/// A merge of 15 targets reads about 75,000 spans. Cache directory lookups so
+		/// another host's checkout costs one look at its first missing directory.
+		dirs: RefCell<HashMap<PathBuf, bool>>,
 	}
 
 	impl<'a> Spans<'a> {
-		/// Spans in `source_map`, relative to `roots`, sharing `loaded` with each read of
-		/// the session.
-		pub(crate) fn new(source_map: &'a SourceMap, roots: &'a [PathBuf], loaded: &'a Loaded) -> Self {
+		/// Spans in `source_map`, relative to `roots`.
+		pub(crate) fn new(source_map: &'a SourceMap, roots: &'a [PathBuf]) -> Self {
 			let resolved = roots
 				.iter()
 				.map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
@@ -854,22 +845,68 @@ pub(crate) mod span {
 				roots,
 				resolved,
 				mbx_root,
-				loaded,
+				files: Default::default(),
+				dirs: Default::default(),
 			}
 		}
 
-		/// The start and length of the file at `path`, loaded on its first look.
-		pub(super) fn load(&self, path: PathBuf) -> Option<(BytePos, u32)> {
-			if let Some(&file) = self.loaded.files.borrow().get(&path) {
-				return file;
+		/// The file at `path`, loaded on its first look.
+		pub(super) fn load(&self, path: PathBuf) -> Option<Arc<SourceFile>> {
+			if let Some(file) = self.files.borrow().get(&path) {
+				return file.clone();
 			}
 			let file = match path.parent().is_none_or(|dir| self.dir(dir)) {
-				true => (self.source_map.load_file(&path).ok())
-					.map(|file| (file.start_pos, (file.end_position() - file.start_pos).0)),
+				true => self.source_map.load_file(&path).ok(),
 				false => None,
 			};
-			self.loaded.files.borrow_mut().insert(path, file);
+			self.files.borrow_mut().insert(path, file.clone());
 			file
+		}
+
+		/// Point a diagnostic at the local copy of an imported mbx source file.
+		pub(crate) fn diagnostic(&self, span: Span) -> Span {
+			if span.is_dummy() {
+				return span;
+			}
+			// Moving an imported expansion into a local file prevents rustc from picking
+			// its call site. Recover the invocation before moving the expansion itself.
+			let callsite = span.source_callsite();
+			if let Some(local) = self.local_diagnostic(callsite) {
+				return local;
+			}
+			if callsite == span {
+				return span;
+			}
+			match self.local_diagnostic(span) {
+				Some(local) if callsite.is_dummy() => local,
+				Some(_) => callsite,
+				None => span,
+			}
+		}
+
+		fn local_diagnostic(&self, span: Span) -> Option<Span> {
+			if span.is_dummy() {
+				return None;
+			}
+			let imported = self.source_map.lookup_source_file(span.lo());
+			if let FileName::Real(real) = &imported.name
+				&& real.local_path().is_none()
+				&& span.hi() <= imported.end_position()
+				&& let Some(path) = self.mbx_path(real.path(RemapPathScopeComponents::DIAGNOSTICS))
+				&& let Some(local) = self.load(path)
+				// A stale checkout can have a file of the same length with different text.
+				&& local.src_hash == imported.src_hash
+			{
+				let at = |pos| local.start_pos + (pos - imported.start_pos);
+				return Some(Span::new(at(span.lo()), at(span.hi()), span.ctxt(), span.parent()));
+			}
+			None
+		}
+
+		/// Undo mbx's workspace-root remap against the build session's local root.
+		fn mbx_path(&self, path: &Path) -> Option<PathBuf> {
+			let rest = path.strip_prefix("${workspace}").ok()?;
+			Some(self.mbx_root.as_ref()?.join(rest))
 		}
 
 		/// Whether the directory `dir` is on this host, looked for only below a parent that is.
@@ -878,11 +915,11 @@ pub(crate) mod span {
 			if dir.as_os_str().is_empty() {
 				return true;
 			}
-			if let Some(&found) = self.loaded.dirs.borrow().get(dir) {
+			if let Some(&found) = self.dirs.borrow().get(dir) {
 				return found;
 			}
 			let found = dir.parent().is_none_or(|parent| self.dir(parent)) && dir.is_dir();
-			self.loaded.dirs.borrow_mut().insert(dir.to_path_buf(), found);
+			self.dirs.borrow_mut().insert(dir.to_path_buf(), found);
 			found
 		}
 	}
@@ -939,10 +976,6 @@ pub(crate) mod span {
 		})
 	}
 
-	/// What mbx's `share_workspace_root` remaps its session's root to, in each crate under it
-	/// mbx compiles.
-	const MBX_WORKSPACE: &str = "${workspace}";
-
 	/// Where `real` is on this host, absolute: its local path, against the working directory
 	/// if relative, or for a file from another crate's metadata, which keeps only the remapped
 	/// name, that name with mbx's workspace placeholder put back as the root it stands for.
@@ -950,8 +983,7 @@ pub(crate) mod span {
 		let Some(path) = real.local_path() else {
 			// Absolute, as a relative name stays one when only the working directory remaps.
 			let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
-			let rest = remapped.strip_prefix(MBX_WORKSPACE).ok()?;
-			return Some(spans.mbx_root.as_ref()?.join(rest));
+			return spans.mbx_path(remapped);
 		};
 		match spans.source_map.working_dir().local_path() {
 			Some(dir) if path.is_relative() => Some(dir.join(path)),
@@ -1011,8 +1043,11 @@ pub(crate) mod span {
 				None => under_dir(&located.file).unwrap_or(located.file),
 			};
 			match spans.load(path) {
-				Some((start, len)) if len == located.len && located.hi <= located.len => {
-					Span::with_root_ctxt(start + BytePos(located.lo), start + BytePos(located.hi))
+				Some(file) if (file.end_position() - file.start_pos).0 == located.len && located.hi <= located.len => {
+					Span::with_root_ctxt(
+						file.start_pos + BytePos(located.lo),
+						file.start_pos + BytePos(located.hi),
+					)
 				}
 				// Its file is not on this host, or not as it was.
 				_ => DUMMY_SP,
@@ -1040,22 +1075,22 @@ mod tests {
 	#[test]
 	fn spans_load_files_on_this_host() {
 		use std::path::PathBuf;
+		use std::sync::Arc;
 
 		use rustc_span::source_map::{FilePathMapping, SourceMap};
 
-		use super::span::{Loaded, Spans};
+		use super::span::Spans;
 
 		rustc_span::create_default_session_globals_then(|| {
 			let map = SourceMap::new(FilePathMapping::empty());
-			let loaded = Loaded::default();
-			let spans = Spans::new(&map, &[], &loaded);
+			let spans = Spans::new(&map, &[]);
 			let load = |path: &str| spans.load(PathBuf::from(path));
-			let own = load("src/merge.rs");
-			assert!(own.is_some_and(|(_, len)| len > 0));
+			let own = load("src/merge.rs").unwrap();
+			assert!(own.end_position() > own.start_pos);
 			assert!(load(concat!(env!("CARGO_MANIFEST_DIR"), "/src/merge.rs")).is_some());
-			assert_eq!(load("/rust2-ffi-elsewhere/src/lib.rs"), None);
+			assert!(load("/rust2-ffi-elsewhere/src/lib.rs").is_none());
 			// Twice, the second from what the first found.
-			assert_eq!(load("src/merge.rs"), own);
+			assert!(Arc::ptr_eq(&load("src/merge.rs").unwrap(), &own));
 		});
 	}
 

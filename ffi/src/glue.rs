@@ -33,6 +33,35 @@ fn runtime(key: &str) -> String {
 		.to_string()
 }
 
+/// `rust2_std::ABI`, read from the runtime's source: what each binding checks its library's
+/// `<prefix>_std_abi()` against as it loads.
+pub(crate) const STD_ABI: u32 = std_abi(RUNTIME);
+
+/// The number `source` declares as `pub const ABI: u32`, failing the build without one.
+const fn std_abi(source: &str) -> u32 {
+	const NEEDLE: &[u8] = b"\npub const ABI: u32 = ";
+	let source = source.as_bytes();
+	let mut at = 0;
+	'find: while at + NEEDLE.len() <= source.len() {
+		let mut i = 0;
+		while i < NEEDLE.len() {
+			if source[at + i] != NEEDLE[i] {
+				at += 1;
+				continue 'find;
+			}
+			i += 1;
+		}
+		let (mut at, mut abi) = (at + NEEDLE.len(), 0u32);
+		while source[at] != b';' {
+			assert!(source[at].is_ascii_digit(), "rust2_std::ABI is a decimal literal");
+			abi = abi * 10 + (source[at] - b'0') as u32;
+			at += 1;
+		}
+		return abi;
+	}
+	panic!("the runtime declares no rust2_std::ABI");
+}
+
 /// The `cfg` the crate's build script sets, to [`proven`]'s value for the check's profile,
 /// when it builds under that profile, as cargo tells a build script its own. A leaf is then
 /// proven against the bodies the build compiles, once the panic strategy and debug
