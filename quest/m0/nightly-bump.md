@@ -16,9 +16,9 @@ links `rustc_private`. The period is the maintainer's to change.
   internals and std's changed behavior, and pass `just gate`. Differential output must
   not change. A code snapshot that moves is a finding to explain in the PR, by its cause,
   before it is regenerated.
-- Start from the nightly's "Newest nightly" job (`canary` in `nightly.yml`), which runs
-  every module's checks and tests on the newest nightly rust-overlay names: its failures
-  are this run's work list.
+- Start by dispatching `canary.yml` on this run's branch
+  (`gh workflow run canary.yml --ref <branch>`), which runs every module's checks and tests
+  on the newest nightly rust-overlay names: its failures are this run's work list.
 - `rustc-dev` ships the compiler's source under `lib/rustlib/rustc-src`, and `rust-src`
   ships std's; diff the old and new toolchains' trees to find what moved. `cargo fix
   --broken-code` applies most mechanical renames.
@@ -59,7 +59,5 @@ Public API: none.
 
 ## Related
 
-- [Canary](/quest/m0/nightly-green/canary.md) - moves the "Newest nightly" job this Plan
-  starts from into a dispatch-only workflow that each run dispatches
 - [Auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) - a bump regenerated
   snapshots that only the MIR sysroot's std reproduces
