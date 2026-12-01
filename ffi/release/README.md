@@ -195,7 +195,9 @@ the builder unpacks over its checkout before reading the checks.
    on Windows, built like the wheels, Linux's against glibc 2.28 and macOS's at 11.0. It
    holds `include/` with both headers, the static and shared libraries, and three ways to
    find them, each naming the native libraries the static library needs, from rustc's
-   `--print native-static-libs`:
+   `--print native-static-libs`, and requiring `rust2_std`, the [std package](#std-packages)
+   holding `rust2/std.h` and `rust2/std.hpp`, which the headers include, from the version
+   of the builder's checkout to the end of its ABI's line:
    - `lib/cmake/<lib>/<lib>-config.cmake`, whose `find_package(<lib>)` gives `<lib>::<lib>`,
      the static library, and `<lib>::<lib>_shared`;
    - `lib/cps/<lib>.cps`, the [Common Package Specification](https://cps-org.github.io/cps/)
@@ -401,6 +403,34 @@ script generated from it, and on moq's
 stand-in facade at the exporter's moq pin, through `moq/moq.py`, `moq/moq.swift`,
 `moq/moq.cpp`, `moq/moq.go`, `moq/moq.kt`, `moq/moq.dart`, and through React Native's
 package `moq/moq.ts`, with its wasm32 stand-in as the web package.
+
+## std packages
+
+What every export's binding shares, rust2-std's types and runtime, is a package of its own in
+each language, published once by rust2, so two exports in one program share it: one
+`std_buf`, one `rs::buf`. Each export's package depends on it rather than carrying it.
+
+- **Versions.** Each language's std package has its own version, whose major is
+  `rust2_std::ABI`. [`std.json`](std.json) holds each version beside a hash of the files
+  the package holds, and the gate fails where the files changed without a new version, so
+  a published version never changes. `just ffi fix` gives each changed package its next
+  version: the next minor of its ABI's line, or the first of a new ABI's.
+- **Publishing.** [`std.yml`](/.github/workflows/std.yml) runs on main when `std.json`
+  changes and publishes each version not yet published, with `package.py std`, which writes
+  each package from the checkout's runtime. A language's package goes where its exports'
+  packages are found.
+- **Depending.** An export's package requires the std package of the version the
+  builder's checkout holds, up to its ABI's next major, which merged to main, and so was
+  published, before any release could pin that checkout.
+- **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
+  checkout makes it, never a published one: the C consumer installs the archive
+  `package.py std` writes beside the export's, and the export writes the runtime's headers
+  under `include/rust2/` for rust2's tests and for the packages that carry them until their
+  language has a std package (Swift, Go, React Native).
+
+| Language | Package | Where |
+| --- | --- | --- |
+| C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
 
 ## Sizes
 

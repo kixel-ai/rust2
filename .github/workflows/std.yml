@@ -1,0 +1,55 @@
+name: std packages
+
+# rust2-std's binding packages, each published once at the version ffi/release/std.json
+# locks, which the gate keeps in step with the files it holds, so a version never changes
+# once published. Every export's package depends on the version of the rust2 checkout
+# that built it, which merged to main before any release can pin it. A language's job
+# skips a version already published. On GitHub's runners: nothing waits on this run.
+on:
+  push:
+    branches: [main]
+    paths: [ffi/release/std.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: std-packages
+  cancel-in-progress: false
+
+jobs:
+  # C and C++: rust2/std.h and rust2/std.hpp, found as rust2_std by CMake, CPS, and
+  # pkg-config, as a GitHub release of this repository's, `rust2-std-c-v<version>`.
+  c:
+    name: C and C++
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python -I ffi/release/package.py std --version c)
+          tag="rust2-std-c-v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is published"
+            exit 0
+          fi
+          archive=$(python -I ffi/release/package.py std --out dist)
+          gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "rust2-std $version for C and C++" --latest=false \
+            --notes "rust2-std's C and C++ headers at std ABI ${version%%.*}, which every rust2 export's C and C++ package requires."

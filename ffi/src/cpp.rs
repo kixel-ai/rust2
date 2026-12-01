@@ -14,11 +14,12 @@
 //! struct's bytes, which only Rust makes or reads; an enum an
 //! `enum class`, or for one with data a `std::variant` of a struct per variant, with its
 //! methods free functions; a closure, a future, or a reader C++ implements a template
-//! parameter. The runtime they share, [`runtime/rt.hpp`](../runtime/rt.hpp), holds the
-//! handles, bytes, results, wakers, futures, and readers.
+//! parameter. The runtime every export shares, [`runtime/std.hpp`](../runtime/std.hpp), holds
+//! the handles, bytes, results, wakers, futures, and readers in the namespace `rs`, which the
+//! export's namespace brings in.
 //!
-//! The items are split into a header per crate, each including the shared `rt.hpp`, which
-//! holds the runtime and declares every type, and the headers of the crates its items name,
+//! The items are split into a header per crate, each including the export's `rt.hpp`, which
+//! includes the runtime and declares every type, and the headers of the crates its items name,
 //! all before it in dependency order: a class declares each of its methods, and the header
 //! of the crate the method belongs to, which an instance makes a later one, defines it.
 //! `<prefix>.hpp` includes them all.

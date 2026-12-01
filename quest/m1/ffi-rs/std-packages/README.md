@@ -7,6 +7,7 @@ Each binding language has one prefix-free `std` package that holds what is the s
 ## Plan
 
 - A shared type reaches the library that owns a value through that value's owner vtable, never through a family's `<prefix>_buf_free`. Where a language must call a C function to free, it calls the one the value's owner names.
+- Follow the C package's pattern, in [`ffi/release/README.md`'s std packages](/ffi/release/README.md#std-packages): each language's package carries its own version in `ffi/release/std.json`, whose major is the ABI, `package.py std` writes it from the checkout's runtime, `.github/workflows/std.yml` publishes each version once, an export's package requires the version of the checkout that built it, and rust2's tests and the builder's consumers use the in-tree package.
 - Coordinate the type list with [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md), and [check-once types](/quest/m1/ffi-rs/check-once.md), which add `std.*` types.
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick):
