@@ -56,3 +56,10 @@ Public API: none.
 ## Scheduled
 
 - 2026-12-24 - six weeks after the 2026-11-12 run
+
+## Related
+
+- [Canary](/quest/m0/nightly-green/canary.md) - moves the "Newest nightly" job this Plan
+  starts from into a dispatch-only workflow that each run dispatches
+- [Auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) - a bump regenerated
+  snapshots that only the MIR sysroot's std reproduces
