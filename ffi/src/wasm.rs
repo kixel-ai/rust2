@@ -30,6 +30,8 @@ use rustc_middle::ty::{self, Instance, InstanceKind, TyCtxt};
 use rustc_span::{DUMMY_SP, Span};
 use rustc_structures::NativeLibKind;
 
+use crate::merge::span::Spans;
+
 /// A target whose binding implements its module's imports, so the export refuses what its
 /// host lacks.
 pub struct Host {
@@ -174,9 +176,11 @@ impl Callbacks for Walk {
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if tcx.dcx().has_errors().is_none() {
 			let own = |krate: CrateNum| krate != LOCAL_CRATE && self.own.contains(tcx.crate_name(krate).as_str());
-			let graph = Graph::walk(tcx, self.host);
+			let roots = crate::config::span_roots();
+			let spans = Spans::new(tcx.sess.source_map(), &roots);
+			let graph = Graph::walk(tcx, &spans, self.host);
 			let lacks = Lacks::find(&graph, self.host);
-			report(tcx, &graph, &lacks, &own, self.host);
+			report(tcx, &spans, &graph, &lacks, &own, self.host);
 		}
 		match tcx.dcx().has_errors() {
 			None => Compilation::Continue,
@@ -249,7 +253,7 @@ struct Linked {
 }
 
 impl<'tcx> Graph<'tcx> {
-	fn walk(tcx: TyCtxt<'tcx>, host: &Host) -> Self {
+	fn walk(tcx: TyCtxt<'tcx>, spans: &Spans<'_>, host: &Host) -> Self {
 		let mut graph = Graph {
 			nodes: FxIndexSet::default(),
 			edges: Vec::new(),
@@ -259,7 +263,7 @@ impl<'tcx> Graph<'tcx> {
 			inits: FxIndexSet::default(),
 			kept: FxIndexSet::default(),
 		};
-		whole_archives(tcx, host);
+		whole_archives(tcx, spans, host);
 		// The module's exports: each function the crate gives a symbol of its own.
 		for def_id in tcx.hir_crate_items(()).definitions() {
 			let def_id = def_id.to_def_id();
@@ -380,7 +384,7 @@ impl<'tcx> Graph<'tcx> {
 							}
 							if !tcx.is_mir_available(def_id) {
 								tcx.dcx().span_err(
-									tcx.def_span(def_id),
+									spans.diagnostic(tcx.def_span(def_id)),
 									format!(
 										"rust2-ffi: `{}` of crate `{}` has no MIR to follow, which every crate a target with a host compiles with; this is a bug in rust2-ffi",
 										tcx.def_path_str(def_id),
@@ -392,7 +396,7 @@ impl<'tcx> Graph<'tcx> {
 						}
 						let Ok((used, _)) = tcx.items_of_instance((instance, CollectionMode::UsedItems)) else {
 							tcx.dcx().span_err(
-								tcx.def_span(def_id),
+								spans.diagnostic(tcx.def_span(def_id)),
 								format!("rust2-ffi: `{instance}` does not normalize; this is a bug in rust2-ffi"),
 							);
 							break 'expand;
@@ -782,7 +786,7 @@ fn c_libraries<'a>(tcx: TyCtxt<'a>, krate: CrateNum) -> impl Iterator<Item = &'a
 
 /// Refuse each C library a crate links whole: the module runs or exports what it holds
 /// that no call names, which the walk cannot reach.
-fn whole_archives(tcx: TyCtxt<'_>, host: &Host) {
+fn whole_archives(tcx: TyCtxt<'_>, spans: &Spans<'_>, host: &Host) {
 	for krate in std::iter::once(LOCAL_CRATE).chain(tcx.crates(()).iter().copied()) {
 		for lib in c_libraries(tcx, krate) {
 			if let NativeLibKind::Static {
@@ -792,7 +796,7 @@ fn whole_archives(tcx: TyCtxt<'_>, host: &Host) {
 			{
 				let span = (lib.foreign_module).map_or_else(|| tcx.def_span(krate.as_def_id()), |m| tcx.def_span(m));
 				tcx.dcx().span_err(
-					span,
+					spans.diagnostic(span),
 					format!(
 						"rust2-ffi: `{}` links the C library `{}` with `+whole-archive`, whose code no call names, so the export cannot check what {}'s module imports for it; link it without `+whole-archive` for {}",
 						tcx.crate_name(krate),
@@ -837,7 +841,14 @@ fn linked(wasm: &[u8]) -> wasmparser::Result<(Vec<Import>, Vec<String>)> {
 /// Refuse each call in the crate's own code that reaches an import the host lacks without
 /// passing through that code again, or else the export whose item does. What the generated
 /// crate reaches through std alone is the binding's to implement, refused once as a bug.
-fn report<'tcx>(tcx: TyCtxt<'tcx>, graph: &Graph<'tcx>, lacks: &Lacks, own: &dyn Fn(CrateNum) -> bool, host: &Host) {
+fn report<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	spans: &Spans<'_>,
+	graph: &Graph<'tcx>,
+	lacks: &Lacks,
+	own: &dyn Fn(CrateNum) -> bool,
+	host: &Host,
+) {
 	let len = graph.nodes.len();
 	let krate = |at: usize| match graph.nodes[at] {
 		// A type's drop is its crate's, as its `Drop` impl is.
@@ -1045,7 +1056,7 @@ fn report<'tcx>(tcx: TyCtxt<'tcx>, graph: &Graph<'tcx>, lacks: &Lacks, own: &dyn
 			),
 		};
 		let mut err = tcx.dcx().struct_span_err(
-			span,
+			spans.diagnostic(span),
 			format!(
 				"rust2-ffi: {what} {said}; leave it out of {}'s build with a `cfg`",
 				host.target
