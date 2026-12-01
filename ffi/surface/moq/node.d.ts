@@ -12372,6 +12372,7 @@ export type Glue = {
     readonly space: string;
     readonly file: string;
     readonly contract: bigint;
+    readonly stdAbi: number;
     readonly targets: readonly number[];
     readonly imports: Record<string, (...args: never[]) => unknown>;
 };

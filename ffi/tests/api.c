@@ -1880,6 +1880,10 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "api.h and the library are from different builds\n");
 		return 1;
 	}
+	if (api_std_abi() != API_STD_ABI) {
+		fprintf(stderr, "api.h and the library use different std ABIs\n");
+		return 1;
+	}
 	if (argc > 1) {
 		return broken(argv[1]);
 	}

@@ -527,9 +527,10 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   each function, since a consumer links statically and a mismatch should fail loud. The
   header asserts no layouts: mainstream ABIs agree on them, and [the API lock](#the-api-lock)
   catches a layout change.
-- **The std ABI** is the number `<prefix>_std_abi()` returns: the layout of what the
-  runtime, `rust2-std`, shares with another rust2 export's library in the process, and how a
-  buffer's owner reaches the library that made it. Every owner a returned buffer carries
+- **The std ABI** is the number `<prefix>_std_abi()` returns, and the header defines as
+  `<PREFIX>_STD_ABI`: the layout of what the runtime, `rust2-std`, shares with another rust2
+  export's library in the process, and how a buffer's owner reaches the library that made it.
+  A binding checks the two match after the contract, before any other call. Every owner a returned buffer carries
   points first at its library's vtable, of that number, a `free`, a `share`, and a `view`.
   So a buffer one library returned passes into another's function as is: the other takes
   it without a copy, after one pointer comparison finds it is not its own, and frees it
@@ -604,8 +605,9 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 Each language's binding below generates the crate's own API in that language's idiom, and
 a binding added later, such as [m3's targets](../quest/m3/README.md), keeps the same rules:
 
-- It checks `<prefix>_contract()` against the contract it was generated with when it loads,
-  before any other call, and fails loud on a mismatch.
+- It checks `<prefix>_contract()` and `<prefix>_std_abi()` against the contract and std ABI
+  it was generated with when it loads, before any other call, and fails loud on a mismatch
+  in the language's own error.
 - It keeps the C ABI's bulk and zero-copy payloads, with no per-byte loop on either side.
 - It wraps the C ABI's futures in the language's native future. Those futures take the
   result in the poll that finishes them, so a cancel never loses a value, cost one crossing

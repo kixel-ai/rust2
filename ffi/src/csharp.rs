@@ -337,17 +337,22 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		#if UNITY_IOS && !UNITY_EDITOR\n\tconst string Lib = \"{unity_lib}\";\n#else\n\tconst string Lib = \"{p}\";\n#endif\n\n\
 		\t/// The contract of the header this file was generated with.\n\
 		\tinternal const ulong Contract = 0x{contract:016x};\n\n\
+		\t/// The std ABI this file was generated with.\n\
+		\tinternal const uint StdAbi = {std_abi};\n\n\
 		\t/// Checks, before any other call, that the library is the one this file was generated with,\n\
 		\t/// then reads its target: at the first use, not at load, so a `DllImportResolver` the\n\
 		\t/// program sets first finds the library, and under Unity, which has no module initializer.\n\
 		\t/// A mismatch throws from every use after.\n\
 		\tstatic Native()\n\t{{\n\
 		\t\tif (contract() != Contract)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library are from different builds\");\n\t\t}}\n\
+		\t\tif (std_abi() != StdAbi)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library use different std ABIs\");\n\t\t}}\n\
 		\t\tTarget = (int)target();\n\t}}\n\n\
-		\tinternal static int HashBytes(ReadOnlySpan<byte> bytes)\n\t{{\n\t\tunchecked\n\t\t{{\n\t\t\tvar h = (int)2166136261;\n\t\t\tforeach (var b in bytes)\n\t\t\t{{\n\t\t\t\th = (h ^ b) * 16777619;\n\t\t\t}}\n\t\t\treturn h;\n\t\t}}\n\t}}\n\n"
+		\tinternal static int HashBytes(ReadOnlySpan<byte> bytes)\n\t{{\n\t\tunchecked\n\t\t{{\n\t\t\tvar h = (int)2166136261;\n\t\t\tforeach (var b in bytes)\n\t\t\t{{\n\t\t\t\th = (h ^ b) * 16777619;\n\t\t\t}}\n\t\t\treturn h;\n\t\t}}\n\t}}\n\n",
+		std_abi = crate::glue::STD_ABI,
 	);
 	for (name, params, ret) in [
 		("contract", "", "ulong"),
+		("std_abi", "", "uint"),
 		("target", "", "uint"),
 		("buf_free", "Buf buf", "void"),
 		("buf_copy", "Buf view", "Buf"),
