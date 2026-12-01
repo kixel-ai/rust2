@@ -5,6 +5,7 @@
 //! run of the tests compiles and links nothing it did not change. Keys are on content, not
 //! mtimes: the export rewrites nothing unchanged, but a copy or a checkout still moves them.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::hash::{DefaultHasher, Hasher};
@@ -146,23 +147,39 @@ fn keyed(key: &str) -> [u8; 8] {
 	hasher.finish().to_le_bytes()
 }
 
-/// Keeps `stamp` only while this process does not panic: the first panic removes it, as a
-/// test checks an expected failure's message only once the step returns it, and one that
-/// failed some other way, such as for a tool it could not run, must not replay.
+/// Keeps `stamp` only while this process does not panic, but in [`caught`]: the first panic
+/// removes it, as a test checks an expected failure's message only once the step returns it,
+/// and one that failed some other way, such as for a tool it could not run, must not replay.
 fn unless_panicking(stamp: &Path) {
 	static STAMPS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 	static HOOK: OnceLock<()> = OnceLock::new();
 	HOOK.get_or_init(|| {
 		let next = std::panic::take_hook();
 		std::panic::set_hook(Box::new(move |info| {
-			// No thread panics holding the lock, which it holds only to push.
-			for stamp in STAMPS.lock().unwrap_or_else(PoisonError::into_inner).iter() {
-				let _ = std::fs::remove_file(stamp);
+			if !CATCHING.get() {
+				// No thread panics holding the lock, which it holds only to push.
+				for stamp in STAMPS.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+					let _ = std::fs::remove_file(stamp);
+				}
 			}
 			next(info);
 		}));
 	});
 	STAMPS.lock().unwrap().push(stamp.to_path_buf());
+}
+
+thread_local! {
+	/// Whether this thread runs a [`caught`] closure.
+	static CATCHING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What `f` returns or the panic it raises, which the test expects of it, as `catch_unwind`
+/// gives them; that panic, unlike any other, keeps the expected failures' stamps.
+pub(crate) fn caught<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
+	CATCHING.set(true);
+	let result = catch_unwind(AssertUnwindSafe(f));
+	CATCHING.set(false);
+	result
 }
 
 /// The length-prefixed fields of a stamp.

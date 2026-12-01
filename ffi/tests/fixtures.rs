@@ -6278,7 +6278,7 @@ impl LockBase {
 		for name in ["samples", "samples_set"] {
 			let f = t.api.functions.iter().find(|f| f.path == ["lock", name]).unwrap();
 			let err = f.err.as_ref().unwrap();
-			let panic = std::panic::catch_unwind(|| t.error("Kotlin", err))
+			let panic = step::caught(|| t.error("Kotlin", err))
 				.err()
 				.unwrap_or_else(|| panic!("Kotlin's exception of {name} resolved"));
 			let message = panic.downcast_ref::<String>().unwrap();
@@ -8271,7 +8271,7 @@ fn transcript_refusals() {
 		),
 	] {
 		std::fs::write(&source, format!("{hooks} fn main() {{ {body} }}")).unwrap();
-		let panic = std::panic::catch_unwind(|| transcript::Transcript::load(&lock, &source))
+		let panic = step::caught(|| transcript::Transcript::load(&lock, &source))
 			.err()
 			.unwrap_or_else(|| panic!("{body} parsed"));
 		let message = panic.downcast_ref::<String>().unwrap();
