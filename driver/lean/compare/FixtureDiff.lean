@@ -378,6 +378,23 @@ def case : D (List String) := do
     let ms ← arr (map u8 u8)
     let clonedRefs ← expect "cloned_refs" (pure (cases.roots.cloned_refs ms)) u64
     pure (checks.flatten ++ rangeBy ++ lastKept ++ projected ++ clonedRefs)
+  | 59 =>
+    let s ← str; let c ← char; let b ← boolean; let x ← u8; let y ← i64; let z ← i128; let w ← u128
+    let shown ← expect "shown" (cases.formats.shown s c b x y z w) str
+    let a ← u8; let b ← u8
+    let picky ← expect "picky" (cases.formats.picky a b) str
+    let long ← expect "long" (cases.formats.long s) str
+    let plain ← expect "plain" cases.formats.plain (pair str str)
+    let n ← u8
+    let checked ← expect "checked" (cases.formats.checked n s) u8
+    let m ← map str u8; let set' ← set str; let lo ← str; let hi ← opt str; let op ← boolean
+    let spanned ← expect "spanned" (cases.formats.spanned m set' lo hi op) (pair (arr u8) u64)
+    let named ← expect "named" (pure (cases.formats.named m lo)) (pair (opt u8) (pair (opt u8) u64))
+    let m ← map u8 u8; let win : cases.formats.Window := { lo := ← u8, hi := ← u8, kinds := ← pair u8 u8 }
+    let k ← u8
+    let windowed ← expect "windowed" (cases.formats.windowed m win k)
+      (pair (arr u8) (pair u64 (pair (opt u8) (opt u8))))
+    pure (shown ++ picky ++ long ++ plain ++ checked ++ spanned ++ named ++ windowed)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

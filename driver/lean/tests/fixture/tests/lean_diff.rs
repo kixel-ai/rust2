@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use fixture::cases::calls::{self, Held};
 use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, options, roots, scans, steps, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, formats, options, roots, scans, steps, text};
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -175,6 +175,12 @@ impl Enc for str {
 	fn enc(&self, w: &mut W) {
 		w.int(self.len() as i128);
 		self.bytes().for_each(|b| _ = w.put(b));
+	}
+}
+
+impl Enc for String {
+	fn enc(&self, w: &mut W) {
+		self.as_str().enc(w)
 	}
 }
 
@@ -342,7 +348,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(58);
+	let kind = 1 + rng.below(59);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -953,6 +959,50 @@ fn case(rng: &mut Rng) -> W {
 			let ms: Vec<BTreeMap<u8, u8>> = (0..rng.below(3)).map(|_| (0..rng.below(2)).map(|_| (rng.key(), 0)).collect()).collect();
 			w.put(&ms);
 			outcome(&mut w, || roots::cloned_refs(&ms.iter().collect::<Vec<_>>()));
+		}
+		59 => {
+			// `Display` of each kind the model writes, at the ends of each integer's range.
+			let (s, c, b, x) = (rng.text(), rng.char(), rng.one_in(2), rng.byte());
+			let (y, z, u) = (
+				[i64::MIN, -1, 0, i64::MAX][rng.below(4) as usize],
+				rng.signed(),
+				rng.huge(),
+			);
+			w.put(s.as_str()).put(c).put(b).put(x).put(y).put(z).put(u);
+			outcome(&mut w, || formats::shown(&s, c, b, x, y, z, u));
+			// Where `Picky` fails, overflows, or writes, in each order.
+			let (a, b) = ([0, 155, 156, 200, 201][rng.below(5) as usize], [0, 156, 201][rng.below(3) as usize]);
+			w.put(a).put(b);
+			outcome(&mut w, || formats::picky(a, b));
+			outcome(&mut w, || formats::long(&s));
+			outcome(&mut w, formats::plain);
+			let n = rng.below(7) as u8;
+			w.put(n);
+			outcome(&mut w, || formats::checked(n, &s));
+			// Spans over keys that share prefixes, as moq-net's paths do.
+			let keys = ["", "a", "a/", "a/b", "a0", "ab", "b", "é"];
+			let key = |rng: &mut Rng| keys[rng.below(keys.len() as u64) as usize].to_string();
+			let m: BTreeMap<String, u8> = (0..rng.below(5)).map(|_| (key(rng), rng.byte())).collect();
+			let set: BTreeSet<String> = (0..rng.below(5)).map(|_| key(rng)).collect();
+			let (lo, hi, open) = (key(rng), (!rng.one_in(3)).then(|| key(rng)), rng.one_in(2));
+			w.put(&m).put(&set).put(lo.as_str()).put(&hi).put(open);
+			outcome(&mut w, || formats::spanned(&m, &set, lo.clone(), hi.clone(), open));
+			outcome(&mut w, || {
+				let (got, removed, n) = formats::named(m.clone(), &lo);
+				(got, (removed, n))
+			});
+			let m: BTreeMap<u8, u8> = (0..rng.below(4)).map(|_| (rng.key(), rng.byte())).collect();
+			let win = formats::Window {
+				lo: rng.key(),
+				hi: rng.key(),
+				kinds: (rng.below(3) as u8, rng.below(3) as u8),
+			};
+			let k = rng.key();
+			w.put(&m).put(win.lo).put(win.hi).put(win.kinds).put(k);
+			outcome(&mut w, || {
+				let (keys, n, read) = formats::windowed(&m, win, k);
+				(keys, (n, read))
+			});
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

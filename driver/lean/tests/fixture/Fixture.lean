@@ -207,6 +207,35 @@ structure cases.roots.Projected where
   m : (Rust.BTreeMap UInt8 UInt8)
 deriving Repr, BEq, Inhabited
 
+/-- `cases::formats::Count` -/
+structure cases.formats.Count where
+  x0 : UInt8
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::formats::Picky` -/
+structure cases.formats.Picky where
+  x0 : UInt8
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::formats::Wrap` -/
+structure cases.formats.Wrap where
+  x0 : cases.formats.Picky
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::formats::Span` -/
+structure cases.formats.Span where
+  lo : String
+  hi : (Option String)
+  «open» : Bool
+deriving Repr, DecidableEq, Inhabited
+
+/-- `cases::formats::Window` -/
+structure cases.formats.Window where
+  lo : UInt8
+  hi : UInt8
+  kinds : (UInt8 × UInt8)
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::cloning::Renew` -/
 class cases.cloning.Renew (Self : Type) where
   renew : Self → Rust.M Self
@@ -3037,6 +3066,186 @@ def cases.roots.set_compared (k : UInt8) : (Bool × (Bool × Bool)) := Id.run do
   r := r.pushBack (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))
   let o := (some (Rust.BTreeSet.clone e) : (Option (Rust.BTreeSet UInt8))) == (some (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8)) : (Option (Rust.BTreeSet UInt8)))
   return (o, (q == r, ({ x0 := e } : (Rust.Reverse (Rust.BTreeSet UInt8))) == ({ x0 := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8)) } : (Rust.Reverse (Rust.BTreeSet UInt8)))))
+
+def cases.formats.Count.Display.fmt (self : cases.formats.Count) (f : String) : Rust.M ((Except Unit Unit) × String) := do
+  let mut f := f
+  let args := (self.x0)
+  let t25 := args
+  let args1 := #v[(Rust.Fmt.str (toString t25.toNat))]
+  let t16 := args1
+  let r ← (Rust.Fmt.new [.lit "#", .arg] t16.toList) f
+  let t5 := r.1
+  f := r.2
+  let t4 := Rust.branchExcept t5
+  match t4 with
+  | .Continue t4_0 =>
+    let t24 := "/"
+    let r1 ← (Rust.Fmt.str t24) f
+    let ret := r1.1
+    f := r1.2
+    return (ret, f)
+  | .Break residual =>
+    return ((Rust.fromResidualExcept residual : (Except Unit Unit)), f)
+
+def cases.formats.Picky.Display.fmt (self : cases.formats.Picky) (f : String) : Rust.M ((Except Unit Unit) × String) := do
+  let mut f := f
+  if self.x0 > 200 then
+    return ((Except.error () : (Except Unit Unit)), f)
+  else
+    let t13 := self.x0
+    let args := ((← t13 +? 100))
+    let t22 := args
+    let args1 := #v[(Rust.Fmt.str (toString t22.toNat))]
+    let t21 := args1
+    let r ← (Rust.Fmt.new [.arg] t21.toList) f
+    let ret := r.1
+    f := r.2
+    return (ret, f)
+
+def cases.formats.Wrap.Display.fmt (self : cases.formats.Wrap) (f : String) : Rust.M ((Except Unit Unit) × String) := do
+  let mut f := f
+  let args := (self.x0)
+  let t14 := args
+  let args1 := #v[(cases.formats.Picky.Display.fmt t14)]
+  let t13 := args1
+  let r ← (Rust.Fmt.new [.lit "<", .arg, .lit ">"] t13.toList) f
+  let ret := r.1
+  f := r.2
+  return (ret, f)
+
+def cases.formats.shown (s : String) (c : Char) (b : Bool) (x : UInt8) (y : Int64) (z : Rust.Int128) (w : Rust.UInt128) : Rust.M String := do
+  let args := (s)
+  let t54 := args
+  let args1 := #v[(Rust.Fmt.str t54)]
+  let t19 := args1
+  let t := (← Rust.format (Rust.Fmt.new [.arg] t19.toList))
+  let args2 := (({ x0 := x } : cases.formats.Count), t, c, b, x, y, z, w)
+  let t55 := args2.2.1
+  let t56 := args2.2.2.1
+  let t57 := args2.2.2.2.1
+  let t58 := args2.2.2.2.2.1
+  let t59 := args2.2.2.2.2.2.1
+  let t60 := args2.2.2.2.2.2.2.1
+  let t61 := args2.2.2.2.2.2.2.2
+  let t62 := args2.1
+  let args3 := #v[(Rust.Fmt.str t55), (Rust.Fmt.str (toString t56)), (Rust.Fmt.str (toString t57)), (Rust.Fmt.str (toString t58.toNat)), (Rust.Fmt.str (toString t59.toInt)), (Rust.Fmt.str (toString t60.toInt)), (Rust.Fmt.str (toString t61.toNat)), (cases.formats.Count.Display.fmt t62)]
+  let t53 := args3
+  return (← Rust.format (Rust.Fmt.new [.lit "[", .arg, .lit "|", .arg, .lit "|", .arg, .lit "|", .arg, .lit "|", .arg, .lit "|", .arg, .lit "|", .arg, .lit "|", .arg, .lit "]"] t53.toList))
+
+def cases.formats.picky (a : UInt8) (b : UInt8) : Rust.M String := do
+  let args := (({ x0 := a } : cases.formats.Picky), ({ x0 := ({ x0 := b } : cases.formats.Picky) } : cases.formats.Wrap))
+  let t22 := args.1
+  let t23 := args.2
+  let args1 := #v[(cases.formats.Picky.Display.fmt t22), (cases.formats.Wrap.Display.fmt t23)]
+  let t21 := args1
+  return (← Rust.format (Rust.Fmt.new [.arg, .lit "-", .arg] t21.toList))
+
+def cases.formats.long (s : String) : Rust.M String := do
+  let args := (s)
+  let t13 := args
+  let args1 := #v[(Rust.Fmt.str t13)]
+  let t12 := args1
+  return (← Rust.format (Rust.Fmt.new [.arg, .lit "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"] t12.toList))
+
+def cases.formats.plain : Rust.M (String × String) := do
+  let t1 := (← Rust.format (Rust.Fmt.str "plain"))
+  return (t1, (← Rust.format (Rust.Fmt.str "5-x")))
+
+def cases.formats.Span.RangeBounds.start_bound (self : cases.formats.Span) : (Rust.Bound String) := Id.run do
+  if self.«open» then
+    let t6 := self.lo
+    let t4 := t6
+    return (Rust.Bound.excluded t4 : (Rust.Bound String))
+  else
+    let t10 := self.lo
+    let t8 := t10
+    return (Rust.Bound.included t8 : (Rust.Bound String))
+
+def cases.formats.Span.RangeBounds.end_bound (self : cases.formats.Span) : (Rust.Bound String) :=
+  self.hi.elim (Rust.Bound.unbounded : (Rust.Bound String)) Rust.Bound.excluded
+
+def cases.formats.spanned.closure0 (arg1 : Unit) (arg2 : (String × UInt8)) : UInt8 := Id.run do
+  let v := arg2.2
+  return v
+
+def cases.formats.spanned (m : (Rust.BTreeMap String UInt8)) (s : (Rust.BTreeSet String)) (lo : String) (hi : (Option String)) («open» : Bool) : Rust.M ((Array UInt8) × UInt64) := do
+  let span := ({ lo := lo, hi := hi, «open» := «open» } : cases.formats.Span)
+  let t10 := ((← Rust.BTreeMap.range m (cases.formats.Span.RangeBounds.start_bound span, cases.formats.Span.RangeBounds.end_bound span)).map (cases.formats.spanned.closure0 ())).toArray
+  return (t10, (← Rust.BTreeSet.range s (cases.formats.Span.RangeBounds.start_bound span, cases.formats.Span.RangeBounds.end_bound span)).length.toUInt64)
+
+def cases.formats.checked (x : UInt8) (s : String) : Rust.M UInt8 := do
+  if ¬(x ≠ 1) then
+    throw "assertion failed: x != 1"
+  if true then
+    if ¬(x ≠ 2) then
+      throw (← Rust.panicMessage (Rust.Fmt.str "two"))
+  if x = 3 then
+    let args := (x, s)
+    let t58 := args.1
+    let t59 := args.2
+    let args1 := #v[(Rust.Fmt.str (toString t58.toNat)), (Rust.Fmt.str t59)]
+    let t33 := args1
+    throw (← Rust.panicMessage (Rust.Fmt.new [.lit "three ", .arg, .lit " ", .arg] t33.toList))
+  if ¬(x ≠ 4) then
+    let t43 := Rust.cast Int64 x
+    let args2 := ((← t43 -? 5))
+    let t60 := args2
+    let args3 := #v[(Rust.Fmt.str (toString t60.toInt))]
+    let t52 := args3
+    throw (← Rust.panicMessage (Rust.Fmt.new [.lit "four: ", .arg] t52.toList))
+  if x = 5 then
+    throw "internal error: entered unreachable code"
+  return x
+
+def cases.formats.named (m : (Rust.BTreeMap String UInt8)) (k : String) : ((Option UInt8) × (Option UInt8) × UInt64) := Id.run do
+  let mut m := m
+  let got := m.get k
+  let r := Rust.BTreeMap.remove m k
+  m := r.1
+  let t8 := r.2
+  return (got, t8, m.len)
+
+def cases.formats.bound (kind : UInt8) («at» : UInt8) : (Rust.Bound UInt8) := Id.run do
+  if kind = 0 then
+    return (Rust.Bound.included «at» : (Rust.Bound UInt8))
+  else if kind = 1 then
+    return (Rust.Bound.excluded «at» : (Rust.Bound UInt8))
+  else
+    return (Rust.Bound.unbounded : (Rust.Bound UInt8))
+
+def cases.formats.Window.RangeBounds.start_bound (self : cases.formats.Window) : (Rust.Bound UInt8) := Id.run do
+  let t4 := self.lo
+  return cases.formats.bound self.kinds.1 t4
+
+def cases.formats.Window.RangeBounds.end_bound (self : cases.formats.Window) : (Rust.Bound UInt8) := Id.run do
+  let t4 := self.hi
+  return cases.formats.bound self.kinds.2 t4
+
+def cases.formats.«at» (b : (Rust.Bound UInt8)) : (Option UInt8) := Id.run do
+  match b with
+  | .included b_0 =>
+    let mut x := b_0
+    return (some x : (Option UInt8))
+  | .excluded b_01 =>
+    let mut x := b_01
+    return (some x : (Option UInt8))
+  | .unbounded =>
+    return (none : (Option UInt8))
+
+def cases.formats.windowed.closure0 (arg1 : Unit) (arg2 : (UInt8 × UInt8)) : UInt8 := Id.run do
+  let k := arg2.1
+  return k
+
+def cases.formats.windowed (m : (Rust.BTreeMap UInt8 UInt8)) (w : cases.formats.Window) (k : UInt8) : Rust.M ((Array UInt8) × UInt64 × ((Option UInt8) × (Option UInt8))) := do
+  let mut e := (Rust.BTreeSet.empty : (Rust.BTreeSet UInt8))
+  let r := Rust.BTreeSet.insert e k
+  e := r.1
+  let t11 := k
+  let r1 := Rust.BTreeSet.remove e t11
+  e := r1.1
+  let read := (cases.formats.«at» (cases.formats.Window.RangeBounds.start_bound w), cases.formats.«at» (cases.formats.Window.RangeBounds.end_bound w))
+  let t19 := ((← Rust.BTreeMap.range m (cases.formats.Window.RangeBounds.start_bound w, cases.formats.Window.RangeBounds.end_bound w)).map (cases.formats.windowed.closure0 ())).toArray
+  return (t19, (← Rust.BTreeSet.range e (cases.formats.Window.RangeBounds.start_bound w, cases.formats.Window.RangeBounds.end_bound w)).length.toUInt64, read)
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0

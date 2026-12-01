@@ -41,7 +41,7 @@ cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --pa
 rm -rf "$work/out"
 # The functions the route algebra's proof binds (moq-net's route/tests/algebra.rs),
 # `debounce`, the reader's time arithmetic, `Path`'s model and the methods that read it, which
-# reach moq-pattern's segment walk, and the clock arithmetic of kio's `Instant`, which
+# reach moq-pattern's segment walk, the lookups by prefix, and the clock arithmetic of kio's `Instant`, which
 # translates from kio's own source.
 instant=kio::clock::instant::Instant
 timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
@@ -56,6 +56,8 @@ timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$ne
 	--start-from 'crate::path::Path::head' \
 	--start-from 'crate::path::Path::has_prefix' \
 	--start-from 'crate::path::Path::is_empty' \
+	--start-from 'crate::route::prefix::below' \
+	--start-from 'crate::route::prefix::within_set' \
 	--start-from "$instant::checked_add" \
 	--start-from "$instant::checked_sub" \
 	--start-from "$instant::saturating_add" \

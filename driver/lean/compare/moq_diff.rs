@@ -13,6 +13,7 @@ use std::time::Duration;
 use kio::clock::Instant;
 
 use crate::Path;
+use crate::route::prefix::{below, within_set};
 use crate::route::relay::{
 	Best, Claim, Here, Hop, NodeId, Offer, Port, Role, claim_order, debounce, floor_of, order, precedence,
 };
@@ -382,7 +383,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(14);
+	let kind = 1 + rng.below(15);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -478,6 +479,19 @@ fn case(rng: &mut Rng) -> W {
 					a.is_empty(),
 					a.head_len(n),
 					a.head(n),
+				)
+			});
+		}
+		// Lookups by prefix, whose bounds `Descendants` formats from the prefix's `Display`.
+		15 => {
+			let m: BTreeMap<Path, u64> = (0..rng.below(6)).map(|_| (path(rng), rng.below(4))).collect();
+			let s: BTreeSet<Path> = (0..rng.below(6)).map(|_| path(rng)).collect();
+			let p = path(rng);
+			w.put(&m).put(&s).put(&p);
+			outcome(&mut w, || {
+				(
+					below(&m, &p).map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
+					within_set(&s, &p).cloned().collect::<Vec<_>>(),
 				)
 			});
 		}
