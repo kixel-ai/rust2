@@ -73,14 +73,40 @@ pub fn covered(scripts: &[Script]) {
 
 /// Run each script through `driver`, which takes the script's path as its last argument,
 /// in `dir`, failing at the first step whose outcome differs from the model's. The check
-/// replays its pass while the driver, the scripts, and `reads`, all the driver loads besides
-/// its runtime, are unchanged.
+/// replays its pass while the driver, the scripts, what the model expects of them, and
+/// `reads`, all the driver loads besides its runtime, are unchanged.
 pub fn check(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn(&Path) -> Command) {
 	let paths = write(dir, scripts);
+	verdict(dir, &paths, reads, &driver(dir), || check_each(scripts, &paths, driver));
+}
+
+/// Each script, written in `dir`, by its path there, and the transcripts the model expects of
+/// them all, written in `dir/expected.txt`, which a verdict reads besides.
+fn write(dir: &Path, scripts: &[Script]) -> Vec<PathBuf> {
+	let mut expected = String::new();
+	let paths = scripts
+		.iter()
+		.map(|script| {
+			let path = dir.join(format!("script-{}.txt", script.seed));
+			super::step::write(&path, script.text());
+			expected += &format!("seed {}\n{}", script.seed, script.transcript());
+			path
+		})
+		.collect();
+	super::step::write(&dir.join("expected.txt"), expected);
+	paths
+}
+
+/// Runs `check` over the scripts at `paths` in `dir` as `cmd` runs them, unless it passed last
+/// with the same driver, scripts, transcripts, and `reads`. Their outcome depends on how the
+/// driver's threads are scheduled, so the nightly reruns it.
+fn verdict(dir: &Path, paths: &[PathBuf], reads: &[&Path], cmd: &Command, check: impl FnOnce()) {
+	let expected = dir.join("expected.txt");
 	let reads: Vec<&Path> = reads
 		.iter()
 		.copied()
 		.chain(paths.iter().map(PathBuf::as_path))
+		.chain([expected.as_path()])
 		.collect();
 	let stamp = super::step::stamp(dir);
 	let step = Step {
@@ -89,19 +115,7 @@ pub fn check(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn(&P
 		writes: &[],
 	}
 	.scheduled();
-	step.check(&driver(dir), || check_each(scripts, &paths, driver));
-}
-
-/// Each script, written in `dir`, by its path there.
-fn write(dir: &Path, scripts: &[Script]) -> Vec<PathBuf> {
-	scripts
-		.iter()
-		.map(|script| {
-			let path = dir.join(format!("script-{}.txt", script.seed));
-			super::step::write(&path, script.text());
-			path
-		})
-		.collect()
+	step.check(cmd, check);
 }
 
 fn check_each(scripts: &[Script], paths: &[PathBuf], driver: impl Fn(&Path) -> Command) {
@@ -189,19 +203,7 @@ const BATCH: usize = 500;
 /// check replays its pass as [`check`] does.
 pub fn check_all(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn() -> Command) {
 	let paths = write(dir, scripts);
-	let reads: Vec<&Path> = reads
-		.iter()
-		.copied()
-		.chain(paths.iter().map(PathBuf::as_path))
-		.collect();
-	let stamp = super::step::stamp(dir);
-	let step = Step {
-		stamp: &stamp,
-		reads: &reads,
-		writes: &[],
-	}
-	.scheduled();
-	step.check(&driver(), || check_batches(scripts, &paths, driver));
+	verdict(dir, &paths, reads, &driver(), || check_batches(scripts, &paths, driver));
 }
 
 fn check_batches(scripts: &[Script], paths: &[PathBuf], driver: impl Fn() -> Command) {

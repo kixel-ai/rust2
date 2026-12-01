@@ -11,7 +11,7 @@ use std::hash::{DefaultHasher, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -83,9 +83,13 @@ impl Step<'_> {
 
 	/// Only the outcome the test expects is kept and replayed: any other runs again, so a
 	/// failure that is not what the inputs make, such as a tool's own, never sticks. Nor is
-	/// a run a signal ended kept.
+	/// a run a signal ended kept. An expected failure is kept only while the test passes, as
+	/// its caller checks it is the right one afterwards: see [`unless_panicking`].
 	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
 		let key = key(cmd, self.reads);
+		if !success {
+			unless_panicking(self.stamp);
+		}
 		if let Some(output) = self.replay(&key)
 			&& output.status.success() == success
 		{
@@ -108,7 +112,7 @@ impl Step<'_> {
 	fn replay(&self, key: &str) -> Option<Output> {
 		let stamp = std::fs::read(self.stamp).ok()?;
 		let mut fields = Fields(&stamp);
-		if fields.next()? != key.as_bytes() || fields.next()? != digest(self.writes).to_le_bytes() {
+		if fields.next()? != keyed(key) || fields.next()? != digest(self.writes).to_le_bytes() {
 			return None;
 		}
 		let status = status(i64::from_le_bytes(fields.next()?.try_into().ok()?));
@@ -121,7 +125,7 @@ impl Step<'_> {
 		let code = raw(output.status);
 		let mut stamp = Vec::new();
 		for field in [
-			key.as_bytes(),
+			&keyed(key)[..],
 			&digest(self.writes).to_le_bytes(),
 			&code.to_le_bytes(),
 			&output.stdout,
@@ -132,6 +136,33 @@ impl Step<'_> {
 		}
 		write(self.stamp, stamp);
 	}
+}
+
+/// What a stamp keeps of `key`: its digest, as the key holds the environment's values, such as
+/// a registry token, that no file should.
+fn keyed(key: &str) -> [u8; 8] {
+	let mut hasher = DefaultHasher::new();
+	hasher.write(key.as_bytes());
+	hasher.finish().to_le_bytes()
+}
+
+/// Keeps `stamp` only while this process does not panic: the first panic removes it, as a
+/// test checks an expected failure's message only once the step returns it, and one that
+/// failed some other way, such as for a tool it could not run, must not replay.
+fn unless_panicking(stamp: &Path) {
+	static STAMPS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+	static HOOK: OnceLock<()> = OnceLock::new();
+	HOOK.get_or_init(|| {
+		let next = std::panic::take_hook();
+		std::panic::set_hook(Box::new(move |info| {
+			// No thread panics holding the lock, which it holds only to push.
+			for stamp in STAMPS.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+				let _ = std::fs::remove_file(stamp);
+			}
+			next(info);
+		}));
+	});
+	STAMPS.lock().unwrap().push(stamp.to_path_buf());
 }
 
 /// The length-prefixed fields of a stamp.
@@ -333,6 +364,8 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"BUN",
 		"DOTNET",
 		"DYLD_",
+		// The MIR sysroot a web export builds against, or else `-Zbuild-std`.
+		"RUST2_TS_SYSROOT",
 	];
 	// A Nix shell's own build directory, which each shell makes anew.
 	const VOLATILE: &[&str] = &["NIX_BUILD_TOP"];

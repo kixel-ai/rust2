@@ -163,12 +163,16 @@ fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 }
 
 /// The export of the fixture `name`, with `args` for rust2-ffi besides. It checks in a
-/// target directory beside `out` of its own: cargo locks one for the whole of a check, so
-/// exports sharing one would run one at a time.
+/// target directory of its own, `builds/` in the scratch directory and then `out`'s path in
+/// it: cargo locks one for the whole of a check, so exports sharing one would run one at a
+/// time, and a test that clears the tree around `out` leaves it warm.
 fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr], cargo: &[&str]) -> Command {
 	let fixture = manifest_dir().join("fixtures").join(name);
-	let mut build = out.as_os_str().to_owned();
-	build.push(".build");
+	let scratch = scratch();
+	let rel = out
+		.strip_prefix(&scratch)
+		.unwrap_or_else(|_| panic!("{} is not in the scratch directory", out.display()));
+	let build = scratch.join("builds").join(rel);
 	let mut command = rust2_ffi();
 	command
 		.arg("--manifest-path")
@@ -1334,7 +1338,7 @@ fn api_kotlin() {
 	kotlin(
 		&api.transcript,
 		&|args| java(&[&classes], args),
-		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, false),
+		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
@@ -2407,7 +2411,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 			dir.file_name().unwrap().display(),
 			args.join("-")
 		);
-		replayed(&name, &[dir, &scripts, &script], &mut cmd, success, args == ["threads"])
+		replayed(&name, &[dir, &scripts, &script], &mut cmd, success, true)
 	};
 	let py = python(dir, &[], true);
 	assert_eq!(
@@ -3130,9 +3134,11 @@ impl From<Output> for Ran {
 /// A run of a program over `reads`, which hold what it runs and loads besides its runtime,
 /// as a step that writes nothing: replayed while the program, its arguments, directory,
 /// environment, and `reads` are unchanged, keeping only the outcome `success` expects. Its
-/// stamp is `runs/<name>`, which no other run shares. A `scheduled` run, whose outcome
-/// depends on how its threads are scheduled, reruns under `RUST2_FRESH`, as
-/// [`Step::scheduled`] says.
+/// stamp is `runs/<name>`, which no other run shares. A `scheduled` run reruns under
+/// `RUST2_FRESH`, as [`Step::scheduled`] says: each run of a binding's cases is, as most race
+/// threads (its `threads`, Kotlin's `owned`, Python's `futures`), and telling those apart
+/// case by case would be one more thing to keep right for nothing, since only the nightly
+/// pays for it.
 fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool, scheduled: bool) -> Output {
 	let stamp = scratch().join("runs").join(format!("{}.stamp", name.replace(' ', "-")));
 	let mut step = Step {
@@ -3518,13 +3524,12 @@ fn api_node() {
 					.env("NO_COLOR", "1");
 			}
 			let name = format!("node/{runtime}-{}", case.unwrap_or("transcript"));
-			let threads = case == Some("threads");
 			replayed(
 				&name,
 				&[dir],
 				cmd.arg("node.ts").args(case).current_dir(dir),
 				success,
-				threads,
+				true,
 			)
 			.into()
 		};
