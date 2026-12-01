@@ -53,16 +53,27 @@ Guidance:
 - Release paths here today: none publish yet. Each publish path carries quest's
   nightly-green check from its first enabled run, so no release ever publishes an
   unchecked commit: a dispatch on a red commit fails, and a cron cut picks the newest green
-  one. Known paths:
+  one. A push trigger can never pass the check, since the entry run that tests a pushed
+  commit starts later, so each automatic publish starts from a release cron (or a
+  `workflow_run` of the entry workflow) that publishes the newest nightly-green `main`
+  commit it has not published yet. Known paths:
   - rust2-std's crates.io release ([std-publish](/quest/m1/ffi-rs/std-publish.md), open as
-    [#1145](https://github.com/kixel-ai/rust2/pull/1145), whose `std.yml` publishes on
-    merge). `std.yml` needs the check in place before it first publishes, whichever of it and
-    this quest lands first. How #1145 meets that if it lands before quest's check exists is
-    under Waiting.
+    [#1145](https://github.com/kixel-ai/rust2/pull/1145), whose `std.yml` publishes on a push
+    to `main`). `std.yml` needs the check, and the cron trigger in place of its push
+    trigger, before it first publishes, whichever of it and this quest lands first. Its
+    first release, 0.1.0, is published by hand before trusted publishing can be set up;
+    that publish too comes from a nightly-green `main` commit, not a PR head. How #1145
+    meets this if it lands before quest's check exists is under Waiting.
   - The shared std binding packages ([std-packages](/quest/m1/ffi-rs/std-packages/README.md)),
     the same way.
   - This quest adds the check to every publish workflow on `main` when it lands; a publish
     workflow that lands later adds it itself.
+  - The gate must not deadlock: a scheduled job that exports through rust2-std (Binding
+    packages' `package.py`, `bindings-test.yml`) must build against the checkout's runtime
+    (`RUST2_STD`, as `just ffi` sets it), not crates.io's. Otherwise a commit that bumps
+    rust2-std to an unpublished version fails the nightly, and the version can never
+    publish because the nightly never passes. Check this when adopting, and fix it in the
+    same PR.
   With the nightly red, no release can publish until
   [the nightly-green epic](/quest/m0/nightly-green/README.md) is done; that is the decided
   trade.
@@ -81,16 +92,11 @@ only a pre-cutover run passed, fails.
 - kixel-ai/quest: quest/m0/ci/nightly-batch.md lands; check it is deleted on main
 - Maintainer: rust2-std's publish workflow `std.yml`, added by the draft
   [#1145](https://github.com/kixel-ai/rust2/pull/1145), publishes each new rust2-std version
-  on a push to `main`, after a manual 0.1.0 bootstrap publish from the reviewed head
-  (crates.io trusts a workflow only for a crate that exists). The decided rule is that every
-  release path carries the nightly-green check from its first enabled run, but quest's check
-  does not exist until kixel-ai/quest's nightly-batch lands, and #1145 may land first. How
-  should #1145 meet the rule?
-  - Land with the automatic publish off (Recommended) - `std.yml` lands with no trigger that publishes (a dispatch would publish ungated too) until this quest adds the check and the push trigger; #1145's code lands now and nothing publishes ungated, while the 0.1.0 bootstrap stays a one-time maintainer step outside the gate
-  - Wait for this quest - #1145 gains a Required link here and lands with the check from the start, holding its exporter change until kixel-ai/quest's batch lands
-  - Exempt rust2-std until the check exists - `std.yml` publishes ungated meanwhile and this quest adds the check later, breaking the first-enabled-run rule for that window
-
-## Related
-
-- [Nightly green](/quest/m0/nightly-green/README.md) - every red job this gate would hold
-  releases on
+  on a push to `main`, after a manual 0.1.0 publish from the reviewed PR head (crates.io
+  trusts a workflow only for a crate that exists). The decided rule is that every release
+  path carries the nightly-green check from its first enabled run, which also rules out a
+  push trigger and a PR-head bootstrap, but quest's check does not exist until kixel-ai/quest's
+  nightly batch lands, and #1145 may land first. How should #1145 meet the rule?
+  - Land with publishing off (Recommended) - `std.yml` lands with no trigger that publishes (a dispatch would publish ungated too); this quest later adds the check and a release cron, and the 0.1.0 publish waits for a nightly-green `main` commit; #1145's code lands now and nothing publishes unchecked
+  - Wait for this quest - #1145 gains a Required link here and lands with the check and the cron from the start, holding its exporter change until kixel-ai/quest's batch lands
+  - Exempt rust2-std until the check exists - `std.yml` and the 0.1.0 bootstrap publish unchecked meanwhile, and this quest adds the check later, breaking the first-enabled-run rule for that window
