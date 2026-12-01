@@ -37,11 +37,11 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   ([mbx-test-pool](/quest/m0/mbx-test-pool.md) tracks its whole-pool test reservations).
 - **TypeScript**: the translator keeps body write facts across rounds and makes each
   written type's inline parts once per body. In the generation benchmark
-  ([results](/bench/generation/README.md#rust2-tss-translation)), the translation stage
-  fell from 4.84 to 3.41 CPU s on the body edit and from 4.75 to 3.79 CPU s on the
-  signature edit in sequential runs at different loads. Paired replays of the compiler
-  invocation saved about 8% CPU on both edits. Translation still sets the route's time.
-  The caller's type check and run together took about half a wall second.
+  ([results](/bench/generation/README.md#rust2-tss-translation)), paired compiler replays
+  saved about 8% CPU on the body and signature edits. Translation still sets the route's
+  time, at 3.75 to 4.12 wall s in the sequential post-change run. The caller's type check
+  and run together took about half a wall second. The split between rustc's analysis,
+  lowering, and the translator's own `tsc` check has yet to be profiled after this change.
 - **Lean**: `Rust.lean`, which no edit changes, is rechecked on every run for 2 to 4 s; the
   translation's 1.7 s is near the incremental check of moq-net.
 - **Proof**: the benchmark checks each consumer's result against values worked out by hand,
