@@ -1650,6 +1650,34 @@ against the same commit without the change.
   keeps those inline. Kotlin's `Java_*` functions and Node's stubs hold no such path:
   their runtimes' slow paths were already apart.
 
+### Package sizes
+
+The moq stand-in's packages end to end, which omit moq's media crates (`moq-video` with
+OpenH264, `moq-opus`, `moq-audio`): each nightly's artifact as GitHub stores it zipped, from
+nightly [46160797506](https://github.com/kixel-ai/rust2/actions/runs/46160797506) at
+`49339b0d` before the size work and
+[46549831559](https://github.com/kixel-ai/rust2/actions/runs/46549831559) at `c34b2116`
+after it. Each run's `Sizes` step summaries hold the per-library tables.
+
+| Artifact | Before | After | Change | Published |
+|---|---:|---:|---:|---|
+| `moq-ffi-maven` | 214.2 MB | 83.8 MB | -60.9% | 36.91 MiB JAR + 42.67 MiB AAR |
+| `moq-ffi-swift` | 284.8 MB | 283.8 MB | -0.3% | 281.03 MiB XCFramework zip |
+| `moq-ffi-react-native` | 201.1 MB | 200.5 MB | -0.3% | 94.83 MiB npm tarball, 338.19 MiB unpacked |
+| `moq-ffi-pub` | 150.8 MB | 150.5 MB | -0.2% | 10 shared libraries on GitHub Releases |
+| `moq-ffi-go` | 123.0 MB | 122.7 MB | -0.2% | 118.44 MiB module zip, 452.72 MiB unpacked |
+| `moq-ffi-web` | 15.4 MB | 15.4 MB | +0.1% | 4.54 MiB npm tarball |
+
+- **Maven alone shrank**, from stripping the AAR's Android libraries (their debug symbols
+  ship as a 142 MB GitHub Release asset), XZ-compressing the JAR's desktop libraries, and
+  omitting the C ABI from Kotlin builds. Its 79.57 MiB (83.4 MB) compares with UniFFI's
+  91.4 MB `kotlin-package` on moq nightly `46184281161` and about 84 MB after moq's trim,
+  both of which hold the media crates and `libc++_shared` that the stand-in lacks.
+- **The other packages are unchanged.** None omits its C ABI, and the shared codegen and
+  linker levers failed the throughput gate ([above](#glue-size-levers)). Web's 17 KB rise
+  is the owner vtable and ABI number of the `rust2-std` runtime.
+- **Go's module is the nearest to a cap**: unpacked, it holds 453 of Go's 500 MiB.
+
 ## BoltFFI comparison
 
 The targets. Before forking UniFFI, moq compared it with [BoltFFI](https://github.com/boltffi/boltffi) 0.31.1 on a slice of moq-ffi bound by each generator, measured from Python and Kotlin with a Rust floor.
