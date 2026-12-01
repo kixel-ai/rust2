@@ -253,7 +253,8 @@ impl Home {
 	/// or else as a job the isolate runs while this thread waits.
 	///
 	/// # Safety
-	/// `f` only calls into Dart.
+	/// `f` only calls into Dart, and what it captures, and what it returns, may be used and
+	/// dropped on the isolate's thread while this one waits.
 	pub unsafe fn call<R>(&self, what: &str, f: impl FnOnce() -> R) -> R {
 		if self.here() {
 			return f();
@@ -290,7 +291,8 @@ impl Home {
 	/// thread does for the handles `f` borrows, as does this one for each job's.
 	///
 	/// # Safety
-	/// Called from Dart in this isolate, and `f` is a call through the C ABI.
+	/// Called from Dart in this isolate, and `f` is a call through the C ABI, which, with
+	/// what it captures and returns, may run on a worker while this thread waits.
 	pub unsafe fn serve<R>(&'static self, f: impl FnOnce() -> R) -> R {
 		// Only this thread makes a relay, so none appears before `f` returns.
 		if self.relays.load(Ordering::Acquire) == 0 {
