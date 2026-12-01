@@ -1328,7 +1328,14 @@ fn api_kotlin() {
 			.args(args);
 		cmd
 	};
-	kotlin(&api.transcript, &|args| java(&[&classes], args));
+	// Each run replays while what the JVM loads of the binding is unchanged.
+	let reads = kotlin_reads(api, &classes);
+	let reads = reads.each_ref().map(PathBuf::as_path);
+	kotlin(
+		&api.transcript,
+		&|args| java(&[&classes], args),
+		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success),
+	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),
@@ -1613,7 +1620,11 @@ fn api_android() {
 		));
 		cmd
 	};
-	kotlin(&native, &art);
+	// A device's state is its own, so nothing replays there.
+	kotlin(&native, &art, &|cmd, _, success| match success {
+		true => run(cmd),
+		false => output(cmd),
+	});
 
 	// An abort or a panic must reach logcat and bionic's abort message, which the tombstone
 	// shows: an app's stderr goes nowhere. The tombstone is logged as the crash dump
@@ -2141,9 +2152,9 @@ fn newest(dir: &Path, path: &str) -> PathBuf {
 
 /// `tests/api.kt`'s script, run by `vm` with each argument list, prints the native
 /// transcript; then its futures, what the GC frees, what only its types bound, and each
-/// contract it fails loud on.
-fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command) {
-	let kt = run(&mut vm(&[]));
+/// contract it fails loud on. `ran` runs each by its case, which must succeed or fail.
+fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command, ran: &dyn Fn(&mut Command, &str, bool) -> Output) {
+	let kt = ran(&mut vm(&[]), "transcript", true);
 	jni_checked(&kt, "the Kotlin transcript");
 	assert_eq!(
 		String::from_utf8_lossy(&kt.stdout),
@@ -2151,7 +2162,7 @@ fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command) {
 		"the Kotlin transcript differs from the native one"
 	);
 	for case in ["futures", "owned", "clash", "checks"] {
-		jni_checked(&run(&mut vm(&[case])), case);
+		jni_checked(&ran(&mut vm(&[case]), case, true), case);
 	}
 	for (case, message) in [
 		("moved", "IllegalStateException: Counter is closed"),
@@ -2170,7 +2181,7 @@ fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command) {
 	] {
 		// Under a piped core pattern the handler still runs at a limit of 0, so the
 		// status reports a core though none is written.
-		let output = no_core(&mut vm(&[case])).output().unwrap();
+		let output = ran(no_core(&mut vm(&[case])), case, false);
 		assert!(!output.status.success(), "Kotlin {case} did not fail");
 		// A throwing closure is where a JNI call may follow a pending exception.
 		jni_checked(&output, case);
