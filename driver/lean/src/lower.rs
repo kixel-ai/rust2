@@ -1852,6 +1852,17 @@ impl<'tcx> Cx<'tcx> {
 						"a field holding a function pointer or trait object is not supported",
 					);
 				}
+				// Each is a Lean function, which a structure's derived `DecidableEq` cannot compare.
+				if normal.walk().any(|a| {
+					a.as_type().is_some_and(|t| {
+						matches!(t.kind(), ty::Adt(d, _) if matches!(self.fmt_item(d.did()), Some("Arguments" | "Argument" | "Formatter")))
+					})
+				}) {
+					return refuse(
+						tcx.def_span(field.did),
+						format!("`{fty}`, a formatting value, held in a field is not supported"),
+					);
+				}
 				self.ty(fty, tcx.def_span(field.did))?;
 			}
 		}
@@ -2563,8 +2574,8 @@ struct Fx<'a, 'tcx> {
 	templates: HashMap<BasicBlock, Result<Vec<fmt::Piece>, String>>,
 	/// The temporaries holding a template, which only its call reads.
 	template_locals: HashSet<Local>,
-	/// Whether a translated `Display` impl has formatted an argument in this body so far.
-	displayed: bool,
+	/// The `fmt::Argument`s a translated `Display` impl formats, which a panic's message refuses.
+	displayed: HashSet<Local>,
 }
 
 impl<'a, 'tcx> Fx<'a, 'tcx> {
@@ -2817,7 +2828,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			clones: BTreeSet::new(),
 			templates: HashMap::new(),
 			template_locals: HashSet::new(),
-			displayed: false,
+			displayed: HashSet::new(),
 		};
 		fx.count();
 		fx.find_spread();

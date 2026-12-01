@@ -3181,21 +3181,38 @@ def cases.formats.checked (x : UInt8) (s : String) : Rust.M UInt8 := do
       throw (← Rust.panicMessage (Rust.Fmt.str "two"))
   if x = 3 then
     let args := (x, s)
-    let t58 := args.1
-    let t59 := args.2
-    let args1 := #v[(Rust.Fmt.str (toString t58.toNat)), (Rust.Fmt.str t59)]
+    let t66 := args.1
+    let t67 := args.2
+    let args1 := #v[(Rust.Fmt.str (toString t66.toNat)), (Rust.Fmt.str t67)]
     let t33 := args1
     throw (← Rust.panicMessage (Rust.Fmt.new [.lit "three ", .arg, .lit " ", .arg] t33.toList))
   if ¬(x ≠ 4) then
     let t43 := Rust.cast Int64 x
     let args2 := ((← t43 -? 5))
-    let t60 := args2
-    let args3 := #v[(Rust.Fmt.str (toString t60.toInt))]
+    let t68 := args2
+    let args3 := #v[(Rust.Fmt.str (toString t68.toInt))]
     let t52 := args3
     throw (← Rust.panicMessage (Rust.Fmt.new [.lit "four: ", .arg] t52.toList))
   if x = 5 then
     throw "internal error: entered unreachable code"
+  if x = 6 then
+    let t65 := x
+    throw (← Rust.panicMessage (Rust.Fmt.str (toString t65.toNat)))
   return x
+
+def cases.formats.labeled (x : UInt8) : Rust.M String := do
+  let args := (({ x0 := x } : cases.formats.Count))
+  let t31 := args
+  let args1 := #v[(cases.formats.Count.Display.fmt t31)]
+  let t15 := args1
+  let s := (← Rust.format (Rust.Fmt.new [.arg] t15.toList))
+  if ¬(x ≠ 7) then
+    let args2 := (x)
+    let t32 := args2
+    let args3 := #v[(Rust.Fmt.str (toString t32.toNat))]
+    let t30 := args3
+    throw (← Rust.panicMessage (Rust.Fmt.new [.lit "seven: ", .arg] t30.toList))
+  return s
 
 def cases.formats.named (m : (Rust.BTreeMap String UInt8)) (k : String) : ((Option UInt8) × (Option UInt8) × UInt64) := Id.run do
   let mut m := m

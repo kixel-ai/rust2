@@ -946,16 +946,14 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let ex = compound(text, &[&x, &f.f]);
 				if f.monadic { bound(ex) } else { ex }
 			}
-			// What the option's value dereferences to, where Lean's type is the same, as a
-			// `String`'s `str` is.
+			// What a `String` or `Vec` dereferences to, a `str` or slice, which Lean holds as the
+			// same value.
 			"Option::as_deref" => {
-				let from = self.cx.ty(call.args[0].node.ty(self.body, tcx).peel_refs(), span)?;
-				let to = self.cx.ty(call.destination.ty(self.body, tcx).ty, span)?;
-				if from != to {
-					return refuse(
-						span,
-						format!("`Option::as_deref` from `{from}` to `{to}` is not supported"),
-					);
+				let t = call.gargs.type_at(0);
+				let identity =
+					matches!(t.kind(), ty::Adt(d, _) if matches!(self.cx.std_name(d.did()).as_str(), "String" | "Vec"));
+				if !identity {
+					return refuse(span, format!("`Option::as_deref` of `{t}` is not supported"));
 				}
 				self.operand(&call.args[0].node, span)?
 			}

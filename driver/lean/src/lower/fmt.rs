@@ -217,7 +217,16 @@ impl<'tcx> Fx<'_, 'tcx> {
 				compound(format!("Rust.Fmt.str {}", s.paren()), &[&s])
 			}
 			"Argument::new_display" => {
-				self.display(call.gargs.type_at(call.gargs.len() - 1), &call.args[0].node, span)?
+				let (ex, translated) = self.display(
+					call.gargs.type_at(call.gargs.len() - 1),
+					&call.args[0].node,
+					span,
+					false,
+				)?;
+				if translated {
+					self.displayed.insert(call.destination.local);
+				}
+				ex
 			}
 			"std::fmt::format" | "alloc::fmt::format" => {
 				let a = self.operand(&call.args[0].node, span)?;
@@ -263,17 +272,24 @@ impl<'tcx> Fx<'_, 'tcx> {
 		let tcx = self.cx.tcx;
 		// At the `panic!` the source wrote, not inside the macro's expansion.
 		let at = span.source_callsite();
+		let translated = || {
+			refuse(
+				at,
+				"a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking",
+			)
+		};
 		let msg = match tcx.item_name(callee).as_str() {
 			"panic" => self.operand(&args[0].node, span)?,
 			"unreachable_default_msg" => atom(model::lean_string("internal error: entered unreachable code")),
-			"panic_fmt" if self.displayed => {
-				return refuse(
-					at,
-					"a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking",
-				);
-			}
+			"panic_fmt" if self.formats_translated(&args[0].node) => return translated(),
 			"panic_fmt" => {
 				let a = self.operand(&args[0].node, span)?;
+				bound(compound(format!("Rust.panicMessage {}", a.paren()), &[&a]))
+			}
+			// `panic!("{}", x)`, which writes `x` alone.
+			"panic_display" => {
+				let t = args[0].node.ty(self.body, tcx);
+				let (a, _) = self.display(t, &args[0].node, span, true)?;
 				bound(compound(format!("Rust.panicMessage {}", a.paren()), &[&a]))
 			}
 			_ => return refuse(at, format!("`{}` has no Lean model", tcx.def_path_str(callee))),
@@ -283,8 +299,62 @@ impl<'tcx> Fx<'_, 'tcx> {
 		Ok(())
 	}
 
-	/// The `Rust.Fmt` of `x`, a `&T`, by `Display`.
-	fn display(&mut self, t: Ty<'tcx>, x: &Operand<'tcx>, span: Span) -> R<Ex> {
+	/// Whether the `fmt::Arguments` `op` holds has an argument a translated `Display` impl
+	/// formats: a local [`Self::displayed`] holds, among those it is made from.
+	fn formats_translated(&self, op: &Operand<'tcx>) -> bool {
+		let tcx = self.cx.tcx;
+		let (Operand::Move(p) | Operand::Copy(p)) = op else {
+			return false;
+		};
+		let mut seen = HashSet::new();
+		let mut todo = vec![p.local];
+		let push = |todo: &mut Vec<Local>, op: &Operand<'tcx>| {
+			if let Operand::Move(p) | Operand::Copy(p) = op {
+				todo.push(p.local);
+			}
+		};
+		while let Some(local) = todo.pop() {
+			if !seen.insert(local) {
+				continue;
+			}
+			if self.displayed.contains(&local) {
+				return true;
+			}
+			for bb in self.body.basic_blocks.iter() {
+				for stmt in &bb.statements {
+					let StatementKind::Assign(assign) = &stmt.kind else {
+						continue;
+					};
+					if assign.0.local != local {
+						continue;
+					}
+					match &assign.1 {
+						Rvalue::Use(op, _) => push(&mut todo, op),
+						Rvalue::Ref(_, _, p) | Rvalue::CopyForDeref(p) => todo.push(p.local),
+						Rvalue::Aggregate(_, ops) => ops.iter().for_each(|op| push(&mut todo, op)),
+						_ => {}
+					}
+				}
+				if let TerminatorKind::Call {
+					func,
+					args,
+					destination,
+					..
+				} = &bb.terminator().kind
+					&& destination.local == local
+					&& let ty::FnDef(callee, _) = *func.ty(self.body, tcx).kind()
+					&& self.cx.std_key(callee) == "Arguments::new"
+				{
+					push(&mut todo, &args[1].node);
+				}
+			}
+		}
+		false
+	}
+
+	/// The `Rust.Fmt` of `x`, a `&T`, by `Display`, and whether a translated impl writes it,
+	/// which `std_only` refuses.
+	fn display(&mut self, t: Ty<'tcx>, x: &Operand<'tcx>, span: Span, std_only: bool) -> R<(Ex, bool)> {
 		let tcx = self.cx.tcx;
 		let t = t.peel_refs();
 		let shown = match t.kind() {
@@ -307,8 +377,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 				else {
 					return refuse(span.source_callsite(), format!("`Display` of `{t}` has no Lean model"));
 				};
+				if std_only {
+					return refuse(
+						span.source_callsite(),
+						"a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking",
+					);
+				}
 				self.implementation(did, span)?;
-				self.displayed = true;
 				let f = self.callee_text(did, gargs, span)?;
 				let v = self.operand(x, span)?;
 				let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
@@ -316,7 +391,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					true => format!("({f} {})", v.paren()),
 					false => format!("(fun out => pure ({f} {} out))", v.paren()),
 				};
-				return Ok(atom_of(text, &[&v]));
+				return Ok((atom_of(text, &[&v]), true));
 			}
 		};
 		// `std`'s `Display`, which writes the value as Lean's `toString` does with no options.
@@ -327,6 +402,6 @@ impl<'tcx> Fx<'_, 'tcx> {
 			Some("toString") => format!("(Rust.Fmt.str (toString {}))", v.paren()),
 			Some(m) => format!("(Rust.Fmt.str (toString {}{m}))", v.paren()),
 		};
-		Ok(atom_of(text, &[&v]))
+		Ok((atom_of(text, &[&v]), false))
 	}
 }

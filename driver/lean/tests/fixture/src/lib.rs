@@ -2134,7 +2134,18 @@ pub mod cases {
 			if x == 5 {
 				unreachable!();
 			}
+			if x == 6 {
+				panic!("{}", x);
+			}
 			x
+		}
+
+		/// A translated `Display` formatted before an assertion whose message writes only an
+		/// integer.
+		pub fn labeled(x: u8) -> String {
+			let s = format!("{}", Count(x));
+			assert!(x != 7, "seven: {x}");
+			s
 		}
 
 		/// A key looked up, then removed, by `str`.
@@ -2835,6 +2846,33 @@ pub mod refused {
 	/// A panic's message written by a translated `Display`, which could panic while panicking.
 	pub fn panic_shown(x: u8) {
 		panic!("count {}", crate::cases::formats::Count(x));
+	}
+
+	/// `panic!("{}", x)` of a translated `Display`, which writes `x` alone.
+	pub fn panic_displayed(x: u8) {
+		panic!("{}", crate::cases::formats::Count(x));
+	}
+
+	/// A field holding `fmt::Arguments`, which Lean holds as a function.
+	pub struct Message<'a>(pub std::fmt::Arguments<'a>);
+
+	pub fn message(m: Message<'_>) -> Message<'_> {
+		m
+	}
+
+	/// A `Deref` written here, which `as_deref` would call.
+	pub struct Boxed(pub u8);
+
+	impl std::ops::Deref for Boxed {
+		type Target = u8;
+
+		fn deref(&self) -> &u8 {
+			&self.0
+		}
+	}
+
+	pub fn unboxed(o: Option<Boxed>) -> Option<u8> {
+		o.as_deref().copied()
 	}
 
 	/// A type parameter's `Display`, which Rust selects for each type it is given.

@@ -387,6 +387,7 @@ def case : D (List String) := do
     let plain ← expect "plain" cases.formats.plain (pair str str)
     let n ← u8
     let checked ← expect "checked" (cases.formats.checked n s) u8
+    let labeled ← expect "labeled" (cases.formats.labeled n) str
     let m ← map str u8; let set' ← set str; let lo ← str; let hi ← opt str; let op ← boolean
     let spanned ← expect "spanned" (cases.formats.spanned m set' lo hi op) (pair (arr u8) u64)
     let named ← expect "named" (pure (cases.formats.named m lo)) (pair (opt u8) (pair (opt u8) u64))
@@ -394,7 +395,7 @@ def case : D (List String) := do
     let k ← u8
     let windowed ← expect "windowed" (cases.formats.windowed m win k)
       (pair (arr u8) (pair u64 (pair (opt u8) (opt u8))))
-    pure (shown ++ picky ++ long ++ plain ++ checked ++ spanned ++ named ++ windowed)
+    pure (shown ++ picky ++ long ++ plain ++ checked ++ labeled ++ spanned ++ named ++ windowed)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

@@ -976,9 +976,10 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || formats::picky(a, b));
 			outcome(&mut w, || formats::long(&s));
 			outcome(&mut w, formats::plain);
-			let n = rng.below(7) as u8;
+			let n = rng.below(9) as u8;
 			w.put(n);
 			outcome(&mut w, || formats::checked(n, &s));
+			outcome(&mut w, || formats::labeled(n));
 			// Spans over keys that share prefixes, as moq-net's paths do.
 			let keys = ["", "a", "a/", "a/b", "a0", "ab", "b", "é"];
 			let key = |rng: &mut Rng| keys[rng.below(keys.len() as u64) as usize].to_string();
