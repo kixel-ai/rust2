@@ -367,7 +367,7 @@ where it was while its file is unchanged.
 The lock compares the API and the names each generator gives it, not the signatures each
 language renders, so a generator change alone, such as a Kotlin type for a Rust one, passes
 it. rust2 locks those too: [`surface/`](surface) holds each binding's API as its language
-renders it, for the api fixture and moq's stand-in, and `just ci` fails where a generator
+renders it, for the api fixture, moq's stand-in, and the std packages, and `just ci` fails where a generator
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
 the diff. Each is the language's own reading where one needs no build: Python's `ast` for
 the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web

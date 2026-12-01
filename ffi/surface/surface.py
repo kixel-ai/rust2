@@ -1,11 +1,12 @@
 """The API an export renders in each language, as the surface files CI compares with.
 
-usage: surface.py [--check] <export> <dir> [<file>...]
+usage: surface.py [--check] [--std <dir>] <export> <dir> [<file>...]
 
 Writes into <dir> one file per language the export generated, or only the files named: the
 declarations a caller of that language sees, without bodies, comments, or anything private,
 so a change to what a generator renders shows in the file's diff. With --check, it writes
-nothing and fails with the diff where <dir> differs.
+nothing and fails with the diff where <dir> differs. With --std, the web, Node, and React
+Native bindings' imports of `@rust2/std` read the declarations `rust2-ffi --std <dir>` wrote.
 
 Each comes from the language's own tool where one reads source: Python's `ast` for the
 stub a type checker reads, `go doc -all` for Go, and `tsc` for the declarations of the web
@@ -15,6 +16,7 @@ without a build, so an outline of the generated source keeps each public declara
 
 import ast
 import difflib
+import json
 import multiprocessing
 import os
 import re
@@ -929,18 +931,27 @@ REACT_NATIVE = """declare module "react-native" {
 """
 
 
-def web_declarations(root):
+def web_declarations(root, std):
+    """`root`'s modules declared, each import of `@rust2/std` read from `std`'s declarations."""
     sources = sorted(p for p in root.glob("*.ts") if not p.name.endswith(".d.ts"))
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         ambient = Path(tmp) / "ambient" / "react-native.d.ts"
         ambient.parent.mkdir()
         ambient.write_text(REACT_NATIVE, encoding="utf-8")
-        result = subprocess.run(
-            ["tsc", "--declaration", "--emitDeclarationOnly", "--removeComments", "--strict", "--skipLibCheck",
-             "--target", "es2024", "--lib", "es2024,esnext.disposable,dom", "--module", "esnext",
-             "--moduleResolution", "bundler", "--allowImportingTsExtensions", "--types", "",
-             "--rootDir", str(root), "--outDir", tmp, str(ambient), *map(str, sources)],
-            capture_output=True, text=True)
+        options = {
+            "declaration": True, "emitDeclarationOnly": True, "removeComments": True, "strict": True,
+            "skipLibCheck": True, "target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"],
+            "module": "esnext", "moduleResolution": "bundler", "allowImportingTsExtensions": True,
+            "types": [], "rootDir": str(root.resolve()), "outDir": str(Path(tmp).resolve()),
+        }
+        if std is not None:
+            options["paths"] = {"@rust2/std": [str((std / "web" / "std.d.ts").resolve())]}
+        config = Path(tmp) / "tsconfig.json"
+        config.write_text(json.dumps({
+            "compilerOptions": options,
+            "files": [str(p.resolve()) for p in [ambient, *sources]],
+        }), encoding="utf-8")
+        result = subprocess.run(["tsc", "--project", str(config)], capture_output=True, text=True)
         if result.returncode != 0:
             raise Malformed(f"tsc: {result.stdout}{result.stderr}")
         parts = []
@@ -953,7 +964,7 @@ def web_declarations(root):
 # Each language's file, from the export's layout.
 
 
-def files(export):
+def files(export, std=None):
     """The surface files of `export`, by name, each rendered when called."""
     surfaces = {}
     include = export / "include"
@@ -976,11 +987,11 @@ def files(export):
     if (export / "go" / "go.mod").exists():
         surfaces["go.txt"] = lambda: go_doc(export / "go")
     if (export / "web").is_dir():
-        surfaces["web.d.ts"] = lambda: web_declarations(export / "web")
+        surfaces["web.d.ts"] = lambda: web_declarations(export / "web", std)
     if (export / "react-native").is_dir():
-        surfaces["react-native.d.ts"] = lambda: web_declarations(export / "react-native")
+        surfaces["react-native.d.ts"] = lambda: web_declarations(export / "react-native", std)
     if (export / "node").is_dir():
-        surfaces["node.d.ts"] = lambda: web_declarations(export / "node")
+        surfaces["node.d.ts"] = lambda: web_declarations(export / "node", std)
     return surfaces
 
 
@@ -1020,12 +1031,20 @@ def rendered(renders):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != "--check"]
-    check = "--check" in sys.argv[1:]
+    args = sys.argv[1:]
+    check = "--check" in args
+    args = [a for a in args if a != "--check"]
+    std = None
+    if "--std" in args:
+        at = args.index("--std")
+        if at + 1 == len(args):
+            raise SystemExit(__doc__.split("\n\n")[1])
+        std = Path(args[at + 1])
+        del args[at:at + 2]
     if len(args) < 2:
         raise SystemExit(__doc__.split("\n\n")[1])
     export, out, only = Path(args[0]), Path(args[1]), set(args[2:])
-    surfaces = files(export)
+    surfaces = files(export, std)
     if only:
         if only - set(surfaces):
             raise SystemExit(f"{export} renders no {', '.join(sorted(only - set(surfaces)))}")
