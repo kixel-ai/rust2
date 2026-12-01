@@ -12,6 +12,11 @@ Decided 2026-12-01 (maintainer, /quest-run): ✅ keep this follow-up of [kixel-a
 - Go: `ffi/release/README.md`'s Go step already plans the split, each platform's library in a module of its own whose one package's `#cgo` line links it, imported under that platform's build constraint. That keeps each module's zip under the cap, but does not limit downloads to one platform: `go get` and `go mod tidy` resolve imports across every build constraint ([mod_get_tags](https://go.googlesource.com/go/+/refs/tags/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)), so correct the README's claim that it does. Land the split with the alert (or first), since the Go module already passes 90% and would fail the first nightly. Go stays on the single `all` archive per platform that [moq-packages](/quest/m1/ffi-rs/moq-packages.md) gives static targets, which every per-crate Go package shares.
 - Re-measure every package in a nightly and update [package sizes](/bench/ffi/README.md#package-sizes).
 
+The archived nightly's packages also put JSR at 92.67% of its cap. The
+[package sizes replay](/bench/ffi/README.md#package-sizes) confirmed the Go split
+and the JSR alert. Run the updated nightly after settling whether to trim JSR
+before rollout.
+
 ## Related
 
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md) - its media crates grow every package, and its variants change the Go module layout

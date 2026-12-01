@@ -20,6 +20,8 @@ jobs:
   bindings:
     name: Binding packages
     uses: ./.github/workflows/bindings-test.yml
+    with:
+      size-limit-percent: 90
 
   # The api fixture's C# test as a Unity player with IL2CPP, which the gate proves only by
   # compiling it at Unity's language level. Only its job reads the Unity account's secrets,

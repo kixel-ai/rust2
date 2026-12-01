@@ -48,8 +48,11 @@ def export(root, floor="311"):
                                      'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n')
     (root / "go/rt").mkdir(parents=True)
     (root / "go/go.mod").write_text("module moq.dev/moq-ffi\n\ngo 1.24\n")
-    lines = "".join(f"#cgo {p.replace('_', ',')} LDFLAGS: ${{SRCDIR}}/libmoq_{p}.a -lgcc_s -lc\n"
-                    for p in package.GO_TARGETS.values())
+    lines = ""
+    for platform in package.GO_TARGETS.values():
+        os_name, arch = platform.split("_")
+        except_os = {"linux": ",!android", "darwin": ",!ios"}.get(os_name, "")
+        lines += f"#cgo {os_name}{except_os},{arch} LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc\n"
     (root / "go/rt/rt.go").write_text(f"package rt\n\n/*\n{lines}*/\nimport \"C\"\n")
     (root / "kotlin").mkdir()
     (root / "kotlin/moq.kt").write_text("package moq\n")
@@ -677,26 +680,52 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            archive = package.go_module(info(root), built, go_libs(root), root / "proxy")
-            versions = root / "proxy/moq.dev/moq-ffi/@v"
-            self.assertEqual(archive, versions / "v0.4.12.zip")
-            self.assertEqual((versions / "v0.4.12.mod").read_text(), "module moq.dev/moq-ffi\n\ngo 1.24\n")
-            self.assertEqual(json.loads((versions / "v0.4.12.info").read_text()), {"Version": "v0.4.12"})
-            self.assertEqual((versions / "list").read_text(), "v0.4.12\n")
-            with zipfile.ZipFile(versions / "v0.4.12.zip") as z:
-                self.assertEqual(sorted(z.namelist()), [f"moq.dev/moq-ffi@v0.4.12/{n}" for n in [
-                    "LICENSE-MIT", "go.mod", "rt/libmoq_android_amd64.a", "rt/libmoq_android_arm64.a",
-                    "rt/libmoq_darwin_amd64.a", "rt/libmoq_darwin_arm64.a", "rt/libmoq_ios_arm64.a",
-                    "rt/libmoq_linux_amd64.a", "rt/libmoq_linux_arm64.a", "rt/libmoq_windows_amd64.a", "rt/rt.go"]])
+            (built / "go/go.mod").write_text("module moq.dev/moq-ffi/v2\n\ngo 1.24\n")
+            facts = info(root, version="2.0.1")
+            proxy = root / "proxy"
+            main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
+            version = "v2.0.1"
+            module = "moq.dev/moq-ffi/v2"
+            self.assertEqual(main, proxy / module / "@v" / f"{version}.zip")
+            self.assertEqual(json.loads(main.with_suffix(".info").read_text()), {"Version": version})
+            self.assertEqual(main.with_name("list").read_text(), version + "\n")
+            self.assertEqual(len(archives), len(package.GO_TARGETS))
+            with zipfile.ZipFile(main) as z:
+                prefix = f"{module}@{version}/"
+                self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
+                self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
+                self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
+                self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
+                                 '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
+                                 'import _ "moq.dev/moq-ffi/internal/darwin_arm64/v2"\n')
+            for platform in package.GO_TARGETS.values():
+                native = f"moq.dev/moq-ffi/internal/{platform}/v2"
+                with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
+                    prefix = f"{native}@{version}/"
+                    self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
+                                     {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
+                    self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+
+            # A normal consumer resolves requirements through the proxy, across all tags.
+            consumer = root / "consumer"
+            consumer.mkdir()
+            (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {version}\n")
+            (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n')
+            env = {**os.environ, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
+                   "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
+            subprocess.run(["go", "mod", "tidy"], cwd=consumer, env=env, check=True, capture_output=True)
+            for archive in archives:
+                self.assertTrue((root / "cache/cache/download" / archive.relative_to(proxy)).is_file(), archive)
+
             # The module ships exactly the libraries the runtime links.
             (root / "libs/libmoq_linux_arm64.a").unlink()
             with self.assertRaises(SystemExit):
-                package.go_module(info(root), built, root / "libs", root / "other")
+                package.go_modules(facts, built, root / "libs", root / "other")
             (root / "libs/libmoq_linux_arm64.a").write_bytes(b"!<arch>\n")
             rt = built / "go/rt/rt.go"
             rt.write_text(rt.read_text().replace("#cgo ios,arm64", "// none"))
             with self.assertRaises(SystemExit):
-                package.go_module(info(root), built, root / "libs", root / "third")
+                package.go_modules(facts, built, root / "libs", root / "third")
 
     def test_refuses_names_a_case_folds_together(self):
         with tempfile.TemporaryDirectory() as root:
@@ -707,7 +736,7 @@ class Go(unittest.TestCase):
             if len(list((built / "go").glob("[Rr][Tt].go"))) != 2:
                 self.skipTest("a case-insensitive file system holds one of the two names")
             with self.assertRaises(SystemExit):
-                package.go_files(info(root), built, go_libs(root))
+                package.go_modules(info(root), built, go_libs(root), root / "proxy")
 
 
 class Swift(unittest.TestCase):
@@ -1760,8 +1789,21 @@ class SizeReport(unittest.TestCase):
             with mock.patch.dict(package.SIZE_LIMITS, {"go": limit, "npm": limit}):
                 report, over = package.size_report("Go", [module], "go")
                 self.assertEqual(package.size_report("npm", [module], "npm")[1], [])
-            self.assertEqual(over, [f"v1.0.0.zip's files are 4096 bytes unpacked, over go's {limit}"])
-            self.assertIn(f"| `v1.0.0.zip` | {package.mib(module.stat().st_size)} | {package.mib(4096)} |", report)
+            self.assertEqual(over, [f"m@v1.0.0 is 4096 bytes unpacked, {4096 / limit:.2%} of go's {package.mib(limit)} cap, "
+                                    f"over the 100% threshold of {limit} bytes"])
+            self.assertIn(f"| `m@v1.0.0` | {package.mib(module.stat().st_size)} | {package.mib(4096)} | {4096 / limit:.2%} |",
+                          report)
+
+    def test_alert_threshold_uses_exact_bytes_and_defaults_to_the_cap(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(package.SIZE_LIMITS, {"github": 1000}):
+            asset = Path(root) / "a"
+            asset.write_bytes(bytes(900))
+            self.assertEqual(package.size_report("Assets", [asset], "github", 90)[1], [])
+            asset.write_bytes(bytes(901))
+            table, over = package.size_report("Assets", [asset], "github", 90)
+            self.assertIn("90.10%", table)
+            self.assertEqual(over, ["a is 901 bytes, 90.10% of github's 0.00 MiB cap, over the 90% threshold of 900 bytes"])
+            self.assertEqual(package.size_report("Assets", [asset], "github")[1], [])
 
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):
