@@ -425,8 +425,9 @@ an app holds one copy.
 
 - **Publishing**: [`std.yml`](/.github/workflows/std.yml) runs on each push to main that
   changes what the package is made of. `package.py std --out <dir>` packs the npm tarball
-  from `rust2-ffi --std`, and its `web` job publishes it to npm by trusted publishing with
-  provenance, from the `release` environment, which only main may deploy to. A version npm
+  from `rust2-ffi --std` in its `web` job, and its `npm` job publishes it by trusted
+  publishing with provenance, from the `release` environment, which only main may deploy to,
+  running no build that could mint its identity. A version npm
   holds already is skipped, but it must hold the same files, or the job fails: the change
   needed a version bump. A binding's release needs its version of `@rust2/std` on npm
   first, which the release's `npm` job checks before it publishes, as JSR refuses a package
