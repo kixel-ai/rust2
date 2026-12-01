@@ -105,11 +105,61 @@ fn check(cmd: &Command, output: &Output) {
 }
 
 /// Export the fixture `name` into `out` for `targets` into one binding, else the host,
-/// with these cargo args, returning what the exporter printed.
-fn export(name: &str, out: &Path, targets: &[&str], cargo: &[&str]) -> Output {
-	exporter(name, out, targets, &[], cargo)
-		.output()
-		.expect("running rust2-ffi")
+/// with these cargo args, which must succeed.
+fn export(name: &str, out: &Path, targets: &[&str], cargo: &[&str]) {
+	exported(&mut exporter(name, out, targets, &[], cargo), out, &[]);
+}
+
+/// What the exporter printed exporting as [`export`] does, which must fail.
+fn refuse(name: &str, out: &Path, targets: &[&str], cargo: &[&str]) -> Output {
+	refused(&mut exporter(name, out, targets, &[], cargo), out, &[])
+}
+
+/// `cmd`, an export of a fixture into `out` that must succeed, as a step: replayed while the
+/// exporter, its arguments, and what it reads are unchanged, [`export_reads`] with `inputs`.
+fn exported(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
+	let reads = export_reads(out, inputs);
+	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+	Step {
+		stamp: &step::stamp(out),
+		reads: &reads,
+		writes: &[out],
+	}
+	.update(cmd)
+}
+
+/// `cmd`, an export of a fixture into `out` that must fail, as a step, as [`exported`].
+fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
+	let reads = export_reads(out, inputs);
+	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+	Step {
+		stamp: &step::stamp(out),
+		reads: &reads,
+		writes: &[out],
+	}
+	.output(cmd)
+}
+
+/// What an export of a fixture into `out` reads besides its program and arguments: the
+/// fixtures and their workspace, cargo's config wherever cargo reads it, which is from the
+/// fixture's directory up and in its home, the `go.mod` of any Go module above `out`, which
+/// holds the export's Go packages, and `inputs`, the files its arguments name, such as a
+/// baseline.
+fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
+	let dir = manifest_dir();
+	let mut reads: Vec<PathBuf> = ["fixtures", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
+		.iter()
+		.map(|file| dir.join(file))
+		.collect();
+	let home = std::env::var_os("CARGO_HOME")
+		.map(PathBuf::from)
+		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+	for config in dir.ancestors().map(|dir| dir.join(".cargo")).chain(home) {
+		reads.extend([config.join("config.toml"), config.join("config")]);
+	}
+	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
+	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
+	reads
 }
 
 /// The export of the fixture `name`, with `args` for rust2-ffi besides.
@@ -159,6 +209,8 @@ fn deref_shadowing() {
 struct Api {
 	/// The export.
 	out: PathBuf,
+	/// The export's Python beside the CPython extension it loads.
+	python: PathBuf,
 	/// Where cargo built the static library and the shared one Kotlin and Dart load.
 	lib: PathBuf,
 	/// What a program linking the static library links besides, as rustc prints it.
@@ -197,12 +249,7 @@ fn transcripts() {
 	let dir = PathBuf::from(std::env::var_os("RUST2_TRANSCRIPTS").expect("RUST2_TRANSCRIPTS names the directory"));
 	let out = scratch().join("transcripts").join("out");
 	// The export `api` makes, so each script is the one its test runs.
-	let output = export("api", &out, &[host(), WEB], &API_CARGO);
-	assert!(
-		output.status.success(),
-		"exporting failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	export("api", &out, &[host(), WEB], &API_CARGO);
 	let t = transcript::Transcript::load(
 		&out.join("api.json"),
 		&manifest_dir().join("fixtures/api/examples/transcript.rs"),
@@ -261,12 +308,7 @@ fn api() -> &'static Api {
 		let out = scratch().join("api").join("out");
 		let features = ["--features", "doubled"];
 		// One binding for the host and wasm32, which the web binding runs.
-		let output = export("api", &out, &[host(), WEB], &API_CARGO);
-		assert!(
-			output.status.success(),
-			"exporting failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
-		);
+		export("api", &out, &[host(), WEB], &API_CARGO);
 		let target = scratch().join("api").join("glue");
 		let build = |target: &Path, feature: &str| {
 			run(cargo()
@@ -292,10 +334,11 @@ fn api() -> &'static Api {
 			&python.join("debug").join(PYTHON_LIB),
 			&["PyInit__api", "PyModExport__api"],
 		);
-		step::copy(
-			&python.join("debug").join(PYTHON_LIB),
-			&out.join("python").join(PYTHON_LIB),
-		);
+		// Beside a copy of the binding, as the export's directory holds only what it wrote,
+		// which its step finds as it left it.
+		let python_dir = scratch().join("api").join("python");
+		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
+		step::copy(&out.join("python").join("api.py"), &python_dir.join("api.py"));
 		// The shared library Kotlin and Dart load.
 		let built = build(&target, "kotlin,dart");
 		let native = String::from_utf8_lossy(&built.stderr)
@@ -319,6 +362,7 @@ fn api() -> &'static Api {
 			.current_dir(manifest_dir()));
 		Api {
 			out,
+			python: python_dir,
 			lib: target.join("debug"),
 			native,
 			transcript: String::from_utf8_lossy(&transcript.stdout).into_owned(),
@@ -1400,12 +1444,7 @@ fn api_android() {
 		abi => panic!("the android shell's toolchain has no target for the device's ABI {abi}"),
 	};
 	let out = dir.join("out");
-	let output = export("api", &out, &[target, WEB], &API_CARGO);
-	assert!(
-		output.status.success(),
-		"exporting for {target} failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	export("api", &out, &[target, WEB], &API_CARGO);
 	run(cargo()
 		.args(["ndk", "--target", &abi, "--platform", "24", "--output-dir"])
 		.arg(dir.join("lib"))
@@ -2172,7 +2211,7 @@ const PYTHON_LIB: &str = match (cfg!(windows), cfg!(target_os = "macos")) {
 /// contract it fails loud on.
 #[test]
 fn api_python() {
-	python_checks(&interpreter("PYTHON", "python3"), &api().out.join("python"), &[]);
+	python_checks(&interpreter("PYTHON", "python3"), &api().python, &[]);
 }
 
 /// The CPython the environment variable `var` names, which the dev shell sets by path, as
@@ -2232,7 +2271,7 @@ fn sysconfig_free(mut cmd: Command) -> Command {
 fn api_abi3t() {
 	let dir = abi3t();
 	python_checks(&interpreter("PYTHON_315T", "python3.15t"), dir, &[]);
-	for dir in [dir, &api().out.join("python")] {
+	for dir in [dir, &api().python] {
 		let output = run(sysconfig_free(Command::new(interpreter("PYTHON_315", "python3.15")))
 			.args(["-P", "-X", "dev", "-W", "error"])
 			.arg(manifest_dir().join("tests").join("api.py"))
@@ -2254,14 +2293,14 @@ fn api_abi3t() {
 fn api_python_debug() {
 	let interpreter = std::env::var_os("RUST2_PYTHON_DEBUG")
 		.expect("RUST2_PYTHON_DEBUG names a debug CPython: run this in the sanitize shell");
-	python_checks(&interpreter, &api().out.join("python"), &[]);
+	python_checks(&interpreter, &api().python, &[]);
 	let output = run(Command::new(&interpreter)
 		.args(["-P", "-X", "dev", "-W", "error"])
 		.arg(manifest_dir().join("tests").join("api.py"))
 		.arg("leaks")
 		.env(
 			"PYTHONPATH",
-			std::env::join_paths([api().out.join("python"), python_transcript()]).unwrap(),
+			std::env::join_paths([&api().python, &python_transcript()]).unwrap(),
 		));
 	assert!(
 		output.stdout.is_empty(),
@@ -2406,13 +2445,13 @@ fn api_free_threaded() {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "importing under {python:?} printed {stderr}");
 	};
-	let abi3 = api().out.join("python");
+	let abi3 = api().python.as_path();
 	for python in [
 		interpreter("PYTHON_314T", "python3.14t"),
 		interpreter("PYTHON_315T", "python3.15t"),
 	] {
 		// A GIL build would pass for the refusal's test, so check the interpreter first.
-		let build = probe(&python, &abi3, "import sys; sys.exit(sys._is_gil_enabled())");
+		let build = probe(&python, abi3, "import sys; sys.exit(sys._is_gil_enabled())");
 		assert!(
 			build.status.success(),
 			"{python:?} is not a free-threaded CPython: {}",
@@ -2421,12 +2460,12 @@ fn api_free_threaded() {
 	}
 	refused(
 		&interpreter("PYTHON_314T", "python3.14t"),
-		&abi3,
+		abi3,
 		"ImportError: api.py loads a library for CPython's stable ABI, which a free-threaded CPython has from 3.15",
 	);
 	refused(
 		&interpreter("PYTHON_315T", "python3.15t"),
-		&abi3,
+		abi3,
 		"ImportError: _api: incompatible with free-threaded CPython",
 	);
 	// The loader refuses the first `abi3t` symbol a CPython before 3.15 lacks, or on Windows
@@ -2446,7 +2485,7 @@ fn api_free_threaded() {
 			.arg(format!(
 				"import importlib.machinery as m; m.EXTENSION_SUFFIXES.append('{suffix}'); import api"
 			))
-			.env("PYTHONPATH", &abi3);
+			.env("PYTHONPATH", abi3);
 		cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"))
 	};
 	for suffix in [
@@ -2499,7 +2538,7 @@ fn python_protocol(scripts: &[protocol::Script], dir: &str) {
 			// As `api_python` runs its script: off the path, in dev mode, warnings as errors.
 			cmd.args(["-P", "-X", "dev", "-W", "error"])
 				.arg(manifest_dir().join("tests").join("protocol.py"))
-				.env("PYTHONPATH", api.out.join("python"));
+				.env("PYTHONPATH", &api.python);
 			cmd
 		},
 	);
@@ -3903,12 +3942,7 @@ const TRANSCRIPT: [&str; 7] = [
 fn react_native_export(dir: &Path, target: &str) -> PathBuf {
 	let out = dir.join("out");
 	let _ = std::fs::remove_dir_all(&out);
-	let output = export("api", &out, &[target], &API_CARGO);
-	assert!(
-		output.status.success(),
-		"exporting for {target} failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	export("api", &out, &[target], &API_CARGO);
 	out
 }
 
@@ -4129,8 +4163,7 @@ const TSCONFIG_PACKAGE: &str = r#"{
 fn dart_small_api_lints() {
 	let dir = scratch().join("edge").join("dart");
 	let out = scratch().join("edge").join("out");
-	let output = export("edge", &out, &[WASM, host()], &[]);
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	export("edge", &out, &[WASM, host()], &[]);
 	let lint = dir.join("lint");
 	step::write(
 		&lint.join("analysis_options.yaml"),
@@ -5077,12 +5110,7 @@ fn go_module() {
 	)
 	.unwrap();
 	let out = module.join("sub").join("out");
-	let output = export("api", &out, &[], &[]);
-	assert!(
-		output.status.success(),
-		"exporting failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	export("api", &out, &[], &[]);
 	assert!(
 		!out.join("go").join("go.mod").exists(),
 		"the export wrote a go.mod under one"
@@ -5096,12 +5124,7 @@ fn go_module() {
 	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
 	std::fs::create_dir_all(own.join("go")).unwrap();
 	std::fs::write(own.join("go").join("go.mod"), go_mod).unwrap();
-	let output = export("api", &own, &[], &[]);
-	assert!(
-		output.status.success(),
-		"exporting failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	export("api", &own, &[], &[]);
 	assert_eq!(std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(), go_mod);
 	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
@@ -5768,7 +5791,7 @@ fn relative_target() {
 #[test]
 fn reject() {
 	let out = scratch().join("reject").join("out");
-	let output = export("reject", &out, &[], &[]);
+	let output = refuse("reject", &out, &[], &[]);
 	assert!(!output.status.success(), "exporting reject succeeded");
 	let errors = refusals(&output);
 	// Every refusal says how to change the facade.
@@ -5792,7 +5815,7 @@ fn reject() {
 #[test]
 fn lacks_recursion() {
 	let dir = scratch().join("lacks").join("recursion");
-	let output = export("lacks", &dir, &[WEB], &["--features", "recursion"]);
+	let output = refuse("lacks", &dir, &[WEB], &["--features", "recursion"]);
 	assert!(!output.status.success(), "exporting lacks succeeded");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
@@ -5808,7 +5831,7 @@ fn lacks_recursion() {
 #[test]
 fn lacks() {
 	let dir = scratch().join("lacks");
-	let output = export("lacks", &dir.join("undefined"), &[WEB], &["--features", "undefined"]);
+	let output = refuse("lacks", &dir.join("undefined"), &[WEB], &["--features", "undefined"]);
 	assert!(!output.status.success(), "exporting lacks succeeded");
 	let prefix = format!("{}/", manifest_dir().display());
 	let refused: Vec<String> = errors(&output).iter().map(|e| e.replace(&prefix, "")).collect();
@@ -5820,7 +5843,7 @@ fn lacks() {
 	}
 
 	let out = dir.join("out");
-	let output = export("lacks", &out, &[WEB], &[]);
+	let output = refuse("lacks", &out, &[WEB], &[]);
 	assert!(!output.status.success(), "exporting lacks succeeded");
 	// Each `module.name` a refusal names.
 	let named: BTreeSet<String> = (errors(&output).iter())
@@ -5932,8 +5955,7 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 fn lock_baseline_cleanup() {
 	let dir = scratch().join("lock-cleanup");
 	let base = dir.join("base");
-	let output = export("lock", &base, &[], &[]);
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	export("lock", &base, &[], &[]);
 	let before = std::fs::read(base.join("api.json")).unwrap();
 	for replaced in ["go", "include/lock"] {
 		let out = dir.join(replaced.replace('/', "-"));
@@ -5952,15 +5974,16 @@ fn lock_baseline_cleanup() {
 fn lock_swift_removed_overload() {
 	let dir = scratch().join("lock-overload");
 	let base = dir.join("base");
-	let output = export("lock", &base, &[], &[]);
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	export("lock", &base, &[], &[]);
 	let baseline = base.join("api.json");
 	let args = ["--baseline".as_ref(), baseline.as_os_str()];
 	let out = dir.join("thrown");
 	let _ = std::fs::remove_dir_all(&out);
-	let output = exporter("lock", &out, &[], &args, &["--features", "thrown"])
-		.output()
-		.unwrap();
+	let output = refused(
+		&mut exporter("lock", &out, &[], &args, &["--features", "thrown"]),
+		&out,
+		&[&baseline],
+	);
 	assert!(!output.status.success(), "removed Swift overload passed the lock");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
@@ -5981,12 +6004,7 @@ fn lock() {
 	lock_swift_removed_overload();
 	let dir = scratch().join("lock");
 	let targets = [WASM, host()];
-	let output = export("lock", &dir.join("base"), &targets, &[]);
-	assert!(
-		output.status.success(),
-		"exporting failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	export("lock", &dir.join("base"), &targets, &[]);
 	let baseline = dir.join("base").join("api.json");
 	let before = std::fs::read(&baseline).unwrap();
 	let json: serde_json::Value = serde_json::from_slice(&before).unwrap();
@@ -6008,7 +6026,7 @@ fn lock() {
 		let args = ["--baseline".as_ref(), path.as_os_str()];
 		let out = dir.join(format!("missing-{missing}"));
 		let _ = std::fs::remove_dir_all(&out);
-		let output = exporter("lock", &out, &targets, &args, &[]).output().unwrap();
+		let output = refused(&mut exporter("lock", &out, &targets, &args, &[]), &out, &[&path]);
 		assert!(!output.status.success());
 		assert_eq!(
 			String::from_utf8_lossy(&output.stderr)
@@ -6023,9 +6041,11 @@ fn lock() {
 	let args = ["--baseline".as_ref(), path.as_os_str()];
 	let out = dir.join("missing-next");
 	let _ = std::fs::remove_dir_all(&out);
-	let output = exporter("lock", &out, &targets, &args, &["--features", "next"])
-		.output()
-		.unwrap();
+	let output = refused(
+		&mut exporter("lock", &out, &targets, &args, &["--features", "next"]),
+		&out,
+		&[&path],
+	);
 	assert!(!out.exists(), "a refused export wrote {}", out.display());
 	assert!(!output.status.success());
 	let stderr = String::from_utf8_lossy(&output.stderr);
@@ -6071,9 +6091,8 @@ fn lock() {
 	)
 	.unwrap();
 	let args = ["--baseline".as_ref(), renamed.as_os_str()];
-	let other = exporter("lock", &dir.join("renamed"), &targets, &args, &[])
-		.output()
-		.expect("running rust2-ffi");
+	let out = dir.join("renamed");
+	let other = refused(&mut exporter("lock", &out, &targets, &args, &[]), &out, &[&renamed]);
 	assert!(!other.status.success(), "a baseline of another library passed");
 	let stderr = String::from_utf8_lossy(&other.stderr);
 	assert!(
@@ -6089,25 +6108,21 @@ fn lock() {
 	}
 	std::fs::write(&older, json).unwrap();
 	let args = ["--baseline".as_ref(), older.as_os_str()];
-	let read = exporter("lock", &dir.join("older"), &targets, &args, &[])
-		.output()
-		.expect("running rust2-ffi");
-	assert!(
-		read.status.success(),
-		"a baseline without sizes failed:\n{}",
-		String::from_utf8_lossy(&read.stderr)
-	);
+	let out = dir.join("older");
+	exported(&mut exporter("lock", &out, &targets, &args, &[]), &out, &[&older]);
+	// Each export with the baseline and the feature, which must break it.
+	let args = ["--baseline".as_ref(), baseline.as_os_str()];
 	let locked = |feature: &str| {
-		let args = ["--baseline".as_ref(), baseline.as_os_str()];
-		exporter("lock", &dir.join(feature), &targets, &args, &["--features", feature])
-			.output()
-			.expect("running rust2-ffi")
+		let out = dir.join(feature);
+		let cargo = ["--features", feature];
+		refused(&mut exporter("lock", &out, &targets, &args, &cargo), &out, &[&baseline])
 	};
-	let added = locked("added");
-	assert!(
-		added.status.success(),
-		"an addition broke the baseline:\n{}",
-		String::from_utf8_lossy(&added.stderr)
+	// An addition passes.
+	let out = dir.join("added");
+	exported(
+		&mut exporter("lock", &out, &targets, &args, &["--features", "added"]),
+		&out,
+		&[&baseline],
 	);
 	// Kotlin throws `samples` and `samples_set` apart under one error key, which the
 	// transcript, knowing no Kotlin type, refuses to resolve rather than name either class.
@@ -6134,13 +6149,12 @@ fn lock() {
 	let path = dir.join("legacy.json");
 	std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
 	let args = ["--baseline".as_ref(), path.as_os_str()];
-	let output = exporter("lock", &dir.join("legacy"), &targets, &args, &["--features", "added"])
-		.output()
-		.unwrap();
-	assert!(
-		output.status.success(),
-		"an addition broke a baseline without native exception keys:\n{}",
-		String::from_utf8_lossy(&output.stderr)
+	// An addition passes it too.
+	let out = dir.join("legacy");
+	exported(
+		&mut exporter("lock", &out, &targets, &args, &["--features", "added"]),
+		&out,
+		&[&path],
 	);
 	// A generator that respells a native type, such as an alias it renames, renames no class.
 	let mut respelled = original.clone();
@@ -6161,19 +6175,11 @@ fn lock() {
 	let path = dir.join("respelled.json");
 	std::fs::write(&path, serde_json::to_vec(&respelled).unwrap()).unwrap();
 	let args = ["--baseline".as_ref(), path.as_os_str()];
-	let output = exporter(
-		"lock",
-		&dir.join("respelled"),
-		&targets,
-		&args,
-		&["--features", "added"],
-	)
-	.output()
-	.unwrap();
-	assert!(
-		output.status.success(),
-		"respelling a native exception type broke the baseline:\n{}",
-		String::from_utf8_lossy(&output.stderr)
+	let out = dir.join("respelled");
+	exported(
+		&mut exporter("lock", &out, &targets, &args, &["--features", "added"]),
+		&out,
+		&[&path],
 	);
 	let names = locked("names");
 	assert!(!names.status.success(), "binding renames passed the lock");
@@ -6247,19 +6253,15 @@ fn lock() {
 		"Go Default rename missing:\n{stderr}"
 	);
 	let closure_base = dir.join("closure-base");
-	let output = export("lock", &closure_base, &targets, &["--features", "closures"]);
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	export("lock", &closure_base, &targets, &["--features", "closures"]);
 	let closure_baseline = closure_base.join("api.json");
 	let args = ["--baseline".as_ref(), closure_baseline.as_os_str()];
-	let output = exporter(
-		"lock",
-		&dir.join("closure-break"),
-		&targets,
-		&args,
-		&["--features", "closures,wrappers"],
-	)
-	.output()
-	.unwrap();
+	let out = dir.join("closure-break");
+	let output = refused(
+		&mut exporter("lock", &out, &targets, &args, &["--features", "closures,wrappers"]),
+		&out,
+		&[&closure_baseline],
+	);
 	assert!(!output.status.success());
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	for (language, new) in [
@@ -6294,7 +6296,7 @@ fn lock() {
 #[test]
 fn feature_of_dependency() {
 	let out = scratch().join("feature").join("out");
-	let output = export("api", &out, &[], &["--features", "bytes/std"]);
+	let output = refuse("api", &out, &[], &["--features", "bytes/std"]);
 	assert!(!output.status.success(), "exporting with bytes/std succeeded");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(

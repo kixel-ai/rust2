@@ -24,41 +24,52 @@ pub(crate) struct Step<'a> {
 	/// The files and directories the step reads besides its program, by content.
 	pub(crate) reads: &'a [&'a Path],
 	/// The files and directories it writes, which a replay needs as it left them; each is
-	/// removed before the step runs, so nothing an earlier run wrote outlives it.
+	/// removed before the step runs, so nothing an earlier run wrote outlives it, unless the
+	/// step updates them itself.
 	pub(crate) writes: &'a [&'a Path],
 }
 
 impl Step<'_> {
 	/// The output of `cmd`, which must succeed.
 	pub(crate) fn run(&self, cmd: &mut Command) -> Output {
-		let output = self.execute(cmd, false);
+		let output = self.execute(cmd, true, false);
 		super::check(cmd, &output);
 		output
 	}
 
-	/// The output of `cmd`, whether it succeeds or fails, as a compile a test expects to
-	/// fail does.
-	pub(crate) fn output(&self, cmd: &mut Command) -> Output {
-		self.execute(cmd, true)
+	/// The output of `cmd`, which must succeed, left to update its writes in place, as the
+	/// exporter does: it rewrites only what changed and prunes what it no longer writes, so a
+	/// build reading its files sees new times only where their content changed.
+	pub(crate) fn update(&self, cmd: &mut Command) -> Output {
+		let output = self.execute(cmd, true, true);
+		super::check(cmd, &output);
+		output
 	}
 
-	fn execute(&self, cmd: &mut Command, failure: bool) -> Output {
+	/// The output of `cmd`, which the test expects to fail, as a compile of a broken case.
+	pub(crate) fn output(&self, cmd: &mut Command) -> Output {
+		self.execute(cmd, false, false)
+	}
+
+	/// Only the outcome the test expects is kept and replayed: any other runs again, so a
+	/// failure that is not what the inputs make, such as a tool's own, never sticks. Nor is
+	/// a run a signal ended kept.
+	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
 		let key = key(cmd, self.reads);
-		// A failure recorded where one was expected is run again where none is.
 		if let Some(output) = self.replay(&key)
-			&& (output.status.success() || failure)
+			&& output.status.success() == success
 		{
 			return output;
 		}
 		// No stamp may outlive a run that stops partway.
 		remove(self.stamp);
-		for path in self.writes {
-			remove(path);
+		if !in_place {
+			for path in self.writes {
+				remove(path);
+			}
 		}
 		let output = super::output(cmd);
-		// A failed build is kept only where the test expects one: any other is run again,
-		// and one a signal ended may not be what its inputs make.
-		if (output.status.success() || failure) && output.status.code().is_some() {
+		if output.status.success() == success && output.status.code().is_some() {
 			self.record(&key, &output);
 		}
 		output
@@ -131,8 +142,9 @@ fn status(raw: i64) -> ExitStatus {
 	ExitStatus::from_raw(raw as u32)
 }
 
-/// What a step's output depends on besides its own files: its program, by path and version,
-/// its arguments, directory, and environment, and the content of each file it `reads`.
+/// What a step's output depends on besides its own files: its program, by path and version
+/// or, for the exporter, its bytes, its arguments, directory, and environment, and the
+/// content of each file it `reads`.
 fn key(cmd: &Command, reads: &[&Path]) -> String {
 	let (found, program) = program(cmd);
 	let mut key = format!("program {program:?}\nversion {:?}\n", version(&found));
@@ -196,6 +208,10 @@ fn version(found: &Path) -> String {
 		.clone();
 	once.get_or_init(|| {
 		let stem = found.file_stem().and_then(|stem| stem.to_str());
+		// The exporter the tests build, which prints no version: a build of it is its bytes.
+		if stem == Some("rust2-ffi") {
+			return format!("{:016x}", digest(&[found]));
+		}
 		let flag: &[&str] = match stem {
 			Some("go") => &["version"],
 			Some("kotlinc") => &["-version"],
@@ -223,9 +239,10 @@ fn version(found: &Path) -> String {
 }
 
 /// The inherited variables a compiler, linker, or JVM reads, by prefix, such as the Nix C
-/// wrapper's flags, the SDK an Apple or MSVC toolchain finds, and Go's; others, such as a
-/// shell's temporary directory, would make each run's key new. So would a directory on
-/// `PATH` in that temporary directory, such as a Cargo shim's session, which is left out.
+/// wrapper's flags, the SDK an Apple or MSVC toolchain finds, Go's, and those cargo and
+/// rustc read, which the exporter runs; others, such as a shell's temporary directory,
+/// would make each run's key new. So would a directory on `PATH` in that temporary
+/// directory, such as a Cargo shim's session, which is left out.
 fn inherited() -> &'static [(OsString, OsString)] {
 	const PREFIXES: &[&str] = &[
 		"PATH",
@@ -255,6 +272,9 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"VC",
 		"WINDOWSSDK",
 		"UCRT",
+		"CARGO",
+		"RUSTC",
+		"RUSTFLAGS",
 	];
 	// A Nix shell's own build directory, which each shell makes anew.
 	const VOLATILE: &[&str] = &["NIX_BUILD_TOP"];
