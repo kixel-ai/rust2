@@ -61,7 +61,7 @@ import * as TrackSubscription from "./react-native/TrackSubscription.ts";
 import * as Url from "./react-native/Url.ts";
 import * as Versions from "./react-native/Versions.ts";
 import * as Waiter from "./react-native/Waiter.ts";
-import type * as rt from "./react-native/rt.ts";
+import type * as std from "@rust2/std";
 
 // The host's globals, which the binding's types leave out.
 declare const process: { exit(code: number): never; stderr: { write(text: string): boolean } };
@@ -78,13 +78,13 @@ function expect(ok: boolean, what: string): void {
 }
 
 /** The value of `r`, which must be `Ok`. */
-function ok<T, E>(r: rt.Result<T, E>, what: string): T {
+function ok<T, E>(r: std.Result<T, E>, what: string): T {
 	if (!r.ok) throw new Error(`${what} failed`);
 	return r.value;
 }
 
 /** The error of `r`, which must be `Err`. */
-function err<T, E>(r: rt.Result<T, E>, what: string): E | undefined {
+function err<T, E>(r: std.Result<T, E>, what: string): E | undefined {
 	expect(!r.ok, what);
 	return r.ok ? undefined : r.error;
 }
@@ -95,7 +95,7 @@ function some<T>(v: T | undefined, what: string): T {
 	return v;
 }
 
-const text = (bytes: rt.Bytes | undefined): string | undefined =>
+const text = (bytes: std.Bytes | undefined): string | undefined =>
 	bytes === undefined ? undefined : String.fromCharCode(...bytes.slice());
 
 const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));

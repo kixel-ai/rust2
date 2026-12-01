@@ -1494,12 +1494,12 @@ def web_export(root, version="0.4.12"):
     web = root / "web"
     web.mkdir(parents=True)
     for stem in ("index", "rt", "glue", "Session"):
-        (web / f"{stem}.ts").write_text(f"// {stem}\n")
+        (web / f"{stem}.ts").write_text(f'// {stem}\nimport * as std from "@rust2/std";\n')
         (web / f"{stem}.js").write_text(f"// {stem}\n")
         (web / f"{stem}.d.ts").write_text(f"// {stem}\n")
     manifest = {"name": "moq-ffi", "version": version, "description": "generated", "type": "module",
                 "sideEffects": False, "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
-                "files": ["*.js", "*.d.ts", "moq.wasm"]}
+                "dependencies": {"@rust2/std": "^1.0.0"}, "files": ["*.js", "*.d.ts", "moq.wasm"]}
     (web / "package.json").write_text(package.json.dumps(manifest))
     (root / "moq.wasm").write_bytes(b"\0asm\1\0\0\0")
     return web
@@ -1524,9 +1524,22 @@ class Web(unittest.TestCase):
             self.assertEqual(manifest["repository"], {"type": "git", "url": "git+https://github.com/moq-dev/moq"})
             self.assertEqual(manifest["exports"]["."]["types"], "./index.d.ts")
             self.assertIn("LICENSE-MIT", manifest["files"])
+            self.assertEqual(manifest["dependencies"], {"@rust2/std": "^1.0.0"})
             config = package.json.loads((jsr / "jsr.json").read_text())
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
+            # JSR's modules import `@rust2/std` from JSR, by the range npm's depends on.
+            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "jsr:@rust2/std@^1.0.0";\n')
+
+    def test_refuses_a_dependency_besides_std(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = web_export(root / "export")
+            manifest = package.json.loads((web / "package.json").read_text())
+            manifest["dependencies"]["left-pad"] = "^1.0.0"
+            (web / "package.json").write_text(package.json.dumps(manifest))
+            with self.assertRaisesRegex(SystemExit, "not @rust2/std alone"):
+                package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
 
     def test_names_a_lone_license_file_for_jsr(self):
         with tempfile.TemporaryDirectory() as tmp:

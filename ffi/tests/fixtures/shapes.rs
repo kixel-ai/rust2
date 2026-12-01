@@ -2847,7 +2847,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		let Call { n, seed, .. } = *call;
 		let other = call.other();
 		let label = call.label();
-		let u = |seed: u64| format!("rt.u64FromBig({seed}n)");
+		let u = |seed: u64| format!("std.u64FromBig({seed}n)");
 		let make = |seed: u64| format!("s.make{n}({})", u(seed));
 		let digest = |v: &str| format!("${{dec(s.digest{n}({v}))}}");
 		let value = match call.kind {
@@ -2869,7 +2869,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 			Kind::Swap => {
 				// A value is passed in a place, which Rust writes back; an object is borrowed.
 				let declared = declaration(&source, &format!("swap{n}("));
-				let (v, after) = match declared.contains("v: rt.Place<") {
+				let (v, after) = match declared.contains("v: std.Place<") {
 					true => (format!("{{ v: plain({}) }}", make(seed)), "v.v"),
 					false => (make(seed), "v"),
 				};
@@ -2917,7 +2917,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 
 /// The web driver's head: what it imports, and Node's globals, which the binding's types
 /// leave out.
-const WEB_HEAD: &str = "import * as rt from \"./web/rt.ts\";
+const WEB_HEAD: &str = "import * as std from \"@rust2/std\";
 import * as s from \"./web/index.ts\";
 
 declare const process: {
@@ -2928,17 +2928,17 @@ declare const process: {
 const print = (line: string) => console.log(line);
 
 /** A `u64` in decimal. */
-const dec = (v: rt.u64) => (typeof v === \"number\" ? `${v}` : `${rt.u64ToBig(v)}`);
+const dec = (v: std.u64) => (typeof v === \"number\" ? `${v}` : `${std.u64ToBig(v)}`);
 
 /** `v` as a place holds it: the bytes Rust returned copied into arrays. */
-type Plain<T> = T extends rt.Bytes
+type Plain<T> = T extends std.Bytes
 	? Uint8Array<ArrayBuffer>
 	: T extends readonly unknown[]
 		? { -readonly [K in keyof T]: Plain<T[K]> }
 		: T;
 
 function plain<T>(v: T): Plain<T> {
-	if (v instanceof rt.Bytes) return v.slice() as Plain<T>;
+	if (v instanceof std.Bytes) return v.slice() as Plain<T>;
 	if (Array.isArray(v)) return v.map(plain) as Plain<T>;
 	return v as Plain<T>;
 }
@@ -3127,6 +3127,7 @@ fn round_trip(built: &Built, language: &str) {
 			let (module, _) = built.web();
 			let main = dir.join("main.ts");
 			step::mirror(&built.out.join("web"), &dir.join("web"));
+			super::install_std(&dir);
 			step::write(&main, web(built, calls));
 			// Type-checked as a caller's project would be, then run by Node.
 			let config = dir.join("tsconfig.json");

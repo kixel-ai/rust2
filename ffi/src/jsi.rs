@@ -459,7 +459,7 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// The value of type `ty` a call returned as `e`: bytes as an `rt.Bytes`, which may lend
+	/// The value of type `ty` a call returned as `e`: bytes as a `std.Bytes`, which may lend
 	/// Rust's buffer.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
@@ -1125,7 +1125,7 @@ impl Gen<'_> {
 				}
 				(ty, c) => {
 					call.lines.push(format!("{}{{}};", self.decl(c, &a)));
-					// Rust takes `Bytes` by value: an `rt.Bytes` passes a second owner of its
+					// Rust takes `Bytes` by value: a `std.Bytes` passes a second owner of its
 					// buffer, once nothing left to lower can throw.
 					let owned =
 						matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes);

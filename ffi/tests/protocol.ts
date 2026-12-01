@@ -12,6 +12,7 @@
 
 import * as api from "./web/index.ts";
 import * as rt from "./web/rt.ts";
+import * as std from "@rust2/std";
 import * as Counter from "./web/Counter.ts";
 import * as Draft from "./web/Draft.ts";
 import * as Ledger from "./web/Ledger.ts";
@@ -56,10 +57,10 @@ function status(e: unknown): string {
 	return `threw ${message}`;
 }
 
-const show = (v: rt.u64 | number | boolean) =>
-	typeof v === "boolean" ? (v ? "1" : "0") : typeof v === "number" ? String(v) : rt.u64ToBig(v).toString();
+const show = (v: std.u64 | number | boolean) =>
+	typeof v === "boolean" ? (v ? "1" : "0") : typeof v === "number" ? String(v) : std.u64ToBig(v).toString();
 
-type Value = rt.Handle | rt.Call<rt.u64 | number>;
+type Value = rt.Handle | std.Call<std.u64 | number>;
 
 async function run(text: string): Promise<string> {
 	const lines = text.split("\n").filter((line) => line !== "");
@@ -171,11 +172,11 @@ async function run(text: string): Promise<string> {
 				return "ok";
 			case "free": {
 				if (!kinds[Number(a)]!.includes("_")) throw new Error(`only a future frees: ${a}`);
-				at<rt.Call<number>>(a).cancel();
+				at<std.Call<number>>(a).cancel();
 				return "ok";
 			}
 			case "await":
-				return at<rt.Call<rt.u64 | number>>(a).then(show);
+				return at<std.Call<std.u64 | number>>(a).then(show);
 			case "drain":
 				return "ok";
 			default:

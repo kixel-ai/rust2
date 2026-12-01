@@ -20,7 +20,7 @@ import * as TrackConsumer from "./web/TrackConsumer.ts";
 import * as TrackInfo from "./web/TrackInfo.ts";
 import * as TrackProducer from "./web/TrackProducer.ts";
 import * as TrackSubscriber from "./web/TrackSubscriber.ts";
-import type * as rt from "./web/rt.ts";
+import type * as std from "@rust2/std";
 
 // Node's globals, which the binding's types leave out; a browser's page supplies the first two.
 declare const process: {
@@ -82,7 +82,7 @@ function end(start: Span, name: string, calls = n): Span {
 /** What the loops sum, kept so the JIT cannot drop the calls. */
 let sink = 0;
 
-function ok<T, E>(r: rt.Result<T, E>, what: string): T {
+function ok<T, E>(r: std.Result<T, E>, what: string): T {
 	if (!r.ok) throw new Error(`${what} failed`);
 	return r.value;
 }

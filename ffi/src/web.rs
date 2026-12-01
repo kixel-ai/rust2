@@ -9,7 +9,7 @@
 //! any call. A record is a plain object, an enum without data a union of its variants' names,
 //! an enum a union of objects tagged by variant, an object a handle disposed by
 //! `[Symbol.dispose]` or freed by the garbage collector, a trait an interface JavaScript
-//! implements, a `Result` an `rt.Result`, and an async function's value a promise that
+//! implements, a `Result` a `std.Result`, and an async function's value a promise that
 //! cancels. Names are each item's C name without the prefix: a type's in Pascal case, and a
 //! function's in camel case.
 //!
@@ -40,6 +40,12 @@ use crate::kotlin::strip_refs;
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
 const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
 const NODE_RUNTIME: &str = include_str!("../runtime/rt.node.ts");
+const STD: &str = include_str!("../runtime/std.ts");
+const STD_PACKAGE: &str = include_str!("../runtime/std.json");
+
+/// The npm package every binding's runtime imports what each export shares from, by its
+/// name: `@rust2/std`, of [`STD`].
+pub(crate) const STD_NAME: &str = "@rust2/std";
 
 /// The Rust runtime the crate's `web` feature builds.
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/web.rs");
@@ -165,6 +171,7 @@ const RESERVED: &[&str] = &[
 	"undefined",
 	"rt",
 	"g",
+	"std",
 ];
 
 /// How a C value crosses a wasm call: as one scalar, or through a pointer to its memory.
@@ -185,7 +192,7 @@ pub(crate) enum Cross {
 	Number,
 	/// A `bigint`: a 64-bit integer the runtime passes.
 	Big,
-	/// An `rt.u64` or `rt.i64`: a number while a safe integer, its limbs past that.
+	/// A `std.u64` or `std.i64`: a number while a safe integer, its limbs past that.
 	Wide,
 	/// A handle or a future's, by its id in the addon's table of addresses, which a call
 	/// holds: a closed handle's id is -1.
@@ -484,6 +491,9 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	if !jsi {
 		out.push_str("import * as g from \"./glue.ts\";\n");
 	}
+	if uses(&index.body, "std.") {
+		out.push_str(&std_import());
+	}
 	out.push_str(&type_imports(&index.refs, "index"));
 	if !index.renames.is_empty() {
 		let renames: Vec<String> = (index.renames.iter())
@@ -630,15 +640,17 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 const REACT_NATIVE: &str = "0.88.1";
 
 /// The npm package the binding is, named and versioned as the facade: each module by its
-/// name, the runtime's types as `<package>/rt`, and the module `cargo build` makes, which
-/// the package holds beside them.
+/// name, the runtime as `<package>/rt`, and the module `cargo build` makes, which the
+/// package holds beside them, depending on `@rust2/std`.
 fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	// By hand, since a condition's order is its precedence: `types` before `default`.
 	let json = |s: &str| serde_json::Value::from(s).to_string();
 	let module = |path: &str| format!("{{ \"types\": \"./{path}.d.ts\", \"default\": \"./{path}.js\" }}");
+	// The runtime's `@rust2/std`, of any version of this one's ABI as new as it.
+	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", std_version())));
 	if mode == Mode::Node {
 		return format!(
-			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
+			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"dependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
 			json(&facade.name),
 			json(&facade.version),
 			json(&format!(
@@ -647,6 +659,8 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 			)),
 			module("index"),
 			module("*"),
+			std_name = std_name,
+			std = std,
 		);
 	}
 	if mode == Mode::Jsi {
@@ -655,7 +669,7 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 		// codegen spec `specs/` holds, and the Rust library built for each in `libs/`.
 		let turbo = crate::jsi::module(lib);
 		return format!(
-			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./*\": {}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"cpp\", \"include\", \"specs\", \"ios\", \"android\", \"libs\", \"*.podspec\", \"react-native.config.cjs\"],\n\t\"peerDependencies\": {{\n\t\t\"react-native\": \">={REACT_NATIVE}\"\n\t}},\n\t\"codegenConfig\": {{\n\t\t\"name\": \"{turbo}Spec\",\n\t\t\"type\": \"modules\",\n\t\t\"jsSrcsDir\": \"specs\"\n\t}}\n}}\n",
+			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./*\": {}\n\t}},\n\t\"dependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"cpp\", \"include\", \"specs\", \"ios\", \"android\", \"libs\", \"*.podspec\", \"react-native.config.cjs\"],\n\t\"peerDependencies\": {{\n\t\t\"react-native\": \">={REACT_NATIVE}\"\n\t}},\n\t\"codegenConfig\": {{\n\t\t\"name\": \"{turbo}Spec\",\n\t\t\"type\": \"modules\",\n\t\t\"jsSrcsDir\": \"specs\"\n\t}}\n}}\n",
 			json(&facade.name),
 			json(&facade.version),
 			json(&format!(
@@ -664,10 +678,12 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 			)),
 			module("index"),
 			module("*"),
+			std_name = std_name,
+			std = std,
 		);
 	}
 	format!(
-		"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.wasm\": \"./{lib}.wasm\",\n\t\t\"./*\": {}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.wasm\"]\n}}\n",
+		"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.wasm\": \"./{lib}.wasm\",\n\t\t\"./*\": {}\n\t}},\n\t\"dependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.wasm\"]\n}}\n",
 		json(&facade.name),
 		json(&facade.version),
 		json(&format!(
@@ -676,6 +692,8 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 		)),
 		module("index"),
 		module("*"),
+		std_name = std_name,
+		std = std,
 	)
 }
 
@@ -689,7 +707,41 @@ fn module_imports(code: &str) -> String {
 	if uses(code, "g.") {
 		out.push_str("import * as g from \"./glue.ts\";\n");
 	}
+	if uses(code, "std.") {
+		out.push_str(&std_import());
+	}
 	out
+}
+
+/// The import of `@rust2/std`, as `std`.
+fn std_import() -> String {
+	format!("import * as std from \"{STD_NAME}\";\n")
+}
+
+/// The version of `@rust2/std` this rust2-ffi holds, whose major is `rust2_std::ABI`.
+pub(crate) fn std_version() -> String {
+	let package: serde_json::Value = serde_json::from_str(STD_PACKAGE).expect("std.json is JSON");
+	package["version"].as_str().expect("std.json has a version").to_string()
+}
+
+/// `@rust2/std` as npm takes it, into `dir`: its `package.json`, its TypeScript, the
+/// JavaScript and declarations made of it, and rust2's license files.
+pub(crate) fn write_std(dir: &std::path::Path) -> Result<(), String> {
+	let (js, dts) = crate::js::emit("std.ts", STD)?;
+	let files = [
+		("package.json", STD_PACKAGE),
+		("std.ts", STD),
+		("std.js", &js),
+		("std.d.ts", &dts),
+		("LICENSE-MIT", include_str!("../../LICENSE-MIT")),
+		("LICENSE-APACHE", include_str!("../../LICENSE-APACHE")),
+	];
+	std::fs::create_dir_all(dir).map_err(|err| format!("creating {}: {err}", dir.display()))?;
+	for (name, text) in files {
+		let path = dir.join(name);
+		std::fs::write(&path, text).map_err(|err| format!("writing {}: {err}", path.display()))?;
+	}
+	Ok(())
 }
 
 /// Whether `code` names `name` as a whole identifier, not a property, or for a `name`
@@ -928,25 +980,25 @@ impl<'a> Gen<'a> {
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
 			Type::Bool => "boolean".to_string(),
-			Type::Int(Int::U64) | Type::NonZero(Int::U64) => "rt.u64".to_string(),
-			Type::Int(Int::I64) | Type::NonZero(Int::I64) => "rt.i64".to_string(),
+			Type::Int(Int::U64) | Type::NonZero(Int::U64) => "std.u64".to_string(),
+			Type::Int(Int::I64) | Type::NonZero(Int::I64) => "std.i64".to_string(),
 			// React Native's targets hold a `usize` of 64 bits, past a safe integer.
-			Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if self.jsi || self.node => "rt.u64".to_string(),
-			Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if self.jsi || self.node => "rt.i64".to_string(),
-			Type::F32 => "rt.f32".to_string(),
-			Type::F64 => "rt.f64".to_string(),
+			Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if self.jsi || self.node => "std.u64".to_string(),
+			Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if self.jsi || self.node => "std.i64".to_string(),
+			Type::F32 => "std.f32".to_string(),
+			Type::F64 => "std.f64".to_string(),
 			Type::Int(_) | Type::NonZero(_) | Type::Char => "number".to_string(),
-			Type::U128 => "rt.u128".to_string(),
+			Type::U128 => "std.u128".to_string(),
 			Type::Str | Type::String => "string".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
-			Type::Path | Type::PathBuf => "rt.PathBuf".to_string(),
-			Type::Duration => "rt.Duration".to_string(),
-			Type::SocketAddr(Family::Any) => "rt.SocketAddr".to_string(),
-			Type::SocketAddr(Family::V4) => "rt.SocketAddrV4".to_string(),
-			Type::SocketAddr(Family::V6) => "rt.SocketAddrV6".to_string(),
-			Type::IpAddr(Family::Any) => "rt.IpAddr".to_string(),
-			Type::IpAddr(Family::V4) => "rt.Ipv4Addr".to_string(),
-			Type::IpAddr(Family::V6) => "rt.Ipv6Addr".to_string(),
+			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
+			Type::Duration => "std.Duration".to_string(),
+			Type::SocketAddr(Family::Any) => "std.SocketAddr".to_string(),
+			Type::SocketAddr(Family::V4) => "std.SocketAddrV4".to_string(),
+			Type::SocketAddr(Family::V6) => "std.SocketAddrV6".to_string(),
+			Type::IpAddr(Family::Any) => "std.IpAddr".to_string(),
+			Type::IpAddr(Family::V4) => "std.Ipv4Addr".to_string(),
+			Type::IpAddr(Family::V6) => "std.Ipv6Addr".to_string(),
 			Type::List(..) if let Some(block) = ty.block() => typed_array(block).to_string(),
 			Type::List(_, inner) => {
 				let inner = self.tt(inner);
@@ -956,11 +1008,11 @@ impl<'a> Gen<'a> {
 				}
 			}
 			Type::Waker => "() => void".to_string(),
-			Type::Reader => "rt.Reader".to_string(),
+			Type::Reader => "std.Reader".to_string(),
 			Type::Future => "Promise<unknown>".to_string(),
 			Type::Option(inner) => {
 				let none = match undefinable(inner) {
-					true => "rt.None",
+					true => "std.None",
 					false => "undefined",
 				};
 				format!("{} | {none}", self.tt(inner))
@@ -979,7 +1031,7 @@ impl<'a> Gen<'a> {
 					ok => self.tt(ok),
 				};
 				let ret = match &closure.err {
-					Some(err) => format!("rt.Result<{}, {}>", self.value(&closure.ok, &ok), self.tt(err)),
+					Some(err) => format!("std.Result<{}, {}>", self.value(&closure.ok, &ok), self.tt(err)),
 					None => ok,
 				};
 				format!("({}) => {ret}", params.join(", "))
@@ -1460,7 +1512,7 @@ impl<'a> Gen<'a> {
 			return self.checked(&wide, e);
 		}
 		match ty {
-			Type::NonZero(int) => format!("rt.nonZero({})", self.checked(&Type::Int(*int), e)),
+			Type::NonZero(int) => format!("std.nonZero({})", self.checked(&Type::Int(*int), e)),
 			Type::Int(int) => {
 				let (min, max): (i64, i64) = match int {
 					Int::U8 => (0, 0xff),
@@ -1471,9 +1523,9 @@ impl<'a> Gen<'a> {
 					Int::I32 | Int::Isize => (-0x8000_0000, 0x7fff_ffff),
 					Int::U64 | Int::I64 => return e.to_string(),
 				};
-				format!("rt.int({e}, {min}, {max}, \"{}\")", int.rust())
+				format!("std.int({e}, {min}, {max}, \"{}\")", int.rust())
 			}
-			Type::Char => format!("rt.char({e})"),
+			Type::Char => format!("std.char({e})"),
 			_ => e.to_string(),
 		}
 	}
@@ -1498,8 +1550,8 @@ impl<'a> Gen<'a> {
 			}
 			Type::Object(_) if self.node => format!("{e}.p"),
 			Type::Option(inner) if self.node && matches!(inner.base(), Type::Object(_)) => format!("({e}?.p ?? 0)"),
-			Type::Int(Int::U64) | Type::NonZero(Int::U64) => format!("rt.u64Big({})", self.checked(ty, e)),
-			Type::Int(Int::I64) | Type::NonZero(Int::I64) => format!("rt.i64Big({})", self.checked(ty, e)),
+			Type::Int(Int::U64) | Type::NonZero(Int::U64) => format!("std.u64Big({})", self.checked(ty, e)),
+			Type::Int(Int::I64) | Type::NonZero(Int::I64) => format!("std.i64Big({})", self.checked(ty, e)),
 			Type::Int(_) | Type::NonZero(_) | Type::Char => self.checked(ty, e),
 			Type::Enum(i) => {
 				let lower = self.enum_lower(*i);
@@ -1530,8 +1582,8 @@ impl<'a> Gen<'a> {
 				Int::I8 => format!("({e} << 24) >> 24"),
 				Int::I16 => format!("({e} << 16) >> 16"),
 				Int::I32 | Int::Isize => format!("{e} | 0"),
-				Int::U64 => format!("rt.u64OfBig({e})"),
-				Int::I64 => format!("rt.i64OfBig({e})"),
+				Int::U64 => format!("std.u64OfBig({e})"),
+				Int::I64 => format!("std.i64OfBig({e})"),
 			},
 			Type::Char => format!("{e} >>> 0"),
 			Type::Enum(i) => {
@@ -1727,7 +1779,7 @@ impl<'a> Gen<'a> {
 			Type::Record(i) if abi.api.records[*i].opaque.is_some() => {
 				let size = self.layout(&Ty::Struct(c.to_string())).size;
 				let t = self.tt(ty);
-				format!("void o;\n\treturn rt.opaqueMade(rt.mem().slice(p, p + {size})) as {t};")
+				format!("void o;\n\treturn std.opaqueMade(rt.mem().slice(p, p + {size})) as {t};")
 			}
 			Type::Record(i) => {
 				let record = &abi.api.records[*i];
@@ -1773,7 +1825,7 @@ impl<'a> Gen<'a> {
 				let at = offsets(self)[1];
 				let value = self.get_o(inner, &format!("p + {at}"));
 				let none = match undefinable(inner) {
-					true => "rt.None",
+					true => "std.None",
 					false => "undefined",
 				};
 				format!("return rt.dv().getUint8(p) !== 0 ? {value} : {none};")
@@ -1954,7 +2006,7 @@ impl<'a> Gen<'a> {
 				let at = offsets(self)[1];
 				let some = self.put(inner, "v", &format!("p + {at}"), take);
 				let none = match undefinable(inner) {
-					true => "rt.None",
+					true => "std.None",
 					false => "undefined",
 				};
 				let narrowed = match undefinable(inner) {
@@ -2063,12 +2115,12 @@ enum Shape {
 	Union(Vec<Vec<Ty>>),
 }
 
-/// Whether `ty` is bytes, which a call returns as an `rt.Bytes`.
+/// Whether `ty` is bytes, which a call returns as a `std.Bytes`.
 pub(crate) fn lends(ty: &Type) -> bool {
 	matches!(ty, Type::Slice | Type::Vec | Type::Bytes)
 }
 
-/// Whether a value of `ty` can be `undefined`, so its `Option` keeps `None` apart as `rt.None`.
+/// Whether a value of `ty` can be `undefined`, so its `Option` keeps `None` apart as `std.None`.
 pub(crate) fn undefinable(ty: &Type) -> bool {
 	matches!(ty.base(), Type::Unit | Type::Option(_))
 }
@@ -2409,8 +2461,8 @@ impl Gen<'_> {
 	/// The TypeScript type of Node's 64-bit integer `ty`, as its addon passes it.
 	fn wide_t(ty: &Ty) -> &'static str {
 		match ty {
-			Ty::Int(Int::I64 | Int::Isize) => "rt.i64",
-			_ => "rt.u64",
+			Ty::Int(Int::I64 | Int::Isize) => "std.i64",
+			_ => "std.u64",
 		}
 	}
 
@@ -2848,20 +2900,20 @@ impl Gen<'_> {
 			let value = match literal {
 				Literal::Bool(b) => b.to_string(),
 				// Past a safe integer, the type's constructor of its halves, by the type and
-				// not the sign: `i64::MAX` is an `rt.i64`.
+				// not the sign: `i64::MAX` is a `std.i64`.
 				Literal::Int(int @ (Int::U64 | Int::I64), v) if v.unsigned_abs() > (1 << 53) - 1 => {
 					let bits = v as u64;
 					match int {
-						Int::I64 => format!("rt.i64Of({}, {})", (bits >> 32) as u32 as i32, bits as u32),
-						_ => format!("rt.u64Of({}, {})", bits >> 32, bits as u32),
+						Int::I64 => format!("std.i64Of({}, {})", (bits >> 32) as u32 as i32, bits as u32),
+						_ => format!("std.u64Of({}, {})", bits >> 32, bits as u32),
 					}
 				}
 				Literal::Int(_, v) => v.to_string(),
 			};
 			let ty = match literal {
 				Literal::Bool(_) => "boolean",
-				Literal::Int(Int::U64, _) => "rt.u64",
-				Literal::Int(Int::I64, _) => "rt.i64",
+				Literal::Int(Int::U64, _) => "std.u64",
+				Literal::Int(Int::I64, _) => "std.i64",
 				Literal::Int(..) => "number",
 			};
 			let local = constant_local(&name);
@@ -2949,7 +3001,7 @@ impl Gen<'_> {
 					record.docs
 				);
 				format!(
-					"{}export type {name} = rt.Opaque<\"{name}\">;\n\n",
+					"{}export type {name} = std.Opaque<\"{name}\">;\n\n",
 					docs(&text, record.deprecated.as_deref(), "")
 				)
 			}
@@ -3086,17 +3138,17 @@ impl Gen<'_> {
 		let item = strip_refs(item);
 		// Typed as inside `next`'s return, which lends only bytes it returns directly.
 		let item_t = match lends(&item) {
-			true => "rt.Bytes".to_string(),
+			true => "std.Bytes".to_string(),
 			false => self.tt(&item),
 		};
 		let none = match undefinable(&item) {
-			true => "rt.None",
+			true => "std.None",
 			false => "undefined",
 		};
 		let (item_t, end) = match &method.err {
 			Some(err) => {
 				let err_t = self.tt(&strip_refs(err));
-				let item_t = format!("rt.Result<{}, {err_t}>", self.value(&item, &item_t));
+				let item_t = format!("std.Result<{}, {err_t}>", self.value(&item, &item_t));
 				(item_t, "then its `Err` last, if it fails")
 			}
 			None => (item_t, "until it gives `None`"),
@@ -3108,7 +3160,7 @@ impl Gen<'_> {
 			does."
 		);
 		let code = format!(
-			"{}export function {member}(self: {self_t}): rt.Stream<{item_t}> {{\n\treturn rt.values(() => {next}(self), {none}, {});\n}}\n\n",
+			"{}export function {member}(self: {self_t}): std.Stream<{item_t}> {{\n\treturn std.values(() => {next}(self), {none}, {});\n}}\n\n",
 			docs(&text, method.deprecated.as_deref(), ""),
 			method.err.is_some()
 		);
@@ -3119,14 +3171,14 @@ impl Gen<'_> {
 	/// JavaScript can wake and drop, unlike the function a parameter takes.
 	fn returned_t(&mut self, ty: &Type) -> String {
 		match ty {
-			Type::Waker => "rt.Waker".to_string(),
-			ty if lends(ty) => "rt.Bytes".to_string(),
-			Type::Option(inner) if lends(inner) => "rt.Bytes | undefined".to_string(),
+			Type::Waker => "std.Waker".to_string(),
+			ty if lends(ty) => "std.Bytes".to_string(),
+			Type::Option(inner) if lends(inner) => "std.Bytes | undefined".to_string(),
 			_ => self.tt(ty),
 		}
 	}
 
-	/// The value of type `ty` a call returns at `p`: bytes as an `rt.Bytes`, which may lend
+	/// The value of type `ty` a call returns at `p`: bytes as a `std.Bytes`, which may lend
 	/// Rust's buffer, as nothing inside another value does, since only a caller holding the
 	/// bytes alone disposes them.
 	fn returned(&mut self, ty: &Type, p: &str) -> String {
@@ -3137,12 +3189,12 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The TypeScript type of a parameter: bytes may also be an `rt.Bytes` a call returned,
+	/// The TypeScript type of a parameter: bytes may also be a `std.Bytes` a call returned,
 	/// which passes back with no copy.
 	fn param_t(&mut self, ty: &Type) -> String {
 		match ty {
-			ty if lends(ty) => "Uint8Array | rt.Bytes".to_string(),
-			Type::Option(inner) if lends(inner.base()) => "Uint8Array | rt.Bytes | undefined".to_string(),
+			ty if lends(ty) => "Uint8Array | std.Bytes".to_string(),
+			Type::Option(inner) if lends(inner.base()) => "Uint8Array | std.Bytes | undefined".to_string(),
 			Type::Box(inner) | Type::Ref(_, inner) => self.param_t(inner),
 			_ => self.tt(ty),
 		}
@@ -3348,7 +3400,7 @@ impl Gen<'_> {
 					"hash",
 					"Rust's `Hash`, which values Rust calls equal share.",
 					&format!("self: {name}"),
-					"rt.u64",
+					"std.u64",
 					lines,
 					format!("return {};", forward("hash", "self")),
 				);
@@ -3609,7 +3661,7 @@ impl Gen<'_> {
 			if param.ty.written() {
 				let inner = param.ty.base();
 				let t = self.tt(inner);
-				params.push(format!("{name}: rt.Place<{t}>"));
+				params.push(format!("{name}: std.Place<{t}>"));
 				let value = format!("{name}.v");
 				let line = self.pass(inner, c, &value, &a);
 				match self.holding && matches!(c, Ty::Handle { .. }) {
@@ -3703,13 +3755,13 @@ impl Gen<'_> {
 		let value_t = match &err {
 			Some(err) => {
 				let err_t = self.tt(err);
-				format!("rt.Result<{}, {err_t}>", self.value(&ok, &ok_t))
+				format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 			}
 			None => ok_t.clone(),
 		};
 		let ret_t;
 		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
-			ret_t = format!("rt.Call<{value_t}>");
+			ret_t = format!("std.Call<{value_t}>");
 			// Its outputs, without the thread check a future that is not `Send` polls with.
 			let poll_outs: Vec<(String, Ty)> = poll.params[2..]
 				.iter()
@@ -3729,12 +3781,12 @@ impl Gen<'_> {
 				_ => self.lift_outs(&function.ok, &ok),
 			};
 			let ready = match &err {
-				Some(_) => format!("rt.Ok({ready})"),
+				Some(_) => format!("std.Ok({ready})"),
 				None => ready,
 			};
 			let failed = err
 				.as_ref()
-				.map(|err| format!("rt.Err({})", self.get(err, "o_err", true)));
+				.map(|err| format!("std.Err({})", self.get(err, "o_err", true)));
 			let ret = self.invoke(poll, poll_args, &mut poll_lines);
 			let Ret::Value(r) = ret else {
 				unreachable!("a poll returns its state")
@@ -3750,7 +3802,7 @@ impl Gen<'_> {
 				Some(err) => {
 					let err_t = self.tt(err);
 					let ok_t = self.returned_t(&ok);
-					format!("rt.Result<{}, {err_t}>", self.value(&ok, &ok_t))
+					format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 				}
 				None => self.returned_t(&ok),
 			};
@@ -3779,9 +3831,9 @@ impl Gen<'_> {
 			let Ret::Value(r) = started else {
 				unreachable!("a start returns its state")
 			};
-			let mut cases = vec![format!("case 1:\n\treturn rt.ready({ready});")];
+			let mut cases = vec![format!("case 1:\n\treturn std.ready({ready});")];
 			if let Some(failed) = &failed {
-				cases.push(format!("case 2:\n\treturn rt.ready({failed});"));
+				cases.push(format!("case 2:\n\treturn std.ready({failed});"));
 			}
 			cases.push(format!(
 				"default:\n\treturn rt.pending({future}, g.{poll_name}, \"{}\");",
@@ -3815,7 +3867,7 @@ impl Gen<'_> {
 						true => r.to_string(),
 						false => format!("{r} !== 0"),
 					};
-					lines.push(format!("return {ok} ? rt.Ok({value}) : rt.Err({error});"));
+					lines.push(format!("return {ok} ? std.Ok({value}) : std.Err({error});"));
 				}
 				None if ok == Type::Unit => {}
 				None if outs.len() > writes.len() => {
@@ -3928,6 +3980,28 @@ mod tests {
 			"import * as rt from \"./rt.ts\";\nimport * as g from \"./glue.ts\";\n"
 		);
 		assert!(!uses("x.rt.y", "rt."));
+		assert_eq!(
+			module_imports("let v: std.u64 = 0;"),
+			"import * as std from \"@rust2/std\";\n"
+		);
+	}
+
+	/// `@rust2/std`'s major version is the ABI of the `rust2-std` this rust2-ffi writes, so a
+	/// change to what a runtime reaches of it, which bumps the ABI, is a new major.
+	#[test]
+	fn std_major_is_abi() {
+		let lib = include_str!("../runtime/std/lib.rs");
+		let abi = lib
+			.lines()
+			.find_map(|line| line.strip_prefix("pub const ABI: u32 = "))
+			.and_then(|rest| rest.strip_suffix(';'))
+			.expect("rust2-std declares its ABI");
+		let version = std_version();
+		assert_eq!(
+			version.split('.').next(),
+			Some(abi),
+			"@rust2/std {version} is not of ABI {abi}"
+		);
 	}
 
 	/// Node serves each 64-bit little-endian target, and no 32-bit pointer ABI of a 64-bit one.

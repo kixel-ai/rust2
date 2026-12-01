@@ -65,6 +65,9 @@ either, the lines that would are written commented out. Then, outside the reposi
   and the same secrets, the Portal token as `USERNAME` and `PASSWORD`, has the Portal
   validate the signed bundle and drops it unpublished.
 
+The web and React Native packages depend on `@rust2/std`, which rust2 publishes itself
+([The std packages](#the-std-packages)): the caller publishes its own packages alone.
+
 Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
 Called without a tag, such as from a nightly, it runs everything up to publication.
 A release that failed while publishing is recovered with **Re-run failed jobs**, which keeps
@@ -362,12 +365,15 @@ the builder unpacks over its checkout before reading the checks.
     it. The npm package is the JavaScript, declarations, and module, named
     `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`;
     the JSR package is the TypeScript and module with a `jsr.json` exporting each module by
-    name, refused past JSR's 20 MiB. The example runs for `wasm32-wasip1` under Node's WASI,
+    name, refused past JSR's 20 MiB. The npm package depends on `@rust2/std` by the range
+    the export's `package.json` names, and the JSR package's modules import it as
+    `jsr:@rust2/std@<range>`; beside them, `std/` holds the `@rust2/std` this rust2 holds,
+    packed for both ([The std packages](#the-std-packages)). The example runs for `wasm32-wasip1` under Node's WASI,
     native Rust on the binding's target. A new npm project installs the tarball, as an
-    app would, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
+    app would, with that `@rust2/std`, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
     bundled by Vite and by webpack into a browser's script that Node runs, each finding the
     module where `load` looks by default; and `deno publish --dry-run` checks the JSR
-    package, its types against Deno's included.
+    package, its types against Deno's included, in a workspace with that `@rust2/std`.
 14. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,
@@ -383,11 +389,12 @@ the builder unpacks over its checkout before reading the checks.
     failing on the same categories, since a static library holds no resources. The slices
     of each platform must link the same libraries. The XCFramework is made twice, which
     must be the same bytes. The npm package, `@<scope>/<crate>-rn`, takes Cargo's
-    description, license, and URLs, and is packed by `npm pack`; its SBOM is the C ABI's
+    description, license, and URLs, depends on `@rust2/std` as the web's does, with
+    `std/` beside it, and is packed by `npm pack`; its SBOM is the C ABI's
     crates'. A new app at React Native 0.88.1, the package's floor, made by the community
-    CLI's `init`, installs the tarball, as an app would; esbuild bundles the
-    `react-native-check`, or else a `load()`, leaving its imports of React Native and the
-    package to Metro, and it runs as the app starts, logging what it printed. It is built
+    CLI's `init`, installs the tarball, as an app would, with that `@rust2/std`; esbuild bundles the
+    `react-native-check`, or else a `load()`, leaving its imports of React Native, the
+    package, and `@rust2/std` to Metro, so the two share one copy, and it runs as the app starts, logging what it printed. It is built
     for release for each of the four ABIs and run on an x86_64 emulator at API 35, and
     built for release for an iOS device and for the simulator and run on a simulator. With
     an `example`, each must print native Rust's stdout byte for byte, the example's built
@@ -401,6 +408,28 @@ script generated from it, and on moq's
 stand-in facade at the exporter's moq pin, through `moq/moq.py`, `moq/moq.swift`,
 `moq/moq.cpp`, `moq/moq.go`, `moq/moq.kt`, `moq/moq.dart`, and through React Native's
 package `moq/moq.ts`, with its wasm32 stand-in as the web package.
+
+## The std packages
+
+What every export's bindings share is a package of rust2's own, which rust2 publishes once
+per version for every export to depend on, so two exports in one app agree on its types:
+`@rust2/std` on npm and JSR, which the web, Node, and React Native bindings import
+([TypeScript (web)](/ffi/README.md#typescript-web)). Its major version is
+`rust2_std::ABI`, and a change that keeps the ABI bumps its minor or patch version, in
+[`runtime/std.json`](/ffi/runtime/std.json). A binding depends on `^<version>` of the one
+it was generated with, so a later minor version serves it, and another ABI's never does.
+
+- **Publishing**: [`std.yml`](/.github/workflows/std.yml) runs on each push to main that
+  changes what the package is made of. `package.py std --out <dir>` packs the npm tarball
+  and the JSR package from `rust2-ffi --std`, and a job each publishes it to npm, by
+  trusted publishing with provenance, and to JSR, through OIDC. A version a registry holds
+  already is skipped, but npm's must hold the same files, or the job fails: the change
+  needed a version bump. A binding's release needs its version of `@rust2/std` on both
+  registries first, as JSR refuses a package whose import it cannot resolve.
+- **Checking**: the builder packs the `@rust2/std` of its rust2 checkout beside each
+  package that depends on it, as `std/`, and the consumers install it with the binding, so a
+  release checks the binding against the `@rust2/std` it was generated with, published yet
+  or not. rust2's own tests install the same into each binding's `node_modules`.
 
 ## Sizes
 

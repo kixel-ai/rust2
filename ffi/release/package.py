@@ -1543,12 +1543,64 @@ def exporter(manifest, features, *args):
     for target in (str(a) for a in args):
         if target in RN_ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
+    rust2_ffi("--manifest-path", manifest, *args, *cargo, env=env)
+
+
+def rust2_ffi(*args, env=None):
+    """Run rust2-ffi from this checkout with `args`."""
     # Under mbx's shim (the dev shell's), the exporter runs without the $CARGO `cargo run` hands it,
     # which names the cargo the shim chains to, so its checks would compile every crate uncached.
     # Outside it, as on macOS's runners, /usr/bin/env would drop the nightly's library paths.
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
-    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", "--manifest-path", manifest,
-        *args, *cargo, cwd=ROOT / "ffi", env=env)
+    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", *args, cwd=ROOT / "ffi", env=env)
+
+
+# The npm and JSR package every web and React Native binding imports what each export shares
+# from, which rust2 publishes once per `rust2_std::ABI`, its major version.
+STD_NAME = "@rust2/std"
+
+
+def std_package(out):
+    """`@rust2/std` as this checkout holds it, which `rust2-ffi --std` writes, in `out`: its npm
+    tarball, beside the package as `npm/`, and its JSR package as `jsr/`. A binding's consumers
+    install it, so they check the binding against the `@rust2/std` it was generated with, whether
+    or not a registry holds that version yet."""
+    out = Path(out).resolve()
+    if out.exists():
+        shutil.rmtree(out)
+    written = out / "written"
+    rust2_ffi("--std", written)
+    npm, jsr = out / "npm", out / "jsr"
+    shutil.copytree(written / "web", npm)
+    shutil.rmtree(written)
+    manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
+    if manifest["name"] != STD_NAME:
+        raise SystemExit(f"rust2-ffi --std wrote {manifest['name']}, not {STD_NAME}")
+    jsr.mkdir()
+    for name in ("std.ts", "LICENSE-MIT", "LICENSE-APACHE"):
+        shutil.copy(npm / name, jsr / name)
+    config = {"name": STD_NAME, "version": manifest["version"], "license": manifest["license"], "exports": "./std.ts"}
+    (jsr / "jsr.json").write_text(json.dumps(config, indent="\t") + "\n", newline="\n", encoding="utf-8")
+    packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
+    if not (out / packed).is_file():
+        raise SystemExit(f"npm pack wrote no {packed}")
+    return out / packed
+
+
+def std_tarball(dist):
+    """The `@rust2/std` tarball a build packed into `dist/std`."""
+    tarballs = list((Path(dist) / "std").glob("*.tgz"))
+    if len(tarballs) != 1:
+        raise SystemExit(f"{dist}/std holds {len(tarballs)} npm tarballs of {STD_NAME}")
+    return tarballs[0]
+
+
+def jsr_imports(ts, dependencies):
+    """The TypeScript module `ts` importing each of the npm `dependencies` as JSR serves it,
+    `jsr:<name>@<range>`, as a JSR package names what it imports."""
+    for name, spec in dependencies.items():
+        ts = ts.replace(f'from "{name}";', f'from "jsr:{name}@{spec}";')
+    return ts
 
 
 def version_key(version):
@@ -1941,10 +1993,10 @@ def tar_diff(one, two):
 
 
 def same(first, second):
-    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, the Go module's included, are the same bytes, naming what differs."""
+    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, `@rust2/std`'s included, the Go module's included, are the same bytes, naming what differs."""
     found = {}
     patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "react-native/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip", "dart/*",
-                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "*.cdx.json")
+                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
     names = sorted(found[Path(first)])
@@ -2905,12 +2957,16 @@ def web_package(info, web_dir, wasm, scope, out):
         shutil.copy(wasm, part / f"{lib}.wasm")
         for path in files:
             shutil.copy(path, part / (jsr_names[path] if part == jsr else path.name))
+    dependencies = manifest.get("dependencies", {})
+    if set(dependencies) != {STD_NAME}:
+        raise SystemExit(f"the export's package.json depends on {sorted(dependencies)}, not {STD_NAME} alone")
     modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
             shutil.copy(path, npm)
         elif path.suffix == ".ts":
-            shutil.copy(path, jsr)
+            (jsr / path.name).write_text(jsr_imports(path.read_text(encoding="utf-8"), dependencies), newline="\n",
+                                         encoding="utf-8")
             modules.append(path.stem)
     if "index" not in modules:
         raise SystemExit(f"{web_dir} holds no web binding")
@@ -3841,6 +3897,7 @@ def web(args):
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
     npm, _ = web_package(info, export_dir / "web", wasm, args.scope, out)
+    std_package(out / "std")
     # Its own, as the web crate's dependencies are not the native export's.
     (out / "sbom.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "web"))
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
@@ -3887,6 +3944,7 @@ def consume_web(dist, check, native):
     if len(tarballs) != 1:
         raise SystemExit(f"{dist} holds {len(tarballs)} npm tarballs")
     name = json.loads((dist / "npm" / "package.json").read_text(encoding="utf-8"))["name"]
+    std = std_tarball(dist)
     if check:
         check_program_in(check, ("check.ts",))
     expected = Path(native).read_bytes() if native and check else None
@@ -3902,7 +3960,9 @@ def consume_web(dist, check, native):
         else:
             (clean / "check.ts").write_text(
                 f"import * as binding from {json.dumps(name)};\n\nawait binding.load();\n", encoding="utf-8")
-        manifest = {"type": "module", "private": True, "dependencies": {name: f"file:{tarballs[0]}"},
+        # The binding's `@rust2/std` its build packed, which a registry may not hold yet.
+        manifest = {"type": "module", "private": True,
+                    "dependencies": {name: f"file:{tarballs[0]}", STD_NAME: f"file:{std}"},
                     "devDependencies": BUNDLERS}
         (clean / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=clean, capture_output=True)
@@ -3932,8 +3992,13 @@ def consume_web(dist, check, native):
             "Vite": ["node", bundled[0]],
             "webpack": ["node", "webpack/check.js"],
         }
-        # JSR's own checks of the TypeScript package, its types against Deno's included.
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=dist / "jsr", capture_output=True,
+        # JSR's own checks of the TypeScript package, its types against Deno's included, in a
+        # workspace with the `@rust2/std` its build packed, which its `jsr:` import resolves to.
+        jsr = clean / "jsr"
+        shutil.copytree(dist / "jsr", jsr / "binding")
+        shutil.copytree(dist / "std" / "jsr", jsr / "std")
+        (jsr / "deno.json").write_text('{ "workspace": ["./std", "./binding"] }\n', encoding="utf-8")
+        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,
@@ -4100,6 +4165,7 @@ def react_native_package(info, manifest_path, export, android, ios, natives, sco
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
     print(f"{packed}: {(out / packed).stat().st_size} bytes", file=sys.stderr)
+    std_package(out / "std")
     return out / packed
 
 
@@ -4199,7 +4265,9 @@ const result = await esbuild.build({
 			name: "metro",
 			setup(build) {
 				build.onResolve({ filter: /.*/ }, (args) => {
-					if (args.path !== "react-native" && args.path !== name && !args.path.startsWith(`${name}/`)) return undefined;
+					// `@rust2/std` too, so the check and the package share one copy, as an app's do.
+					const metro = args.path === "react-native" || args.path === "@rust2/std" || args.path === name || args.path.startsWith(`${name}/`);
+					if (!metro) return undefined;
 					imported.add(args.path);
 					return { path: args.path, namespace: "metro" };
 				});
@@ -4218,14 +4286,15 @@ writeFileSync("check/imports.js", `module.exports = {\n${entries.join("\n")}\n};
 """
 
 
-def rn_app(work, tarball, name, check):
+def rn_app(work, tarball, std, name, check):
     """A new React Native app at the release the package is tested with, depending on the
-    tarball, whose entry runs the check, or else a load, bundled for Metro."""
+    tarball and the `@rust2/std` tarball its build packed, whose entry runs the check, or else
+    a load, bundled for Metro."""
     run("npx", "--yes", f"@react-native-community/cli@{RN_CLI}", "init", "Consumer", "--version", REACT_NATIVE,
         "--skip-git-init", "--install-pods", "false", "--package-name", FLUTTER_APP, "--pm", "npm", cwd=work,
         capture_output=True)
     app = work / "Consumer"
-    run("npm", "install", "--no-audit", "--no-fund", tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
+    run("npm", "install", "--no-audit", "--no-fund", std, tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
     checks = app / "check"
     if check:
         shutil.copytree(check, checks)
@@ -4256,7 +4325,7 @@ def consume_react_native(dist, platform, check, native):
     if check:
         check_program_in(check, ("check.ts",))
     with tempfile.TemporaryDirectory() as raw:
-        app = rn_app(Path(raw), tarballs[0], name, check)
+        app = rn_app(Path(raw), tarballs[0], std_tarball(dist), name, check)
         if platform == "android":
             printed, expected = rn_android(app, native)
         else:
@@ -4549,6 +4618,8 @@ def main():
     p.add_argument("--version", default="", help="the release's version, which the crate's must equal")
     p.add_argument("--example", default="")
     p.add_argument("--out", required=True)
+    p = sub.add_parser("std", help="pack @rust2/std, which every web and React Native binding imports, for npm and JSR")
+    p.add_argument("--out", required=True)
     p = sub.add_parser("consume-web", help="run a check program, or a load, on the installed npm package")
     p.add_argument("--dist", required=True, help="what `web` wrote")
     p.add_argument("--check")
@@ -4689,6 +4760,10 @@ def main():
             print("## API\n\nThe first release.\n", end="")
     elif args.command == "web":
         web(args)
+    elif args.command == "std":
+        std = std_package(args.out)
+        report_sizes(f"{STD_NAME} npm package", [std], "npm")
+        report_sizes(f"{STD_NAME} JSR package", [std.parent / "jsr"], "jsr")
     elif args.command == "consume-web":
         consume_web(args.dist, args.check, args.native)
     elif args.command == "react-native":

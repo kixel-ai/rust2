@@ -1,121 +1,52 @@
 // The runtime every generated web binding imports, which rust2-ffi copies beside it: the
-// module and its memory, the stack a call lowers its values into, handles, Rust's integers
-// past 32 bits, futures as promises, what JavaScript implements for Rust, and the web APIs
-// that stand in for what the module's std imports.
+// module and its memory, the stack a call lowers its values into, handles, the lender of
+// Rust's buffers to `@rust2/std`'s `Bytes`, futures as promises, what JavaScript implements
+// for Rust, and the web APIs that stand in for what the module's std imports. What every
+// export shares is `@rust2/std`'s.
+
+import {
+	Bytes,
+	bytesClosed,
+	bytesFromCopy,
+	bytesFromLender,
+	bytesRead,
+	bytesRelease,
+	Cancelled,
+	i64OfBig,
+	opaqueBytes,
+	statusError,
+	u64Of,
+	u64OfBig,
+	type Call,
+	type Duration,
+	type f32,
+	type F32Nan,
+	type f64,
+	type F64Nan,
+	type i64,
+	i64Of,
+	i64Halves,
+	int,
+	u64Halves,
+	type IpAddr,
+	type Ipv4Addr,
+	type Ipv6Addr,
+	type Lender,
+	type Opaque,
+	type PathBuf,
+	type Reader,
+	type SeekFrom,
+	type SocketAddr,
+	type SocketAddrV4,
+	type SocketAddrV6,
+	type u128,
+	type U128Limbs,
+	type u64,
+	type Waker,
+} from "@rust2/std";
 
 // #region shared
-// `Symbol.dispose` where the engine lacks it, as stable Safari does: the registry's symbol,
-// which esbuild's `using` helper falls back to too, though TypeScript's throws without one.
-// It runs before any class below keys a method on it.
-if (!Symbol.dispose) Object.defineProperty(Symbol, "dispose", { value: Symbol.for("Symbol.dispose") });
-
 declare const brand: unique symbol;
-
-/** A `u64` past 2^53: its high and low 32 bits, each a uint32. */
-export type U64Limbs = { readonly hi: number; readonly lo: number; readonly [brand]: "u64" };
-/** An `i64` past 2^53 in magnitude: its high 32 bits as an int32, and its low as a uint32. */
-export type I64Limbs = { readonly hi: number; readonly lo: number; readonly [brand]: "i64" };
-/** A `u128` past 2^53: four 32-bit limbs, `hi`, `w2`, `w1`, and `lo`, each a uint32. */
-export type U128Limbs = {
-	readonly hi: number;
-	readonly w2: number;
-	readonly w1: number;
-	readonly lo: number;
-	readonly [brand]: "u128";
-};
-
-/**
- * A number of the Rust integer type `T`: its brand is type-only, so a plain number, such
- * as a literal, passes for any.
- */
-type Num<T extends string> = number & { readonly [brand]?: T };
-
-/**
- * Rust's `u64`: a number while it is a safe integer, at most 2^53 - 1, and its limbs past
- * that. Each value has one form, so two compare with `===` only as numbers.
- */
-export type u64 = Num<"u64"> | U64Limbs;
-/** Rust's `i64`: a number while it is a safe integer, and its limbs past that. */
-export type i64 = Num<"i64"> | I64Limbs;
-/** Rust's `u128`: a number while it is a safe integer, and its limbs past that. */
-export type u128 = Num<"u128"> | U128Limbs;
-
-/** An `f32` NaN other than `NaN`, which stands for Rust's `f32::NAN`: its bits, a uint32. */
-export type F32Nan = { readonly bits: number; readonly [brand]: "f32" };
-/** An `f64` NaN other than `NaN`, which stands for Rust's `f64::NAN`: its high and low 32
- * bits, each a uint32. */
-export type F64Nan = { readonly hi: number; readonly lo: number; readonly [brand]: "f64" };
-
-/**
- * Rust's `f32`: a number, `NaN` among them as Rust's `f32::NAN`, and the bits of any other
- * NaN, which no number keeps: an engine may quiet or canonicalize a NaN it converts. Each
- * value has one form.
- */
-export type f32 = Num<"f32"> | F32Nan;
-/** Rust's `f64`: a number, `NaN` as `f64::NAN`, and the bits of any other NaN. */
-export type f64 = Num<"f64"> | F64Nan;
-
-/** Rust's `Result`: `{ ok: true, value }` or `{ ok: false, error }`. */
-export type Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
-
-/** An `Ok`. */
-export function Ok<T>(value: T): Result<T, never> {
-	return { ok: true, value };
-}
-
-/** An `Err`. */
-export function Err<E>(error: E): Result<never, E> {
-	return { ok: false, error };
-}
-
-/** The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. */
-export const None: unique symbol = Symbol("None");
-export type None = typeof None;
-
-/** A place a call writes back what Rust left a `&mut` value as, in `v`. */
-export type Place<T> = { v: T };
-
-// The key only `opaqueMade` holds, and the private field's accessors.
-const minting: unique symbol = Symbol("minting");
-let made: (bytes: Uint8Array) => Opaque;
-let bytesOf: (v: Opaque) => Uint8Array | undefined;
-
-// Its brand, which a class field keyed by a symbol would not declare without a type checker.
-export interface Opaque<T extends string = string> {
-	readonly [brand]: T;
-}
-
-/**
- * A `Copy` type whose fields are private: its bytes, which only Rust makes or reads, so
- * JavaScript copies one but never makes one.
- */
-export class Opaque<T extends string = string> {
-	// Private, so no caller makes or changes one: the bytes may hold what Rust forbids, such
-	// as a zero `NonZero`.
-	readonly #bytes: Uint8Array;
-	private constructor(bytes: Uint8Array, key: symbol) {
-		if (key !== Opaque.#minting) throw new TypeError("only Rust makes an opaque value");
-		this.#bytes = bytes;
-	}
-	// The key, whose initializer hands out the makers: not a static block, which React Native's
-	// Babel preset refuses.
-	static #minting = (() => {
-		made = (bytes) => new Opaque(bytes, minting);
-		bytesOf = (v) => (#bytes in v ? v.#bytes : undefined);
-		return minting;
-	})();
-}
-
-/** The generated glue's only: the opaque value of bytes Rust wrote. */
-export function opaqueMade(bytes: Uint8Array): Opaque {
-	return made(bytes);
-}
-
-/** Rust's `Duration`: whole seconds, and the nanoseconds below one. */
-export type Duration = { readonly secs: u64; readonly nanos: number };
-
-/** Rust's `PathBuf`: the path's bytes as the OS holds them, which may not be UTF-8. */
-export type PathBuf = { readonly bytes: Uint8Array };
 
 /** The path of `text`, as UTF-8: a lone surrogate throws, as no Rust string holds one. */
 export function pathFrom(text: string): PathBuf {
@@ -126,60 +57,6 @@ export function pathFrom(text: string): PathBuf {
 export function pathText(path: PathBuf): string {
 	return loose.decode(path.bytes);
 }
-
-/** Rust's `Ipv4Addr`: its 4 bytes in network order. */
-export type Ipv4Addr = { readonly octets: Uint8Array };
-/** Rust's `Ipv6Addr`: its 16 bytes in network order. */
-export type Ipv6Addr = { readonly octets: Uint8Array };
-/** Rust's `IpAddr`. */
-export type IpAddr = { readonly tag: "V4"; readonly _0: Ipv4Addr } | { readonly tag: "V6"; readonly _0: Ipv6Addr };
-/** Rust's `SocketAddrV4`. */
-export type SocketAddrV4 = { readonly ip: Ipv4Addr; readonly port: number };
-/** Rust's `SocketAddrV6`: with its flow label and scope. */
-export type SocketAddrV6 = {
-	readonly ip: Ipv6Addr;
-	readonly port: number;
-	readonly flowinfo: number;
-	readonly scopeId: number;
-};
-/** Rust's `SocketAddr`. */
-export type SocketAddr =
-	| { readonly tag: "V4"; readonly _0: SocketAddrV4 }
-	| { readonly tag: "V6"; readonly _0: SocketAddrV6 };
-
-/** Where a reader's seek counts from, as Rust's `SeekFrom` does. */
-export type SeekFrom = "Start" | "Current" | "End";
-
-/**
- * Bytes Rust reads and seeks, as its `Read + Seek`, lent for the call it is passed to.
- * What either method throws reaches Rust as an `io::Error` of its message.
- */
-export interface Reader {
-	/** Read up to `buffer.length` bytes into `buffer`, returning how many: 0 only at the end. */
-	read(buffer: Uint8Array): number;
-	/**
-	 * Move to `offset` from `from`, returning the position from the start. From `"Start"`,
-	 * `offset` is a `u64`, else an `i64`.
-	 */
-	seek(offset: u64 | i64, from: SeekFrom): u64;
-}
-
-/** The value of a call into Rust's async API: a promise of its result, which `cancel` cancels. */
-export type Call<T> = Promise<T> & {
-	/** Cancel it in Rust unless it finished, losing nothing: it then rejects with `Cancelled`. */
-	cancel(): void;
-};
-
-/** What a cancelled `Call` rejects with. */
-export class Cancelled extends Error {
-	constructor() {
-		super("Cancelled");
-		this.name = "Cancelled";
-	}
-}
-
-/** A waker Rust returned: `wake` wakes its task through Rust, and disposing it drops it. */
-export type Waker = { wake(): void; [Symbol.dispose](): void };
 // #endregion shared
 
 /**
@@ -187,7 +64,7 @@ export type Waker = { wake(): void; [Symbol.dispose](): void };
  * `n` bytes. It returns nothing, so the bytes never reach a caller to change.
  */
 export function opaquePut(v: Opaque, n: number, p: number): void {
-	const bytes = bytesOf(v);
+	const bytes = opaqueBytes(v);
 	if (bytes === undefined || bytes.length !== n) throw new RangeError("a value Rust made is no other's");
 	mem().set(bytes, p);
 }
@@ -396,18 +273,8 @@ export function alloc(size: number, align: number): number {
 /** Throw unless the call `what` wrote no status at `p`: a run-time check failed. */
 export function status(p: number, what: string): void {
 	const n = dv().getInt32(p, true);
-	if (n !== 0) throw new Error(`${what}: ${STATUSES[n - 1] ?? "an unknown status"}`);
+	if (n !== 0) throw statusError(n, what);
 }
-
-const STATUSES = [
-	"a handle's value was moved out",
-	"a handle is borrowed exclusively",
-	"a handle is already borrowed",
-	"a handle is borrowed on another thread",
-	"a handle a call lent is borrowed exclusively or moved out",
-	"a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed",
-	"a value that is not Send is used on another thread than the one that made it",
-];
 
 /**
  * How many of the latest owned handles and lent bytes returned the nursery holds: one
@@ -419,7 +286,7 @@ const STATUSES = [
 const NURSERY = 64;
 
 /** The nursery, oldest at [next] once full. Each knows its slot, so disposing clears it. */
-const nursery: (Handle | Bytes | undefined)[] = new Array(NURSERY).fill(undefined);
+const nursery: (Handle | Lent | undefined)[] = new Array(NURSERY).fill(undefined);
 let next = 0;
 
 /** A slot of what is in the nursery is its index; of what left it, one of these. */
@@ -427,7 +294,7 @@ const REGISTERED = -1;
 const UNREGISTERED = -2;
 
 /** Put `x` in the nursery, pushing out the oldest: its slot. */
-function nurse(x: Handle | Bytes): number {
+function nurse(x: Handle | Lent): number {
 	const i = next;
 	next = (i + 1) & (NURSERY - 1);
 	const old = nursery[i];
@@ -437,9 +304,9 @@ function nurse(x: Handle | Bytes): number {
 }
 
 /** Push `x` out of the nursery, registering it unless disposed. */
-function evict(x: Handle | Bytes): void {
+function evict(x: Handle | Lent): void {
 	if (x instanceof Handle) x.evict();
-	else bytesEvict(x);
+	else lentEvict(x);
 }
 
 /**
@@ -623,148 +490,10 @@ export function put32(p: number, v: number): void {
 	dv().setUint32(p, v, true);
 }
 
-// #region shared
-// Integers.
-
 const TWO32 = 4294967296;
 /** The bits of Rust's `f32::NAN`, and the high bits of its `f64::NAN`, whose low are 0. */
 const F32_NAN = 0x7fc00000;
 const F64_NAN_HI = 0x7ff80000;
-
-/** `v`, unless it is no integer from `min` through `max`, which throws naming `what`. */
-export function int(v: number, min: number, max: number, what: string): number {
-	if (Number.isInteger(v) && v >= min && v <= max) return v;
-	throw new RangeError(`${v} is no ${what}`);
-}
-
-/** A `NonZero`'s integer, which throws if zero. */
-export function nonZero<T extends number | u64 | i64>(v: T): T {
-	if (v === 0) throw new RangeError("a NonZero is zero");
-	return v;
-}
-
-/** An `f32` as a number: a NaN of its own bits as `NaN`, which loses them. */
-export function f32Number(v: f32): number {
-	return typeof v === "number" ? v : NaN;
-}
-
-/** An `f64` as a number: a NaN of its own bits as `NaN`, which loses them. */
-export function f64Number(v: f64): number {
-	return typeof v === "number" ? v : NaN;
-}
-
-/** A `char`: a Unicode scalar value. */
-export function char(v: number): number {
-	if (Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff)) return v;
-	throw new RangeError(`${v} is no char`);
-}
-
-/** The `u64` of its halves, each a uint32. */
-export function u64Of(hi: number, lo: number): u64 {
-	return hi < 0x200000 ? hi * TWO32 + lo : ({ hi, lo } as U64Limbs);
-}
-
-/** The `i64` of its halves, `hi` an int32 and `lo` a uint32. */
-export function i64Of(hi: number, lo: number): i64 {
-	if (hi >= -0x200000 && hi < 0x200000) {
-		const v = hi * TWO32 + lo;
-		if (Number.isSafeInteger(v)) return v;
-	}
-	return { hi, lo } as I64Limbs;
-}
-
-/** A `u64`'s halves, `[hi, lo]`, each a uint32: one out of range throws. */
-export function u64Halves(v: u64): [number, number] {
-	if (typeof v === "number") {
-		if (!Number.isSafeInteger(v) || v < 0) throw new RangeError(`${v} is no u64`);
-		return [Math.floor(v / TWO32), v % TWO32];
-	}
-	// Each read once, so a getter's value is the one checked.
-	const { hi, lo } = v;
-	if (!(hi >= 0x200000 && hi <= 0xffffffff && Number.isInteger(hi) && lo >>> 0 === lo)) {
-		throw new RangeError(`${JSON.stringify(v)} is no u64 in its one form`);
-	}
-	return [hi, lo];
-}
-
-/** An `i64`'s halves, `[hi, lo]`, `hi` an int32 and `lo` a uint32: one out of range throws. */
-export function i64Halves(v: i64): [number, number] {
-	if (typeof v === "number") {
-		if (!Number.isSafeInteger(v)) throw new RangeError(`${v} is no i64`);
-		const hi = Math.floor(v / TWO32);
-		return [hi | 0, v - hi * TWO32];
-	}
-	const { hi, lo } = v;
-	const safe = hi >= -0x200000 && hi < 0x200000 && Number.isSafeInteger(hi * TWO32 + lo);
-	if (safe || hi !== (hi | 0) || lo >>> 0 !== lo) {
-		throw new RangeError(`${JSON.stringify(v)} is no i64 in its one form`);
-	}
-	return [hi, lo];
-}
-
-/** A `u64` as the `bigint` a wasm `i64` takes. */
-export function u64Big(v: u64): bigint {
-	if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
-	const [hi, lo] = u64Halves(v);
-	return BigInt.asIntN(64, (BigInt(hi) << 32n) | BigInt(lo));
-}
-
-/** An `i64` as the `bigint` a wasm `i64` takes. */
-export function i64Big(v: i64): bigint {
-	if (typeof v === "number" && Number.isSafeInteger(v)) return BigInt(v);
-	const [hi, lo] = i64Halves(v);
-	return (BigInt(hi) << 32n) | BigInt(lo);
-}
-
-/** The `u64` of what a wasm `i64` returned. */
-export function u64OfBig(v: bigint): u64 {
-	const u = BigInt.asUintN(64, v);
-	return u <= 0x1fffffffffffffn ? Number(u) : u64Of(Number(u >> 32n), Number(u & 0xffffffffn));
-}
-
-/** The `i64` of what a wasm `i64` returned. */
-export function i64OfBig(v: bigint): i64 {
-	return v >= -0x1fffffffffffffn && v <= 0x1fffffffffffffn
-		? Number(v)
-		: i64Of(Number(v >> 32n), Number(BigInt.asUintN(32, v)));
-}
-
-/** A `u64` as a `bigint`, for printing or arithmetic. */
-export function u64ToBig(v: u64): bigint {
-	return BigInt.asUintN(64, u64Big(v));
-}
-
-/** An `i64` as a `bigint`. */
-export function i64ToBig(v: i64): bigint {
-	return i64Big(v);
-}
-
-/** A `u128` as a `bigint`. */
-export function u128ToBig(v: u128): bigint {
-	if (typeof v === "number") return BigInt(v);
-	return (BigInt(v.hi) << 96n) | (BigInt(v.w2) << 64n) | (BigInt(v.w1) << 32n) | BigInt(v.lo);
-}
-
-/** The `u64` of a `bigint`, which throws outside its range. */
-export function u64FromBig(v: bigint): u64 {
-	if (v < 0n || v > 0xffffffffffffffffn) throw new RangeError(`${v} is no u64`);
-	return u64OfBig(v);
-}
-
-/** The `i64` of a `bigint`, which throws outside its range. */
-export function i64FromBig(v: bigint): i64 {
-	if (v < -0x8000000000000000n || v > 0x7fffffffffffffffn) throw new RangeError(`${v} is no i64`);
-	return i64OfBig(v);
-}
-
-/** The `u128` of a `bigint`, which throws outside its range. */
-export function u128FromBig(v: bigint): u128 {
-	if (v < 0n || v >> 128n !== 0n) throw new RangeError(`${v} is no u128`);
-	if (v <= 0x1fffffffffffffn) return Number(v);
-	const word = (n: bigint) => Number(BigInt.asUintN(32, v >> n));
-	return { hi: word(96n), w2: word(64n), w1: word(32n), lo: word(0n) } as U128Limbs;
-}
-// #endregion shared
 
 /** The `f32` at `p`: a NaN by its bits, which no number read through a float keeps. */
 export function f32Get(p: number): f32 {
@@ -938,10 +667,12 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
-		const read = bytesRead(data, true);
+		const read = bytesRead(data, lender, true);
 		if (!(read instanceof Uint8Array)) {
-			addrPut(dst, read[0]);
-			lenPut(dst + WORD, read[2]);
+			const l = read as Lent;
+			held.push(data);
+			addrPut(dst, l.ptr);
+			lenPut(dst + WORD, l.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
@@ -963,13 +694,14 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
 	if (!(data instanceof Bytes)) return;
-	const read = bytesRead(data, false);
+	const read = bytesRead(data, lender, false);
 	if (read instanceof Uint8Array) return;
+	const l = read as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
-	addrPut(view, read[0]);
-	lenPut(view + WORD, read[2]);
-	addrPut(view + 2 * WORD, read[1]);
+	addrPut(view, l.ptr);
+	lenPut(view + WORD, l.length);
+	addrPut(view + 2 * WORD, l.owner);
 	s.d++;
 	w[`${prefix}_buf_clone`](dst, view);
 	s.d--;
@@ -1067,128 +799,55 @@ function ownerFree(owner: Addr, length: number): void {
 	leave(m);
 }
 
-// The private fields' accessors, which only the runtime holds.
-let bytesMade: (ptr: Addr, length: number, owner: Addr, copy: Uint8Array | undefined) => Bytes;
-let bytesRead: (b: Bytes, hold: boolean) => Uint8Array | [ptr: Addr, owner: Addr, length: number];
-let bytesRelease: (b: Bytes) => void;
-let bytesEvict: (b: Bytes) => void;
-
 /**
- * Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
- * passed to a call that reads them or takes a `Bytes`, they cross with no copy. Past 64
- * bytes, they are Rust's own buffer,
- * lent in place, which disposing frees, as `using` does, or else the garbage collector;
- * up to 64, and past a quarter of memory lent, a copy, which reads and disposes the same.
- * A read after disposing throws. No view of Rust's buffer reaches a caller: it would detach
- * once memory grows, write what other owners of the bytes read, and outlive the buffer.
+ * What this runtime keeps of Rust's buffer a `Bytes` lends: where it is, its owner and
+ * length, and its slot in the nursery, or whether it registered once it left.
  */
-export class Bytes {
-	// How many bytes it holds, private so that no caller's write reaches what Rust reads.
-	readonly #length: number;
-	// Rust's buffer and its owner, both null for a copy.
-	readonly #ptr: Addr;
-	readonly #owner: Addr;
-	readonly #copy: Uint8Array | undefined;
-	/** The owner's hold until disposed, and one for each call viewing Rust's buffer. */
-	#h = 1;
-	#closed = false;
-	/** A lent one's slot in the nursery, or whether it registered once it left. */
-	#n = UNREGISTERED;
+class Lent {
+	readonly ptr: Addr;
+	readonly owner: Addr;
+	readonly length: number;
+	b!: Bytes;
+	n = UNREGISTERED;
 
-	private constructor(key: symbol, ptr: Addr, length: number, owner: Addr, copy: Uint8Array | undefined) {
-		if (key !== minting) throw new TypeError("only Rust makes bytes it returned");
-		this.#ptr = ptr;
-		this.#length = length;
-		this.#owner = owner;
-		this.#copy = copy;
-		if (owner !== NULL) {
-			lentLength += length;
-			this.#n = nurse(this);
-		}
+	constructor(ptr: Addr, owner: Addr, length: number) {
+		this.ptr = ptr;
+		this.owner = owner;
+		this.length = length;
 	}
+}
 
-	/** How many bytes it holds. */
-	get length(): number {
-		return this.#length;
-	}
+/** This runtime as the lender of the buffers its `Bytes` view, which `@rust2/std` reads them through. */
+const lender: Lender = {
+	at: (lent, _b, i) => lentByte((lent as Lent).ptr, i),
+	slice: (lent, _b, from, to) => lentSlice((lent as Lent).ptr, (lent as Lent).length, from, to),
+	free(lent) {
+		const l = lent as Lent;
+		if (l.n >= 0) nursery[l.n] = undefined;
+		else if (l.n === REGISTERED) unlent.unregister(l.b);
+		ownerFree(l.owner, l.length);
+	},
+};
 
-	/** The byte at `index`, from the end where it is negative, as `Uint8Array`'s `at`. */
-	at(index: number): number | undefined {
-		// Converted first, so a `valueOf` that disposes these bytes finds them closed.
-		let i = Math.trunc(index) || 0;
-		if (this.#closed) throw new Error("Bytes is closed");
-		if (i < 0) i += this.#length;
-		if (i < 0 || i >= this.#length) return undefined;
-		return this.#copy !== undefined ? this.#copy[i] : lentByte(this.#ptr, i);
+/** Push the bytes `l` lends out of the nursery, registering them unless disposed. */
+function lentEvict(l: Lent): void {
+	if (bytesClosed(l.b)) {
+		l.n = UNREGISTERED;
+		return;
 	}
-
-	/** A copy of the bytes from `start` up to `end`, as `Uint8Array`'s `slice`. */
-	slice(start?: number, end?: number): Uint8Array<ArrayBuffer> {
-		// Converted first, as `at`'s index is.
-		const from = start === undefined ? undefined : +start;
-		const to = end === undefined ? undefined : +end;
-		if (this.#closed) throw new Error("Bytes is closed");
-		// `subarray` and `slice` make their results through `Symbol.species`, which may run
-		// any JavaScript: a hold keeps Rust's buffer until they return.
-		this.#h++;
-		try {
-			if (this.#copy !== undefined) return this.#copy.slice(from, to) as Uint8Array<ArrayBuffer>;
-			return lentSlice(this.#ptr, this.#length, from, to);
-		} finally {
-			this.#release();
-		}
-	}
-
-	/** Each byte in turn, each read as `at` reads it. */
-	*[Symbol.iterator](): IterableIterator<number> {
-		for (let i = 0; i < this.#length; i++) yield this.at(i)!;
-	}
-
-	/** Free Rust's buffer, once no call views it; again, it does nothing. */
-	[Symbol.dispose](): void {
-		if (this.#closed) return;
-		this.#closed = true;
-		this.#release();
-	}
-
-	#release(): void {
-		if (--this.#h === 0 && this.#owner !== NULL) {
-			if (this.#n >= 0) nursery[this.#n] = undefined;
-			else if (this.#n === REGISTERED) unlent.unregister(this);
-			ownerFree(this.#owner, this.#length);
-		}
-	}
-
-	static {
-		bytesMade = (ptr, length, owner, copy) => new Bytes(minting, ptr, length, owner, copy);
-		bytesRead = (b, hold) => {
-			// A read without a hold is the call's own, which took its hold first, so disposing
-			// since closes nothing it reads.
-			if (hold && b.#closed) throw new Error("Bytes is closed");
-			if (b.#copy !== undefined) return b.#copy;
-			if (hold) {
-				b.#h++;
-				held.push(b);
-			}
-			return [b.#ptr, b.#owner, b.#length];
-		};
-		bytesRelease = (b) => b.#release();
-		bytesEvict = (b) => {
-			if (b.#closed) {
-				b.#n = UNREGISTERED;
-				return;
-			}
-			unlent.register(b, [b.#owner, b.#length], b);
-			b.#n = REGISTERED;
-		};
-	}
+	unlent.register(l.b, [l.owner, l.length], l.b);
+	l.n = REGISTERED;
 }
 
 /** The bytes of the buffer Rust returned at `p`: lent past [LEND] bytes, else copied and freed. */
 export function returnedBytes(p: number): Bytes {
 	const len = lenGet(p + WORD);
-	if (lends(len)) return bytesMade(addrGet(p), len, addrGet(p + 2 * WORD), undefined);
-	return bytesMade(NULL, len, NULL, bytes_(p));
+	if (!lends(len)) return bytesFromCopy(bytes_(p));
+	const l = new Lent(addrGet(p), addrGet(p + 2 * WORD), len);
+	l.b = bytesFromLender(lender, l, len);
+	lentLength += len;
+	l.n = nurse(l);
+	return l.b;
 }
 
 /** The text of the buffer Rust returned at `p`, which it frees. */
@@ -1703,106 +1362,6 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 	p.step();
 	return promise;
 }
-
-/** The `Call` of a future ready at its first poll, with `value`. */
-export function ready<T>(value: T): Call<T> {
-	const promise = Promise.resolve(value) as Call<T>;
-	promise.cancel = () => {};
-	return promise;
-}
-
-/** The `Call` of a future whose first poll failed with `error`. */
-export function failed<T>(error: unknown): Call<T> {
-	const promise = Promise.reject(error) as Call<T>;
-	promise.cancel = () => {};
-	return promise;
-}
-
-// #region shared
-/** A stream's items, as `for await` takes them, by a name no export's can hide. */
-export type Stream<T> = AsyncIterableIterator<T>;
-
-/**
- * A stream's items, as an async iterator calling `next` once for each: it ends where
- * `next` gives `none`, or with `fallible` at an `Ok` of `none`, and yields an `Err` last.
- * It reads nothing ahead, and `return` cancels a pending `next` in Rust.
- */
-export function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T> {
-	return new Values<T>(next, none, fallible);
-}
-
-const end: IteratorReturnResult<undefined> = { done: true, value: undefined };
-
-class Values<T> implements AsyncIterableIterator<T> {
-	readonly #next: () => Call<unknown>;
-	readonly #none: unknown;
-	readonly #fallible: boolean;
-	#done = false;
-	/** The `next` pending in Rust, which `return` cancels. */
-	#call: Call<unknown> | undefined;
-	/** The last `next` asked for, after which the next one runs, so they never overlap. */
-	#queue: Promise<unknown> = Promise.resolve();
-
-	constructor(next: () => Call<unknown>, none: unknown, fallible: boolean) {
-		this.#next = next;
-		this.#none = none;
-		this.#fallible = fallible;
-	}
-
-	next(): Promise<IteratorResult<T, undefined>> {
-		const result = this.#queue.then(() => this.#pull());
-		this.#queue = result.catch(() => {});
-		return result;
-	}
-
-	async #pull(): Promise<IteratorResult<T, undefined>> {
-		if (this.#done) return end;
-		let out: unknown;
-		try {
-			const call = this.#next();
-			this.#call = call;
-			// A `return` from a callback Rust called in the start, before there was a call
-			// for it to cancel.
-			if (this.#done) call.cancel();
-			out = await call;
-		} catch (e) {
-			this.#done = true;
-			if (e instanceof Cancelled) return end;
-			throw e;
-		} finally {
-			this.#call = undefined;
-		}
-		// A `next` that finished as `return` cancelled it still gives its item, which would
-		// otherwise be lost.
-		if (this.#fallible) {
-			const result = out as Result<unknown, unknown>;
-			if (!result.ok) {
-				this.#done = true;
-				return { done: false, value: result as T };
-			}
-			if (result.value === this.#none) return this.#finish();
-		} else if (out === this.#none) {
-			return this.#finish();
-		}
-		return { done: false, value: out as T };
-	}
-
-	#finish(): IteratorReturnResult<undefined> {
-		this.#done = true;
-		return end;
-	}
-
-	async return(): Promise<IteratorReturnResult<undefined>> {
-		this.#done = true;
-		this.#call?.cancel();
-		return end;
-	}
-
-	[Symbol.asyncIterator](): AsyncIterableIterator<T> {
-		return this;
-	}
-}
-// #endregion shared
 
 // The module, and the web APIs its std imports.
 

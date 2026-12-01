@@ -1,17 +1,20 @@
-// An engine without `Symbol.dispose`, as stable Safari is: the runtime, bundled and run in a
-// context whose `Symbol` lacks it, defines it as the registry's `Symbol.for("Symbol.dispose")`,
-// which esbuild's `using` helper falls back to, before any class keys a method on it.
+// An engine without `Symbol.dispose`, as stable Safari is: a runtime, bundled with `@rust2/std`
+// and run in a context whose `Symbol` lacks it, defines it as the registry's
+// `Symbol.for("Symbol.dispose")`, which esbuild's `using` helper falls back to, before any
+// class keys a method on it.
 //
-// usage: node dispose.ts <runtime-entry>
+// usage: node dispose.ts <runtime-entry> <std.ts>
 
 import { execFileSync } from "node:child_process";
 import vm from "node:vm";
 
-const entry = process.argv[2];
-if (!entry) throw new Error("usage: dispose.ts <runtime-entry>");
-const code = execFileSync("esbuild", [entry, "--bundle", "--format=iife", "--global-name=runtime", "--target=es2022"], {
-	encoding: "utf8",
-});
+const [entry, std] = process.argv.slice(2);
+if (!entry || !std) throw new Error("usage: dispose.ts <runtime-entry> <std.ts>");
+const code = execFileSync(
+	"esbuild",
+	[entry, "--bundle", "--format=iife", "--global-name=runtime", "--target=es2022", `--alias:@rust2/std=${std}`],
+	{ encoding: "utf8" },
+);
 
 // The built-in `Symbol`, but for `dispose` and `asyncDispose`, which cannot be deleted from it.
 const FakeSymbol = Object.defineProperties(

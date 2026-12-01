@@ -360,6 +360,8 @@ export function putHandle(p: number, h: Handle | undefined): void {
 // #endregion node natives
 
 // #region node load
+import { i64Big, u64Big } from "@rust2/std";
+
 /** What a binding's `load` passes: its C prefix and the glue's namespace, its contract and the targets it serves, and its imports. */
 export type Glue = {
 	readonly prefix: string;
