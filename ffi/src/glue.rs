@@ -799,10 +799,9 @@ impl Crate<'_> {
 		// A facade's own `bytes` from a path or git is the runtime's too: rust2-std's, from
 		// crates.io, patched to it, so a buffer the runtime makes holds the facade's `Bytes`.
 		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.crates["bytes"].as_str());
-		let patch = paths.patch(self.patch, bytes)?;
+		let (patch, exact) = paths.patch(self.patch, bytes)?;
 		// Under `RUST2_STD`, which patches it in, exactly the checkout's runtime, which a newer
 		// release on crates.io would otherwise outrank.
-		let exact = std::env::var_os("RUST2_STD").is_some();
 		let requirement = format!("{}{}", if exact { "=" } else { "" }, runtime("version"));
 		let manifest = |version: &str| {
 			format!(
@@ -1119,9 +1118,11 @@ impl Paths {
 		Ok(toml::Value::Table(dependency.clone()).to_string())
 	}
 
-	/// The `[patch]` and `[profile]` tables `patch`, with each path relative.
-	fn patch(&self, patch: &str, bytes: Option<&str>) -> Result<String, String> {
+	/// The `[patch]` and `[profile]` tables `patch`, with each path relative, and whether
+	/// `RUST2_STD` patched the checkout's runtime in.
+	fn patch(&self, patch: &str, bytes: Option<&str>) -> Result<(String, bool), String> {
 		let mut table: toml::Table = patch.parse().map_err(|err| format!("reading the patches: {err}"))?;
+		let checkout = table.remove("checkout-runtime").is_some();
 		if let Some(keys) = bytes {
 			let mut dependency: toml::Table = toml::from_str(&format!("dependency = {{ {keys} }}"))
 				.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
@@ -1151,7 +1152,8 @@ impl Paths {
 			let into = crates_io(&mut table).expect("the patch the runtime came from");
 			into.insert("rust2-std".to_string(), runtime);
 		}
-		toml::to_string(&table).map_err(|err| format!("writing the patches: {err}"))
+		let table = toml::to_string(&table).map_err(|err| format!("writing the patches: {err}"))?;
+		Ok((table, checkout))
 	}
 
 	/// Each `path` in `table`, at any depth, made relative.

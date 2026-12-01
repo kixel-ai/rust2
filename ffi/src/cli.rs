@@ -662,9 +662,11 @@ mod decode_tests {
 
 /// The `[patch]` the glue's workspace resolves the exports by as the check did, wherever
 /// it builds, as TOML with each path absolute, which the glue writes relative to its export,
-/// and the `[profile]` the exports build with.
+/// and the `[profile]` the exports build with, and `checkout-runtime = true` when `RUST2_STD`
+/// patches the runtime in, which the glue then requires exactly.
 fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
 	let (mut patch, built) = patch(metadata, top)?;
+	let checkout = std::env::var_os("RUST2_STD").is_some();
 	// rust2's own tests build the glue with the runtime of the exporter's checkout, which
 	// crates.io may not hold yet, in place of the published `rust2-std`.
 	if let Some(runtime) = std::env::var_os("RUST2_STD") {
@@ -683,6 +685,9 @@ fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
 	let mut overrides = toml::Table::new();
 	if !patch.is_empty() {
 		overrides.insert("patch".to_string(), patch.into());
+	}
+	if checkout {
+		overrides.insert("checkout-runtime".to_string(), true.into());
 	}
 	let manifest = metadata.workspace_root.join("Cargo.toml");
 	let source = std::fs::read_to_string(&manifest).map_err(|err| format!("reading {}: {err}", manifest.display()))?;
