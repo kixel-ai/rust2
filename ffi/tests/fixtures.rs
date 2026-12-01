@@ -612,6 +612,7 @@ fn api_protocol() {
 	protocol::check(
 		&scratch().join("api").join("protocol").join("scripts"),
 		&scripts,
+		&[],
 		|_| Command::new(&exe),
 	);
 }
@@ -635,6 +636,7 @@ fn api_protocol_nightly() {
 	protocol::check(
 		&scratch().join("api").join("protocol").join("nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 20_000, 400, protocol::Profile::C),
+		&[],
 		|_| Command::new(&exe),
 	);
 }
@@ -860,6 +862,7 @@ fn sanitized(sanitizer: &str) {
 	protocol::check(
 		&dir.join("protocol").join("scripts"),
 		&protocol::scripts(0, PROTOCOL_SEEDS, 200, protocol::Profile::C),
+		&[],
 		|_| {
 			let mut cmd = Command::new(&exe);
 			cmd.envs(SANITIZER_ENV);
@@ -1283,7 +1286,7 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 		&manifest_dir().join("tests").join("protocol.cpp"),
 		&exe,
 	);
-	protocol::check(&dir.join("scripts"), scripts, |_| Command::new(&exe));
+	protocol::check(&dir.join("scripts"), scripts, &[], |_| Command::new(&exe));
 }
 
 /// The generated Kotlin, compiled with `tests/api.kt` against the library's JNI
@@ -1308,6 +1311,7 @@ fn api_kotlin() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),
 		&protocol::scripts(0, KOTLIN_PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::KOTLIN),
+		&kotlin_reads(api, &classes).each_ref().map(PathBuf::as_path),
 		|| protocol_kotlin(api, &classes),
 	);
 
@@ -1664,6 +1668,16 @@ fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
 	cmd
 }
 
+/// What the JVM loads of the api fixture's Kotlin besides its runtime: the classes, the
+/// coroutines jar, and the library.
+fn kotlin_reads(api: &Api, classes: &Path) -> [PathBuf; 3] {
+	[
+		classes.to_path_buf(),
+		PathBuf::from(coroutines()),
+		api.lib.join(PYTHON_LIB),
+	]
+}
+
 /// Longer Kotlin protocol scripts from other seeds, as the nightly runs them.
 #[test]
 #[ignore = "slow: just ffi protocol"]
@@ -1673,6 +1687,7 @@ fn api_kotlin_protocol_nightly() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::KOTLIN),
+		&kotlin_reads(api, &classes).each_ref().map(PathBuf::as_path),
 		|| protocol_kotlin(api, &classes),
 	);
 }
@@ -2341,18 +2356,27 @@ fn python_transcript() -> PathBuf {
 fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]) {
 	let api = api();
 	let scripts = python_transcript();
-	let python = |dir: &Path, args: &[&str]| {
+	let script = manifest_dir().join("tests").join("api.py");
+	// Each run of a case is replayed while what it reads is unchanged: the script, the
+	// module and library, and the transcript.
+	let python = |dir: &Path, args: &[&str], success: bool| {
 		let mut cmd = sysconfig_free(Command::new(interpreter));
 		// `-P` keeps `tests/` off the path, where `api.py` is this script; dev mode and
 		// warnings as errors fail on what the runtime only warns of.
 		cmd.args(["-P", "-X", "dev", "-W", "error"])
-			.arg(manifest_dir().join("tests").join("api.py"))
+			.arg(&script)
 			.args(args)
 			.env("PYTHONPATH", std::env::join_paths([dir, &scripts]).unwrap())
 			.envs(env.iter().copied());
-		cmd
+		let program = Path::new(interpreter).file_name().unwrap().display();
+		let name = format!(
+			"python/{program}-{}-{}",
+			dir.file_name().unwrap().display(),
+			args.join("-")
+		);
+		replayed(&name, &[dir, &scripts, &script], &mut cmd, success)
 	};
-	let py = run(&mut python(dir, &[]));
+	let py = python(dir, &[], true);
 	assert_eq!(
 		String::from_utf8_lossy(&py.stdout),
 		api.transcript,
@@ -2361,7 +2385,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	for case in [
 		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
 	] {
-		run(&mut python(dir, &[case]));
+		python(dir, &[case], true);
 	}
 	for (case, message) in [
 		("moved", "ValueError: api_Counter_get: a handle's value was moved out"),
@@ -2391,7 +2415,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		("returned", "api_made: a call into Python raised"),
 		("reader kept", "read: a reader kept a view of its buffer past the read"),
 	] {
-		let output = python(dir, &[case]).output().unwrap();
+		let output = python(dir, &[case], false);
 		failed(&output, &format!("Python {case}"));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "Python {case} printed {stderr}");
@@ -2412,7 +2436,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	};
 	let source = format!("{}{flipped}{}", &source[..at], &source[at + 1..]);
 	step::write(&mismatched.join("api.py"), source);
-	let output = python(&mismatched, &[]).output().unwrap();
+	let output = python(&mismatched, &[], false);
 	failed(&output, "a mismatched contract");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
@@ -2530,14 +2554,16 @@ fn api_python_protocol_nightly() {
 fn python_protocol(scripts: &[protocol::Script], dir: &str) {
 	let api = api();
 	let python = std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into());
+	let script = manifest_dir().join("tests").join("protocol.py");
 	protocol::check(
 		&scratch().join("api").join("python-protocol").join(dir),
 		scripts,
+		&[&api.python, &script],
 		|_| {
 			let mut cmd = Command::new(&python);
 			// As `api_python` runs its script: off the path, in dev mode, warnings as errors.
 			cmd.args(["-P", "-X", "dev", "-W", "error"])
-				.arg(manifest_dir().join("tests").join("protocol.py"))
+				.arg(&script)
 				.env("PYTHONPATH", &api.python);
 			cmd
 		},
@@ -2953,7 +2979,7 @@ fn swift_protocol(scripts: &[protocol::Script]) {
 			.arg("-o")
 			.arg(&exe),
 	);
-	protocol::check(&dir.join("scripts"), scripts, |_| Command::new(&exe));
+	protocol::check(&dir.join("scripts"), scripts, &[], |_| Command::new(&exe));
 }
 
 /// Node's script running the WASI program its first argument names.
@@ -3034,7 +3060,8 @@ fn web() -> &'static Web {
 			&dir.join("protocol.ts"),
 		);
 		step::write(&dir.join("tsconfig.json"), TSCONFIG);
-		run(Command::new("tsc").arg("-p").arg(&dir));
+		// It emits nothing, so its check replays while the directory is unchanged.
+		replayed("tsc/web", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true);
 		// Deno's own types too, which JSR checks a package with as it publishes.
 		run(Command::new("deno")
 			.args(["check", "api.ts", "protocol.ts"])
@@ -3064,6 +3091,23 @@ impl From<Output> for Ran {
 			stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
 			stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
 		}
+	}
+}
+
+/// A run of a program over `reads`, which hold what it runs and loads besides its runtime,
+/// as a step that writes nothing: replayed while the program, its arguments, directory,
+/// environment, and `reads` are unchanged, keeping only the outcome `success` expects. Its
+/// stamp is `runs/<name>`, which no other run shares.
+fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool) -> Output {
+	let stamp = scratch().join("runs").join(format!("{}.stamp", name.replace(' ', "-")));
+	let step = Step {
+		stamp: &stamp,
+		reads,
+		writes: &[],
+	};
+	match success {
+		true => step.run(cmd),
+		false => step.output(cmd),
 	}
 }
 
@@ -3184,7 +3228,7 @@ fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize)
 		cmd
 	};
 	let dir = scratch().join("api").join("web-protocol").join(runtime).join(name);
-	protocol::check_all(&dir, &scripts, driver);
+	protocol::check_all(&dir, &scripts, &[&web.dir, &web.wasm], driver);
 }
 
 /// The generated TypeScript runs `tests/api.ts`'s script on Node, Deno, and Bun, over the
@@ -3378,7 +3422,7 @@ fn node_dir() -> &'static Path {
 			.replace("\"web/*.ts\"", "\"node.ts\", \"node/*.ts\"")
 			.replace("web/*.d.ts", "node/*.d.ts");
 		step::write(&dir.join("tsconfig.json"), tsconfig);
-		run(Command::new("tsc").arg("-p").arg(&dir));
+		replayed("tsc/node", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true);
 		dir
 	})
 }
@@ -3420,7 +3464,8 @@ const NODE_CASES: [&str; 7] = ["threads", "futures", "owned", "closed", "bytes",
 fn api_node() {
 	let dir = node_dir();
 	for runtime in ["node", "deno", "bun"] {
-		let ran = |case: Option<&str>| -> Ran {
+		// Replayed while the staged directory, which holds all they load, is unchanged.
+		let ran = |case: Option<&str>, success: bool| -> Ran {
 			let mut cmd = Command::new(runtime);
 			if runtime == "deno" {
 				cmd.args(["run", "--allow-read", "--allow-env", "--allow-ffi"])
@@ -3428,21 +3473,20 @@ fn api_node() {
 					.env("DENO_NO_UPDATE_CHECK", "1")
 					.env("NO_COLOR", "1");
 			}
-			output(cmd.arg("node.ts").args(case).current_dir(dir)).into()
+			let name = format!("node/{runtime}-{}", case.unwrap_or("transcript"));
+			replayed(&name, &[dir], cmd.arg("node.ts").args(case).current_dir(dir), success).into()
 		};
-		let transcript = ran(None);
-		assert!(transcript.ok, "{runtime}'s transcript failed:\n{}", transcript.stderr);
+		let transcript = ran(None, true);
 		assert_eq!(
 			transcript.stdout,
 			api().transcript,
 			"{runtime}'s transcript differs from native Rust's"
 		);
 		for case in NODE_CASES {
-			let run = ran(Some(case));
-			assert!(run.ok, "{runtime}'s {case} failed:\n{}{}", run.stdout, run.stderr);
+			ran(Some(case), true);
 		}
 		for (case, message) in WEB_BROKEN {
-			let run = ran(Some(case));
+			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
 			assert!(
 				run.stderr.contains(message),
@@ -3491,7 +3535,7 @@ fn node_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize
 		cmd
 	};
 	let out = scratch().join("api").join("node-protocol").join(runtime).join(name);
-	protocol::check_all(&out, &scripts, driver);
+	protocol::check_all(&out, &scripts, &[dir], driver);
 }
 
 /// `api_web`'s checks in headless Chromium, Firefox, and WebKit, which only the bench shell
@@ -4291,6 +4335,7 @@ fn api_dart() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("dart"),
 		&protocol::scripts(0, DART_PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::DART),
+		&[&protocol, &api.lib.join(PYTHON_LIB)],
 		|| dart_run(&protocol, &[]),
 	);
 	for (case, message) in [
@@ -4371,6 +4416,7 @@ fn api_dart_protocol_nightly() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("dart-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::DART),
+		&[&protocol, &api.lib.join(PYTHON_LIB)],
 		|| dart_run(&protocol, &[]),
 	);
 }
@@ -4714,7 +4760,13 @@ fn csharp_protocol(dir: &str, scripts: &[protocol::Script]) {
 			&manifest_dir().join("tests/protocol.cs"),
 		],
 	);
-	protocol::check_all(&built.join("scripts"), scripts, || csharp_run(&exe, &[]));
+	let reads = [
+		&exe,
+		&exe.with_extension("runtimeconfig.json"),
+		&api.lib.join(PYTHON_LIB),
+	];
+	let reads = reads.map(PathBuf::as_path);
+	protocol::check_all(&built.join("scripts"), scripts, &reads, || csharp_run(&exe, &[]));
 }
 
 /// The same C# compiled ahead of time by NativeAOT, with its trim and AOT analyzers' warnings
@@ -5084,7 +5136,7 @@ fn go_protocol(scripts: &[protocol::Script], dir: &str) {
 	);
 	let exe = built.join(format!("protocol{EXE_SUFFIX}"));
 	go_build(api, &module, &exe);
-	protocol::check(&built.join(dir), scripts, |_| Command::new(&exe));
+	protocol::check(&built.join(dir), scripts, &[], |_| Command::new(&exe));
 }
 
 /// Build the Go `module` into `exe` against the api fixture's static library.

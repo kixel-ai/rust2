@@ -7,11 +7,13 @@
 pub mod model;
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 pub use model::{Profile, Script};
+
+use super::step::Step;
 
 /// The scripts of `count` seeds from `first`, each `len` random steps long, for a surface
 /// of `profile`.
@@ -70,13 +72,39 @@ pub fn covered(scripts: &[Script]) {
 }
 
 /// Run each script through `driver`, which takes the script's path as its last argument,
-/// in `dir`, failing at the first step whose outcome differs from the model's.
-pub fn check(dir: &Path, scripts: &[Script], driver: impl Fn(&Path) -> Command) {
-	std::fs::create_dir_all(dir).unwrap();
-	for script in scripts {
-		let path = dir.join(format!("script-{}.txt", script.seed));
-		std::fs::write(&path, script.text()).unwrap();
-		let output = within(driver(&path).arg(&path), &path.display().to_string());
+/// in `dir`, failing at the first step whose outcome differs from the model's. The check
+/// replays its pass while the driver, the scripts, and `reads`, all the driver loads besides
+/// its runtime, are unchanged.
+pub fn check(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn(&Path) -> Command) {
+	let paths = write(dir, scripts);
+	let reads: Vec<&Path> = reads
+		.iter()
+		.copied()
+		.chain(paths.iter().map(PathBuf::as_path))
+		.collect();
+	let step = Step {
+		stamp: &super::step::stamp(dir),
+		reads: &reads,
+		writes: &[],
+	};
+	step.check(&driver(dir), || check_each(scripts, &paths, driver));
+}
+
+/// Each script, written in `dir`, by its path there.
+fn write(dir: &Path, scripts: &[Script]) -> Vec<PathBuf> {
+	scripts
+		.iter()
+		.map(|script| {
+			let path = dir.join(format!("script-{}.txt", script.seed));
+			super::step::write(&path, script.text());
+			path
+		})
+		.collect()
+}
+
+fn check_each(scripts: &[Script], paths: &[PathBuf], driver: impl Fn(&Path) -> Command) {
+	for (script, path) in scripts.iter().zip(paths) {
+		let output = within(driver(path).arg(path), &path.display().to_string());
 		let stdout = String::from_utf8_lossy(&output.stdout);
 		if output.status.success() && stdout == script.transcript() {
 			continue;
@@ -155,23 +183,32 @@ const BATCH: usize = 500;
 
 /// Run every script through processes of `driver`, a batch each, which take each script's
 /// path as an argument and write its outcomes to that path with `.out` added, as a driver
-/// whose startup costs more than a script does: the model's transcript must match each.
-pub fn check_all(dir: &Path, scripts: &[Script], driver: impl Fn() -> Command) {
-	std::fs::create_dir_all(dir).unwrap();
-	for batch in scripts.chunks(BATCH) {
-		let paths: Vec<_> = batch
-			.iter()
-			.map(|script| {
-				let path = dir.join(format!("script-{}.txt", script.seed));
-				std::fs::write(&path, script.text()).unwrap();
-				let _ = std::fs::remove_file(out(&path));
-				path
-			})
-			.collect();
+/// whose startup costs more than a script does: the model's transcript must match each. The
+/// check replays its pass as [`check`] does.
+pub fn check_all(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn() -> Command) {
+	let paths = write(dir, scripts);
+	let reads: Vec<&Path> = reads
+		.iter()
+		.copied()
+		.chain(paths.iter().map(PathBuf::as_path))
+		.collect();
+	let step = Step {
+		stamp: &super::step::stamp(dir),
+		reads: &reads,
+		writes: &[],
+	};
+	step.check(&driver(), || check_batches(scripts, &paths, driver));
+}
+
+fn check_batches(scripts: &[Script], paths: &[PathBuf], driver: impl Fn() -> Command) {
+	for (batch, paths) in scripts.chunks(BATCH).zip(paths.chunks(BATCH)) {
+		for path in paths {
+			let _ = std::fs::remove_file(out(path));
+		}
 		let what = format!("the {} scripts from {}", paths.len(), paths[0].display());
-		let output = within(driver().args(&paths), &what);
+		let output = within(driver().args(paths), &what);
 		let stderr = String::from_utf8_lossy(&output.stderr);
-		for (script, path) in batch.iter().zip(&paths) {
+		for (script, path) in batch.iter().zip(paths) {
 			let got = std::fs::read_to_string(out(path)).unwrap_or_default();
 			if got == script.transcript() {
 				continue;

@@ -51,6 +51,25 @@ impl Step<'_> {
 		self.execute(cmd, false, false)
 	}
 
+	/// Runs `check`, which runs programs as `cmd` does over `reads` and panics where what one
+	/// did is wrong, unless it passed last with the same key: as each run writes nothing the
+	/// check reads afterwards, a pass is all there is to replay. A check that fails keeps no
+	/// stamp.
+	pub(crate) fn check(&self, cmd: &Command, check: impl FnOnce()) {
+		let key = key(cmd, self.reads);
+		if self.replay(&key).is_some() {
+			return;
+		}
+		remove(self.stamp);
+		check();
+		let passed = Output {
+			status: status(0),
+			stdout: Vec::new(),
+			stderr: Vec::new(),
+		};
+		self.record(&key, &passed);
+	}
+
 	/// Only the outcome the test expects is kept and replayed: any other runs again, so a
 	/// failure that is not what the inputs make, such as a tool's own, never sticks. Nor is
 	/// a run a signal ended kept.
@@ -143,11 +162,15 @@ fn status(raw: i64) -> ExitStatus {
 }
 
 /// What a step's output depends on besides its own files: its program, by path and version
-/// or, for the exporter, its bytes, its arguments, directory, and environment, and the
-/// content of each file it `reads`.
+/// or, for one the tests built, its bytes, its arguments, directory, and environment, and
+/// the content of each file it `reads`.
 fn key(cmd: &Command, reads: &[&Path]) -> String {
 	let (found, program) = program(cmd);
-	let mut key = format!("program {program:?}\nversion {:?}\n", version(&found));
+	let identity = match built(&program) {
+		Some(bytes) => format!("bytes {bytes:016x}"),
+		None => format!("version {:?}", version(&found)),
+	};
+	let mut key = format!("program {program:?}\n{identity}\n");
 	for arg in cmd.get_args() {
 		key += &format!("arg {arg:?}\n");
 	}
@@ -194,6 +217,28 @@ fn find(name: &Path) -> PathBuf {
 		.unwrap_or_else(|| panic!("{} is not on PATH", name.display()))
 }
 
+/// The digest of `program` if the tests built it, as they build the exporter and each test
+/// program, in the target directory: it has no version to ask. Digested once in a process
+/// for each build of it, known by its time and size, as the exporter is large.
+fn built(program: &Path) -> Option<u64> {
+	let target = std::fs::canonicalize(super::scratch().parent()?).ok()?;
+	if !program.starts_with(target) {
+		return None;
+	}
+	/// A build of a program, by its path, time, and size.
+	type Build = (PathBuf, std::time::SystemTime, u64);
+	static BUILT: OnceLock<Mutex<HashMap<Build, u64>>> = OnceLock::new();
+	let meta = std::fs::metadata(program).unwrap_or_else(|err| panic!("reading {}: {err}", program.display()));
+	let id = (program.to_path_buf(), meta.modified().unwrap(), meta.len());
+	let built = BUILT.get_or_init(Default::default);
+	if let Some(digest) = built.lock().unwrap().get(&id) {
+		return Some(*digest);
+	}
+	let digest = digest(&[program]);
+	built.lock().unwrap().insert(id, digest);
+	Some(digest)
+}
+
 /// What the program at `found` says its version is, asked once each run by the name the
 /// command runs it by, since a driver such as `swiftc` reads it: a toolchain updated in
 /// place, or picked by `xcode-select`, keeps its path.
@@ -208,10 +253,6 @@ fn version(found: &Path) -> String {
 		.clone();
 	once.get_or_init(|| {
 		let stem = found.file_stem().and_then(|stem| stem.to_str());
-		// The exporter the tests build, which prints no version: a build of it is its bytes.
-		if stem == Some("rust2-ffi") {
-			return format!("{:016x}", digest(&[found]));
-		}
 		let flag: &[&str] = match stem {
 			Some("go") => &["version"],
 			Some("kotlinc") => &["-version"],
@@ -239,10 +280,10 @@ fn version(found: &Path) -> String {
 }
 
 /// The inherited variables a compiler, linker, or JVM reads, by prefix, such as the Nix C
-/// wrapper's flags, the SDK an Apple or MSVC toolchain finds, Go's, and those cargo and
-/// rustc read, which the exporter runs; others, such as a shell's temporary directory,
-/// would make each run's key new. So would a directory on `PATH` in that temporary
-/// directory, such as a Cargo shim's session, which is left out.
+/// wrapper's flags, the SDK an Apple or MSVC toolchain finds, Go's, those cargo and rustc
+/// read, which the exporter runs, and the script runtimes'; others, such as a shell's
+/// temporary directory, would make each run's key new. So would a directory on `PATH` in
+/// that temporary directory, such as a Cargo shim's session, which is left out.
 fn inherited() -> &'static [(OsString, OsString)] {
 	const PREFIXES: &[&str] = &[
 		"PATH",
@@ -275,6 +316,12 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"CARGO",
 		"RUSTC",
 		"RUSTFLAGS",
+		"PYTHON",
+		"NODE",
+		"DENO",
+		"BUN",
+		"DOTNET",
+		"DYLD_",
 	];
 	// A Nix shell's own build directory, which each shell makes anew.
 	const VOLATILE: &[&str] = &["NIX_BUILD_TOP"];
@@ -327,8 +374,10 @@ fn walk(path: &Path, rel: &Path, hasher: &mut DefaultHasher) {
 			let mut entries: Vec<_> = std::fs::read_dir(path)
 				.unwrap_or_else(|err| panic!("reading {}: {err}", path.display()))
 				.map(|entry| entry.unwrap().file_name())
-				// Another process's write in progress, renamed over its file once whole.
-				.filter(|name| !name.as_encoded_bytes().ends_with(b".partial"))
+				// Another process's write in progress, renamed over its file once whole, and
+				// CPython's bytecode cache, which it writes beside a module it imports and checks
+				// against the module's source, so it never changes what a run does.
+				.filter(|name| !name.as_encoded_bytes().ends_with(b".partial") && name != "__pycache__")
 				.collect();
 			entries.sort();
 			for name in entries {
