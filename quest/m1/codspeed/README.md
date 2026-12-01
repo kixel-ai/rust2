@@ -6,7 +6,7 @@ No CodSpeed service, app, or code remains in any moq-dev or kixel-ai repository:
 
 Non-goals: what the benchmarks measure, how often they run, and native perf counters, which `swole run --perf` counts. System metrics (CPU time, context switches, RSS, allocations) belong to [swole's quest tree](https://github.com/kixel-ai/swole/blob/main/quest/README.md).
 
-The CodSpeed GitHub App is uninstalled from both organizations and CodSpeed's projects for rind, rust2, and moq are deleted (2026-11-27). The empty CodSpeed organizations stay (decided 2026-11-27, maintainer: rejected emailing contact@codspeed.io to delete them). What remains waits below: moq's and rind's rewrites, and swole's side, dropping what it keeps for CodSpeed's crates and hooks, [its own quest](https://github.com/kixel-ai/swole/blob/main/quest/m0/drop-codspeed.md).
+The CodSpeed GitHub App is uninstalled from both organizations and CodSpeed's projects for rind, rust2, and moq are deleted (2026-11-27). The empty CodSpeed organizations stay (decided 2026-11-27, maintainer: rejected emailing contact@codspeed.io to delete them). What remains waits below: moq's rewrite (rind's landed: `criterion` and `codspeed-criterion-compat` are gone from its `Cargo.lock` on `main` as of 2026-12-01), and swole's side, dropping what it keeps for CodSpeed's crates and hooks, [its own quest](https://github.com/kixel-ai/swole/blob/main/quest/m0/drop-codspeed.md).
 
 ## Plan
 
@@ -22,5 +22,4 @@ Decided 2026-11-25 (maintainer, `/quest-plan` in rust2):
 ## Waiting
 
 - moq-dev/moq: its Criterion benches rewritten to swole's `#[bench]`, its `quest/m9/bench-harness.md`; check `codspeed-criterion-compat` and `criterion` are gone from `Cargo.lock` on moq's `main`.
-- kixel-ai/rind: its Criterion benches rewritten to swole's `#[bench]`, its `quest/m2/bench/harness.md`; check `codspeed-criterion-compat` and `criterion` are gone from `Cargo.lock` on rind's `main`.
 - kixel-ai/swole: its CodSpeed compatibility dropped once both rewrites land, its `quest/m0/drop-codspeed.md`; check `grep -ri codspeed crates/` finds nothing on swole's `main`.
