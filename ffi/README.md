@@ -1809,9 +1809,10 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 
 What every export shares is the npm and JSR package `@rust2/std`, which each module imports
-as `std` and the `package.json` depends on, `^<version>` of the one the export was generated
-with: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
-`std.Duration`, the addresses, `std.Opaque`, `std.Bytes`, `std.Call` and `std.Cancelled`,
+as `std` and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+was generated with, so an app holds one copy, or its install fails, never two whose `std.None`
+and classes disagree: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
+`std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web, Node, and React Native bindings
 import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
@@ -1865,7 +1866,7 @@ consumers, so neither waits on a registry.
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.
 - **Values**: a record is a plain object of its fields in camel case, positional ones `_0`,
-  `_1`, and so on; an opaque value a `std.Opaque`, its bytes, which only Rust makes. A plain
+  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only this export's Rust makes, so no other export's value of the same name passes. A plain
   enum is a union of its variants' names, and an enum with data a union of objects tagged
   by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | std.None` where `T`
   can already be `undefined`, `Result<T, E>` a `std.Result`, `{ ok: true, value }` or `{ ok:

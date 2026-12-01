@@ -13,9 +13,7 @@ import {
 	i64Halves,
 	int,
 	None,
-	opaqueBytes,
 	ready,
-	opaqueMade,
 	u64Halves,
 	type Call,
 	type f32,
@@ -190,6 +188,9 @@ export function load(m: Module): Promise<void> {
 	return loaded;
 }
 
+// Taken at load, so no caller's replacement of the global sees a copy Rust returned.
+const U8 = Uint8Array;
+
 /** What the JSI module calls of this runtime. */
 const kit = {
 	None,
@@ -216,7 +217,7 @@ const kit = {
 	TypeError,
 	Error,
 	bytes: (buffer: ArrayBuffer | undefined, lent: boolean, length: number) =>
-		lent ? bytesFromLender(lender, undefined, length) : bytesFromCopy(new Uint8Array(buffer!)),
+		lent ? bytesFromLender(lender, undefined, length) : bytesFromCopy(new U8(buffer!)),
 	bytesCopy: (v: unknown) => (v instanceof Bytes ? bytesCopy(v) : undefined),
 	opaqueMade,
 	opaqueBytes: (v: unknown) => {

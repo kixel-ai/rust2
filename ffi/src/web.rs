@@ -642,7 +642,9 @@ const REACT_NATIVE: &str = "0.88.1";
 
 /// The npm package the binding is, named and versioned as the facade: each module by its
 /// name, the runtime as `<package>/rt`, and the module `cargo build` makes, which the
-/// package holds beside them, depending on `@rust2/std`.
+/// package holds beside them, with `@rust2/std` as a peer: the app's one copy, which npm, pnpm,
+/// and Bun install, or fail to resolve, rather than nest a second whose `None` and classes no
+/// other export's values match.
 fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	// By hand, since a condition's order is its precedence: `types` before `default`.
 	let json = |s: &str| serde_json::Value::from(s).to_string();
@@ -651,7 +653,7 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", std_version())));
 	if mode == Mode::Node {
 		return format!(
-			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"dependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
+			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
 			json(&facade.name),
 			json(&facade.version),
 			json(&format!(
@@ -670,7 +672,7 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 		// codegen spec `specs/` holds, and the Rust library built for each in `libs/`.
 		let turbo = crate::jsi::module(lib);
 		return format!(
-			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./*\": {}\n\t}},\n\t\"dependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"cpp\", \"include\", \"specs\", \"ios\", \"android\", \"libs\", \"*.podspec\", \"react-native.config.cjs\"],\n\t\"peerDependencies\": {{\n\t\t\"react-native\": \">={REACT_NATIVE}\"\n\t}},\n\t\"codegenConfig\": {{\n\t\t\"name\": \"{turbo}Spec\",\n\t\t\"type\": \"modules\",\n\t\t\"jsSrcsDir\": \"specs\"\n\t}}\n}}\n",
+			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./*\": {}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"cpp\", \"include\", \"specs\", \"ios\", \"android\", \"libs\", \"*.podspec\", \"react-native.config.cjs\"],\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std},\n\t\t\"react-native\": \">={REACT_NATIVE}\"\n\t}},\n\t\"codegenConfig\": {{\n\t\t\"name\": \"{turbo}Spec\",\n\t\t\"type\": \"modules\",\n\t\t\"jsSrcsDir\": \"specs\"\n\t}}\n}}\n",
 			json(&facade.name),
 			json(&facade.version),
 			json(&format!(
@@ -684,7 +686,7 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 		);
 	}
 	format!(
-		"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.wasm\": \"./{lib}.wasm\",\n\t\t\"./*\": {}\n\t}},\n\t\"dependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.wasm\"]\n}}\n",
+		"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.wasm\": \"./{lib}.wasm\",\n\t\t\"./*\": {}\n\t}},\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.wasm\"]\n}}\n",
 		json(&facade.name),
 		json(&facade.version),
 		json(&format!(
@@ -1780,7 +1782,7 @@ impl<'a> Gen<'a> {
 			Type::Record(i) if abi.api.records[*i].opaque.is_some() => {
 				let size = self.layout(&Ty::Struct(c.to_string())).size;
 				let t = self.tt(ty);
-				format!("void o;\n\treturn std.opaqueMade(rt.mem().slice(p, p + {size})) as {t};")
+				format!("void o;\n\treturn rt.opaqueMade(rt.mem().slice(p, p + {size})) as {t};")
 			}
 			Type::Record(i) => {
 				let record = &abi.api.records[*i];
@@ -3002,7 +3004,7 @@ impl Gen<'_> {
 					record.docs
 				);
 				format!(
-					"{}export type {name} = std.Opaque<\"{name}\">;\n\n",
+					"{}export type {name} = rt.Opaque<\"{name}\">;\n\n",
 					docs(&text, record.deprecated.as_deref(), "")
 				)
 			}

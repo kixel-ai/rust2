@@ -13,7 +13,6 @@ import {
 	bytesRelease,
 	Cancelled,
 	i64OfBig,
-	opaqueBytes,
 	statusError,
 	u64Of,
 	u64OfBig,
@@ -32,7 +31,6 @@ import {
 	type Ipv4Addr,
 	type Ipv6Addr,
 	type Lender,
-	type Opaque,
 	type PathBuf,
 	type Reader,
 	type SeekFrom,
@@ -56,6 +54,48 @@ export function pathFrom(text: string): PathBuf {
 /** A path's text: what is not UTF-8 is replaced, as Rust's `Path::display` shows it. */
 export function pathText(path: PathBuf): string {
 	return loose.decode(path.bytes);
+}
+
+// The key only `opaqueMade` holds, and the private field's accessors. Each binding has its
+// own, so one never takes another's value: the same name may be another type in each.
+const minting: unique symbol = Symbol("minting");
+let made: (bytes: Uint8Array) => Opaque;
+let bytesOf: (v: Opaque) => Uint8Array | undefined;
+
+// Its brand, which a class field keyed by a symbol would not declare without a type checker.
+export interface Opaque<T extends string = string> {
+	readonly [brand]: T;
+}
+
+/**
+ * A `Copy` type whose fields are private: its bytes, which only Rust makes or reads, so
+ * JavaScript copies one but never makes one.
+ */
+export class Opaque<T extends string = string> {
+	// Private, so no caller makes or changes one: the bytes may hold what Rust forbids, such
+	// as a zero `NonZero`.
+	readonly #bytes: Uint8Array;
+	private constructor(bytes: Uint8Array, key: symbol) {
+		if (key !== Opaque.#minting) throw new TypeError("only Rust makes an opaque value");
+		this.#bytes = bytes;
+	}
+	// The key, whose initializer hands out the makers: not a static block, which React Native's
+	// Babel preset refuses.
+	static #minting = (() => {
+		made = (bytes) => new Opaque(bytes, minting);
+		bytesOf = (v) => (#bytes in v ? v.#bytes : undefined);
+		return minting;
+	})();
+}
+
+/** The generated glue's only: the opaque value of bytes Rust wrote. */
+export function opaqueMade(bytes: Uint8Array): Opaque {
+	return made(bytes);
+}
+
+/** The bytes of `v`, if it is an opaque value this binding's Rust made: never exported, so no caller changes them. */
+function opaqueBytes(v: object): Uint8Array | undefined {
+	return bytesOf(v as Opaque);
 }
 // #endregion shared
 
@@ -247,7 +287,7 @@ export function leave(mark: number): void {
 	while (held.length > h) {
 		const x = held.pop()!;
 		if (x instanceof Handle) x.release();
-		else bytesRelease(x);
+		else bytesRelease(x, lender);
 	}
 	while (big.length > b) {
 		const align = big.pop()!;

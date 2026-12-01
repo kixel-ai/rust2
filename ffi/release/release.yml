@@ -432,6 +432,24 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+      # Each package takes as a peer the @rust2/std its rust2 generated it with, which rust2
+      # publishes: a version npm takes is one no install could resolve without it.
+      - name: Dependencies
+        run: |
+          for dir in npm/*/; do
+            while IFS=$'\t' read -r dep range; do
+              # JSR's npm registry serves @rust2/std as @jsr/rust2__std.
+              jsr="@jsr/$(sed 's|^@||; s|/|__|' <<< "$dep")"
+              for at in "$dep@$range" "$jsr@$range --registry https://npm.jsr.io"; do
+                # A range no version meets prints nothing and exits 0.
+                # shellcheck disable=SC2086
+                if ! found=$(npm view $at version 2> /dev/null) || [[ -z "$found" ]]; then
+                  echo "::error::no registry serves $at, which $(jq -r .name "$dir/npm/package.json") takes as a peer: rust2 publishes it first"
+                  exit 1
+                fi
+              done
+            done < <(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$dir/npm/package.json")
+          done
       - name: Publish
         run: |
           for dir in npm/*/; do

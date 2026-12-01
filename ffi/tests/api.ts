@@ -514,7 +514,7 @@ export function numbers(what: string, n: Numbers.Numbers): void {
 export function checks(): void {
 	check(`${std.i64ToBig(api.FAR)}` === "9223372036854775807", "a constant past a safe integer keeps its type");
 	// Only Rust makes an opaque value: a caller's throws, and so does a lookalike passed in.
-	const Forged = std.Opaque as unknown as new (bytes: Uint8Array) => Moment.Moment;
+	const Forged = rt.Opaque as unknown as new (bytes: Uint8Array) => Moment.Moment;
 	throws(() => new Forged(new Uint8Array(16)), TypeError, "a caller's opaque value");
 	throws(() => Moment.millis({ bytes: new Uint8Array(16) } as unknown as Moment.Moment), RangeError, "a lookalike");
 	// A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
@@ -1073,6 +1073,11 @@ export async function lent(): Promise<void> {
 		// A copy out is the caller's, which reaches nothing of Rust's.
 		copy[0] = 3;
 		check(big.at(0) === 2, "a copy out of lent bytes is the caller's");
+		// Only the runtime that lent them gives back a hold, so no caller frees Rust's buffer
+		// under them.
+		const lender: std.Lender = { at: () => 0, slice: () => new Uint8Array(), free() {} };
+		throws(() => std.bytesRelease(big, lender), Error, "a caller's release of lent bytes", (m) => m === "Bytes is no buffer this library lent");
+		check(api.dropped() === before && big.at(0) === 2, "a refused release frees nothing");
 		close(big);
 		check(api.dropped() === ++before, `disposing ${n} lent bytes frees Rust's buffer`);
 		close(big);

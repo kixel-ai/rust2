@@ -2249,6 +2249,9 @@ def build(args):
         # And React Native's, the C ABI alone, which its npm tarball's attestation names.
         if args.react_native and any(t in RN_ANDROID_TARGETS for t in args.targets):
             (out / "react-native.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", None))
+            # And the `@rust2/std` its package depends on, which `react-native` packs beside it
+            # on macOS, whose checkout lacks the exporter.
+            std_package(out / "std")
     # The generated sources, for the Swift package, the Go module, and the hosts' agreement.
     # Text this writes is LF on every host, as the jobs reading it compare bytes.
     for part in ("include", "swift", "python", "go", "kotlin", "dart", "csharp", "react-native"):
@@ -2957,9 +2960,11 @@ def web_package(info, web_dir, wasm, scope, out):
         shutil.copy(wasm, part / f"{lib}.wasm")
         for path in files:
             shutil.copy(path, part / (jsr_names[path] if part == jsr else path.name))
-    dependencies = manifest.get("dependencies", {})
+    if manifest.get("dependencies"):
+        raise SystemExit(f"the export's package.json depends on {sorted(manifest['dependencies'])}: a web package has peers alone")
+    dependencies = manifest.get("peerDependencies", {})
     if set(dependencies) != {STD_NAME}:
-        raise SystemExit(f"the export's package.json depends on {sorted(dependencies)}, not {STD_NAME} alone")
+        raise SystemExit(f"the export's package.json has the peers {sorted(dependencies)}, not {STD_NAME} alone")
     modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
@@ -4073,10 +4078,11 @@ def tree_bytes(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(Path(root).rglob("*")) if p.is_file()}
 
 
-def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, out):
+def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, std, out):
     """React Native's npm package: the export's `react-native/` with its libraries built for every
     ABI it serves, Android's static libraries and an XCFramework of iOS's, linked with what
-    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball."""
+    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball, with
+    beside it, `std`, the `@rust2/std` build packed."""
     if sys.platform != "darwin":
         raise SystemExit("React Native's XCFramework needs Apple's xcodebuild, on macOS")
     if set(ios) != set(RN_IOS_TARGETS) or set(natives) != set(RN_IOS_TARGETS):
@@ -4165,7 +4171,8 @@ def react_native_package(info, manifest_path, export, android, ios, natives, sco
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
     print(f"{packed}: {(out / packed).stat().st_size} bytes", file=sys.stderr)
-    std_package(out / "std")
+    shutil.copytree(std, out / "std")
+    std_tarball(out)
     return out / packed
 
 
@@ -4632,6 +4639,7 @@ def main():
     p.add_argument("--native", action="append", default=[], metavar="TARGET=PATH", help="each iOS slice's native.txt")
     p.add_argument("--scope", required=True, help="the npm scope, without its @")
     p.add_argument("--sbom", required=True, help="the react-native.cdx.json build wrote")
+    p.add_argument("--std", required=True, help="the std/ build wrote beside it, the @rust2/std the package depends on")
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-react-native", help="run a check program, or a load, in a new React Native app on the npm package")
     p.add_argument("--dist", required=True, help="what `react-native` wrote")
@@ -4769,7 +4777,7 @@ def main():
     elif args.command == "react-native":
         pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
-                                   pairs(args.native), args.scope, args.sbom, args.out))
+                                   pairs(args.native), args.scope, args.sbom, args.std, args.out))
     elif args.command == "consume-react-native":
         consume_react_native(args.dist, args.platform, args.check, args.native)
     elif args.command == "digest":

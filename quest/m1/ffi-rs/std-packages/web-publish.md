@@ -2,7 +2,7 @@
 
 ## Goal
 
-`@rust2/std` 1.0.0 is on npm and JSR, and [`std.yml`](/.github/workflows/std.yml) publishes each later version from main with no long-lived token: npm trusts `std.yml` from the `npm` environment, and JSR's `@rust2/std` is linked to this repository. A binding's release waits on this, since its packages depend on `@rust2/std`.
+`@rust2/std` 1.0.0 is on npm and JSR, and [`std.yml`](/.github/workflows/std.yml) publishes each later version from main with no long-lived token: npm trusts `std.yml` from the `npm` environment, and JSR's `@rust2/std` is linked to this repository. A binding's release waits on this, since its packages take `@rust2/std` as a peer, and its `npm` job refuses to publish one until a registry serves it.
 
 ## Plan
 

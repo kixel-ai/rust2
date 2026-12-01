@@ -237,12 +237,15 @@
               {
                 pname = "rust2-ffi";
                 version = "0.0.0";
-                # With its fixtures, its workspace's members, and the front end it shares.
+                # With its fixtures, its workspace's members, the front end it shares, and
+                # the licenses `--std` packs.
                 src = pkgs.lib.fileset.toSource {
                   root = ./.;
                   fileset = pkgs.lib.fileset.unions [
                     ./ffi
                     ./driver
+                    ./LICENSE-MIT
+                    ./LICENSE-APACHE
                   ];
                 };
                 buildAndTestSubdir = "ffi";

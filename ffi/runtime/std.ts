@@ -70,53 +70,15 @@ export function Err<E>(error: E): Result<never, E> {
 	return { ok: false, error };
 }
 
-/** The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. */
-export const None: unique symbol = Symbol("None");
+/**
+ * The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. Registered,
+ * so two copies of this package in one app, as npm's and JSR's are, agree on it.
+ */
+export const None: unique symbol = Symbol.for("@rust2/std None");
 export type None = typeof None;
 
 /** A place a call writes back what Rust left a `&mut` value as, in `v`. */
 export type Place<T> = { v: T };
-
-// The key only `opaqueMade` holds, and the private field's accessors.
-const minting: unique symbol = Symbol("minting");
-let made: (bytes: Uint8Array) => Opaque;
-let bytesOf: (v: Opaque) => Uint8Array | undefined;
-
-// Its brand, which a class field keyed by a symbol would not declare without a type checker.
-export interface Opaque<T extends string = string> {
-	readonly [brand]: T;
-}
-
-/**
- * A `Copy` type whose fields are private: its bytes, which only Rust makes or reads, so
- * JavaScript copies one but never makes one.
- */
-export class Opaque<T extends string = string> {
-	// Private, so no caller makes or changes one: the bytes may hold what Rust forbids, such
-	// as a zero `NonZero`.
-	readonly #bytes: Uint8Array;
-	private constructor(bytes: Uint8Array, key: symbol) {
-		if (key !== Opaque.#minting) throw new TypeError("only Rust makes an opaque value");
-		this.#bytes = bytes;
-	}
-	// The key, whose initializer hands out the makers: not a static block, which React Native's
-	// Babel preset refuses.
-	static #minting = (() => {
-		made = (bytes) => new Opaque(bytes, minting);
-		bytesOf = (v) => (#bytes in v ? v.#bytes : undefined);
-		return minting;
-	})();
-}
-
-/** A binding runtime's only: the opaque value of bytes Rust wrote. */
-export function opaqueMade(bytes: Uint8Array): Opaque {
-	return made(bytes);
-}
-
-/** A binding runtime's only: the bytes of `v`, if it is an opaque value Rust made. */
-export function opaqueBytes(v: object): Uint8Array | undefined {
-	return bytesOf(v as Opaque);
-}
 
 /** Rust's `Duration`: whole seconds, and the nanoseconds below one. */
 export type Duration = { readonly secs: u64; readonly nanos: number };
@@ -351,10 +313,12 @@ function clamp(v: number | undefined, missing: number, length: number): number {
 	return i < 0 ? Math.max(length + i, 0) : Math.min(i, length);
 }
 
-// The private fields' accessors, which only the binding runtimes reach.
+// The key only `bytesMade` holds, and the private fields' accessors, which only the binding
+// runtimes reach.
+const minting: unique symbol = Symbol("minting");
 let bytesMade: (lender: Lender | undefined, lent: unknown, length: number, copy: Uint8Array | undefined) => Bytes;
 let bytesReader: (b: Bytes, lender: Lender, hold: boolean) => unknown;
-let bytesReleaser: (b: Bytes) => void;
+let bytesReleaser: (b: Bytes, lender: Lender) => void;
 let bytesIsClosed: (b: Bytes) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
 
@@ -455,7 +419,12 @@ export class Bytes {
 			if (hold) b.#h++;
 			return b.#lent;
 		};
-		bytesReleaser = (b) => b.#release();
+		bytesReleaser = (b, lender) => {
+			// Only the lender's runtime, and only a hold it took: the last one frees Rust's buffer.
+			if (b.#lender === undefined || b.#lender !== lender) throw new Error("Bytes is no buffer this library lent");
+			if (b.#h <= (b.#closed ? 0 : 1)) throw new Error("Bytes has no hold to release");
+			b.#release();
+		};
 		bytesIsClosed = (b) => b.#closed;
 		bytesCopyOf = (b) => {
 			if (b.#lender !== undefined) return undefined;
@@ -485,9 +454,9 @@ export function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown {
 	return bytesReader(b, lender, hold);
 }
 
-/** A binding runtime's only: give back a hold [bytesRead] took. */
-export function bytesRelease(b: Bytes): void {
-	bytesReleaser(b);
+/** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
+export function bytesRelease(b: Bytes, lender: Lender): void {
+	bytesReleaser(b, lender);
 }
 
 /** A binding runtime's only: whether `b` is disposed. */

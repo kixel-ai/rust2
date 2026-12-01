@@ -65,8 +65,9 @@ either, the lines that would are written commented out. Then, outside the reposi
   and the same secrets, the Portal token as `USERNAME` and `PASSWORD`, has the Portal
   validate the signed bundle and drops it unpublished.
 
-The web and React Native packages depend on `@rust2/std`, which rust2 publishes itself
-([The std packages](#the-std-packages)): the caller publishes its own packages alone.
+The web and React Native packages take `@rust2/std` as a peer dependency, which rust2 publishes
+itself ([The std packages](#the-std-packages)): the caller publishes its own packages alone, and the
+`npm` job refuses one whose `@rust2/std` neither npm nor JSR serves yet.
 
 Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
 Called without a tag, such as from a nightly, it runs everything up to publication.
@@ -365,8 +366,8 @@ the builder unpacks over its checkout before reading the checks.
     it. The npm package is the JavaScript, declarations, and module, named
     `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`;
     the JSR package is the TypeScript and module with a `jsr.json` exporting each module by
-    name, refused past JSR's 20 MiB. The npm package depends on `@rust2/std` by the range
-    the export's `package.json` names, and the JSR package's modules import it as
+    name, refused past JSR's 20 MiB. The npm package takes `@rust2/std` as a peer by the range
+    the export's `package.json` names, so an app holds one copy, and the JSR package's modules import it as
     `jsr:@rust2/std@<range>`; beside them, `std/` holds the `@rust2/std` this rust2 holds,
     packed for both ([The std packages](#the-std-packages)). The example runs for `wasm32-wasip1` under Node's WASI,
     native Rust on the binding's target. A new npm project installs the tarball, as an
@@ -389,8 +390,8 @@ the builder unpacks over its checkout before reading the checks.
     failing on the same categories, since a static library holds no resources. The slices
     of each platform must link the same libraries. The XCFramework is made twice, which
     must be the same bytes. The npm package, `@<scope>/<crate>-rn`, takes Cargo's
-    description, license, and URLs, depends on `@rust2/std` as the web's does, with
-    `std/` beside it, and is packed by `npm pack`; its SBOM is the C ABI's
+    description, license, and URLs, takes `@rust2/std` as a peer as the web's does, with
+    `std/` beside it, which the Android build host packed, as the macOS job has no exporter, and is packed by `npm pack`; its SBOM is the C ABI's
     crates'. A new app at React Native 0.88.1, the package's floor, made by the community
     CLI's `init`, installs the tarball, as an app would, with that `@rust2/std`; esbuild bundles the
     `react-native-check`, or else a `load()`, leaving its imports of React Native, the
@@ -425,7 +426,8 @@ it was generated with, so a later minor version serves it, and another ABI's nev
   trusted publishing with provenance, and to JSR, through OIDC. A version a registry holds
   already is skipped, but npm's must hold the same files, or the job fails: the change
   needed a version bump. A binding's release needs its version of `@rust2/std` on both
-  registries first, as JSR refuses a package whose import it cannot resolve.
+  registries first, as JSR refuses a package whose import it cannot resolve, and the
+  release's `npm` job checks both before it publishes.
 - **Checking**: the builder packs the `@rust2/std` of its rust2 checkout beside each
   package that depends on it, as `std/`, and the consumers install it with the binding, so a
   release checks the binding against the `@rust2/std` it was generated with, published yet
