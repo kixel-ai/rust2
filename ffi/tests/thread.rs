@@ -6,6 +6,8 @@
 
 #[path = "loom/rt.rs"]
 mod rt;
+#[path = "loom/verdict.rs"]
+mod verdict;
 
 use loom::sync::Arc;
 use loom::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -100,6 +102,9 @@ fn model(preemptions: Option<usize>, f: impl Fn() + Sync + Send + 'static) {
 /// check, whether the free lands before, during, or after the check.
 #[test]
 fn free_elsewhere_drops_on_check() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let owner = thread::spawn(|| {
 			let drops = Drops::new();
@@ -131,6 +136,9 @@ fn free_elsewhere_drops_on_check() {
 /// A thread's exit runs what was queued for it, and what those drops queue in turn.
 #[test]
 fn exit_runs_the_queue() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let drops = Drops::new();
 		let owner = {
@@ -157,6 +165,9 @@ fn exit_runs_the_queue() {
 /// was gone, and never drops it on the freeing thread.
 #[test]
 fn free_races_exit() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let drops = Drops::new();
 		let slot: Arc<loom::sync::Mutex<Option<Probe>>> = Arc::default();
@@ -197,6 +208,9 @@ fn free_races_exit() {
 /// before or after the wake was given: the loop, which calls nothing else, drains it.
 #[test]
 fn wake_schedules_drain() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let owner = thread::spawn(|| {
 			let drops = Drops::new();
@@ -247,6 +261,9 @@ fn idles(home: *const Thread) {
 /// once the value and both calls are gone, whichever lets go of it last.
 #[test]
 fn calls_on_a_home() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(Some(1), || {
 		let home = Thread::home();
 		let at = Arc::as_ptr(&home);
@@ -282,6 +299,9 @@ fn calls_on_a_home() {
 /// on a call runs each call queued for it meanwhile.
 #[test]
 fn homes_call_each_other() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(Some(1), || {
 		let a = Thread::home();
 		let b = Thread::home();
@@ -301,6 +321,9 @@ fn homes_call_each_other() {
 /// The models each fail on the atomics made wrong, so they do not pass vacuously.
 #[test]
 fn flaws_are_caught() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	use rt::Flaw::*;
 	rt::flaws_are_caught(&[
 		(

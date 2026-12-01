@@ -255,7 +255,7 @@ fn version(found: &Path) -> String {
 		let stem = found.file_stem().and_then(|stem| stem.to_str());
 		let flag: &[&str] = match stem {
 			Some("go") => &["version"],
-			Some("kotlinc") => &["-version"],
+			Some("kotlinc" | "kotlin") => &["-version"],
 			// MSVC's compiler prints its banner bare, and its status says nothing of it.
 			Some("cl") => &[],
 			_ => &["--version"],
