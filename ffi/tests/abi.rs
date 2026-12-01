@@ -24,7 +24,10 @@ fn abi() -> u64 {
 		_ => None,
 	});
 	match value.as_deref() {
-		Some(syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(int), .. })) => int.base10_parse().unwrap(),
+		Some(syn::Expr::Lit(syn::ExprLit {
+			lit: syn::Lit::Int(int),
+			..
+		})) => int.base10_parse().unwrap(),
 		_ => panic!("lib.rs defines no integer ABI"),
 	}
 }

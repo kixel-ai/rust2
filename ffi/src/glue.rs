@@ -28,7 +28,9 @@ const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
 fn runtime(key: &str) -> String {
 	let manifest: toml::Table = RUNTIME.parse().expect("rust2-std's manifest is TOML");
 	let value = manifest["package"][key].as_str();
-	value.expect("rust2-std's manifest names its version and rust-version").to_string()
+	value
+		.expect("rust2-std's manifest names its version and rust-version")
+		.to_string()
 }
 
 /// The `cfg` the crate's build script sets, to [`proven`]'s value for the check's profile,
@@ -753,9 +755,14 @@ impl Crate<'_> {
 		// though no older than its runtime needs; cargo checks the value's form.
 		let rust_version = match std::env::var("CARGO_PKG_RUST_VERSION") {
 			Ok(version) if !version.is_empty() => {
-				let parts = |version: &str| -> Vec<u64> { version.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
+				let parts =
+					|version: &str| -> Vec<u64> { version.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
 				let floor = runtime("rust-version");
-				let version = if parts(&version) < parts(&floor) { &floor } else { &version };
+				let version = if parts(&version) < parts(&floor) {
+					&floor
+				} else {
+					&version
+				};
 				format!("rust-version = {version:?}\n")
 			}
 			_ => String::new(),
