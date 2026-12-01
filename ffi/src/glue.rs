@@ -1146,7 +1146,10 @@ impl Paths {
 				.get_mut("crates-io")?
 				.as_table_mut()
 		}
-		let runtime = crates_io(&mut table).and_then(|t| t.remove("rust2-std"));
+		// A facade's own patch of the runtime is relocated like any other path.
+		let runtime = checkout
+			.then(|| crates_io(&mut table).and_then(|t| t.remove("rust2-std")))
+			.flatten();
 		self.relocate(&mut table)?;
 		if let Some(runtime) = runtime {
 			let into = crates_io(&mut table).expect("the patch the runtime came from");
@@ -4175,6 +4178,22 @@ fn relative_paths_climb_to_the_shared_directory() {
 	assert_eq!(rel("/w/export", "/w/export").as_deref(), Some("."));
 	assert_eq!(rel("/export", "/api").as_deref(), Some("../api"));
 	assert_eq!(lexical(Path::new("/w/./a/../export")), Path::new("/w/export"));
+}
+
+/// A facade's own patch of the runtime moves with the export; only `RUST2_STD`'s stays put.
+#[cfg(unix)]
+#[test]
+fn runtime_patches_stay_absolute_only_from_the_checkout() {
+	let paths = Paths {
+		out: Some(PathBuf::from("/w/export")),
+	};
+	let patch = "[patch.crates-io]\nrust2-std = { path = \"/w/std\" }\n";
+	let (table, checkout) = paths.patch(patch, None).unwrap();
+	assert!(!checkout);
+	assert!(table.contains("path = \"../std\""), "{table}");
+	let (table, checkout) = paths.patch(&format!("checkout-runtime = true\n{patch}"), None).unwrap();
+	assert!(checkout);
+	assert!(table.contains("path = \"/w/std\""), "{table}");
 }
 
 #[test]
