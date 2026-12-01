@@ -177,11 +177,12 @@ bench-build checkout="": (moq-export checkout) (moq-web checkout) ts-program nod
     # The floor: the stand-in's API called from Rust, resolved as the export is, its cases
     # counted through swole's harness at this checkout's own flake.lock pin, so a compare's
     # base builds with its own harness while both sides count under the shell's one runner.
+    # prefetch, unlike `flake metadata`, realizes the source, which a fresh runner lacks.
     rm -rf target/bench-rust
     mkdir -p target/bench-rust
     root=$(dirname "$PWD")
     swole=$(jq -r '.nodes[.nodes.root.inputs.swole].locked | "github:\(.owner)/\(.repo)/\(.rev)?narHash=\(.narHash | @uri)"' "$root/flake.lock")
-    swole=$(nix flake metadata --json "$swole" | jq -r .path)/crates/swole
+    swole=$(nix flake prefetch --json "$swole" | jq -r .storePath)/crates/swole
     printf '[package]\nname = "bench"\nversion = "0.0.0"\nedition = "2024"\npublish = false\n\n[[bin]]\nname = "bench"\npath = "%s"\n\n[dependencies]\nlibc = "0.2"\nmoq = { package = "moq-ffi", path = "%s" }\nswole = { path = "%s" }\n\n[workspace]\n' "$PWD/moq/bench/export.rs" "$PWD/.work/moq-ffi" "$swole" > target/bench-rust/Cargo.toml
     cp .work/moq-ffi/Cargo.lock target/bench-rust/Cargo.lock
     # The program's own flag, so moq builds as bench-run's export does: its path relative to

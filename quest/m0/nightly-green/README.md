@@ -26,7 +26,6 @@ root cause:
 
 | Job | Since | Cause | Quest |
 |---|---|---|---|
-| Bench the bindings; Valgrind | 2026-11-26 | swole's source path is never fetched | [swole source](/quest/m0/nightly-green/swole-source.md) |
 | Export to Kotlin on Android (API 24, 32-bit) | 2026-11-24 | `api.kt` names `WORD`, which a 32-bit export lacks | [Kotlin's WORD](/quest/m0/nightly-green/kotlin-word.md) |
 | Export moq-net to C++ (MSVC), `api_cpp` | 2026-11-20 | the C++ transcript narrows `int` literals (C4244 under `-WX`) | [C++ transcript literals](/quest/m0/nightly-green/cpp-transcript-literals.md) |
 | Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | [dyn auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) |
