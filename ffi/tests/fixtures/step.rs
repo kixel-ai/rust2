@@ -44,9 +44,15 @@ impl Step<'_> {
 
 	/// The output of `cmd`, which must succeed.
 	pub(crate) fn run(&self, cmd: &mut Command) -> Output {
-		let output = self.execute(cmd, true, false);
+		let output = self.attempt(cmd);
 		super::check(cmd, &output);
 		output
+	}
+
+	/// The output of `cmd`, replayed only where it succeeded, for a caller that reports a
+	/// failure rather than panicking on it.
+	pub(crate) fn attempt(&self, cmd: &mut Command) -> Output {
+		self.execute(cmd, true, false)
 	}
 
 	/// The output of `cmd`, which must succeed, left to update its writes in place, as the
@@ -84,8 +90,9 @@ impl Step<'_> {
 
 	/// Only the outcome the test expects is kept and replayed: any other runs again, so a
 	/// failure that is not what the inputs make, such as a tool's own, never sticks. Nor is
-	/// a run a signal ended kept. An expected failure is kept only while the test passes, as
-	/// its caller checks it is the right one afterwards: see [`unless_panicking`].
+	/// a run a signal ended kept, but for an expected failure's abort: see [`aborted`]. An
+	/// expected failure is kept only while the test passes, as its caller checks it is the
+	/// right one afterwards: see [`unless_panicking`].
 	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
 		let key = key(cmd, self.reads);
 		if !success {
@@ -104,7 +111,8 @@ impl Step<'_> {
 			}
 		}
 		let output = super::output(cmd);
-		if output.status.success() == success && output.status.code().is_some() {
+		let ended = output.status.code().is_some() || (!success && aborted(output.status));
+		if output.status.success() == success && ended {
 			self.record(&key, &output);
 		}
 		output
@@ -207,6 +215,22 @@ fn raw(status: ExitStatus) -> i64 {
 fn status(raw: i64) -> ExitStatus {
 	use std::os::unix::process::ExitStatusExt;
 	ExitStatus::from_raw(raw as i32)
+}
+
+/// Whether `status` is an abort, which a binding raises on purpose where its language has no
+/// error of its own, as for a Rust panic or a broken contract: the inputs make it as they
+/// make an exit, unlike a kill from outside, such as the OOM killer's or a timeout's.
+#[cfg(unix)]
+fn aborted(status: ExitStatus) -> bool {
+	use std::os::unix::process::ExitStatusExt;
+	const SIGABRT: i32 = 6;
+	status.signal() == Some(SIGABRT)
+}
+
+/// An abort on Windows exits with a code, which a run keeps as any other.
+#[cfg(windows)]
+fn aborted(_: ExitStatus) -> bool {
+	false
 }
 
 #[cfg(windows)]

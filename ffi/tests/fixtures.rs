@@ -146,15 +146,49 @@ fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 		.iter()
 		.map(|file| dir.join(file))
 		.collect();
-	let home = std::env::var_os("CARGO_HOME")
-		.map(PathBuf::from)
-		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
-	for config in dir.ancestors().map(|dir| dir.join(".cargo")).chain(home) {
-		reads.extend([config.join("config.toml"), config.join("config")]);
-	}
+	reads.extend(cargo_config(&dir));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
 	reads
+}
+
+/// `cmd`, an export of the scratch package in `dir` into `out` that must succeed, as a step:
+/// replayed while the exporter, its arguments, and the package, [`package_reads`], are
+/// unchanged.
+fn package_exported(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
+	let reads = package_reads(dir);
+	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+	Step {
+		stamp: &step::stamp(out),
+		reads: &reads,
+		writes: &[out],
+	}
+	.update(cmd)
+}
+
+/// What an export or census of the scratch package in `dir` reads besides its program and
+/// arguments: its manifest, lockfile, and sources, and cargo's config from there and from
+/// here up. Not the whole directory, which holds what the export writes and builds.
+fn package_reads(dir: &Path) -> Vec<PathBuf> {
+	let mut reads: Vec<PathBuf> = ["Cargo.toml", "Cargo.lock", "src", "examples", "rust-toolchain.toml"]
+		.iter()
+		.map(|file| dir.join(file))
+		.collect();
+	reads.extend(cargo_config(dir));
+	reads.extend(cargo_config(&manifest_dir()));
+	reads
+}
+
+/// The config files cargo reads run from `dir`: in it and each directory above, and in
+/// cargo's home.
+fn cargo_config(dir: &Path) -> Vec<PathBuf> {
+	let home = std::env::var_os("CARGO_HOME")
+		.map(PathBuf::from)
+		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+	let configs = dir.ancestors().map(|dir| dir.join(".cargo")).chain(home);
+	configs
+		.flat_map(|config| [config.join("config.toml"), config.join("config")])
+		.collect()
 }
 
 /// The export of the fixture `name`, with `args` for rust2-ffi besides. It checks in a

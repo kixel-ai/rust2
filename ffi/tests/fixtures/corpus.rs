@@ -217,20 +217,17 @@ pub struct Streams {
 		)],
 	);
 	let out = package.join("out");
-	let output = super::output(
+	super::package_exported(
 		super::rust2_ffi()
 			.arg("--manifest-path")
 			.arg(package.join("Cargo.toml"))
 			.arg("--out")
 			.arg(&out)
 			.env("CARGO_TARGET_DIR", package.join("build")),
+		&package,
+		&out,
 	);
-	assert!(
-		output.status.success(),
-		"the export failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	let built = bind("runtime_names", &out).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
+	let built = bind("runtime_names", &out, &package).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
 	languages("runtime_names", &out, &package, &built)
 		.unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
 }
@@ -325,7 +322,7 @@ fn one(krate: &Krate) -> Result<Passed, Failure> {
 		return Err(fail(stage(&output, "export"), &output));
 	}
 	let lib = format!("corpus_{}", name.replace('-', "_"));
-	let built = bind(&lib, &out).map_err(|(stage, output)| fail(stage.to_string(), &output))?;
+	let built = bind(&lib, &out, &dir).map_err(|(stage, output)| fail(stage.to_string(), &output))?;
 	languages(&lib, &out, &dir, &built).map_err(|(stage, output)| fail(stage.to_string(), &output))?;
 	Ok(Passed {
 		krate: name.clone(),
@@ -377,15 +374,18 @@ fn trimmed(output: &Output) -> String {
 	}
 }
 
-/// The glue's libraries, and what a program linking the static one links besides.
+/// The glue's libraries, what a program linking the static one links besides, and the
+/// Python module beside its extension.
 struct Built {
 	lib: PathBuf,
 	native: Vec<String>,
+	python: PathBuf,
 }
 
 /// Build the glue the export at `out` writes, into target directories every crate shares:
-/// the CPython extension apart, as the api fixture's, copied beside the Python.
-fn bind(lib: &str, out: &Path) -> Result<Built, (&'static str, Output)> {
+/// the CPython extension apart, as the api fixture's, copied beside a copy of the Python in
+/// `dir`, as the export's directory holds only what it wrote, which its stamp digests.
+fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Output)> {
 	let shared = base();
 	let build = |target: &Path, feature: &str| {
 		super::output(
@@ -404,10 +404,10 @@ fn bind(lib: &str, out: &Path) -> Result<Built, (&'static str, Output)> {
 		return Err(("glue (python)", output));
 	}
 	let shared_lib = super::shared(lib);
-	step::copy(
-		&python.join("debug").join(&shared_lib),
-		&out.join("python").join(&shared_lib),
-	);
+	let module = dir.join("python");
+	step::copy(&python.join("debug").join(&shared_lib), &module.join(&shared_lib));
+	let source = format!("{lib}.py");
+	step::copy(&out.join("python").join(&source), &module.join(&source));
 	let glue = shared.join("glue");
 	let output = build(&glue, "kotlin,dart");
 	if !output.status.success() {
@@ -423,31 +423,72 @@ fn bind(lib: &str, out: &Path) -> Result<Built, (&'static str, Output)> {
 	Ok(Built {
 		lib: glue.join("debug"),
 		native,
+		python: module,
 	})
 }
 
 /// Build each language's binding of the export at `out`: C and C++ programs including its
 /// headers, compiled but not linked, since a library may call what this host lacks; the Kotlin compiled; the Python imported;
 /// the Swift type-checked; the Go vetted; the Dart compiled to a kernel; and the C# compiled for
-/// .NET and as Unity compiles it.
+/// .NET and as Unity compiles it. Each check that passed replays while what it reads is
+/// unchanged.
 fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'static str, Output)> {
-	let checked = |stage: &'static str, cmd: &mut Command| {
-		let output = super::output(cmd);
-		match output.status.success() {
-			true => Ok(()),
-			false => Err((stage, output)),
-		}
-	};
 	let staticlib = built.lib.join(format!("lib{lib}.a"));
+	let shared = built.lib.join(super::shared(lib));
 	let include = out.join("include");
 	let c = dir.join("main.c");
 	step::write(
 		&c,
 		format!("#include <{lib}.h>\n\nint main(void) {{\n\treturn 0;\n}}\n"),
 	);
+	let cpp = dir.join("main.cpp");
+	step::write(
+		&cpp,
+		format!("#include <{lib}.hpp>\n\nint main() {{\n\treturn 0;\n}}\n"),
+	);
+	let dart = dir.join("dart");
+	let main = dart.join("main.dart");
+	step::write(
+		&main,
+		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
+	);
+	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
+	super::swift_collections();
+	let unity = manifest_dir().join("tests/unity.cs");
+	// What every check reads besides its program and arguments: each writes nothing a later
+	// one reads, so a pass replays while these are unchanged.
+	let collections = super::collections_dir();
+	let reads: [&Path; 12] = [
+		out,
+		&c,
+		&cpp,
+		&main,
+		&written.config,
+		&written.assets,
+		&written.version,
+		&staticlib,
+		&shared,
+		&built.python,
+		&collections,
+		&unity,
+	];
+	let checked = |stage: &'static str, name: &str, cmd: &mut Command| {
+		let stamp = dir.join("checks").join(format!("{name}.stamp"));
+		let output = step::Step {
+			stamp: &stamp,
+			reads: &reads,
+			writes: &[],
+		}
+		.attempt(cmd);
+		match output.status.success() {
+			true => Ok(()),
+			false => Err((stage, output)),
+		}
+	};
 	let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 	checked(
 		"C",
+		"c",
 		Command::new(cc)
 			.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 			.arg(&include)
@@ -456,11 +497,6 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			.arg("-o")
 			.arg(dir.join("c.o")),
 	)?;
-	let cpp = dir.join("main.cpp");
-	step::write(
-		&cpp,
-		format!("#include <{lib}.hpp>\n\nint main() {{\n\treturn 0;\n}}\n"),
-	);
 	let link = super::Link {
 		include: include.clone(),
 		staticlib: staticlib.clone(),
@@ -471,11 +507,13 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		let exe = dir.join(format!("c++{standard}.o"));
 		checked(
 			"C++",
+			&format!("c++{standard}"),
 			&mut super::cxx_command(&link, standard, plain, &cpp, &exe, false),
 		)?;
 	}
 	checked(
 		"Kotlin",
+		"kotlin",
 		Command::new("kotlinc")
 			.args(["-J-Xmx4g", "-Werror", "-cp"])
 			.arg(super::coroutines())
@@ -486,14 +524,15 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	)?;
 	checked(
 		"Python",
+		"python",
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 			.args(["-P", "-X", "dev", "-W", "error", "-c"])
 			.arg(format!("import {lib}"))
-			.env("PYTHONPATH", out.join("python")),
+			.env("PYTHONPATH", &built.python),
 	)?;
-	super::swift_collections();
 	checked(
 		"Swift",
+		"swift",
 		super::swiftc(&out.join("swift"), 15)
 			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
 			.arg(out.join("swift").join(format!("{lib}.swift"))),
@@ -502,6 +541,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	if go.join("go.mod").exists() {
 		checked(
 			"Go",
+			"go",
 			Command::new("go")
 				.args(["vet", "./..."])
 				.current_dir(&go)
@@ -510,18 +550,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 				.env("GOTOOLCHAIN", "local"),
 		)?;
 	}
-	let dart = dir.join("dart");
-	let main = dart.join("main.dart");
-	step::write(
-		&main,
-		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
-	);
-	let shared = built.lib.join(super::shared(lib));
-	let (mut kernel, _) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
-	checked("Dart", &mut kernel)?;
+	checked("Dart", "dart", &mut kernel)?;
 	let csharp = out.join("csharp").join(format!("{lib}.cs"));
 	checked(
 		"C#",
+		"csharp",
 		&mut super::csc_command(
 			super::Dotnet::Library,
 			&dir.join("csharp").join(format!("{lib}.dll")),
@@ -530,10 +563,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	)?;
 	checked(
 		"C# for Unity",
+		"csharp-unity",
 		&mut super::csc_command(
 			super::Dotnet::Unity,
 			&dir.join("csharp-unity").join(format!("{lib}.dll")),
-			&[&csharp, &manifest_dir().join("tests/unity.cs")],
+			&[&csharp, &unity],
 		),
 	)?;
 	Ok(())
