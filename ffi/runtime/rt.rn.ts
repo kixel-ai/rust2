@@ -24,7 +24,7 @@ let target: number | undefined;
 
 /** Throw unless the library's target is one of `targets`, as the item `what` is. */
 export function on(targets: readonly number[], what: string): void {
-	target ??= n.target() as number;
+	target ??= n.$target() as number;
 	if (!targets.includes(target)) {
 		throw new Error(`${what}: the library's target lacks it`);
 	}
@@ -246,17 +246,17 @@ export function load(m: Module): Promise<void> {
 			installer.install({ ...kit, natives });
 			installed = natives;
 		}
-		const contract = natives.contract() as bigint;
+		const contract = natives.$contract() as bigint;
 		if (contract !== m.contract) {
 			throw new Error(
 				`${m.file}: the library's contract is 0x${contract.toString(16)}, but this binding's is 0x${m.contract.toString(16)}: rebuild one of them`,
 			);
 		}
-		const stdAbi = natives.stdAbi() as number;
+		const stdAbi = natives.$stdAbi() as number;
 		if (stdAbi !== m.stdAbi) {
 			throw new Error(`${m.file}: the library's std ABI is ${stdAbi}, but this binding's is ${m.stdAbi}: rebuild one of them`);
 		}
-		const target = natives.target() as number;
+		const target = natives.$target() as number;
 		if (!m.targets.includes(target)) {
 			throw new Error(`${m.file}: the library's target, ${target}, is none this binding serves`);
 		}
