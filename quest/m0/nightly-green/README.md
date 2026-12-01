@@ -11,8 +11,9 @@ faster or cheaper, and the schedule itself.
 
 Decided 2026-11-30 by the maintainer, in a cross-repository CI planning session in
 kixel-ai/dotfiles: heavy suites run on `main` every 6 h whenever `main` changed (coalesced
-batches), and a red nightly task blocks releases until it is fixed. Every red scheduled
-workflow or job is therefore fixed or deliberately removed.
+batches), and every red scheduled workflow or job is fixed or deliberately removed. rust2's
+releases don't wait on a green nightly (maintainer, 2026-12-01; see
+[nightly-batch](/quest/m0/nightly-batch.md)), so a red job here blocks no publish.
 
 Measured 2026-11-23 to 2026-11-30 on scheduled runs of `main`: Nightly passed 0 of 7 (97%
 red over 30 days, about 526 job-minutes a run) and Valgrind 1 of 6. Triaged from the
