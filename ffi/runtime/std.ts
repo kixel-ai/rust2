@@ -336,7 +336,8 @@ export class Bytes {
 	// The runtime that lent Rust's buffer and what it keeps of it, or none for a copy.
 	readonly #lender: Lender | undefined;
 	readonly #lent: unknown;
-	// A copy's bytes, a view no caller reaches: a call copies them again as it reads them.
+	// A copy's bytes, a view only `bytesRead` and `bytesCopy` hand out, so a write through it
+	// reaches the caller's own value alone: a call copies them again as it reads them.
 	readonly #copy: Uint8Array | undefined;
 	/** The owner's hold until disposed, and one for each call viewing Rust's buffer. */
 	#h = 1;
@@ -440,7 +441,7 @@ export function bytesFromLender(lender: Lender, lent: unknown, length: number): 
 	return bytesMade(lender, lent, length, undefined);
 }
 
-/** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no caller holds. */
+/** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no other holds. */
 export function bytesFromCopy(copy: Uint8Array): Bytes {
 	return bytesMade(undefined, undefined, copy.length, copy);
 }

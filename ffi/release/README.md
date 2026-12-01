@@ -67,7 +67,7 @@ either, the lines that would are written commented out. Then, outside the reposi
 
 The web and React Native packages take `@rust2/std` as a peer dependency, which rust2 publishes
 itself ([The std packages](#the-std-packages)): the caller publishes its own packages alone, and the
-`npm` job refuses one whose `@rust2/std` neither npm nor JSR serves yet.
+`npm` job refuses one whose `@rust2/std` npm does not serve yet.
 
 Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
 Called without a tag, such as from a nightly, it runs everything up to publication.
@@ -367,14 +367,16 @@ the builder unpacks over its checkout before reading the checks.
     `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`;
     the JSR package is the TypeScript and module with a `jsr.json` exporting each module by
     name, refused past JSR's 20 MiB. The npm package takes `@rust2/std` as a peer by the range
-    the export's `package.json` names, so an app holds one copy, and the JSR package's modules import it as
-    `jsr:@rust2/std@<range>`; beside them, `std/` holds the `@rust2/std` this rust2 holds,
-    packed for both ([The std packages](#the-std-packages)). The example runs for `wasm32-wasip1` under Node's WASI,
+    the export's `package.json` names, so an app holds one copy, and the JSR package's modules import it
+    from npm, as `npm:@rust2/std@<range>`, the same module a Deno app's npm bindings import;
+    beside them, `std/` holds the `@rust2/std` this rust2 holds, packed
+    ([The std packages](#the-std-packages)). The example runs for `wasm32-wasip1` under Node's WASI,
     native Rust on the binding's target. A new npm project installs the tarball, as an
     app would, with that `@rust2/std`, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
     bundled by Vite and by webpack into a browser's script that Node runs, each finding the
     module where `load` looks by default; and `deno publish --dry-run` checks the JSR
-    package, its types against Deno's included, in a workspace with that `@rust2/std`.
+    package, its types against Deno's included, in a workspace whose `node_modules` holds that
+    `@rust2/std`, which Deno reads an `npm:` import from.
 14. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,
@@ -414,20 +416,21 @@ package `moq/moq.ts`, with its wasm32 stand-in as the web package.
 
 What every export's bindings share is a package of rust2's own, which rust2 publishes once
 per version for every export to depend on, so two exports in one app agree on its types:
-`@rust2/std` on npm and JSR, which the web, Node, and React Native bindings import
-([TypeScript (web)](/ffi/README.md#typescript-web)). Its major version is
+`@rust2/std` on npm, which the web, Node, and React Native bindings import, their JSR
+packages through `npm:` ([TypeScript (web)](/ffi/README.md#typescript-web)). Its major version is
 `rust2_std::ABI`, and a change that keeps the ABI bumps its minor or patch version, in
-[`runtime/std.json`](/ffi/runtime/std.json). A binding depends on `^<version>` of the one
-it was generated with, so a later minor version serves it, and another ABI's never does.
+[`runtime/std.json`](/ffi/runtime/std.json). A binding takes `^<version>` of the one it was
+generated with as a peer, so a later minor version serves it, another ABI's never does, and
+an app holds one copy.
 
 - **Publishing**: [`std.yml`](/.github/workflows/std.yml) runs on each push to main that
   changes what the package is made of. `package.py std --out <dir>` packs the npm tarball
-  and the JSR package from `rust2-ffi --std`, and a job each publishes it to npm, by
-  trusted publishing with provenance, and to JSR, through OIDC. A version a registry holds
-  already is skipped, but npm's must hold the same files, or the job fails: the change
-  needed a version bump. A binding's release needs its version of `@rust2/std` on both
-  registries first, as JSR refuses a package whose import it cannot resolve, and the
-  release's `npm` job checks both before it publishes.
+  from `rust2-ffi --std`, and its `web` job publishes it to npm by trusted publishing with
+  provenance, from the `release` environment, which only main may deploy to. A version npm
+  holds already is skipped, but it must hold the same files, or the job fails: the change
+  needed a version bump. A binding's release needs its version of `@rust2/std` on npm
+  first, which the release's `npm` job checks before it publishes, as JSR refuses a package
+  whose import it cannot resolve.
 - **Checking**: the builder packs the `@rust2/std` of its rust2 checkout beside each
   package that depends on it, as `std/`, and the consumers install it with the binding, so a
   release checks the binding against the `@rust2/std` it was generated with, published yet

@@ -7,7 +7,7 @@ Each binding language has one prefix-free `std` package that holds what is the s
 ## Plan
 
 - A shared type reaches the library that owns a value through that value's owner vtable, never through a family's `<prefix>_buf_free`. Where a language must call a C function to free, it calls the one the value's owner names.
-- The pattern each package follows, which `@rust2/std` set for npm and JSR ([TypeScript (web)](/ffi/README.md#typescript-web), [The std packages](/ffi/release/README.md#the-std-packages)):
+- The pattern each package follows, which `@rust2/std` set for npm, whose JSR bindings import it from npm ([TypeScript (web)](/ffi/README.md#typescript-web), [The std packages](/ffi/release/README.md#the-std-packages)):
   - Its source lives in `ffi/runtime/` beside the family runtime, and `rust2-ffi --std <dir>` writes it as a package into `<dir>/<language>`, so the exporter is the one place that knows its layout.
   - Its version's major is `rust2_std::ABI`, which a unit test holds it to; a change that keeps the ABI bumps its minor or patch version. A change to what a family's runtime reaches of it bumps the ABI.
   - A family's generated binding depends on `^<version>` of the one it was generated with, by the registry's own dependency mechanism, and no longer writes those types itself. Where the registry can, it is a peer dependency, as on npm, so an app holds one copy, whose types every export's values share.

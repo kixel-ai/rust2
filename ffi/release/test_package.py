@@ -1529,8 +1529,8 @@ class Web(unittest.TestCase):
             config = package.json.loads((jsr / "jsr.json").read_text())
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
-            # JSR's modules import `@rust2/std` from JSR, by the range npm's depends on.
-            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "jsr:@rust2/std@^1.0.0";\n')
+            # JSR's modules import `@rust2/std` from npm, by the range npm's takes as a peer.
+            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "npm:@rust2/std@^1.0.0";\n')
 
     def test_refuses_a_dependency_besides_std(self):
         for field, change, refusal in [

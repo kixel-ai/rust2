@@ -1555,32 +1555,28 @@ def rust2_ffi(*args, env=None):
     run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", *args, cwd=ROOT / "ffi", env=env)
 
 
-# The npm and JSR package every web and React Native binding imports what each export shares
-# from, which rust2 publishes once per `rust2_std::ABI`, its major version.
+# The npm package every web and React Native binding imports what each export shares from,
+# which rust2 publishes once per `rust2_std::ABI`, its major version. A JSR package imports it
+# from npm too, so a Deno app holds one copy of it whichever registry each binding came from.
 STD_NAME = "@rust2/std"
 
 
 def std_package(out):
     """`@rust2/std` as this checkout holds it, which `rust2-ffi --std` writes, in `out`: its npm
-    tarball, beside the package as `npm/`, and its JSR package as `jsr/`. A binding's consumers
-    install it, so they check the binding against the `@rust2/std` it was generated with, whether
-    or not a registry holds that version yet."""
+    tarball, beside the package as `npm/`. A binding's consumers install it, so they check the
+    binding against the `@rust2/std` it was generated with, whether or not npm holds that
+    version yet."""
     out = Path(out).resolve()
     if out.exists():
         shutil.rmtree(out)
     written = out / "written"
     rust2_ffi("--std", written)
-    npm, jsr = out / "npm", out / "jsr"
+    npm = out / "npm"
     shutil.copytree(written / "web", npm)
     shutil.rmtree(written)
     manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
     if manifest["name"] != STD_NAME:
         raise SystemExit(f"rust2-ffi --std wrote {manifest['name']}, not {STD_NAME}")
-    jsr.mkdir()
-    for name in ("std.ts", "LICENSE-MIT", "LICENSE-APACHE"):
-        shutil.copy(npm / name, jsr / name)
-    config = {"name": STD_NAME, "version": manifest["version"], "license": manifest["license"], "exports": "./std.ts"}
-    (jsr / "jsr.json").write_text(json.dumps(config, indent="\t") + "\n", newline="\n", encoding="utf-8")
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
@@ -1596,10 +1592,10 @@ def std_tarball(dist):
 
 
 def jsr_imports(ts, dependencies):
-    """The TypeScript module `ts` importing each of the npm `dependencies` as JSR serves it,
-    `jsr:<name>@<range>`, as a JSR package names what it imports."""
+    """The TypeScript module `ts` importing each of the npm `dependencies` from npm, as a JSR
+    package names it, `npm:<name>@<range>`: the same module a Deno app's npm bindings import."""
     for name, spec in dependencies.items():
-        ts = ts.replace(f'from "{name}";', f'from "jsr:{name}@{spec}";')
+        ts = ts.replace(f'from "{name}";', f'from "npm:{name}@{spec}";')
     return ts
 
 
@@ -3998,11 +3994,14 @@ def consume_web(dist, check, native):
             "webpack": ["node", "webpack/check.js"],
         }
         # JSR's own checks of the TypeScript package, its types against Deno's included, in a
-        # workspace with the `@rust2/std` its build packed, which its `jsr:` import resolves to.
+        # workspace whose node_modules, which Deno reads its `npm:` imports from, holds the
+        # `@rust2/std` its build packed.
         jsr = clean / "jsr"
         shutil.copytree(dist / "jsr", jsr / "binding")
-        shutil.copytree(dist / "std" / "jsr", jsr / "std")
-        (jsr / "deno.json").write_text('{ "workspace": ["./std", "./binding"] }\n', encoding="utf-8")
+        (jsr / "deno.json").write_text('{ "nodeModulesDir": "manual", "workspace": ["./binding"] }\n', encoding="utf-8")
+        (jsr / "package.json").write_text(json.dumps({"private": True, "dependencies": {STD_NAME: f"file:{std}"}}) + "\n",
+                                          encoding="utf-8")
+        run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=jsr, capture_output=True)
         run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
@@ -4625,7 +4624,7 @@ def main():
     p.add_argument("--version", default="", help="the release's version, which the crate's must equal")
     p.add_argument("--example", default="")
     p.add_argument("--out", required=True)
-    p = sub.add_parser("std", help="pack @rust2/std, which every web and React Native binding imports, for npm and JSR")
+    p = sub.add_parser("std", help="pack @rust2/std, which every web and React Native binding imports, for npm")
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-web", help="run a check program, or a load, on the installed npm package")
     p.add_argument("--dist", required=True, help="what `web` wrote")
@@ -4771,7 +4770,6 @@ def main():
     elif args.command == "std":
         std = std_package(args.out)
         report_sizes(f"{STD_NAME} npm package", [std], "npm")
-        report_sizes(f"{STD_NAME} JSR package", [std.parent / "jsr"], "jsr")
     elif args.command == "consume-web":
         consume_web(args.dist, args.check, args.native)
     elif args.command == "react-native":

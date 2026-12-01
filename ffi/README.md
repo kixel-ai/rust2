@@ -1808,10 +1808,10 @@ ships the JavaScript and declarations with the module `cargo build` puts beside 
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 
-What every export shares is the npm and JSR package `@rust2/std`, which each module imports
-as `std` and the `package.json` takes as a peer dependency, `^<version>` of the one the export
-was generated with, so an app holds one copy, or its install fails, never two whose `std.None`
-and classes disagree: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
+What every export shares is the npm package `@rust2/std`, which each module imports as
+`std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+was generated with, so an app holds one copy, or its install fails, never two whose classes
+disagree; Yarn installs no peer, so an app on Yarn adds `@rust2/std` itself: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web, Node, and React Native bindings
