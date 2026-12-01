@@ -1086,7 +1086,21 @@ impl Paths {
 	/// The `[patch]` and `[profile]` tables `patch`, with each path relative.
 	fn patch(&self, patch: &str) -> Result<String, String> {
 		let mut table: toml::Table = patch.parse().map_err(|err| format!("reading the patches: {err}"))?;
+		// The runtime `RUST2_STD` patches in keeps its absolute path: it is the exporter's
+		// checkout's, which lies wherever the exporter does, not beside the export.
+		fn crates_io(table: &mut toml::Table) -> Option<&mut toml::Table> {
+			table
+				.get_mut("patch")?
+				.as_table_mut()?
+				.get_mut("crates-io")?
+				.as_table_mut()
+		}
+		let runtime = crates_io(&mut table).and_then(|t| t.remove("rust2-std"));
 		self.relocate(&mut table)?;
+		if let Some(runtime) = runtime {
+			let into = crates_io(&mut table).expect("the patch the runtime came from");
+			into.insert("rust2-std".to_string(), runtime);
+		}
 		toml::to_string(&table).map_err(|err| format!("writing the patches: {err}"))
 	}
 
