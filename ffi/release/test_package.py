@@ -854,6 +854,11 @@ class Std(unittest.TestCase):
         self.assertEqual(package.std_digests(), json.loads(package.STD_DIGESTS.read_text(encoding="utf-8")))
         self.assertEqual(package.std_version(), tomllib.loads((package.STD_CRATE / "Cargo.toml").read_text())["package"]["version"])
 
+    def test_an_export_takes_its_std_versions_abi_line(self):
+        self.assertEqual(package.std_requirement("0.1.4"), ("0.1.4", "0.2.0"))
+        self.assertEqual(package.std_requirement("0.0.3"), ("0.0.3", "0.0.4"))
+        self.assertEqual(package.std_requirement("2.3.0"), ("2.3.0", "3.0.0"))
+
     def test_a_changed_file_fails_until_its_digest_is_rewritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             header, digests = Path(tmp) / "std.h", Path(tmp) / "packages.json"

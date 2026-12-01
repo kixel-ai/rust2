@@ -2,7 +2,7 @@
 
 ## Goal
 
-Each binding language has one prefix-free `std` package that holds what is the same in every export: the types and helpers of `rust2-std`. It names no family's C symbol. Two exports in one app then agree on `std.Bytes`, `std.Duration`, and the rest, and a raw-source Kotlin build carries one `FastNative.kt`. rust2 publishes each package at each version of the `rust2-std` crate, whose major is `rust2_std::ABI`, across every registry. A family's binding depends on it within one ABI line, and the binding stops writing that runtime under its own prefix.
+Each binding language has one prefix-free `std` package that holds what is the same in every export: the types and helpers of `rust2-std`. It names no family's C symbol. Two exports in one app then agree on `std.Bytes`, `std.Duration`, and the rest, and a raw-source Kotlin build carries one `FastNative.kt`. rust2 publishes each package at each version of the `rust2-std` crate, `0.<ABI>.<patch>`, across every registry. A family's binding depends on it within one ABI line, and the binding stops writing that runtime under its own prefix.
 
 ## Plan
 
@@ -20,5 +20,5 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 Decided 2026-12-01 (maintainer, /quest-run, on [kixel-ai/rust2#1146](https://github.com/kixel-ai/rust2/pull/1146#issuecomment-7300936810)):
 
-- ✅ Every language's std package takes the `rust2-std` crate's version (major = `rust2_std::ABI`), and a change to any std package's files releases a new crate version on that ABI line (rejected: each language's own `<ABI>.<minor>.0` in `ffi/release/std.json`; one version per ABI, published once).
+- ✅ Every language's std package takes the `rust2-std` crate's version (`0.<ABI>.<patch>`, as decided on [kixel-ai/rust2#1145](https://github.com/kixel-ai/rust2/pull/1145), which supersedes this comment's major = ABI), and a change to any std package's files releases a new crate version on that ABI line (rejected: each language's own `<ABI>.<minor>.0` in `ffi/release/std.json`; one version per ABI, published once).
 - ✅ `std.yml`'s package jobs run in the main-only `release` environment the crates.io publish uses (rejected: no environment; a separate `std` environment; bundling the headers into each export's archive).

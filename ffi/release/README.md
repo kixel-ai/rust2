@@ -411,19 +411,21 @@ each language, published once by rust2, so two exports in one program share it: 
 `std_buf`, one `rs::buf`. Each export's package depends on it rather than carrying it.
 
 - **Versions.** Every language's std package takes the version of the
-  [`rust2-std`](../runtime/std/Cargo.toml) crate, whose major is `rust2_std::ABI`, so one
-  version names the runtime and every package that binds it. The crate holds
+  [`rust2-std`](../runtime/std/Cargo.toml) crate, `0.<ABI>.<patch>`, whose line by Cargo's
+  compatibility, the 0.x minor, is `rust2_std::ABI`, so one version names the runtime and
+  every package that binds it. The crate holds
   [`packages.json`](../runtime/std/packages.json), the digest of each file of each package,
   which the gate keeps current (`just ffi fix` rewrites it). So a change to a package's files
   changes the crate, which [`std.py`](std.py) refuses at a version crates.io holds: it needs
-  a new crate version on its ABI's line, and a published version never changes.
+  a new crate version on its ABI's line (the next patch), and a published version never
+  changes.
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each new crate version to crates.io, then each language's package at
   that version, with `package.py std`, which writes each package from the checkout's runtime.
   A language's package goes where its exports' packages are found, and its job skips a
   version already published, so every crate version has every package, changed or not.
 - **Depending.** An export's package requires the std package of the version the
-  builder's checkout holds, up to its ABI's next major, which merged to main, and so was
+  builder's checkout holds, up to the next ABI's first version, which merged to main, and so was
   published, before any release could pin that checkout.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive

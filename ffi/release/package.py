@@ -1216,8 +1216,10 @@ unset(_{STD_C}_prefix)
 
 
 def std_requirement(version):
-    """The std versions an export's package takes: `version`'s, up to its ABI's line's end."""
-    return version, f"{int(version.split('.')[0]) + 1}.0.0"
+    """The std versions an export's package takes: `version`'s, up to the end of its line by Cargo's
+    compatibility, which is its ABI's: rust2-std's versions are `0.<ABI>.<patch>`."""
+    major, minor, patch = (int(part) for part in compat_version(version).split("-")[0].split("."))
+    return version, f"{major + 1}.0.0" if major else f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
 
 
 def nm_symbols(listing):

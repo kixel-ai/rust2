@@ -95,4 +95,4 @@ jobs:
           archive=$(python -I ffi/release/package.py std --out dist)
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std $version for C and C++" --latest=false \
-            --notes "rust2-std's C and C++ headers at std ABI ${version%%.*}, which every rust2 export's C and C++ package requires."
+            --notes "rust2-std $version's C and C++ headers, which every rust2 export's C and C++ package requires."
