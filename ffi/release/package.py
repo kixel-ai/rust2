@@ -1374,7 +1374,7 @@ def coexist(archive, include, lib, native, manifest, target, work):
     theirs = work / "target" / target / "release" / "libother.a"
     main = work / "main.c"
     main.write_text(f'#include <stdio.h>\n#include "{lib}.h"\n\nint64_t rust2_other_sum(int64_t a, int64_t b);\n\n'
-                    f"int main(void) {{\n\t{lib}_buf buf = {lib}_buf_copy(({lib}_buf){{.ptr = (const uint8_t *)\"hi\", .len = 2}});\n"
+                    f"int main(void) {{\n\tstd_buf buf = {lib}_buf_copy((std_buf){{.ptr = (const uint8_t *)\"hi\", .len = 2}});\n"
                     f'\tprintf("%zu %lld\\n", buf.len, (long long)rust2_other_sum(40, 1));\n\t{lib}_buf_free(buf);\n\treturn 0;\n}}\n',
                     encoding="utf-8")
     host = re.search(r"^host: (\S+)$", version, re.M).group(1)
@@ -1438,8 +1438,11 @@ def c_archive(info, manifest, export_dir, target, out):
         raw = Path(raw)
         root = raw / name
         # rust2-std's headers are the std package's, which every export's shares.
+        std_headers = {export_dir / path for path in STD_FILES["c"]}
         shutil.copytree(export_dir / "include", root / "include",
-                        ignore=lambda at, _: ["rust2"] if Path(at) == export_dir / "include" else [])
+                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_headers])
+        with contextlib.suppress(OSError):
+            (root / "include/rust2").rmdir()
         for path in licenses(info):
             shutil.copy(path, root)
         for key in ("static", "shared", "implib"):
