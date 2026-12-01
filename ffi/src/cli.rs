@@ -336,7 +336,7 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 	let generated: Metadata =
 		serde_json::from_slice(&output).map_err(|err| format!("reading cargo metadata: {err}"))?;
-	runtime_bytes(&generated, out)?;
+	runtime(&generated, out)?;
 	// The check's resolution holds more than its build: cargo metadata enables what the
 	// facade's dev-dependencies enable, too. So each dependency the glue builds the facade
 	// with must be one the check resolved for the same dependent, not the other way around.
@@ -381,11 +381,24 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 }
 
-/// Refuse a runtime whose `bytes` is not the glue's, as when the facade builds with a `bytes`
-/// from another source than crates.io's without patching it, since a buffer the runtime makes
+/// Refuse a second rust2-std, and a runtime whose `bytes` is not the glue's, as when the facade's
+/// resolution holds a `bytes` from crates.io beside its own from elsewhere, since a buffer the runtime makes
 /// must hold the facade's `Bytes`; or one older than the runtime's oldest, 1.9, whose
 /// `Bytes::from_owner` takes a buffer another library owns, which the facade's lockfile pins.
-fn runtime_bytes(generated: &Metadata, out: &Path) -> Result<(), String> {
+fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
+	// One library holds one runtime: a facade depending on another rust2-std than the glue
+	// would link two.
+	let runtimes: Vec<String> = (generated.packages.iter())
+		.filter(|p| p.name == "rust2-std")
+		.map(|p| format!("{} from {}", p.version, p.source.as_deref().unwrap_or("a path")))
+		.collect();
+	if runtimes.len() > 1 {
+		return Err(format!(
+			"the export's library resolves {} rust2-std packages, {}, and links one runtime: depend the facade on the rust2-std the glue does",
+			runtimes.len(),
+			runtimes.join(", ")
+		));
+	}
 	let packages: BTreeMap<&str, &Package> = generated.packages.iter().map(|p| (p.id.as_str(), p)).collect();
 	let bytes_of = |package: Option<&Package>| {
 		let node = package.and_then(|p| generated.resolve.nodes.iter().find(|n| n.id == p.id));
@@ -649,9 +662,11 @@ mod decode_tests {
 
 /// The `[patch]` the glue's workspace resolves the exports by as the check did, wherever
 /// it builds, as TOML with each path absolute, which the glue writes relative to its export,
-/// and the `[profile]` the exports build with.
+/// and the `[profile]` the exports build with, and `checkout-runtime = true` when `RUST2_STD`
+/// patches the runtime in, which the glue then requires exactly.
 fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
 	let (mut patch, built) = patch(metadata, top)?;
+	let checkout = std::env::var_os("RUST2_STD").is_some();
 	// rust2's own tests build the glue with the runtime of the exporter's checkout, which
 	// crates.io may not hold yet, in place of the published `rust2-std`.
 	if let Some(runtime) = std::env::var_os("RUST2_STD") {
@@ -670,6 +685,9 @@ fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
 	let mut overrides = toml::Table::new();
 	if !patch.is_empty() {
 		overrides.insert("patch".to_string(), patch.into());
+	}
+	if checkout {
+		overrides.insert("checkout-runtime".to_string(), true.into());
 	}
 	let manifest = metadata.workspace_root.join("Cargo.toml");
 	let source = std::fs::read_to_string(&manifest).map_err(|err| format!("reading {}: {err}", manifest.display()))?;

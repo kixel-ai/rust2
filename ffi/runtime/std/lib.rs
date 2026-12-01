@@ -3,6 +3,10 @@
 //! its major version is [`ABI`]. A library holds one borrow table, one set of thread ids, and
 //! one future executor while every glue crate it links depends on the same major version.
 //!
+//! It is not an API for code of your own: only the glue calls it, under the contracts of the C
+//! ABI the glue serves, which many of its safe functions take on trust, such as that a handle
+//! or a callback came from the glue's caller as the header says.
+//!
 //! A buffer crosses between two libraries in one process, such as two rust2 exports',
 //! through its owner's [`Vtable`]: each library frees, shares, and reads only its own
 //! owners directly, and any other through that owner's vtable, whose layout [`ABI`] numbers.
