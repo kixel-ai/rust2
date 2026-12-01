@@ -4,12 +4,6 @@ name: Binding packages test
 # transcript byte for byte, and on moq's stand-in facade at the exporter's moq pin, its first consumer.
 # Read-only: nothing here publishes.
 on:
-  workflow_dispatch:
-    inputs:
-      size-limit-percent:
-        description: Fail when a package passes this percentage of its registry's cap
-        default: 100
-        type: number
   workflow_call:
     inputs:
       size-limit-percent:
