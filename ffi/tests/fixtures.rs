@@ -1872,7 +1872,11 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 	);
 	std::fs::copy(
 		&packed,
-		bundled.join("api").join("native").join(host()).join(format!("{file}.xz")),
+		bundled
+			.join("api")
+			.join("native")
+			.join(host())
+			.join(format!("{file}.xz")),
 	)
 	.unwrap();
 	let index = format!("{} {file}.xz\n", host());

@@ -227,7 +227,8 @@ pub struct Streams {
 		&package,
 		&out,
 	);
-	let built = bind("runtime_names", &out, &package).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
+	let built =
+		bind("runtime_names", &out, &package).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
 	languages("runtime_names", &out, &package, &built)
 		.unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
 }
@@ -455,28 +456,14 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
 	super::swift_collections();
 	let unity = manifest_dir().join("tests/unity.cs");
-	// What every check reads besides its program and arguments: each writes nothing a later
-	// one reads, so a pass replays while these are unchanged.
-	let collections = super::collections_dir();
-	let reads: [&Path; 12] = [
-		out,
-		&c,
-		&cpp,
-		&main,
-		&written.config,
-		&written.assets,
-		&written.version,
-		&staticlib,
-		&shared,
-		&built.python,
-		&collections,
-		&unity,
-	];
-	let checked = |stage: &'static str, name: &str, cmd: &mut Command| {
+	// Each check writes nothing a later one reads, so its pass replays while what it reads
+	// besides its program and arguments, its language's part of the export among them, is
+	// unchanged: an edit of one backend reruns its own check alone.
+	let checked = |stage: &'static str, name: &str, reads: &[&Path], cmd: &mut Command| {
 		let stamp = dir.join("checks").join(format!("{name}.stamp"));
 		let output = step::Step {
 			stamp: &stamp,
-			reads: &reads,
+			reads,
 			writes: &[],
 		}
 		.attempt(cmd);
@@ -489,6 +476,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"C",
 		"c",
+		&[&include, &c],
 		Command::new(cc)
 			.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 			.arg(&include)
@@ -508,12 +496,14 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		checked(
 			"C++",
 			&format!("c++{standard}"),
+			&[&include, &cpp, &staticlib],
 			&mut super::cxx_command(&link, standard, plain, &cpp, &exe, false),
 		)?;
 	}
 	checked(
 		"Kotlin",
 		"kotlin",
+		&[&out.join("kotlin")],
 		Command::new("kotlinc")
 			.args(["-J-Xmx4g", "-Werror", "-cp"])
 			.arg(super::coroutines())
@@ -525,6 +515,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Python",
 		"python",
+		&[&built.python],
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 			.args(["-P", "-X", "dev", "-W", "error", "-c"])
 			.arg(format!("import {lib}"))
@@ -533,6 +524,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Swift",
 		"swift",
+		&[&out.join("swift"), &include, &super::collections_dir()],
 		super::swiftc(&out.join("swift"), 15)
 			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
 			.arg(out.join("swift").join(format!("{lib}.swift"))),
@@ -542,6 +534,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		checked(
 			"Go",
 			"go",
+			&[&go, &include],
 			Command::new("go")
 				.args(["vet", "./..."])
 				.current_dir(&go)
@@ -550,11 +543,20 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 				.env("GOTOOLCHAIN", "local"),
 		)?;
 	}
-	checked("Dart", "dart", &mut kernel)?;
+	let dart_reads: [&Path; 6] = [
+		&out.join("dart"),
+		&main,
+		&shared,
+		&written.config,
+		&written.assets,
+		&written.version,
+	];
+	checked("Dart", "dart", &dart_reads, &mut kernel)?;
 	let csharp = out.join("csharp").join(format!("{lib}.cs"));
 	checked(
 		"C#",
 		"csharp",
+		&[&csharp],
 		&mut super::csc_command(
 			super::Dotnet::Library,
 			&dir.join("csharp").join(format!("{lib}.dll")),
@@ -564,6 +566,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"C# for Unity",
 		"csharp-unity",
+		&[&csharp, &unity],
 		&mut super::csc_command(
 			super::Dotnet::Unity,
 			&dir.join("csharp-unity").join(format!("{lib}.dll")),
