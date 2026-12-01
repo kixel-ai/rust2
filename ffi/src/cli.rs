@@ -336,7 +336,7 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 	let generated: Metadata =
 		serde_json::from_slice(&output).map_err(|err| format!("reading cargo metadata: {err}"))?;
-	runtime_bytes(&generated, out)?;
+	runtime(&generated, out)?;
 	// The check's resolution holds more than its build: cargo metadata enables what the
 	// facade's dev-dependencies enable, too. So each dependency the glue builds the facade
 	// with must be one the check resolved for the same dependent, not the other way around.
@@ -381,11 +381,24 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 }
 
-/// Refuse a runtime whose `bytes` is not the glue's, as when the facade builds with a `bytes`
-/// from another source than crates.io's without patching it, since a buffer the runtime makes
+/// Refuse a second rust2-std, and a runtime whose `bytes` is not the glue's, as when the facade's
+/// resolution holds a `bytes` from crates.io beside its own from elsewhere, since a buffer the runtime makes
 /// must hold the facade's `Bytes`; or one older than the runtime's oldest, 1.9, whose
 /// `Bytes::from_owner` takes a buffer another library owns, which the facade's lockfile pins.
-fn runtime_bytes(generated: &Metadata, out: &Path) -> Result<(), String> {
+fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
+	// One library holds one runtime: a facade depending on another rust2-std than the glue
+	// would link two.
+	let runtimes: Vec<String> = (generated.packages.iter())
+		.filter(|p| p.name == "rust2-std")
+		.map(|p| format!("{} from {}", p.version, p.source.as_deref().unwrap_or("a path")))
+		.collect();
+	if runtimes.len() > 1 {
+		return Err(format!(
+			"the export's library resolves {} rust2-std packages, {}, and links one runtime: depend the facade on the rust2-std the glue does",
+			runtimes.len(),
+			runtimes.join(", ")
+		));
+	}
 	let packages: BTreeMap<&str, &Package> = generated.packages.iter().map(|p| (p.id.as_str(), p)).collect();
 	let bytes_of = |package: Option<&Package>| {
 		let node = package.and_then(|p| generated.resolve.nodes.iter().find(|n| n.id == p.id));

@@ -282,7 +282,8 @@ def verify(run, route, tree, verifier):
     # The translator the timed run's recipe built, so the empty target directory empties only
     # the analyzed crate's build; its library path holds the nightly's rustc_driver.
     sysroot = run.sh("rustc", "--print", "sysroot", capture=True).stdout.strip()
-    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib"}
+    # The checkout's rust2-std, as ffi/justfile gives the timed export.
+    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib", "RUST2_STD": str(ROOT / "ffi/runtime/std")}
     exe, cwd = verifier
     run.sh(exe, *route.translate(tree, out), cwd=cwd, env=env, capture=True)
     if route.generated(route.out) != route.generated(out):
