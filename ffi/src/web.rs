@@ -491,10 +491,11 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			.collect();
 		let _ = writeln!(index.body, "export {{ {} }};", renames.join(", "));
 	}
+	let std_abi = crate::glue::STD_ABI;
 	if jsi {
 		let _ = write!(
 			out,
-			"\n/**\n * Install the JSI module the app's library holds into this JavaScript runtime, before any\n * other call, and check that it was built with this binding: React Native's TurboModule\n * `{module}` installs it, unless a host installed `globalThis.{global}` itself.\n */\nexport function load(): Promise<void> {{\n\treturn rt.load({{ global: \"{global}\", module: \"{module}\", file: \"index.ts\", contract: 0x{contract:016x}n, targets: [{}] }});\n}}\n\n{}",
+			"\n/**\n * Install the JSI module the app's library holds into this JavaScript runtime, before any\n * other call, and check that it was built with this binding: React Native's TurboModule\n * `{module}` installs it, unless a host installed `globalThis.{global}` itself.\n */\nexport function load(): Promise<void> {{\n\treturn rt.load({{ global: \"{global}\", module: \"{module}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, targets: [{}] }});\n}}\n\n{}",
 			indices(mask).join(", "),
 			index.body,
 			global = crate::jsi::global(p),
@@ -503,14 +504,14 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	} else if node {
 		let _ = write!(
 			out,
-			"\n/**\n * Load the Node-API addon `cargo build --features node` made of the crate this binding was\n * generated with, from `path`, before any other call, and check that it was built with this\n * binding. By default it is `{p}.node` beside this module, as the package holds it. Node,\n * Bun, and Deno load it.\n */\nexport function load(path: string | URL = new URL(\"./{p}.node\", import.meta.url)): Promise<void> {{\n\treturn rt.load(path, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, targets: [{}], imports: g.imports }});\n}}\n\n{}",
+			"\n/**\n * Load the Node-API addon `cargo build --features node` made of the crate this binding was\n * generated with, from `path`, before any other call, and check that it was built with this\n * binding. By default it is `{p}.node` beside this module, as the package holds it. Node,\n * Bun, and Deno load it.\n */\nexport function load(path: string | URL = new URL(\"./{p}.node\", import.meta.url)): Promise<void> {{\n\treturn rt.load(path, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports }});\n}}\n\n{}",
 			indices(mask).join(", "),
 			index.body
 		);
 	} else {
 		let _ = write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, target: {}, imports: g.imports }});\n}}\n\n{}",
+			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, target: {}, imports: g.imports }});\n}}\n\n{}",
 			mask.trailing_zeros(),
 			index.body
 		);

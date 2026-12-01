@@ -341,7 +341,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t# must not mix.\n\
 		\tif _n.contract() != 0x{contract:016x}:\n\
 		\t\traise _ImportError(\"{p}.py and the library are from different builds\")\n\
-		_PENDING = _n.PENDING\n\n\n"
+		\tif _n.std_abi() != {std_abi}:\n\
+		\t\traise _ImportError(\"{p}.py and the library use different std ABIs\")\n\
+		_PENDING = _n.PENDING\n\n\n",
+		std_abi = crate::glue::STD_ABI,
 	);
 	body.insert_str(0, &head);
 	if body.contains("@_deprecated(") {
@@ -383,9 +386,13 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		unsafe extern \"C\" fn f_contract(_: *mut PyObject, _: *mut *mut PyObject, _: Py_ssize_t) -> *mut PyObject {{\n\
 		\trt::wrap(|| rt::uint_out(0x{contract:016x}))\n\
 		}}\n\n\
+		unsafe extern \"C\" fn f_std_abi(_: *mut PyObject, _: *mut *mut PyObject, _: Py_ssize_t) -> *mut PyObject {{\n\
+		\trt::wrap(|| rt::uint_out(u64::from(crate::{p}_std_abi())))\n\
+		}}\n\n\
 		{target}{}\
 		static METHODS: rt::Methods<{}> = rt::Methods::new([\n\
 		\trt::method(c\"contract\", f_contract),\n\
+		\trt::method(c\"std_abi\", f_std_abi),\n\
 		{}\
 		\trt::END,\n\
 		]);\n\n\
@@ -412,7 +419,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 				.collect();
 			format!("{keys}\n{}{}", g.index_consts(), g.glue)
 		},
-		g.table.len() + 2 + usize::from(!g.gated.is_empty()),
+		g.table.len() + 3 + usize::from(!g.gated.is_empty()),
 		g.table
 			.iter()
 			.map(|t| format!("\t{t},\n"))

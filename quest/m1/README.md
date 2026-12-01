@@ -33,7 +33,7 @@ Decided 2026-11-25 (maintainer, `/quest-plan` in rust2): ✅ [removing CodSpeed]
 service, app, and code, joins m1, since moq's and rind's rewrites to `#[bench]` wait on its
 paired timing. Rejected: m2 beside the harness epic.
 
-Decided 2026-11-28 (maintainer, `/quest-plan` in rust2): ✅ [shrinking rust2-ffi binding packages](/quest/m1/ffi-size/README.md)
+Decided 2026-11-28 (maintainer, `/quest-plan` in rust2): ✅ shrinking rust2-ffi binding packages ([sizes](/bench/ffi/README.md#package-sizes))
 joins m1, since moq is waiting on `rust2-ffi` for its binding switch and Maven Central releases
 already hit Central's monthly limit (rust2's `moq` stand-in Maven package is ~216 MB and React Native
 is 201 MB on nightly `46160797506`). Rejected: Kotlin/Maven only; dropping the work.

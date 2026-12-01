@@ -675,7 +675,7 @@ impl<'a> Header<'a> {
 			false => "struct thread {\n\tstatic constexpr bool drains = false;\n\n\tstatic void thread_wake(c_waker) noexcept {}\n\n\tstatic void thread_drain() noexcept {}\n};\n".to_string(),
 		};
 		self.line(format!(
-			"namespace detail {{\n\nusing namespace ::rs::detail;\n\n{thread}\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n}} // namespace detail\n",
+			"namespace detail {{\n\nusing namespace ::rs::detail;\n\n{thread}\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n// Then its std ABI: the layout of what it shares with any other rust2 export's library.\ninline const bool std_abi = ::{p}_std_abi() == {upper}_STD_ABI ||\n\t(fail(\"{p}/rt.hpp and the library use different std ABIs\"), false);\n\n}} // namespace detail\n",
 			upper = p.to_uppercase()
 		));
 		let mut aliases = fixed_aliases(abi);

@@ -192,6 +192,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	}
 	let p = &abi.prefix;
 	let (contract_fn, target_fn) = (private(&format!("{p}_contract")), private(&format!("{p}_target")));
+	let (std_abi_fn, std_abi) = (private(&format!("{p}_std_abi")), crate::glue::STD_ABI);
 	// A library whose every item is on every target never checks one.
 	let checks = {
 		let code: String = [&g.types, &g.top]
@@ -242,6 +243,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		/// Bytes Rust returns past this long are lent to Dart rather than copied.\n\
 		const _lend = {LEND};\n\n\
 		bool _contract() => {contract_fn}() == 0x{contract:016x};\n\n\
+		bool _stdAbi() => {std_abi_fn}() == {std_abi};\n\n\
 		{on_fn}\
 		{proven}\
 		/// Throws unless [status], which the call [what] wrote, is zero: a run-time check failed.\n\
@@ -251,6 +253,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	for (name, params, ret, dart_params, dart_ret) in [
 		("contract", "", "ffi.Uint64", "", "int"),
 		("target", "", "ffi.Uint32", "", "int"),
+		("std_abi", "", "ffi.Uint32", "", "int"),
 		("dart_proven", "", "ffi.Bool", "", "bool"),
 		("buf_free", "_Buf", "ffi.Void", "_Buf p0", "void"),
 		("buf_copy", "_Buf", "_Buf", "_Buf p0", "_Buf"),
@@ -381,7 +384,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 			continue;
 		}
 		let local = match name {
-			"contract" | "target" => private(&format!("{p}_{name}")),
+			"contract" | "target" | "std_abi" => private(&format!("{p}_{name}")),
 			"buf_free" => "_bufFree".to_string(),
 			"buf_copy" => "_bufCopy".to_string(),
 			"status_message" => "_statusMessage".to_string(),
@@ -394,7 +397,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		};
 		// What returns a constant runs no other code: a leaf call.
 		let leaf = match name {
-			"contract" | "target" | "dart_proven" | "status_message" => ", isLeaf: true",
+			"contract" | "target" | "std_abi" | "dart_proven" | "status_message" => ", isLeaf: true",
 			_ => "",
 		};
 		let _ = write!(

@@ -165,6 +165,7 @@ int main(void) {
 	std_waker waker = {.wake = wake};
 	moq_Error *err = NULL;
 	CHECK(moq_contract() == MOQ_CONTRACT);
+	CHECK(moq_std_abi() == MOQ_STD_ABI);
 
 	moq_broadcast_Info *info = moq_broadcast_Info_new();
 	moq_broadcast_Producer *broadcast = moq_broadcast_Info_produce(info, NULL);

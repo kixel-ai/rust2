@@ -1,4 +1,4 @@
-rust2 holds Rust tools that take Rust somewhere else: to any language through an exporter of a crate's `pub` API, to TypeScript through an own rustc driver, and to faster builds by measuring upstream's levers. Its benchmark runner moved to [kixel-ai/swole](https://github.com/kixel-ai/swole).
+rust2 holds new Rust projects until each earns its own repository. Most take Rust somewhere else: to any language through an exporter of a crate's `pub` API, to TypeScript through an own rustc driver, and to faster builds by measuring upstream's levers. `kla` is a model checker for pure state machines. Its benchmark runner moved to [kixel-ai/swole](https://github.com/kixel-ai/swole).
 Each project lives in its own top-level directory; the [quest tree](quest/README.md) says what each is doing now.
 
 # Required

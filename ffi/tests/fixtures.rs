@@ -64,14 +64,9 @@ fn cargo() -> Command {
 	cmd
 }
 
-/// The exporter. Under mbx, its check compiles through the test run's own cache session,
-/// whose workspace is this one: shared across checkouts, as mbx's `share_workspace_root`
-/// shares a workspace's crates, a fixture would cite its source as `${workspace}/...`, which
-/// rustc cannot read back to point at, rather than by its path.
+/// The exporter, whose check inherits the test run's cache session.
 fn rust2_ffi() -> Command {
-	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-ffi"));
-	cmd.env("MBX_SHARE_WORKSPACE_ROOT", "0");
-	cmd
+	Command::new(env!("CARGO_BIN_EXE_rust2-ffi"))
 }
 
 /// The shared library a crate of the lib `name` builds.
@@ -979,39 +974,51 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 	}
 }
 
-/// A C++ program whose header names another contract than its library's aborts at load,
-/// non-dumpable from a constructor that runs before the header's check, as `broken` is.
+/// A C++ program whose header names another contract or std ABI than its library's aborts
+/// at load, non-dumpable from a constructor that runs before the header's check, as `broken`
+/// is.
 fn cpp_contract(api: &Api) {
-	let mismatched = scratch().join("api").join("contract.cpp");
-	step::write(
-		&mismatched,
-		r#"#ifdef __linux__
+	for (name, header, message) in [
+		(
+			"contract",
+			"#undef API_CONTRACT\n#define API_CONTRACT ((uint64_t)0)",
+			"api/rt.hpp and the library are from different builds",
+		),
+		(
+			"std-abi",
+			"#undef API_STD_ABI\n#define API_STD_ABI ((uint32_t)0)",
+			"api/rt.hpp and the library use different std ABIs",
+		),
+	] {
+		let mismatched = scratch().join("api").join(format!("{name}.cpp"));
+		step::write(
+			&mismatched,
+			format!(
+				r#"#ifdef __linux__
 #include <cstdio>
 #include <cstdlib>
 #include <sys/prctl.h>
-__attribute__((constructor(101))) static void nodump() {
-	if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+__attribute__((constructor(101))) static void nodump() {{
+	if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {{
 		std::perror("prctl");
 		std::_Exit(1);
-	}
-}
+	}}
+}}
 #endif
 #include "api.h"
-#undef API_CONTRACT
-#define API_CONTRACT ((uint64_t)0)
+{header}
 #include "api.hpp"
-int main() {}
-"#,
-	);
-	let contract = scratch().join("api").join(format!("contract{EXE_SUFFIX}"));
-	cxx(&api.link(), 17, false, &mismatched, &contract);
-	let output = Command::new(&contract).output().unwrap();
-	failed(&output, "a mismatched contract");
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		stderr.contains("api/rt.hpp and the library are from different builds"),
-		"a mismatched contract printed {stderr}"
-	);
+int main() {{}}
+"#
+			),
+		);
+		let exe = scratch().join("api").join(format!("{name}{EXE_SUFFIX}"));
+		cxx(&api.link(), 17, false, &mismatched, &exe);
+		let output = Command::new(&exe).output().unwrap();
+		failed(&output, &format!("a mismatched {name}"));
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(stderr.contains(message), "a mismatched {name} printed {stderr}");
+	}
 }
 
 /// Clang's ownership, must-use, and reserved-name checks: the whole script builds clean
@@ -6420,8 +6427,8 @@ fn argfile() {
 /// compiles the exporter hands back to the cache, as cargo runs a crate outside it.
 /// A sibling crate compiled with its workspace's root remapped, as mbx's
 /// `share_workspace_root` remaps its session's root, keeps the spans an export records for
-/// its items: each the same as with no remap, relative to the workspace, and the session's
-/// own the same way, whichever spelling of the workspace's root cargo is given.
+/// its items relative to the workspace. A refusal or baseline break still points at the
+/// local file and shows the item's source, even when the remapped name has no local path.
 #[cfg(unix)]
 #[test]
 fn remapped_spans() {
@@ -6435,14 +6442,31 @@ fn remapped_spans() {
 				"Cargo.toml",
 				"[package]\nname = \"remapped\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
 				[dependencies]\nsibling = { package = \"remapped-sibling\", path = \"sibling\" }\n\n\
+				[features]\nrefuse = [\"sibling/refuse\"]\nwide = [\"sibling/wide\"]\n\n\
 				[workspace]\nmembers = [\"sibling\"]\n",
 			),
-			("src/lib.rs", "pub use sibling::two;\n\npub fn one() -> u32 {\n\t1\n}\n"),
+			("src/lib.rs", "pub use sibling::*;\n\npub fn one() -> u32 {\n\t1\n}\n"),
 			(
 				"sibling/Cargo.toml",
-				"[package]\nname = \"remapped-sibling\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"sibling\"\n",
+				"[package]\nname = \"remapped-sibling\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"sibling\"\n\n[features]\nrefuse = []\nwide = []\n",
 			),
-			("sibling/src/lib.rs", "pub fn two() -> u32 {\n\t2\n}\n"),
+			// rustc remaps the diagnostic name when it starts with the remapped root.
+			(
+				"sibling/src/lib.rs",
+				&format!(
+					"#[path = {:?}]\nmod items;\npub use items::*;\n\npub fn two() -> u32 {{\n\t2\n}}\n",
+					root.join("sibling/src/items.rs")
+				),
+			),
+			(
+				"sibling/src/items.rs",
+				"#[cfg(not(feature = \"wide\"))]\npub fn three() -> u32 {\n\t3\n}\n\n\
+				#[cfg(feature = \"wide\")]\npub fn three() -> u64 {\n\t3\n}\n\n\
+				#[cfg(feature = \"refuse\")]\npub fn unsupported(value: (&str, u8)) -> u8 {\n\tvalue.1\n}\n\n\
+				#[cfg(feature = \"refuse\")]\nmacro_rules! generate {\n\
+				\t() => { pub fn generated(value: (&str, u8)) -> u8 { value.1 } }\n}\n\
+				#[cfg(feature = \"refuse\")]\ngenerate!();\n",
+			),
 			// mbx compiles each crate but the facade, which the exporter compiles itself.
 			(
 				"remap.sh",
@@ -6457,7 +6481,7 @@ fn remapped_spans() {
 	if std::fs::symlink_metadata(&linked).is_err() {
 		std::os::unix::fs::symlink(&root, &linked).unwrap();
 	}
-	let spans = |name: &str, workspace: &Path, session: Option<&Path>| {
+	let exporter = |name: &str, workspace: &Path, session: Option<&Path>| {
 		let out = root.join(name);
 		// Cargo's fingerprint lacks the flag a wrapper adds, so a sibling built without it stays.
 		let build = root.join(format!("build-{name}"));
@@ -6474,8 +6498,13 @@ fn remapped_spans() {
 		if let Some(session) = session {
 			export.env("RUSTC_WRAPPER", &wrapper).env("MBX_WORKSPACE_ROOT", session);
 		}
+		export
+	};
+	let spans = |name: &str, workspace: &Path, session: Option<&Path>| {
+		let mut export = exporter(name, workspace, session);
 		run(&mut export);
-		let api: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api.json")).unwrap()).unwrap();
+		let api: serde_json::Value =
+			serde_json::from_slice(&std::fs::read(root.join(name).join("api.json")).unwrap()).unwrap();
 		let mut spans = Vec::new();
 		let mut values = vec![&api];
 		while let Some(value) = values.pop() {
@@ -6491,7 +6520,7 @@ fn remapped_spans() {
 		spans
 	};
 	let plain = spans("plain", &root, None);
-	for file in ["src/lib.rs", "sibling/src/lib.rs"] {
+	for file in ["src/lib.rs", "sibling/src/lib.rs", "sibling/src/items.rs"] {
 		assert!(
 			plain.iter().any(|span| span["root"] == 0 && span["file"] == file),
 			"no span in {file}: {plain:?}"
@@ -6501,6 +6530,54 @@ fn remapped_spans() {
 	// A session outside the workspace, as the tests' own holds each export under it.
 	assert_eq!(spans("session", &root, Some(&scratch)), plain);
 	assert_eq!(spans("linked", &linked, None), plain);
+
+	let diagnostics = |name: &str, session: Option<&Path>, args: &[&str], expected: &[(&str, &str)]| {
+		let output = output(exporter(name, &root, session).args(args));
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(!output.status.success(), "{stderr}");
+		let path = root.join("sibling/src/items.rs");
+		for &(message, source) in expected {
+			let block = stderr
+				.split("\n\n")
+				.find(|block| block.contains(message))
+				.unwrap_or_else(|| panic!("{stderr}"));
+			assert!(block.contains(&format!("--> {}:", path.display())), "{block}");
+			assert!(block.contains(source), "{block}");
+		}
+	};
+	for (name, session) in [
+		("plain", None),
+		("remapped", Some(root.as_path())),
+		("session", Some(scratch.as_path())),
+	] {
+		diagnostics(
+			&format!("{name}-refusal"),
+			session,
+			&["--", "--features", "refuse"],
+			&[
+				(
+					"cannot export fn `unsupported`",
+					"| pub fn unsupported(value: (&str, u8)) -> u8 {",
+				),
+				("cannot export fn `generated`", "| generate!();"),
+			],
+		);
+		diagnostics(
+			&format!("{name}-break"),
+			session,
+			&[
+				"--baseline",
+				root.join("plain/api.json").to_str().unwrap(),
+				"--",
+				"--features",
+				"wide",
+			],
+			&[(
+				"the API breaks the baseline at fn `remapped::three`",
+				"| pub fn three() -> u64 {",
+			)],
+		);
+	}
 }
 
 #[cfg(unix)]

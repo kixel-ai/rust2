@@ -50,6 +50,10 @@ pub(crate) fn glue(
 		sig(vec![], (Ty::Int(Int::U64), Cross::Big), true),
 	);
 	calls.insert(
+		format!("{prefix}_std_abi"),
+		sig(vec![], (Ty::Int(Int::U32), Cross::Number), true),
+	);
+	calls.insert(
 		format!("{prefix}_target"),
 		sig(vec![], (Ty::Int(Int::U32), Cross::Number), true),
 	);

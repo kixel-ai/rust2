@@ -360,12 +360,13 @@ export function putHandle(p: number, h: Handle | undefined): void {
 // #endregion node natives
 
 // #region node load
-/** What a binding's `load` passes: its C prefix and the glue's namespace, its contract and the targets it serves, and its imports. */
+/** What a binding's `load` passes: its C prefix and the glue's namespace, its contract, its std ABI, the targets it serves, and its imports. */
 export type Glue = {
 	readonly prefix: string;
 	readonly space: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly stdAbi: number;
 	readonly targets: readonly number[];
 	readonly imports: Record<string, (...args: never[]) => unknown>;
 };
@@ -407,6 +408,9 @@ function instantiate(path: string | URL, glue: Glue): void {
 	const exports = process.getBuiltinModule("node:module").createRequire(import.meta.url)(file) as Exports;
 	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the addon are from different builds`);
+	}
+	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {
+		throw new Error(`${glue.file} and the addon use different std ABIs`);
 	}
 	const built = exports[`${glue.prefix}_target`]() as number;
 	if (!glue.targets.includes(built)) {

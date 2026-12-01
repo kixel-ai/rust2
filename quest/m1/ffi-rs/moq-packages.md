@@ -42,4 +42,4 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 ## Related
 
-- [Shrink rust2-ffi binding packages](/quest/m1/ffi-size/README.md) - a net-only variant is the largest single cut to a net-only package
+- [Binding package sizes](/bench/ffi/README.md#package-sizes) - a net-only variant is the largest single cut to a net-only package
