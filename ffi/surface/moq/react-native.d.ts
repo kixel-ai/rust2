@@ -231,8 +231,9 @@ export declare function demand(self: BandwidthProducer): BandwidthDemand;
 export { default$ as default, new$ as new };
 
 // BandwidthRate.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type BandwidthRate = std.Opaque<"BandwidthRate">;
+export type BandwidthRate = rt.Opaque<"BandwidthRate">;
 export declare function debug(self: BandwidthRate): string;
 export declare function eq(a: BandwidthRate, b: BandwidthRate): boolean;
 export declare function hash(self: BandwidthRate): std.u64;
@@ -563,8 +564,8 @@ export declare function enter(self: ClockDeadlines): ClockEntered;
 export { new$ as new };
 
 // ClockElapsed.ts
-import * as std from "@rust2/std";
-export type ClockElapsed = std.Opaque<"ClockElapsed">;
+import * as rt from "./rt.ts";
+export type ClockElapsed = rt.Opaque<"ClockElapsed">;
 export declare function toString(self: ClockElapsed): string;
 export declare function debug(self: ClockElapsed): string;
 export declare function eq(a: ClockElapsed, b: ClockElapsed): boolean;
@@ -575,9 +576,10 @@ export type ClockEntered = rt.Handle<"ClockEntered">;
 export declare function debug(self: ClockEntered): string;
 
 // ClockInstant.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Instant } from "./Instant.ts";
-export type ClockInstant = std.Opaque<"ClockInstant">;
+export type ClockInstant = rt.Opaque<"ClockInstant">;
 export declare function debug(self: ClockInstant): string;
 export declare function eq(a: ClockInstant, b: ClockInstant): boolean;
 export declare function hash(self: ClockInstant): std.u64;
@@ -634,8 +636,9 @@ import * as rt from "./rt.ts";
 export type ClockRng = rt.Handle<"ClockRng">;
 
 // ClockWall.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type ClockWall = std.Opaque<"ClockWall">;
+export type ClockWall = rt.Opaque<"ClockWall">;
 export declare function debug(self: ClockWall): string;
 export declare function eq(a: ClockWall, b: ClockWall): boolean;
 export declare function hash(self: ClockWall): std.u64;
@@ -1230,11 +1233,12 @@ export declare function debug(self: HangCatalogChromaticity): string;
 export declare function eq(a: HangCatalogChromaticity, b: HangCatalogChromaticity): boolean;
 
 // HangCatalogClock.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { ClockWall } from "./ClockWall.ts";
 import type { HangError } from "./HangError.ts";
 import type { Timestamp } from "./Timestamp.ts";
-export type HangCatalogClock = std.Opaque<"HangCatalogClock">;
+export type HangCatalogClock = rt.Opaque<"HangCatalogClock">;
 export declare function debug(self: HangCatalogClock): string;
 export declare function eq(a: HangCatalogClock, b: HangCatalogClock): boolean;
 export declare function wallGet(self: HangCatalogClock): Timestamp;
@@ -1540,8 +1544,8 @@ export declare function debug(self: HangCatalogMode): string;
 export declare function eq(a: HangCatalogMode, b: HangCatalogMode): boolean;
 
 // HangCatalogPriorities.ts
-import * as std from "@rust2/std";
-export type HangCatalogPriorities = std.Opaque<"HangCatalogPriorities">;
+import * as rt from "./rt.ts";
+export type HangCatalogPriorities = rt.Opaque<"HangCatalogPriorities">;
 export declare function debug(self: HangCatalogPriorities): string;
 export declare function eq(a: HangCatalogPriorities, b: HangCatalogPriorities): boolean;
 export declare function catalogGet(self: HangCatalogPriorities): number;
@@ -4207,8 +4211,9 @@ export declare function seek(self: MuxCodecOpusImport, start: std.u64): std.Resu
 export declare function decode(self: MuxCodecOpusImport, frame: Uint8Array | std.Bytes, pts: Timestamp | undefined): std.Result<undefined, MuxError>;
 
 // MuxCodecOpusMapping.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type MuxCodecOpusMapping = std.Opaque<"MuxCodecOpusMapping">;
+export type MuxCodecOpusMapping = rt.Opaque<"MuxCodecOpusMapping">;
 export declare function debug(self: MuxCodecOpusMapping): string;
 export declare function eq(a: MuxCodecOpusMapping, b: MuxCodecOpusMapping): boolean;
 export declare function family(self: MuxCodecOpusMapping): number;
@@ -8341,8 +8346,9 @@ export declare function allowed(self: OriginConsumer): Patterns;
 export declare function absolute(self: OriginConsumer, path: string): std.Result<Path, Error_>;
 
 // OriginCost.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type OriginCost = std.Opaque<"OriginCost">;
+export type OriginCost = rt.Opaque<"OriginCost">;
 export declare function debug(self: OriginCost): string;
 export declare function eq(a: OriginCost, b: OriginCost): boolean;
 export declare function partialCmp(a: OriginCost, b: OriginCost): number | undefined;
@@ -8376,8 +8382,9 @@ export declare function default$(): OriginLink;
 export { default$ as default };
 
 // OriginPriority.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type OriginPriority = std.Opaque<"OriginPriority">;
+export type OriginPriority = rt.Opaque<"OriginPriority">;
 export declare function debug(self: OriginPriority): string;
 export declare function eq(a: OriginPriority, b: OriginPriority): boolean;
 export declare function hash(self: OriginPriority): std.u64;
@@ -9130,8 +9137,9 @@ export declare function toCode(self: SessionError): number;
 export declare function fromCode(code: number): SessionError;
 
 // SessionLimits.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type SessionLimits = std.Opaque<"SessionLimits">;
+export type SessionLimits = rt.Opaque<"SessionLimits">;
 export declare function debug(self: SessionLimits): string;
 export declare function eq(a: SessionLimits, b: SessionLimits): boolean;
 export declare function default$(): SessionLimits;
@@ -9197,8 +9205,9 @@ export declare function partialCmp(a: Specificity, b: Specificity): number | und
 export declare function cmp(a: Specificity, b: Specificity): number;
 
 // StatsActivity.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type StatsActivity = std.Opaque<"StatsActivity">;
+export type StatsActivity = rt.Opaque<"StatsActivity">;
 export declare function debug(self: StatsActivity): string;
 export declare function eq(a: StatsActivity, b: StatsActivity): boolean;
 export declare function default$(): StatsActivity;
@@ -9233,8 +9242,9 @@ export declare function withExclude(self: StatsConfig, pattern: Pattern): StatsC
 export { default$ as default, new$ as new };
 
 // StatsContent.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type StatsContent = std.Opaque<"StatsContent">;
+export type StatsContent = rt.Opaque<"StatsContent">;
 export declare function debug(self: StatsContent): string;
 export declare function eq(a: StatsContent, b: StatsContent): boolean;
 export declare function default$(): StatsContent;
@@ -9253,9 +9263,10 @@ export declare function ALL(): StatsFailure[];
 export declare function asStr(self: StatsFailure): string;
 
 // StatsFailures.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsFailure } from "./StatsFailure.ts";
-export type StatsFailures = std.Opaque<"StatsFailures">;
+export type StatsFailures = rt.Opaque<"StatsFailures">;
 export declare function debug(self: StatsFailures): string;
 export declare function eq(a: StatsFailures, b: StatsFailures): boolean;
 export declare function default$(): StatsFailures;
@@ -9292,11 +9303,12 @@ export declare function debug(self: StatsMessage): string;
 export declare function asStr(self: StatsMessage): string;
 
 // StatsPresence.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsFailures } from "./StatsFailures.ts";
 import type { StatsRefusals } from "./StatsRefusals.ts";
 import type { StatsRoutes } from "./StatsRoutes.ts";
-export type StatsPresence = std.Opaque<"StatsPresence">;
+export type StatsPresence = rt.Opaque<"StatsPresence">;
 export declare function debug(self: StatsPresence): string;
 export declare function eq(a: StatsPresence, b: StatsPresence): boolean;
 export declare function default$(): StatsPresence;
@@ -9351,9 +9363,10 @@ export declare function ALL(): StatsRefusalKind[];
 export declare function asStr(self: StatsRefusalKind): string;
 
 // StatsRefusals.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsRefusalKind } from "./StatsRefusalKind.ts";
-export type StatsRefusals = std.Opaque<"StatsRefusals">;
+export type StatsRefusals = rt.Opaque<"StatsRefusals">;
 export declare function debug(self: StatsRefusals): string;
 export declare function eq(a: StatsRefusals, b: StatsRefusals): boolean;
 export declare function default$(): StatsRefusals;
@@ -9419,9 +9432,10 @@ export declare function ALL(): StatsRouteClose[];
 export declare function asStr(self: StatsRouteClose): string;
 
 // StatsRouteCloses.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsRouteClose } from "./StatsRouteClose.ts";
-export type StatsRouteCloses = std.Opaque<"StatsRouteCloses">;
+export type StatsRouteCloses = rt.Opaque<"StatsRouteCloses">;
 export declare function debug(self: StatsRouteCloses): string;
 export declare function eq(a: StatsRouteCloses, b: StatsRouteCloses): boolean;
 export declare function default$(): StatsRouteCloses;
@@ -9452,9 +9466,10 @@ export declare function ALL(): StatsRouteRefusal[];
 export declare function asStr(self: StatsRouteRefusal): string;
 
 // StatsRouteRefusals.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsRouteRefusal } from "./StatsRouteRefusal.ts";
-export type StatsRouteRefusals = std.Opaque<"StatsRouteRefusals">;
+export type StatsRouteRefusals = rt.Opaque<"StatsRouteRefusals">;
 export declare function debug(self: StatsRouteRefusals): string;
 export declare function eq(a: StatsRouteRefusals, b: StatsRouteRefusals): boolean;
 export declare function default$(): StatsRouteRefusals;
@@ -9471,11 +9486,12 @@ export declare function regressed(self: StatsRouteRefusals, previous: StatsRoute
 export { default$ as default };
 
 // StatsRoutes.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsRouteCloses } from "./StatsRouteCloses.ts";
 import type { StatsRouteRefusals } from "./StatsRouteRefusals.ts";
 import type { StatsWithdrawals } from "./StatsWithdrawals.ts";
-export type StatsRoutes = std.Opaque<"StatsRoutes">;
+export type StatsRoutes = rt.Opaque<"StatsRoutes">;
 export declare function debug(self: StatsRoutes): string;
 export declare function eq(a: StatsRoutes, b: StatsRoutes): boolean;
 export declare function default$(): StatsRoutes;
@@ -9573,8 +9589,9 @@ export declare function asStr(self: StatsTier): string;
 export { default$ as default, new$ as new };
 
 // StatsTotals.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type StatsTotals = std.Opaque<"StatsTotals">;
+export type StatsTotals = rt.Opaque<"StatsTotals">;
 export declare function debug(self: StatsTotals): string;
 export declare function eq(a: StatsTotals, b: StatsTotals): boolean;
 export declare function default$(): StatsTotals;
@@ -9589,9 +9606,10 @@ export declare function rxMessagesSet(self: StatsTotals, value: std.u64): StatsT
 export { default$ as default };
 
 // StatsTraffic.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsContent } from "./StatsContent.ts";
-export type StatsTraffic = std.Opaque<"StatsTraffic">;
+export type StatsTraffic = rt.Opaque<"StatsTraffic">;
 export declare function debug(self: StatsTraffic): string;
 export declare function eq(a: StatsTraffic, b: StatsTraffic): boolean;
 export declare function default$(): StatsTraffic;
@@ -9661,9 +9679,10 @@ export declare function ALL(): StatsWithdrawal[];
 export declare function asStr(self: StatsWithdrawal): string;
 
 // StatsWithdrawals.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { StatsWithdrawal } from "./StatsWithdrawal.ts";
-export type StatsWithdrawals = std.Opaque<"StatsWithdrawals">;
+export type StatsWithdrawals = rt.Opaque<"StatsWithdrawals">;
 export declare function debug(self: StatsWithdrawals): string;
 export declare function eq(a: StatsWithdrawals, b: StatsWithdrawals): boolean;
 export declare function default$(): StatsWithdrawals;
@@ -9728,16 +9747,17 @@ export declare function toCode(self: StreamError): number;
 export declare function fromCode(code: number): StreamError;
 
 // TimeOverflow.ts
-import * as std from "@rust2/std";
-export type TimeOverflow = std.Opaque<"TimeOverflow">;
+import * as rt from "./rt.ts";
+export type TimeOverflow = rt.Opaque<"TimeOverflow">;
 export declare function toString(self: TimeOverflow): string;
 export declare function debug(self: TimeOverflow): string;
 export declare function eq(a: TimeOverflow, b: TimeOverflow): boolean;
 
 // Timescale.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { TimeOverflow } from "./TimeOverflow.ts";
-export type Timescale = std.Opaque<"Timescale">;
+export type Timescale = rt.Opaque<"Timescale">;
 export declare function toString(self: Timescale): string;
 export declare function debug(self: Timescale): string;
 export declare function eq(a: Timescale, b: Timescale): boolean;
@@ -9753,10 +9773,11 @@ export declare function asU64(self: Timescale): std.u64;
 export { new$ as new };
 
 // Timestamp.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { TimeOverflow } from "./TimeOverflow.ts";
 import type { Timescale } from "./Timescale.ts";
-export type Timestamp = std.Opaque<"Timestamp">;
+export type Timestamp = rt.Opaque<"Timestamp">;
 export declare function debug(self: Timestamp): string;
 export declare function eq(a: Timestamp, b: Timestamp): boolean;
 export declare function hash(self: Timestamp): std.u64;
@@ -10573,8 +10594,9 @@ export declare function isSkipped(self: TrackOrdered, groups: {
 export declare function isClone(self: TrackOrdered, other: TrackOrdered): boolean;
 
 // TrackPosition.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type TrackPosition = std.Opaque<"TrackPosition">;
+export type TrackPosition = rt.Opaque<"TrackPosition">;
 export declare function debug(self: TrackPosition): string;
 export declare function eq(a: TrackPosition, b: TrackPosition): boolean;
 export declare function hash(self: TrackPosition): std.u64;
@@ -10790,8 +10812,9 @@ export declare function default$(): TransportCloseKind;
 export { default$ as default };
 
 // TransportLimits.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type TransportLimits = std.Opaque<"TransportLimits">;
+export type TransportLimits = rt.Opaque<"TransportLimits">;
 export declare function debug(self: TransportLimits): string;
 export declare function eq(a: TransportLimits, b: TransportLimits): boolean;
 export declare function default$(): TransportLimits;
@@ -10882,8 +10905,9 @@ export declare function setTarget(self: TransportProbe, rate: BandwidthRate): vo
 export { default$ as default, new$ as new };
 
 // TransportReceiveWindow.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type TransportReceiveWindow = std.Opaque<"TransportReceiveWindow">;
+export type TransportReceiveWindow = rt.Opaque<"TransportReceiveWindow">;
 export declare function debug(self: TransportReceiveWindow): string;
 export declare function eq(a: TransportReceiveWindow, b: TransportReceiveWindow): boolean;
 export declare function connectionGet(self: TransportReceiveWindow): std.u64 | undefined;
@@ -11069,6 +11093,14 @@ import { type PathBuf } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
+export interface Opaque<T extends string = string> {
+    readonly [brand]: T;
+}
+export declare class Opaque<T extends string = string> {
+    #private;
+    private constructor();
+}
+export declare function opaqueMade(bytes: Uint8Array): Opaque;
 export declare let n: Record<string, (...args: any[]) => any>;
 export declare function on(targets: readonly number[], what: string): void;
 export declare function encoded(text: string): Uint8Array;

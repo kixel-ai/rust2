@@ -48,15 +48,6 @@ export type None = typeof None;
 export type Place<T> = {
     v: T;
 };
-export interface Opaque<T extends string = string> {
-    readonly [brand]: T;
-}
-export declare class Opaque<T extends string = string> {
-    #private;
-    private constructor();
-}
-export declare function opaqueMade(bytes: Uint8Array): Opaque;
-export declare function opaqueBytes(v: object): Uint8Array | undefined;
 export type Duration = {
     readonly secs: u64;
     readonly nanos: number;
@@ -145,7 +136,7 @@ export declare class Bytes {
 export declare function bytesFromLender(lender: Lender, lent: unknown, length: number): Bytes;
 export declare function bytesFromCopy(copy: Uint8Array): Bytes;
 export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown;
-export declare function bytesRelease(b: Bytes): void;
+export declare function bytesRelease(b: Bytes, lender: Lender): void;
 export declare function bytesClosed(b: Bytes): boolean;
 export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
 export declare function statusError(n: number, what: string): Error;

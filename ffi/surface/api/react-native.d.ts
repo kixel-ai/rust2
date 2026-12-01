@@ -645,8 +645,9 @@ export declare function debug(self: Event): string;
 export declare function eq(a: Event, b: Event): boolean;
 
 // Extent.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type Extent = std.Opaque<"Extent">;
+export type Extent = rt.Opaque<"Extent">;
 export declare function debug(self: Extent): string;
 export declare function eq(a: Extent, b: Extent): boolean;
 export declare function startGet(self: Extent): std.u64;
@@ -766,8 +767,9 @@ export declare function set(self: Hasp): boolean;
 export { default$ as default };
 
 // Hits.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type Hits = std.Opaque<"Hits">;
+export type Hits = rt.Opaque<"Hits">;
 export declare function debug(self: Hits): string;
 export declare function eq(a: Hits, b: Hits): boolean;
 export declare function default$(): Hits;
@@ -1037,8 +1039,9 @@ export declare function writeFromThread(self: Logger, line: string): boolean;
 export { new$ as new };
 
 // LongArray.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type LongArray = std.Opaque<"LongArray">;
+export type LongArray = rt.Opaque<"LongArray">;
 export declare function debug(self: LongArray): string;
 export declare function eq(a: LongArray, b: LongArray): boolean;
 export declare function new$(low: std.u64, high: std.u64): LongArray;
@@ -1134,8 +1137,9 @@ export declare function clear(self: Meters): void;
 export { default$ as default, new$ as new };
 
 // Moment.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type Moment = std.Opaque<"Moment">;
+export type Moment = rt.Opaque<"Moment">;
 export declare function debug(self: Moment): string;
 export declare function eq(a: Moment, b: Moment): boolean;
 export declare function new$(ticks: std.u64, rate: std.u64): Moment | undefined;
@@ -1460,8 +1464,9 @@ export declare function partialCmp(a: Rank, b: Rank): number | undefined;
 export declare function cmp(a: Rank, b: Rank): number;
 
 // Rated.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type Rated = std.Opaque<"Rated">;
+export type Rated = rt.Opaque<"Rated">;
 export declare function debug(self: Rated): string;
 export declare function eq(a: Rated, b: Rated): boolean;
 export declare function new$(count: std.u64, scale: std.u64): Rated;
@@ -1515,9 +1520,10 @@ export declare function edit(self: Registry, edit: (a0: Counter) => boolean): bo
 export { default$ as default, new$ as new };
 
 // Regs.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Point } from "./Point.ts";
-export type Regs = std.Opaque<"Regs">;
+export type Regs = rt.Opaque<"Regs">;
 export declare function debug(self: Regs): string;
 export declare function eq(a: Regs, b: Regs): boolean;
 export declare function fcwGet(self: Regs): number;
@@ -1586,9 +1592,10 @@ export interface Scan {
 }
 
 // Score.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Mark } from "./Mark.ts";
-export type Score = std.Opaque<"Score">;
+export type Score = rt.Opaque<"Score">;
 export declare function debug(self: Score): string;
 export declare function of(count: std.u64): Score;
 export declare function count(self: Score): std.u64;
@@ -1752,8 +1759,9 @@ export declare function debug(self: Stage): string;
 export declare function eq(a: Stage, b: Stage): boolean;
 
 // Stamp.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type Stamp = std.Opaque<"Stamp">;
+export type Stamp = rt.Opaque<"Stamp">;
 export declare function debug(self: Stamp): string;
 export declare function eq(a: Stamp, b: Stamp): boolean;
 export declare function partialCmp(a: Stamp, b: Stamp): number | undefined;
@@ -1835,8 +1843,8 @@ export declare function bumpLater(self: Tally): std.Call<number>;
 export { default$ as default, new$ as new };
 
 // Ticket.ts
-import * as std from "@rust2/std";
-export type Ticket = std.Opaque<"Ticket">;
+import * as rt from "./rt.ts";
+export type Ticket = rt.Opaque<"Ticket">;
 export declare function debug(self: Ticket): string;
 export declare function eq(a: Ticket, b: Ticket): boolean;
 export declare function new$(number: number): Ticket;
@@ -1982,8 +1990,9 @@ export type Weighted = {
 export declare function total(self: Weighted): std.u64;
 
 // Wide.ts
+import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
-export type Wide = std.Opaque<"Wide">;
+export type Wide = rt.Opaque<"Wide">;
 export declare function debug(self: Wide): string;
 export declare function eq(a: Wide, b: Wide): boolean;
 export declare function new$(seed: std.u64): Wide;
@@ -2517,6 +2526,14 @@ import { type PathBuf } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
+export interface Opaque<T extends string = string> {
+    readonly [brand]: T;
+}
+export declare class Opaque<T extends string = string> {
+    #private;
+    private constructor();
+}
+export declare function opaqueMade(bytes: Uint8Array): Opaque;
 export declare let n: Record<string, (...args: any[]) => any>;
 export declare function on(targets: readonly number[], what: string): void;
 export declare function encoded(text: string): Uint8Array;
