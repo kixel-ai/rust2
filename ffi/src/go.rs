@@ -216,7 +216,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 	}
 	// Each link once every name is final; Go's show only the item's own name.
 	for (at, krate) in api_files {
-		files[at].1 = doc::links(&files[at].1, api, |link| match link.text {
+		files[at].1 = doc::links(&files[at].1, abi, |link| match link.text {
 			Some(_) => None,
 			None => doc_link(abi, &set, &shared, &locked, krate, link.target),
 		});

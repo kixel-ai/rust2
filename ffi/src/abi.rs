@@ -16,7 +16,6 @@
 //! `MOQ_STATUS_MOVED` is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. Only the names that
 //! clash change.
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustc_span::Span;
@@ -447,7 +446,7 @@ pub(crate) struct Abi<'a> {
 	pub(crate) prefix: String,
 	/// Each generic item's instances, by whether it is a function and its C name, with
 	/// the suffix that names each by its arguments.
-	suffixes: std::cell::RefCell<HashMap<(bool, String), Suffixes>>,
+	suffixes: std::sync::Mutex<HashMap<(bool, String), Suffixes>>,
 	/// Each `Option<T>` struct by C name, with `T`.
 	pub(crate) options: BTreeMap<String, Type>,
 	/// Each range, bound, and pair of bounds struct by C name, with its type.
@@ -473,8 +472,10 @@ pub(crate) struct Abi<'a> {
 	renames: HashMap<Item, usize>,
 	/// Each name one item claims twice.
 	pub(crate) clashes: Vec<Clash>,
-	/// Each type's final C name, empty until the clashes are renamed.
+	/// Each type's C name under the current renames: the final names once renaming is done.
 	types: Types,
+	/// What the links in every binding's docs may name, made once.
+	links: std::sync::OnceLock<crate::doc::Index>,
 }
 
 /// Each record's, enum's, and object's C name, and the types each name names, so an emitter
@@ -507,9 +508,12 @@ impl<'a> Abi<'a> {
 			renames: HashMap::new(),
 			clashes: Vec::new(),
 			types: Types::default(),
+			links: Default::default(),
 		};
-		// Each round renames what clashed, until a round finds nothing more to rename.
+		// Each round renames what clashed, until a round finds nothing more to rename. A
+		// round's type names hold for the whole round, so each is made once a round.
 		loop {
+			abi.types = abi.types();
 			abi.claims.clear();
 			abi.claim_all();
 			if !abi.rename() {
@@ -518,22 +522,6 @@ impl<'a> Abi<'a> {
 		}
 		abi.clashes = abi.residue();
 		abi.clashes.extend(abi.scoped());
-		let records: Vec<String> = (0..api.records.len()).map(|i| abi.record(i)).collect();
-		let enums: Vec<String> = (0..api.enums.len()).map(|i| abi.enumeration(i)).collect();
-		let objects: Vec<String> = (0..api.objects.len()).map(|i| abi.object(i)).collect();
-		let mut named: HashMap<String, Vec<Type>> = HashMap::new();
-		let each = (records.iter().enumerate().map(|(i, name)| (name, Type::Record(i))))
-			.chain(enums.iter().enumerate().map(|(i, name)| (name, Type::Enum(i))))
-			.chain(objects.iter().enumerate().map(|(i, name)| (name, Type::Object(i))));
-		for (name, ty) in each {
-			named.entry(name.clone()).or_default().push(ty);
-		}
-		abi.types = Types {
-			records,
-			enums,
-			objects,
-			named,
-		};
 		abi
 	}
 
@@ -542,26 +530,26 @@ impl<'a> Abi<'a> {
 		self.types.named.get(c).map_or(&[], Vec::as_slice)
 	}
 
-	/// The records, enums, and objects whose C name is `c`, in that order: the final names'
-	/// once the clashes are renamed, else each type's own made afresh, as a renaming round
-	/// needs. An owner is found by name thousands of times, so the final names are looked
-	/// up rather than made and compared, which costs seconds on macOS's allocator.
-	fn named(&self, c: &str) -> Cow<'_, [Type]> {
+	/// Each record's, enum's, and object's C name under the current renames, made afresh.
+	fn types(&self) -> Types {
 		let api = self.api;
-		let final_names = self.types.records.len() + self.types.enums.len() + self.types.objects.len();
-		if final_names == api.records.len() + api.enums.len() + api.objects.len() {
-			return Cow::Borrowed(self.types_named(c));
+		let name = |item: Item| self.renamed(item.clone(), || self.unrenamed(&item));
+		let records: Vec<String> = (0..api.records.len()).map(|i| name(Item::Record(i))).collect();
+		let enums: Vec<String> = (0..api.enums.len()).map(|i| name(Item::Enum(i))).collect();
+		let objects: Vec<String> = (0..api.objects.len()).map(|i| name(Item::Object(i))).collect();
+		let mut named: HashMap<String, Vec<Type>> = HashMap::new();
+		let each = (records.iter().enumerate().map(|(i, name)| (name, Type::Record(i))))
+			.chain(enums.iter().enumerate().map(|(i, name)| (name, Type::Enum(i))))
+			.chain(objects.iter().enumerate().map(|(i, name)| (name, Type::Object(i))));
+		for (name, ty) in each {
+			named.entry(name.clone()).or_default().push(ty);
 		}
-		let records = (0..api.records.len())
-			.filter(|&i| self.record(i) == c)
-			.map(Type::Record);
-		let enums = (0..api.enums.len())
-			.filter(|&i| self.enumeration(i) == c)
-			.map(Type::Enum);
-		let objects = (0..api.objects.len())
-			.filter(|&i| self.object(i) == c)
-			.map(Type::Object);
-		Cow::Owned(records.chain(enums).chain(objects).collect())
+		Types {
+			records,
+			enums,
+			objects,
+			named,
+		}
 	}
 
 	/// The first record or enum whose C type is `owner`.
@@ -569,7 +557,7 @@ impl<'a> Abi<'a> {
 		let (Ty::Struct(name) | Ty::Enum(name)) = owner else {
 			return None;
 		};
-		(self.named(name).iter())
+		(self.types_named(name).iter())
 			.find(|ty| !matches!(ty, Type::Object(_)) && &self.ty(ty) == owner)
 			.cloned()
 	}
@@ -633,7 +621,7 @@ impl<'a> Abi<'a> {
 		Abi {
 			api,
 			prefix: self.prefix.clone(),
-			suffixes: self.suffixes.clone(),
+			suffixes: std::sync::Mutex::new(self.suffixes.lock().expect("no generator panicked holding it").clone()),
 			options: self.options.clone(),
 			ranges: self.ranges.clone(),
 			lists: self.lists.clone(),
@@ -656,7 +644,13 @@ impl<'a> Abi<'a> {
 			held: self.held.clone(),
 			affine: self.affine.clone(),
 			chained: self.chained.clone(),
+			links: Default::default(),
 		}
+	}
+
+	/// What a link in the docs may name.
+	pub(crate) fn links(&self) -> &crate::doc::Index {
+		self.links.get_or_init(|| crate::doc::index(self.api))
 	}
 
 	/// The `cfg` predicate a crate's Rust compiles what is on `on` under, or none if it is
@@ -868,24 +862,15 @@ impl<'a> Abi<'a> {
 	}
 
 	pub(crate) fn record(&self, i: usize) -> String {
-		match self.types.records.get(i) {
-			Some(name) => name.clone(),
-			None => self.renamed(Item::Record(i), || self.unrenamed(&Item::Record(i))),
-		}
+		self.types.records[i].clone()
 	}
 
 	pub(crate) fn enumeration(&self, i: usize) -> String {
-		match self.types.enums.get(i) {
-			Some(name) => name.clone(),
-			None => self.renamed(Item::Enum(i), || self.unrenamed(&Item::Enum(i))),
-		}
+		self.types.enums[i].clone()
 	}
 
 	pub(crate) fn object(&self, i: usize) -> String {
-		match self.types.objects.get(i) {
-			Some(name) => name.clone(),
-			None => self.renamed(Item::Object(i), || self.unrenamed(&Item::Object(i))),
-		}
+		self.types.objects[i].clone()
 	}
 
 	/// The C name of the type `item` as no clash renames it.
@@ -939,16 +924,21 @@ impl<'a> Abi<'a> {
 			return name;
 		}
 		let key = (function, name);
-		if let Some(suffix) = self.suffixes.borrow().get(&key).and_then(|suffixes| suffixes.get(args)) {
+		let known = self.suffixes.lock().expect("no generator panicked holding it");
+		if let Some(suffix) = known.get(&key).and_then(|suffixes| suffixes.get(args)) {
 			return format!("{}_{suffix}", key.1);
 		}
+		drop(known);
 		let group = group();
 		let forms: Vec<Vec<Vec<String>>> = (group.iter())
 			.map(|args| args.iter().map(|arg| self.arg_forms(arg)).collect())
 			.collect();
 		let suffixes: Suffixes = group.into_iter().zip(shortest(&forms)).collect();
 		let suffix = suffixes[args].clone();
-		self.suffixes.borrow_mut().insert(key.clone(), suffixes);
+		self.suffixes
+			.lock()
+			.expect("no generator panicked holding it")
+			.insert(key.clone(), suffixes);
 		format!("{}_{suffix}", key.1)
 	}
 
@@ -1354,7 +1344,7 @@ impl<'a> Abi<'a> {
 					name: name.clone(),
 					constant: receiver == Receiver::Ref
 						|| (receiver == Receiver::Owned
-							&& (self.named(name).iter())
+							&& (self.types_named(name).iter())
 								.any(|ty| matches!(ty, Type::Object(i) if self.api.objects[*i].copy))),
 				},
 				// A value's receiver is read through a pointer, and written back in place for
@@ -1503,7 +1493,7 @@ impl<'a> Abi<'a> {
 			(function.future && !function.send) || unsent(&function.ok) || function.err.as_ref().is_some_and(unsent);
 		let receiver = match (function.receiver, owner) {
 			(Some(_), Some(Ty::Handle { name, .. })) => {
-				(self.named(name).iter()).any(|ty| matches!(ty, Type::Object(i) if !self.api.objects[*i].send))
+				(self.types_named(name).iter()).any(|ty| matches!(ty, Type::Object(i) if !self.api.objects[*i].send))
 			}
 			(Some(_), Some(owner)) => self.value_named(owner).is_some_and(|ty| unsent(&ty)),
 			_ => false,
@@ -1529,7 +1519,7 @@ impl<'a> Abi<'a> {
 		let mut seen = Vec::new();
 		match (function.receiver, owner) {
 			(Some(_), Some(Ty::Handle { name, .. })) => {
-				handles.extend(self.named(name).iter().find_map(|ty| match ty {
+				handles.extend(self.types_named(name).iter().find_map(|ty| match ty {
 					Type::Object(i) => Some(*i),
 					_ => None,
 				}))

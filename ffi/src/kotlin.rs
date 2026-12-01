@@ -96,10 +96,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 			None => format!("[{target}]"),
 		})
 	};
-	let (types, top) = (
-		doc::links(&g.types, abi.api, render),
-		doc::links(&g.top, abi.api, render),
-	);
+	let (types, top) = (doc::links(&g.types, abi, render), doc::links(&g.top, abi, render));
 	(g.types, g.top) = (types, top);
 	let p = &abi.prefix;
 	let mut hasher = StableHasher::new();

@@ -155,7 +155,7 @@ pub(crate) fn headers(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 				None => target,
 			})
 		};
-		*text = doc::links(text, api, render);
+		*text = doc::links(text, abi, render);
 		if deprecates {
 			*text = quiet(text);
 		}

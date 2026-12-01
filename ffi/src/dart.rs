@@ -409,8 +409,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		Some(_) => None,
 		None => g.link(link.target).map(|target| format!("[{target}]")),
 	};
-	dart.push_str(&doc::links(&g.types, abi.api, render));
-	dart.push_str(&doc::links(&g.top, abi.api, render));
+	dart.push_str(&doc::links(&g.types, abi, render));
+	dart.push_str(&doc::links(&g.top, abi, render));
 	for code in g.helpers.values() {
 		dart.push_str(code);
 	}

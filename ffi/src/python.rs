@@ -364,7 +364,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 			None => format!(":{role}:`{target}`"),
 		})
 	};
-	let body = doc::links(&body, abi.api, render);
+	let body = doc::links(&body, abi, render);
 	// The library's target, which only `__all__` of a constant only some targets have reads.
 	let (target, target_method) = match g.gated.is_empty() {
 		true => (String::new(), None),
@@ -421,7 +421,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		g.members.iter().map(|m| format!("\t{m},\n")).collect::<String>(),
 		members = g.members.len(),
 	);
-	let glue = doc::links(&glue, abi.api, render);
+	let glue = doc::links(&glue, abi, render);
 	Ok(Output {
 		names: g.locked,
 		python: body,
