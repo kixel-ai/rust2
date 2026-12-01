@@ -868,6 +868,26 @@ pub(crate) mod span {
 			if span.is_dummy() {
 				return span;
 			}
+			// Moving an imported expansion into a local file prevents rustc from picking
+			// its call site. Recover the invocation before moving the expansion itself.
+			let callsite = span.source_callsite();
+			if let Some(local) = self.local_diagnostic(callsite) {
+				return local;
+			}
+			if callsite == span {
+				return span;
+			}
+			match self.local_diagnostic(span) {
+				Some(local) if callsite.is_dummy() => local,
+				Some(_) => callsite,
+				None => span,
+			}
+		}
+
+		fn local_diagnostic(&self, span: Span) -> Option<Span> {
+			if span.is_dummy() {
+				return None;
+			}
 			let imported = self.source_map.lookup_source_file(span.lo());
 			if let FileName::Real(real) = &imported.name
 				&& real.local_path().is_none()
@@ -878,9 +898,9 @@ pub(crate) mod span {
 				&& local.src_hash == imported.src_hash
 			{
 				let at = |pos| local.start_pos + (pos - imported.start_pos);
-				return Span::new(at(span.lo()), at(span.hi()), span.ctxt(), span.parent());
+				return Some(Span::new(at(span.lo()), at(span.hi()), span.ctxt(), span.parent()));
 			}
-			span
+			None
 		}
 
 		/// Undo mbx's workspace-root remap against the build session's local root.

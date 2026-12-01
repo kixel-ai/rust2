@@ -343,7 +343,7 @@ impl<'tcx> Graph<'tcx> {
 			if !limit.value_within_limit(deep) {
 				let span = if span.is_dummy() { tcx.def_span(def_id) } else { span };
 				tcx.dcx().span_fatal(
-					span,
+					spans.diagnostic(span),
 					format!(
 						"rust2-ffi: reached the recursion limit while instantiating `{}`",
 						tcx.def_path_str(def_id)

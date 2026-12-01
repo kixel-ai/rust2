@@ -6426,7 +6426,10 @@ fn remapped_spans() {
 				"sibling/src/items.rs",
 				"#[cfg(not(feature = \"wide\"))]\npub fn three() -> u32 {\n\t3\n}\n\n\
 				#[cfg(feature = \"wide\")]\npub fn three() -> u64 {\n\t3\n}\n\n\
-				#[cfg(feature = \"refuse\")]\npub fn unsupported(value: (&str, u8)) -> u8 {\n\tvalue.1\n}\n",
+				#[cfg(feature = \"refuse\")]\npub fn unsupported(value: (&str, u8)) -> u8 {\n\tvalue.1\n}\n\n\
+				#[cfg(feature = \"refuse\")]\nmacro_rules! generate {\n\
+				\t() => { pub fn generated(value: (&str, u8)) -> u8 { value.1 } }\n}\n\
+				#[cfg(feature = \"refuse\")]\ngenerate!();\n",
 			),
 			// mbx compiles each crate but the facade, which the exporter compiles itself.
 			(
@@ -6492,27 +6495,38 @@ fn remapped_spans() {
 	assert_eq!(spans("session", &root, Some(&scratch)), plain);
 	assert_eq!(spans("linked", &linked, None), plain);
 
-	let diagnostic = |name: &str, session: Option<&Path>, args: &[&str], message: &str, source: &str| {
+	let diagnostics = |name: &str, session: Option<&Path>, args: &[&str], expected: &[(&str, &str)]| {
 		let output = output(exporter(name, &root, session).args(args));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(!output.status.success(), "{stderr}");
-		let block = stderr
-			.split("\n\n")
-			.find(|block| block.contains(message))
-			.unwrap_or_else(|| panic!("{stderr}"));
 		let path = root.join("sibling/src/items.rs");
-		assert!(block.contains(&format!("--> {}:", path.display())), "{block}");
-		assert!(block.contains(source), "{block}");
+		for &(message, source) in expected {
+			let block = stderr
+				.split("\n\n")
+				.find(|block| block.contains(message))
+				.unwrap_or_else(|| panic!("{stderr}"));
+			assert!(block.contains(&format!("--> {}:", path.display())), "{block}");
+			assert!(block.contains(source), "{block}");
+		}
 	};
-	for (name, session) in [("plain", None), ("session", Some(scratch.as_path()))] {
-		diagnostic(
+	for (name, session) in [
+		("plain", None),
+		("remapped", Some(root.as_path())),
+		("session", Some(scratch.as_path())),
+	] {
+		diagnostics(
 			&format!("{name}-refusal"),
 			session,
 			&["--", "--features", "refuse"],
-			"cannot export fn `unsupported`",
-			"| pub fn unsupported(value: (&str, u8)) -> u8 {",
+			&[
+				(
+					"cannot export fn `unsupported`",
+					"| pub fn unsupported(value: (&str, u8)) -> u8 {",
+				),
+				("cannot export fn `generated`", "| generate!();"),
+			],
 		);
-		diagnostic(
+		diagnostics(
 			&format!("{name}-break"),
 			session,
 			&[
@@ -6522,8 +6536,10 @@ fn remapped_spans() {
 				"--features",
 				"wide",
 			],
-			"the API breaks the baseline at fn `remapped::three`",
-			"| pub fn three() -> u64 {",
+			&[(
+				"the API breaks the baseline at fn `remapped::three`",
+				"| pub fn three() -> u64 {",
+			)],
 		);
 	}
 }
