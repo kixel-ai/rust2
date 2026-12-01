@@ -95,10 +95,11 @@ def written(path):
 	return not (path.endswith(".js") or path.endswith(".d.ts") or "/react-native/include/" in path)
 
 
-# The runtime every binding's glue builds, in the export's `std/` crate: all of it but the
-# Dart and Node runtimes, which those bindings' rows count, and Android's, which neither the
-# desktop nor the wasm build compiles.
-RUNTIME = ["std/src/lib.rs", "std/src/borrow.rs", "std/src/thread.rs", "std/src/future.rs"]
+# The runtime every binding's glue builds, rust2-std, as this checkout holds it, which the
+# export depends on: all of it but the Dart and Node runtimes, which those bindings' rows
+# count, and Android's, which neither the desktop nor the wasm build compiles.
+STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
+RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "thread.rs", "future.rs"]]
 
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
@@ -109,12 +110,12 @@ BINDINGS = [
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	("Swift", ["swift"], None, []),
 	("Go", ["go"], None, []),
-	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", "std/src/dart.rs"]),
+	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", os.path.join(STD, "dart.rs")]),
 	("C#", ["csharp/moq.cs"], None, []),
 	# Its TypeScript and JSI module, and the TurboModule's package around them.
 	("React Native", ["react-native"], written, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
-	("Node", ["node"], typescript, ["src/node", "std/src/node.rs"]),
+	("Node", ["node"], typescript, ["src/node", os.path.join(STD, "node.rs")]),
 ]
 
 # The TypeScript, under the wasm32 stand-in's export, and the glue its module builds with.

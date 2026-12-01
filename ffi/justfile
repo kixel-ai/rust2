@@ -18,6 +18,10 @@ clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_dr
 dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }
 rustc_driver_dirs := "$(rustc --print sysroot)/lib:$(rustc --print target-libdir)"
 
+# Every export a recipe runs builds its glue with this checkout's runtime, which crates.io may
+# not hold yet, in place of the published rust2-std.
+export RUST2_STD := justfile_directory() / "runtime" / "std"
+
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
 # binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
 # crates never inherit them.

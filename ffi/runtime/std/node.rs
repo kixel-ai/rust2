@@ -1316,7 +1316,7 @@ fn spin<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
 		}
 		spins = spins.wrapping_add(1);
 		// The clock costs a few dozen spins, so it is read once in 64.
-		if spins % 64 == 0 && start.elapsed() >= SPIN {
+		if spins.is_multiple_of(64) && start.elapsed() >= SPIN {
 			return None;
 		}
 		std::hint::spin_loop();

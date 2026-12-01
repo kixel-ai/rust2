@@ -11,9 +11,6 @@ use crate::glue::rs;
 use crate::ir::Int;
 use crate::web::{Cross, NodeSig};
 
-/// The Rust runtime the crate's `node` feature builds.
-pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/std/node.rs");
-
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
 /// Rust `rust` the web's generator wrote for them; `frees` free the future each takes first,
 /// and `kinds` are each object type's free, which the addon calls by its index.
