@@ -19,6 +19,11 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 namespace {
 
 std::atomic<unsigned long> wakes{0};
@@ -195,6 +200,13 @@ int main(int argc, char **argv) {
 		std::fprintf(stderr, "usage: protocol <script>\n");
 		return 2;
 	}
+#ifdef _WIN32
+	// Windows text mode would turn the model's LF line endings into CRLF.
+	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+		std::perror("set stdout to binary mode");
+		return 2;
+	}
+#endif
 	const char *path = argv[1];
 	std::ifstream in(path);
 	if (!in) {
