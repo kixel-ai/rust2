@@ -2904,6 +2904,42 @@ def package_name(info, scope):
     return name
 
 
+def wasm_without_names(path):
+    """Remove the Wasm custom name section without rewriting any other bytes."""
+    data = memoryview(path.read_bytes())
+    if data[:8] != b"\0asm\1\0\0\0":
+        raise SystemExit(f"{path}: invalid WebAssembly header at byte 0")
+
+    def u32(start, end):
+        value = 0
+        for shift, offset in enumerate(range(start, min(start + 5, end))):
+            byte = data[offset]
+            if shift == 4 and byte > 0x0f:
+                break
+            value |= (byte & 0x7f) << (7 * shift)
+            if byte < 0x80:
+                return value, offset + 1
+        raise SystemExit(f"{path}: invalid WebAssembly u32 at byte {start}")
+
+    stripped = bytearray(data[:8])
+    start = 8
+    while start < len(data):
+        size, payload = u32(start + 1, len(data))
+        end = payload + size
+        if end > len(data):
+            raise SystemExit(f"{path}: truncated WebAssembly section at byte {start}")
+        if data[start] == 0:
+            length, name = u32(payload, end)
+            if name + length > end:
+                raise SystemExit(f"{path}: truncated WebAssembly custom section name at byte {name}")
+            if data[name:name + length] == b"name":
+                start = end
+                continue
+        stripped.extend(data[start:end])
+        start = end
+    return stripped
+
+
 def web_package(info, web_dir, wasm, scope, out):
     """The npm package, the JavaScript and declarations, and the JSR package, the TypeScript,
     each with the module beside them where `load` finds it and the license files."""
@@ -2912,6 +2948,7 @@ def web_package(info, web_dir, wasm, scope, out):
     manifest = json.loads((web_dir / "package.json").read_text(encoding="utf-8"))
     if manifest["version"] != info["version"]:
         raise SystemExit(f"the export's package.json is {manifest['version']}, not the crate's {info['version']}")
+    jsr_wasm = wasm_without_names(wasm)
     npm, jsr = out / "npm", out / "jsr"
     # A tarball of an earlier build, which `consume-web` would find beside this one.
     for tarball in out.glob("*.tgz") if out.exists() else []:
@@ -2928,9 +2965,11 @@ def web_package(info, web_dir, wasm, scope, out):
         if part.exists():
             shutil.rmtree(part)
         part.mkdir(parents=True)
-        shutil.copy(wasm, part / f"{lib}.wasm")
         for path in files:
             shutil.copy(path, part / (jsr_names[path] if part == jsr else path.name))
+    # The npm copy in the same artifact retains the function names for symbolized debugging.
+    shutil.copy(wasm, npm / f"{lib}.wasm")
+    (jsr / f"{lib}.wasm").write_bytes(jsr_wasm)
     modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
@@ -3906,8 +3945,8 @@ def check_program(check, name, binding="web"):
 
 def consume_web(dist, check, native):
     """Install the npm tarball into a new project, as an app would, and run the check, or else
-    a load, on Node, Deno, and Bun, and bundled by Vite and by webpack; and check the JSR
-    package as publishing it would."""
+    a load, on Node, Deno, and Bun, and bundled by Vite and by webpack. Run it on the JSR
+    package in Deno too, and check the package as publishing it would."""
     dist = Path(dist).resolve()
     tarballs = list(dist.glob("*.tgz"))
     if len(tarballs) != 1:
@@ -3951,15 +3990,21 @@ def consume_web(dist, check, native):
         bundled = list((clean / "dist" / "assets").glob("*.js"))
         if len(bundled) != 1:
             raise SystemExit(f"Vite wrote {len(bundled)} scripts")
+        jsr = dist / "jsr"
+        config = json.loads((jsr / "jsr.json").read_text(encoding="utf-8"))
+        imports = {config["name"] + export[1:]: (jsr / path).as_uri() for export, path in config["exports"].items()}
+        (clean / "import-map.json").write_text(json.dumps({"imports": imports}), encoding="utf-8")
+        deno = ["deno", "run", "--allow-read", "--allow-env"]
         consumers = {
             "Node": ["node", "check.ts"],
-            "Deno": ["deno", "run", "--allow-read", "--allow-env", "check.ts"],
+            "Deno": [*deno, "check.ts"],
+            "Deno (JSR)": [*deno, "--import-map", "import-map.json", "check.ts"],
             "Bun": ["bun", "check.ts"],
             "Vite": ["node", bundled[0]],
             "webpack": ["node", "webpack/check.js"],
         }
         # JSR's own checks of the TypeScript package, its types against Deno's included.
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=dist / "jsr", capture_output=True,
+        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,

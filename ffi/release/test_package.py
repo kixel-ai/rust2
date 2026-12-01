@@ -1557,6 +1557,29 @@ class Web(unittest.TestCase):
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
 
+    def test_only_jsr_wasm_loses_the_name_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = web_export(root / "export")
+            wasm = root / "export/moq.wasm"
+            # An empty type vector, a module name, and another custom section with a
+            # multibyte length whose name starts with the same four bytes.
+            core = wasm.read_bytes() + b"\1\1\0"
+            names = b"\0\11\4name\0\2\1m"
+            other = b"\0\x80\1\10name-ext" + b"x" * 119
+            wasm.write_bytes(core + names + other)
+            npm, jsr = package.web_package(info(root), web, wasm, "moq", root / "out")
+            self.assertEqual((npm / "moq.wasm").read_bytes(), core + names + other)
+            self.assertEqual((jsr / "moq.wasm").read_bytes(), core + other)
+            self.assertEqual(wasm.read_bytes(), core + names + other)
+
+    def test_refuses_truncated_wasm_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wasm = Path(tmp) / "moq.wasm"
+            wasm.write_bytes(b"\0asm\1\0\0\0\0\1\4")
+            with self.assertRaisesRegex(SystemExit, "truncated WebAssembly custom section name at byte 11"):
+                package.wasm_without_names(wasm)
+
     def test_names_a_lone_license_file_for_jsr(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
