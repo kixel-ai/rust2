@@ -1825,7 +1825,9 @@ fn c(built: &Built, calls: &[Call]) -> String {
 		}
 		format!("\t{{\n{block}\t}}")
 	});
-	let mut out = format!("#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#include \"{name}.h\"\n\n{closures}");
+	let mut out = format!(
+		"#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#include \"{name}.h\"\n\n{closures}"
+	);
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "static void shape{n}(void) {{\n{lines}}}\n");
 	}
