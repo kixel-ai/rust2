@@ -21,11 +21,12 @@ The dev shell's CPython setup hook exports `_PYTHON_SYSCONFIGDATA_NAME` (and
 --command env`. The debug build in `RUST2_PYTHON_DEBUG` has ABI flag `d`, so its data module
 is `_sysconfigdata_d_*`, and the inherited name points it at one it lacks.
 [#966](https://github.com/kixel-ai/rust2/pull/966) added the first `sysconfig` read to
-`api.py`, which surfaced it. The free-threaded `RUST2_PYTHON_TSAN` interpreter (`t`) is
-exposed the same way.
+`api.py`, which surfaced it. `python_checks`, which runs the debug and TSAN checks first,
+already starts each interpreter through `sysconfig_free` (`ffi/tests/fixtures.rs`), which
+removes both variables; only `api_python_debug`'s `api.py leaks` subprocess starts the debug
+interpreter directly and inherits them.
 
-The fix runs each interpreter that is not the shell's own without those variables, where
-`ffi/tests/fixtures.rs` starts it, so `api.py` keeps its check. Reproduce and validate with
+The fix wraps that subprocess in `sysconfig_free` too, so `api.py` keeps its check. Reproduce and validate with
 `nix develop .#sanitize --command just ffi sanitize` (it builds both CPythons from source).
 
 Culprit: [#966](https://github.com/kixel-ai/rust2/pull/966) - read `sysconfig` from interpreters that inherit the shell's sysconfig name (found by check).

@@ -52,6 +52,7 @@ only CI build on 2026-11-28 ([#1078](https://github.com/kixel-ai/rust2/pull/1078
 
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
-finishes when one scheduled Nightly and one Valgrind run on `main` pass every job; the
-Report job then closes
-[#766](https://github.com/kixel-ai/rust2/issues/766), "The nightly fails".
+finishes when one scheduled Nightly run and one scheduled Valgrind run on `main` each pass
+every job. Nightly's Report job closes [#766](https://github.com/kixel-ai/rust2/issues/766),
+"The nightly fails", on a Nightly pass alone, since it reads only its own workflow's jobs, so
+check Valgrind's run separately.

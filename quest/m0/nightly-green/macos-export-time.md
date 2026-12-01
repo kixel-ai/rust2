@@ -21,7 +21,10 @@ In the cancelled run, rustc's warnings for the same moq crates (`kio`, `moq-net`
 `moq-mux`) print four times, at 01:20, 01:40, 02:08, and 02:22, so the export compiles moq's
 crates once a round, about 20 minutes each, on the 3-core macOS runner. The two largest
 jumps are 2026-11-28 to 11-29 (36 to 53 minutes) and 2026-11-30 to 12-01 (54 to more than
-77). Find what each round is (a target, a facade, or a rebuild cargo cannot reuse) and why
+77). [#1107](https://github.com/kixel-ai/rust2/pull/1107), in the first jump's range, split
+the Kotlin and Node builds into target directories of their own, which adds build rounds,
+while this job's C++ and Swift checks link only `libmoq.a`: start by giving those checks a
+static-library-only build. Then find what each remaining round is (a target, a facade, or a rebuild cargo cannot reuse) and why
 the round count or length grew, from the step's log and a timed local run on macOS
 (`just ffi moq-cpp`), then remove the repeated work. Raising the timeout does not meet the
 goal.

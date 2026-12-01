@@ -20,10 +20,12 @@ ffi failed under strace, so what it reads is unknown
 The loom models take 10 to 30 seconds untraced, and `sh/coverage.py` already traces with
 `--seccomp-bpf`, so the default profile's 120-second bound (`ffi/.config/nextest.toml`) was
 enough until 2026-11-28. The range from the last pass (`6148d502`) to the first failure
-(`49339b0d`) changes no ffi test or nextest setting; it does move nixpkgs, which supplies the
-job's strace (`nix shell --inputs-from . nixpkgs#strace`), by following quest's
-([#1066](https://github.com/kixel-ai/rust2/pull/1066)). Compare one model's time under the
-old and new strace on x86_64 before choosing a fix. Fix the cause of the slowdown, or trace
+(`49339b0d`) leaves the loom models and the nextest settings unchanged, though
+[#1063](https://github.com/kixel-ai/rust2/pull/1063) made `api_csharp` compile more in the same
+run. It also moves nixpkgs, which supplies the job's strace (`nix shell --inputs-from .
+nixpkgs#strace`), by following quest's ([#1066](https://github.com/kixel-ai/rust2/pull/1066)).
+Compare one model's time under the old and new strace on x86_64, holding the checkout and
+shell fixed and swapping only strace, before choosing a fix. Fix the cause of the slowdown, or trace
 fewer syscalls for what coverage needs; raising the bound for traced runs is acceptable
 only if the measurement shows the models are healthy and strace's cost is the whole gap.
 

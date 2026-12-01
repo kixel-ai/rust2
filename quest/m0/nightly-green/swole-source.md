@@ -26,10 +26,13 @@ there; on a fresh runner nothing else fetches it, since the bench shell takes sw
 package, not its source. Confirm that on a fresh store (a `--store` under `.tmp/`, or a
 runner) before fixing.
 
-The fix makes the source a dependency of something the job already realizes, such as the
-bench shell exporting `"${swole}/crates/swole"` from `flake.nix`, which also drops the
-`flake.lock` parsing from the recipe. Check it with `nix develop .#bench --command just ffi
-count run --out .tmp/metrics.json` on x86_64 Linux after removing the realized path from a
-scratch store.
+The recipe looks the pin up in each checkout's own `flake.lock` on purpose: `just ffi count
+compare <base>` builds both revisions in one bench shell, and each must build against its
+own swole pin. Keep that lookup and realize the source it names, for example with `nix flake
+prefetch --json`, whose `storePath` exists once it returns, rather than taking the path from
+the shell, which would silently build a base with the head's harness across a pin bump.
+Validate with `nix develop .#bench --command just ffi count run --out .tmp/metrics.json` on
+x86_64 Linux against a scratch store lacking the path, and with a `compare` across two
+revisions that pin different swole revisions.
 
 Culprit: [#1046](https://github.com/kixel-ai/rust2/pull/1046) - moved the harness to kixel-ai/swole and resolved its crate through an unrealized store path (found by check).
