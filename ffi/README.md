@@ -545,9 +545,9 @@ them, or a breaking change to its Rust API bumps both, and any other change to t
 minor or patch version. The glue depends on the version the exporter ships, so on any release
 of that major version at least as new, which cargo unifies across a library's glue crates.
 The runtime's `bytes` is the glue's, at least 1.9, whose `Bytes::from_owner` takes a buffer
-another library owns: a facade whose `bytes` is older, or from another source than
-crates.io's without patching crates.io's, fails the export, as does a facade whose lockfile
-pins a `rust2-std` the glue cannot use.
+another library owns: a facade's `bytes` from a path or git patches crates.io's in the glue's
+manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
+export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 
 [`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
 trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
