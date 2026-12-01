@@ -127,6 +127,7 @@ fix:
     cargo fmt --all
     cargo shear --fix
     cargo sort --workspace --no-format
+    python3 -I release/package.py std --lock
 
 # Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
 macros:

@@ -688,7 +688,7 @@ impl<'a> Gen<'a> {
 			/*\n#cgo CFLAGS: -I${{SRCDIR}}/../rt\n#include <stdlib.h>\n#include \"{p}.h\"\n*/\nimport \"C\"\n\n\
 			import (\n\t\"context\"\n\t\"runtime\"\n\t\"runtime/cgo\"\n\t\"unicode/utf8\"\n\t\"unsafe\"\n\n\t\"{rt}\"\n)\n\n\
 			// The runtime's names for the export's C types and functions.\n\
-			type (\n\tcBuf           = C.{p}_buf\n\tcWaker         = C.{p}_waker\n\tcForeignFuture = C.{p}_foreign_future\n\tcForeignReader = C.{p}_foreign_reader\n\tcU128          = C.{p}_u128\n\tcDuration      = C.{p}_duration\n\tcIpv4Addr      = C.{p}_ipv4_addr\n\tcIpv6Addr      = C.{p}_ipv6_addr\n\tcIpAddr        = C.{p}_ip_addr\n\tcSocketAddrV4  = C.{p}_socket_addr_v4\n\tcSocketAddrV6  = C.{p}_socket_addr_v6\n\tcSocketAddr    = C.{p}_socket_addr\n)\n\n\
+			type (\n\tcBuf           = C.std_buf\n\tcWaker         = C.std_waker\n\tcForeignFuture = C.std_foreign_future\n\tcForeignReader = C.std_foreign_reader\n\tcU128          = C.std_u128\n\tcDuration      = C.std_duration\n\tcIpv4Addr      = C.std_ipv4_addr\n\tcIpv6Addr      = C.std_ipv6_addr\n\tcIpAddr        = C.std_ip_addr\n\tcSocketAddrV4  = C.std_socket_addr_v4\n\tcSocketAddrV6  = C.std_socket_addr_v6\n\tcSocketAddr    = C.std_socket_addr\n)\n\n\
 			var (\n\tgoCall    = (*[0]byte)(rt.GoCall_())\n\tgoRelease = (*[0]byte)(rt.GoRelease_())\n\tgoPoll    = (*[0]byte)(rt.GoPoll_())\n\tgoRead    = (*[0]byte)(rt.GoRead_())\n\tgoSeek    = (*[0]byte)(rt.GoSeek_())\n)\n\n\
 			func cBufFree(buf cBuf) {{\n\tC.{p}_buf_free(buf)\n}}\n\n\
 			// cBufCopy is a copy of s Rust owns, as a closure returns it.\n\
@@ -709,19 +709,19 @@ impl<'a> Gen<'a> {
 			// Rust returns, the error a closed object returns, and the types of no crate's.\n\
 			package rt\n\n\
 			/*\n#cgo CFLAGS: -I${{SRCDIR}}\n{links}#include <stdlib.h>\n#include \"{p}.h\"\n\n\
-			extern void {go}_call(void *data);\nextern void {go}_release(void *data);\nextern bool {go}_poll(void *data, {p}_waker waker);\n\
-			extern bool {go}_read(void *data, uint8_t *buf, size_t len, size_t *n, {p}_buf *err);\n\
-			extern bool {go}_seek(void *data, int whence, int64_t offset, uint64_t *position, {p}_buf *err);\n\
+			extern void {go}_call(void *data);\nextern void {go}_release(void *data);\nextern bool {go}_poll(void *data, std_waker waker);\n\
+			extern bool {go}_read(void *data, uint8_t *buf, size_t len, size_t *n, std_buf *err);\n\
+			extern bool {go}_seek(void *data, int whence, int64_t offset, uint64_t *position, std_buf *err);\n\
 			extern bool {p}_close_drain(const void *handle);\n\n\
-			static void {go}_bufs_free({p}_buf *bufs, size_t n) {{\n\tfor (size_t i = 0; i < n; i++) {{\n\t\t{p}_buf_free(bufs[i]);\n\t}}\n}}\n\n\
+			static void {go}_bufs_free(std_buf *bufs, size_t n) {{\n\tfor (size_t i = 0; i < n; i++) {{\n\t\t{p}_buf_free(bufs[i]);\n\t}}\n}}\n\n\
 			// The header's contract, read through C: cgo built by clang reads a uint64_t macro\n\
 			// with its top bit set as a negative constant.\n\
 			static uint64_t {go}_header_contract(void) {{\n\treturn {upper}_CONTRACT;\n}}\n\n\
-			static void {go}_waker_wake({p}_waker w) {{\n\tif (w.wake != NULL) {{\n\t\tw.wake(w.data);\n\t}}\n}}\n\n\
-			static void {go}_waker_drop({p}_waker w) {{\n\tif (w.drop != NULL) {{\n\t\tw.drop(w.data);\n\t}}\n}}\n\
+			static void {go}_waker_wake(std_waker w) {{\n\tif (w.wake != NULL) {{\n\t\tw.wake(w.data);\n\t}}\n}}\n\n\
+			static void {go}_waker_drop(std_waker w) {{\n\tif (w.drop != NULL) {{\n\t\tw.drop(w.data);\n\t}}\n}}\n\
 			*/\nimport \"C\"\n\n\
 			import (\n\t\"context\"\n\t\"encoding/binary\"\n\t\"errors\"\n\t\"io\"\n\t\"math\"\n\t\"math/big\"\n\t\"net\"\n\t\"net/netip\"\n\t\"runtime\"\n\t\"runtime/cgo\"\n\t\"strconv\"\n\t\"sync\"\n\t\"sync/atomic\"\n\t\"time\"\n\t\"unsafe\"\n)\n\n\
-			type (\n\tcBuf   = C.{p}_buf\n\tcWaker = C.{p}_waker\n)\n\n\
+			type (\n\tcBuf   = C.std_buf\n\tcWaker = C.std_waker\n)\n\n\
 			var (\n\tgoCall    = (*[0]byte)(C.{go}_call)\n\tgoRelease = (*[0]byte)(C.{go}_release)\n\tgoPoll    = (*[0]byte)(C.{go}_poll)\n\tgoRead    = (*[0]byte)(C.{go}_read)\n\tgoSeek    = (*[0]byte)(C.{go}_seek)\n)\n\n\
 			func cBufFree(buf cBuf) {{\n\tC.{p}_buf_free(buf)\n}}\n\n\
 			// cBufCopy is a copy of s Rust owns, as a reader's error returns it.\n\
@@ -747,7 +747,7 @@ impl<'a> Gen<'a> {
 			func Supported_(on uint64, what string) error {{\n\tif on>>target_&1 == 0 {{\n\t\treturn checkError_{{what, \"it is not on this library's target\", 0}}\n\t}}\n\treturn nil\n}}\n\n\
 			// Status_ is the error a call of what returns, given the status it wrote: nil for\n\
 			// none.\n\
-			func Status_(status int32, what string) error {{\n\tif status == 0 {{\n\t\treturn nil\n\t}}\n\treturn checkError_{{what, C.GoString(C.{p}_status_message(C.{p}_status(status))), status}}\n}}\n\n\
+			func Status_(status int32, what string) error {{\n\tif status == 0 {{\n\t\treturn nil\n\t}}\n\treturn checkError_{{what, C.GoString(C.{p}_status_message(C.std_status(status))), status}}\n}}\n\n\
 			//export {go}_call\nfunc {go}_call(data unsafe.Pointer) {{\n\tgiven_(data).(func())()\n}}\n\n\
 			//export {go}_release\nfunc {go}_release(data unsafe.Pointer) {{\n\trelease_(data)\n}}\n\n\
 			//export {go}_poll\nfunc {go}_poll(data unsafe.Pointer, waker cWaker) C.bool {{\n\treturn C.bool(given_(data).(*pollable_).poll(waker))\n}}\n\n\
@@ -886,14 +886,14 @@ impl<'a> Gen<'a> {
 				Ty::Out(inner) if matches!(**inner, Ty::Status) => passed.push(format!("&{}", place("status"))),
 				Ty::Out(_) => passed.push(format!("&{}", place(&format!("p{i}")))),
 				Ty::In(inner) | Ty::InOut(inner) => {
-					decls.push(crate::c::decl(self.abi, inner, &format!("arg{i}")));
+					decls.push(crate::c::decl(inner, &format!("arg{i}")));
 					passed.push(format!("&arg{i}"));
 					if matches!(ty, Ty::InOut(_)) {
 						back.push_str(&format!("\t{} = arg{i};\n", place(&format!("p{i}"))));
 					}
 				}
 				ty => {
-					decls.push(crate::c::decl(self.abi, ty, &format!("arg{i}")));
+					decls.push(crate::c::decl(ty, &format!("arg{i}")));
 					passed.push(format!("arg{i}"));
 				}
 			}
@@ -913,10 +913,10 @@ impl<'a> Gen<'a> {
 			return (stmts, value);
 		}
 		let (r, typedef) = match lone {
-			true => (crate::c::decl(self.abi, &fields[0].1, ""), String::new()),
+			true => (crate::c::decl(&fields[0].1, ""), String::new()),
 			false => {
 				let members: String = (fields.iter())
-					.map(|(field, ty, _)| format!("\t{};\n", crate::c::decl(self.abi, ty, field)))
+					.map(|(field, ty, _)| format!("\t{};\n", crate::c::decl(ty, field)))
 					.collect();
 				(
 					returned.clone(),
@@ -943,8 +943,8 @@ impl<'a> Gen<'a> {
 			name: c.to_string(),
 			constant: false,
 		};
-		let decl = crate::c::decl(self.abi, &handle, "self");
-		let status = crate::c::decl(self.abi, &Ty::Status, "");
+		let decl = crate::c::decl(&handle, "self");
+		let status = crate::c::decl(&Ty::Status, "");
 		let committed = format!("{p}GoCommitted");
 		if self.shims.insert(committed.clone()) {
 			self.decls.push(format!(
@@ -1752,7 +1752,7 @@ impl<'a> Gen<'a> {
 			Type::Bound(int) => {
 				let go = go_int(*int);
 				let cint = c_int(*int);
-				let kind = self.abi.rt("bound");
+				let kind = crate::abi::std_c("bound");
 				let bound = self.qualify(Packages::RT, "Bound");
 				format!(
 					"func lift_{c}(c C.{c}) {name} {{\n\treturn {name}{{Kind: {bound}(c.kind), Value: {go}(c.value)}}\n}}\n\n\
@@ -2769,11 +2769,11 @@ impl<'a> Gen<'a> {
 			ty => ty.clone(),
 		};
 		let decls: Vec<String> = std::iter::once("void *data".to_string())
-			.chain(params.iter().map(|(n, ty)| crate::c::decl(self.abi, &unconst(ty), n)))
+			.chain(params.iter().map(|(n, ty)| crate::c::decl(&unconst(ty), n)))
 			.collect();
 		self.decls.push(format!(
 			"extern {};",
-			crate::c::decl(self.abi, &unconst(ret), &format!("{name}({})", decls.join(", ")))
+			crate::c::decl(&unconst(ret), &format!("{name}({})", decls.join(", ")))
 		));
 		let go_params: Vec<String> = std::iter::once("data unsafe.Pointer".to_string())
 			.chain(params.iter().map(|(n, ty)| format!("{n} {}", self.c_go(ty))))
@@ -3264,10 +3264,10 @@ impl<'a> Gen<'a> {
 				ready.push(format!("r{k}_ = {}", self.lift(ty, &out)));
 			}
 			ready.push("return true, nil".to_string());
-			let mut cases = vec![format!("case {}:\n\t{}", poll_ready(abi), ready.join("\n\t"))];
+			let mut cases = vec![format!("case C.STD_POLL_READY:\n\t{}", ready.join("\n\t"))];
 			if let Some(err) = &err {
 				let lifted = self.lift_err(err, "c_err_");
-				cases.push(format!("case {}:\n\treturn true, {lifted}", poll_error(abi)));
+				cases.push(format!("case C.STD_POLL_ERROR:\n\treturn true, {lifted}"));
 			}
 			let cases = cases.join("\n");
 			// Lifts what a call or a poll wrote, once either reports the future finished.
@@ -3646,14 +3646,6 @@ fn out_name(declared: &Type, k: usize) -> String {
 		Type::Tuple(_) => format!("c_out{k}_"),
 		_ => "c_out_".to_string(),
 	}
-}
-
-fn poll_ready(abi: &Abi<'_>) -> String {
-	format!("C.{}_POLL_READY", abi.prefix.to_uppercase())
-}
-
-fn poll_error(abi: &Abi<'_>) -> String {
-	format!("C.{}_POLL_ERROR", abi.prefix.to_uppercase())
 }
 
 /// Whether a list of `elem` crosses as one block, whose Go type is laid out as its C type.

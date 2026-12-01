@@ -31,7 +31,7 @@ def info(root, **overrides):
         "license": "MIT OR Apache-2.0", "license_file": None, "repository": "https://github.com/moq-dev/moq",
         "homepage": None, "readme": None, "authors": [], "lib": "moq", "dir": str(root), "workspace": str(root),
         "examples": [],
-        "epoch": 1_700_000_000, "sbom": b"{}\n",
+        "epoch": 1_700_000_000, "sbom": b"{}\n", "std": "1.2.0",
     }
     return {**base, **overrides}
 
@@ -847,6 +847,35 @@ public final class rust2.check.Check extends android.app.Instrumentation {
         self.assertIn('dependencies: ["MoqFFI", "MoqPrivacy", .product(name: "BasicContainers", package: "swift-collections")]', text)
 
 
+class Std(unittest.TestCase):
+    def test_the_lock_names_this_checkouts_packages(self):
+        # A change to a std package's files fails until `std --lock` gives it a new version.
+        self.assertEqual(package.std_lock()["c"].split(".")[0], str(package.std_abi()))
+
+    def test_a_changed_package_takes_the_next_minor_or_a_new_abis_first(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_LOCK", Path(tmp) / "std.json"):
+            abi = package.std_abi()
+            package.STD_LOCK.write_text(json.dumps({"c": {"version": f"{abi}.3.1", "sha256": "stale"}}))
+            with self.assertRaisesRegex(SystemExit, "without a new version"):
+                package.std_lock()
+            self.assertEqual(package.std_lock(write=True), {"c": f"{abi}.4.0"})
+            self.assertEqual(package.std_lock(), {"c": f"{abi}.4.0"})
+            package.STD_LOCK.write_text(json.dumps({"c": {"version": f"{abi - 1}.7.0", "sha256": package.std_digest("c")}}))
+            self.assertEqual(package.std_lock(write=True), {"c": f"{abi}.0.0"})
+
+    def test_the_c_package_is_the_headers_found_three_ways(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = package.std_c(Path(tmp))
+            again = package.std_c(Path(tmp) / "again")
+            self.assertEqual(archive.read_bytes(), again.read_bytes())
+            with tarfile.open(archive) as tar:
+                names = set(tar.getnames())
+            root = f"rust2-std-{package.std_version('c')}"
+            for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
+                         "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
+                self.assertIn(f"{root}/{path}", names)
+
+
 class CArchive(unittest.TestCase):
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
@@ -883,17 +912,22 @@ class CArchive(unittest.TestCase):
         files = package.c_files("moq", "aarch64-apple-darwin", "0.4.12")
         pc = package.pkg_config(info("/src"), natives)
         self.assertIn("Libs: -L${libdir} -lmoq\nLibs.private: -framework Security -liconv\n", pc)
+        self.assertIn("Requires: rust2_std >= 1.2.0, rust2_std < 2.0.0\n", pc)
         self.assertIn("Description: Media over QUIC, bindings\n", pc)
         config = package.cmake_config(info("/src"), "aarch64-apple-darwin", files, natives)
         self.assertIn("add_library(moq::moq STATIC IMPORTED)", config)
         self.assertIn("add_library(moq::moq_shared SHARED IMPORTED)", config)
         self.assertIn('IMPORTED_LOCATION "${_moq_prefix}/lib/libmoq.0.4.12.dylib"', config)
-        self.assertIn("INTERFACE_LINK_LIBRARIES [==[-framework Security;iconv]==]", config)
+        self.assertIn("INTERFACE_LINK_LIBRARIES [==[rust2_std::rust2_std;-framework Security;iconv]==]", config)
+        self.assertIn("find_dependency(rust2_std 1.2.0...<2.0.0)", config)
+        self.assertIn("INTERFACE_LINK_LIBRARIES rust2_std::rust2_std\n", config)
         self.assertEqual(config.count('INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"'), 2)
         self.assertIn('VERSION_LESS "0.4.0"', package.cmake_version(info("/src")))
         cps = json.loads(package.cps(info("/src"), files, natives))
         self.assertEqual((cps["name"], cps["version"], cps["compat_version"]), ("moq", "0.4.12", "0.4.0"))
         self.assertEqual(cps["default_components"], ["moq"])
+        self.assertEqual(cps["requires"], {"rust2_std": {"version": "1.2.0"}})
+        self.assertEqual(cps["components"]["moq_shared"]["requires"], ["rust2_std:rust2_std"])
         self.assertEqual(cps["components"]["moq"]["link_libraries"], ["-framework Security", "iconv"])
         self.assertEqual(cps["components"]["moq_shared"]["location"], "@prefix@/lib/libmoq.0.4.12.dylib")
         self.assertEqual(cps["website"], "https://github.com/moq-dev/moq")

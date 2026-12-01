@@ -31,12 +31,12 @@ _Static_assert(API_WORD == SIZE_MAX, "API_WORD is a 64-bit target's largest size
 #error "API_WASM_PAGE is wasm32's alone"
 #endif
 
-static api_buf str(const char *s) {
-	return (api_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
+static std_buf str(const char *s) {
+	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
 
 /* Print a returned buffer, then free it. */
-static void print(const char *before, api_buf buf, const char *after) {
+static void print(const char *before, std_buf buf, const char *after) {
 	printf("%s%.*s%s", before, (int)buf.len, (const char *)buf.ptr, after);
 	api_buf_free(buf);
 }
@@ -62,17 +62,17 @@ typedef struct {
 	int ready;
 	int polls;
 	bool freed;
-	api_waker waker;
+	std_waker waker;
 } foreign;
 
 static void foreign_drop(foreign *f) {
 	if (f->waker.drop) {
 		f->waker.drop(f->waker.data);
 	}
-	f->waker = (api_waker){0};
+	f->waker = (std_waker){0};
 }
 
-static bool foreign_poll(void *data, api_waker waker) {
+static bool foreign_poll(void *data, std_waker waker) {
 	foreign *f = data;
 	foreign_drop(f);
 	if (++f->polls >= f->ready) {
@@ -89,19 +89,19 @@ static void foreign_free(void *data) {
 	f->freed = true;
 }
 
-static api_foreign_future foreign_future(foreign *f) {
-	return (api_foreign_future){.poll = foreign_poll, .free = foreign_free, .data = f};
+static std_foreign_future foreign_future(foreign *f) {
+	return (std_foreign_future){.poll = foreign_poll, .free = foreign_free, .data = f};
 }
 
 /* Futures C implements, which Rust polls: whether each behaved. */
 static bool foreign_futures(void) {
-	api_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
 	uint32_t out = 0;
 
 	/* Ready at once. */
 	foreign now = {.ready = 1};
 	api_after_future *after = api_after(foreign_future(&now), 4);
-	bool ok = api_after_poll(after, waker, &out) == API_POLL_READY && out == 8 && now.polls == 1;
+	bool ok = api_after_poll(after, waker, &out) == STD_POLL_READY && out == 8 && now.polls == 1;
 	api_after_future_free(after);
 	ok = ok && now.freed;
 
@@ -109,10 +109,10 @@ static bool foreign_futures(void) {
 	foreign later = {.ready = 2};
 	after = api_after(foreign_future(&later), 5);
 	int woken = wakes;
-	ok = ok && api_after_poll(after, waker, &out) == API_POLL_PENDING && later.waker.wake;
+	ok = ok && api_after_poll(after, waker, &out) == STD_POLL_PENDING && later.waker.wake;
 	later.waker.wake(later.waker.data);
 	ok = ok && wakes == woken + 1;
-	ok = ok && api_after_poll(after, waker, &out) == API_POLL_READY && out == 10 && !later.waker.wake;
+	ok = ok && api_after_poll(after, waker, &out) == STD_POLL_READY && out == 10 && !later.waker.wake;
 	api_after_future_free(after);
 	ok = ok && later.freed;
 
@@ -120,7 +120,7 @@ static bool foreign_futures(void) {
 	foreign never = {.ready = 1000};
 	api_within_future *within = api_within(0, foreign_future(&never));
 	api_Error err;
-	ok = ok && api_within_poll(within, waker, &err) == API_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
+	ok = ok && api_within_poll(within, waker, &err) == STD_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
 	api_Error_free(&err);
 	ok = ok && never.polls == 1 && never.freed && !never.waker.wake;
 	api_within_future_free(within);
@@ -128,8 +128,8 @@ static bool foreign_futures(void) {
 	/* Ready in time, by a second poll. */
 	foreign twice = {.ready = 2};
 	within = api_within(1, foreign_future(&twice));
-	ok = ok && api_within_poll(within, waker, &err) == API_POLL_PENDING;
-	ok = ok && api_within_poll(within, waker, &err) == API_POLL_READY && twice.polls == 2;
+	ok = ok && api_within_poll(within, waker, &err) == STD_POLL_PENDING;
+	ok = ok && api_within_poll(within, waker, &err) == STD_POLL_READY && twice.polls == 2;
 	api_within_future_free(within);
 	ok = ok && twice.freed;
 
@@ -137,50 +137,50 @@ static bool foreign_futures(void) {
 	 * future owns and lends it pinned: freed once it finishes. */
 	foreign lent = {.ready = 2};
 	api_Waiter_poll_future_future *polled = api_Waiter_poll_future(foreign_future(&lent));
-	ok = ok && api_Waiter_poll_future_poll(polled, waker) == API_POLL_PENDING && lent.waker.wake;
+	ok = ok && api_Waiter_poll_future_poll(polled, waker) == STD_POLL_PENDING && lent.waker.wake;
 	woken = wakes;
 	lent.waker.wake(lent.waker.data);
 	ok = ok && wakes == woken + 1 && !lent.freed;
-	ok = ok && api_Waiter_poll_future_poll(polled, waker) == API_POLL_READY && lent.polls == 2 && lent.freed;
+	ok = ok && api_Waiter_poll_future_poll(polled, waker) == STD_POLL_READY && lent.polls == 2 && lent.freed;
 	api_Waiter_poll_future_future_free(polled);
 
 	/* Dropped before it finishes, it frees the future it owns. */
 	foreign dropped = {.ready = 1000};
 	polled = api_Waiter_poll_future(foreign_future(&dropped));
-	ok = ok && api_Waiter_poll_future_poll(polled, waker) == API_POLL_PENDING;
+	ok = ok && api_Waiter_poll_future_poll(polled, waker) == STD_POLL_PENDING;
 	api_Waiter_poll_future_future_free(polled);
 	return ok && dropped.freed && !dropped.waker.wake;
 }
 
 /* Futures started, made and polled once in one call: whether each behaved. */
 static bool started_futures(void) {
-	api_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
 	uint32_t out = 0;
 
 	/* Ready at once: the result is written, the future freed, and the handle nulled
 	 * over what the caller left in it. */
 	foreign now = {.ready = 1};
 	api_after_future *after = (api_after_future *)&out;
-	bool ok = api_after_start(foreign_future(&now), 4, &out, &after) == API_POLL_READY;
+	bool ok = api_after_start(foreign_future(&now), 4, &out, &after) == STD_POLL_READY;
 	ok = ok && out == 8 && !after && now.polls == 1 && now.freed;
 
 	/* Pending: the handle is returned, and a poll with a waker replaces the first's,
 	 * which wakes nothing. */
 	foreign later = {.ready = 3};
-	ok = ok && api_after_start(foreign_future(&later), 5, &out, &after) == API_POLL_PENDING && after;
+	ok = ok && api_after_start(foreign_future(&later), 5, &out, &after) == STD_POLL_PENDING && after;
 	later.waker.wake(later.waker.data);
 	int woken = wakes;
-	ok = ok && api_after_poll(after, waker, &out) == API_POLL_PENDING && later.polls == 2;
+	ok = ok && api_after_poll(after, waker, &out) == STD_POLL_PENDING && later.polls == 2;
 	later.waker.wake(later.waker.data);
 	ok = ok && wakes == woken + 1;
-	ok = ok && api_after_poll(after, waker, &out) == API_POLL_READY && out == 10;
+	ok = ok && api_after_poll(after, waker, &out) == STD_POLL_READY && out == 10;
 	api_after_future_free(after);
 	ok = ok && later.freed;
 
 	/* Pending, then freed unfinished: the future it owns is freed with it. */
 	foreign dropped = {.ready = 1000};
 	after = NULL;
-	ok = ok && api_after_start(foreign_future(&dropped), 6, &out, &after) == API_POLL_PENDING;
+	ok = ok && api_after_start(foreign_future(&dropped), 6, &out, &after) == STD_POLL_PENDING;
 	api_after_future_free(after);
 	ok = ok && dropped.freed && !dropped.waker.wake;
 
@@ -188,7 +188,7 @@ static bool started_futures(void) {
 	foreign never = {.ready = 1000};
 	api_within_future *within = (api_within_future *)&out;
 	api_Error err;
-	ok = ok && api_within_start(0, foreign_future(&never), &err, &within) == API_POLL_ERROR;
+	ok = ok && api_within_start(0, foreign_future(&never), &err, &within) == STD_POLL_ERROR;
 	ok = ok && err.tag == API_ERROR_OVERFLOW && !within && never.freed;
 	api_Error_free(&err);
 	return ok;
@@ -205,7 +205,7 @@ static void spawned_free(void *data) {
 }
 
 /* made's closure, returning a view of bytes Rust does not own. */
-static api_buf made_view(void *data, uint32_t n) {
+static std_buf made_view(void *data, uint32_t n) {
 	(void)data;
 	(void)n;
 	return str("viewed");
@@ -219,7 +219,7 @@ typedef struct {
 	bool freed;
 } driver;
 
-static bool drive_poll(void *data, api_Moment now, const api_Waiter *waiter, api_option_Moment *out, api_buf *err) {
+static bool drive_poll(void *data, api_Moment now, const api_Waiter *waiter, api_option_Moment *out, std_buf *err) {
 	driver *d = data;
 	d->calls++;
 	if (d->calls == 1) {
@@ -228,7 +228,7 @@ static bool drive_poll(void *data, api_Moment now, const api_Waiter *waiter, api
 	}
 	if (d->calls == 2) {
 		printf("drive %llu\n", (unsigned long long)(api_Moment_millis(&now) - api_Moment_millis(&d->start)));
-		api_waker returned = api_Waiter_waker(waiter, NULL);
+		std_waker returned = api_Waiter_waker(waiter, NULL);
 		returned.wake(returned.data);
 		returned.drop(returned.data);
 		*out = (api_option_Moment){0};
@@ -241,7 +241,7 @@ static bool drive_poll(void *data, api_Moment now, const api_Waiter *waiter, api
 }
 
 /* A drive that only ever waits. */
-static bool drive_idle(void *data, api_Moment now, const api_Waiter *waiter, api_option_Moment *out, api_buf *err) {
+static bool drive_idle(void *data, api_Moment now, const api_Waiter *waiter, api_option_Moment *out, std_buf *err) {
 	(void)data;
 	(void)now;
 	(void)waiter;
@@ -262,7 +262,7 @@ typedef struct {
 	size_t at;
 } memory;
 
-static bool memory_read(void *data, uint8_t *buf, size_t len, size_t *n, api_buf *err) {
+static bool memory_read(void *data, uint8_t *buf, size_t len, size_t *n, std_buf *err) {
 	memory *m = data;
 	(void)err;
 	size_t left = m->len - m->at;
@@ -274,7 +274,7 @@ static bool memory_read(void *data, uint8_t *buf, size_t len, size_t *n, api_buf
 	return true;
 }
 
-static bool memory_seek(void *data, int whence, int64_t offset, uint64_t *position, api_buf *err) {
+static bool memory_seek(void *data, int whence, int64_t offset, uint64_t *position, std_buf *err) {
 	memory *m = data;
 	if (whence == SEEK_SET) {
 		/* Anywhere from the start, as Rust's `Cursor` lands. */
@@ -293,7 +293,7 @@ static bool memory_seek(void *data, int whence, int64_t offset, uint64_t *positi
 }
 
 /* A reader whose reads fail, as the transcript's: each seek lands at 0. */
-static bool broken_read(void *data, uint8_t *buf, size_t len, size_t *n, api_buf *err) {
+static bool broken_read(void *data, uint8_t *buf, size_t len, size_t *n, std_buf *err) {
 	(void)data;
 	(void)buf;
 	(void)len;
@@ -302,7 +302,7 @@ static bool broken_read(void *data, uint8_t *buf, size_t len, size_t *n, api_buf
 	return false;
 }
 
-static bool broken_seek(void *data, int whence, int64_t offset, uint64_t *position, api_buf *err) {
+static bool broken_seek(void *data, int whence, int64_t offset, uint64_t *position, std_buf *err) {
 	(void)data;
 	(void)whence;
 	(void)offset;
@@ -312,12 +312,12 @@ static bool broken_seek(void *data, int whence, int64_t offset, uint64_t *positi
 }
 
 /* The payload sent last, ready at the first poll. */
-static api_buf received(api_Channel *channel) {
+static std_buf received(api_Channel *channel) {
 	api_Channel_recv_future *recv = api_Channel_recv(channel, NULL);
-	api_buf payload = {0};
-	bool ready = api_Channel_recv_poll(recv, (api_waker){0}, &payload) == API_POLL_READY;
+	std_buf payload = {0};
+	bool ready = api_Channel_recv_poll(recv, (std_waker){0}, &payload) == STD_POLL_READY;
 	api_Channel_recv_future_free(recv);
-	return ready ? payload : (api_buf){0};
+	return ready ? payload : (std_buf){0};
 }
 
 /* A payload Rust returned goes back to Rust in place: taken whole, taken narrowed to a
@@ -326,16 +326,16 @@ static api_buf received(api_Channel *channel) {
 static bool forwarding(void) {
 	uint32_t before = api_dropped();
 	api_Channel *channel = api_Channel_new();
-	api_buf payload = api_token_bytes(3, 64);
+	std_buf payload = api_token_bytes(3, 64);
 	const uint8_t *at = payload.ptr;
 	api_Channel_send(channel, payload, NULL);
 	payload = received(channel);
 	bool same = payload.ptr == at && payload.len == 64;
-	api_Channel_send(channel, (api_buf){.ptr = payload.ptr + 1, .len = 62, .owner = payload.owner}, NULL);
+	api_Channel_send(channel, (std_buf){.ptr = payload.ptr + 1, .len = 62, .owner = payload.owner}, NULL);
 	payload = received(channel);
 	same = same && payload.ptr == at + 1 && payload.len == 62;
 	api_Channel_send(channel, api_buf_clone(payload), NULL);
-	api_buf shared = received(channel);
+	std_buf shared = received(channel);
 	same = same && shared.ptr == payload.ptr && shared.len == 62;
 	api_buf_free(payload);
 	api_Packet packet = api_next_packet((api_Packet){.seq = 1, .payload = shared});
@@ -345,10 +345,10 @@ static bool forwarding(void) {
 	return same && api_dropped() == before + 1;
 }
 
-static void tail(api_foreign_reader reader) {
-	api_buf bytes;
+static void tail(std_foreign_reader reader) {
+	std_buf bytes;
 	uint64_t at;
-	api_buf err;
+	std_buf err;
 	if (api_tail(reader, 5, &bytes, &at, &err)) {
 		print("tail ", bytes, "");
 		printf(" %llu\n", (unsigned long long)at);
@@ -359,7 +359,7 @@ static void tail(api_foreign_reader reader) {
 
 
 /* The Log callback: keeps even levels. */
-static bool log_line(void *data, uint8_t level, api_buf line) {
+static bool log_line(void *data, uint8_t level, std_buf line) {
 	(void)data;
 	printf("log %u %.*s\n", level, (int)line.len, (const char *)line.ptr);
 	return level % 2 == 0;
@@ -411,25 +411,25 @@ static void drive(void);
 static void readers(void);
 static void streams(void);
 static void local_later(const api_Local *local);
-static api_buf hex(api_buf bytes);
-static api_buf escaped(api_buf path);
-static api_buf path_hex(api_buf path);
-static api_buf seconds(api_duration d);
-static uint64_t millis(api_duration d);
+static std_buf hex(std_buf bytes);
+static std_buf escaped(std_buf path);
+static std_buf path_hex(std_buf path);
+static std_buf seconds(std_duration d);
+static uint64_t millis(std_duration d);
 static uint32_t code(uint32_t c);
 static api_vec_tls_Codec reversed(api_vec_tls_Codec list);
 static api_vec_u64 f64_bits(api_vec_f64 floats);
-static api_buf socket_hex(api_socket_addr addr);
-static api_buf ip_hex(api_ip_addr ip);
-static void numbers(api_buf what, api_Numbers n);
-static api_buf unspelled(void);
+static std_buf socket_hex(std_socket_addr addr);
+static std_buf ip_hex(std_ip_addr ip);
+static void numbers(std_buf what, api_Numbers n);
+static std_buf unspelled(void);
 
 #include "transcript.c"
 
 /* Each string a function of the transcript's returns is the script's to free. */
 
-static api_buf copied(const char *text, size_t len) {
-	return api_buf_copy((api_buf){.ptr = (const uint8_t *)text, .len = len});
+static std_buf copied(const char *text, size_t len) {
+	return api_buf_copy((std_buf){.ptr = (const uint8_t *)text, .len = len});
 }
 
 /* Print's Log: keeps even levels, and says when Rust frees it. */
@@ -460,7 +460,7 @@ static api_clash_Count_ Count(void) {
 }
 
 /* Whether `buf` holds `text`, which it frees. */
-static bool printed(api_buf buf, const char *text) {
+static bool printed(std_buf buf, const char *text) {
 	bool same = buf.len == strlen(text) && memcmp(buf.ptr, text, buf.len) == 0;
 	api_buf_free(buf);
 	return same;
@@ -469,25 +469,25 @@ static bool printed(api_buf buf, const char *text) {
 /* A channel's futures, polled by hand. */
 static void channel(void) {
 	api_Channel *channel = api_Channel_new();
-	api_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
 	api_Error err;
 	api_Channel_recv_future *recv = api_Channel_recv(channel, NULL);
-	api_buf payload;
-	printf("recv pending %s\n", api_Channel_recv_poll(recv, waker, &payload) == API_POLL_PENDING ? "true" : "false");
+	std_buf payload;
+	printf("recv pending %s\n", api_Channel_recv_poll(recv, waker, &payload) == STD_POLL_PENDING ? "true" : "false");
 	api_Channel_send(channel, str("hi"), NULL);
 	printf("woken %d\n", wakes);
-	if (api_Channel_recv_poll(recv, waker, &payload) == API_POLL_READY) {
+	if (api_Channel_recv_poll(recv, waker, &payload) == STD_POLL_READY) {
 		print("recv ", payload, "\n");
 	}
 	api_Channel_recv_future_free(recv);
 	api_Channel_send(channel, str(""), NULL);
 	api_Channel_recv_nonempty_future *nonempty = api_Channel_recv_nonempty(channel, NULL);
 	switch (api_Channel_recv_nonempty_poll(nonempty, waker, &payload, &err)) {
-	case API_POLL_READY:
+	case STD_POLL_READY:
 		printf("nonempty %zu\n", payload.len);
 		api_buf_free(payload);
 		break;
-	case API_POLL_ERROR:
+	case STD_POLL_ERROR:
 		print("nonempty err ", api_Error_to_string(&err), "\n");
 		api_Error_free(&err);
 		break;
@@ -500,7 +500,7 @@ static void channel(void) {
 	api_fill_4_future *filling4 = api_fill_4(fill4, 9, NULL);
 	api_fill_2_future *filling2 = api_fill_2(fill2, 1, NULL);
 	api_vec_u32 filled4, filled2;
-	if (api_fill_4_poll(filling4, waker, &filled4) == API_POLL_READY && api_fill_2_poll(filling2, waker, &filled2) == API_POLL_READY) {
+	if (api_fill_4_poll(filling4, waker, &filled4) == STD_POLL_READY && api_fill_2_poll(filling2, waker, &filled2) == STD_POLL_READY) {
 		printf("fill");
 		for (size_t i = 0; i < filled4.len; i++) {
 			printf(" %u", (unsigned)filled4.ptr[i]);
@@ -520,14 +520,14 @@ static void channel(void) {
 	/* The send happens at the call: the future is dropped unpolled. */
 	api_Channel_send_later_future_free(api_Channel_send_later(channel, str("eager"), NULL));
 	recv = api_Channel_recv(channel, NULL);
-	if (api_Channel_recv_poll(recv, waker, &payload) == API_POLL_READY) {
+	if (api_Channel_recv_poll(recv, waker, &payload) == STD_POLL_READY) {
 		print("recv ", payload, "\n");
 	}
 	api_Channel_recv_future_free(recv);
 	/* The send happens at the call, and the future borrows the channel and the tag. */
 	api_Channel_tagged_future *tagging = api_Channel_tagged(channel, str("tag"), NULL);
-	api_buf tagged_text;
-	if (api_Channel_tagged_poll(tagging, waker, &tagged_text) == API_POLL_READY) {
+	std_buf tagged_text;
+	if (api_Channel_tagged_poll(tagging, waker, &tagged_text) == STD_POLL_READY) {
 		print("tagged ", tagged_text, "\n");
 	}
 	api_Channel_tagged_future_free(tagging);
@@ -535,21 +535,21 @@ static void channel(void) {
 	const uint32_t items[] = {1, 2, 3};
 	api_Channel_itemized_future *itemizing = api_Channel_itemized(channel, (api_vec_u32){.ptr = items, .len = 3}, NULL);
 	size_t itemized;
-	if (api_Channel_itemized_poll(itemizing, waker, &itemized) == API_POLL_READY) {
+	if (api_Channel_itemized_poll(itemizing, waker, &itemized) == STD_POLL_READY) {
 		printf("itemized %zu\n", itemized);
 	}
 	api_Channel_itemized_future_free(itemizing);
 	/* Another crate's future borrowing its bytes, which the export owns while it is pending. */
 	api_byte_len_future *measuring = api_byte_len(str("abc"));
 	size_t byte_len;
-	if (api_byte_len_poll(measuring, waker, &byte_len) == API_POLL_READY) {
+	if (api_byte_len_poll(measuring, waker, &byte_len) == STD_POLL_READY) {
 		printf("byte_len %zu\n", byte_len);
 	}
 	api_byte_len_future_free(measuring);
 	api_Channel_send(channel, str("sized"), NULL);
 	api_Channel_recv_sized_future *sized = api_Channel_recv_sized(channel, NULL);
 	size_t len;
-	if (api_Channel_recv_sized_poll(sized, waker, &payload, &len) == API_POLL_READY) {
+	if (api_Channel_recv_sized_poll(sized, waker, &payload, &len) == STD_POLL_READY) {
 		print("sized ", payload, " ");
 		printf("%zu\n", len);
 	}
@@ -560,13 +560,13 @@ static void channel(void) {
 	printf("woken %d\n", wakes);
 	/* A poll with no async twin is a future: it takes what the last send left. */
 	api_Channel_poll_take_future *take = api_Channel_poll_take(channel, NULL);
-	if (api_Channel_poll_take_poll(take, waker, &payload) == API_POLL_READY) {
+	if (api_Channel_poll_take_poll(take, waker, &payload) == STD_POLL_READY) {
 		print("take ", payload, "\n");
 	}
 	api_Channel_poll_take_future_free(take);
 	api_Channel_send(channel, str("measured"), NULL);
 	api_Channel_poll_measure_future *measure = api_Channel_poll_measure(channel, 2, NULL);
-	if (api_Channel_poll_measure_poll(measure, waker, &len, &err) == API_POLL_READY) {
+	if (api_Channel_poll_measure_poll(measure, waker, &len, &err) == STD_POLL_READY) {
 		printf("measure %zu\n", len);
 	}
 	api_Channel_poll_measure_future_free(measure);
@@ -576,7 +576,7 @@ static void channel(void) {
 	printf("woken %d\n", wakes);
 	/* A returned waker is the caller's: it wakes the waiter's task until dropped. */
 	api_Waiter *waiter = api_Waiter_new(waker);
-	api_waker returned = api_Waiter_waker(waiter, NULL);
+	std_waker returned = api_Waiter_waker(waiter, NULL);
 	returned.wake(returned.data);
 	returned.drop(returned.data);
 	returned = api_Waiter_context(waiter, NULL);
@@ -594,12 +594,12 @@ static void channel(void) {
 	api_Channel_clear(channel, NULL);
 	/* The waiter a pending poll registers lives until the next poll, so the send wakes it. */
 	take = api_Channel_poll_take(channel, NULL);
-	if (api_Channel_poll_take_poll(take, waker, &payload) != API_POLL_PENDING) {
+	if (api_Channel_poll_take_poll(take, waker, &payload) != STD_POLL_PENDING) {
 		tr_fail("a poll_take of an empty channel was ready");
 	}
 	woken = wakes;
 	api_Channel_send(channel, str("later"), NULL);
-	if (wakes != woken + 1 || api_Channel_poll_take_poll(take, waker, &payload) != API_POLL_READY) {
+	if (wakes != woken + 1 || api_Channel_poll_take_poll(take, waker, &payload) != STD_POLL_READY) {
 		tr_fail("a pending poll_take's waiter did not wake");
 	}
 	api_buf_free(payload);
@@ -613,13 +613,13 @@ static void channel(void) {
 
 /* A kept closure: called again at the instant it asks for, then once its waiter wakes. */
 static void drive(void) {
-	api_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
 	api_Moment start = api_Moment_new(0, 1000).value;
 	driver d = {.start = start};
 	api_drive_future *drive = api_drive(start, drive_poll, &d, drive_free);
-	api_buf stopped;
+	std_buf stopped;
 	int woken = wakes;
-	while (api_drive_poll(drive, waker, &stopped) == API_POLL_PENDING) {
+	while (api_drive_poll(drive, waker, &stopped) == STD_POLL_PENDING) {
 	}
 	print("drive ", stopped, "\n");
 	if (!d.freed || wakes != woken + 1) {
@@ -632,12 +632,12 @@ static void drive(void) {
  * past INT64_MAX, which reaches the reader whole, as `Cursor` takes one. */
 static void readers(void) {
 	memory hello = {.bytes = "hello world", .len = 11};
-	tail((api_foreign_reader){.read = memory_read, .seek = memory_seek, .data = &hello});
-	tail((api_foreign_reader){.read = broken_read, .seek = broken_seek, .data = NULL});
+	tail((std_foreign_reader){.read = memory_read, .seek = memory_seek, .data = &hello});
+	tail((std_foreign_reader){.read = broken_read, .seek = broken_seek, .data = NULL});
 	memory empty = {.bytes = "", .len = 0};
 	uint64_t landed = 0;
-	api_buf landed_err;
-	if (api_seek_to((api_foreign_reader){.read = memory_read, .seek = memory_seek, .data = &empty}, UINT64_MAX, &landed,
+	std_buf landed_err;
+	if (api_seek_to((std_foreign_reader){.read = memory_read, .seek = memory_seek, .data = &empty}, UINT64_MAX, &landed,
 			&landed_err)) {
 		printf("sought %llu\n", (unsigned long long)landed);
 	} else {
@@ -649,7 +649,7 @@ static void readers(void) {
 static bool countdown_next(api_Countdown *countdown, uint32_t *count) {
 	api_Countdown_next_future *next = api_Countdown_next(countdown, NULL);
 	api_option_u32 out;
-	while (api_Countdown_next_poll(next, (api_waker){0}, &out) == API_POLL_PENDING) {
+	while (api_Countdown_next_poll(next, (std_waker){0}, &out) == STD_POLL_PENDING) {
 	}
 	api_Countdown_next_future_free(next);
 	*count = out.value;
@@ -679,13 +679,13 @@ static void streams(void) {
 		api_Channel_send(channel, str(firsts[i]), NULL);
 		for (;;) {
 			api_Feed_next_future *next = api_Feed_next(feed, NULL);
-			api_buf payload;
+			std_buf payload;
 			api_Error err;
-			api_poll poll;
-			while ((poll = api_Feed_next_poll(next, (api_waker){0}, &payload, &err)) == API_POLL_PENDING) {
+			std_poll poll;
+			while ((poll = api_Feed_next_poll(next, (std_waker){0}, &payload, &err)) == STD_POLL_PENDING) {
 			}
 			api_Feed_next_future_free(next);
-			if (poll == API_POLL_ERROR) {
+			if (poll == STD_POLL_ERROR) {
 				print("feed error ", api_Error_to_string(&err), "\n");
 				api_Error_free(&err);
 				break;
@@ -705,13 +705,13 @@ static void streams(void) {
 
 /* Futures of a value that is not Send, polled on this thread until each is ready. */
 static void local_later(const api_Local *local) {
-	api_status status = 0;
+	std_status status = 0;
 	const api_Local *froms[2] = {local, NULL};
 	const char *labels[2] = {"local later", "local later fresh"};
 	for (int i = 0; i < 2; i++) {
 		api_local_or_new_later_future *later = api_local_or_new_later(froms[i], &status);
 		api_Local *made = NULL;
-		while (status == 0 && api_local_or_new_later_poll(later, (api_waker){0}, &made, &status) == API_POLL_PENDING) {
+		while (status == 0 && api_local_or_new_later_poll(later, (std_waker){0}, &made, &status) == STD_POLL_PENDING) {
 		}
 		printf("%s %u\n", labels[i], made ? api_Local_bump(made, &status) : 0);
 		api_Local_free(made);
@@ -723,7 +723,7 @@ static void local_later(const api_Local *local) {
 }
 
 /* Bytes in hex, two digits each. */
-static api_buf hex(api_buf bytes) {
+static std_buf hex(std_buf bytes) {
 	char text[256];
 	size_t n = 0;
 	for (size_t i = 0; i < bytes.len && n + 3 <= sizeof text; i++) {
@@ -733,7 +733,7 @@ static api_buf hex(api_buf bytes) {
 }
 
 /* A path's bytes as `escape_ascii` prints them. */
-static api_buf escaped(api_buf path) {
+static std_buf escaped(std_buf path) {
 	tr_text t = {0};
 	for (size_t i = 0; i < path.len; i++) {
 		uint8_t b = path.ptr[i];
@@ -763,19 +763,19 @@ static api_buf escaped(api_buf path) {
 	return tr_done(&t);
 }
 
-static api_buf path_hex(api_buf path) {
+static std_buf path_hex(std_buf path) {
 	return hex(path);
 }
 
 /* A duration as its seconds and nine digits of nanoseconds. */
-static api_buf seconds(api_duration d) {
+static std_buf seconds(std_duration d) {
 	char text[64];
 	int n = snprintf(text, sizeof text, "%llu.%09u", (unsigned long long)d.secs, (unsigned)d.nanos);
 	return copied(text, (size_t)n);
 }
 
 /* A duration in whole milliseconds. */
-static uint64_t millis(api_duration d) {
+static uint64_t millis(std_duration d) {
 	return d.secs * 1000 + d.nanos / 1000000;
 }
 
@@ -815,7 +815,7 @@ static void put_hex(tr_text *t, const uint8_t *bytes, size_t len) {
 
 /* A socket address as its IP's bytes in hex, its port, flow label, and scope, each
  * IPv6's alone, apart by colons. */
-static api_buf socket_hex(api_socket_addr addr) {
+static std_buf socket_hex(std_socket_addr addr) {
 	tr_text t = {0};
 	if (!addr.v6) {
 		put_hex(&t, addr.addr.v4.ip.octets, 4);
@@ -828,7 +828,7 @@ static api_buf socket_hex(api_socket_addr addr) {
 }
 
 /* An address's bytes in hex, so the length shows its family. */
-static api_buf ip_hex(api_ip_addr ip) {
+static std_buf ip_hex(std_ip_addr ip) {
 	tr_text t = {0};
 	if (ip.v6) {
 		put_hex(&t, ip.ip.v6.octets, 16);
@@ -860,7 +860,7 @@ static unsigned long long bits64(double f) {
 		printf("]");                                                  \
 	} while (0)
 
-static void numbers(api_buf what_buf, api_Numbers n) {
+static void numbers(std_buf what_buf, api_Numbers n) {
 	int w = (int)what_buf.len;
 	const char *what = (const char *)what_buf.ptr;
 	printf("%.*s u16 ", w, what);
@@ -892,7 +892,7 @@ static void numbers(api_buf what_buf, api_Numbers n) {
 }
 
 /* A path no Rust string spells: bytes that are not UTF-8. */
-static api_buf unspelled(void) {
+static std_buf unspelled(void) {
 	return api_stray();
 }
 
@@ -956,7 +956,7 @@ static void checks(void) {
 	char text[] = "c";
 	api_Name_rename(name, str(text), NULL);
 	text[0] = 'x';
-	api_buf renamed = api_Name_as_str(name, NULL);
+	std_buf renamed = api_Name_as_str(name, NULL);
 	if (renamed.len != 1 || renamed.ptr[0] != 'c') {
 		tr_fail("a rename kept the caller's buffer");
 	}
@@ -965,8 +965,8 @@ static void checks(void) {
 
 	/* A path's bytes as the OS holds them, which need not be UTF-8. A second owner of the
 	 * buffer goes to Rust, which takes it, so stray stays ours. */
-	api_buf stray = api_stray();
-	api_buf in_stray = api_file(api_buf_clone(stray), str("f"));
+	std_buf stray = api_stray();
+	std_buf in_stray = api_file(api_buf_clone(stray), str("f"));
 	if (in_stray.len != 3 || memcmp(in_stray.ptr, "\xff/f", 3) != 0) {
 		tr_fail("a cloned buffer passed to Rust was not its own");
 	}
@@ -1002,12 +1002,12 @@ static void checks(void) {
 	}
 
 	/* Dropped before it finishes, a drive frees the closure it kept. */
-	api_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
 	api_Moment start = api_Moment_new(0, 1000).value;
 	driver idle = {.start = start};
 	api_drive_future *drive = api_drive(start, drive_idle, &idle, drive_free);
-	api_buf stopped;
-	if (api_drive_poll(drive, waker, &stopped) != API_POLL_PENDING || idle.freed) {
+	std_buf stopped;
+	if (api_drive_poll(drive, waker, &stopped) != STD_POLL_PENDING || idle.freed) {
 		tr_fail("an idle drive");
 	}
 	api_drive_future_free(drive);
@@ -1030,11 +1030,11 @@ static void checks(void) {
 /* Each breaks a contract, which must abort with a message naming the function. */
 /* A counter a closure was lent, which it fails to move out, then reads as it was. */
 static bool move_lent_status(void *data, api_Counter *counter) {
-	api_status *status = data;
+	std_status *status = data;
 	/* The refused call returns a zeroed label, which holds nothing to free. */
 	api_Label refused = api_Counter_into_label(counter, (api_option_Point){0}, status);
 	(void)refused;
-	return *status == API_STATUS_LENT && api_Counter_get(counter, NULL) == 0;
+	return *status == STD_STATUS_LENT && api_Counter_get(counter, NULL) == 0;
 }
 
 /* Each check a call fails writes its status through a non-null one, and changes nothing. */
@@ -1044,18 +1044,18 @@ typedef struct {
 	api_Local *local;
 	api_local_later_future *later;
 	api_Local_poll_count_future *count;
-	api_status bumped;
-	api_status polled;
-	api_status counted;
-	api_poll poll;
+	std_status bumped;
+	std_status polled;
+	std_status counted;
+	std_poll poll;
 } elsewhere;
 
 static void *use_elsewhere(void *data) {
 	elsewhere *e = data;
 	api_Local_bump(e->local, &e->bumped);
 	uint32_t out = 0;
-	e->poll = api_local_later_poll(e->later, (api_waker){0}, &out, &e->polled);
-	DISCARD(api_Local_poll_count_poll(e->count, (api_waker){0}, &out, &e->counted));
+	e->poll = api_local_later_poll(e->later, (std_waker){0}, &out, &e->polled);
+	DISCARD(api_Local_poll_count_poll(e->count, (std_waker){0}, &out, &e->counted));
 	api_Local_free(e->local);
 	api_local_later_future_free(e->later);
 	api_Local_poll_count_future_free(e->count);
@@ -1077,7 +1077,7 @@ static void *keep_local(void *data) {
 	kept *k = data;
 	k->local = api_Local_new();
 	if (k->later_too) {
-		api_status status = 0;
+		std_status status = 0;
 		k->later = api_Local_later(k->local, &status);
 	}
 	atomic_store(&k->made, true);
@@ -1090,7 +1090,7 @@ static void *keep_local(void *data) {
 typedef struct {
 	api_Local *local;
 	uint32_t count;
-	api_status status;
+	std_status status;
 } bumped;
 
 static void *bump_local(void *data) {
@@ -1104,16 +1104,16 @@ static void *bump_local(void *data) {
 typedef struct {
 	api_local_or_new_later_future *future;
 	api_Local *out;
-	api_poll poll;
-	api_status status;
+	std_poll poll;
+	std_status status;
 } polled_later;
 
 static void *poll_later(void *data) {
 	polled_later *p = data;
 	p->status = 0;
 	do {
-		p->poll = api_local_or_new_later_poll(p->future, (api_waker){0}, &p->out, &p->status);
-	} while (p->poll == API_POLL_PENDING && p->status == 0);
+		p->poll = api_local_or_new_later_poll(p->future, (std_waker){0}, &p->out, &p->status);
+	} while (p->poll == STD_POLL_PENDING && p->status == 0);
 	return NULL;
 }
 
@@ -1121,7 +1121,7 @@ static void *poll_later(void *data) {
 typedef struct {
 	api_Local *a;
 	api_Local *b;
-	api_status status;
+	std_status status;
 } homes;
 
 static uint32_t bump_a(void *data) {
@@ -1142,7 +1142,7 @@ static void *make_local(void *data) {
 /* A value that is not Send stays on the thread that made it. */
 static int not_send(void) {
 	int failed = 0;
-	api_status status = 0;
+	std_status status = 0;
 	api_Local *local = api_Local_new();
 	api_Local *shared = api_Local_share(local, &status);
 	api_Local_bump(local, &status);
@@ -1153,7 +1153,7 @@ static int not_send(void) {
 	}
 	api_local_later_future *later = api_local_later(3);
 	uint32_t out = 0;
-	if (api_local_later_poll(later, (api_waker){0}, &out, &status) != API_POLL_PENDING || status != 0) {
+	if (api_local_later_poll(later, (std_waker){0}, &out, &status) != STD_POLL_PENDING || status != 0) {
 		fprintf(stderr, "a local future finished at once\n");
 		failed = 1;
 	}
@@ -1162,8 +1162,8 @@ static int not_send(void) {
 	pthread_t thread;
 	pthread_create(&thread, NULL, use_elsewhere, &e);
 	pthread_join(thread, NULL);
-	if (e.bumped != API_STATUS_NOT_SEND || e.polled != API_STATUS_NOT_SEND || e.counted != API_STATUS_NOT_SEND ||
-		e.poll != API_POLL_PENDING ||
+	if (e.bumped != STD_STATUS_NOT_SEND || e.polled != STD_STATUS_NOT_SEND || e.counted != STD_STATUS_NOT_SEND ||
+		e.poll != STD_POLL_PENDING ||
 		strcmp(api_status_message(e.bumped), "a value that is not Send is used on another thread than the one that made it") != 0) {
 		fprintf(stderr, "a local used elsewhere wrote %d and %d\n", e.bumped, e.polled);
 		failed = 1;
@@ -1217,9 +1217,9 @@ static int not_send(void) {
 		failed = 1;
 	}
 	api_local_later_future *homed_later = NULL;
-	api_poll poll = api_local_later_start_homed(4, &out, &homed_later);
-	while (poll == API_POLL_PENDING) {
-		poll = api_local_later_poll(homed_later, (api_waker){0}, &out, &status);
+	std_poll poll = api_local_later_start_homed(4, &out, &homed_later);
+	while (poll == STD_POLL_PENDING) {
+		poll = api_local_later_poll(homed_later, (std_waker){0}, &out, &status);
 	}
 	if (out != 8 || status != 0) {
 		fprintf(stderr, "a homed future returned %u, writing %d\n", out, status);
@@ -1242,7 +1242,7 @@ static int not_send(void) {
 	bumped m = {.local = api_local_or_new_homed(mine, &status)};
 	pthread_create(&thread, NULL, bump_local, &m);
 	pthread_join(thread, NULL);
-	if (status != 0 || m.status != API_STATUS_NOT_SEND || api_Local_bump(mine, &status) != 1 || status != 0) {
+	if (status != 0 || m.status != STD_STATUS_NOT_SEND || api_Local_bump(mine, &status) != 1 || status != 0) {
 		fprintf(stderr, "a local made from one here left it, writing %d and %d\n", status, m.status);
 		failed = 1;
 	}
@@ -1255,32 +1255,32 @@ static int not_send(void) {
 	 * handle absent, and failing its check with it present, as it stays here. */
 	before_made = api_locals_dropped();
 	polled_later none = {0};
-	if (api_local_or_new_later_start_homed(NULL, &none.out, &none.future, &status) != API_POLL_PENDING ||
+	if (api_local_or_new_later_start_homed(NULL, &none.out, &none.future, &status) != STD_POLL_PENDING ||
 		status != 0) {
 		fprintf(stderr, "a future made with no handle finished at once, writing %d\n", status);
 		failed = 1;
 	}
 	pthread_create(&thread, NULL, poll_later, &none);
 	pthread_join(thread, NULL);
-	if (none.poll != API_POLL_READY || none.status != 0 || api_Local_bump(none.out, &status) != 1 || status != 0) {
+	if (none.poll != STD_POLL_READY || none.status != 0 || api_Local_bump(none.out, &status) != 1 || status != 0) {
 		fprintf(stderr, "a future made with no handle left its home, writing %d and %d\n", none.status, status);
 		failed = 1;
 	}
 	api_Local *here = api_Local_new();
 	polled_later some = {0};
-	if (api_local_or_new_later_start_homed(here, &some.out, &some.future, &status) != API_POLL_PENDING ||
+	if (api_local_or_new_later_start_homed(here, &some.out, &some.future, &status) != STD_POLL_PENDING ||
 		status != 0) {
 		fprintf(stderr, "a future made from a local here finished at once, writing %d\n", status);
 		failed = 1;
 	}
 	pthread_create(&thread, NULL, poll_later, &some);
 	pthread_join(thread, NULL);
-	if (some.status != API_STATUS_NOT_SEND) {
+	if (some.status != STD_STATUS_NOT_SEND) {
 		fprintf(stderr, "a future made from a local here was polled elsewhere, writing %d\n", some.status);
 		failed = 1;
 	}
 	poll_later(&some);
-	if (some.poll != API_POLL_READY || some.status != 0 || api_Local_bump(some.out, &status) != 1 ||
+	if (some.poll != STD_POLL_READY || some.status != 0 || api_Local_bump(some.out, &status) != 1 ||
 		api_Local_bump(here, &status) != 2 || status != 0) {
 		fprintf(stderr, "a future made from a local here did not share it, writing %d and %d\n", some.status, status);
 		failed = 1;
@@ -1336,12 +1336,12 @@ static int not_send(void) {
 	/* A poll through a waiter that is not Send keeps it, so its future is not Send either. */
 	api_LocalWaiter_poll_ready_future *waited = NULL;
 	uint32_t ready = 0;
-	if (api_LocalWaiter_poll_ready_start(2, &ready, &waited) != API_POLL_READY || ready != 2) {
+	if (api_LocalWaiter_poll_ready_start(2, &ready, &waited) != STD_POLL_READY || ready != 2) {
 		fprintf(stderr, "a waiter's own poll returned %u\n", ready);
 		failed = 1;
 	}
 	api_poll_tripled_future *tripled = NULL;
-	if (api_poll_tripled_start(3, &ready, &tripled) != API_POLL_READY || ready != 9) {
+	if (api_poll_tripled_start(3, &ready, &tripled) != STD_POLL_READY || ready != 9) {
 		fprintf(stderr, "a poll through a waiter returned %u\n", ready);
 		failed = 1;
 	}
@@ -1366,19 +1366,19 @@ static int orphan(void) {
 
 static int statuses(void) {
 	int failed = 0;
-	api_status status = 0;
+	std_status status = 0;
 	api_Channel *channel = api_Channel_new();
 	api_Channel_send(channel, str("x"), NULL);
 	api_Channel_recv_future *recv = api_Channel_recv(channel, NULL);
 	api_Channel_clear(channel, &status);
-	if (status != API_STATUS_BORROWED || strcmp(api_status_message(status), "a handle is already borrowed") != 0) {
+	if (status != STD_STATUS_BORROWED || strcmp(api_status_message(status), "a handle is already borrowed") != 0) {
 		fprintf(stderr, "a clear during a recv wrote %d\n", status);
 		failed = 1;
 	}
 	/* The recv still has what was sent, and once it ends the clear passes. */
-	api_waker waker = {0};
-	api_buf payload;
-	if (api_Channel_recv_poll(recv, waker, &payload) != API_POLL_READY || payload.len != 1) {
+	std_waker waker = {0};
+	std_buf payload;
+	if (api_Channel_recv_poll(recv, waker, &payload) != STD_POLL_READY || payload.len != 1) {
 		fprintf(stderr, "a failed clear changed the channel\n");
 		failed = 1;
 	}
@@ -1399,11 +1399,11 @@ static int statuses(void) {
 	recv = api_Channel_recv(channel, NULL);
 	status = 0;
 	api_Channel_drop(channel, &status);
-	if (status != API_STATUS_BORROWED) {
+	if (status != STD_STATUS_BORROWED) {
 		fprintf(stderr, "a drop during a recv wrote %d\n", status);
 		failed = 1;
 	}
-	if (api_Channel_recv_poll(recv, waker, &payload) != API_POLL_READY || payload.len != 1) {
+	if (api_Channel_recv_poll(recv, waker, &payload) != STD_POLL_READY || payload.len != 1) {
 		fprintf(stderr, "a refused drop changed the channel\n");
 		failed = 1;
 	}
@@ -1417,7 +1417,7 @@ static int statuses(void) {
 		failed = 1;
 	}
 	api_Channel_clear(channel, &status);
-	if (status != API_STATUS_MOVED) {
+	if (status != STD_STATUS_MOVED) {
 		fprintf(stderr, "a clear after a drop wrote %d\n", status);
 		failed = 1;
 	}
@@ -1433,25 +1433,25 @@ static int statuses(void) {
 		DISCARD(api_Ledger_edit(ledger, &draft, &err, NULL));
 		status = 0;
 		api_Ledger_published(ledger, &status);
-		if (status != API_STATUS_EXCLUSIVE) {
+		if (status != STD_STATUS_EXCLUSIVE) {
 			fprintf(stderr, "a read of a lent ledger wrote %d\n", status);
 			failed = 1;
 		}
 		status = 0;
 		api_Draft *second;
-		if (api_Ledger_edit(ledger, &second, &err, &status) || status != API_STATUS_BORROWED) {
+		if (api_Ledger_edit(ledger, &second, &err, &status) || status != STD_STATUS_BORROWED) {
 			fprintf(stderr, "a second draft of a lent ledger wrote %d\n", status);
 			failed = 1;
 		}
 		status = 0;
 		api_Ledger_drop(ledger, &status);
-		if (status != API_STATUS_BORROWED) {
+		if (status != STD_STATUS_BORROWED) {
 			fprintf(stderr, "a drop of a lent ledger wrote %d\n", status);
 			failed = 1;
 		}
 		/* A draft that must outlive the program, which a lent one never does. */
 		status = 0;
-		if (api_lasting(draft, &status) || status != API_STATUS_LENT) {
+		if (api_lasting(draft, &status) || status != STD_STATUS_LENT) {
 			fprintf(stderr, "a lent draft passed as lasting wrote %d\n", status);
 			failed = 1;
 		}
@@ -1464,7 +1464,7 @@ static int statuses(void) {
 		/* The commit moved the draft out and gave the borrow back. */
 		status = 0;
 		api_Draft_lines(draft, &status);
-		if (status != API_STATUS_MOVED) {
+		if (status != STD_STATUS_MOVED) {
 			fprintf(stderr, "a committed draft wrote %d\n", status);
 			failed = 1;
 		}
@@ -1501,7 +1501,7 @@ static int statuses(void) {
 		api_Receipt_free(receipt);
 		status = 0;
 		api_Ledger_seal(ledger, &status);
-		if (status != API_STATUS_BORROWED || api_Receipt_count(copy, NULL) != 0) {
+		if (status != STD_STATUS_BORROWED || api_Receipt_count(copy, NULL) != 0) {
 			fprintf(stderr, "a ledger a cloned receipt borrows wrote %d\n", status);
 			failed = 1;
 		}
@@ -1517,19 +1517,19 @@ static int statuses(void) {
 		receipt = api_Ledger_receipt(ledger, NULL);
 		status = 0;
 		api_stored(receipt, &status);
-		if (status != API_STATUS_LENT || api_Receipt_count(receipt, NULL) != 0) {
+		if (status != STD_STATUS_LENT || api_Receipt_count(receipt, NULL) != 0) {
 			fprintf(stderr, "a lent receipt stored wrote %d\n", status);
 			failed = 1;
 		}
 		status = 0;
 		api_erased(receipt, &status);
-		if (status != API_STATUS_LENT) {
+		if (status != STD_STATUS_LENT) {
 			fprintf(stderr, "a lent receipt erased wrote %d\n", status);
 			failed = 1;
 		}
 		status = 0;
 		api_summed_up_Receipt(receipt, &status);
-		if (status != API_STATUS_LENT) {
+		if (status != STD_STATUS_LENT) {
 			fprintf(stderr, "a lent receipt summed up wrote %d\n", status);
 			failed = 1;
 		}
@@ -1550,7 +1550,7 @@ static int statuses(void) {
 		receipt = api_Ledger_noted(ledger, NULL);
 		status = 0;
 		api_Ledger_seal(ledger, &status);
-		if (status != API_STATUS_BORROWED || api_Receipt_count(receipt, NULL) != 0) {
+		if (status != STD_STATUS_BORROWED || api_Receipt_count(receipt, NULL) != 0) {
 			fprintf(stderr, "a ledger a noted receipt borrows wrote %d\n", status);
 			failed = 1;
 		}
@@ -1560,7 +1560,7 @@ static int statuses(void) {
 		api_Slip_free(slip);
 		status = 0;
 		DISCARD(api_Slip_receipt_get(twin, &status));
-		if (status != API_STATUS_LENT || api_Slip_count(twin, NULL) != 0) {
+		if (status != STD_STATUS_LENT || api_Slip_count(twin, NULL) != 0) {
 			fprintf(stderr, "a lent slip's receipt wrote %d\n", status);
 			failed = 1;
 		}
@@ -1583,8 +1583,8 @@ static int statuses(void) {
 		/* Only `Pad<u8>`'s own `describe` hides its sheet's. */
 		api_Pad_u8 *small = api_Pad_u8_small();
 		api_Pad_u16 *wide = api_Pad_u16_wide();
-		api_buf padded = api_Pad_u8_describe(small);
-		api_buf sheeted = api_Pad_u16_describe(wide);
+		std_buf padded = api_Pad_u8_describe(small);
+		std_buf sheeted = api_Pad_u16_describe(wide);
 		if (padded.len != 5 || memcmp(padded.ptr, "pad 1", 5) != 0 || sheeted.len != 6 ||
 		    memcmp(sheeted.ptr, "sheet ", 6) != 0 || api_Pad_u16_tag(wide) != 2) {
 			fprintf(stderr, "pads describe as %.*s and %.*s\n", (int)padded.len, (const char *)padded.ptr,
@@ -1621,7 +1621,7 @@ static int statuses(void) {
 	api_Meters *meters = api_Meters_new();
 	api_Meter *first = api_Meters_first(meters, NULL);
 	api_Meters_clear(meters, NULL);
-	if (api_Meter_count(first, &status) != 0 || status != API_STATUS_OUTLIVED) {
+	if (api_Meter_count(first, &status) != 0 || status != STD_STATUS_OUTLIVED) {
 		fprintf(stderr, "a meter that outlived its meters wrote %d\n", status);
 		failed = 1;
 	}
@@ -1633,7 +1633,7 @@ static int statuses(void) {
 	 * no packing misaligns, is lent in place. */
 	status = 0;
 	api_Folio *folio = api_Folio_new(5, str("title"));
-	api_buf title = api_Folio_title_get(folio, &status);
+	std_buf title = api_Folio_title_get(folio, &status);
 	if (status != 0 || title.len != 5 || memcmp(title.ptr, "title", 5) != 0) {
 		fprintf(stderr, "a packed folio's title is %.*s\n", (int)title.len, (const char *)title.ptr);
 		failed = 1;
@@ -1643,7 +1643,7 @@ static int statuses(void) {
 	api_Folio_note_set(folio, str("a note"), &status);
 	api_Folio_page_set(folio, 9, &status);
 	title = api_Folio_title_get(folio, &status);
-	api_buf note = api_Folio_note_get(folio, &status);
+	std_buf note = api_Folio_note_get(folio, &status);
 	if (status != 0 || api_Folio_page_get(folio, &status) != 9 || api_Folio_seed(folio, &status) != 3 ||
 	    title.len != 7 || memcmp(title.ptr, "renamed", 7) != 0 || note.len != 6 ||
 	    memcmp(note.ptr, "a note", 6) != 0) {
@@ -1691,7 +1691,7 @@ static int statuses(void) {
 		status = 0;
 		api_admit(entries[i], &status);
 		uint64_t still = api_Counter_get(admitted, NULL);
-		if (status != API_STATUS_MOVED || still != 5) {
+		if (status != STD_STATUS_MOVED || still != 5) {
 			fprintf(stderr, "admitting beside a dropped mark %zu wrote %d, leaving %llu\n", i, status, (unsigned long long)still);
 			failed = 1;
 		}
@@ -1703,7 +1703,7 @@ static int statuses(void) {
 		failed = 1;
 	}
 	api_Counter_get(admitted, &status);
-	if (status != API_STATUS_MOVED) {
+	if (status != STD_STATUS_MOVED) {
 		fprintf(stderr, "a counter admitted wrote %d\n", status);
 		failed = 1;
 	}
@@ -1711,7 +1711,7 @@ static int statuses(void) {
 	status = 0;
 	api_Seat seat = {dropped, 2};
 	api_Seat_count(&seat, &status);
-	if (status != API_STATUS_MOVED) {
+	if (status != STD_STATUS_MOVED) {
 		fprintf(stderr, "a seat's count with a dropped mark wrote %d\n", status);
 		failed = 1;
 	}
@@ -1719,7 +1719,7 @@ static int statuses(void) {
 	status = 0;
 	api_Score refused = api_Score_of(2);
 	api_Score_note(&refused, dropped, &status);
-	if (status != API_STATUS_MOVED || api_Score_count(&refused) != 2) {
+	if (status != STD_STATUS_MOVED || api_Score_count(&refused) != 2) {
 		fprintf(stderr, "a score noting a dropped mark wrote %d, leaving %llu\n", status, (unsigned long long)api_Score_count(&refused));
 		failed = 1;
 	}
@@ -1750,7 +1750,7 @@ static int statuses(void) {
 		api_heft((api_tuple_Mark_bytes){hefts[i].marked, api_token_bytes(1, 2)},
 			(api_Parcel){.mark = hefts[i].lent, .payload = api_token_bytes(2, 3)},
 			(api_tuple_Counter_bytes){hefts[i].moved, api_token_bytes(3, 4)}, &status);
-		if (status != API_STATUS_MOVED || api_dropped() != before + 3 || api_Counter_get(weight, NULL) != 1) {
+		if (status != STD_STATUS_MOVED || api_dropped() != before + 3 || api_Counter_get(weight, NULL) != 1) {
 			fprintf(stderr, "a refused heft %zu wrote %d, freeing %u buffers\n", i, status, api_dropped() - before);
 			failed = 1;
 		}
@@ -1810,14 +1810,14 @@ static int broken(const char *which) {
 		(void)recv;
 		api_Channel_clear(channel, NULL);
 	} else if (strcmp(which, "utf8") == 0) {
-		api_buf bad = {.ptr = (const uint8_t *)"\xff", .len = 1};
+		std_buf bad = {.ptr = (const uint8_t *)"\xff", .len = 1};
 		api_buf_free(api_greet(bad, API_SHAPE_CIRCLE));
 	} else if (strcmp(which, "finished") == 0) {
 		api_Channel *channel = api_Channel_new();
 		api_Channel_send(channel, str("x"), NULL);
 		api_Channel_recv_future *recv = api_Channel_recv(channel, NULL);
-		api_waker waker = {0};
-		api_buf payload;
+		std_waker waker = {0};
+		std_buf payload;
 		DISCARD(api_Channel_recv_poll(recv, waker, &payload));
 		api_buf_free(payload);
 		DISCARD(api_Channel_recv_poll(recv, waker, &payload));
@@ -1840,20 +1840,20 @@ static int broken(const char *which) {
 	} else if (strcmp(which, "returned") == 0) {
 		api_buf_free(api_made(1, made_view, NULL));
 	} else if (strcmp(which, "reader") == 0) {
-		api_buf bytes;
+		std_buf bytes;
 		uint64_t at;
-		api_buf err;
-		DISCARD(api_tail((api_foreign_reader){0}, 1, &bytes, &at, &err));
+		std_buf err;
+		DISCARD(api_tail((std_foreign_reader){0}, 1, &bytes, &at, &err));
 	} else if (strcmp(which, "bound") == 0) {
-		api_count((api_bounds_u64){.start = {.kind = (api_bound)3}});
+		api_count((api_bounds_u64){.start = {.kind = (std_bound)3}});
 	} else if (strcmp(which, "future") == 0) {
 		/* A future with no poll. */
-		DISCARD(api_after((api_foreign_future){0}, 1));
+		DISCARD(api_after((std_foreign_future){0}, 1));
 	} else if (strcmp(which, "started") == 0) {
 		/* A future with no poll, through a start, which the abort names. */
 		uint32_t out;
 		api_after_future *after;
-		DISCARD(api_after_start((api_foreign_future){0}, 1, &out, &after));
+		DISCARD(api_after_start((std_foreign_future){0}, 1, &out, &after));
 	} else if (strcmp(which, "start") == 0) {
 		/* A start with nowhere to put the handle of a future that pends. */
 		uint32_t out;

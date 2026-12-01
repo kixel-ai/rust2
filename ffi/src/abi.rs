@@ -155,6 +155,26 @@ pub(crate) fn addr(socket: bool, family: Family) -> &'static str {
 	}
 }
 
+/// The C name `rust2/std.h` gives the runtime type `name`, which every export's header
+/// shares: `buf` is `std_buf`.
+pub(crate) fn std_c(name: &str) -> String {
+	format!("std_{name}")
+}
+
+/// `rust2_std::ABI`, the number of the std ABI this exporter's runtime has, which its
+/// `rust2/std.h` defines as `STD_ABI`.
+pub(crate) fn std_abi() -> u32 {
+	let runtime = include_str!("../runtime/std/lib.rs");
+	(runtime.lines())
+		.find_map(|line| {
+			line.strip_prefix("pub const ABI: u32 = ")?
+				.strip_suffix(';')?
+				.parse()
+				.ok()
+		})
+		.expect("rust2-std defines its ABI")
+}
+
 /// Whether `ty` is a `status` parameter's.
 pub(crate) fn is_status(ty: &Ty) -> bool {
 	matches!(ty, Ty::Out(inner) if **inner == Ty::Status)

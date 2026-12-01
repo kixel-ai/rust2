@@ -99,7 +99,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"foreign_future",
 		"foreign_reader",
 	] {
-		let _ = writeln!(out, "using c_{t} = ::{p}_{t};");
+		let _ = writeln!(out, "using c_{t} = ::std_{t};");
 	}
 	let _ = write!(
 		out,
@@ -363,7 +363,7 @@ impl<'a> Gen<'a> {
 
 	/// The C type of `ty`, declaring `name`.
 	fn decl(&self, ty: &Ty, name: &str) -> String {
-		crate::c::decl(self.abi, ty, name)
+		crate::c::decl(ty, name)
 	}
 
 	/// Define the helper `name`, declared by `proto`, as `def`.

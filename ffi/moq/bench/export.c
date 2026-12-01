@@ -62,8 +62,8 @@ static span end(span start, double n, const char *name) {
 	return per(start, n);
 }
 
-static moq_buf str(const char *s) {
-	return (moq_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
+static std_buf str(const char *s) {
+	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
 
 static void fail(const char *what) {
@@ -71,7 +71,7 @@ static void fail(const char *what) {
 	exit(1);
 }
 
-static const moq_waker waker = {0};
+static const std_waker waker = {0};
 
 /* What the loops sum, kept so the compiler cannot drop the calls. */
 static volatile unsigned sink;
@@ -80,7 +80,7 @@ static moq_group_Consumer *recv_group(moq_track_Subscriber *subscriber) {
 	moq_track_Subscriber_recv_group_future *receiving = moq_track_Subscriber_recv_group(subscriber, NULL);
 	moq_group_Consumer *reader = NULL;
 	moq_Error *err = NULL;
-	if (moq_track_Subscriber_recv_group_poll(receiving, waker, &reader, &err) != MOQ_POLL_READY || reader == NULL) {
+	if (moq_track_Subscriber_recv_group_poll(receiving, waker, &reader, &err) != STD_POLL_READY || reader == NULL) {
 		fail("recv_group");
 	}
 	moq_track_Subscriber_recv_group_future_free(receiving);
@@ -92,7 +92,7 @@ static moq_frame_Frame *read_frame(moq_group_Consumer *reader) {
 	moq_group_Consumer_read_frame_future *reading = NULL;
 	moq_frame_Frame *read = NULL;
 	moq_Error *err = NULL;
-	if (moq_group_Consumer_read_frame_start(reader, &read, &err, &reading, NULL) != MOQ_POLL_READY || read == NULL) {
+	if (moq_group_Consumer_read_frame_start(reader, &read, &err, &reading, NULL) != STD_POLL_READY || read == NULL) {
 		fail("read_frame");
 	}
 	return read;
@@ -118,7 +118,7 @@ static moq_group_Producer *append_group(moq_track_Producer *track, moq_Timestamp
 	return group;
 }
 
-static void write_frame(moq_group_Producer *group, moq_Timestamp at, moq_buf frame) {
+static void write_frame(moq_group_Producer *group, moq_Timestamp at, std_buf frame) {
 	moq_Error *err = NULL;
 	if (!moq_group_Producer_write_frame(group, at, frame, &err, NULL)) {
 		fail("write_frame");
@@ -159,7 +159,7 @@ static moq_track_Subscriber *subscribe(moq_track_Producer *track) {
 	moq_track_Consumer_subscribe_future *subscribing = moq_track_Consumer_subscribe(consumer, NULL, NULL);
 	moq_track_Subscriber *subscriber = NULL;
 	moq_Error *err = NULL;
-	if (moq_track_Consumer_subscribe_poll(subscribing, waker, &subscriber, &err) != MOQ_POLL_READY) {
+	if (moq_track_Consumer_subscribe_poll(subscribing, waker, &subscriber, &err) != STD_POLL_READY) {
 		fail("subscribe");
 	}
 	moq_track_Consumer_subscribe_future_free(subscribing);
@@ -174,7 +174,7 @@ static span throughput(moq_broadcast_Producer *broadcast, uint64_t *micros, size
 	size_t groups = (64u << 20) / (size * FRAMES);
 	groups = groups < 3 ? 3 : groups > 2000 ? 2000 : groups;
 	uint8_t *payload = calloc(size, 1);
-	moq_buf frame = {.ptr = payload, .len = size};
+	std_buf frame = {.ptr = payload, .len = size};
 	char name[32];
 	snprintf(name, sizeof name, "throughput[%zu]", size);
 	moq_track_Producer *track = create_track(broadcast, name);
@@ -187,7 +187,7 @@ static span throughput(moq_broadcast_Producer *broadcast, uint64_t *micros, size
 		for (int f = 0; f < FRAMES; f++) {
 			write_frame(group, at, frame);
 			moq_frame_Frame *read = read_frame(reader);
-			moq_buf bytes = moq_frame_Frame_payload_get(read, NULL);
+			std_buf bytes = moq_frame_Frame_payload_get(read, NULL);
 			*sum += bytes.ptr[0];
 			moq_buf_free(bytes);
 			moq_frame_Frame_free(read);
@@ -268,7 +268,7 @@ static void round_(int print) {
 	moq_Error *err = NULL;
 
 	uint8_t payload[100] = {0};
-	moq_buf frame = {.ptr = payload, .len = sizeof payload};
+	std_buf frame = {.ptr = payload, .len = sizeof payload};
 	unsigned sum = 0;
 	span start;
 
@@ -395,11 +395,11 @@ static void round_(int print) {
 		for (int f = 0; f < FRAMES; f++) {
 			moq_group_Consumer_read_frame_future *reading = moq_group_Consumer_read_frame(reader, NULL);
 			moq_frame_Frame *read = NULL;
-			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != MOQ_POLL_PENDING) {
+			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != STD_POLL_PENDING) {
 				fail("woken read_frame ready");
 			}
 			write_frame(group, at, frame);
-			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != MOQ_POLL_READY || read == NULL) {
+			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != STD_POLL_READY || read == NULL) {
 				fail("woken read_frame");
 			}
 			moq_group_Consumer_read_frame_future_free(reading);
@@ -415,7 +415,7 @@ static void round_(int print) {
 	/* The last frame's 100 bytes, owned without a copy, then freed. */
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		moq_buf bytes = moq_frame_Frame_payload_get(last, NULL);
+		std_buf bytes = moq_frame_Frame_payload_get(last, NULL);
 		sum += bytes.ptr[0];
 		moq_buf_free(bytes);
 	}
