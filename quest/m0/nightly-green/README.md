@@ -9,10 +9,15 @@ faster or cheaper, and the schedule itself.
 
 ## Plan
 
-Decided 2026-11-30 by the maintainer, in a cross-repository CI planning session in
-kixel-ai/dotfiles: heavy suites run on `main` every 6 h whenever `main` changed (coalesced
-batches), and a red nightly task blocks releases until it is fixed. Every red scheduled
-workflow or job is therefore fixed or deliberately removed.
+Decided by the maintainer, in the cross-repository CI plan:
+
+- ✅ 2026-11-30: heavy suites run on `main` every 6 h whenever `main` changed (coalesced
+  batches, [nightly batch](/quest/m0/nightly-batch.md)), and every red scheduled workflow or
+  job is fixed or deliberately removed, with no quarantine list.
+- ✅ 2026-12-01: batches are signal and alerts only, scoped per suite; a release instead runs
+  its own [release checks](/quest/m0/release-checks.md) on its candidate, so a red batch
+  holds no release, but a red suite that is also a release check blocks every release until
+  it is fixed. This supersedes the 2026-11-30 rule that a red nightly blocks releases.
 
 Measured 2026-11-23 to 2026-11-30 on scheduled runs of `main`: Nightly passed 0 of 7 (97%
 red over 30 days, about 526 job-minutes a run) and Valgrind 1 of 6. Triaged from the
@@ -34,7 +39,7 @@ root cause:
 | Dispatch coverage (ffi) | 2026-11-28 | loom models time out under strace | [coverage's loom timeouts](/quest/m0/nightly-green/coverage-loom.md) |
 | Binding packages, api fixture, Windows build | 1 of 14 runs | `api.lib` differs between two builds | [Windows static library](/quest/m0/nightly-green/windows-lib-repro.md) |
 | Export moq-net to C++ (Apple Clang) | 2026-12-01 | the export step grew from 7 to over 77 minutes | [macOS export time](/quest/m0/nightly-green/macos-export-time.md) |
-| Newest nightly (canary) | every run | red by design until the next bump | [canary](/quest/m0/nightly-green/canary.md) |
+| Newest nightly (canary) | every run | red by design until the next bump; decided dispatch-only | [canary](/quest/m0/nightly-green/canary.md) |
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the
@@ -53,6 +58,7 @@ only CI build on 2026-11-28 ([#1078](https://github.com/kixel-ai/rust2/pull/1078
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
 finishes when one scheduled Nightly run and one scheduled Valgrind run on `main` each pass
-every job. Nightly's Report job closes [#766](https://github.com/kixel-ai/rust2/issues/766),
-"The nightly fails", on a Nightly pass alone, since it reads only its own workflow's jobs, so
-check Valgrind's run separately.
+every job, or, once [nightly batch](/quest/m0/nightly-batch.md) lands, when every suite's
+incident is resolved by a passing run of that suite. Until then Nightly's Report job closes
+[#766](https://github.com/kixel-ai/rust2/issues/766), "The nightly fails", on a Nightly pass
+alone, since it reads only its own workflow's jobs, so check Valgrind's run separately.

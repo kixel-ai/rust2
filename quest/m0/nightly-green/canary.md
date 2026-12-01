@@ -23,17 +23,11 @@ issue, but it shows red on every run, and the maintainer's 2026-11-30 rule leave
 scheduled job standing, quarantined or not. Nothing acts on it between bumps, which come
 every six weeks (the next is scheduled 2026-12-24).
 
-Once decided, the recommended option moves the job to a workflow that only
-`workflow_dispatch` starts (or a dispatch input of `nightly.yml`), and the nightly bump's
-Plan, which starts each run "from the nightly's 'Newest nightly' job", dispatches it on the
+Decided by the maintainer on 2026-12-01: ✅ the canary becomes dispatch-only (rejected:
+keeping it on the schedule, red nearly every day; bumping whenever it breaks, far more bump
+work than one run every six weeks).
+
+Move the job to a workflow only `workflow_dispatch` starts (or a dispatch input of
+`nightly.yml`), out of the scheduled run, and edit the [nightly bump](/quest/m0/nightly-bump.md)'s
+Plan, which starts each run "from the nightly's 'Newest nightly' job", to dispatch it on the
 bump's branch first instead.
-
-## Waiting
-
-- Maintainer: The "Newest nightly" canary in `nightly.yml` builds every driver on the newest
-  rustc nightly and is red on every run until the six-weekly bump ports the drivers. It fails
-  no run (`continue-on-error`) but is the one job red by design, against the rule that every
-  red scheduled job is fixed or removed. What should happen to it?
-  - Dispatch only (Recommended) - move it to a workflow the nightly bump dispatches when a run starts, so its failures arrive as that run's work list and no scheduled job is red between bumps
-  - Keep it on the schedule - early warning of rustc's changes, at the cost of a job that is red nearly every day and a run that is never all green
-  - Bump whenever it breaks - keep it scheduled and port the drivers each time it goes red, far more bump work than one run every six weeks
