@@ -275,7 +275,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 		let translated = || {
 			refuse(
 				at,
-				"a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking",
+				"a panic message whose `Display` impls may be translated ones is not supported, since they may fail or panic while panicking",
 			)
 		};
 		let msg = match tcx.item_name(callee).as_str() {

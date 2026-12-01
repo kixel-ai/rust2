@@ -66,8 +66,8 @@ src/lib.rs:2829:5: 2829:13: `BTreeMap::range` by `refused::Bumped`, whose `start
 src/lib.rs:2834:3: 2834:20: a format placeholder with options, such as a width or an argument's position, is not supported
 src/lib.rs:2839:3: 2839:20: a format placeholder with options, such as a width or an argument's position, is not supported
 src/lib.rs:2844:12: 2844:17: `core::fmt::rt::Argument::<'_>::new_debug` has no Lean model
-src/lib.rs:2849:3: 2849:54: a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking
-src/lib.rs:2859:3: 2859:96: a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking
+src/lib.rs:2849:3: 2849:54: a panic message whose `Display` impls may be translated ones is not supported, since they may fail or panic while panicking
+src/lib.rs:2859:3: 2859:96: a panic message whose `Display` impls may be translated ones is not supported, since they may fail or panic while panicking
 src/lib.rs:2864:3: 2864:48: a panic message formatted by a translated `Display` impl is not supported, since it may fail or panic while panicking
 src/lib.rs:2868:25: 2868:52: `std::fmt::Arguments<'a>`, a formatting value, held in a field is not supported
 src/lib.rs:2886:5: 2886:15: `Option::as_deref` of `refused::Boxed` is not supported
@@ -90,11 +90,11 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     4  _ of _ may not match a Lean order
     4  filling a _ from an iterator over a wide integer range is not supported, since Rust reserves its length first
     3  a bound on _ is not supported, since Lean binds instances only on type parameters
-    3  a panic message formatted by a translated _ impl is not supported, since it may fail or panic while panicking
     2  _ by _ is not supported
     2  _, an iterator stepped by its _, held in a field is not supported
     2  a closure that may panic over a flat map's items, which may panic, is not supported
     2  a format placeholder with options, such as a width or an argument's position, is not supported
+    2  a panic message whose _ impls may be translated ones is not supported, since they may fail or panic while panicking
     2  an iterator read after it is partly consumed is not supported
     2  an iterator whose impl writes _ beside _ is not supported
     2  borrowing a value that holds a mutable reference mutably is not supported
@@ -120,6 +120,7 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     1  a closure taking a mutable reference is not supported
     1  a closure that changes what it captures is not supported
     1  a closure that writes through its argument and returns a mutable reference into it is not supported
+    1  a panic message formatted by a translated _ impl is not supported, since it may fail or panic while panicking
     1  a panic partway through an iterator over integer ranges a flat map makes is not supported, since its list makes every item first
     1  a standard library call on a type with a _ impl is not supported
     1  a trait's associated type or constant is not supported
