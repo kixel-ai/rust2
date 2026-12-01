@@ -35,7 +35,6 @@ root cause:
 | Dispatch coverage (ffi) | 2026-11-28 | loom models time out under strace | [coverage's loom timeouts](/quest/m0/nightly-green/coverage-loom.md) |
 | Binding packages, api fixture, Windows build | 1 of 14 runs | `api.lib` differs between two builds | [Windows static library](/quest/m0/nightly-green/windows-lib-repro.md) |
 | Export moq-net to C++ (Apple Clang) | 2026-12-01 | the export step grew from 7 to over 77 minutes | [macOS export time](/quest/m0/nightly-green/macos-export-time.md) |
-| Newest nightly (canary) | every run | red by design until the next bump; moving to dispatch only | [canary](/quest/m0/nightly-green/canary.md) |
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the

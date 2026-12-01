@@ -1,0 +1,52 @@
+name: Canary
+
+# Every driver on the newest nightly rust-overlay names. Only dispatched: each nightly bump
+# (quest/m0/nightly-bump.md) runs it on its branch when it starts, and the run's failures
+# are that bump's work list, so a red run is expected until the bump lands. Each module
+# runs after another's failure.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: canary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  canary:
+    name: Newest nightly
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Toolchain
+        id: toolchain
+        run: |
+          channel=$(sh/canary.sh)
+          echo "Canary on \`$channel\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Driver
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: nix develop --command bash -c 'just driver check && just driver test'
+
+      - name: Export
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: nix develop --command bash -c 'just ffi check && just ffi test'
+
+      - name: Go
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: nix develop --command bash -c 'just go check && just go test'
+
+      - name: TypeScript
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: nix develop --command bash -c 'just ts check && just ts moq && just ts test'

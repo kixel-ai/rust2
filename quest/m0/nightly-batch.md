@@ -47,9 +47,6 @@ Guidance:
   history would skip every suite and close the issue on a run that tested nothing. A run the
   batch step cancelled because `main` is unchanged reports nothing.
 - Only the batch job gets `actions: write`; every test job keeps read-only permissions.
-- The "Newest nightly" canary leaves `nightly.yml` for a dispatch-only workflow
-  ([canary](/quest/m0/nightly-green/canary.md)). Until it does, it stays `continue-on-error`
-  and outside Report's `needs`.
 
 Validate on the real surface: a second scheduled run with `main` unchanged cancels itself,
 the summary names the batch range, Valgrind's counts still reach Kixel Quest, and a failed
