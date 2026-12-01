@@ -35,7 +35,7 @@ fn runtime(key: &str) -> String {
 
 /// `rust2_std::ABI`, read from the runtime's source: what each binding checks its library's
 /// `<prefix>_std_abi()` against as it loads.
-pub(crate) const STD_ABI: u32 = std_abi(RUNTIME);
+pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
 
 /// The number `source` declares as `pub const ABI: u32`, failing the build without one.
 const fn std_abi(source: &str) -> u32 {
