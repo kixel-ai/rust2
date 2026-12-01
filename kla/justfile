@@ -23,7 +23,7 @@ lint:
     cargo sort --workspace --check --no-format
 
 # Run the unit tests, enforcing clippy from the same compile, then the doctests nextest cannot run.
-# The doctests share the prefix so the library is not rebuilt; the crate denies warnings in them.
+# The doctests share the prefix so their library build is clippy-checked too; the crate denies warnings in them.
 test *args:
     {{ clippy }} cargo nextest run --locked {{ args }}
     {{ clippy }} cargo test --locked --doc
