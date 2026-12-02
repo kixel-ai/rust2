@@ -65,7 +65,8 @@ either, the lines that would are written commented out. Then, outside the reposi
   and the same secrets, the Portal token as `USERNAME` and `PASSWORD`, has the Portal
   validate the signed bundle and drops it unpublished.
 
-Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
+Releasing is pushing `<crate>-v<version>`, the crate's version. The generated workflow
+passes the tag as the builder's optional `tag` input, checked in `facts` before any target builds.
 Called without a tag, such as from a nightly, it runs everything up to publication.
 A release that failed while publishing is recovered with **Re-run failed jobs**, which keeps
 the run's successful build and its artifacts: each publishing job then finishes what the

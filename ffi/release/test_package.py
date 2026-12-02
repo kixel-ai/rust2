@@ -1386,6 +1386,11 @@ class Backend(unittest.TestCase):
              ["aarch64-apple-darwin", "x86_64-apple-ios", "x86_64-apple-ios-macabi"]),
             ("win32", "win-arm64", "ARM64", 8, None, "aarch64-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
             ("win32", "win32", "AMD64", 4, None, "i686-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
+            ("win32", "mingw_x86_64_ucrt_gnu", "AMD64", 8, None, "x86_64-pc-windows-gnu",
+             ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
+            ("win32", "mingw_aarch64_ucrt_llvm", "ARM64", 8, None, "aarch64-pc-windows-gnullvm",
+             ["aarch64-pc-windows-msvc", "x86_64-pc-windows-gnu"]),
+            ("win32", "mingw_i686", "AMD64", 4, None, "i686-pc-windows-gnu", ["x86_64-pc-windows-gnu"]),
         ]:
             (root / "pyproject.toml").write_text(package.pyproject([native, *foreign]))
             with self.subTest(platform=platform_tag, width=width), \

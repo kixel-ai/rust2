@@ -182,12 +182,18 @@ def check_target(target):
         native = (arch, width) == (machine, native_width) and host_abi in {"gnu", "musl", "gnueabihf", "musleabihf"} \
             and abi == f"unknown-linux-{host_abi}"
     elif sys.platform == "win32":
-        machine, native_width = {
-            "win32": ("i686", 4), "win-amd64": ("x86_64", 8), "win-arm64": ("aarch64", 8),
-        }.get(here, (None, None))
-        native = (arch, width) == (machine, native_width) and abi in {
-            "pc-windows-msvc", "pc-windows-gnu", "pc-windows-gnullvm",
-        }
+        compatible = {"pc-windows-gnu", "pc-windows-gnullvm"}
+        # MSYS2's wheel tags also name its CRT and compiler.
+        mingw = re.fullmatch(r"mingw_(i686|x86_64|aarch64)(?:_(?:msvcrt|ucrt))?(?:_(?:gnu|llvm))?", here)
+        if mingw:
+            machine = mingw[1]
+            native_width = 4 if machine == "i686" else 8
+        else:
+            machine, native_width = {
+                "win32": ("i686", 4), "win-amd64": ("x86_64", 8), "win-arm64": ("aarch64", 8),
+            }.get(here, (None, None))
+            compatible.add("pc-windows-msvc")
+        native = (arch, width) == (machine, native_width) and abi in compatible
     else:
         native = False
     if not native:
