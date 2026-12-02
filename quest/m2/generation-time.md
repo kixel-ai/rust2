@@ -35,13 +35,13 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   resolved, in the caller's profile. On a shared host, mbx's scheduler gates compiles on
   memory pressure for minutes, which is the host's, not the route's
   ([mbx-test-pool](/quest/m0/mbx-test-pool.md) tracks its whole-pool test reservations).
-- **TypeScript**: profiled on the body edit
-  ([results](/bench/generation/README.md#rust2-tss-translation)): lowering takes 1.4 s, of
-  which 60% reads every body of moq-net for what it writes, once in each of the two rounds
-  translation settles in, making the traces and parts of written types again for every
-  operand. Next: keep the first round's reading for the bodies it read, if what it judges
-  does not hang on what the round reached, and make each type's parts once a body. `tsc`
-  takes 0.2 to 0.4 s and rustc's analysis 0.2 to 0.9 s.
+- **TypeScript**: the translator keeps body write facts across rounds and makes each
+  written type's inline parts once per body. In the generation benchmark
+  ([results](/bench/generation/README.md#rust2-tss-translation)), paired compiler replays
+  saved about 8% CPU on the body and signature edits. Translation still sets the route's
+  time, at 3.75 to 4.12 wall s in the sequential post-change run. The caller's type check
+  and run together took about half a wall second. The split between rustc's analysis,
+  lowering, and the translator's own `tsc` check has yet to be profiled after this change.
 - **Lean**: `Rust.lean`, which no edit changes, is rechecked on every run for 2 to 4 s; the
   translation's 1.7 s is near the incremental check of moq-net.
 - **Proof**: the benchmark checks each consumer's result against values worked out by hand,
