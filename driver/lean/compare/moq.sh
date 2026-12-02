@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Translate moq-net's route algebra, `Path`, and kio's `Instant` with rust2-lean, fail if the
-# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check it with Lean, then replay
-# native Rust's outcomes on it (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
+# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check the DeadHop.lean
+# proof, then replay native Rust's outcomes (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
 # bounds, then every algebra call behind the route proof's checked-in vectors
 # (moq_vectors.rs).
 #
@@ -95,11 +95,12 @@ LEAN_DIFF_OUT=$work/out/cases.txt LEAN_VECTORS_OUT=$work/out/vectors.txt timed c
 unhook
 
 cd "$work/out"
-cp "$here/MoqDiff.lean" .
+cp "$here/DeadHop.lean" "$here/MoqDiff.lean" .
 export LEAN_PATH=.
 timed lean -o Rust.olean Rust.lean
 timed lean -o Kio.olean Kio.lean
 timed lean -o MoqPattern.olean MoqPattern.lean
 timed lean -o MoqNet.olean MoqNet.lean
+timed lean -DwarningAsError=true DeadHop.lean
 timed lean --run MoqDiff.lean cases.txt
 timed lean --run MoqDiff.lean vectors.txt

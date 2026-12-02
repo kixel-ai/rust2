@@ -682,6 +682,24 @@ def windows {α : Type} (s : Array α) (n : UInt64) : M (List (Array α)) :=
   if n = 0 then throw "window size must be non-zero"
   else pure ((List.range (s.size + 1 - n.toNat)).map fun i => s.extract i (i + n.toNat))
 
+/-- A nonzero window size returns one slice at each start where the whole window fits. -/
+@[spec] theorem windows_spec {α : Type} (s : Array α) (n : UInt64) :
+    ⦃⌜n ≠ 0⌝⦄ windows s n
+    ⦃⇓ ws => ⌜ws = (List.range (s.size + 1 - n.toNat)).map
+      (fun i => s.extract i (i + n.toNat))⌝⦄ := by
+  intro (h : n ≠ 0)
+  simp only [windows, h, ↓reduceIte]
+  rfl
+
+/-- Each returned window has the requested size. -/
+theorem window_size {α : Type} {s : Array α} {n : Nat} (hn : 0 < n)
+    {w : Array α} (hw : w ∈ (List.range (s.size + 1 - n)).map (fun i => s.extract i (i + n))) :
+    w.size = n := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
+  have := List.mem_range.mp hi
+  rw [Array.size_extract]
+  omega
+
 /-- `Iterator::enumerate`. -/
 def enumerate {α : Type} (l : List α) : List (UInt64 × α) :=
   (List.range l.length).zip l |>.map fun (i, x) => (i.toUInt64, x)
@@ -724,6 +742,20 @@ def lazyStep {α β : Type} (f : α → M (List β)) (l : List (Lazy α)) : List
 def lazyMap {α β : Type} (f : α → M β) : List (Lazy α) → List (Lazy β) :=
   lazyStep fun a => do pure [← f a]
 
+/-- Mapping ready items with a returning action yields the same thunks as mapping the values. -/
+theorem lazyMap_ready {α β : Type} (f : α → M β) (g : α → β) (xs : List α)
+    (h : ∀ x ∈ xs, Spec (f x) (· = g x)) :
+    lazyMap f (lazy xs) = lazy (xs.map g) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨_, hx, rfl⟩ := h x (by simp)
+    rw [show lazyMap f (lazy (x :: xs)) = _ :: lazyMap f (lazy xs) from rfl]
+    rw [ih (by simpa using fun y hy => h y (List.mem_cons_of_mem x hy))]
+    change (fun _ => flatMapM (fun a => do pure [← f a]) [x]) :: _ = _
+    simp [flatMapM, flatMapM.go, hx, lazy]
+    rfl
+
 /-- `Iterator::filter`. -/
 def lazyFilter {α : Type} (p : α → M Bool) : List (Lazy α) → List (Lazy α) :=
   lazyStep fun a => do pure (if ← p a then [a] else [])
@@ -744,6 +776,19 @@ def lazyRev {α : Type} (l : List (Lazy α)) : List (Lazy α) :=
 def lazyAny {α : Type} (g : α → M Bool) : List (Lazy α) → M Bool
   | [] => pure false
   | t :: r => do if ← (← t ()).anyM g then pure true else lazyAny g r
+
+/-- A pure predicate over ready items returns the ordinary existential test on their values. -/
+@[spec] theorem lazyAny_spec {α : Type} (g : α → Bool) (xs : List α) :
+    ⦃⌜True⌝⦄ lazyAny (pure ∘ g) (lazy xs) ⦃⇓ r => ⌜r = xs.any g⌝⦄ := by
+  have run : lazyAny (pure ∘ g) (lazy xs) = pure (xs.any g) := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      change lazyAny (pure ∘ g) (ready x :: lazy xs) = pure ((x :: xs).any g)
+      cases hx : g x <;> simp [lazyAny, ready, List.anyM, hx, ih]
+  rw [run]
+  intro _
+  rfl
 
 /-- `Iterator::all`, making items only until one fails. -/
 def lazyAll {α : Type} (g : α → M Bool) : List (Lazy α) → M Bool
@@ -1229,6 +1274,14 @@ def len {κ ν : Type} (m : BTreeMap κ ν) : UInt64 :=
 
 /-- `BTreeMap::keys`. -/
 def keys {κ ν : Type} (m : BTreeMap κ ν) : List κ := m.entries.map (·.1)
+
+/-- Extending the keys of a map preserves successful membership tests. -/
+theorem containsKey_mono {κ ν : Type} [Ord κ] {m n : BTreeMap κ ν}
+    (h : m.keys ⊆ n.keys) {k : κ} (hk : m.containsKey k) : n.containsKey k := by
+  simp only [containsKey, List.any_eq_true] at hk ⊢
+  obtain ⟨e, he, heq⟩ := hk
+  obtain ⟨e', he', hkey⟩ := List.mem_map.mp (h (List.mem_map_of_mem he))
+  exact ⟨e', he', hkey ▸ heq⟩
 
 /-- `BTreeMap::values`. -/
 def values {κ ν : Type} (m : BTreeMap κ ν) : List ν := m.entries.map (·.2)
