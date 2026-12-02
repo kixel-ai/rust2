@@ -90,12 +90,14 @@ a member of, whatever its package or `@file:JvmName`. The web package takes `web
 `wasm32-wasip1`, often the crate's own, which no Cargo fact says builds for the web, and
 `scope`; and an optional `web-check`, a
 TypeScript module importing the binding as `./web/<module>.ts` does beside an export,
-whose imports the consumer rewrites to the package's name. Its crate's version must be
-the release's. `features` and `example` apply to it when it is the crate's own; a web
-crate apart from it takes `web-features` and `web-example` instead. The React Native
-package takes `scope` alone, and a `react-native-check` is a TypeScript module importing
-the binding as `./react-native/<module>.ts` does beside an export, whose top-level await
-the consumer runs, and which prints through `console.log` and may end through
+whose imports the consumer rewrites to the package's name. The check runs on Node, Deno,
+Bun, and in Chrome's browser environment without a Node `process` global. To match a
+native transcript, pass each formatted line as one string to `console.log`. The web crate's
+version must match the release's. When `web-manifest-path` matches `manifest-path`, the web
+crate uses `features` and `example`. A separate crate takes `web-features` and `web-example`.
+The React Native package takes `scope` alone, and a `react-native-check` is a TypeScript
+module importing the binding as `./react-native/<module>.ts` does beside an export, whose
+top-level await the consumer runs, and which prints through `console.log` and may end through
 `process.exit`.
 Every check may instead name a directory holding the program as `check.py`, `check.c` or
 `check.cpp`, `check.kt`, `check.ts`, `check.swift`, `check.go`, or `check.dart`, beside the files it
@@ -366,9 +368,10 @@ the builder unpacks over its checkout before reading the checks.
     name, refused past JSR's 20 MiB. The example runs for `wasm32-wasip1` under Node's WASI,
     native Rust on the binding's target. A new npm project installs the tarball, as an
     app would, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
-    bundled by Vite and by webpack into a browser's script that Node runs, each finding the
-    module where `load` looks by default; and `deno publish --dry-run` checks the JSR
-    package, its types against Deno's included.
+    in Vite and webpack production bundles served to headless Chrome over HTTP under a
+    subdirectory. Each bundle loads the Wasm from its default URL and reports that URL if
+    the asset is missing. `deno publish --dry-run` checks the JSR package's types against
+    Deno's included types.
 14. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,
