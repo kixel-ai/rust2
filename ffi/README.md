@@ -2273,8 +2273,10 @@ loop, polling the origin's driver from it on each wake and at its deadline's `se
 and awaiting each read, whose wakes from moq-tokio's threads post to that loop.
 
 The C++ builds take `CXX`, or `c++`, with every warning an error and `-Wshadow`, which
-stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`
-from a developer environment, at `/W4` with `/permissive-`, and `/std:c++latest` for 23.
+stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`,
+at `/W4` with `/permissive-`, and `/std:c++latest` for 23. From a regular Windows Git Bash
+session, the C++ checks discover the installed x64 MSVC tools and Windows SDK. They use
+the active toolchain when run from a developer prompt.
 They link what rustc prints a program linking the library needs. Nightly runs
 `just ffi test cpp` and `just ffi moq-cpp` with Clang on Linux and macOS and with MSVC on
 Windows.
