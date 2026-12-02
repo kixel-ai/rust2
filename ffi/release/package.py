@@ -1292,17 +1292,6 @@ def wheel_host_timings(target):
     return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
 
 
-def desktop_cdylib(manifest, export_dir, lib, target, feature, env):
-    """Build the dynamic library packaged in a wheel or desktop jar."""
-    linux = "linux" in target
-    args = ["zigbuild"] if linux else ["rustc", "--lib", "--crate-type", "cdylib"]
-    built = cargo(manifest, *args, "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
-                  "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", export_dir / SHARED_DIR,
-                  *wheel_host_timings(target), "--features", feature, env=env)
-    sys.stderr.write(built.stderr)
-    return export_dir / SHARED_DIR / target / "release" / library_name(lib, target)
-
-
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files."""
     lib, version = info["lib"], info["version"]
@@ -2155,8 +2144,15 @@ def build(args):
                 # pyo3 builds each stable ABI without asking a CPython, which the host may lack.
                 env.pop("PYO3_PYTHON", None)
                 env["PYO3_NO_PYTHON"] = "1"
+                linux = "linux" in target
                 for abi, feature in backend.FEATURES.items():
-                    library = desktop_cdylib(args.manifest_path, through, lib, target, feature, env)
+                    # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
+                    built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
+                                  "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
+                                  "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
+                                  "--features", feature, env=env)
+                    sys.stderr.write(built.stderr)
+                    library = through / SHARED_DIR / target / "release" / library_name(lib, target)
                     with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
                         wheel = repair(write_wheel(inside, through, library, target, raw, abi), target, fixed,
                                        inside["epoch"])
@@ -3069,10 +3065,14 @@ def jvm_library(info, manifest, export_dir, target, out):
     env = reproducible(info, export_dir, target)
     if "apple" in target:
         env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_WHEEL
-    library = desktop_cdylib(manifest, export_dir, info["lib"], target, "kotlin", env)
+    linux = "linux" in target
+    built = cargo(manifest, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
+                  "--manifest-path", export_dir / "Cargo.toml", "--target", f"{target}.{GLIBC}" if linux else target,
+                  "--target-dir", export_dir / SHARED_DIR, *wheel_host_timings(target), "--features", "kotlin", env=env)
+    sys.stderr.write(built.stderr)
     dest = out / "jvm" / target
     dest.mkdir(parents=True)
-    shutil.copy(library, dest)
+    shutil.copy(export_dir / SHARED_DIR / target / "release" / library_name(info["lib"], target), dest)
 
 
 def android_example(info, args, out):
