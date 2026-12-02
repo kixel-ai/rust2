@@ -259,9 +259,9 @@ jobs:
           path: ffi/target/census
 
       # The C++ header again with Clang, at each standard and with exceptions and RTTI on
-      # and off. C stays GCC's, so the export the steps above built stays fresh.
+      # and off. Reuse the GCC-built archive from the Export step.
       - name: Clang
-        run: nix develop .#clang --command bash -c 'export CC=gcc; just ffi test cpp && just ffi moq-cpp'
+        run: nix develop .#clang --command bash -c 'export CC=gcc; just ffi test cpp && just ffi moq-cpp-run'
 
   # Every sampled type shape round-tripped in every language: the fixed set, then shapes
   # drawn from the day's seed, which a failure names to reproduce it. The gate runs a

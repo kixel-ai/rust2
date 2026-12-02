@@ -45,6 +45,8 @@ moq_rev := "1aa86d5e6d091848cb1848c702a911099706b1a4"
 # Deny a future hard error while the moq pin can still move, and ask rustc which native
 # libraries downstream linkers need.
 moq_rustflags := "-D recursion_depth_exceeding_limit --print=native-static-libs"
+moq_target := "target/export/moq/target"
+moq_static_target := moq_target / "static"
 
 # swift-collections 1.7.5, whose `UniqueArray` the generated Swift imports.
 swift_collections_rev := "f96b909e1a9e469620bc5037c1e24e00153f376f"
@@ -458,7 +460,7 @@ moq checkout="": (moq-export checkout)
     set -euo pipefail
     {{ quote(just_executable()) }} moq-cpp-run
     out=target/export/moq
-    read -ra native < target/moq-native
+    read -ra native < "$out/target/moq-native"
     cc -std=c11 -pedantic -Wall -Wextra -Werror -I "$out/include" moq/moq.c "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-test
     target/moq-test
     # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds alone.
@@ -513,38 +515,40 @@ moq-node-run:
 
 # Export moq's crates' C ABI, build its static library in release, and run moq/moq.cpp against it with $CXX or the platform's compiler: MSVC's on Windows, from a developer environment.
 moq-cpp checkout="": (moq-static checkout)
-    {{ quote(just_executable()) }} moq-cpp-run
+    {{ quote(just_executable()) }} moq-cpp-run {{ moq_static_target }}
 
 # Run moq/moq.cpp against the built export.
 [private]
-moq-cpp-run:
+moq-cpp-run build=moq_target:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    read -ra native < target/moq-native
+    build={{ quote(build) }}
+    read -ra native < "$build/moq-native"
     # The C++ header at OBS's standard, without exceptions or RTTI.
     if [ "{{ os_family() }}" = windows ]; then
         # Git Bash would read a flag that starts with a slash, such as rustc's /defaultlib, as a path.
-        MSYS2_ARG_CONV_EXCL='*' cl -nologo -std:c++17 -permissive- -W4 -WX -MD -EHs-c- -D_HAS_EXCEPTIONS=0 -GR- -I "$out/include" moq/moq.cpp -Fotarget/moq-cpp-test.obj -Fetarget/moq-cpp-test.exe -link "$out/target/release/moq.lib" "${native[@]}"
+        MSYS2_ARG_CONV_EXCL='*' cl -nologo -std:c++17 -permissive- -W4 -WX -MD -EHs-c- -D_HAS_EXCEPTIONS=0 -GR- -I "$out/include" moq/moq.cpp -Fotarget/moq-cpp-test.obj -Fetarget/moq-cpp-test.exe -link "$build/release/moq.lib" "${native[@]}"
     else
         # -Wshadow stands in for MSVC's warnings that a name hides another.
-        "${CXX:-c++}" -std=c++17 -fno-exceptions -fno-rtti -pedantic -Wall -Wextra -Wshadow -Werror -I "$out/include" moq/moq.cpp "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-cpp-test
+        "${CXX:-c++}" -std=c++17 -fno-exceptions -fno-rtti -pedantic -Wall -Wextra -Wshadow -Werror -I "$out/include" moq/moq.cpp "$build/release/libmoq.a" "${native[@]}" -o target/moq-cpp-test
     fi
     target/moq-cpp-test
 
 # Export moq's crates' C ABI, build its static library in release, and run moq/moq.swift against it with Swift on PATH: Apple's on macOS.
 moq-swift checkout="": (moq-static checkout)
-    {{ quote(just_executable()) }} moq-swift-run
+    {{ quote(just_executable()) }} moq-swift-run {{ moq_static_target }}
 
 # Build the exported Swift as the module Moq, and run moq/moq.swift against it.
 [private]
-moq-swift-run:
+moq-swift-run build=moq_target:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    read -ra native < target/moq-native
+    build={{ quote(build) }}
+    read -ra native < "$build/moq-native"
     {{ quote(just_executable()) }} swift-module
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -parse-as-library -I target/swift -I target/swift-collections/build -I "$out/swift" moq/moq.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-swift-test
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -parse-as-library -I target/swift -I target/swift-collections/build -I "$out/swift" moq/moq.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$build/release/libmoq.a" "${native[@]}" -o target/moq-swift-test
     target/moq-swift-test
 
 # Build target/export/moq's Swift as the module Moq in target/swift, at Swift 6's language mode. Its deployment target is the oldest its `Swift.Duration` allows.
@@ -715,7 +719,7 @@ rn-program dir script:
         macos) hermesvm=libhermesvm.dylib ;;
         *) hermesvm=libhermesvm.so ;;
     esac
-    read -ra native < target/moq-native
+    read -ra native < "$out/target/moq-native"
     c++ -std=c++17 -O2 -Wall -Wextra -Werror -DRUST2_PREFIX_NS=rust2_moq -DRUST2_GLOBAL='"__rust2_moq"' -DRUST2_HEADER='"moq_jsi.h"' \
         -I "$out/include" -I "$dir/react-native/cpp" -isystem "$hermes/API" -isystem "$hermes/API/jsi" -isystem "$hermes/public" \
         -isystem "$hermes/include" -isystem "$hermes/build/lib/config" "$dir/react-native/cpp/moq_jsi.cpp" tests/rn_host.cpp \
@@ -874,17 +878,20 @@ moq-web checkout="": (standin checkout "web")
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/export/moq-web
     cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml --target wasm32-wasip1 --features web
 
-# Build the static library for C++ and Swift, reusing the full export's release dependencies.
+# Build the static library for C++ and Swift in a separate target directory so switching
+# between the standalone checks and the full export keeps both builds fresh.
 [private]
 moq-static checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
+    build={{ quote(moq_static_target) }}
+    mkdir -p "$build"
     export RUSTFLAGS="{{ moq_rustflags }}"
-    cargo rustc --locked --quiet --release --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib 2>&1 | tee target/moq-build.log
-    sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
+    cargo rustc --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$build" --lib --crate-type staticlib 2>&1 | tee "$build/moq-build.log"
+    sed -n 's/^note: native-static-libs: //p' "$build/moq-build.log" > "$build/moq-native"
 
-# Export moq's crates' C ABI into target/export/moq and build it, with the libraries a program linking it needs besides in target/moq-native.
+# Export moq's crates' C ABI into target/export/moq and build it, with its native linker flags beside the build.
 [private]
 moq-export checkout="": (moq-write checkout)
     #!/usr/bin/env bash
@@ -904,8 +911,8 @@ moq-export checkout="": (moq-write checkout)
     rm -f "$out/python/$lib"
     mv "$out/target/release/$lib" "$out/python/$lib"
     # The library the C programs link, and the shared one Dart and C# load.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee target/moq-build.log
-    sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
+    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee "$out/target/moq-build.log"
+    sed -n 's/^note: native-static-libs: //p' "$out/target/moq-build.log" > "$out/target/moq-native"
     # Kotlin's and Node's, each as a release builds it, with its feature alone, so it exports no
     # C function and the bench times what ships. Each in a target directory of its own, as
     # cargo keeps one fingerprint of a package across its features, and a rerun would build
