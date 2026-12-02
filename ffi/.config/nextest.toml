@@ -28,6 +28,11 @@ priority = 50
 filter = "test(=corpus::nightly)"
 slow-timeout = { period = "60s", terminate-after = 100 }
 
+# Keep the seed range and replay command in the nightly log even on a pass.
+[[profile.nightly.overrides]]
+filter = "test(=api_protocol_nightly) | test(=api_go_protocol_nightly)"
+success-output = "immediate"
+
 [[profile.nightly.overrides]]
 filter = "all()"
 slow-timeout = { period = "60s", terminate-after = 50 }

@@ -153,17 +153,52 @@ def host(crate):
     return re.search(r"^host: (\S+)$", version.stdout, re.M).group(1)
 
 
-def check_arch(target):
-    """Refuse a target of another architecture than this 64-bit Python's, such as an x86_64
-    Python emulated on an arm64 Mac or Windows, whose Rust builds for arm64."""
-    if struct.calcsize("P") != 8:
-        return
-    here = (sysconfig.get_platform() if os.name == "nt" else platform.machine()).lower()
-    here = {"amd64": "x86_64", "win-amd64": "x86_64", "arm64": "aarch64", "win-arm64": "aarch64"}.get(here, here)
-    arch = target.split("-")[0]
-    if {here, arch} <= {"x86_64", "aarch64"} and here != arch:
-        raise SystemExit(f"this Python runs {here} code, but Rust builds for {target}: "
-                         f"set CARGO_BUILD_TARGET to the {here} target")
+def python_platform(width):
+    """CPython's platform as pip names it on a 64-bit Linux kernel hosting a 32-bit Python."""
+    tag = sysconfig.get_platform()
+    if width == 4:
+        tag = {"linux-x86_64": "linux-i686", "linux-aarch64": "linux-armv8l"}.get(tag, tag)
+    return tag
+
+
+def check_target(target):
+    """Require a desktop target whose OS, ABI, and architecture match this Python."""
+    width = struct.calcsize("P")
+    here = python_platform(width)
+    arch, _, abi = target.partition("-")
+    if sys.platform == "darwin":
+        # A universal Python's platform tag names both slices, but a process loads one.
+        machine = platform.machine()
+        machine = {"arm64": "aarch64"}.get(machine, machine)
+        native = abi == "apple-darwin" and arch in MACOS_FLOORS and (arch, width) == (machine, 8)
+    elif sys.platform == "linux":
+        # The build's host tuple names the C ABI, including musl and 32-bit hard float.
+        host = sysconfig.get_config_var("HOST_GNU_TYPE") or ""
+        host_abi = host.partition("-linux-")[2]
+        machine, native_width = {
+            "linux-x86_64": ("x86_64", 8), "linux-aarch64": ("aarch64", 8), "linux-i686": ("i686", 4),
+            "linux-armv7l": ("armv7", 4), "linux-armv8l": ("armv7", 4),
+        }.get(here, (None, None))
+        native = (arch, width) == (machine, native_width) and host_abi in {"gnu", "musl", "gnueabihf", "musleabihf"} \
+            and abi == f"unknown-linux-{host_abi}"
+    elif sys.platform == "win32":
+        compatible = {"pc-windows-gnu", "pc-windows-gnullvm"}
+        # MSYS2's wheel tags also name its CRT and compiler.
+        mingw = re.fullmatch(r"mingw_(i686|x86_64|aarch64)(?:_(?:msvcrt|ucrt))?(?:_(?:gnu|llvm|clang))?", here)
+        if mingw:
+            machine = mingw[1]
+            native_width = 4 if machine == "i686" else 8
+        else:
+            machine, native_width = {
+                "win32": ("i686", 4), "win-amd64": ("x86_64", 8), "win-arm64": ("aarch64", 8),
+            }.get(here, (None, None))
+            compatible.add("pc-windows-msvc")
+        native = (arch, width) == (machine, native_width) and abi in compatible
+    else:
+        native = False
+    if not native:
+        raise SystemExit(f"Rust target {target} is incompatible with this Python ({here}, {width * 8}-bit): "
+                         "set CARGO_BUILD_TARGET to an exported target that runs here")
 
 
 def platform_tag(target, env):
@@ -183,11 +218,7 @@ def platform_tag(target, env):
         env["MACOSX_DEPLOYMENT_TARGET"] = f"{major}.{minor}"
         # From macOS 11, pip's tags name each major version's .0 alone.
         return f"macosx_{major}_{minor if major < 11 else 0}_{'arm64' if arch == 'aarch64' else arch}"
-    tag = sysconfig.get_platform()
-    # As pip's tags name a 32-bit Python on a 64-bit Linux kernel.
-    if struct.calcsize("P") == 4:
-        tag = {"linux-x86_64": "linux-i686", "linux-aarch64": "linux-armv8l"}.get(tag, tag)
-    return re.sub(r"[-. ]", "_", tag)
+    return re.sub(r"[-. ]", "_", python_platform(struct.calcsize("P")))
 
 
 def dynamic_crt(target, env):
@@ -221,7 +252,7 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     if target not in exported:
         raise SystemExit(f"this package builds for the targets it was exported for, {', '.join(exported)}, "
                          f"not {target}: set CARGO_BUILD_TARGET to one that runs here")
-    check_arch(target)
+    check_target(target)
     # A free-threaded CPython loads only an `abi3t` extension, which it has from 3.15.
     abi = "abi3t" if sysconfig.get_config_var("Py_GIL_DISABLED") else "abi3"
     floor = python_floor(manifest, abi)

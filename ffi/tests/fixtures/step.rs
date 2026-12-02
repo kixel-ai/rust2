@@ -70,9 +70,8 @@ impl Step<'_> {
 	}
 
 	/// Runs `check`, which runs programs as `cmd` does over `reads` and panics where what one
-	/// did is wrong, unless it passed last with the same key: as each run writes nothing the
-	/// check reads afterwards, a pass is all there is to replay. A check that fails keeps no
-	/// stamp.
+	/// did is wrong, unless it passed last with the same key and its writes are intact.
+	/// A check that fails keeps no stamp.
 	pub(crate) fn check(&self, cmd: &Command, check: impl FnOnce()) {
 		let key = key(cmd, self.reads);
 		if self.replay(&key).is_some() {
