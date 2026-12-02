@@ -17,7 +17,6 @@ Each project lives in its own top-level directory; the [quest tree](quest/README
 
 PRs target `main`.
 Run `just ci` before every push.
-Outside the dev shell, run `just` as `nix develop --command just ...`: the shell's tools on `PATH` alone lack its variables (`PKG_CONFIG_PATH`, `NIX_LDFLAGS`, ...).
 
 Review rounds run one local reviewer, `quest review --harness codex`, or `--harness claude` when Codex changed the branch last.
 
