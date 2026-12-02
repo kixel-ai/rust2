@@ -100,7 +100,7 @@ already pays and a batch amortizes.
 
 ## Waiting
 
-- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; advance it by running `/quest-plan` in moq-dev/moq on the follow-up https://github.com/kixel-ai/rust2/pull/1112 lists, which files the request there; check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; moq tracks it as [`quest/m3/group-batch-frames.md`](https://github.com/moq-dev/moq/blob/main/quest/m3/group-batch-frames.md); check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
 - moq-dev/moq: `Frame::created` becomes a `pub` field (dropping the `created()` getter), so `Frame` crosses as an ordinary record and `Vec<Frame>` and `&[Frame]` need no sealed record. Moq's `main` has it as of 2026-12-01, but `ffi/justfile`'s `moq_rev` (`1aa86d5e`, 826 commits behind) does not; check that `moq_rev` reaches a moq whose `rs/moq-net/src/model/frame.rs` has `pub created`.
 
 ## Required
