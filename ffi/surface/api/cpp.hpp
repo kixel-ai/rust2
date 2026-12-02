@@ -1844,6 +1844,7 @@ namespace api {
 	inline ::api::yielded_future yielded(::std::uint32_t value);
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
 	template <class F0> inline ::api::within_future within(::std::uint32_t polls, F0 future_);
+	template <class F0> inline ::api::within_at_future within_at(const ::api::Stamp &now, const ::api::Stamp &deadline, F0 future_);
 	inline ::api::result<::api::Stamp, ::api::Stamp> past(const ::api::Stamp &at, const ::api::Stamp &deadline);
 	inline ::api::result<::std::uint32_t, ::std::uint32_t> odd(::std::uint32_t n);
 	inline ::api::result<::api::Moment, ::api::buf> moment_at(::std::uint64_t ticks, ::std::uint64_t rate);
@@ -2684,6 +2685,7 @@ namespace api {
 	using yielded_future = ::api::future<detail::yielded_future_op>;
 	using after_future = ::api::future<detail::after_future_op>;
 	using within_future = ::api::future<detail::within_future_op>;
+	using within_at_future = ::api::future<detail::within_at_future_op>;
 	using counted_future = ::api::future<detail::counted_future_op>;
 	using log_later_future = ::api::future<detail::log_later_future_op>;
 	using local_or_new_later_future = ::api::future<detail::local_or_new_later_future_op>;

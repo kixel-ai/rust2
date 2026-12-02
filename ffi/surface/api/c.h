@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xa142f492ef615bc3ULL)
+#define API_CONTRACT ((uint64_t)0xfcd65277ecfa71e5ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2522,6 +2522,11 @@ API_MUST_USE api_within_future *api_within(uint32_t polls, api_foreign_future fu
 API_MUST_USE api_poll api_within_start(uint32_t polls, api_foreign_future future_, api_Error *err, api_within_future **future);
 API_MUST_USE api_poll api_within_poll(api_within_future *future, api_waker waker, api_Error *err);
 void api_within_future_free(api_within_future *future);
+typedef struct api_within_at_future api_within_at_future;
+API_MUST_USE api_within_at_future *api_within_at(api_Stamp now, api_Stamp deadline, api_foreign_future future_);
+API_MUST_USE api_poll api_within_at_start(api_Stamp now, api_Stamp deadline, api_foreign_future future_, api_Error *err, api_within_at_future **future);
+API_MUST_USE api_poll api_within_at_poll(api_within_at_future *future, api_waker waker, api_Error *err);
+void api_within_at_future_free(api_within_at_future *future);
 API_MUST_USE bool api_past(api_Stamp at, api_Stamp deadline, api_Stamp *out, api_Stamp *err);
 API_MUST_USE bool api_odd(uint32_t n, uint32_t *out, uint32_t *err);
 API_MUST_USE bool api_moment_at(uint64_t ticks, uint64_t rate, api_Moment *out, api_buf *err);

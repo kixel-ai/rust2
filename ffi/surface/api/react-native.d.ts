@@ -2227,6 +2227,7 @@ export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
+export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): rt.Result<Stamp, Stamp>;
 export declare function odd(n: number): rt.Result<number, number>;
 export declare function momentAt(ticks: rt.u64, rate: rt.u64): rt.Result<Moment, string>;

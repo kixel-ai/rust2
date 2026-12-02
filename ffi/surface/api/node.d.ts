@@ -2271,6 +2271,7 @@ export declare function p_poll_tripled_homed(f: number, w$: number): [boolean, n
 export declare function p_unescaped_later(f: number, w$: number): [boolean, string];
 export declare function p_unescaped_maybe(f: number, w$: number): [boolean, string | undefined];
 export declare function p_within(f: number, w$: number): [boolean, rt.Result<undefined, Error_>];
+export declare function p_within_at(f: number, w$: number): [boolean, rt.Result<undefined, Error_>];
 export declare function p_yielded(f: number, w$: number): [boolean, number];
 export declare function r_Atlas(p: number, o: boolean): Atlas;
 export declare function r_Boxed_u16(p: number, o: boolean): BoxedU16;
@@ -2930,6 +2931,7 @@ export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
+export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): rt.Result<Stamp, Stamp>;
 export declare function odd(n: number): rt.Result<number, number>;
 export declare function momentAt(ticks: rt.u64, rate: rt.u64): rt.Result<Moment, string>;

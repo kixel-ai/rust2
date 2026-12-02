@@ -2389,6 +2389,7 @@ namespace Api {
 		public static ValueTask<uint> Yielded(uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
 		public static ValueTask Within(uint polls, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask WithinAt(Stamp now, Stamp deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static Stamp Past(Stamp at, Stamp deadline);
 		public static uint Odd(uint n);
 		public static Moment MomentAt(ulong ticks, ulong rate);
