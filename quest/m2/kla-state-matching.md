@@ -20,6 +20,13 @@ Guidance:
 - Measure throughput (states/sec), peak RSS / bytes per state, and exact state/edge counts on representative `moq` safety and liveness models across small, medium, and large state spaces.
 - Summarize the trade-off (including whether exact `Eq` should be default, opt-in, or replaced by 128-bit fingerprints by default with exact opt-in for custom `Hash` checking) and record the maintainer's pick.
 
+## Waiting
+
+- Maintainer: choose the collision-safety design. The [measurement report](../../kla/bench/state-matching/README.md)
+  recommends a 128-bit default with opt-in exact matching. The alternatives are exact matching by
+  default for a deterministic guarantee, or the current 64-bit default with opt-in exact matching
+  to minimize the default's memory use. Record the pick before closing this quest.
+
 ## Closes
 
 - [#1190](https://github.com/kixel-ai/rust2/issues/1190)
