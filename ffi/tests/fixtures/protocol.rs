@@ -7,9 +7,10 @@
 pub mod model;
 
 use std::io::Read;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub use model::{Profile, Script};
 
@@ -21,6 +22,83 @@ pub fn scripts(first: u64, count: u64, len: usize, profile: Profile) -> Vec<Scri
 	(first..first + count)
 		.map(|seed| model::script(seed, len, profile))
 		.collect()
+}
+
+const NIGHTLY_SLOT: Duration = Duration::from_secs(6 * 60 * 60);
+const C_SEEDS: u64 = 20_000;
+const GO_SEEDS: u64 = 5_000;
+const NIGHTLY_STEPS: usize = 400;
+const SEED_ENV: &str = "RUST2_PROTOCOL_SEED";
+
+/// Surfaces whose nightly batches draw new seeds each UTC slot.
+#[derive(Clone, Copy)]
+pub enum Nightly {
+	C,
+	Go,
+}
+
+impl Nightly {
+	fn seeds(self, elapsed: Duration) -> RangeInclusive<u64> {
+		let first = elapsed.as_secs() / NIGHTLY_SLOT.as_secs() * (C_SEEDS + GO_SEEDS);
+		match self {
+			Self::C => first..=first + C_SEEDS - 1,
+			Self::Go => first + C_SEEDS..=first + C_SEEDS + GO_SEEDS - 1,
+		}
+	}
+
+	/// Run the current slot's batch, or execute exactly the requested seed on this driver.
+	pub fn check(self, dir: &Path, build: impl FnOnce() -> PathBuf) {
+		let (test, profile) = match self {
+			Self::C => ("api_protocol_nightly", Profile::C),
+			Self::Go => ("api_go_protocol_nightly", Profile::GO),
+		};
+		let seed = match std::env::var(SEED_ENV) {
+			Ok(value) => Some(
+				value
+					.parse::<u64>()
+					.unwrap_or_else(|err| panic!("{SEED_ENV}={value:?} must be a u64: {err}")),
+			),
+			Err(std::env::VarError::NotPresent) => None,
+			Err(err) => panic!("reading {SEED_ENV}: {err}"),
+		};
+		let (dir, seeds) = if let Some(seed) = seed {
+			eprintln!("{test} replays seed {seed}\n{}", replay(test, seed));
+			(dir.join("replay"), seed..=seed)
+		} else {
+			let seeds = self.seeds(SystemTime::now().duration_since(UNIX_EPOCH).unwrap());
+			eprintln!(
+				"{test} runs seeds {seeds:?}\nTo replay one seed, for example:\n{}",
+				replay(test, *seeds.start())
+			);
+			(dir.to_path_buf(), seeds)
+		};
+		let exe = build();
+		let scripts: Vec<_> = seeds.map(|seed| model::script(seed, NIGHTLY_STEPS, profile)).collect();
+		// Reuse a bounded set of filenames as the seeds change each slot.
+		let paths = write(&dir, &scripts, |index, _| index);
+		let check = || check_each(&scripts, &paths, |_| Command::new(&exe), Some(test));
+		if seed.is_some() {
+			// An explicit replay must execute even after a pass, to exercise scheduling again.
+			check();
+		} else {
+			verdict(&dir, &paths, &[], &Command::new(&exe), check);
+		}
+	}
+}
+
+fn replay(test: &str, seed: u64) -> String {
+	format!(
+		"{SEED_ENV}={seed} nix develop --command just ffi test --profile nightly --run-ignored only --test fixtures -- --exact {test}"
+	)
+}
+
+#[test]
+fn nightly_seed_ranges() {
+	let before = NIGHTLY_SLOT - Duration::from_secs(1);
+	assert_eq!(Nightly::C.seeds(before), 0..=19_999);
+	assert_eq!(Nightly::Go.seeds(before), 20_000..=24_999);
+	assert_eq!(Nightly::C.seeds(NIGHTLY_SLOT), 25_000..=44_999);
+	assert_eq!(Nightly::Go.seeds(NIGHTLY_SLOT), 45_000..=49_999);
 }
 
 /// Fail unless `scripts` make every kind of handle and meet every outcome, each status
@@ -76,18 +154,20 @@ pub fn covered(scripts: &[Script]) {
 /// replays its pass while the driver, the scripts, what the model expects of them, and
 /// `reads`, all the driver loads besides its runtime, are unchanged.
 pub fn check(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn(&Path) -> Command) {
-	let paths = write(dir, scripts);
-	verdict(dir, &paths, reads, &driver(dir), || check_each(scripts, &paths, driver));
+	let paths = write(dir, scripts, |_, script| script.seed);
+	verdict(dir, &paths, reads, &driver(dir), || {
+		check_each(scripts, &paths, driver, None)
+	});
 }
 
 /// Each script, written in `dir`, by its path there, and the transcripts the model expects of
 /// them all, written in `dir/expected.txt`, which a verdict reads besides.
-fn write(dir: &Path, scripts: &[Script]) -> Vec<PathBuf> {
+fn write(dir: &Path, scripts: &[Script], file_id: impl Fn(u64, &Script) -> u64) -> Vec<PathBuf> {
 	let mut expected = String::new();
-	let paths = scripts
-		.iter()
-		.map(|script| {
-			let path = dir.join(format!("script-{}.txt", script.seed));
+	let paths = (0..)
+		.zip(scripts)
+		.map(|(index, script)| {
+			let path = dir.join(format!("script-{}.txt", file_id(index, script)));
 			super::step::write(&path, script.text());
 			expected += &format!("seed {}\n{}", script.seed, script.transcript());
 			path
@@ -118,9 +198,14 @@ fn verdict(dir: &Path, paths: &[PathBuf], reads: &[&Path], cmd: &Command, check:
 	step.check(cmd, check);
 }
 
-fn check_each(scripts: &[Script], paths: &[PathBuf], driver: impl Fn(&Path) -> Command) {
+fn check_each(scripts: &[Script], paths: &[PathBuf], driver: impl Fn(&Path) -> Command, nightly: Option<&str>) {
 	for (script, path) in scripts.iter().zip(paths) {
-		let output = within(driver(path).arg(path), &path.display().to_string());
+		let replay = || {
+			nightly.map_or_else(String::new, |test| {
+				format!("\nReplay with:\n{}", replay(test, script.seed))
+			})
+		};
+		let output = within(driver(path).arg(path), || format!("{}{}", path.display(), replay()));
 		let stdout = String::from_utf8_lossy(&output.stdout);
 		if output.status.success() && stdout == script.transcript() {
 			continue;
@@ -130,9 +215,10 @@ fn check_each(scripts: &[Script], paths: &[PathBuf], driver: impl Fn(&Path) -> C
 			false => difference(script, &stdout),
 		};
 		panic!(
-			"script {} ({}) differs from the model{why}\nstderr:\n{}",
+			"script {} ({}) differs from the model{why}{}\nstderr:\n{}",
 			script.seed,
 			path.display(),
+			replay(),
 			String::from_utf8_lossy(&output.stderr),
 		);
 	}
@@ -144,7 +230,7 @@ const DEADLINE: Duration = Duration::from_secs(20 * 60);
 
 /// `cmd`'s output once it exits, killing it past [`DEADLINE`] and failing with `what`, the
 /// scripts it was running.
-fn within(cmd: &mut Command, what: &str) -> Output {
+fn within(cmd: &mut Command, what: impl Fn() -> String) -> Output {
 	// Its own process group, so the deadline ends what it starts too, such as the JVM the
 	// `kotlin` launcher runs, which would otherwise hold its pipes open.
 	#[cfg(unix)]
@@ -153,7 +239,7 @@ fn within(cmd: &mut Command, what: &str) -> Output {
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.spawn()
-		.unwrap_or_else(|err| panic!("running {cmd:?}: {err}"));
+		.unwrap_or_else(|err| panic!("running {cmd:?}: {err}\n{}", what()));
 	// Read both pipes as the child writes, so neither fills and stalls it.
 	let read = |pipe: Option<Box<dyn Read + Send>>| {
 		std::thread::spawn(move || {
@@ -179,7 +265,8 @@ fn within(cmd: &mut Command, what: &str) -> Output {
 			let _ = child.wait();
 			let stderr = stderr.join().unwrap();
 			panic!(
-				"{what} never finished within {DEADLINE:?}\nstderr:\n{}",
+				"driver never finished within {DEADLINE:?} running {}\nstderr:\n{}",
+				what(),
 				String::from_utf8_lossy(&stderr)
 			);
 		}
@@ -202,7 +289,7 @@ const BATCH: usize = 500;
 /// whose startup costs more than a script does: the model's transcript must match each. The
 /// check replays its pass as [`check`] does.
 pub fn check_all(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn() -> Command) {
-	let paths = write(dir, scripts);
+	let paths = write(dir, scripts, |_, script| script.seed);
 	verdict(dir, &paths, reads, &driver(), || check_batches(scripts, &paths, driver));
 }
 
@@ -211,8 +298,9 @@ fn check_batches(scripts: &[Script], paths: &[PathBuf], driver: impl Fn() -> Com
 		for path in paths {
 			let _ = std::fs::remove_file(out(path));
 		}
-		let what = format!("the {} scripts from {}", paths.len(), paths[0].display());
-		let output = within(driver().args(paths), &what);
+		let output = within(driver().args(paths), || {
+			format!("the {} scripts from {}", paths.len(), paths[0].display())
+		});
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		for (script, path) in batch.iter().zip(paths) {
 			let got = std::fs::read_to_string(out(path)).unwrap_or_default();
