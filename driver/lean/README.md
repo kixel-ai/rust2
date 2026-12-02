@@ -73,7 +73,7 @@ Refused at the span: recursion, a closure that changes what it captures passed o
 ## Proofs
 
 A property is a `Rust.Spec m p`: `m` returns a value satisfying `p`, with no panic and no loop that never ends.
-A proof states each helper as a `Std.Do` triple, `⦃⌜pre⌝⦄ f x ⦃⇓ v => ⌜post v⌝⦄`, and proves it with `rust_spec [f]`, which steps through `f`'s binds, `if`s, and `match`es as Aeneas's `step*` does, takes each call's `@[spec]` triple, and tries `rust_arith`, linear arithmetic over unsigned integers' values, on what each step leaves; a goal it cannot close returns to the proof.
+A proof states each helper as a `Std.Do` triple, `⦃⌜pre⌝⦄ f x ⦃⇓ v => ⌜post v⌝⦄`, and proves it with `rust_spec [f]`, which steps through `f`'s binds, `if`s, and `match`es as Aeneas's `step*` does, takes each call's `@[spec]` triple, and tries `rust_arith`, linear arithmetic over the values of unsigned integers up to `u64`, on what each step leaves; a goal it cannot close returns to the proof.
 The prelude's `@[spec]` triples cover `+?`, `-?`, and `*?`, so an overflow check is a range for `rust_arith` to prove.
 A loop's theorem rewrites with the loop's equation, passes itself to `rust_spec` for the recursive call, and gives a `termination_by` measure, which `decreasing_by all_goals rust_arith` proves.
 A predicate the precondition names is `@[simp]`, so `rust_arith` sees through it, and `Rust.Spec.of_triple` turns a triple into a `Spec`.

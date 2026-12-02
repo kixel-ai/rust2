@@ -1432,8 +1432,8 @@ instance : Scalar Int128 where
     simp only [Int128.toInt] at *
     rw [BitVec.toInt_mul, Int.bmod_eq_of_le] <;> omega
 
-/-- Closes a goal that follows from its hypotheses by linear arithmetic on unsigned
-integers' values, after unfolding `@[simp]` definitions, a range check's bounds, a panic's
+/-- Closes a goal that follows from its hypotheses by linear arithmetic on the values of
+unsigned integers up to `UInt64` (not `UInt128`), after unfolding `@[simp]` definitions, a range check's bounds, a panic's
 postcondition, and membership in a pushed `Array`. -/
 macro "rust_arith" : tactic => `(tactic| (
   simp_all +zetaDelta [Scalar.val, Scalar.lo, Scalar.hi, ExceptConds.false, Array.mem_push,
