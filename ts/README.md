@@ -6,8 +6,9 @@ A rustc driver that translates a subset of Rust to TypeScript with source maps, 
 rust2-ts --config ts.toml (--out dir | --census file.md) [--manifest-path Cargo.toml] [-- cargo args]
 ```
 
-It runs `cargo check` on the package with itself as `RUSTC_WRAPPER`, for
-`wasm32-unknown-unknown`, against std checked from source with every function's MIR. The flake's
+It runs `cargo check` on the package for `wasm32-unknown-unknown`, against std checked
+from source with every function's MIR. It wraps the configured library's compilation
+and offers dependency compilations to the caller's compiler cache. The flake's
 package and dev shell check it once per toolchain and pass it as `RUST2_TS_SYSROOT`; without
 that, each target directory checks it with `-Zbuild-std`, which needs the toolchain's `rust-src`. Where the
 package builds with getrandom or uuid, which refuse wasm32 until a binary picks their source of randomness, cargo checks it

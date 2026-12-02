@@ -13,16 +13,18 @@ use crate::config::{self, Config};
 use crate::{check, cli, lower, program};
 
 /// The compiler's path, which names the commit its std's prebuilt files remap to.
-pub(crate) static RUSTC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+pub(crate) static RUSTC: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// Run as rustc, with `args` as cargo passed them.
 pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
-	let rustc = if matches!(invocation, Invocation::Wrapper) {
-		&args[1]
-	} else {
-		&args[0]
+	let rustc = match &invocation {
+		Invocation::Wrapper => Some(PathBuf::from(&args[1])),
+		Invocation::Workspace { exe, .. } => Some(exe.clone()),
+		Invocation::Direct => None,
 	};
-	let _ = RUSTC.set(rustc.clone());
+	if let Some(rustc) = rustc {
+		let _ = RUSTC.set(rustc);
+	}
 	invocation.run("rust2-ts", args, sysroot, |args, _| {
 		Ok(Translate::for_args(args)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 	})

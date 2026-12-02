@@ -1,9 +1,8 @@
 //! rust2-ts: translate a documented Rust subset to readable TypeScript.
 //!
-//! The binary is two programs. Run directly, it is the CLI: it runs cargo on the
-//! configured package with itself as `RUSTC_WRAPPER`. Run by cargo as that wrapper, it
-//! is rustc, which translates the configured crate after type and borrow checking and
-//! compiles every other crate as rustc would.
+//! The CLI runs cargo on the configured package. As cargo's compiler or wrapper,
+//! the binary compiles as rustc would and translates the configured crate after
+//! type and borrow checking.
 
 #![feature(rustc_private)]
 

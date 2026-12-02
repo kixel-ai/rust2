@@ -84,6 +84,45 @@ fn direct_compiler_reads_an_argfile_and_uses_the_wasm_sysroot() {
 	);
 }
 
+#[test]
+fn checks_a_selected_package_outside_the_manifest_workspace() {
+	let dir = scratch().join("nonmember");
+	for (name, dependencies, source) in [
+		(
+			"entry",
+			"[dependencies]\nexternal-fixture = { path = '../external-fixture' }\n",
+			"pub use external_fixture::example;",
+		),
+		("external-fixture", "", "pub fn example(value: u32) -> u32 { value }"),
+	] {
+		let package = dir.join(name);
+		std::fs::create_dir_all(package.join("src")).unwrap();
+		std::fs::write(
+			package.join("Cargo.toml"),
+			format!("[package]\nname = '{name}'\nversion = '0.0.0'\nedition = '2024'\n[workspace]\n{dependencies}"),
+		)
+		.unwrap();
+		std::fs::write(package.join("src/lib.rs"), source).unwrap();
+	}
+	let config = dir.join("ts.toml");
+	std::fs::write(&config, "package = 'external-fixture'\nroots = []\n").unwrap();
+	let report = dir.join("census.md");
+	let output = driver_at(
+		&dir.join("entry/Cargo.toml"),
+		&config,
+		&["--census".as_ref(), report.as_os_str()],
+		"nonmember-build",
+	)
+	.output()
+	.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	assert!(
+		std::fs::read_to_string(report)
+			.unwrap()
+			.starts_with("# Census of `external-fixture`\n")
+	);
+}
+
 /// The flags that name cargo's home `/cargo` in both builds, so the files of the registry's
 /// crates, which a hook's locations name, are named alike on any host, and tokio's `sync`
 /// module `tokio/channels` and bytes' `src` `bytes/source`, remaps of a directory within a

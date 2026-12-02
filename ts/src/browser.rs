@@ -24,18 +24,17 @@ const CACHEDIR_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55
 # For information about cache directory tags see https://bford.info/cachedir/
 ";
 
-/// The root package that checks `package` with the browser's picks.
+/// The manifest and arguments for a check whose selected package is outside the workspace.
 pub(crate) struct Root {
 	/// Its `Cargo.toml`, absolute.
 	pub(crate) manifest: PathBuf,
-	/// The cargo args for the check through it: the package's features move into the
-	/// root's dependency on it, since cargo takes none on the command line for a package
-	/// outside the workspace.
+	/// The cargo args for the check. A synthetic root sets features on its dependency
+	/// because Cargo takes no feature arguments for a package outside the workspace.
 	pub(crate) cargo: Vec<String>,
 }
 
-/// The root package for `package` of `manifest`, written in `dir`, if what it builds with
-/// for [`TARGET`] holds a crate that leaves the browser's randomness to the binary.
+/// The check to intercept when `package` is outside `manifest`'s workspace or needs a
+/// synthetic root in `dir` to supply the browser's randomness for [`TARGET`].
 pub(crate) fn root(manifest: &Path, package: &str, dir: &Path, cargo: &[String]) -> Result<Option<Root>, String> {
 	let args = Args::parse(cargo)?;
 	let packages = tree(manifest, package, "normal", &args)?;
@@ -48,7 +47,15 @@ pub(crate) fn root(manifest: &Path, package: &str, dir: &Path, cargo: &[String])
 		})
 		.collect();
 	if picks.is_empty() {
-		return Ok(None);
+		if let Some(Source::Path(path)) = packages.first().map(|p| &p.source)
+			&& (Some(path.as_path()) == manifest.parent() || workspace_contains(manifest, package, &args)?)
+		{
+			return Ok(None);
+		}
+		return Ok(Some(Root {
+			manifest: manifest.to_path_buf(),
+			cargo: cargo.to_vec(),
+		}));
 	}
 	if args.rest.iter().any(|arg| arg == "--all-features") {
 		return Err(format!(
@@ -199,6 +206,32 @@ impl Args {
 	}
 }
 
+/// Cargo wraps workspace members only, even when `--package` selects a dependency.
+fn workspace_contains(manifest: &Path, package: &str, args: &Args) -> Result<bool, String> {
+	#[derive(serde::Deserialize)]
+	struct Workspace {
+		packages: Vec<Member>,
+	}
+	#[derive(serde::Deserialize)]
+	struct Member {
+		name: String,
+	}
+
+	// With --no-deps Cargo lists workspace members without resolving their dependencies.
+	let output = cargo(manifest)
+		.args(["metadata", "--format-version", "1", "--no-deps", "--manifest-path"])
+		.arg(manifest)
+		.args(args.configs())
+		.output()
+		.map_err(|err| format!("running cargo metadata: {err}"))?;
+	if !output.status.success() {
+		return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+	}
+	let workspace: Workspace =
+		serde_json::from_slice(&output.stdout).map_err(|err| format!("reading cargo metadata: {err}"))?;
+	Ok(workspace.packages.iter().any(|member| member.name == package))
+}
+
 /// Each package `package` builds with for [`TARGET`] along `edges`, itself first.
 fn tree(manifest: &Path, package: &str, edges: &str, args: &Args) -> Result<Vec<Package>, String> {
 	let tree = ["--package", package, "--edges", edges, "--target", TARGET];
@@ -242,8 +275,7 @@ fn tree(manifest: &Path, package: &str, edges: &str, args: &Args) -> Result<Vec<
 /// Whether cargo's config, read as the check reads it, sets the dev profile's `"*"`
 /// override.
 fn config_overrides_all(manifest: &Path, args: &Args) -> Result<bool, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-		.current_dir(manifest.parent().expect("a manifest path has a parent"))
+	let output = cargo(manifest)
 		.arg("-Zunstable-options")
 		.args(args.configs())
 		.args(["config", "get", "profile.dev.package"])
@@ -266,13 +298,10 @@ fn overrides_all(package: &str, from: &str) -> String {
 	)
 }
 
-/// What `cargo tree` prints for the workspace `manifest` belongs to with `tree`'s args and
-/// the check's resolution: each package as `<name> v<version>`, then its source in
-/// parentheses unless it is crates.io, plain, so a repeat's `(*)` reads as one.
+/// The packages `cargo tree` prints, as `<name> v<version>` followed by the source in
+/// parentheses for packages outside crates.io.
 fn cargo_tree(manifest: &Path, tree: &[&str], args: &Args) -> Result<String, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-		// Cargo reads its config from where it runs, as the check does.
-		.current_dir(manifest.parent().expect("a manifest path has a parent"))
+	let output = cargo(manifest)
 		.args(["tree", "--manifest-path"])
 		.arg(manifest)
 		.args(tree)
@@ -284,6 +313,13 @@ fn cargo_tree(manifest: &Path, tree: &[&str], args: &Args) -> Result<String, Str
 		return Err(String::from_utf8_lossy(&output.stderr).into_owned());
 	}
 	String::from_utf8(output.stdout).map_err(|err| format!("reading cargo tree: {err}"))
+}
+
+fn cargo(manifest: &Path) -> Command {
+	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+	// Cargo reads its config from where it runs, as the check does.
+	cargo.current_dir(manifest.parent().expect("a manifest path has a parent"));
+	cargo
 }
 
 /// The root's `Cargo.toml`: a library on `package`, in `dir`, and on each pick, in a
