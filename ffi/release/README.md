@@ -365,9 +365,10 @@ the builder unpacks over its checkout before reading the checks.
     name, refused past JSR's 20 MiB. The example runs for `wasm32-wasip1` under Node's WASI,
     native Rust on the binding's target. A new npm project installs the tarball, as an
     app would, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
-    bundled by Vite and by webpack into a browser's script that Node runs, each finding the
-    module where `load` looks by default; and `deno publish --dry-run` checks the JSR
-    package, its types against Deno's included.
+    in Vite and webpack production bundles served to headless Chrome over HTTP under a
+    subdirectory. Each bundle loads the Wasm from its default URL and reports that URL if
+    the asset is missing. `deno publish --dry-run` checks the JSR package's types against
+    Deno's included types.
 14. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,
