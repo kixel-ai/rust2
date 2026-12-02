@@ -65,7 +65,8 @@ either, the lines that would are written commented out. Then, outside the reposi
   and the same secrets, the Portal token as `USERNAME` and `PASSWORD`, has the Portal
   validate the signed bundle and drops it unpublished.
 
-Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
+Releasing is pushing `<crate>-v<version>`, the crate's version. The generated workflow
+passes the tag as the builder's optional `tag` input, checked in `facts` before any target builds.
 Called without a tag, such as from a nightly, it runs everything up to publication.
 A release that failed while publishing is recovered with **Re-run failed jobs**, which keeps
 the run's successful build and its artifacts: each publishing job then finishes what the
@@ -142,8 +143,8 @@ the builder unpacks over its checkout before reading the checks.
    [crabx's pipeline](https://github.com/kixel-ai/crabx/blob/main/pipeline/README.md) builds), delocate for `macosx_11_0_arm64`, and delvewheel for
    `win_amd64`.
 
-   And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on any
-   target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
+   And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on a native
+   desktop target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
    and no Python package: its `pyproject.toml` names `rust2/backend.py`
    ([`backend.py`](backend.py), which writes the prebuilt wheels too) as its PEP 517
    backend, which runs `cargo rustc --locked --release` on the generated crate in
@@ -154,9 +155,9 @@ the builder unpacks over its checkout before reading the checks.
    from the crate's directory, without its components. The backend builds for
    `CARGO_BUILD_TARGET`, or else rustc's host, passed as `--target` over a cargo config's
    `build.target`; builds the `abi3t` extension on a free-threaded CPython, refusing one
-   before 3.15, and the `abi3` one otherwise; refuses a target the export lacks, and one whose architecture differs from the Python's, as an emulated x86_64
-   Python on arm64 would build; tags the wheel as pip names its platform, macOS's at the
-   deployment target it builds for, by default the target's oldest; and builds musl's
+   before 3.15, and the `abi3` one otherwise; requires the target to match Python's OS,
+   ABI, architecture, and pointer width before running Cargo; tags the wheel as pip names
+   its platform, macOS's at the deployment target it builds for, by default the target's oldest; and builds musl's
    library against a dynamic C runtime, as CPython links one, adding the flag to cargo's
    target rustflags, which cargo then reads in place of a config's `build.rustflags`.
 6. Swift: static libraries for macOS arm64 at macOS 13 and Mac Catalyst arm64 at iOS 16,
