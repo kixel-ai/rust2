@@ -1910,7 +1910,7 @@ async function fetchUrl(url: URL): Promise<BufferSource | Response> {
 	const files = url.protocol === "file:" ? (node?.getBuiltinModule?.("node:fs/promises") as Files | undefined) : undefined;
 	if (files) return files.readFile(url);
 	const response = await fetch(url);
-	if (!response.ok) throw new Error(`could not fetch ${url}: HTTP ${response.status}`);
+	if (!response.ok) throw new TypeError(`could not fetch ${url}: HTTP ${response.status}`);
 	return response;
 }
 
