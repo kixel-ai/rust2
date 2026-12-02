@@ -114,6 +114,81 @@ def function(name, ret):
 
 
 class Changes(unittest.TestCase):
+    def test_binding_renames_only_compare_shared_keys(self):
+        old = api([], [function("open", None), function("close", None)])
+        new = api([], [function("open", None), function("seek", None)])
+        old["names"] = {"Python": {"fn moq::open": "open", "fn moq::close": "close"},
+                        "Go": {"fn moq::open": "Open", "fn moq::close": "Close"}}
+        new["names"] = {"Python": {"fn moq::open": "open_track", "fn moq::seek": "seek"},
+                        "Go": {"fn moq::open": "Open", "fn moq::seek": "Seek"}}
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Removed\n\n- fn `moq::close`\n"
+                         "\n### Renamed\n\n- Python fn `moq::open` from `open` to `open_track`\n"
+                         "\n### Added\n\n- fn `moq::seek`\n")
+        del old["names"]
+        self.assertNotIn("### Renamed", package.changes(old, new, "0.4.11"))
+
+    def test_exception_and_overload_names(self):
+        old = api([], [function("open", None)])
+        new = api([], [function("open", None)])
+        old["names"] = {
+            "Kotlin": {"error vec_u16": "ListError", "error vec_u16 / as List<UShort>": "ListError",
+                       "error vec_u16 / as UShortArray": "ArrayError"},
+            "Swift": {"fn moq::open / omitted ": "open", "fn moq::open / omitted 0,2": "open"},
+        }
+        new["names"] = {
+            "Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as List<UShort>": "ListError",
+                       "error vec_u16 / as UShortArray": "WordArrayError"},
+            "Swift": {"fn moq::open / omitted ": "openTrack", "fn moq::open / omitted 0,2": "`open`"},
+        }
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Renamed\n\n"
+                         "- Kotlin exception class for `vec_u16` / as `UShortArray` from `ArrayError` to `WordArrayError`\n"
+                         "- Swift fn `moq::open` / overload omitting Rust parameter indices 0,2 (zero-based)"
+                         " from `open` to `` `open` ``\n"
+                         "- Swift fn `moq::open` / overload with all Rust parameters from `open` to `openTrack`\n")
+
+    def test_exception_aliases_do_not_repeat_a_rename(self):
+        old = api([], [])
+        new = api([], [])
+        old["names"] = {"Kotlin": {"error vec_u16": "ArrayError", "error vec_u16 / as UShortArray": "ArrayError"}}
+        new["names"] = {"Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as UShortArray": "WordArrayError"}}
+        text = package.changes(old, new, "0.4.11")
+        self.assertEqual(text.count("from `ArrayError` to `WordArrayError`"), 1)
+        self.assertIn("/ as `UShortArray`", text)
+        # Replacing a native class with one for a new type only moves the alias.
+        new["names"]["Kotlin"]["error vec_u16 / as List<UShort>"] = new["names"]["Kotlin"].pop(
+            "error vec_u16 / as UShortArray")
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\nNone.\n")
+        del old["names"]["Kotlin"]["error vec_u16 / as UShortArray"]
+        self.assertIn("exception class for `vec_u16` from `ArrayError` to `WordArrayError`",
+                      package.changes(old, new, "0.4.11"))
+
+    def test_proof_metadata_is_not_an_api_change(self):
+        def snapshot(proven):
+            accessor = {"Field": {"set": False, "through": True}}
+            if proven:
+                accessor["Field"].update(read="Copy", unfrozen=True, copy=True)
+            getter = {**function("seq", "U64"), "path": ["moq", "Track", "seq"], "shown": ["moq", "Track", "seq"],
+                      "access": accessor}
+            open_track = function("open", {"Record": 0})
+            if proven:
+                getter["leaf"] = open_track["leaf"] = True
+            track = {**record("Track"), "methods": [getter], "traits": {"eq": True, "hash": True},
+                     "opaque": {"size": 16, "align": 8, "dense": proven, "lifetimes": 0, "foreign": False}}
+            if proven:
+                track["traits"].update(leaf_eq=True, leaf_hash=True, leaf_sized=True)
+                track["sizes"] = {"x86_64-unknown-linux-gnu": 16}
+            return api([track], [open_track])
+
+        old, new = snapshot(False), snapshot(True)
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\nNone.\n")
+        # The opaque layout and the field access are still public.
+        new["api"]["records"][0]["opaque"]["size"] = 24
+        new["api"]["records"][0]["methods"][0]["access"]["Field"].pop("through")
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Changed\n\n- get `moq::Track::seq`\n- struct `moq::Track`\n")
+
     def test_types_are_named_not_indexed(self):
         # A record added before `Track` moves its index, which changes nothing that names it.
         old = api([record("Track")], [function("open", {"Record": 0}), function("close", None)])
