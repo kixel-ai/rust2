@@ -11,25 +11,33 @@ fn runtime() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("std")
 }
 
-fn parse(file: &str) -> syn::File {
-	let source = std::fs::read_to_string(runtime().join(file)).unwrap();
-	syn::parse_file(&source).unwrap_or_else(|err| panic!("parsing {file}: {err}"))
+fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
+	for entry in std::fs::read_dir(dir).unwrap() {
+		let entry = entry.unwrap();
+		let path = entry.path();
+		if entry.file_type().unwrap().is_dir() {
+			sources(&path, files);
+		} else if path.extension().is_some_and(|ext| ext == "rs") {
+			files.push(path);
+		}
+	}
 }
 
-/// `ABI`, as lib.rs defines it.
-fn abi() -> u64 {
-	let lib = parse("lib.rs");
-	let value = lib.items.iter().find_map(|item| match item {
-		syn::Item::Const(c) if c.ident == "ABI" => Some(c.expr.clone()),
-		_ => None,
-	});
-	match value.as_deref() {
-		Some(syn::Expr::Lit(syn::ExprLit {
-			lit: syn::Lit::Int(int),
-			..
-		})) => int.base10_parse().unwrap(),
-		_ => panic!("lib.rs defines no integer ABI"),
-	}
+#[test]
+fn abi_one_values() {
+	use rust2_std::Status::*;
+	use std::ops::Bound::{Excluded, Included, Unbounded};
+
+	assert_eq!(rust2_std::ABI, 1);
+	assert_eq!(
+		[Moved, Exclusive, Borrowed, Thread, Lent, Outlived, NotSend].map(|status| status as i32),
+		[1, 2, 3, 4, 5, 6, 7]
+	);
+	assert_eq!([rust2_std::PENDING, rust2_std::READY, rust2_std::ERROR], [0, 1, 2]);
+	assert_eq!(
+		[Unbounded, Included(0), Excluded(0)].map(|bound| rust2_std::Bound::lower(bound).kind),
+		[0, 1, 2]
+	);
 }
 
 #[test]
@@ -42,7 +50,7 @@ fn minor_is_abi() {
 	let parts: Vec<u64> = version.split('.').map(|part| part.parse().unwrap()).collect();
 	assert_eq!(
 		parts[..2],
-		[0, abi()],
+		[0, u64::from(rust2_std::ABI)],
 		"rust2-std {version} is not 0.<ABI>.<patch>: bump the minor version with ABI"
 	);
 }
@@ -52,17 +60,23 @@ fn layout() {
 	let mut out = format!(
 		"# The ABI of rust2-std: each #[repr(C)] item it defines, which ffi/tests/abi.rs renders\n\
 		# from its source. A change to any bumps ABI and the crate's minor version.\nabi {}\n",
-		abi()
+		rust2_std::ABI
 	);
-	let mut files: Vec<String> = std::fs::read_dir(runtime())
-		.unwrap()
-		.map(|entry| entry.unwrap().file_name().into_string().unwrap())
-		.filter(|name| name.ends_with(".rs"))
-		.collect();
+	let root = runtime();
+	let mut files = Vec::new();
+	sources(&root, &mut files);
 	files.sort();
-	for file in &files {
+	for path in files {
+		let file = path
+			.strip_prefix(&root)
+			.unwrap()
+			.to_str()
+			.unwrap()
+			.replace(std::path::MAIN_SEPARATOR, "/");
+		let source = std::fs::read_to_string(path).unwrap();
+		let parsed = syn::parse_file(&source).unwrap_or_else(|err| panic!("parsing {file}: {err}"));
 		let mut items = Vec::new();
-		repr_c(&parse(file).items, &mut items);
+		repr_c(&parsed.items, &mut items);
 		for item in items {
 			out.push_str(&format!("{file}: {item}\n"));
 		}

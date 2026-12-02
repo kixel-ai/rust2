@@ -13,6 +13,7 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 import posixpath
+import re
 import subprocess
 import sys
 import tarfile
@@ -100,45 +101,54 @@ def version_of(manifest):
     return tomllib.loads(manifest.decode("utf-8"))["package"]["version"]
 
 
-def abi(version):
-    """The ABI number of `version`, its minor version under 0."""
-    major, minor = version.split(".")[:2]
-    if major != "0":
-        raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch>, which every version is until 1.0 is chosen")
-    return minor
+def parts(version):
+    """The numeric ABI and patch in a canonical 0.<u64>.<u64> version."""
+    match = re.fullmatch(r"0\.(0|[1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,19})", version)
+    if match:
+        numbers = tuple(map(int, match.groups()))
+        if max(numbers) < 2**64:
+            return numbers
+    raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch> with unsigned 64-bit components")
 
 
 def check(base=None):
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds."""
     version = version_of((CRATE / "Cargo.toml").read_bytes())
-    number = abi(version)
+    current = parts(version)
+    number, _ = current
     ours = local()
     if base:
         theirs = at(base)
         before = version_of(theirs["Cargo.toml"]) if theirs is not None else None
+        previous = parts(before) if before is not None else None
+        if previous is not None and current < previous:
+            raise SystemExit(f"{NAME} {version} is older than {before} at {base}")
         if before == version and theirs != ours:
             changed = sorted(p for p in ours.keys() | theirs.keys() if ours.get(p) != theirs.get(p))
             raise SystemExit(f"{NAME} changes since {base} ({', '.join(changed)}) under its version there, {version}: "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         # The base's version may still be publishing, so crates.io's line below can miss it.
-        if before is not None and abi(before) == number and theirs.get("abi.txt") != ours["abi.txt"]:
+        if previous is not None and previous[0] == number and theirs.get("abi.txt") != ours["abi.txt"]:
             raise SystemExit(f"{NAME} {version} changes abi.txt from {before}'s at {base}, which shares its ABI {number}: "
                              f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
-    versions = published()
-    if version in versions:
+    versions = map(parts, published())
+    latest = max((v for v in versions if v[0] == number), default=None)
+    if latest is None:
+        return "new"
+    newest = f"0.{latest[0]}.{latest[1]}"
+    if current < latest:
+        raise SystemExit(f"{NAME} {version} is older than {newest} on crates.io")
+    if current == latest:
         theirs = files(version)
         if theirs != ours:
             changed = sorted(p for p in ours.keys() | theirs.keys() if ours.get(p) != theirs.get(p))
             raise SystemExit(f"crates.io holds {NAME} {version} with other contents ({', '.join(changed)}): "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         return "published"
-    line = [v for v in versions if abi(v) == number]
-    if line:
-        newest = max(line, key=lambda v: tuple(int(p) for p in v.split("-")[0].split(".")))
-        if files(newest).get("abi.txt") != ours["abi.txt"]:
-            raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
-                             f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+    if files(newest).get("abi.txt") != ours["abi.txt"]:
+        raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
+                         f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
     return "new"
 
 
