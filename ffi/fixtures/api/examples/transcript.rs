@@ -1299,6 +1299,22 @@ fn timeout_output() {
 	drop(token);
 	assert_eq!(api::dropped(), before + 1);
 
+	let now = Stamp::from_millis(u64::MAX);
+	let past = Stamp::from_millis(1);
+	let mut at = pin!(api::within_at(now, past, ready(u64::MAX)));
+	assert!(matches!(at.as_mut().poll(&mut cx), Poll::Ready(Ok(u64::MAX))));
+	let mut at = pin!(api::within_at(now, past, pending::<u64>()));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Err(api::Error::Overflow))
+	));
+	let input = ready(Err::<u64, _>(api::Error::Overflow));
+	let mut at = pin!(api::within_at(now, past, input));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Ok(Err(api::Error::Overflow)))
+	));
+
 	let held = api::Token::new(1);
 	let unpolled = api::within(1, async move {
 		pending::<()>().await;

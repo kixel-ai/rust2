@@ -2828,7 +2828,7 @@ pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
 		}),
 		started: false,
 	});
-	let future = rt::ForeignFuture {
+	let future: rt::ForeignFuture = rt::ForeignFuture {
 		poll: Some(pollable_poll),
 		free: Some(pollable_free),
 		data: Box::into_raw(pollable).cast(),

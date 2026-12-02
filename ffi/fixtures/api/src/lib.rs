@@ -1829,16 +1829,21 @@ pub async fn after(first: impl Future<Output = ()> + Send, value: u32) -> u32 {
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.
 pub fn within<F: IntoFuture>(polls: u32, future: F) -> Within<F::IntoFuture> {
+	within_at(Stamp::from_millis(0), Stamp::from_millis(u64::from(polls)), future)
+}
+
+/// Run the input until the deadline on a test clock that advances one millisecond per pending poll.
+pub fn within_at<F: IntoFuture>(now: Stamp, deadline: Stamp, future: F) -> Within<F::IntoFuture> {
 	Within {
 		future: Box::pin(future.into_future()),
-		left: polls,
+		left: deadline.millis.saturating_sub(now.millis),
 	}
 }
 
 /// The future [`within`] returns.
 pub struct Within<F> {
 	future: std::pin::Pin<Box<F>>,
-	left: u32,
+	left: u64,
 }
 
 impl<F: Future> Future for Within<F> {

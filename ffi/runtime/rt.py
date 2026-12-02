@@ -139,13 +139,24 @@ class _Pollable:
 		# Refused at the call, before Rust takes it, rather than stranding Rust once started.
 		if not _inspect.isawaitable(awaitable):
 			raise _TypeError(f"{_type(awaitable).__name__} is not awaitable")
-		if _asyncio.isfuture(awaitable) and awaitable.get_loop() is not self._loop:
+		# A supplied future may already be running when Rust drops it without polling.
+		self._task: _asyncio.Future[None] | None = awaitable if _asyncio.isfuture(awaitable) else None
+		if self._task is not None and self._task.get_loop() is not self._loop:
 			raise _ValueError("a future of another event loop")
 		self._awaitable = awaitable
-		self._task: _asyncio.Future[None] | None = None
 		self._closed = False
 
 	def start(self, ended: _typing.Callable[[_asyncio.Future[None]], _object]) -> None:
+		# A completed future on this loop wins even at an expired Rust deadline.
+		# Only its own loop may inspect it. A coroutine still starts on a later turn.
+		if self._task is not None:
+			try:
+				loop = _asyncio.get_running_loop()
+			except _RuntimeError:
+				loop = None
+			if loop is self._loop and self._task.done():
+				ended(self._task)
+				return
 		self._loop.call_soon_threadsafe(self._run, ended)
 
 	def _run(self, ended: _typing.Callable[[_asyncio.Future[None]], _object]) -> None:
