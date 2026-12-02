@@ -3465,6 +3465,10 @@ fn api_web_package() {
 		.args(["pack", "--silent", "--pack-destination"])
 		.arg(&dir));
 	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
+	run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("tests/std_package.py"))
+		.arg(&std_tarball));
 	let dependency = serde_json::json!({
 		name: format!("file:{}", tarball.display()),
 		"@rust2/std": format!("file:{}", std_tarball.display()),

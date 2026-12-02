@@ -22,4 +22,4 @@ Guidance:
 
 ## Related
 
-- [@rust2/std web package](/quest/m1/ffi-rs/std-packages/web.md) - also updates packed web bindings
+- [@rust2/std web package](https://github.com/kixel-ai/rust2/pull/1147) - also updates packed web bindings

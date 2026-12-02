@@ -40,7 +40,7 @@ declare -A scope=(
     # The driver and ffi link ts's toolchain, and both of the others build on
     # the driver's front end.
     [driver]="^(driver/|ts/rust-toolchain\\.toml$|$justs)"
-    [ffi]="^(ffi/|driver/|ts/rust-toolchain\\.toml$|$justs)"
+    [ffi]="^(LICENSE-|ffi/|driver/|ts/rust-toolchain\\.toml$|$justs)"
     # The parked go translator runs on its own diff only; its shared inputs
     # (the driver, ts's toolchain and codec fixture) reach it in the nightly's
     # `just gate`, whose failure issue reports a break.

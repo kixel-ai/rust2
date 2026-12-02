@@ -741,9 +741,8 @@ fn std_import() -> String {
 /// JavaScript and declarations made of it, and rust2's license files.
 pub(crate) fn write_std(dir: &std::path::Path) -> Result<(), String> {
 	let (js, dts) = crate::js::emit("std.ts", STD)?;
-	let mut package: serde_json::Value = serde_json::from_str(STD_PACKAGE).expect("std.json is JSON");
-	package["version"] = crate::glue::runtime("version").into();
-	let manifest = format!("{package:#}\n");
+	// Keep the template's export conditions in order: TypeScript needs `types` before `default`.
+	let manifest = STD_PACKAGE.replace("$RUST2_STD_VERSION", &crate::glue::runtime("version"));
 	let files = [
 		("package.json", manifest.as_str()),
 		("std.ts", STD),
@@ -4001,7 +4000,6 @@ mod tests {
 			"import * as std from \"@rust2/std\";\n"
 		);
 	}
-
 
 	/// Node serves each 64-bit little-endian target, and no 32-bit pointer ABI of a 64-bit one.
 	#[test]

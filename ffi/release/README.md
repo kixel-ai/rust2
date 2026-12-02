@@ -303,7 +303,7 @@ the builder unpacks over its checkout before reading the checks.
     `<lib>/native/<target>/<file>.xz`, beside the index `<lib>/<lib>.natives` naming them, from which
     the binding loads its host's ([Kotlin](/ffi/README.md#kotlin)). Each is XZ-compressed by
     Python's liblzma at preset 9e, behind the x86 branch filter on x86_64, with a dictionary no
-    larger than the library, which the header rounds up to the next 2^n or 3·2^(n-1) bytes, what
+    larger than the library, which the header rounds up to the next 2^n or 3Â·2^(n-1) bytes, what
     its decoder allocates, and stored uncompressed in the jar; XZ is about 38% smaller than the deflate an
     AAR's libraries take, and the JVM, which loads only a file, copies one out before loading
     it anyway, so decompressing costs only that one copy. The AAR,
@@ -434,7 +434,9 @@ an app holds one copy.
 - **Checking**: the builder packs the `@rust2/std` of its rust2 checkout beside each
   package that depends on it, as `std/`, and the consumers install it with the binding, so a
   release checks the binding against the `@rust2/std` it was generated with, published yet
-  or not. rust2's own tests install the same into each binding's `node_modules`.
+  or not. The fixture compares the files in the npm tarball with `ffi/runtime/std/web.json`.
+  After a package change, bump the crate version and run `UPDATE_EXPECT=1 just ffi test api_web_package`
+  to record the digests in the crate. The crate publication check enforces the version bump.
 
 ## Sizes
 
