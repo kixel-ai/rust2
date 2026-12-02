@@ -26,4 +26,4 @@ Technical constraints to handle:
 ## Related
 
 - [Ask mbx to key rustc's paths under /nix/store](/quest/m1/mbx-nix-store.md) - unblocks `mbx` cache hits on `rust2-ts`'s `wasm32` crates under `RUST2_TS_SYSROOT`
-- [Shorten the edit to usable generated output](/quest/m2/generation-time.md) - tracks warm-edit latency for the same drivers
+- [Fix warm FFI source spans and shorten C and TypeScript edit times](/quest/m2/generation-time.md) - tracks TypeScript lowering after a warm edit
