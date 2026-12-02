@@ -68,6 +68,7 @@ class SelectTests(unittest.TestCase):
     def test_projects_select_themselves_and_the_lints(self):
         for paths, expected in (
             (["ts/src/lib.rs"], ["lint", "quest", "ts"]),
+            (["ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
             (["go/src/lib.rs"], ["lint", "quest", "go"]),
             (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
@@ -91,7 +92,32 @@ class SelectTests(unittest.TestCase):
 
     def test_rust2_lean_selects_its_comparisons(self):
         self.change("driver/lean/compare/Ranked.lean")
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts", "lean"])
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "lean"])
+
+    def test_private_driver_sources_skip_unrelated_consumers(self):
+        for path, own in (
+            ("driver/lean/src/structure.rs", ["lean"]),
+            ("driver/pub/src/report.rs", []),
+        ):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", "driver", *own])
+                self.change("driver/src/lib.rs")
+                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts", *own])
+                self.git("clean", "-fdq")
+
+    def test_cargo_discovery_paths_still_select_driver_dependents(self):
+        for path in (
+            "driver/pub/Cargo.toml",
+            "driver/pub/src/lib.rs",
+            "driver/pub/src/main.rs",
+            "driver/pub/src/bin/tool.rs",
+            "driver/pub/tests/audit.rs",
+        ):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
+                self.git("clean", "-fdq")
 
     def test_a_lean_diff_with_a_shared_input_still_selects_lean(self):
         self.change("driver/lean/src/lib.rs", "flake.nix")
@@ -108,6 +134,8 @@ class SelectTests(unittest.TestCase):
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
             "bench/ffi/run.sh",
+            "bench/generation/README.md",
+            "bench/generation/run.py",
             "README.md",
             ".claude/settings.json",
             # A project's prose, which no build or test reads.
