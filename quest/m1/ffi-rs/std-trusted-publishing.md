@@ -6,15 +6,15 @@ Enable crates.io's "Require trusted publishing for all new versions" setting on 
 
 ## Plan
 
-Follow-up requested in [#1145](https://github.com/kixel-ai/rust2/pull/1145#issuecomment-7353674931). Once [std-publish](/quest/m1/ffi-rs/std-publish.md) lands, confirm the configured repository, workflow file, and environment match `rust2-std`'s main-only release workflow, then enable "Require trusted publishing for all new versions" on crates.io's crate Settings page and verify the setting is active. That disables token-based publishing; do not publish a throwaway version to test it.
+Follow-up requested in [#1145](https://github.com/kixel-ai/rust2/pull/1145#issuecomment-7353674931). Once [#1145](https://github.com/kixel-ai/rust2/pull/1145) merges, confirm the configured repository, workflow file, and environment match `rust2-std`'s main-only release workflow, then enable "Require trusted publishing for all new versions" on crates.io's crate Settings page and verify the setting is active. That disables token-based publishing; do not publish a throwaway version to test it.
 
 Decided 2026-12-02 (maintainer, /quest-import):
 
-- ✅ Agent drives Chrome after [std-publish](/quest/m1/ffi-rs/std-publish.md) lands, matching the 2026-11-30 decision in `std-publish.md` (rejected: Maintainer action where the crate owner toggles it manually).
+- ✅ Agent drives Chrome after [#1145](https://github.com/kixel-ai/rust2/pull/1145) lands, matching its 2026-11-30 decision to configure trusted publishing via Chrome (rejected: Maintainer action where the crate owner toggles it manually).
 
-## Required
+## Waiting
 
-- [Publish rust2-std to crates.io once per ABI number](/quest/m1/ffi-rs/std-publish.md) - main-only release workflow and trusted publisher must be landed and confirmed first
+- kixel-ai/rust2: [#1145](https://github.com/kixel-ai/rust2/pull/1145) merges and confirms the main-only release workflow and trusted publisher for `rust2-std`; check that `#1145` is merged on `main`.
 
 ## Closes
 

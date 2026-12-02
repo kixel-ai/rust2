@@ -2,7 +2,7 @@
 
 ## Goal
 
-Each binding language has one prefix-free `std` package that holds what is the same in every export: the types and helpers of `rust2-std`. It names no family's C symbol. Two exports in one app then agree on `std.Bytes`, `std.Duration`, and the rest, and a raw-source Kotlin build carries one `FastNative.kt`. rust2 publishes each package once per `rust2_std::ABI` number across every registry. A family's binding depends on it by ABI number, and the binding stops writing that runtime under its own prefix.
+Each binding language has one prefix-free `std` package that holds what is the same in every export: the types and helpers of `rust2-std`. It names no family's C symbol. Two exports in one app then agree on `std.Bytes`, `std.Duration`, and the rest, and a raw-source Kotlin build carries one `FastNative.kt`. rust2 publishes each package on the `0.<ABI>` version line across every registry, advancing per-language patch versions independently for language-specific fixes. A family's binding depends on it by `0.<ABI>` with a minimum compatible patch from the language package it targets, and stops writing that runtime under its own prefix.
 
 ## Plan
 
@@ -11,7 +11,7 @@ Each binding language has one prefix-free `std` package that holds what is the s
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick):
 
-- ✅ rust2 publishes the `std` binding packages once per ABI number across all eight registries, so unrelated families share `std` types (rejected: each family publishes its own copy under its own namespace).
+- ✅ rust2 publishes shared `std` binding packages across all eight registries, so unrelated families share `std` types (rejected: each family publishes its own copy under its own namespace). The once-per-ABI publishing cadence from this decision is superseded by the 2026-12-02 independent-patch decision below.
 
 Decided 2026-11-30 (maintainer, /quest-run):
 
