@@ -3945,7 +3945,7 @@ try {{
         (clean / "webpack" / "index.html").write_text(html.format("browser.js"), encoding="utf-8")
         browser_script = clean / "web-consumer.mjs"
         shutil.copyfile(Path(__file__).with_name(browser_script.name), browser_script)
-        browser = run("node", browser_script, executable, *(["--check"] if check else []),
+        browser = run("node", browser_script, Path(executable).absolute(), *(["--check"] if check else []),
                       cwd=clean, capture_output=True)
         if expected is not None:
             for consumer, transcript in json.loads(browser.stdout).items():
