@@ -4,7 +4,7 @@ import * as rs from "../rs.ts";
 import { drop$Option_Result_boxed_Box_model_Guard_boxed_Box_dyn_Any as lib_drop$Option_Result_boxed_Box_model_Guard_boxed_Box_dyn_Any, drop$Option_sync_Arc_tuple2_model_Guard_model_Guard as lib_drop$Option_sync_Arc_tuple2_model_Guard_model_Guard, drop$Result_boxed_Box_model_Guard_boxed_Box_dyn_Any as lib_drop$Result_boxed_Box_model_Guard_boxed_Box_dyn_Any, drop$drops_Held as lib_drop$drops_Held, drop$drops_Wrap_u32 as lib_drop$drops_Wrap_u32, of$drops_Held, of$drops_Wrap_u32, of$model_Guard, of$tuple2_model_Guard_model_Guard, of$u32, ofPlace$drops_Held } from "../lib.ts";
 import type * as Any from "../core/any.Any.ts";
 import { map$0cuxp9c as option_map$0cuxp9c, map$0aiphi9 as option_map$0aiphi9, map$0cktt1a as option_map$0cktt1a, map$0chhxcr as option_map$0chhxcr, map$0cxn9jm as option_map$0cxn9jm, mapOr$1uf7d6r as option_mapOr$1uf7d6r, mapOr$1yfuqyd as option_mapOr$1yfuqyd } from "../core/option.ts";
-import { ok$1xmzatr, asRef$165wjcp, map$0k9xqln as result_map$0k9xqln } from "../core/result.ts";
+import { ok$0zdozqw, asRef$165wjcp, map$0k9xqln as result_map$0k9xqln } from "../core/result.ts";
 import type * as Part from "../drops/objects.Part.ts";
 import type * as Held from "../drops.Held.ts";
 import * as Wrap from "../drops.Wrap.ts";
@@ -212,7 +212,7 @@ export function anys(log: Log.Log, id: rs.u32): void {
 	Log.note(log, rs.fmtFormat(["clones ", (f: rs.Formatter) => rs.usizeDisplay(part3, f)]));
 	const a: rs.Arc<Any.Any> = clones[0];
 	const b: rs.Arc<Any.Any> = clones[1];
-	const typed: rs.Arc<[Guard.Guard, Guard.Guard]> | undefined = ok$1xmzatr(rs.arcDowncast(a, of$tuple2_model_Guard_model_Guard, (object) => object.v));
+	const typed: rs.Arc<[Guard.Guard, Guard.Guard]> | undefined = ok$0zdozqw(rs.arcDowncast(a, of$tuple2_model_Guard_model_Guard, (object) => object.v));
 	const part4 = option_map$0chhxcr(typed, (t: rs.Arc<[Guard.Guard, Guard.Guard]>): [rs.u32, rs.usize] => {
 		return [Guard.id(t.value[0]), t.strong] as [rs.u32, rs.usize];
 	});

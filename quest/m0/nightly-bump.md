@@ -56,8 +56,3 @@ Public API: none.
 ## Scheduled
 
 - 2026-12-24 - six weeks after the 2026-11-12 run
-
-## Related
-
-- [Auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) - a bump regenerated
-  snapshots that only the MIR sysroot's std reproduces
