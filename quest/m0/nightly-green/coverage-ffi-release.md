@@ -32,9 +32,11 @@ under `lints`) out of ffi's scope. Reproduced locally by deleting
 but not the directory open, and an `include` allowlist still opens `ffi/release` and stats
 `ffi/release/Cargo.toml`, so no manifest setting avoids the read.
 
-## Waiting
-
-- Maintainer: rust2-ffi's cold build reads `ffi/release/` and `ffi/FACADE.md`, which dispatch keeps out of ffi's scope. How should the coverage check pass?
-  - Widen ffi's scope (Recommended) - drop `except[ffi]` and `ffi/FACADE.md` from `lints` in `sh/dispatch.sh`, so a release-script or facade-doc diff also runs ffi; cheap under mbx and the replayed exports, runs, and loom verdicts, and it keeps coverage's rule that a read is a read
-  - Drop rust2-ffi's build script - link the macOS rpath another way, such as a macOS-only `-C link-arg` the recipes pass; undoes part of #1142's design, which wanted the binaries to run however they start
-  - Teach sh/coverage.py to ignore cargo's package listing - narrowest effect on dispatch, but a special case in the checker that could hide a real read cargo makes
+Decided 2026-12-01 (maintainer, /quest-run): ✅ widen ffi's dispatch scope in
+`sh/dispatch.sh` to cover `ffi/release/` and `ffi/FACADE.md`: drop `except[ffi]`, and drop
+both `ffi/FACADE.md` and `ffi/release/README.md` from `lints` (dispatch filters `lints` paths
+before matching any project), updating the dispatch tests to match. A release-script or
+facade-doc diff then also runs ffi, cheap under mbx and the replayed exports, runs, and loom
+verdicts, and coverage keeps its rule that a read is a read. (rejected: drop rust2-ffi's build
+script, which undoes part of #1142's design; special-case cargo's file listing in
+`sh/coverage.py`, which could hide a real read cargo makes)
