@@ -82,6 +82,16 @@ class Check(unittest.TestCase):
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
 
+    def test_changed_contents_need_a_version_past_the_bases(self):
+        # The base's version, which its publish may not have reached crates.io with yet.
+        base = self.write("0.1.1")
+        std.at = lambda ref: base if ref == "main" else None
+        self.write("0.1.1", lib=b"// changed\n")
+        with self.assertRaisesRegex(SystemExit, r"changes since main \(lib\.rs\) under its version there"):
+            std.check("main")
+        self.write("0.1.2", lib=b"// changed\n")
+        self.assertEqual(std.check("main"), "new")
+
     def test_a_version_past_0_is_refused(self):
         self.write("1.0.0")
         with self.assertRaisesRegex(SystemExit, r"not 0\.<ABI>\.<patch>"):

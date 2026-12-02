@@ -931,8 +931,11 @@ pub struct IpAddr {
 }
 
 impl IpAddr {
-	pub fn lift(self) -> std::net::IpAddr {
-		// SAFETY: `v6` names the member the caller wrote.
+	/// # Safety
+	///
+	/// `ip`'s member that `v6` names is initialized: a C caller wrote it, or [`lower`](Self::lower) did.
+	pub unsafe fn lift(self) -> std::net::IpAddr {
+		// SAFETY: `v6` names an initialized member, as the caller guarantees.
 		match self.v6 {
 			true => unsafe { self.ip.v6 }.lift().into(),
 			false => unsafe { self.ip.v4 }.lift().into(),
@@ -1018,8 +1021,11 @@ pub struct SocketAddr {
 }
 
 impl SocketAddr {
-	pub fn lift(self) -> std::net::SocketAddr {
-		// SAFETY: `v6` names the member the caller wrote.
+	/// # Safety
+	///
+	/// `addr`'s member that `v6` names is initialized: a C caller wrote it, or [`lower`](Self::lower) did.
+	pub unsafe fn lift(self) -> std::net::SocketAddr {
+		// SAFETY: `v6` names an initialized member, as the caller guarantees.
 		match self.v6 {
 			true => unsafe { self.addr.v6 }.lift().into(),
 			false => unsafe { self.addr.v4 }.lift().into(),

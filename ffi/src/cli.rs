@@ -400,13 +400,11 @@ fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
 		));
 	}
 	let packages: BTreeMap<&str, &Package> = generated.packages.iter().map(|p| (p.id.as_str(), p)).collect();
+	// By the dependency's name, not its package's: a facade named `bytes` is the glue's
+	// `bytes_export`.
 	let bytes_of = |package: Option<&Package>| {
 		let node = package.and_then(|p| generated.resolve.nodes.iter().find(|n| n.id == p.id));
-		let bytes = node.and_then(|n| {
-			n.deps
-				.iter()
-				.find(|d| packages.get(d.pkg.as_str()).is_some_and(|p| p.name == "bytes"))
-		});
+		let bytes = node.and_then(|n| n.deps.iter().find(|d| d.name == "bytes"));
 		bytes.and_then(|d| packages.get(d.pkg.as_str()).copied())
 	};
 	let manifest = out.join("Cargo.toml");
@@ -1348,6 +1346,57 @@ fn same_file(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn finds_the_runtime_bytes_beside_a_facade_named_bytes() {
+		let out = std::env::current_dir()
+			.unwrap()
+			.join(".tmp")
+			.join(format!("facade-bytes-{}", std::process::id()));
+		std::fs::create_dir_all(&out).unwrap();
+		std::fs::write(out.join("Cargo.toml"), "").unwrap();
+		let package = |id: &str, name: &str, source: Option<&str>, manifest: PathBuf| Package {
+			id: id.into(),
+			name: name.into(),
+			version: "1.10.0".into(),
+			source: source.map(Into::into),
+			manifest_path: manifest,
+			targets: Vec::new(),
+			dependencies: Vec::new(),
+		};
+		let dep = |name: &str, pkg: &str| Dep {
+			name: name.into(),
+			pkg: pkg.into(),
+			dep_kinds: vec![DepKind { kind: None }],
+		};
+		let registry = "registry+https://github.com/rust-lang/crates.io-index";
+		// The facade's id sorts before crates.io's `bytes`, as a path's does.
+		let (facade, bytes, rt, glue) = ("a-facade", "b-bytes", "c-std", "d-glue");
+		let generated = Metadata {
+			packages: vec![
+				package(facade, "bytes", None, PathBuf::from("/facade/Cargo.toml")),
+				package(bytes, "bytes", Some(registry), PathBuf::new()),
+				package(rt, "rust2-std", Some(registry), PathBuf::new()),
+				package(glue, "bytes-ffi", None, out.join("Cargo.toml")),
+			],
+			workspace_root: out.clone(),
+			resolve: Resolve {
+				nodes: vec![
+					Node {
+						id: glue.into(),
+						deps: vec![dep("bytes_export", facade), dep("bytes", bytes), dep("rust2_std", rt)],
+					},
+					Node {
+						id: rt.into(),
+						deps: vec![dep("bytes", bytes)],
+					},
+				],
+			},
+		};
+		let result = runtime(&generated, &out);
+		std::fs::remove_dir_all(&out).unwrap();
+		assert_eq!(result, Ok(()));
+	}
 
 	#[test]
 	fn matches_partial_versions_as_cargo_does() {

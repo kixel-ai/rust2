@@ -162,8 +162,8 @@ test_release() {
     python3 -I ffi/release/test_package.py
     python3 -I ffi/release/test_std.py
 }
-# rust2-std's version against crates.io's: a change to the crate needs a new one.
-test_release_std() { python3 -I ffi/release/std.py; }
+# rust2-std's version against crates.io's and the merge base's: a change to the crate needs a new one.
+test_release_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock on x86_64 Linux, the queue's runner. They write target/export,

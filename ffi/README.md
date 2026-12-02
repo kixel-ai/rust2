@@ -619,12 +619,14 @@ export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 
 [`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
 trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
-`just ci` runs too, refuses a version crates.io holds with other contents, and a new one whose
+`just ci` runs too, refuses a version crates.io holds with other contents, a change since the
+merge base under the base's version, which crates.io may not hold yet, and a new one whose
 ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
 items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
-in.
+in. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
+its export may build from another checkout.
 
 ## Every binding
 

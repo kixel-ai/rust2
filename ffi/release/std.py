@@ -2,14 +2,18 @@
 
 Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
 ABI. It refuses a version crates.io holds with other contents, and a new version of an ABI
-number whose `abi.txt` differs from the one crates.io holds for that number. Else it prints
-`new`, a version the release workflow publishes, or `published`.
+number whose `abi.txt` differs from the one crates.io holds for that number. Given a git BASE,
+as `just ci` passes the merge base, it also refuses contents changed since BASE under BASE's
+version, which crates.io may not hold yet while BASE's publish runs. Else it prints `new`, a
+version the release workflow publishes, or `published`.
 """
 
 import gzip
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import posixpath
+import subprocess
 import sys
 import tarfile
 import tomllib
@@ -67,6 +71,35 @@ def local():
             for p in sorted(CRATE.rglob("*")) if p.is_file() and not p.name.startswith(".")}
 
 
+def at(base):
+    """The files the crate held at git ref `base`, by path, as `local` names them, following a
+    link as the checkout does; or None if it held no manifest then."""
+    repo = Path(__file__).resolve().parent.parent.parent
+    root = CRATE.relative_to(repo).as_posix()
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True).stdout
+
+    out = {}
+    for entry in git("ls-tree", "-r", "-z", base, "--", root).split(b"\0"):
+        if not entry:
+            continue
+        meta, path = entry.decode().split("\t", 1)
+        mode, kind, _ = meta.split()
+        relative = PurePosixPath(path).relative_to(root)
+        if kind != "blob" or relative.name.startswith("."):
+            continue
+        if mode == "120000":
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(path), git("show", f"{base}:{path}").decode()))
+        out[relative.as_posix()] = git("show", f"{base}:{path}")
+    return out if "Cargo.toml" in out else None
+
+
+def version_of(manifest):
+    """The version a manifest's bytes name."""
+    return tomllib.loads(manifest.decode("utf-8"))["package"]["version"]
+
+
 def abi(version):
     """The ABI number of `version`, its minor version under 0."""
     major, minor = version.split(".")[:2]
@@ -75,12 +108,18 @@ def abi(version):
     return minor
 
 
-def check():
+def check(base=None):
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds."""
-    version = tomllib.loads((CRATE / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+    version = version_of((CRATE / "Cargo.toml").read_bytes())
     number = abi(version)
     ours = local()
+    if base:
+        theirs = at(base)
+        if theirs is not None and theirs != ours and version_of(theirs["Cargo.toml"]) == version:
+            changed = sorted(p for p in ours.keys() | theirs.keys() if ours.get(p) != theirs.get(p))
+            raise SystemExit(f"{NAME} changes since {base} ({', '.join(changed)}) under its version there, {version}: "
+                             f"bump its version in {CRATE / 'Cargo.toml'}")
     versions = published()
     if version in versions:
         theirs = files(version)
@@ -99,4 +138,6 @@ def check():
 
 
 if __name__ == "__main__":
-    print(check())
+    if len(sys.argv) > 2:
+        raise SystemExit("usage: std.py [BASE]")
+    print(check(sys.argv[1] if len(sys.argv) > 1 else None))
