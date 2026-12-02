@@ -8,7 +8,7 @@ agents' test runs.
 
 ## Plan
 
-In the one run measured ([test-verdict](/quest/m0/test-verdict.md)), a nextest run under
+In the [measured overlap run](https://github.com/kixel-ai/rust2/blob/f2206295eeba53783660aae9d2c995f2804e5b94/quest/m0/test-verdict.md), a nextest run under
 mbx's test runner held an `mbx reserve` of the whole pool (18 CPUs, 24 GiB) from 200 s to
 the end of its 39 s of tests, and a facade check enqueued at 16 s was admitted at 242 s, as
 the pool was released. In `just ci` the export lane's facade check took 1m41s and finished
