@@ -123,6 +123,26 @@ pub(crate) struct Sig {
 }
 
 impl Sig {
+	/// The poll member of a future supplied by a foreign caller.
+	pub(crate) fn foreign_poll(ok: Ty, err: Option<Ty>) -> Self {
+		let mut params = vec![("data".to_string(), Ty::Data), ("waker".to_string(), Ty::Waker)];
+		if ok != Ty::Void {
+			params.push(("out".to_string(), Ty::Out(Box::new(ok))));
+		}
+		let ret = match err {
+			Some(err) => {
+				params.push(("err".to_string(), Ty::Out(Box::new(err))));
+				Ty::Poll
+			}
+			None => Ty::Bool,
+		};
+		Self {
+			name: "(*poll)".to_string(),
+			params,
+			ret,
+		}
+	}
+
 	/// Its twin that runs it on a home: `<name>_homed`, of the same signature.
 	pub(crate) fn homed(&self) -> Sig {
 		Sig {

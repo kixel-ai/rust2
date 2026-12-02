@@ -2441,28 +2441,61 @@ impl<T> Drop for ExclusiveArc<T> {
 	}
 }
 
-/// A future C implements, of `()`: Rust polls it with a waker of its own each time, from
-/// any thread, until `poll` returns true, and calls `free` once it drops the future, done
-/// or not. `free` may be null.
+/// A future C implements. Its output determines the signature of its poll callback.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct ForeignFuture {
-	pub poll: Option<unsafe extern "C" fn(*mut c_void, Waker) -> bool>,
+pub struct ForeignFuture<P = unsafe extern "C" fn(*mut c_void, Waker) -> bool> {
+	pub poll: Option<P>,
 	pub free: Option<unsafe extern "C" fn(*mut c_void)>,
 	pub data: *mut c_void,
 }
 
 impl ForeignFuture {
-	/// The Rust future around it, which frees it when dropped.
+	/// Lift a unit future, whose poll has no output slot.
 	pub fn lift(self, what: &str) -> Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
-		let Some(poll) = self.poll else {
-			fail(what, "a future's poll is null");
-		};
-		Kept::new(self.data, self.free).future(move |data, waker| {
+		self.poll_with(what, |poll, data, waker| {
 			// SAFETY: the foreign future's contract; C owns the waker it is given.
 			match unsafe { poll(data, waker) } {
 				true => Poll::Ready(()),
 				false => Poll::Pending,
+			}
+		})
+	}
+}
+
+impl<P: Copy + Send + 'static> ForeignFuture<P> {
+	/// Own the foreign state until Rust drops the future, including before its first poll.
+	pub fn poll_with<T>(
+		self,
+		what: &str,
+		mut call: impl FnMut(P, *mut c_void, Waker) -> Poll<T> + Send + 'static,
+	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
+		let owner = Kept::new(self.data, self.free);
+		Box::pin(std::future::poll_fn(move |cx| {
+			call(poll, owner.get(), Waker::lower(cx.waker().clone()))
+		}))
+	}
+}
+
+impl<C: 'static> ForeignFuture<unsafe extern "C" fn(*mut c_void, Waker, *mut C) -> bool> {
+	/// Lift the value C writes on readiness, leaving a pending poll's slot unread.
+	///
+	/// # Safety
+	/// On a ready poll, the callback must initialize the output and transfer ownership.
+	pub unsafe fn lift_output<T>(
+		self,
+		what: &str,
+		lift: impl Fn(C) -> T + Send + 'static,
+	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+		self.poll_with(what, move |poll, data, waker| {
+			let mut output = MaybeUninit::uninit();
+			// SAFETY: the caller's contract. C owns the waker even on a pending poll.
+			if unsafe { poll(data, waker, output.as_mut_ptr()) } {
+				// SAFETY: a ready callback initialized the slot and handed the value to Rust.
+				Poll::Ready(lift(unsafe { output.assume_init() }))
+			} else {
+				Poll::Pending
 			}
 		})
 	}
@@ -2488,34 +2521,31 @@ impl Data {
 	}
 }
 
-/// The data of a function C implements that Rust keeps, which it frees once dropped.
+/// A foreign-owned payload and the function Rust calls once when it drops the payload.
+#[repr(C)]
 pub struct Kept {
 	data: *mut c_void,
 	free: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
-// SAFETY: the kept function's contract: it, and its free, may be called from any thread.
+// SAFETY: Rust only hands the pointer back to the foreign implementation, including
+// when dropping it. The implementation supplies a free callable from any thread.
 unsafe impl Send for Kept {}
 // SAFETY: as above.
 unsafe impl Sync for Kept {}
 
 impl Kept {
-	/// A foreign future owns its poll callback even if it is dropped before the first poll.
-	fn future<T>(
-		self,
-		mut poll: impl FnMut(*mut c_void, Waker) -> Poll<T> + Send + 'static,
-	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
-		Box::pin(std::future::poll_fn(move |cx| {
-			poll(self.get(), Waker::lower(cx.waker().clone()))
-		}))
-	}
-
 	pub fn new(data: *mut c_void, free: Option<unsafe extern "C" fn(*mut c_void)>) -> Self {
 		Self { data, free }
 	}
 
 	pub fn get(&self) -> *mut c_void {
 		self.data
+	}
+
+	/// Transfer the payload and its release hook back to its foreign owner.
+	pub fn into_parts(mut self) -> (*mut c_void, Option<unsafe extern "C" fn(*mut c_void)>) {
+		(self.data, self.free.take())
 	}
 }
 

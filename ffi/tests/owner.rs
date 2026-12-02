@@ -71,6 +71,95 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 	guard
 }
 
+/// A ready value held by the producer until the poll that writes it into Rust's slot.
+struct Producer {
+	buf: Option<rt::Buf>,
+	pending: bool,
+}
+
+impl Drop for Producer {
+	fn drop(&mut self) {
+		if let Some(buf) = self.buf.take() {
+			// SAFETY: a cancelled producer still owns its undelivered buffer.
+			unsafe { buf.free() };
+		}
+	}
+}
+
+unsafe extern "C" fn produce(data: *mut c_void, waker: rt::Waker, out: *mut rt::Buf) -> bool {
+	// SAFETY: a poll has exclusive access until it returns.
+	let state = unsafe { &mut *data.cast::<Producer>() };
+	let pending = std::mem::take(&mut state.pending);
+	if pending {
+		// SAFETY: this poll owns the waker until the release below.
+		unsafe { waker.wake() };
+	} else {
+		// SAFETY: Rust supplies a writable result slot. Only this poll transfers the buffer.
+		unsafe { out.write(state.buf.take().unwrap()) };
+	}
+	// SAFETY: the waker was given to this poll once.
+	unsafe { waker.release() };
+	!pending
+}
+
+unsafe extern "C" fn free_producer(data: *mut c_void) {
+	// SAFETY: the future owns this box through its last poll.
+	drop(unsafe { Box::from_raw(data.cast::<Producer>()) });
+}
+
+#[test]
+fn foreign_poll_transfers_the_result_once_or_frees_it_on_cancel() {
+	use std::task::{Context, Poll, Waker};
+
+	let _serial = serial();
+	let make = || {
+		let state = Box::new(Producer {
+			buf: Some(other(b"from another library")),
+			pending: true,
+		});
+		let future = rt::ForeignFuture {
+			poll: Some(produce as unsafe extern "C" fn(*mut c_void, rt::Waker, *mut rt::Buf) -> bool),
+			free: Some(free_producer),
+			data: Box::into_raw(state).cast(),
+		};
+		// SAFETY: produce writes exactly one owned buffer on readiness.
+		unsafe { future.lift_output("test", |buf| buf.bytes_in("test", true)) }
+	};
+	let mut cx = Context::from_waker(Waker::noop());
+	drop(make());
+	assert_eq!(FREES.load(Ordering::SeqCst), 1);
+	let mut cancelled = make();
+	assert!(cancelled.as_mut().poll(&mut cx).is_pending());
+	drop(cancelled);
+	assert_eq!(FREES.load(Ordering::SeqCst), 2);
+	let mut ready = make();
+	assert!(ready.as_mut().poll(&mut cx).is_pending());
+	let Poll::Ready(bytes) = ready.as_mut().poll(&mut cx) else {
+		panic!("the second poll transfers the result");
+	};
+	drop(ready);
+	assert_eq!(FREES.load(Ordering::SeqCst), 2);
+	assert_eq!(&bytes[..], b"from another library");
+	drop(bytes);
+	assert_eq!(FREES.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn opaque_output_keeps_its_identity_and_transfers_its_release_hook() {
+	let _serial = serial();
+	let ptr = other(b"opaque").owner;
+	let payload = rt::Kept::new(ptr, Some(other_free));
+	let (data, free) = payload.into_parts();
+	assert_eq!(data, ptr);
+	assert_eq!(FREES.load(Ordering::SeqCst), 0);
+	// SAFETY: the returned pointer and hook still own the allocation together.
+	unsafe { free.unwrap()(data) };
+	assert_eq!(FREES.load(Ordering::SeqCst), 1);
+
+	drop(rt::Kept::new(other(b"discarded").owner, Some(other_free)));
+	assert_eq!(FREES.load(Ordering::SeqCst), 2);
+}
+
 #[test]
 fn takes_another_librarys_buffer_without_a_copy_and_frees_it_through_its_owner() {
 	let _serial = serial();

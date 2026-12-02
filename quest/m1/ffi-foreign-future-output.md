@@ -13,6 +13,7 @@ Today `ffi/src/collect.rs` (`foreign_future`) hardcodes foreign futures to `Pin<
 Decided 2026-12-01 (maintainer, `/quest-import` interview):
 
 - ✅ Support both unconstrained generic `F::Output` (as an opaque foreign-owned handle with drop-on-cancel/timeout semantics so Rust passes it through without monomorphization blowup) and concrete Rust-inspected `F::Output` lowered from every binding into Rust on completion (rejected: generic opaque `F::Output` only).
+- ✅ Generate a typed C poll callback for each distinct output shape so the compiler checks the result slot. The maintainer rejected a common callback with an erased result pointer. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7353838089)
 
 Guidance:
 
@@ -22,9 +23,9 @@ Guidance:
 
 ## Waiting
 
-- Maintainer: How should a C caller supply a non-unit future's result? The current poll callback returns only a readiness bit. Both choices can keep that callback for explicitly unit futures. Existing generic timeout callers need regenerated bindings because the timeout's success now carries a value.
-  - Generate a typed poll callback per distinct output shape (Recommended) - the C compiler checks the result slot, including an opaque token for unconstrained output and the concrete representation for a Rust-inspected output.
-  - Use a shared poll callback with an erased result pointer - fewer header types, but a caller that writes the wrong result layout can compile and corrupt memory.
+- Maintainer: How should an unconstrained foreign future report an exception to its caller when Rust returns the opaque result? This affects wrapping moq’s own `read_frame()`. Swift exports it as `async throws`, and Python raises the binding’s exception for a Rust `Err`. Today Swift accepts only a nonthrowing closure and Python aborts on an input exception.
+  - Carry a returned value or a raised error in the opaque payload (Recommended) - Swift accepts an `async throws -> T` input. When Rust returns the payload, the binding returns its value or raises the original error. Dropping it only releases it. Explicitly unit callbacks keep their existing contract.
+  - Carry successful values only - callers must catch failures inside the input and wrap them as values before calling the timeout. Unhandled exceptions keep the binding’s callback failure behavior.
 
 ## Closes
 
