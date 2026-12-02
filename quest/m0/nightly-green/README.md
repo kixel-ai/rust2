@@ -30,7 +30,6 @@ root cause:
 | Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | [dyn auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) |
 | Shapes in every language | 2026-11-20 | the hosted runner shuts down mid-run | [shapes runner](/quest/m0/nightly-green/shapes-runner.md) |
 | Dispatch coverage (ffi) | 2026-11-28 | loom models time out under strace | [coverage's loom timeouts](/quest/m0/nightly-green/coverage-loom.md) |
-| Binding packages, api fixture, Windows build | 1 of 14 runs | `api.lib` differs between two builds | [Windows static library](/quest/m0/nightly-green/windows-lib-repro.md) |
 | Export moq-net to C++ (Apple Clang) | 2026-12-01 | the export step grew from 7 to over 77 minutes | [macOS export time](/quest/m0/nightly-green/macos-export-time.md) |
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel

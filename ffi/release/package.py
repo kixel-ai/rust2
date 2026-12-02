@@ -1294,17 +1294,21 @@ def c_archive(info, manifest, export_dir, target, out):
     soname = Path(files["shared"]).name
     linux, apple = "linux" in target, "apple" in target
     link_args = ["-C", f"link-arg=-Wl,-soname,{soname}"] if linux else []
+    config = []
+    if target.endswith("-msvc"):
+        # Local ThinLTO can keep the MSVC panic type descriptor in whichever rust2-std
+        # codegen unit finishes first. Give that crate one unit so the descriptor stays put.
+        config = ["--config", 'profile.release.package."rust2-std".codegen-units=1']
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
     # The C library alone, as the Swift package's: the glue's language features add symbols
-    # a C program cannot resolve. Its link arguments, after `--`, and its Apple install name,
-    # from the generated crate's build script, reach only that crate, so it shares the
-    # wheels' dependencies.
+    # a C program cannot resolve. Only the facade takes the link arguments and Apple install
+    # name, so Cargo can reuse dependencies it built for the wheels with the same profile.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
     # directory for its toolchain.
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
     target_dir = export_dir / SHARED_DIR
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
-                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir,
+                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir, *config,
                 "--lib", "--crate-type", "staticlib,cdylib", "--", "--print=native-static-libs", *link_args,
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
