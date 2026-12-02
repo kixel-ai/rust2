@@ -116,10 +116,15 @@ def check(base=None):
     ours = local()
     if base:
         theirs = at(base)
-        if theirs is not None and theirs != ours and version_of(theirs["Cargo.toml"]) == version:
+        before = version_of(theirs["Cargo.toml"]) if theirs is not None else None
+        if before == version and theirs != ours:
             changed = sorted(p for p in ours.keys() | theirs.keys() if ours.get(p) != theirs.get(p))
             raise SystemExit(f"{NAME} changes since {base} ({', '.join(changed)}) under its version there, {version}: "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
+        # The base's version may still be publishing, so crates.io's line below can miss it.
+        if before is not None and abi(before) == number and theirs.get("abi.txt") != ours["abi.txt"]:
+            raise SystemExit(f"{NAME} {version} changes abi.txt from {before}'s at {base}, which shares its ABI {number}: "
+                             f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
     versions = published()
     if version in versions:
         theirs = files(version)

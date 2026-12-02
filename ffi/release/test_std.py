@@ -92,6 +92,16 @@ class Check(unittest.TestCase):
         self.write("0.1.2", lib=b"// changed\n")
         self.assertEqual(std.check("main"), "new")
 
+    def test_changed_abi_needs_a_minor_version_past_the_bases(self):
+        # crates.io holds no 0.2.x yet, as while the base's 0.2.0 publishes.
+        base = self.write("0.2.0", abi=b"abi 2\n")
+        std.at = lambda ref: base if ref == "main" else None
+        self.write("0.2.1", abi=b"abi 2\nchanged\n")
+        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 0\.2\.0's at main.*bump ABI"):
+            std.check("main")
+        self.write("0.3.0", abi=b"abi 3\n")
+        self.assertEqual(std.check("main"), "new")
+
     def test_a_version_past_0_is_refused(self):
         self.write("1.0.0")
         with self.assertRaisesRegex(SystemExit, r"not 0\.<ABI>\.<patch>"):
