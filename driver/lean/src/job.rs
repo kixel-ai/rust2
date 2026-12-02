@@ -24,7 +24,7 @@ pub(crate) mod env {
 
 /// Run as rustc, with `args` as cargo passed them.
 pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
-	let job = |args: &[String], added: &mut Vec<String>| {
+	invocation.run("rust2-lean", args, |args, added| {
 		let Ok(package) = std::env::var(env::PACKAGE) else {
 			return Ok(None);
 		};
@@ -57,8 +57,7 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 			_ => return Err(format!("exactly one of {} and {} must be set", env::OUT, env::CENSUS)),
 		};
 		Ok(Some(Box::new(Extract { roots, output }) as rust2_driver::rustc::Job))
-	};
-	invocation.run("rust2-lean", args, |_, _| Ok(()), job)
+	})
 }
 
 struct Extract {

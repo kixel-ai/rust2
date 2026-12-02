@@ -593,7 +593,6 @@ dependencies = [
  "oxc_sourcemap",
  "rust2-driver",
  "serde",
- "serde_json",
  "toml",
 ]
 

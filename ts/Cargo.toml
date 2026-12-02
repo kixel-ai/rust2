@@ -40,9 +40,6 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 
-[workspace.dependencies]
-serde_json = "1.0.154"
-
 [workspace.lints.rust]
 # What rust2-ts sets where it translates, for a safe twin of `unsafe`.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust2_ts)"] }
@@ -55,7 +52,6 @@ allow_attributes_without_reason = "warn"
 oxc_sourcemap = "9.0.0"
 rust2-driver = { path = "../driver" }
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = { workspace = true }
 toml = "1.1.8"
 
 [lints]

@@ -21,8 +21,6 @@ pub type Job = Box<dyn Callbacks + Send>;
 
 /// The compiler path that marks calls from a workspace check.
 pub(crate) const RUSTC: &str = "RUST2_DRIVER_RUSTC";
-/// The caller's wrapper when the driver takes `RUSTC_WRAPPER` for a synthetic root.
-pub(crate) const CACHE: &str = "RUST2_DRIVER_CACHE";
 
 /// How Cargo called this driver as rustc.
 pub enum Invocation {
@@ -57,36 +55,30 @@ impl Invocation {
 		wrapped(args).then_some(Self::Wrapper)
 	}
 
-	/// Run the driver. `prepare` can inspect the expanded compiler arguments and change the
-	/// original ones for any invocation. `job` only runs when Cargo passed a compiler to wrap.
+	/// Run the driver, selecting a job only when Cargo passed a compiler to wrap.
 	pub fn run(
 		self,
 		tool: &str,
 		mut args: Vec<String>,
-		prepare: impl FnOnce(&[String], &mut Vec<String>) -> Result<(), String>,
 		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
 	) -> ExitCode {
-		if !matches!(self, Self::Direct) {
-			args.remove(1);
-		}
 		let early = EarlyDiagCtxt::new(ErrorOutputType::default());
-		let expanded = expand(&early, &args);
 		rustc_driver::init_rustc_env_logger(&early);
 		rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
-		let selected = match self {
-			Self::Direct => None,
-			_ => job(&expanded, &mut args).unwrap_or_else(|err| early.early_fatal(format!("{tool}: {err}"))),
-		};
-		if let Err(err) = prepare(&expanded, &mut args) {
-			early.early_fatal(format!("{tool}: {err}"));
+		if matches!(self, Self::Direct) {
+			return compile(&args, None);
 		}
+		args.remove(1);
+		// The job reads Cargo's argfiles as rustc does. Keep the originals for rustc,
+		// since an argument inside an argfile starting with `@` names no other file.
+		let expanded = [&args[..1], &rustc_driver::args::arg_expand_all(&early, &args[1..])].concat();
+		let selected = job(&expanded, &mut args).unwrap_or_else(|err| early.early_fatal(format!("{tool}: {err}")));
+		// mbx probes the compiler's identity with -vV. Answer that probe without reentering mbx.
 		if selected.is_none()
 			&& expanded[1..] != ["-vV"]
 			&& let Self::Workspace { compiler, exe } = self
-			&& let Some(cache) = ["RUSTC_WRAPPER", CACHE]
-				.into_iter()
-				.filter_map(env::var_os)
-				.find(|path| !path.is_empty() && !same_path(Path::new(path), &exe))
+			&& let Some(cache) =
+				env::var_os("RUSTC_WRAPPER").filter(|path| !path.is_empty() && !same_path(Path::new(path), &exe))
 		{
 			return match Command::new(&cache).arg(compiler).args(&args[1..]).status() {
 				Ok(status) => ExitCode::from(status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1)),
@@ -112,15 +104,7 @@ pub fn run(
 	args: Vec<String>,
 	job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
 ) -> ExitCode {
-	Invocation::Wrapper.run(tool, args, |_, _| Ok(()), job)
-}
-
-fn expand(early: &EarlyDiagCtxt, args: &[String]) -> Vec<String> {
-	// The job reads `@path` argfiles' arguments as rustc does: cargo passes them in one once
-	// they overflow a command line, as many `-L`s do on Windows. rustc still gets cargo's
-	// own, since it reads an argfile once, and an argument inside one starting with `@` is
-	// no other file.
-	[&args[..1], &rustc_driver::args::arg_expand_all(early, &args[1..])].concat()
+	Invocation::Wrapper.run(tool, args, job)
 }
 
 fn compile(args: &[String], job: Option<Job>) -> ExitCode {

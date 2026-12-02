@@ -161,8 +161,6 @@ pub enum Wrap {
 	///
 	/// `RUSTC` spells the executable's path apart from the wrapper's, as mbx 1.30 tells a
 	/// workspace crate by cargo passing its wrapper the wrapper's own path as rustc's.
-	/// If [`Check::root`] puts the selected package outside the workspace, the driver
-	/// intercepts it as `RUSTC_WRAPPER` and forwards the other crates to the cache.
 	Workspace,
 }
 
@@ -196,21 +194,11 @@ impl Check<'_> {
 				// cache's Cargo shim sets its own, as mbx's does, and inside a cache's session,
 				// such as the tests mbx runs, the session's wrapper stays, since a nested shim
 				// passes cargo through without setting one.
-				Wrap::Workspace => {
-					let cache = std::env::var_os("RUSTC_WRAPPER").unwrap_or_default();
-					cmd.env("RUSTC", rustc(&exe)).env(crate::rustc::RUSTC, &exe);
-					if self.root.is_some() {
-						// The library belongs to another workspace. Intercept its check before the
-						// cache can serve it, and send the remaining invocations back to the cache.
-						cmd.env("RUSTC_WRAPPER", &exe)
-							.env("RUSTC_WORKSPACE_WRAPPER", "")
-							.env(crate::rustc::CACHE, cache)
-					} else {
-						cmd.env("RUSTC_WORKSPACE_WRAPPER", &exe)
-							.env("RUSTC_WRAPPER", cache)
-							.env_remove(crate::rustc::CACHE)
-					}
-				}
+				Wrap::Workspace => cmd
+					.env("RUSTC", rustc(&exe))
+					.env(crate::rustc::RUSTC, &exe)
+					.env("RUSTC_WORKSPACE_WRAPPER", &exe)
+					.env("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER").unwrap_or_default()),
 			};
 			cmd.arg(subcommand)
 				.arg("--manifest-path")
