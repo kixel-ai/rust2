@@ -41,6 +41,7 @@ bytes = "1.12.1"
 loom = "0.7.3"
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 quote = "1.0.47"
+rust2-std = { path = "runtime/std" }
 syn = { version = "3.0.10", default-features = false, features = ["clone-impls", "full", "parsing", "printing"] }
 
 [lints]

@@ -664,10 +664,11 @@ mod decode_tests {
 /// patches the runtime in, which the glue then requires exactly.
 fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
 	let (mut patch, built) = patch(metadata, top)?;
-	let checkout = std::env::var_os("RUST2_STD").is_some();
+	let runtime = std::env::var_os("RUST2_STD").filter(|value| !value.is_empty());
+	let mut overrides = toml::Table::new();
 	// rust2's own tests build the glue with the runtime of the exporter's checkout, which
 	// crates.io may not hold yet, in place of the published `rust2-std`.
-	if let Some(runtime) = std::env::var_os("RUST2_STD") {
+	if let Some(runtime) = runtime {
 		let runtime = std::fs::canonicalize(&runtime)
 			.map_err(|err| format!("reading RUST2_STD, {}: {err}", Path::new(&runtime).display()))?;
 		let runtime = runtime
@@ -679,13 +680,10 @@ fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
 			return Err("the facade patches rust2-std, which RUST2_STD patches too".to_string());
 		}
 		into.insert("rust2-std".to_string(), toml::toml! { path = runtime }.into());
+		overrides.insert("checkout-runtime".to_string(), true.into());
 	}
-	let mut overrides = toml::Table::new();
 	if !patch.is_empty() {
 		overrides.insert("patch".to_string(), patch.into());
-	}
-	if checkout {
-		overrides.insert("checkout-runtime".to_string(), true.into());
 	}
 	let manifest = metadata.workspace_root.join("Cargo.toml");
 	let source = std::fs::read_to_string(&manifest).map_err(|err| format!("reading {}: {err}", manifest.display()))?;

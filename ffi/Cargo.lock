@@ -1184,6 +1184,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "rust2-driver",
+ "rust2-std",
  "serde",
  "serde_json",
  "syn 3.0.10",

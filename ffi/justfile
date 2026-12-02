@@ -71,6 +71,7 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
+    cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo fmt --all --check
     cargo shear
     cargo sort --workspace --check --no-format
