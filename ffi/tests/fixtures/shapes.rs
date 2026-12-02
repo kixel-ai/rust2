@@ -1602,11 +1602,10 @@ fn c(built: &Built, calls: &[Call]) -> String {
 	let header = std::fs::read_to_string(built.out.join("include").join(format!("{name}.h"))).unwrap();
 	let proto = |item: Item, n: usize| prototype(&header, &format!("{name}_{}", item.name(n)));
 	let mut closures = String::new();
-	let mut body = String::new();
 	let mut defined = std::collections::BTreeSet::new();
-	for call in calls {
+	let shapes = by_shape(calls, |call| {
 		let label = call.label();
-		let Call { n, seed, .. } = *call;
+		let Call { n, seed, .. } = call;
 		let make = proto(Item::Make, n);
 		let digest = proto(Item::Digest, n);
 		let digested = digest.param("v").to_string();
@@ -1848,11 +1847,20 @@ fn c(built: &Built, calls: &[Call]) -> String {
 				);
 			}
 		}
-		let _ = writeln!(body, "\t{{\n{block}\t}}");
+		format!("\t{{\n{block}\t}}")
+	});
+	let mut out = format!(
+		"#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#include \"{name}.h\"\n\n{closures}"
+	);
+	for (n, lines) in &shapes {
+		let _ = writeln!(out, "static void shape{n}(void) {{\n{lines}}}\n");
 	}
-	format!(
-		"#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#include \"{name}.h\"\n\n{closures}int main(void) {{\n{body}\treturn 0;\n}}\n"
-	)
+	out.push_str("int main(void) {\n");
+	for (n, _) in &shapes {
+		let _ = writeln!(out, "\tshape{n}();");
+	}
+	out.push_str("\treturn 0;\n}\n");
+	out
 }
 
 /// The C++ driver, over the header's own types and futures: each call a statement of its
@@ -1863,15 +1871,14 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
-	let mut body = String::new();
-	for call in calls {
-		let Call { n, seed, .. } = *call;
+	let shapes = by_shape(calls, |call| {
+		let Call { n, seed, .. } = call;
 		let other = call.other();
 		let label = call.label();
 		let make = |seed: u64| format!("{name}::make_{n}({seed}u)");
 		let digest = |v: &str| format!("{name}::digest_{n}({v})");
 		let print = |value: String| format!("\tstd::cout << \"{label} \" << {value} << '\\n';");
-		let line = match call.kind {
+		match call.kind {
 			Kind::Echo => print(digest(&format!("{name}::echo_{n}({})", make(seed)))),
 			Kind::Lent => print(format!(
 				"{name}::lent_{n}({seed}u, [](auto v) {{ return {}; }})",
@@ -1939,13 +1946,21 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 					"\t{{\n\t\tauto d = {name}::sink_{n}({seed}u, std::make_unique<Echo{n}>());\n\t\tstd::cout << \"{label} \" << d << '\\n';\n\t}}"
 				)
 			}
-		};
-		let _ = writeln!(body, "{line}");
-	}
-	format!(
+		}
+	});
+	let mut out = format!(
 		"#include <cstdint>\n#include <iostream>\n#include <memory>\n#include <optional>\n#include <utility>\n\n\
-		#include \"{name}.hpp\"\n\n{sinks}int main() {{\n{body}}}\n"
-	)
+		#include \"{name}.hpp\"\n\n{sinks}"
+	);
+	for (n, lines) in &shapes {
+		let _ = writeln!(out, "static void shape{n}() {{\n{lines}}}\n");
+	}
+	out.push_str("int main() {\n");
+	for (n, _) in &shapes {
+		let _ = writeln!(out, "\tshape{n}();");
+	}
+	out.push_str("}\n");
+	out
 }
 
 /// The line of `source` that declares `function`, a prefix of its name and `(`.
@@ -1959,8 +1974,9 @@ fn declaration<'a>(source: &'a str, function: &str) -> &'a str {
 	source[start..].lines().next().unwrap()
 }
 
-/// Each shape's calls in a function of its own, so no function grows past a compiler's
-/// limit: `(n, lines)`.
+/// Each shape's calls in a function of its own, `(n, lines)`: some compilers limit a
+/// function's size, and the rest take time and memory growing faster than it, which in
+/// one `main` of the nightly's shapes outgrew a hosted runner's.
 fn by_shape(calls: &[Call], mut line: impl FnMut(Call) -> String) -> Vec<(usize, String)> {
 	let mut shapes: Vec<(usize, String)> = Vec::new();
 	for call in calls {
@@ -2301,9 +2317,13 @@ fn swift(calls: &[Call], source: &str) -> String {
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "func shape{n}() async throws {{\n{lines}}}\n");
 	}
+	// Awaited in a loop: top-level code awaiting each shape in turn is one async function
+	// of an await per shape, whose codegen took 8 GB for the nightly's.
+	out.push_str("let shapes: [@Sendable () async throws -> Void] = [\n");
 	for (n, _) in &shapes {
-		let _ = writeln!(out, "try await shape{n}()");
+		let _ = writeln!(out, "\tshape{n},");
 	}
+	out.push_str("]\nfor shape in shapes {\n\ttry await shape()\n}\n");
 	out
 }
 
@@ -2312,7 +2332,6 @@ fn swift(calls: &[Call], source: &str) -> String {
 /// closure of a function of either form, and `bytesIn` and `bytesOptIn` adapt one taking an
 /// `rt.Bytes` to the `[]byte` a callback is lent.
 fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
-	let mut body = String::new();
 	// How the generated `func` returns: its values, and whether an error follows them. A
 	// method is named after its receiver, as `(self *T) M`.
 	let results = |function: &str| -> (usize, bool) {
@@ -2390,8 +2409,8 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
-	for call in calls {
-		let Call { n, seed, .. } = *call;
+	let shapes = by_shape(calls, |call| {
+		let Call { n, seed, .. } = call;
 		let other = call.other();
 		let label = call.label();
 		let made = |seed: u64| value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
@@ -2419,24 +2438,20 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 				} else {
 					"lift"
 				};
-				let _ = writeln!(
-					body,
+				return format!(
 					"\t{{\n\t\t{values}, err := s.Try{n}({seed})\n\t\tif err == nil {{\n\
 					\t\t\tfmt.Println(\"{label} ok\", {})\n\t\t}} else {{\n\
 					\t\t\tfmt.Println(\"{label} err\", failed({lift}(s.Digest{n}), err))\n\t\t}}\n\t}}",
 					digest(&v)
 				);
-				continue;
 			}
 			Kind::Swap => {
 				let arg = if handle(&format!("Swap{n}")) { "v" } else { "&v" };
-				let _ = writeln!(
-					body,
+				return format!(
 					"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}({arg}, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
 					made(seed),
 					digest("v")
 				);
-				continue;
 			}
 			Kind::Pair => format!("one(s.Pair{n}({}, {seed}, {}))", made(seed), made(other)),
 			Kind::Maybe => match (seed % 2, handle(&format!("Maybe{n}"))) {
@@ -2448,8 +2463,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 				let holder = format!("(self *Holder{n})");
 				let swapped = value(&format!("{holder} Swap"), format!("h.Swap({})", made(other)));
 				let inner = value(&format!("{holder} IntoInner"), "h.IntoInner()".into());
-				let _ = writeln!(
-					body,
+				return format!(
 					"\t{{\n\t\th := one(s.NewHolder{n}({}))\n\t\told := {swapped}\n\t\td := one(h.Digest())\n\
 					\t\tc := {inner}\n\t\tif err := h.Close(); err != nil {{\n\t\t\tpanic(err)\n\t\t}}\n\
 					\t\tfmt.Println(\"{label}\", {}, d, {})\n\t}}",
@@ -2457,7 +2471,6 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					digest("old"),
 					digest("c")
 				);
-				continue;
 			}
 			Kind::Sink => {
 				if echoes.insert(n) {
@@ -2510,9 +2523,9 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 				format!("one(s.Digest{n}({later}))")
 			}
 		};
-		let _ = writeln!(body, "\tfmt.Println(\"{label}\", {printed})");
-	}
-	format!(
+		format!("\tfmt.Println(\"{label}\", {printed})")
+	});
+	let mut out = format!(
 		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n)\n\n\
 		{sinks}{GO_HELPERS}\
 		func one[T any](v T, err ...error) T {{\n\tif len(err) > 0 && err[0] != nil {{\n\t\tpanic(err[0])\n\t}}\n\treturn v\n}}\n\n\
@@ -2520,9 +2533,18 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		func liftErr[A, B any](f func(A) (B, error)) func(A) B {{\n\treturn func(a A) B {{ return one(f(a)) }}\n}}\n\n\
 		func bytesIn[B any](f func(rt.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(rt.NewBytes(v)) }}\n}}\n\n\
 		func bytesOptIn[B any](f func(*rt.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := rt.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
-		func main() {{\n\tctx := context.Background()\n\t_ = ctx\n{body}}}\n",
+		",
 		name = built.name(),
-	)
+	);
+	for (n, lines) in &shapes {
+		let _ = writeln!(out, "func shape{n}(ctx context.Context) {{\n{lines}}}\n");
+	}
+	out.push_str("func main() {\n\tctx := context.Background()\n");
+	for (n, _) in &shapes {
+		let _ = writeln!(out, "\tshape{n}(ctx)");
+	}
+	out.push_str("}\n");
+	out
 }
 
 /// What the Go driver's lines call besides: `ptr` points at a value, as an `Option<&T>`
