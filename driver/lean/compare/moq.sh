@@ -94,12 +94,11 @@ LEAN_DIFF_OUT=$work/out/cases.txt LEAN_VECTORS_OUT=$work/out/vectors.txt timed c
 	--manifest-path "$moq/Cargo.toml" -p moq-net --lib route::tests::lean_ -- --ignored --test-threads 1 --nocapture
 unhook
 
-cd "$work/out"
-cp "$here/MoqDiff.lean" .
-export LEAN_PATH=.
-timed lean -o Rust.olean Rust.lean
-timed lean -o Kio.olean Kio.lean
-timed lean -o MoqPattern.olean MoqPattern.lean
-timed lean -o MoqNet.olean MoqNet.lean
-timed lean --run MoqDiff.lean cases.txt
-timed lean --run MoqDiff.lean vectors.txt
+# Recreate the sources on each translation, but let Lake keep the build graph
+# outside out/ so unchanged modules and the native replay executable stay built.
+cd "$work"
+cp "$here/lakefile.toml" .
+cp "$here/MoqDiff.lean" out/
+timed lake build moqDiff
+timed .lake/build/bin/moqDiff out/cases.txt
+timed .lake/build/bin/moqDiff out/vectors.txt

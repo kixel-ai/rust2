@@ -1,0 +1,10 @@
+name = "moqComparison"
+srcDir = "out"
+
+[[lean_lib]]
+name = "Translation"
+roots = ["Rust", "Kio", "MoqPattern", "MoqNet"]
+
+[[lean_exe]]
+name = "moqDiff"
+root = "MoqDiff"
