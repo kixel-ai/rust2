@@ -18,7 +18,8 @@ Non-goal: changing which languages or cases `just ffi count` measures.
 Guidance:
 
 - Split `moq-export` and `bench-build` by requested target language(s) so `count` builds only the selected `count_langs` (and only the specific benchmark's language(s) when `--benchmarks` narrows the run).
-- Pass the selection via an environment variable read by `bench-build` rather than changing `--build`'s recipe name, so `just ffi count compare <base>` still succeeds when checking out older commits whose `ffi/justfile` ignores that variable.
+- Apply the exact same language selection to both `bench-build` and `swole`'s `--program` list in `ffi/justfile`'s `count` recipe: the pinned `swole` runner launches every `--program` argument before filtering results, so narrowing `bench-build` without matching `--program` would fail trying to run unbuilt C or Python binaries during a single-language bisect.
+- Pass the selection to `bench-build` via an environment variable rather than changing `--build`'s recipe name, so `just ffi count compare <base>` still succeeds when checking out older commits whose `ffi/justfile` ignores that variable.
 - Verify both a full `just ffi count` and a narrow `--benchmarks` run skip unused builds and produce identical instruction counts.
 
 ## Closes

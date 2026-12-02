@@ -20,6 +20,7 @@ Decided 2026-12-01 (maintainer, `/quest-import` interview):
 Guidance:
 
 - Have each generator emit a per-item rendered-signature table directly into `api.json` alongside `lock::Names` (keyed by the same stable item keys in `ffi/src/lock.rs`) so `rust2-ffi --baseline` stays self-contained with zero external tool invocations.
+- Save a web API manifest artifact alongside each release in `.github/workflows/bindings.yml` (today the release `api.json` comes from the native export while the separate web export gets no `--baseline` and its manifest is deleted during packaging), and pass the previous compatible web release artifact to the web export's `--baseline` so TypeScript-only signature breaks cannot slip into npm or JSR.
 - Adding a new method/item adds a new key and passes; changing an existing item's rendered signature fails with language, item, old vs new signature, and Rust span. Degrade cleanly on older `api.json` baselines that predate the signature table, matching the existing missing-`names` path.
 - Update `ffi/src/lock.rs` to reject added variants on enums exposed exhaustively by generated bindings, with unit and fixture tests covering generator-only type changes and `#[non_exhaustive]` variant additions across languages.
 - Sequence after [m1/ffi-rs](/quest/m1/ffi-rs/README.md) settles so all 9 generators aren't rebased mid-flight.

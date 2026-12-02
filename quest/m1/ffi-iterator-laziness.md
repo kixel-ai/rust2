@@ -12,11 +12,11 @@ Today `ffi/src/collect.rs` (`DRAINED` list, including `iter::Filter`) eagerly dr
 
 Decided 2026-12-01 (maintainer, `/quest-import` interview):
 
-- ✅ Hybrid: keep bulk `Vec` collection only when the iterator and its predicates (such as `Filter`) can be proven pure and panic-free via `leaf` analysis; otherwise default to a lazy borrowing iterator handle across all bindings, minimizing refusals on safe Rust (rejected: purity-gated bulk `Vec` that refuses custom/impure iterators; lazy handles for all iterators including proven-pure ones).
+- ✅ Hybrid: keep bulk `Vec` collection only when the iterator and its predicates (such as `Filter`) are proven to have no observable effects if drained eagerly; otherwise default to a lazy borrowing iterator handle across all bindings, minimizing refusals on safe Rust (rejected: purity-gated bulk `Vec` that refuses custom/impure iterators; lazy handles for all iterators including proven-pure ones).
 
 Guidance:
 
-- Require `leaf` purity/non-panicking proof for `Filter` (and any closure-bearing adaptor) before admitting a returned iterator to the eager bulk-`Vec` fast path. Keep proven-pure iterators (such as `moq`'s `enabled()` and `iter()`, and pure custom iterators if provable) on the fast bulk-`Vec` path.
+- Add a dedicated effect-freedom proof before admitting a returned iterator to the eager bulk-`Vec` fast path. Note that `ffi/src/leaf.rs`'s existing `leaf` check alone is insufficient because `leaf` permits writes through captured `&mut` references (if a caller creates and drops a `Filter` without pulling an item, eager draining would execute those writes even though native Rust never runs the predicate). Require proving zero observable effects (no writes through captured `&mut`, no interior mutability, no I/O, no panics, and finite termination) before eagerly draining; keep proven-pure iterators (such as `moq`'s `enabled()` and `iter()`, and pure custom iterators if provable) on the fast bulk-`Vec` path.
 - For returned iterators whose laziness is observable or not proven pure (impure `Filter`, custom iterators with side effects or panics, infinite or stateful iterators), export a lazy iterator handle with `next()` and borrow tracking tied to the borrowed receiver's lifetime (checked at runtime via the borrow table and disposable in every binding, matching Rust drop order and borrow exclusivity).
 - Prove exact laziness, short-circuit panic avoidance, borrow exclusivity while live, and drop order with differential tests against native Rust in `ffi/fixtures/api` across every binding.
 
