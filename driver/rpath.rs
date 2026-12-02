@@ -1,5 +1,5 @@
-//! The build script of each binary that links rustc_driver: rust2-ffi, rust2-lean, and
-//! rust2-pub. On macOS it links them with an rpath to the sysroot's libraries, where
+//! The build script of each binary that links rustc_driver: rust2-ffi, rust2-lean,
+//! rust2-pub, and rust2-ts. On macOS it links them with an rpath to the sysroot's libraries, where
 //! rustc_driver loads from, so they run however they start. A `DYLD_LIBRARY_PATH` would not
 //! do: macOS drops `DYLD_*` variables across a SIP-protected shell, such as the one cargo
 //! starts a rustc wrapper through. Linux's loader keeps `LD_LIBRARY_PATH`, which the

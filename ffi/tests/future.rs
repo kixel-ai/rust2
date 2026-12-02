@@ -10,6 +10,8 @@
 
 #[path = "loom/rt.rs"]
 mod rt;
+#[path = "loom/verdict.rs"]
+mod verdict;
 
 use loom::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use loom::sync::{Arc, Mutex};
@@ -164,6 +166,9 @@ fn model(preemptions: Option<usize>, f: impl Fn() + Sync + Send + 'static) {
 /// and the waker C gave once is dropped once, by whichever thread lets go of it last.
 #[test]
 fn wake_races_poll() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let channel = Channel::default();
 		let counts = Arc::new(Counts::default());
@@ -194,6 +199,9 @@ fn wake_races_poll() {
 /// dropped once, and one of them is woken if the second poll pended too.
 #[test]
 fn waker_replaced_while_woken() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let channel = Channel::default();
 		let (first, second) = (Arc::new(Counts::default()), Arc::new(Counts::default()));
@@ -263,6 +271,9 @@ fn poll_admitted(future: *mut Future, waker: Waker) -> bool {
 /// or runs them one after the other, and never has both in the future's poll.
 #[test]
 fn polls_race() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let channel = Channel::default();
 		let inside = Arc::new(AtomicUsize::new(0));
@@ -286,6 +297,9 @@ fn polls_race() {
 /// once, and its waker once, never woken after.
 #[test]
 fn free_races_wake() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let channel = Channel::default();
 		let counts = Arc::new(Counts::default());
@@ -308,6 +322,9 @@ fn free_races_wake() {
 /// first poll with its waker then finds the value or registers to be woken.
 #[test]
 fn start_then_poll() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let channel = Channel::default();
 		let counts = Arc::new(Counts::default());
@@ -356,6 +373,9 @@ fn start_then_poll() {
 /// queues the drop to the future's thread, which runs it at its next check.
 #[test]
 fn unsent_polled_and_freed_elsewhere() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(None, || {
 		let owner = thread::spawn(|| {
 			let channel = Channel::default();
@@ -400,6 +420,9 @@ fn unsent_polled_and_freed_elsewhere() {
 /// elsewhere drops it there; the home then goes idle.
 #[test]
 fn unsent_on_a_home() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(Some(2), || {
 		let home = Thread::home();
 		let at = Arc::as_ptr(&home);
@@ -432,6 +455,9 @@ fn unsent_on_a_home() {
 /// The models each fail on the atomics made wrong, so they do not pass vacuously.
 #[test]
 fn flaws_are_caught() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	use rt::Flaw::*;
 	rt::flaws_are_caught(&[
 		(

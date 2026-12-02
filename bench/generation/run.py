@@ -28,6 +28,12 @@ OUT = ROOT / "target/generation"
 # may not hold yet.
 STD = {"RUST2_STD": str(ROOT / "ffi/runtime/std")}
 MOQ = "https://github.com/moq-dev/moq"
+# What the glue's `libmoq.a` links against, as `--print=native-static-libs` names it.
+NATIVE = (
+    ["-framework", "Security", "-framework", "CoreFoundation", "-framework", "SystemConfiguration", "-framework", "CoreServices", "-liconv", "-lc", "-lm"]
+    if sys.platform == "darwin"
+    else ["-lpthread", "-ldl", "-lm"]
+)
 
 
 def pin(path, pattern):
@@ -39,7 +45,7 @@ def pin(path, pattern):
 
 
 def load():
-    return float(Path("/proc/loadavg").read_text().split()[0])
+    return os.getloadavg()[0]
 
 
 class Run:
@@ -152,7 +158,7 @@ class Ffi:
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "build", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")
         exe = self.out / "consumer"
-        r.stage("link", "cc", "-std=c11", "-Wall", "-Werror", "-I", self.out / "export/include", HERE / f"consumers/{consumer}.c", self.lib(), "-lpthread", "-ldl", "-lm", "-o", exe)
+        r.stage("link", "cc", "-std=c11", "-Wall", "-Werror", "-I", self.out / "export/include", HERE / f"consumers/{consumer}.c", self.lib(), *NATIVE, "-o", exe)
         return r.stage("run", exe, capture=True).stdout.strip()
 
     def translate(self, tree, out):

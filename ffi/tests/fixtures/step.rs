@@ -5,13 +5,14 @@
 //! run of the tests compiles and links nothing it did not change. Keys are on content, not
 //! mtimes: the export rewrites nothing unchanged, but a copy or a checkout still moves them.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::hash::{DefaultHasher, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -24,41 +25,94 @@ pub(crate) struct Step<'a> {
 	/// The files and directories the step reads besides its program, by content.
 	pub(crate) reads: &'a [&'a Path],
 	/// The files and directories it writes, which a replay needs as it left them; each is
-	/// removed before the step runs, so nothing an earlier run wrote outlives it.
+	/// removed before the step runs, so nothing an earlier run wrote outlives it, unless the
+	/// step updates them itself.
 	pub(crate) writes: &'a [&'a Path],
 }
 
 impl Step<'_> {
+	/// This step, for one whose outcome depends on how threads are scheduled, such as a
+	/// thread case or a protocol script: under `RUST2_FRESH`, which the nightly sets, it
+	/// forgets its last run, so the nightly samples scheduling afresh each day while edits
+	/// and the merge queue replay it.
+	pub(crate) fn scheduled(self) -> Self {
+		if std::env::var_os("RUST2_FRESH").is_some() {
+			remove(self.stamp);
+		}
+		self
+	}
+
 	/// The output of `cmd`, which must succeed.
 	pub(crate) fn run(&self, cmd: &mut Command) -> Output {
-		let output = self.execute(cmd, false);
+		let output = self.attempt(cmd);
 		super::check(cmd, &output);
 		output
 	}
 
-	/// The output of `cmd`, whether it succeeds or fails, as a compile a test expects to
-	/// fail does.
-	pub(crate) fn output(&self, cmd: &mut Command) -> Output {
-		self.execute(cmd, true)
+	/// The output of `cmd`, replayed only where it succeeded, for a caller that reports a
+	/// failure rather than panicking on it.
+	pub(crate) fn attempt(&self, cmd: &mut Command) -> Output {
+		self.execute(cmd, true, false)
 	}
 
-	fn execute(&self, cmd: &mut Command, failure: bool) -> Output {
+	/// The output of `cmd`, which must succeed, left to update its writes in place, as the
+	/// exporter does: it rewrites only what changed and prunes what it no longer writes, so a
+	/// build reading its files sees new times only where their content changed.
+	pub(crate) fn update(&self, cmd: &mut Command) -> Output {
+		let output = self.execute(cmd, true, true);
+		super::check(cmd, &output);
+		output
+	}
+
+	/// The output of `cmd`, which the test expects to fail, as a compile of a broken case.
+	pub(crate) fn output(&self, cmd: &mut Command) -> Output {
+		self.execute(cmd, false, false)
+	}
+
+	/// Runs `check`, which runs programs as `cmd` does over `reads` and panics where what one
+	/// did is wrong, unless it passed last with the same key: as each run writes nothing the
+	/// check reads afterwards, a pass is all there is to replay. A check that fails keeps no
+	/// stamp.
+	pub(crate) fn check(&self, cmd: &Command, check: impl FnOnce()) {
 		let key = key(cmd, self.reads);
-		// A failure recorded where one was expected is run again where none is.
+		if self.replay(&key).is_some() {
+			return;
+		}
+		remove(self.stamp);
+		check();
+		let passed = Output {
+			status: status(0),
+			stdout: Vec::new(),
+			stderr: Vec::new(),
+		};
+		self.record(&key, &passed);
+	}
+
+	/// Only the outcome the test expects is kept and replayed: any other runs again, so a
+	/// failure that is not what the inputs make, such as a tool's own, never sticks. Nor is
+	/// a run a signal ended kept, but for an expected failure's abort: see [`aborted`]. An
+	/// expected failure is kept only while the test passes, as its caller checks it is the
+	/// right one afterwards: see [`unless_panicking`].
+	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
+		let key = key(cmd, self.reads);
+		if !success {
+			unless_panicking(self.stamp);
+		}
 		if let Some(output) = self.replay(&key)
-			&& (output.status.success() || failure)
+			&& output.status.success() == success
 		{
 			return output;
 		}
 		// No stamp may outlive a run that stops partway.
 		remove(self.stamp);
-		for path in self.writes {
-			remove(path);
+		if !in_place {
+			for path in self.writes {
+				remove(path);
+			}
 		}
 		let output = super::output(cmd);
-		// A failed build is kept only where the test expects one: any other is run again,
-		// and one a signal ended may not be what its inputs make.
-		if (output.status.success() || failure) && output.status.code().is_some() {
+		let ended = output.status.code().is_some() || (!success && aborted(output.status));
+		if output.status.success() == success && ended {
 			self.record(&key, &output);
 		}
 		output
@@ -67,7 +121,7 @@ impl Step<'_> {
 	fn replay(&self, key: &str) -> Option<Output> {
 		let stamp = std::fs::read(self.stamp).ok()?;
 		let mut fields = Fields(&stamp);
-		if fields.next()? != key.as_bytes() || fields.next()? != digest(self.writes).to_le_bytes() {
+		if fields.next()? != keyed(key) || fields.next()? != digest(self.writes).to_le_bytes() {
 			return None;
 		}
 		let status = status(i64::from_le_bytes(fields.next()?.try_into().ok()?));
@@ -80,7 +134,7 @@ impl Step<'_> {
 		let code = raw(output.status);
 		let mut stamp = Vec::new();
 		for field in [
-			key.as_bytes(),
+			&keyed(key)[..],
 			&digest(self.writes).to_le_bytes(),
 			&code.to_le_bytes(),
 			&output.stdout,
@@ -91,6 +145,49 @@ impl Step<'_> {
 		}
 		write(self.stamp, stamp);
 	}
+}
+
+/// What a stamp keeps of `key`: its digest, as the key holds the environment's values, such as
+/// a registry token, that no file should.
+fn keyed(key: &str) -> [u8; 8] {
+	let mut hasher = DefaultHasher::new();
+	hasher.write(key.as_bytes());
+	hasher.finish().to_le_bytes()
+}
+
+/// Keeps `stamp` only while this process does not panic, but in [`caught`]: the first panic
+/// removes it, as a test checks an expected failure's message only once the step returns it,
+/// and one that failed some other way, such as for a tool it could not run, must not replay.
+fn unless_panicking(stamp: &Path) {
+	static STAMPS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+	static HOOK: OnceLock<()> = OnceLock::new();
+	HOOK.get_or_init(|| {
+		let next = std::panic::take_hook();
+		std::panic::set_hook(Box::new(move |info| {
+			if !CATCHING.get() {
+				// No thread panics holding the lock, which it holds only to push.
+				for stamp in STAMPS.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+					let _ = std::fs::remove_file(stamp);
+				}
+			}
+			next(info);
+		}));
+	});
+	STAMPS.lock().unwrap().push(stamp.to_path_buf());
+}
+
+thread_local! {
+	/// Whether this thread runs a [`caught`] closure.
+	static CATCHING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What `f` returns or the panic it raises, which the test expects of it, as `catch_unwind`
+/// gives them; that panic, unlike any other, keeps the expected failures' stamps.
+pub(crate) fn caught<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
+	CATCHING.set(true);
+	let result = catch_unwind(AssertUnwindSafe(f));
+	CATCHING.set(false);
+	result
 }
 
 /// The length-prefixed fields of a stamp.
@@ -120,6 +217,22 @@ fn status(raw: i64) -> ExitStatus {
 	ExitStatus::from_raw(raw as i32)
 }
 
+/// Whether `status` is an abort, which a binding raises on purpose where its language has no
+/// error of its own, as for a Rust panic or a broken contract: the inputs make it as they
+/// make an exit, unlike a kill from outside, such as the OOM killer's or a timeout's.
+#[cfg(unix)]
+fn aborted(status: ExitStatus) -> bool {
+	use std::os::unix::process::ExitStatusExt;
+	const SIGABRT: i32 = 6;
+	status.signal() == Some(SIGABRT)
+}
+
+/// An abort on Windows exits with a code, which a run keeps as any other.
+#[cfg(windows)]
+fn aborted(_: ExitStatus) -> bool {
+	false
+}
+
 #[cfg(windows)]
 fn raw(status: ExitStatus) -> i64 {
 	status.code().unwrap().into()
@@ -131,11 +244,16 @@ fn status(raw: i64) -> ExitStatus {
 	ExitStatus::from_raw(raw as u32)
 }
 
-/// What a step's output depends on besides its own files: its program, by path and version,
-/// its arguments, directory, and environment, and the content of each file it `reads`.
+/// What a step's output depends on besides its own files: its program, by path and version
+/// or, for one the tests built, its bytes, its arguments, directory, and environment, and
+/// the content of each file it `reads`.
 fn key(cmd: &Command, reads: &[&Path]) -> String {
 	let (found, program) = program(cmd);
-	let mut key = format!("program {program:?}\nversion {:?}\n", version(&found));
+	let identity = match built(&program) {
+		Some(bytes) => format!("bytes {bytes:016x}"),
+		None => format!("version {:?}", version(&found)),
+	};
+	let mut key = format!("program {program:?}\n{identity}\n");
 	for arg in cmd.get_args() {
 		key += &format!("arg {arg:?}\n");
 	}
@@ -182,6 +300,28 @@ fn find(name: &Path) -> PathBuf {
 		.unwrap_or_else(|| panic!("{} is not on PATH", name.display()))
 }
 
+/// The digest of `program` if the tests built it, as they build the exporter and each test
+/// program, in the target directory: it has no version to ask. Digested once in a process
+/// for each build of it, known by its time and size, as the exporter is large.
+fn built(program: &Path) -> Option<u64> {
+	let target = std::fs::canonicalize(super::scratch().parent()?).ok()?;
+	if !program.starts_with(target) {
+		return None;
+	}
+	/// A build of a program, by its path, time, and size.
+	type Build = (PathBuf, std::time::SystemTime, u64);
+	static BUILT: OnceLock<Mutex<HashMap<Build, u64>>> = OnceLock::new();
+	let meta = std::fs::metadata(program).unwrap_or_else(|err| panic!("reading {}: {err}", program.display()));
+	let id = (program.to_path_buf(), meta.modified().unwrap(), meta.len());
+	let built = BUILT.get_or_init(Default::default);
+	if let Some(digest) = built.lock().unwrap().get(&id) {
+		return Some(*digest);
+	}
+	let digest = digest(&[program]);
+	built.lock().unwrap().insert(id, digest);
+	Some(digest)
+}
+
 /// What the program at `found` says its version is, asked once each run by the name the
 /// command runs it by, since a driver such as `swiftc` reads it: a toolchain updated in
 /// place, or picked by `xcode-select`, keeps its path.
@@ -198,7 +338,7 @@ fn version(found: &Path) -> String {
 		let stem = found.file_stem().and_then(|stem| stem.to_str());
 		let flag: &[&str] = match stem {
 			Some("go") => &["version"],
-			Some("kotlinc") => &["-version"],
+			Some("kotlinc" | "kotlin") => &["-version"],
 			// MSVC's compiler prints its banner bare, and its status says nothing of it.
 			Some("cl") => &[],
 			_ => &["--version"],
@@ -223,9 +363,10 @@ fn version(found: &Path) -> String {
 }
 
 /// The inherited variables a compiler, linker, or JVM reads, by prefix, such as the Nix C
-/// wrapper's flags, the SDK an Apple or MSVC toolchain finds, and Go's; others, such as a
-/// shell's temporary directory, would make each run's key new. So would a directory on
-/// `PATH` in that temporary directory, such as a Cargo shim's session, which is left out.
+/// wrapper's flags, the SDK an Apple or MSVC toolchain finds, Go's, those cargo and rustc
+/// read, which the exporter runs, and the script runtimes'; others, such as a shell's
+/// temporary directory, would make each run's key new. So would a directory on `PATH` in
+/// that temporary directory, such as a Cargo shim's session, which is left out.
 fn inherited() -> &'static [(OsString, OsString)] {
 	const PREFIXES: &[&str] = &[
 		"PATH",
@@ -255,6 +396,17 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"VC",
 		"WINDOWSSDK",
 		"UCRT",
+		"CARGO",
+		"RUSTC",
+		"RUSTFLAGS",
+		"PYTHON",
+		"NODE",
+		"DENO",
+		"BUN",
+		"DOTNET",
+		"DYLD_",
+		// The MIR sysroot a web export builds against, or else `-Zbuild-std`.
+		"RUST2_TS_SYSROOT",
 	];
 	// A Nix shell's own build directory, which each shell makes anew.
 	const VOLATILE: &[&str] = &["NIX_BUILD_TOP"];
@@ -307,8 +459,10 @@ fn walk(path: &Path, rel: &Path, hasher: &mut DefaultHasher) {
 			let mut entries: Vec<_> = std::fs::read_dir(path)
 				.unwrap_or_else(|err| panic!("reading {}: {err}", path.display()))
 				.map(|entry| entry.unwrap().file_name())
-				// Another process's write in progress, renamed over its file once whole.
-				.filter(|name| !name.as_encoded_bytes().ends_with(b".partial"))
+				// Another process's write in progress, renamed over its file once whole, and
+				// CPython's bytecode cache, which it writes beside a module it imports and checks
+				// against the module's source, so it never changes what a run does.
+				.filter(|name| !name.as_encoded_bytes().ends_with(b".partial") && name != "__pycache__")
 				.collect();
 			entries.sort();
 			for name in entries {
@@ -324,7 +478,8 @@ fn walk(path: &Path, rel: &Path, hasher: &mut DefaultHasher) {
 	}
 }
 
-fn remove(path: &Path) {
+/// Remove the file or directory at `path`, if there is one.
+pub(crate) fn remove(path: &Path) {
 	let removed = match std::fs::symlink_metadata(path) {
 		Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
 		Ok(_) => std::fs::remove_file(path),

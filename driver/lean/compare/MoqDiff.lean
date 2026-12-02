@@ -154,6 +154,10 @@ def case : D (List String) := do
     expect "Path" (do pure (compare a b, decide (a = b), ← path.Path.has_prefix a b, path.Path.is_empty a,
         ← path.Path.head_len a n, ← path.Path.head a n))
       (pair ordering (pair boolean (pair boolean (pair boolean (pair (opt u64) (opt str))))))
+  | 15 =>
+    let m ← map str u64; let s ← set str; let p ← str
+    expect "prefix" (do pure ((← route.prefix.below m p).toArray, (← route.prefix.within_set s p).toArray))
+      (pair (arr (pair str u64)) (arr str))
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

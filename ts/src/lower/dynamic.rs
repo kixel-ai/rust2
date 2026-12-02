@@ -198,7 +198,7 @@ impl<'tcx> Translator<'_, 'tcx> {
 		let ty::Dynamic(preds, ..) = ty.kind() else {
 			unreachable!("a trait object");
 		};
-		for binding in preds.projection_bounds().map(|p| p.item_def_id()) {
+		for binding in super::names::bindings(tcx, preds).iter().map(|p| p.item_def_id()) {
 			if !implied.contains(&binding) {
 				params.push((tcx.item_name(binding).to_string(), Slot::Binding(binding)));
 			}

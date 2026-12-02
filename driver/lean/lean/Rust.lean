@@ -1,16 +1,33 @@
+import Std.Tactic.Do
+
 /-!
 # Rust
 
-What every rust2-lean translation imports: Rust's panics and loops as a monad, and the
-integer operations whose overflow Rust checks. Core Lean only, so a translation builds
+What every rust2-lean translation imports: Rust's panics and loops as a monad, the
+integer operations whose overflow Rust checks, and `rust_spec`, which proves a function
+returns by stepping through its binds. Lean's own `Std` only, so a translation builds
 without Mathlib or any other package.
 -/
 
 namespace Rust
 
+open Std.Do
+
 /-- A Rust computation: a value, a panic with its message, or (`none`) a loop that never
 ends. Loops are `partial_fixpoint` definitions in it. -/
 abbrev M := ExceptT String Option
+
+/-- `m` returns a value that satisfies `p`: it neither panics nor loops forever. -/
+def Spec {α : Type} (m : M α) (p : α → Prop) : Prop := ∃ v, m = pure v ∧ p v
+
+/-- A Hoare triple on `m`, which `rust_spec` proves, is a `Spec` where its precondition
+holds: `⇓` rules out a panic and a loop that never ends. -/
+theorem Spec.of_triple {α : Type} {m : M α} {P : Prop} {p : α → Prop}
+    (h : ⦃⌜P⌝⦄ m ⦃⇓ v => ⌜p v⌝⦄) (hp : P) : Spec m p := by
+  rcases m with _ | _ | v
+  · exact (h hp).elim
+  · exact (h hp).elim
+  · exact ⟨v, rfl, h hp⟩
 
 /-- The Rust `Clone` operation chosen for a type, including any panic it can raise. -/
 class Clone (α : Type) where
@@ -73,17 +90,26 @@ which holds nothing. -/
 def tryFrom {α : Type} (β : Type) [Scalar α] [Scalar β] (a : α) : Except Unit β :=
   if Scalar.lo β ≤ val a ∧ val a ≤ Scalar.hi β then .ok (Scalar.ofInt (val a)) else .error ()
 
-theorem add_ok {α : Type} [Scalar α] (a b : α) (lo : Scalar.lo α ≤ val a + val b)
-    (hi : val a + val b ≤ Scalar.hi α) : a +? b = pure (a + b) := by
-  simp [add, lo, hi]
+/-- `a +? b` returns `a + b` where the sum is in range. -/
+@[spec] theorem add_spec {α : Type} [Scalar α] (a b : α) :
+    ⦃⌜Scalar.lo α ≤ val a + val b ∧ val a + val b ≤ Scalar.hi α⌝⦄ (a +? b) ⦃⇓ r => ⌜r = a + b⌝⦄ := by
+  intro (h : _ ∧ _)
+  simp only [add, h, and_self, ↓reduceIte]
+  exact (rfl : a + b = a + b)
 
-theorem sub_ok {α : Type} [Scalar α] (a b : α) (lo : Scalar.lo α ≤ val a - val b)
-    (hi : val a - val b ≤ Scalar.hi α) : a -? b = pure (a - b) := by
-  simp [sub, lo, hi]
+/-- `a -? b` returns `a - b` where the difference is in range. -/
+@[spec] theorem sub_spec {α : Type} [Scalar α] (a b : α) :
+    ⦃⌜Scalar.lo α ≤ val a - val b ∧ val a - val b ≤ Scalar.hi α⌝⦄ (a -? b) ⦃⇓ r => ⌜r = a - b⌝⦄ := by
+  intro (h : _ ∧ _)
+  simp only [sub, h, and_self, ↓reduceIte]
+  exact (rfl : a - b = a - b)
 
-theorem mul_ok {α : Type} [Scalar α] (a b : α) (lo : Scalar.lo α ≤ val a * val b)
-    (hi : val a * val b ≤ Scalar.hi α) : a *? b = pure (a * b) := by
-  simp [mul, lo, hi]
+/-- `a *? b` returns `a * b` where the product is in range. -/
+@[spec] theorem mul_spec {α : Type} [Scalar α] (a b : α) :
+    ⦃⌜Scalar.lo α ≤ val a * val b ∧ val a * val b ≤ Scalar.hi α⌝⦄ (a *? b) ⦃⇓ r => ⌜r = a * b⌝⦄ := by
+  intro (h : _ ∧ _)
+  simp only [mul, h, and_self, ↓reduceIte]
+  exact (rfl : a * b = a * b)
 
 macro "unsigned_scalar" t:ident bits:num : command =>
   `(instance : Scalar $t where
@@ -597,6 +623,50 @@ def findChar (c : Char) : List Char → Nat → Option Nat
 
 /-- `str::find` of a character: the byte index it first starts at. -/
 def strFind (s : String) (c : Char) : Option UInt64 := (findChar c s.toList 0).map (·.toUInt64)
+
+/-- What a `Display` impl's `fmt`, a `fmt::Arguments`, or one of its arguments writes: from
+the text a `Formatter` holds, whether it failed, and the text after. The `Formatter` is the
+text alone, since a placeholder with options is refused. -/
+abbrev Fmt := String → M (Except Unit Unit × String)
+
+namespace Fmt
+
+/-- Writing `s`, as `Display` of a `str` with no options and `Formatter::write_str` do. -/
+def str (s : String) : Fmt := fun out => pure (.ok (), out ++ s)
+
+/-- A piece of a `fmt::Arguments` template: text, or a placeholder for the next argument. -/
+inductive Piece where
+  | lit (s : String)
+  | arg
+
+/-- `fmt::Arguments::new`: its pieces in order, each placeholder writing the next argument,
+stopping at the first that fails, as `fmt::write`. The translation passes as many arguments
+as placeholders. -/
+def new : List Piece → List Fmt → Fmt
+  | [], _, out => pure (.ok (), out)
+  | .lit s :: ps, args, out => new ps args (out ++ s)
+  | .arg :: ps, a :: args, out => do
+    let (r, out) ← a out
+    match r with
+    | .error e => pure (.error e, out)
+    | .ok () => new ps args out
+  | .arg :: _, [], out => pure (.ok (), out)
+
+end Fmt
+
+/-- `alloc::fmt::format`, which panics where a `Display` impl failed, since the `String` it
+writes to never does. -/
+def format (a : Fmt) : M String := do
+  let (r, s) ← a ""
+  match r with
+  | .ok () => pure s
+  | .error () =>
+    throw "a formatting trait implementation returned an error when the underlying stream did not: Error"
+
+/-- A `panic!`'s message: what its arguments write, which only `std`'s `Display` impls do, so
+nothing fails. -/
+def panicMessage (a : Fmt) : M String := do
+  pure (← a "").2
 
 /-- `Iterator::next` on a `Range`, as its bounds: the range after, and the item. -/
 def rangeNext {α : Type} [Scalar α] (r : α × α) : (α × α) × Option α :=
@@ -1361,6 +1431,43 @@ instance : Scalar Int128 where
     show (a.toBitVec * b.toBitVec).toInt = _
     simp only [Int128.toInt] at *
     rw [BitVec.toInt_mul, Int.bmod_eq_of_le] <;> omega
+
+/-- Closes a goal that follows from its hypotheses by linear arithmetic on the values of
+unsigned integers up to `UInt64` (not `UInt128`), after unfolding `@[simp]` definitions, a range check's bounds, a panic's
+postcondition, and membership in a pushed `Array`. -/
+macro "rust_arith" : tactic => `(tactic| (
+  simp_all +zetaDelta [Scalar.val, Scalar.lo, Scalar.hi, ExceptConds.false, Array.mem_push,
+    or_imp, and_imp, forall_and, forall_eq, forall_eq', Prod.ext_iff,
+    UInt8.le_iff_toNat_le, UInt8.lt_iff_toNat_lt, UInt8.toNat_add, UInt8.toNat_sub,
+    UInt8.toNat_mul, UInt8.toNat_toUInt16, UInt8.toNat_toUInt32, UInt8.toNat_toUInt64,
+    UInt16.le_iff_toNat_le, UInt16.lt_iff_toNat_lt, UInt16.toNat_add, UInt16.toNat_sub,
+    UInt16.toNat_mul, UInt16.toNat_toUInt32, UInt16.toNat_toUInt64,
+    UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, UInt32.toNat_add, UInt32.toNat_sub,
+    UInt32.toNat_mul, UInt32.toNat_toUInt64,
+    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, UInt64.toNat_add, UInt64.toNat_sub,
+    UInt64.toNat_mul] <;>
+  -- As a `BitVec`'s, so `omega` knows each value's bound.
+  simp only [← UInt8.toNat_toBitVec, ← UInt16.toNat_toBitVec, ← UInt32.toNat_toBitVec,
+    ← UInt64.toNat_toBitVec] at * <;>
+  omega))
+
+/-- Proves a triple on a function by stepping through its `Rust.M` binds, `if`s, and
+`match`es, as Aeneas's `step*` does: unfolds the definitions it is given, takes each call's
+`@[spec]` triple or one it is given (a loop's own theorem, for its recursive call), and closes
+what each step leaves with `rust_arith`, returning the goals it cannot. -/
+syntax "rust_spec" (" [" withoutPosition((Lean.Parser.Tactic.simpStar <|>
+  Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),*,?) "]")? : tactic
+
+-- `mvcgen` is deprecated for `Std.WP`'s experimental `vcgen`, which loses a recursive call's
+-- arguments, so a loop's `decreasing_by` cannot see them. Switch to `vcgen` once it keeps
+-- them. `mvcgen`'s `trivial` pass fails on a range check `rust_arith` closes, so it is off.
+macro_rules
+  | `(tactic| rust_spec $[[$args,*]]?) => do
+    let args := args.getD {}
+    `(tactic| ((
+      set_option linter.deprecated.syntax false in
+      set_option mvcgen.warning false in
+      mvcgen -trivial [$args,*]) <;> try rust_arith))
 
 end Rust
 

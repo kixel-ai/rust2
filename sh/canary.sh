@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Point ts/rust-toolchain.toml, the nightly every driver links, at the newest one
 # rust-overlay names that ships each component and target the file lists, and print
-# it: the nightly's canary, which finds the next bump's breaks before it starts.
+# it: canary.yml's toolchain, whose failures are a nightly bump's work list.
 # It rewrites flake.lock and the toolchain file in place; commit neither.
 set -euo pipefail
 

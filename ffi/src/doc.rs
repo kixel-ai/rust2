@@ -17,6 +17,7 @@ use rustc_resolve::rustdoc::pulldown_cmark::{
 	BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
 };
 
+use crate::abi::Abi;
 use crate::ir::{Api, Constant, Function};
 
 /// A resolved link's scheme, which shows the binding's name for the item.
@@ -393,65 +394,91 @@ pub(crate) fn field(owner: &[String], name: &str) -> String {
 }
 
 /// Each item a link may name, by its path: an instance of a generic type, or a function of
-/// one, by its first.
-fn index<'a>(api: &'a Api) -> HashMap<String, Target<'a>> {
+/// one, by its first. Made once an API, since every generated file's links read it.
+pub(crate) struct Index(HashMap<String, Slot>);
+
+/// A [`Target`] by its place in the API.
+#[derive(Clone, Copy)]
+enum Slot {
+	Target(Target<'static>),
+	Constant(usize),
+	/// A function by its index among its owner's methods, or the API's functions.
+	Function(Option<Owner>, usize),
+}
+
+impl Slot {
+	fn target(self, api: &Api) -> Target<'_> {
+		match self {
+			Slot::Target(target) => target,
+			Slot::Constant(i) => Target::Constant(&api.constants[i]),
+			Slot::Function(owner, i) => Target::Function(owner, &methods(api, owner)[i]),
+		}
+	}
+}
+
+/// The methods of `owner`, or the API's functions.
+fn methods(api: &Api, owner: Option<Owner>) -> &[Function] {
+	match owner {
+		Some(Owner::Record(i)) => &api.records[i].methods,
+		Some(Owner::Enum(i)) => &api.enums[i].methods,
+		Some(Owner::Object(i)) => &api.objects[i].methods,
+		Some(Owner::Callback(i)) => &api.callbacks[i].methods,
+		None => &api.functions,
+	}
+}
+
+/// The [`Index`] of `api`.
+pub(crate) fn index(api: &Api) -> Index {
 	let mut index = HashMap::new();
-	let mut add = |path: String, target: Target<'a>| {
-		index.entry(path).or_insert(target);
+	let mut add = |path: String, slot: Slot| {
+		index.entry(path).or_insert(slot);
 	};
 	for (i, r) in api.records.iter().enumerate() {
-		add(r.path.join("::"), Target::Record(i));
+		add(r.path.join("::"), Slot::Target(Target::Record(i)));
 		for (n, f) in r.fields.iter().enumerate() {
-			add(field(&r.path, &f.name), Target::Field(i, n));
+			add(field(&r.path, &f.name), Slot::Target(Target::Field(i, n)));
 		}
 	}
 	for (i, e) in api.enums.iter().enumerate() {
-		add(e.path.join("::"), Target::Enum(i));
+		add(e.path.join("::"), Slot::Target(Target::Enum(i)));
 		for (n, v) in e.variants.iter().enumerate() {
-			add(format!("{}::{}", e.path.join("::"), v.name), Target::Variant(i, n));
+			add(
+				format!("{}::{}", e.path.join("::"), v.name),
+				Slot::Target(Target::Variant(i, n)),
+			);
 		}
 	}
 	for (i, o) in api.objects.iter().enumerate() {
-		add(o.path.join("::"), Target::Object(i));
+		add(o.path.join("::"), Slot::Target(Target::Object(i)));
 	}
 	for (i, c) in api.callbacks.iter().enumerate() {
-		add(c.path.join("::"), Target::Callback(i));
+		add(c.path.join("::"), Slot::Target(Target::Callback(i)));
 	}
-	for c in &api.constants {
-		add(c.path.join("::"), Target::Constant(c));
+	for (i, c) in api.constants.iter().enumerate() {
+		add(c.path.join("::"), Slot::Constant(i));
 	}
-	let owned = (api
-		.records
-		.iter()
-		.enumerate()
-		.map(|(i, r)| (Owner::Record(i), &r.methods)))
-	.chain(api.enums.iter().enumerate().map(|(i, e)| (Owner::Enum(i), &e.methods)))
-	.chain(
-		api.objects
-			.iter()
-			.enumerate()
-			.map(|(i, o)| (Owner::Object(i), &o.methods)),
-	)
-	.chain(
-		api.callbacks
-			.iter()
-			.enumerate()
-			.map(|(i, c)| (Owner::Callback(i), &c.methods)),
-	)
-	.flat_map(|(owner, methods)| methods.iter().map(move |f| (Some(owner), f)));
-	for (owner, f) in owned.chain(api.functions.iter().map(|f| (None, f))) {
-		// A field's getter is the field, before its setter, which shares its path.
-		match f.access {
-			crate::ir::Access::Field { set: true, .. } => {}
-			crate::ir::Access::Field { set: false, .. } => {
-				if let Some((name, path)) = f.path.split_last() {
-					add(field(path, name), Target::Function(owner, f));
+	let owners = (0..api.records.len())
+		.map(Owner::Record)
+		.chain((0..api.enums.len()).map(Owner::Enum))
+		.chain((0..api.objects.len()).map(Owner::Object))
+		.chain((0..api.callbacks.len()).map(Owner::Callback))
+		.map(Some)
+		.chain([None]);
+	for owner in owners {
+		for (i, f) in methods(api, owner).iter().enumerate() {
+			// A field's getter is the field, before its setter, which shares its path.
+			match f.access {
+				crate::ir::Access::Field { set: true, .. } => {}
+				crate::ir::Access::Field { set: false, .. } => {
+					if let Some((name, path)) = f.path.split_last() {
+						add(field(path, name), Slot::Function(owner, i));
+					}
 				}
+				_ => add(f.path.join("::"), Slot::Function(owner, i)),
 			}
-			_ => add(f.path.join("::"), Target::Function(owner, f)),
 		}
 	}
-	index
+	Index(index)
 }
 
 /// A resolved link a generator renders.
@@ -463,8 +490,8 @@ pub(crate) struct Link<'a> {
 
 /// `out`, generated code, with each resolved link in its docs as `render` writes it, or
 /// its label where `render` writes none, as for an item the binding lacks.
-pub(crate) fn links(out: &str, api: &Api, mut render: impl FnMut(&Link<'_>) -> Option<String>) -> String {
-	let index = index(api);
+pub(crate) fn links(out: &str, abi: &Abi<'_>, mut render: impl FnMut(&Link<'_>) -> Option<String>) -> String {
+	let (api, index) = (abi.api, abi.links());
 	let mut result = String::with_capacity(out.len());
 	let mut rest = out;
 	while let Some(at) = rest.find(LINK) {
@@ -486,9 +513,9 @@ pub(crate) fn links(out: &str, api: &Api, mut render: impl FnMut(&Link<'_>) -> O
 		let label = &before[open + 1..];
 		let path = &after[2 + scheme.len()..close];
 		result.push_str(&before[..open]);
-		let rendered = index.get(path).and_then(|&target| {
+		let rendered = index.0.get(path).and_then(|&slot| {
 			render(&Link {
-				target,
+				target: slot.target(api),
 				text: (scheme == TEXT).then_some(label),
 			})
 		});
