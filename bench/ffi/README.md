@@ -1680,27 +1680,26 @@ Before the size work, `jni/x86_64/libmoq.so` held 28.47 MiB of `.text` in 45,038
   is the owner vtable and ABI number of the `rust2-std` runtime.
 - Go's module reached 90.54% of its cap at 452.72 MiB unpacked.
 
-Rechecking the packages from [46549831559](https://github.com/kixel-ai/rust2/actions/runs/46549831559)
-with the 90% gate also surfaced the web JSR package. The Go replay used the same generated
-sources and libraries, split into a binding module and eight platform modules.
+The 90% gate also caught the original JSR package at 18.53 MiB (92.67%).
+The branch nightly remeasured the published payloads after splitting the Go module
+and removing the Wasm custom `name` section from JSR. Each percentage uses the largest
+individual package against its registry cap. [Nightly artifacts](https://github.com/kixel-ai/rust2/actions/runs/46681932596/attempts/2)
 
 | Package | Measured payload | Largest share of a cap |
 |---|---|---:|
 | Maven | 80.11 MiB over three JARs and an AAR | |
-| Android debug symbols | 136.84 MiB ZIP | 6.68% |
+| Android debug symbols | 136.87 MiB ZIP | 6.68% |
 | Swift | 281.03 MiB XCFramework ZIP | 13.72% |
-| React Native | 94.83 MiB npm tarball | 49.39% |
+| Python | Eight wheels up to 16.38 MiB, 8.29 MiB source distribution | 16.38% |
+| C | Four archives up to 36.82 MiB | 1.80% |
+| React Native | 94.82 MiB npm tarball | 49.39% |
 | Dart | 6.55 MiB package, ten GitHub Release libraries up to 43.94 MiB each | 2.15% |
 | Go, split | 1.23 MiB binding ZIP, largest archive 16.05 MiB packed and 68.63 MiB unpacked | 13.73% |
-| Web npm | 4.54 MiB tarball | 2.37% |
-| Web JSR | 18.53 MiB of package files | 92.67% |
+| Web npm | 4.54 MiB tarball | 2.36% |
+| Web JSR | 16.04 MiB of package files | 80.20% |
 
-The Go ZIPs total 118.44 MiB. The JSR Wasm module accounts for 14.17 MiB,
-including a 2.49 MiB custom function-name section.
-
-The branch's Nightly run at the 90% threshold measured the JSR package at 16.04 MiB
-(80.20% of its cap). Its Wasm module was 11.68 MiB after removing the custom `name`
-section. [Nightly 46681932596](https://github.com/kixel-ai/rust2/actions/runs/46681932596)
+The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
+uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
 
 ## BoltFFI comparison
 
