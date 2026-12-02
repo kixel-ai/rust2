@@ -48,7 +48,7 @@ verus-kio:
 lean-fixture *args:
     lean/compare/fixture.sh {{ args }}
 
-# Translate moq-net's route algebra with rust2-lean, and diff it against native Rust; needs `nix develop .#lean`.
+# Translate moq-net's route algebra with rust2-lean, prove DeadHop.lean, and diff against native Rust.
 lean-moq *args:
     lean/compare/moq.sh {{ args }}
 

@@ -74,6 +74,17 @@ for module in MoqNet MoqPattern Kio; do
 	fi
 done
 
+# Check the proof before building the native Rust tests.
+(
+	cd "$work/out"
+	cp "$here/DeadHop.lean" .
+	export LEAN_PATH=.
+	for module in Rust Kio MoqPattern MoqNet; do
+		timed lean -o "$module.olean" "$module.lean"
+	done
+	timed lean -DwarningAsError=true DeadHop.lean
+)
+
 # Native Rust's outcomes, from tests in moq-net's route::tests, since what they call is
 # crate-private; the test profile keeps the overflow checks the translation keeps.
 cp "$here/moq_diff.rs" "$tests/lean_diff.rs"
@@ -95,12 +106,7 @@ LEAN_DIFF_OUT=$work/out/cases.txt LEAN_VECTORS_OUT=$work/out/vectors.txt timed c
 unhook
 
 cd "$work/out"
-cp "$here/DeadHop.lean" "$here/MoqDiff.lean" .
+cp "$here/MoqDiff.lean" .
 export LEAN_PATH=.
-timed lean -o Rust.olean Rust.lean
-timed lean -o Kio.olean Kio.lean
-timed lean -o MoqPattern.olean MoqPattern.lean
-timed lean -o MoqNet.olean MoqNet.lean
-timed lean -DwarningAsError=true DeadHop.lean
 timed lean --run MoqDiff.lean cases.txt
 timed lean --run MoqDiff.lean vectors.txt
