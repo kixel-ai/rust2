@@ -8,7 +8,10 @@
 //! [step rule](Explore::transition), and its [quiet-state rule](Explore::quiet) on
 //! each, and returns the shortest trace to the first rule broken. [`find`] returns the
 //! shortest trace to a state a goal holds in instead, a witness that the search reaches
-//! the behavior a rule is about.
+//! the behavior a rule is about. [`live`] checks the rules too, then temporal
+//! [properties](Property) of whole behaviors, such as "every behavior eventually settles", under
+//! the weak and strong fairness a [`Fair`] machine promises its events, and returns a lasso,
+//! a stem and a cycle repeated forever, for the first one broken.
 //!
 //! The checker needs only `Clone + Eq + Hash` state, so the machine production runs, with
 //! `Vec`, `BTreeMap`, and `u64` fields, checks as it is. The environment bounds the
@@ -19,8 +22,8 @@
 //! itself, so a state costs a fingerprint and the event that reached it once expanded,
 //! and it expands states level by level, so the first trace it finds to a broken rule is
 //! a shortest one. A trace is replayed from the initial state, as TLC re-explores. As
-//! with TLC, "every reachable state" holds up to fingerprint collisions: a state whose
-//! fingerprint matches a visited one is skipped, unchecked. For `n` states the chance
+//! with TLC, "every reachable state" holds up to fingerprint collisions because the
+//! checker expands only the first state with a given fingerprint. For `n` states the chance
 //! of any collision is about `n² / 2⁶⁵`, about 2⁻²⁹ at 300 k states. Fingerprints
 //! use std's fixed-key hasher, so a run is reproducible on one toolchain. The estimate
 //! assumes `Hash` feeds it every field that steps or rules read: states that differ only
@@ -76,6 +79,10 @@
 
 #![doc(test(attr(deny(warnings))))]
 
+mod liveness;
+
+pub use liveness::{Fair, Fairness, Property, live};
+
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
@@ -106,9 +113,8 @@ pub trait Explore: Machine {
 	/// Push every event that may be enabled here; [`Machine::step`] refuses the rest.
 	fn events(&self, out: &mut Vec<Self::Event>);
 
-	/// Check a rule about one step from `self` to `next`, as a TLA+ action property does.
-	fn transition(&self, next: &Self) -> Result<(), &'static str> {
-		let _ = next;
+	/// Check a rule about an enabled `event`, the state it reaches, and the outputs it emits.
+	fn transition(&self, _event: &Self::Event, _next: &Self, _out: &[Self::Output]) -> Result<(), &'static str> {
 		Ok(())
 	}
 
@@ -132,51 +138,89 @@ pub struct Stats {
 	pub queue: usize,
 }
 
-/// A path from the initial state, each step with the state it reached.
+/// A path from the initial state.
 #[non_exhaustive]
 pub struct Trace<M: Machine> {
 	/// Where the path starts.
 	pub init: M,
-	/// Each event and the state after it.
-	pub steps: Vec<(M::Event, M)>,
+	/// The steps in the order they occurred.
+	pub steps: Vec<Step<M>>,
 }
 
-impl<M: Machine + fmt::Debug> fmt::Display for Trace<M> {
-	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		writeln!(f, "0: {:?}", self.init)?;
-		for (i, (event, state)) in self.steps.iter().enumerate() {
-			writeln!(f, "{}: {event:?}\n   {state:?}", i + 1)?;
+/// One event, the state it reached, and the outputs it emitted.
+#[non_exhaustive]
+pub struct Step<M: Machine> {
+	/// The event applied to the machine.
+	pub event: M::Event,
+	/// The machine's state after the event.
+	pub state: M,
+	/// The outputs emitted by this event, in order.
+	pub outputs: Vec<M::Output>,
+}
+
+impl<M: Machine + fmt::Debug> Step<M> {
+	fn write(&self, f: &mut fmt::Formatter<'_>, index: usize) -> fmt::Result {
+		writeln!(f, "{index}: {:?}\n   {:?}", self.event, self.state)?;
+		if !self.outputs.is_empty() {
+			writeln!(f, "   outputs: {:?}", self.outputs)?;
 		}
 		Ok(())
 	}
 }
 
-/// A broken rule, and a shortest path that breaks it.
+impl<M: Machine + fmt::Debug> fmt::Display for Trace<M> {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		writeln!(f, "0: {:?}", self.init)?;
+		for (i, step) in self.steps.iter().enumerate() {
+			step.write(f, i + 1)?;
+		}
+		Ok(())
+	}
+}
+
+/// A broken rule or property, and a shortest path that breaks it.
 #[non_exhaustive]
 pub struct Violation<M: Machine> {
-	/// The rule's name.
+	/// The rule's or [property's](Property) name.
 	pub rule: &'static str,
-	/// The path; for a step rule its last step is the one that breaks it.
+	/// The path; for a step rule its last step is the one that breaks it, and for a property
+	/// the stem of a lasso, ending where its cycle starts.
 	pub trace: Trace<M>,
+	/// For a property, the steps from the trace's last state back to it, which the behavior
+	/// repeats forever; empty where it stops stepping (stutters) there. `None` for a rule.
+	pub cycle: Option<Vec<Step<M>>>,
 }
 
 impl<M: Machine + fmt::Debug> fmt::Debug for Violation<M> {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		write!(
-			f,
-			"{} broken after {} steps:\n{}",
-			self.rule,
-			self.trace.steps.len(),
-			self.trace
-		)
+		let Some(cycle) = &self.cycle else {
+			return write!(
+				f,
+				"{} broken after {} steps:\n{}",
+				self.rule,
+				self.trace.steps.len(),
+				self.trace
+			);
+		};
+		write!(f, "{} broken by a lasso of {} steps", self.rule, self.trace.steps.len())?;
+		if cycle.is_empty() {
+			writeln!(f, " that then stutters forever:\n{}", self.trace)
+		} else {
+			writeln!(f, " that then repeats {} steps forever:\n{}", cycle.len(), self.trace)?;
+			let start = self.trace.steps.len();
+			for (i, step) in cycle.iter().enumerate() {
+				step.write(f, start + i + 1)?;
+			}
+			Ok(())
+		}
 	}
 }
 
 /// Visit every state reachable from `init`, checking every rule, and stop at the first
 /// broken one.
 pub fn check<M: Explore>(init: M) -> Result<Stats, Violation<M>> {
-	match search(init, true, |_, _| false) {
-		Search::Done(stats) => Ok(stats),
+	match search(init, true, |_, _| false, &mut Visited::default()) {
+		Search::Done(stats, _) => Ok(stats),
 		Search::Broken(violation) => Err(violation),
 		Search::Found(_) => unreachable!("nothing to find"),
 	}
@@ -186,14 +230,15 @@ pub fn check<M: Explore>(init: M) -> Result<Stats, Violation<M>> {
 /// there; `None` once every reachable state is visited without one. A witness: TLC's
 /// expected-to-fail invariant. Rules broken on the way are ignored.
 pub fn find<M: Explore>(init: M, goal: impl Fn(&M, bool) -> bool) -> Option<Trace<M>> {
-	match search(init, false, goal) {
+	match search(init, false, goal, &mut Visited::default()) {
 		Search::Found(trace) => Some(trace),
-		Search::Done(_) | Search::Broken(_) => None,
+		Search::Done(..) | Search::Broken(_) => None,
 	}
 }
 
 enum Search<M: Machine> {
-	Done(Stats),
+	/// Every reachable state visited, with each one's way in, indexed in visiting order.
+	Done(Stats, Vec<Node<M::Event>>),
 	Broken(Violation<M>),
 	Found(Trace<M>),
 }
@@ -204,10 +249,36 @@ struct Node<E> {
 	event: Option<E>,
 }
 
+/// What a search keeps of the states it visits beyond each one's way in.
+trait Record<M: Machine> {
+	/// Mark `fingerprint` visited, as state `index`, returning whether it is new.
+	fn visit(&mut self, fingerprint: u64, index: u32) -> bool;
+
+	/// The next state in index order is about to be expanded.
+	fn expand(&mut self, state: &M);
+
+	/// A step of the state being expanded, `state`, by `event` into `next`, whose fingerprint
+	/// is visited.
+	fn step(&mut self, state: &M, event: &M::Event, next: &M, fingerprint: u64);
+}
+
+/// The visited set of a safety search: fingerprints alone.
+#[derive(Default)]
+struct Visited(HashSet<u64, BuildHasherDefault<Fingerprint>>);
+
+impl<M: Machine> Record<M> for Visited {
+	fn visit(&mut self, fingerprint: u64, _: u32) -> bool {
+		self.0.insert(fingerprint)
+	}
+
+	fn expand(&mut self, _: &M) {}
+
+	fn step(&mut self, _: &M, _: &M::Event, _: &M, _: u64) {}
+}
+
 /// Visit every state reachable from `init` until `goal` holds in one, checking the rules if
 /// `rules`.
-fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool) -> Search<M> {
-	let mut seen: HashSet<u64, BuildHasherDefault<Fingerprint>> = HashSet::default();
+fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool, record: &mut impl Record<M>) -> Search<M> {
 	let mut nodes: Vec<Node<M::Event>> = Vec::new();
 	let mut queue: VecDeque<(M, u32)> = VecDeque::new();
 	let mut stats = Stats {
@@ -220,7 +291,7 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool) -> 
 	if rules && let Err(rule) = init.invariant() {
 		return broken(&init, &[], 0, None, rule);
 	}
-	seen.insert(fingerprint(&init));
+	record.visit(fingerprint(&init), 0);
 	nodes.push(Node { parent: 0, event: None });
 	queue.push_back((init.clone(), 0));
 
@@ -239,6 +310,7 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool) -> 
 			stats.depth += 1;
 			level_end = nodes.len();
 		}
+		record.expand(&state);
 		events.clear();
 		state.events(&mut events);
 		let mut quiet = true;
@@ -253,16 +325,18 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool) -> 
 			if deeper.is_some() {
 				continue;
 			}
-			if rules && let Err(rule) = state.transition(&next) {
+			if rules && let Err(rule) = state.transition(&event, &next, &out) {
 				deeper = Some(broken(&init, &nodes, index, Some(event), rule));
-				continue;
-			}
-			if !seen.insert(fingerprint(&next)) {
 				continue;
 			}
 			let Ok(child) = u32::try_from(nodes.len()) else {
 				panic!("more than 2^32 states");
 			};
+			let print = fingerprint(&next);
+			if !record.visit(print, child) {
+				record.step(&state, &event, &next, print);
+				continue;
+			}
 			nodes.push(Node {
 				parent: index,
 				event: Some(event),
@@ -272,6 +346,10 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool) -> 
 				deeper = Some(broken(&init, &nodes, child, None, rule));
 				continue;
 			}
+			// Recorded once the invariant holds, so a property's step predicate never sees a
+			// state that breaks it.
+			let event = nodes[child as usize].event.as_ref().expect("just pushed");
+			record.step(&state, event, &next, print);
 			queue.push_back((next, child));
 		}
 		stats.queue = stats.queue.max(queue.len());
@@ -284,7 +362,7 @@ fn search<M: Explore>(init: M, rules: bool, goal: impl Fn(&M, bool) -> bool) -> 
 			return broken(&init, &nodes, index, None, rule);
 		}
 	}
-	deeper.unwrap_or(Search::Done(stats))
+	deeper.unwrap_or(Search::Done(stats, nodes))
 }
 
 fn broken<M: Explore>(
@@ -297,6 +375,7 @@ fn broken<M: Explore>(
 	Search::Broken(Violation {
 		rule,
 		trace: trace(init, nodes, index, last),
+		cycle: None,
 	})
 }
 
@@ -313,14 +392,18 @@ fn trace<M: Machine>(init: &M, nodes: &[Node<M::Event>], index: u32, last: Optio
 	events.reverse();
 
 	let mut state = init.clone();
-	let mut out = Vec::new();
 	let steps = events
 		.into_iter()
 		.map(|event| {
-			// Each step starts from an empty list, as in the search.
-			out.clear();
-			state.step(event.clone(), &mut out).expect("a recorded step replays");
-			(event, state.clone())
+			let mut outputs = Vec::new();
+			state
+				.step(event.clone(), &mut outputs)
+				.expect("a recorded step replays");
+			Step {
+				event,
+				state: state.clone(),
+				outputs,
+			}
 		})
 		.collect();
 	Trace {
@@ -419,7 +502,7 @@ mod tests {
 			out.extend(0..8);
 		}
 
-		fn transition(&self, next: &Self) -> Result<(), &'static str> {
+		fn transition(&self, _: &u8, next: &Self, _: &[u8]) -> Result<(), &'static str> {
 			if next.breaks(Rule::Transition) {
 				Err("transition")
 			} else {
@@ -433,7 +516,89 @@ mod tests {
 	}
 
 	fn path(trace: &Trace<Graph>) -> Vec<u8> {
-		trace.steps.iter().map(|(to, _)| *to).collect()
+		trace.steps.iter().map(|step| step.event).collect()
+	}
+
+	#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+	enum Open {
+		Request,
+		Retry,
+	}
+
+	#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+	enum Check {
+		Wake,
+		Retry,
+	}
+
+	#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+	struct Subscription {
+		open: bool,
+		check: Check,
+	}
+
+	#[derive(Debug, PartialEq, Eq)]
+	struct Wake(u8);
+
+	impl Machine for Subscription {
+		type Event = Open;
+		type Output = Wake;
+
+		fn step(&mut self, event: Open, out: &mut Vec<Wake>) -> Result<(), Disabled> {
+			if self.open {
+				return Err(Disabled);
+			}
+			self.open = true;
+			out.push(Wake(1));
+			out.push(match event {
+				Open::Request => Wake(2),
+				Open::Retry => Wake(3),
+			});
+			Ok(())
+		}
+	}
+
+	impl Explore for Subscription {
+		fn events(&self, out: &mut Vec<Open>) {
+			out.extend([Open::Request, Open::Retry]);
+		}
+
+		fn transition(&self, event: &Open, _: &Self, out: &[Wake]) -> Result<(), &'static str> {
+			match self.check {
+				Check::Wake if out != [Wake(1), Wake(2)] => Err("wrong subscription"),
+				Check::Retry if *event == Open::Retry => Err("unexpected retry"),
+				_ => Ok(()),
+			}
+		}
+	}
+
+	#[test]
+	fn checks_outputs_into_a_visited_state() {
+		// Request opens the subscription first. Retry reaches the same state with a different wake.
+		let violation = check(Subscription {
+			open: false,
+			check: Check::Wake,
+		})
+		.unwrap_err();
+		assert_eq!(violation.rule, "wrong subscription");
+		let [step] = violation.trace.steps.as_slice() else {
+			panic!("expected a one-step trace: {violation:?}");
+		};
+		assert_eq!(step.event, Open::Retry);
+		assert!(step.state.open);
+		assert_eq!(step.outputs, [Wake(1), Wake(3)]);
+		assert!(format!("{violation:?}").contains("   outputs: [Wake(1), Wake(3)]\n"));
+	}
+
+	#[test]
+	fn checks_the_triggering_event() {
+		let violation = check(Subscription {
+			open: false,
+			check: Check::Retry,
+		})
+		.unwrap_err();
+		assert_eq!(violation.rule, "unexpected retry");
+		assert_eq!(violation.trace.steps[0].event, Open::Retry);
 	}
 
 	#[test]
@@ -492,7 +657,17 @@ mod tests {
 	#[test]
 	fn finds_a_witness_or_none() {
 		let end = |g: &Graph, quiet: bool| quiet && g.at == 4;
-		assert_eq!(path(&find(Graph::new(DIAMOND, &[]), end).unwrap()), [1, 3, 4]);
+		let trace = find(Graph::new(DIAMOND, &[]), end).unwrap();
+		assert_eq!(path(&trace), [1, 3, 4]);
+		assert_eq!(
+			trace
+				.steps
+				.iter()
+				.map(|step| step.outputs.as_slice())
+				.collect::<Vec<_>>(),
+			[&[1], &[3], &[4]]
+		);
+		assert!(trace.to_string().contains("   outputs: [4]\n"));
 		// Rules are ignored on the way.
 		assert!(find(Graph::new(DIAMOND, &[(Rule::Invariant, 3)]), end).is_some());
 		assert!(find(Graph::new(DIAMOND, &[]), |g, _| g.at == 7).is_none());

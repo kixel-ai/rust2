@@ -988,12 +988,16 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 		"[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
-	super::write_all(&dir, &[("Cargo.toml", &manifest), ("src/lib.rs", &lib)]);
 	// The api fixture's versions, resolved offline.
-	super::step::copy(&manifest_dir().join("Cargo.lock"), &dir.join("Cargo.lock"));
+	let lock = manifest_dir().join("Cargo.lock");
+	// The census reads every item from a crate of its own, so the crate's own source is
+	// written only when what it keeps changes, and cargo finds its builds fresh.
+	let all = scratch().join(format!("{name}-census"));
+	super::write_all(&all, &[("Cargo.toml", &manifest), ("src/lib.rs", &lib)]);
+	super::step::copy(&lock, &all.join("Cargo.lock"));
 
 	// What the census refuses, the crate leaves out, as the export would fail on it.
-	let refused = refused(&dir);
+	let refused = refused(&all, name);
 	let exported = |item: Item, n: usize| item.paths(n).iter().all(|path| !refused.absent.contains(path));
 	let mut kept = lib;
 	for path in &refused.refused {
@@ -1007,7 +1011,8 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 			kept = cfg_out(&kept, &sink);
 		}
 	}
-	super::write_all(&dir, &[("src/lib.rs", &kept)]);
+	super::write_all(&dir, &[("Cargo.toml", &manifest), ("src/lib.rs", &kept)]);
+	super::step::copy(&lock, &dir.join("Cargo.lock"));
 
 	let mut calls = Vec::new();
 	for n in 0..shapes.len() {
@@ -1099,17 +1104,25 @@ fn later<T>(f: impl Future<Output = T>) -> T {
 fn main() {
 ";
 
-/// What the census of the crate in `dir` says does not export: what it refuses, Swift's
-/// refusals included, and what leaves itself out.
-fn refused(dir: &Path) -> Refused {
+/// What the census of the crate `name` in `dir` says does not export: what it refuses, Swift's
+/// refusals included, and what leaves itself out. Replayed while the crate is unchanged.
+fn refused(dir: &Path, name: &str) -> Refused {
 	let census = dir.join("census");
-	run(super::rust2_ffi()
-		.arg("--manifest-path")
-		.arg(dir.join("Cargo.toml"))
-		.arg("--census")
-		.arg(&census)
-		.env("CARGO_TARGET_DIR", dir.join("build")));
-	let name = dir.file_name().unwrap().to_string_lossy();
+	let reads = super::package_reads(dir);
+	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+	Step {
+		stamp: &step::stamp(&census),
+		reads: &reads,
+		writes: &[&census],
+	}
+	.run(
+		super::rust2_ffi()
+			.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg("--census")
+			.arg(&census)
+			.env("CARGO_TARGET_DIR", dir.join("build")),
+	);
 	let report = std::fs::read_to_string(census.join(format!("{name}.md"))).unwrap();
 	let mut unexpected = Vec::new();
 	// `checked` sections fail on a construct BY_DESIGN does not name; what C can never hold
@@ -1275,6 +1288,8 @@ struct Built {
 	krate: Crate,
 	/// The export.
 	out: PathBuf,
+	/// The Python module beside its extension.
+	python: PathBuf,
 	/// Where cargo built the static library and the shared one Kotlin and Dart load.
 	lib: PathBuf,
 	/// What a program linking the static library links besides, as rustc prints it.
@@ -1289,15 +1304,19 @@ struct Built {
 fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let krate = emit(name, shapes, drawn);
 	let out = krate.dir.join("out");
-	run(super::rust2_ffi()
-		.arg("--manifest-path")
-		.arg(krate.dir.join("Cargo.toml"))
-		.arg("--out")
-		.arg(&out)
-		// One binding for the host and the target the web binding serves, as the api
-		// fixture's.
-		.args(["--target", super::host(), "--target", super::WEB])
-		.env("CARGO_TARGET_DIR", krate.dir.join("build")));
+	super::package_exported(
+		super::rust2_ffi()
+			.arg("--manifest-path")
+			.arg(krate.dir.join("Cargo.toml"))
+			.arg("--out")
+			.arg(&out)
+			// One binding for the host and the target the web binding serves, as the api
+			// fixture's.
+			.args(["--target", super::host(), "--target", super::WEB])
+			.env("CARGO_TARGET_DIR", krate.dir.join("build")),
+		&krate.dir,
+		&out,
+	);
 	let target = krate.dir.join("glue");
 	let build = |target: &Path, feature: &str| {
 		run(cargo()
@@ -1309,11 +1328,15 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 			.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
 	};
 	// As the api fixture's: the CPython extension builds apart, in a target directory of its
-	// own, and is copied beside the Python.
-	let python = krate.dir.join("glue-python");
-	build(&python, "python");
+	// own, and is copied beside a copy of the Python, as the export's directory holds only
+	// what it wrote, which its stamp digests.
+	let glue_python = krate.dir.join("glue-python");
+	build(&glue_python, "python");
 	let lib = super::shared(name);
-	super::step::copy(&python.join("debug").join(&lib), &out.join("python").join(&lib));
+	let python = krate.dir.join("python");
+	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
+	let module = format!("{name}.py");
+	step::copy(&out.join("python").join(&module), &python.join(&module));
 	let built = build(&target, "kotlin,dart");
 	let native = String::from_utf8_lossy(&built.stderr)
 		.lines()
@@ -1325,6 +1348,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	Built {
 		krate,
 		out,
+		python,
 		lib: target.join("debug"),
 		native,
 		web: std::sync::OnceLock::new(),
@@ -1578,11 +1602,10 @@ fn c(built: &Built, calls: &[Call]) -> String {
 	let header = std::fs::read_to_string(built.out.join("include").join(format!("{name}.h"))).unwrap();
 	let proto = |item: Item, n: usize| prototype(&header, &format!("{name}_{}", item.name(n)));
 	let mut closures = String::new();
-	let mut body = String::new();
 	let mut defined = std::collections::BTreeSet::new();
-	for call in calls {
+	let shapes = by_shape(calls, |call| {
 		let label = call.label();
-		let Call { n, seed, .. } = *call;
+		let Call { n, seed, .. } = call;
 		let make = proto(Item::Make, n);
 		let digest = proto(Item::Digest, n);
 		let digested = digest.param("v").to_string();
@@ -1824,11 +1847,20 @@ fn c(built: &Built, calls: &[Call]) -> String {
 				);
 			}
 		}
-		let _ = writeln!(body, "\t{{\n{block}\t}}");
+		format!("\t{{\n{block}\t}}")
+	});
+	let mut out = format!(
+		"#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#include \"{name}.h\"\n\n{closures}"
+	);
+	for (n, lines) in &shapes {
+		let _ = writeln!(out, "static void shape{n}(void) {{\n{lines}}}\n");
 	}
-	format!(
-		"#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#include \"{name}.h\"\n\n{closures}int main(void) {{\n{body}\treturn 0;\n}}\n"
-	)
+	out.push_str("int main(void) {\n");
+	for (n, _) in &shapes {
+		let _ = writeln!(out, "\tshape{n}();");
+	}
+	out.push_str("\treturn 0;\n}\n");
+	out
 }
 
 /// The C++ driver, over the header's own types and futures: each call a statement of its
@@ -1839,15 +1871,14 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
-	let mut body = String::new();
-	for call in calls {
-		let Call { n, seed, .. } = *call;
+	let shapes = by_shape(calls, |call| {
+		let Call { n, seed, .. } = call;
 		let other = call.other();
 		let label = call.label();
 		let make = |seed: u64| format!("{name}::make_{n}({seed}u)");
 		let digest = |v: &str| format!("{name}::digest_{n}({v})");
 		let print = |value: String| format!("\tstd::cout << \"{label} \" << {value} << '\\n';");
-		let line = match call.kind {
+		match call.kind {
 			Kind::Echo => print(digest(&format!("{name}::echo_{n}({})", make(seed)))),
 			Kind::Lent => print(format!(
 				"{name}::lent_{n}({seed}u, [](auto v) {{ return {}; }})",
@@ -1915,13 +1946,21 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 					"\t{{\n\t\tauto d = {name}::sink_{n}({seed}u, std::make_unique<Echo{n}>());\n\t\tstd::cout << \"{label} \" << d << '\\n';\n\t}}"
 				)
 			}
-		};
-		let _ = writeln!(body, "{line}");
-	}
-	format!(
+		}
+	});
+	let mut out = format!(
 		"#include <cstdint>\n#include <iostream>\n#include <memory>\n#include <optional>\n#include <utility>\n\n\
-		#include \"{name}.hpp\"\n\n{sinks}int main() {{\n{body}}}\n"
-	)
+		#include \"{name}.hpp\"\n\n{sinks}"
+	);
+	for (n, lines) in &shapes {
+		let _ = writeln!(out, "static void shape{n}() {{\n{lines}}}\n");
+	}
+	out.push_str("int main() {\n");
+	for (n, _) in &shapes {
+		let _ = writeln!(out, "\tshape{n}();");
+	}
+	out.push_str("}\n");
+	out
 }
 
 /// The line of `source` that declares `function`, a prefix of its name and `(`.
@@ -1935,8 +1974,9 @@ fn declaration<'a>(source: &'a str, function: &str) -> &'a str {
 	source[start..].lines().next().unwrap()
 }
 
-/// Each shape's calls in a function of its own, so no function grows past a compiler's
-/// limit: `(n, lines)`.
+/// Each shape's calls in a function of its own, `(n, lines)`: some compilers limit a
+/// function's size, and the rest take time and memory growing faster than it, which in
+/// one `main` of the nightly's shapes outgrew a hosted runner's.
 fn by_shape(calls: &[Call], mut line: impl FnMut(Call) -> String) -> Vec<(usize, String)> {
 	let mut shapes: Vec<(usize, String)> = Vec::new();
 	for call in calls {
@@ -2277,9 +2317,13 @@ fn swift(calls: &[Call], source: &str) -> String {
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "func shape{n}() async throws {{\n{lines}}}\n");
 	}
+	// Awaited in a loop: top-level code awaiting each shape in turn is one async function
+	// of an await per shape, whose codegen took 8 GB for the nightly's.
+	out.push_str("let shapes: [@Sendable () async throws -> Void] = [\n");
 	for (n, _) in &shapes {
-		let _ = writeln!(out, "try await shape{n}()");
+		let _ = writeln!(out, "\tshape{n},");
 	}
+	out.push_str("]\nfor shape in shapes {\n\ttry await shape()\n}\n");
 	out
 }
 
@@ -2288,7 +2332,6 @@ fn swift(calls: &[Call], source: &str) -> String {
 /// closure of a function of either form, and `bytesIn` and `bytesOptIn` adapt one taking an
 /// `rt.Bytes` to the `[]byte` a callback is lent.
 fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
-	let mut body = String::new();
 	// How the generated `func` returns: its values, and whether an error follows them. A
 	// method is named after its receiver, as `(self *T) M`.
 	let results = |function: &str| -> (usize, bool) {
@@ -2366,8 +2409,8 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
-	for call in calls {
-		let Call { n, seed, .. } = *call;
+	let shapes = by_shape(calls, |call| {
+		let Call { n, seed, .. } = call;
 		let other = call.other();
 		let label = call.label();
 		let made = |seed: u64| value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
@@ -2395,24 +2438,20 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 				} else {
 					"lift"
 				};
-				let _ = writeln!(
-					body,
+				return format!(
 					"\t{{\n\t\t{values}, err := s.Try{n}({seed})\n\t\tif err == nil {{\n\
 					\t\t\tfmt.Println(\"{label} ok\", {})\n\t\t}} else {{\n\
 					\t\t\tfmt.Println(\"{label} err\", failed({lift}(s.Digest{n}), err))\n\t\t}}\n\t}}",
 					digest(&v)
 				);
-				continue;
 			}
 			Kind::Swap => {
 				let arg = if handle(&format!("Swap{n}")) { "v" } else { "&v" };
-				let _ = writeln!(
-					body,
+				return format!(
 					"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}({arg}, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
 					made(seed),
 					digest("v")
 				);
-				continue;
 			}
 			Kind::Pair => format!("one(s.Pair{n}({}, {seed}, {}))", made(seed), made(other)),
 			Kind::Maybe => match (seed % 2, handle(&format!("Maybe{n}"))) {
@@ -2424,8 +2463,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 				let holder = format!("(self *Holder{n})");
 				let swapped = value(&format!("{holder} Swap"), format!("h.Swap({})", made(other)));
 				let inner = value(&format!("{holder} IntoInner"), "h.IntoInner()".into());
-				let _ = writeln!(
-					body,
+				return format!(
 					"\t{{\n\t\th := one(s.NewHolder{n}({}))\n\t\told := {swapped}\n\t\td := one(h.Digest())\n\
 					\t\tc := {inner}\n\t\tif err := h.Close(); err != nil {{\n\t\t\tpanic(err)\n\t\t}}\n\
 					\t\tfmt.Println(\"{label}\", {}, d, {})\n\t}}",
@@ -2433,7 +2471,6 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					digest("old"),
 					digest("c")
 				);
-				continue;
 			}
 			Kind::Sink => {
 				if echoes.insert(n) {
@@ -2486,9 +2523,9 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 				format!("one(s.Digest{n}({later}))")
 			}
 		};
-		let _ = writeln!(body, "\tfmt.Println(\"{label}\", {printed})");
-	}
-	format!(
+		format!("\tfmt.Println(\"{label}\", {printed})")
+	});
+	let mut out = format!(
 		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n)\n\n\
 		{sinks}{GO_HELPERS}\
 		func one[T any](v T, err ...error) T {{\n\tif len(err) > 0 && err[0] != nil {{\n\t\tpanic(err[0])\n\t}}\n\treturn v\n}}\n\n\
@@ -2496,9 +2533,18 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		func liftErr[A, B any](f func(A) (B, error)) func(A) B {{\n\treturn func(a A) B {{ return one(f(a)) }}\n}}\n\n\
 		func bytesIn[B any](f func(rt.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(rt.NewBytes(v)) }}\n}}\n\n\
 		func bytesOptIn[B any](f func(*rt.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := rt.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
-		func main() {{\n\tctx := context.Background()\n\t_ = ctx\n{body}}}\n",
+		",
 		name = built.name(),
-	)
+	);
+	for (n, lines) in &shapes {
+		let _ = writeln!(out, "func shape{n}(ctx context.Context) {{\n{lines}}}\n");
+	}
+	out.push_str("func main() {\n\tctx := context.Background()\n");
+	for (n, _) in &shapes {
+		let _ = writeln!(out, "\tshape{n}(ctx)");
+	}
+	out.push_str("}\n");
+	out
 }
 
 /// What the Go driver's lines call besides: `ptr` points at a value, as an `Option<&T>`
@@ -3037,7 +3083,7 @@ fn round_trip(built: &Built, language: &str) {
 				Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 					.args(["-P", "-X", "dev", "-W", "error"])
 					.arg(&main)
-					.env("PYTHONPATH", built.out.join("python")),
+					.env("PYTHONPATH", &built.python),
 			)
 		}
 		"swift" => {

@@ -2037,10 +2037,10 @@ target but wasm32's, whose layouts its TypeScript reads.
 just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, Dart, C#, and TypeScript on Node, Deno, and Bun
 just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.dart, moq/moq.cs, and moq/moq.ts on Hermes and through Node's addon, and compile moq's C# for Unity
 just ffi moq-c    # the same export, built in debug, running only moq/moq.c: `just ci`'s check on moq
-just ffi moq-cpp  # the same export, running only moq/moq.cpp
-just ffi moq-swift  # the same export, running only moq/moq.swift
-just ffi moq-react-native  # the same export, running only moq/moq.ts through the React Native binding on Hermes
-just ffi moq-node  # the same export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
+just ffi moq-cpp  # build the release static library with the default C ABI and run moq/moq.cpp
+just ffi moq-swift  # use the same release static build as moq-cpp and run moq/moq.swift
+just ffi moq-react-native  # the full export, running only moq/moq.ts through the React Native binding on Hermes
+just ffi moq-node  # the full export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
 just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, which the exports above merge
 just ffi census   # census each into target/census
 just ffi shapes   # round-trip every sampled type shape in every language, as the nightly does
@@ -2202,7 +2202,9 @@ awaited, or one made on a home. `protocol_profiles` checks that each flag keeps 
 scripts to it. The gate runs 500 scripts of 100 steps through the C ABI, failing unless
 they meet every status and make every kind of handle, and 40 to 500 through each binding;
 `just ffi protocol`, run nightly, runs 20,000 of 400 steps through the C ABI and 1,000 to
-5,000 through each binding.
+5,000 through each binding. The C and Go nightly batches draw from disjoint seed ranges
+that advance every six hours UTC. Their output gives the range and a command that uses
+`RUST2_PROTOCOL_SEED` to rerun a single 400-step script against the same driver.
 `tests/borrow.rs` and `tests/hold.rs` model the borrow check and the bindings' hold counts
 under loom, and `tests/future.rs` and `tests/thread.rs` model the runtime's futures and
 threads, each mounting the runtime's own source over loom's primitives. The futures' model

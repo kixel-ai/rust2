@@ -855,25 +855,42 @@ impl Crate<'_> {
 		let rest = self.abi.api.without_jni();
 		let rest = self.abi.without_jni(&rest);
 		let (header, contract, c) = crate::c::header(&rest, &self.packages());
-		let cpp = crate::cpp::headers(&rest, &self.packages())?;
-		let kotlin = crate::kotlin::generate(self.abi, &self.packages(), contract)?;
-		let python = crate::python::generate(&rest, &self.packages(), contract)?;
-		let swift = crate::swift::generate(&rest, &self.packages(), contract)?;
 		let GoModule { module, go_mod } = self.go;
-		let go = crate::go::generate(&rest, &self.packages(), contract, module)?;
-		let dart = crate::dart::generate(&rest, &self.packages(), contract)?;
-		let csharp = crate::csharp::generate(&rest, &self.packages(), contract)?;
-		let web = crate::web::generate(&rest, self.facade, contract)?;
-		let react_native = crate::web::react_native(&rest, self.facade, contract)?;
-		let node = crate::web::node(&rest, self.facade, contract)?;
-		let jsi = match &react_native {
-			Some(_) => Some(crate::jsi::generate(
-				&rest,
-				&self.packages(),
-				crate::web::native_mask(rest.api),
-			)?),
-			None => None,
-		};
+		// Each language's binding reads only the ABI, so they are generated at once, each on
+		// a thread of its own; the first error in this order fails the export.
+		let packages = self.packages();
+		let (packages, rest, facade) = (&packages, &rest, self.facade);
+		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
+			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
+			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
+			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
+			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));
+			let go = s.spawn(|| crate::go::generate(rest, packages, contract, module));
+			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
+			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
+			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
+			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
+			let node = s.spawn(|| crate::web::node(rest, facade, contract));
+			let jsi = s.spawn(|| {
+				let mask = crate::web::native_mask(rest.api);
+				(mask != 0)
+					.then(|| crate::jsi::generate(rest, packages, mask))
+					.transpose()
+			});
+			Ok::<_, String>((
+				join(cpp)?,
+				join(kotlin)?,
+				join(python)?,
+				join(swift)?,
+				join(go)?,
+				join(dart)?,
+				join(csharp)?,
+				join(web)?,
+				join(react_native)?,
+				join(node)?,
+				join(jsi)?,
+			))
+		})?;
 		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [
 			("C", c),
 			("C++", cpp.names),
@@ -1039,6 +1056,11 @@ impl Crate<'_> {
 		}
 		Ok(output)
 	}
+}
+
+/// What the thread of `handle` returned, or its panic, again on this thread.
+pub(crate) fn join<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+	handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// The path the module directive of the `go.mod` at `path` declares, as the go command reads it.

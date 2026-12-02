@@ -16,6 +16,9 @@ use loom::sync::atomic::Ordering::{Relaxed, SeqCst};
 use loom::sync::atomic::{AtomicUsize, fence};
 use loom::thread;
 
+#[path = "loom/verdict.rs"]
+mod verdict;
+
 /// Set in the hold count once closed.
 const CLOSED: usize = 1;
 /// Set in the hold count once calls contended for it, after which they go to the table.
@@ -483,7 +486,12 @@ macro_rules! models {
 				}
 			}
 		}
-		$($(#[$doc])* #[test] fn $name() { models::$name(None) })*
+		$($(#[$doc])* #[test] fn $name() {
+			let Some(_pass) = verdict::needed() else {
+				return;
+			};
+			models::$name(None)
+		})*
 	};
 }
 
@@ -768,6 +776,9 @@ models! {
 /// The models do not pass vacuously: each fails on the flaws it is there to catch.
 #[test]
 fn flaws_are_caught() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	// A name no model has would panic in `run`, which counts as caught.
 	for flaw in Flaw::ALL {
 		for name in flaw.caught() {

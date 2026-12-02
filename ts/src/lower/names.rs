@@ -238,7 +238,7 @@ pub(crate) fn ty<'tcx>(tcx: TyCtxt<'tcx>, t: Ty<'tcx>) -> String {
 		// By its trait, the types it binds, and its auto traits, as `dyn_Future_u64`.
 		ty::Dynamic(preds, ..) => {
 			let principal = preds.principal().map(|p| p.skip_binder());
-			let bound = preds.projection_bounds().filter_map(|p| p.skip_binder().term.as_type());
+			let bound = (bindings(tcx, preds).into_iter()).filter_map(|p| p.skip_binder().term.as_type());
 			std::iter::once("dyn".to_string())
 				.chain(principal.map(|p| path(tcx, p.def_id)))
 				.chain(
@@ -248,7 +248,7 @@ pub(crate) fn ty<'tcx>(tcx: TyCtxt<'tcx>, t: Ty<'tcx>) -> String {
 						.chain(bound)
 						.map(|t| ty(tcx, t)),
 				)
-				.chain(preds.auto_traits().map(|def_id| path(tcx, def_id)))
+				.chain(auto_traits(tcx, preds).into_iter().map(|def_id| path(tcx, def_id)))
 				.collect()
 		}
 		// By where it is defined, not by its span, which code above it moves, with the type
@@ -260,6 +260,35 @@ pub(crate) fn ty<'tcx>(tcx: TyCtxt<'tcx>, t: Ty<'tcx>) -> String {
 		_ => vec![t.to_string().replace(|c: char| !c.is_alphanumeric(), "")],
 	};
 	parts.join("_")
+}
+
+/// A trait object's bindings of associated types, in [`path_order`].
+pub(crate) fn bindings<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	preds: &'tcx ty::List<ty::PolyExistentialPredicate<'tcx>>,
+) -> Vec<ty::PolyExistentialProjection<'tcx>> {
+	let mut bindings: Vec<_> = preds.projection_bounds().collect();
+	bindings.sort_by_cached_key(|p| path_order(tcx, p.item_def_id()));
+	bindings
+}
+
+/// A trait object's auto traits, in [`path_order`].
+fn auto_traits<'tcx>(tcx: TyCtxt<'tcx>, preds: &'tcx ty::List<ty::PolyExistentialPredicate<'tcx>>) -> Vec<DefId> {
+	let mut traits: Vec<_> = preds.auto_traits().collect();
+	traits.sort_by_cached_key(|&def_id| path_order(tcx, def_id));
+	traits
+}
+
+/// Where `def_id` sorts among a trait object's bindings or auto traits: by its crate's name
+/// and its path in it. rustc lists them by `DefPathHash`, which hashes the identity of the
+/// crate defining them, so std's from the flake's sysroot would sort apart from the
+/// toolchain's: `Send` before `Sync` under one and after it under the other.
+fn path_order(tcx: TyCtxt<'_>, def_id: DefId) -> String {
+	format!(
+		"{}{}",
+		tcx.crate_name(def_id.krate),
+		tcx.def_path(def_id).to_string_no_crate_verbose()
+	)
 }
 
 /// `def_id`'s [`path`], then the type and const arguments of `def_args`.

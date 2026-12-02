@@ -5,7 +5,7 @@ import { copy$dyns_Tri, drop$Result_Rc_dyns_Noisy_Rc_dyn_Any, drop$Result_Rc_dyn
 import type * as Any from "./core/any.Any.ts";
 import { thenSome$0quywni, thenSome$1n1oy1h } from "./core/bool.ts";
 import { isSomeAnd$11ghftu, unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$1rkcfqi as option_map$1rkcfqi, map$1mach0o as option_map$1mach0o, map$1b57zy8 as option_map$1b57zy8, map$11l9b8r as option_map$11l9b8r, map$0vt270f as option_map$0vt270f, map$1yjmt5m as option_map$1yjmt5m, map$00ac22d as option_map$00ac22d, map$13cu53u as option_map$13cu53u, map$1bn5ufk as option_map$1bn5ufk, map$1aeqf1p as option_map$1aeqf1p, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$0z4nmg2 as option_mapOr$0z4nmg2, mapOr$19a4gco as option_mapOr$19a4gco, andThen$1xlvufy as option_andThen$1xlvufy, andThen$0imujmv as option_andThen$0imujmv } from "./core/option.ts";
-import { ok$1oks8md, ok$0y6a1w6, ok$1lmsnde, ok$1wwd922, map$0njbm3o as result_map$0njbm3o, map$0tx2z7o as result_map$0tx2z7o, map$11lf952 as result_map$11lf952, map$0f0ko1g as result_map$0f0ko1g, unwrapOr$0k78oya as result_unwrapOr$0k78oya } from "./core/result.ts";
+import { ok$14dj9nd, ok$0y6a1w6, ok$07kaznc, ok$1wwd922, map$0njbm3o as result_map$0njbm3o, map$0tx2z7o as result_map$0tx2z7o, map$11lf952 as result_map$11lf952, map$0f0ko1g as result_map$0f0ko1g, unwrapOr$0k78oya as result_unwrapOr$0k78oya } from "./core/result.ts";
 import { isReady$1olyx0w } from "./core/task/poll.ts";
 import type * as Beats from "./dyns.Beats.ts";
 import type * as Beside from "./dyns.Beside.ts";
@@ -617,7 +617,7 @@ export function anys(dataData: Uint8Array, dataStart: number, dataLen: number, o
 		if (_381.ok) {
 			rs.panic("internal error: entered unreachable code");
 		} else {
-			const part7 = ok$1lmsnde(result_map$0f0ko1g(rs.arcDowncast(_381.error, of$tuple2_u8_u8, (object) => object.v), (t: rs.Arc<[rs.u8, rs.u8]>): [rs.usize, rs.u8] => {
+			const part7 = ok$07kaznc(result_map$0f0ko1g(rs.arcDowncast(_381.error, of$tuple2_u8_u8, (object) => object.v), (t: rs.Arc<[rs.u8, rs.u8]>): [rs.usize, rs.u8] => {
 				const _02: [rs.usize, rs.u8] = [t.strong, t.value[0]];
 				t[Symbol.dispose]();
 				return _02;
@@ -1340,7 +1340,7 @@ export function pointers(dataData: Uint8Array, dataStart: number, dataLen: numbe
 		const _491: rs.String = rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(_495.value), f, rs.u8Debug), " "]);
 		rs.refRelease(_495);
 		put(out, _491.v);
-		const part3 = option_map$1bn5ufk(ok$1oks8md(rs.arcDowncast(new rs.Arc(new of$u32(dataData[dataStart] as rs.u32)), of$u32, (object) => object.v)), (n3: rs.Arc<rs.u32>): rs.u32 => {
+		const part3 = option_map$1bn5ufk(ok$14dj9nd(rs.arcDowncast(new rs.Arc(new of$u32(dataData[dataStart] as rs.u32)), of$u32, (object) => object.v)), (n3: rs.Arc<rs.u32>): rs.u32 => {
 			const _09: rs.u32 = n3.value;
 			n3[Symbol.dispose]();
 			return _09;
