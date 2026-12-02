@@ -1388,6 +1388,8 @@ class Backend(unittest.TestCase):
             ("win32", "win32", "AMD64", 4, None, "i686-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
             ("win32", "mingw_x86_64_ucrt_gnu", "AMD64", 8, None, "x86_64-pc-windows-gnu",
              ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
+            ("win32", "mingw_x86_64_clang", "AMD64", 8, None, "x86_64-pc-windows-gnullvm",
+             ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
             ("win32", "mingw_aarch64_ucrt_llvm", "ARM64", 8, None, "aarch64-pc-windows-gnullvm",
              ["aarch64-pc-windows-msvc", "x86_64-pc-windows-gnu"]),
             ("win32", "mingw_i686", "AMD64", 4, None, "i686-pc-windows-gnu", ["x86_64-pc-windows-gnu"]),

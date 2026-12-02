@@ -184,7 +184,7 @@ def check_target(target):
     elif sys.platform == "win32":
         compatible = {"pc-windows-gnu", "pc-windows-gnullvm"}
         # MSYS2's wheel tags also name its CRT and compiler.
-        mingw = re.fullmatch(r"mingw_(i686|x86_64|aarch64)(?:_(?:msvcrt|ucrt))?(?:_(?:gnu|llvm))?", here)
+        mingw = re.fullmatch(r"mingw_(i686|x86_64|aarch64)(?:_(?:msvcrt|ucrt))?(?:_(?:gnu|llvm|clang))?", here)
         if mingw:
             machine = mingw[1]
             native_width = 4 if machine == "i686" else 8
