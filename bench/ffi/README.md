@@ -1678,7 +1678,28 @@ Before the size work, `jni/x86_64/libmoq.so` held 28.47 MiB of `.text` in 45,038
 - **The other packages are unchanged.** None omits its C ABI, and the shared codegen and
   linker levers failed the throughput gate ([above](#glue-size-levers)). Web's 17 KB rise
   is the owner vtable and ABI number of the `rust2-std` runtime.
-- **Go's module is the nearest to a cap**: unpacked, it holds 453 of Go's 500 MiB.
+- Go's module reached 90.54% of its cap at 452.72 MiB unpacked.
+
+The 90% gate also caught the original JSR package at 18.53 MiB (92.67%).
+The branch nightly remeasured the published payloads after splitting the Go module
+and removing the Wasm custom `name` section from JSR. Each percentage uses the largest
+individual package against its registry cap. [Nightly artifacts](https://github.com/kixel-ai/rust2/actions/runs/46681932596/attempts/2)
+
+| Package | Measured payload | Largest share of a cap |
+|---|---|---:|
+| Maven | 80.11 MiB over three JARs and an AAR | |
+| Android debug symbols | 136.87 MiB ZIP | 6.68% |
+| Swift | 281.03 MiB XCFramework ZIP | 13.72% |
+| Python | Eight wheels up to 16.38 MiB, 8.29 MiB source distribution | 16.38% |
+| C | Four archives up to 36.82 MiB | 1.80% |
+| React Native | 94.82 MiB npm tarball | 49.39% |
+| Dart | 6.55 MiB package, ten GitHub Release libraries up to 43.94 MiB each | 2.15% |
+| Go, split | 1.23 MiB binding ZIP, largest archive 16.05 MiB packed and 68.63 MiB unpacked | 13.73% |
+| Web npm | 4.54 MiB tarball | 2.36% |
+| Web JSR | 16.04 MiB of package files | 80.20% |
+
+The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
+uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
 
 ## BoltFFI comparison
 
