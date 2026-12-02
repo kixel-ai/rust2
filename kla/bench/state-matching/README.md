@@ -82,10 +82,19 @@ fingerprints give a probability of at least one collision of about 1 in 4,200 wi
 about 1.3 × 10⁻²³ with 128 bits. The measurements cover the four workloads above.
 Widening the fingerprint still merges unequal states with identical `Hash` input.
 
-The memory measurements and collision probabilities favor a 128-bit default with opt-in exact
-matching. Exact matching gives deterministic collision safety and would make sense as the
-default if that guarantee outweighs its measured memory cost. Keeping the 64-bit default with
-opt-in exact matching saves memory at the cost of higher accidental collision risk.
+## Decision
+
+The maintainer chose 128-bit fingerprints as the default for `kla::check` and `kla::live`,
+with exact `Eq` matching available on request. The choice lowers accidental collision risk with
+the measured memory increases above. Exact matching by default was rejected because it used
+more memory and cut median throughput by about 22% on the largest workload. Keeping the 64-bit
+default was rejected because it leaves a higher accidental collision risk.
+[Maintainer decision](https://github.com/kixel-ai/rust2/pull/1234#issuecomment-7353716093)
+
+The [production implementation](https://github.com/kixel-ai/rust2/issues/1249) will make the
+default and API changes. It will account for the adjacent
+[transition-output change](https://github.com/kixel-ai/rust2/pull/1227) to `Explore::transition`
+and `Trace`. This experiment runs on a pinned checker revision.
 
 ## Reproduce
 
