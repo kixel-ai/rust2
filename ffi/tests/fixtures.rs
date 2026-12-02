@@ -153,17 +153,28 @@ fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 }
 
 /// `cmd`, an export of the scratch package in `dir` into `out` that must succeed, as a step:
-/// replayed while the exporter, its arguments, and the package, [`package_reads`], are
-/// unchanged.
+/// replayed while the exporter, its arguments, the package, [`package_reads`], and the
+/// `go.mod` of any Go module above `out` are unchanged.
 fn package_exported(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
-	let reads = package_reads(dir);
+	package_step(dir, out, |step| step.update(cmd))
+}
+
+/// `cmd`, an export of the scratch package in `dir` into `out` that must fail, as a step, as
+/// [`package_exported`].
+fn package_refused(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
+	package_step(dir, out, |step| step.output(cmd))
+}
+
+/// `run` on the step of an export of the scratch package in `dir` into `out`.
+fn package_step(dir: &Path, out: &Path, run: impl FnOnce(&Step) -> Output) -> Output {
+	let mut reads = package_reads(dir);
+	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
-	Step {
+	run(&Step {
 		stamp: &step::stamp(out),
 		reads: &reads,
 		writes: &[out],
-	}
-	.update(cmd)
+	})
 }
 
 /// What an export or census of the scratch package in `dir` reads besides its program and
@@ -175,7 +186,9 @@ fn package_reads(dir: &Path) -> Vec<PathBuf> {
 		.map(|file| dir.join(file))
 		.collect();
 	reads.extend(cargo_config(dir));
-	reads.extend(cargo_config(&manifest_dir()));
+	if !dir.starts_with(manifest_dir()) {
+		reads.extend(cargo_config(&manifest_dir()));
+	}
 	reads
 }
 
@@ -8197,14 +8210,7 @@ fn leaf_profile() {
 	);
 	// The glue's manifest carries no profile cargo's config defines.
 	let (mut cmd, out) = export(&["--profile", "configured"]);
-	let reads = package_reads(&package);
-	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
-	let output = Step {
-		stamp: &step::stamp(&out),
-		reads: &reads,
-		writes: &[&out],
-	}
-	.output(&mut cmd);
+	let output = package_refused(&mut cmd, &package, &out);
 	assert!(!output.status.success(), "a profile of cargo's config passed");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(

@@ -407,8 +407,12 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	let shared_lib = super::shared(lib);
 	let module = dir.join("python");
 	step::copy(&python.join("debug").join(&shared_lib), &module.join(&shared_lib));
+	// An export that wrote no Python module fails the Python import, not the run.
 	let source = format!("{lib}.py");
-	step::copy(&out.join("python").join(&source), &module.join(&source));
+	match out.join("python").join(&source) {
+		from if from.exists() => step::copy(&from, &module.join(&source)),
+		_ => step::remove(&module.join(&source)),
+	}
 	let glue = shared.join("glue");
 	let output = build(&glue, "kotlin,dart");
 	if !output.status.success() {
@@ -496,7 +500,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		checked(
 			"C++",
 			&format!("c++{standard}"),
-			&[&include, &cpp, &staticlib],
+			&[&include, &cpp],
 			&mut super::cxx_command(&link, standard, plain, &cpp, &exe, false),
 		)?;
 	}
@@ -543,10 +547,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 				.env("GOTOOLCHAIN", "local"),
 		)?;
 	}
-	let dart_reads: [&Path; 6] = [
+	// The kernel names the library by path, so neither it nor the C++ compiles, with `-c`,
+	// read the glue's libraries.
+	let dart_reads: [&Path; 5] = [
 		&out.join("dart"),
 		&main,
-		&shared,
 		&written.config,
 		&written.assets,
 		&written.version,

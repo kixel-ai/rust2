@@ -478,7 +478,8 @@ fn walk(path: &Path, rel: &Path, hasher: &mut DefaultHasher) {
 	}
 }
 
-fn remove(path: &Path) {
+/// Remove the file or directory at `path`, if there is one.
+pub(crate) fn remove(path: &Path) {
 	let removed = match std::fs::symlink_metadata(path) {
 		Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
 		Ok(_) => std::fs::remove_file(path),
