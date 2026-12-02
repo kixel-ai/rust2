@@ -2,9 +2,10 @@
 // native Rust does on wasm32-wasip1, through the TypeScript tests/fixtures/transcript
 // writes from it, transcript.ts, which calls the functions exported here that
 // transcript.rs defines. It runs on Node, Deno, or Bun, from beside the binding's `web`
-// directory, or in a browser. RUST2_WASM is the path of the module, built with the crate's
-// `web` feature. Without it, the script loads the module its package holds, as `load` does
-// by default. tests/fixtures.rs compares the transcripts.
+// directory, or in a browser. tests/browser.ts provides `process` to pass arguments and
+// RUST2_WASM to its cases. RUST2_WASM names the module built with the crate's `web` feature.
+// The release's browser check runs the transcript and `load` takes the module its package
+// holds by default. tests/fixtures.rs compares the transcripts.
 //
 // With an argument, it instead checks the futures' semantics, what disposing and the
 // garbage collector free, what a closed object refuses, how returned bytes cross, what a

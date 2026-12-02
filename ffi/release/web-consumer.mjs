@@ -47,7 +47,10 @@ async function loadPage(browser, url) {
 		if (message.type() === "log") logs.push(`${message.text()}\n`);
 		if (message.type() === "error") console.error(message.text());
 	});
-	page.on("pageerror", (error) => errors.push(error));
+	page.on("pageerror", (error) => {
+		errors.push(error);
+		console.error(error);
+	});
 	page.on("response", (response) => {
 		if (new URL(response.url()).pathname.endsWith(".wasm")) {
 			wasm.push({ url: response.url(), status: response.status(), mime: response.headers()["content-type"] });

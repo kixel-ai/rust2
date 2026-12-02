@@ -960,6 +960,8 @@ jobs:
 
   # A new npm project depending on only the packed tarball, as an app's would, run on
   # Node, Deno, and Bun and bundled by Vite and webpack for Chrome over HTTP; and JSR's checks.
+  # A supplied web-check runs in all four environments. Chrome has no Node process global.
+  # Print each transcript line as one formatted string passed to console.log.
   web-consumer:
     needs: [facts, web]
     runs-on: ubuntu-24.04

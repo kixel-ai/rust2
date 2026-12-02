@@ -89,12 +89,14 @@ a member of, whatever its package or `@file:JvmName`. The web package takes `web
 `wasm32-wasip1`, often the crate's own, which no Cargo fact says builds for the web, and
 `scope`; and an optional `web-check`, a
 TypeScript module importing the binding as `./web/<module>.ts` does beside an export,
-whose imports the consumer rewrites to the package's name. Its crate's version must be
-the release's. `features` and `example` apply to it when it is the crate's own; a web
-crate apart from it takes `web-features` and `web-example` instead. The React Native
-package takes `scope` alone, and a `react-native-check` is a TypeScript module importing
-the binding as `./react-native/<module>.ts` does beside an export, whose top-level await
-the consumer runs, and which prints through `console.log` and may end through
+whose imports the consumer rewrites to the package's name. The check runs on Node, Deno,
+Bun, and in Chrome's browser environment without a Node `process` global. To match a
+native transcript, pass each formatted line as one string to `console.log`. The web crate's
+version must match the release's. When `web-manifest-path` matches `manifest-path`, the web
+crate uses `features` and `example`. A separate crate takes `web-features` and `web-example`.
+The React Native package takes `scope` alone, and a `react-native-check` is a TypeScript
+module importing the binding as `./react-native/<module>.ts` does beside an export, whose
+top-level await the consumer runs, and which prints through `console.log` and may end through
 `process.exit`.
 Every check may instead name a directory holding the program as `check.py`, `check.c` or
 `check.cpp`, `check.kt`, `check.ts`, `check.swift`, `check.go`, or `check.dart`, beside the files it
