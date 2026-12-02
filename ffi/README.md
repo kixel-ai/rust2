@@ -2208,7 +2208,9 @@ awaited, or one made on a home. `protocol_profiles` checks that each flag keeps 
 scripts to it. The gate runs 500 scripts of 100 steps through the C ABI, failing unless
 they meet every status and make every kind of handle, and 40 to 500 through each binding;
 `just ffi protocol`, run nightly, runs 20,000 of 400 steps through the C ABI and 1,000 to
-5,000 through each binding.
+5,000 through each binding. The C and Go nightly batches draw from disjoint seed ranges
+that advance every six hours UTC. Their output gives the range and a command that uses
+`RUST2_PROTOCOL_SEED` to rerun a single 400-step script against the same driver.
 `tests/borrow.rs` and `tests/hold.rs` model the borrow check and the bindings' hold counts
 under loom, and `tests/future.rs` and `tests/thread.rs` model the runtime's futures and
 threads, each mounting the runtime's own source over loom's primitives. The futures' model

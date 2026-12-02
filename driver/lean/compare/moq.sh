@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Translate moq-net's route algebra, `Path`, and kio's `Instant` with rust2-lean, fail if the
-# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check it with Lean, then replay
-# native Rust's outcomes on it (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
+# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check the DeadHop.lean
+# proof, then replay native Rust's outcomes (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
 # bounds, then every algebra call behind the route proof's checked-in vectors
 # (moq_vectors.rs).
 #
@@ -74,6 +74,14 @@ for module in MoqNet MoqPattern Kio; do
 	fi
 done
 
+# Check the proof before building the native Rust tests.
+# Keep Lake's build graph outside out/ so regenerating the sources preserves it.
+cd "$work"
+cp "$here/lakefile.toml" .
+cp "$here/DeadHop.lean" out/
+timed lake build Translation
+timed lake env lean -DwarningAsError=true out/DeadHop.lean
+
 # Native Rust's outcomes, from tests in moq-net's route::tests, since what they call is
 # crate-private; the test profile keeps the overflow checks the translation keeps.
 cp "$here/moq_diff.rs" "$tests/lean_diff.rs"
@@ -94,10 +102,6 @@ LEAN_DIFF_OUT=$work/out/cases.txt LEAN_VECTORS_OUT=$work/out/vectors.txt timed c
 	--manifest-path "$moq/Cargo.toml" -p moq-net --lib route::tests::lean_ -- --ignored --test-threads 1 --nocapture
 unhook
 
-# Recreate the sources on each translation, but let Lake keep the build graph
-# outside out/ so unchanged modules and the native replay executable stay built.
-cd "$work"
-cp "$here/lakefile.toml" .
 cp "$here/MoqDiff.lean" out/
 timed lake build moqDiff
 timed .lake/build/bin/moqDiff out/cases.txt

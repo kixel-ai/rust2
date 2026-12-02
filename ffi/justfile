@@ -13,11 +13,6 @@ clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver
 # Clippy enforced from the compile itself, which the exporter and the tests share.
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
 
-# Where rustc_driver, which rust2-ffi links, loads from: the sysroot's libraries, which
-# `cargo run` would put on this variable.
-dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }
-rustc_driver_dirs := "$(rustc --print sysroot)/lib:$(rustc --print target-libdir)"
-
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
 # binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
 # crates never inherit them.
@@ -26,12 +21,12 @@ exporter_env := "env " + clippy + " cargo"
 # would hold the target's lock until the export ends, stalling every other cargo here, such
 # as `just ci`'s tests beside its exports. A failed build fails the recipe at the assignment,
 # which every recipe running it runs under errexit.
-# The shell, not macOS's /usr/bin/env, which drops DYLD_* variables, sets the library path.
+# The embedded rpath locates rustc_driver when the recipe runs the exporter directly.
 # It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
 # its checks would compile every crate with no cache. Windows keeps
 # `cargo run`, whose rustc_driver DLL loads through PATH: the nightly's Windows jobs run
 # exporter recipes, but not `just ci`'s lanes.
-exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + dylib_path + "=\"" + rustc_driver_dirs + "${" + dylib_path + ":+:$" + dylib_path + "}\" \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
+exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
@@ -67,7 +62,7 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo fmt --all --check
+    cargo fmt --check
     cargo shear
     cargo sort --workspace --check --no-format
 
@@ -368,17 +363,17 @@ bench-run rounds="3": mbx-shim mir-sysroot
     }
     build() {
         wipe
-        local ffi=(env "{{ dylib_path }}={{ rustc_driver_dirs }}" target/release/rust2-ffi)
+        local ffi=target/release/rust2-ffi
         local native=(--manifest-path .work/moq-ffi/Cargo.toml --out "$scratch/moq")
         local web=(--manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out "$scratch/moq-web")
         # Each export writes into an emptied output too, as the cold one does.
         for step in export:uncached -:mbx-native export-warm:mbx-native; do
             rm -rf "$scratch/moq"
-            measure "${step%:*}" "${step#*:}" "${ffi[@]}" "${native[@]}"
+            measure "${step%:*}" "${step#*:}" "$ffi" "${native[@]}"
         done
         for step in web:uncached -:mbx-web web-warm:mbx-web; do
             rm -rf "$scratch/moq-web"
-            measure "${step%:*}" "${step#*:}" "${ffi[@]}" "${web[@]}"
+            measure "${step%:*}" "${step#*:}" "$ffi" "${web[@]}"
         done
         measure check uncached cargo check --quiet --release --lib --manifest-path .work/moq-ffi/Cargo.toml
         measure generated uncached cargo build --locked --quiet --release --manifest-path "$scratch/moq/Cargo.toml" --features kotlin,dart,node

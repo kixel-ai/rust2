@@ -156,18 +156,21 @@ fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 /// replayed while the exporter, its arguments, the package, [`package_reads`], and the
 /// `go.mod` of any Go module above `out` are unchanged.
 fn package_exported(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
-	package_step(dir, out, |step| step.update(cmd))
+	package_step(dir, out, &[], |step| step.update(cmd))
 }
 
 /// `cmd`, an export of the scratch package in `dir` into `out` that must fail, as a step, as
 /// [`package_exported`].
 fn package_refused(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
-	package_step(dir, out, |step| step.output(cmd))
+	package_step(dir, out, &[], |step| step.output(cmd))
 }
 
 /// `run` on the step of an export of the scratch package in `dir` into `out`.
-fn package_step(dir: &Path, out: &Path, run: impl FnOnce(&Step) -> Output) -> Output {
+fn package_step(dir: &Path, out: &Path, dependencies: &[&str], run: impl FnOnce(&Step) -> Output) -> Output {
 	let mut reads = package_reads(dir);
+	for dependency in dependencies {
+		reads.extend(package_reads(&dir.join(dependency)));
+	}
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
 	run(&Step {
@@ -175,6 +178,25 @@ fn package_step(dir: &Path, out: &Path, run: impl FnOnce(&Step) -> Output) -> Ou
 		reads: &reads,
 		writes: &[out],
 	})
+}
+
+/// Export a scratch facade and its local dependencies into its own output directory.
+fn scratch_export(dir: &Path, dependencies: &[&str], args: &[&str]) -> PathBuf {
+	// mbx can link the target directory elsewhere. Cargo and Go search from its real path.
+	let dir = dir.canonicalize().unwrap();
+	let out = dir.join("out");
+	package_step(&dir, &out, dependencies, |step| {
+		step.update(
+			rust2_ffi()
+				.arg("--manifest-path")
+				.arg(dir.join("Cargo.toml"))
+				.arg("--out")
+				.arg(&out)
+				.args(args)
+				.env("CARGO_TARGET_DIR", dir.join("build")),
+		)
+	});
+	out
 }
 
 /// What an export or census of the scratch package in `dir` reads besides its program and
@@ -565,11 +587,24 @@ fn api_exports() {
 	);
 }
 
+/// One case of a statically linked binding driver. The executable contains the binding
+/// and its transcript. The nightly samples even a previously passing case afresh.
+fn native_case(exe: &Path, case: Option<&str>, success: bool) -> Output {
+	let name = exe.file_name().unwrap().to_str().unwrap();
+	replayed(
+		&format!("{name}/{}", case.unwrap_or("transcript")),
+		&[],
+		Command::new(exe).args(case),
+		success,
+		true,
+	)
+}
+
 #[test]
 fn api_c() {
 	let api = api();
 	let exe = api_c_exe(api);
-	let c = run(&mut Command::new(&exe));
+	let c = native_case(&exe, None, true);
 	assert_eq!(
 		String::from_utf8_lossy(&c.stdout),
 		api.transcript,
@@ -577,10 +612,10 @@ fn api_c() {
 	);
 	header_wasm32(api);
 	// A non-null status takes each failed check, which changed nothing.
-	run(Command::new(&exe).arg("statuses"));
+	native_case(&exe, Some("statuses"), true);
 	// A value that is not Send stays on its thread; one freed after that exited leaks.
-	run(Command::new(&exe).arg("threads"));
-	let orphan = run(Command::new(&exe).arg("orphan"));
+	native_case(&exe, Some("threads"), true);
+	let orphan = native_case(&exe, Some("orphan"), true);
 	assert_eq!(
 		String::from_utf8_lossy(&orphan.stderr),
 		"rust2-ffi: api::Local leaks: it is not Send, and its thread exited before it was freed\n"
@@ -625,7 +660,7 @@ fn api_c() {
 		),
 		("zero", "api_next_hop: a NonZero is zero"),
 	] {
-		let output = Command::new(&exe).arg(case).output().unwrap();
+		let output = native_case(&exe, Some(case), false);
 		failed(&output, case);
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "{case} printed {stderr}");
@@ -667,22 +702,11 @@ fn header_wasm32(api: &Api) {
 /// `tests/protocol.c`, each matching what the model says each step returns.
 #[test]
 fn api_protocol() {
-	let api = api();
-	let exe = protocol_c(
-		api,
-		&scratch().join("api").join("protocol"),
-		&[],
-		&api.staticlib(),
-		&api.native,
-	);
+	let dir = scratch().join("api").join("protocol");
+	let exe = api_protocol_driver(&dir);
 	let scripts = protocol::scripts(0, PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::C);
 	protocol::covered(&scripts);
-	protocol::check(
-		&scratch().join("api").join("protocol").join("scripts"),
-		&scripts,
-		&[],
-		|_| Command::new(&exe),
-	);
+	protocol::check(&dir.join("scripts"), &scripts, &[], |_| Command::new(&exe));
 }
 
 /// The gate's protocol scripts: how many, and their random steps each.
@@ -693,20 +717,13 @@ const PROTOCOL_STEPS: usize = 100;
 #[test]
 #[ignore = "slow: just ffi protocol"]
 fn api_protocol_nightly() {
+	let dir = scratch().join("api").join("protocol");
+	protocol::Nightly::C.check(&dir.join("nightly"), || api_protocol_driver(&dir));
+}
+
+fn api_protocol_driver(dir: &Path) -> PathBuf {
 	let api = api();
-	let exe = protocol_c(
-		api,
-		&scratch().join("api").join("protocol"),
-		&[],
-		&api.staticlib(),
-		&api.native,
-	);
-	protocol::check(
-		&scratch().join("api").join("protocol").join("nightly"),
-		&protocol::scripts(PROTOCOL_SEEDS, 20_000, 400, protocol::Profile::C),
-		&[],
-		|_| Command::new(&exe),
-	);
+	protocol_c(api, dir, &[], &api.staticlib(), &api.native)
 }
 
 /// `tests/protocol.c` built in `dir` against `lib`, with `flags` to the compiler.
@@ -1028,16 +1045,16 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		&manifest_dir().join("tests").join("api.cpp"),
 		&exe,
 	);
-	let cpp = run(&mut Command::new(&exe));
+	let cpp = native_case(&exe, None, true);
 	assert_eq!(
 		String::from_utf8_lossy(&cpp.stdout),
 		api.transcript,
 		"the C++{standard} transcript differs from the native one"
 	);
-	run(Command::new(&exe).arg("futures"));
-	run(Command::new(&exe).arg("lifetimes"));
-	run(Command::new(&exe).arg("checks"));
-	let rehomed = run(Command::new(&exe).arg("rehomed"));
+	native_case(&exe, Some("futures"), true);
+	native_case(&exe, Some("lifetimes"), true);
+	native_case(&exe, Some("checks"), true);
+	let rehomed = native_case(&exe, Some("rehomed"), true);
 	assert_eq!(String::from_utf8_lossy(&rehomed.stdout), "scaled by 7\n");
 	for (case, message) in [
 		("moved", "api_Counter_get: a handle's value was moved out"),
@@ -1063,7 +1080,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		("outlived", OUTLIVED),
 		("lent ledger", "api_Ledger_published: a handle is borrowed exclusively"),
 	] {
-		let output = Command::new(&exe).arg(case).output().unwrap();
+		let output = native_case(&exe, Some(case), false);
 		failed(&output, &format!("C++{standard} {case}"));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "C++{standard} {case} printed {stderr}");
@@ -5249,19 +5266,22 @@ fn go_layout(api: &Api, module: &Path, main: &str) {
 /// `tests/protocol.go`, each matching what the model says each step returns.
 #[test]
 fn api_go_protocol() {
-	go_protocol(&protocol::scripts(0, 100, 100, protocol::Profile::GO), "scripts");
+	let scripts = protocol::scripts(0, 100, 100, protocol::Profile::GO);
+	let built = scratch().join("api").join("go-protocol");
+	let exe = go_protocol_driver(&built);
+	protocol::check(&built.join("scripts"), &scripts, &[], |_| Command::new(&exe));
 }
 
 /// Longer Go protocol scripts from other seeds, as the nightly runs them.
 #[test]
 #[ignore = "slow: just ffi protocol"]
 fn api_go_protocol_nightly() {
-	go_protocol(&protocol::scripts(100, 5000, 400, protocol::Profile::GO), "nightly");
+	let built = scratch().join("api").join("go-protocol");
+	protocol::Nightly::Go.check(&built.join("nightly"), || go_protocol_driver(&built));
 }
 
-fn go_protocol(scripts: &[protocol::Script], dir: &str) {
+fn go_protocol_driver(built: &Path) -> PathBuf {
 	let api = api();
-	let built = scratch().join("api").join("go-protocol");
 	let module = built.join("module");
 	go_layout(
 		api,
@@ -5270,7 +5290,7 @@ fn go_protocol(scripts: &[protocol::Script], dir: &str) {
 	);
 	let exe = built.join(format!("protocol{EXE_SUFFIX}"));
 	go_build(api, &module, &exe);
-	protocol::check(&built.join(dir), scripts, &[], |_| Command::new(&exe));
+	exe
 }
 
 /// Build the Go `module` into `exe` against the api fixture's static library.
@@ -5288,15 +5308,33 @@ fn go_build(api: &Api, module: &Path, exe: &Path) {
 #[test]
 fn go_module() {
 	let module = scratch().join("go-module");
-	let _ = std::fs::remove_dir_all(&module);
-	std::fs::create_dir_all(&module).unwrap();
-	std::fs::write(
-		module.join("go.mod"),
+	let go_mod = module.join("go.mod");
+	step::write(
+		&go_mod,
 		"// module example.com/commented\nmodule ( // the app\n\t\"example.com/app\" // quoted\n)\n\ngo 1.24\n",
-	)
-	.unwrap();
+	);
+	// Start each actual export with only its input files, including the module a caller
+	// supplied inside the output. A replay requires the exact files that export produced.
+	let fresh_export = |out: &Path, seed: Option<&Path>| {
+		let inputs: Vec<&Path> = seed.into_iter().collect();
+		let reads = export_reads(out, &inputs);
+		let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+		let cmd = || exporter("api", out, &[], &[], &[]);
+		Step {
+			stamp: &step::stamp(out),
+			reads: &reads,
+			writes: &[out],
+		}
+		.check(&cmd(), || {
+			step::remove(out);
+			if let Some(seed) = seed {
+				step::copy(seed, &out.join("go/go.mod"));
+			}
+			run(&mut cmd());
+		});
+	};
 	let out = module.join("sub").join("out");
-	export("api", &out, &[], &[]);
+	fresh_export(&out, None);
 	assert!(
 		!out.join("go").join("go.mod").exists(),
 		"the export wrote a go.mod under one"
@@ -5308,9 +5346,9 @@ fn go_module() {
 	// as it is, above any other.
 	let own = module.join("own");
 	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
-	std::fs::create_dir_all(own.join("go")).unwrap();
-	std::fs::write(own.join("go").join("go.mod"), go_mod).unwrap();
-	export("api", &own, &[], &[]);
+	let seed = module.join("own.mod");
+	step::write(&seed, go_mod);
+	fresh_export(&own, Some(&seed));
 	assert_eq!(std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(), go_mod);
 	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
@@ -5321,30 +5359,21 @@ fn go_module() {
 /// a trailing `_`, which Go vets.
 #[test]
 fn go_reserved_packages() {
-	for name in ["rt", "func", "main"] {
-		let package = package(&format!("go_reserved_{name}"), &[]);
+	let check = |name: &str| {
 		let manifest = format!(
 			"[package]\nname = \"go_reserved_{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"{name}\"\n\n[workspace]\n"
 		);
-		std::fs::write(package.join("Cargo.toml"), manifest).unwrap();
-		let out = package.join("out");
-		let output = rust2_ffi()
-			.arg("--manifest-path")
-			.arg(package.join("Cargo.toml"))
-			.arg("--out")
-			.arg(&out)
-			.env("CARGO_TARGET_DIR", package.join("build"))
-			.output()
-			.unwrap();
-		assert!(
-			output.status.success(),
-			"exporting lib `{name}` failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
-		);
+		let package = package(&format!("go_reserved_{name}"), &[("Cargo.toml", &manifest)]);
+		let out = scratch_export(&package, &[], &[]);
 		let go = out.join("go");
 		assert!(go.join(format!("{name}_")).join(format!("{name}_.go")).exists());
 		vet(&go);
-	}
+	};
+	step::parallel(vec![
+		Box::new(|| check("rt")),
+		Box::new(|| check("func")),
+		Box::new(|| check("main")),
+	]);
 }
 
 /// A crate's package keeps the facade's prefix where stripping it leaves no identifier:
@@ -5429,20 +5458,7 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		let out = checkout.join("out");
-		let output = rust2_ffi()
-			.arg("--manifest-path")
-			.arg(checkout.join("Cargo.toml"))
-			.arg("--out")
-			.arg(&out)
-			.env("CARGO_TARGET_DIR", checkout.join("build"))
-			.output()
-			.unwrap();
-		assert!(
-			output.status.success(),
-			"the export failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
-		);
+		let out = scratch_export(&checkout, &["under"], &[]);
 		let mut found = std::collections::BTreeMap::new();
 		let mut dirs = vec![out.clone()];
 		while let Some(dir) = dirs.pop() {
@@ -7160,34 +7176,27 @@ fn lookalike() {
 /// are not the standard library's, such as a `SocketAddrV4` record.
 #[test]
 fn standard_names() {
-	for name in ["core", "alloc", "std"] {
-		let package = package(&format!("standard_{name}"), &[]);
+	let check = |name: &str| {
 		let manifest = format!(
 			"[package]\nname = \"standard_{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"{name}\"\n\n[workspace]\n"
 		);
-		std::fs::write(package.join("Cargo.toml"), manifest).unwrap();
 		let lib = "pub struct SocketAddrV4 {\n\tpub port: u16,\n}\n\npub fn port(addr: SocketAddrV4) -> u16 {\n\taddr.port\n}\n";
-		std::fs::write(package.join("src/lib.rs"), lib).unwrap();
-		let output = rust2_ffi()
-			.arg("--manifest-path")
-			.arg(package.join("Cargo.toml"))
-			.arg("--out")
-			.arg(package.join("out"))
-			.args(["--", "--offline"])
-			.env("CARGO_TARGET_DIR", package.join("build"))
-			.output()
-			.unwrap();
-		assert!(
-			output.status.success(),
-			"exporting lib `{name}` failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
+		let package = package(
+			&format!("standard_{name}"),
+			&[("Cargo.toml", &manifest), ("src/lib.rs", lib)],
 		);
-		let header = std::fs::read_to_string(package.join("out/include").join(format!("{name}.h"))).unwrap();
+		let out = scratch_export(&package, &[], &["--", "--offline"]);
+		let header = std::fs::read_to_string(out.join("include").join(format!("{name}.h"))).unwrap();
 		assert!(
 			header.contains(&format!("{name}_SocketAddrV4 addr")),
 			"lib `{name}`'s own SocketAddrV4 is no record:\n{header}"
 		);
-	}
+	};
+	step::parallel(vec![
+		Box::new(|| check("core")),
+		Box::new(|| check("alloc")),
+		Box::new(|| check("std")),
+	]);
 }
 
 /// A `Copy` type crosses as its bytes only when its fields fill it under any field order
