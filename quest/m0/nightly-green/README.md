@@ -43,9 +43,9 @@ and MSVC. A recurrence of any of them gets its own quest here.
 Agents' dispatches of `check.yml` on `quest/*` branches failed 62% of the time over 30 days,
 but they share no cause with these: the failures sampled are the branches' own work in
 progress (most of them `api::WORD` missing on React Native's 32-bit targets on 2026-11-24,
-which [#993](https://github.com/kixel-ai/rust2/pull/993) fixed and whose test change caused
-the Kotlin failure above), and no agent has dispatched it since the merge queue became the
-only CI build on 2026-11-28 ([#1078](https://github.com/kixel-ai/rust2/pull/1078)).
+which [#993](https://github.com/kixel-ai/rust2/pull/993) fixed), and no agent has dispatched it since
+the merge queue became the only CI build on 2026-11-28
+([#1078](https://github.com/kixel-ai/rust2/pull/1078)).
 
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
