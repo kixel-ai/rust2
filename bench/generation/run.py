@@ -247,14 +247,16 @@ class Lean:
         )
 
     def dependency(self, tree):
-        # Use the same revision as moq, in an editable checkout outside Cargo's git cache.
+        # Edit the workspace's kio in place, or check out its pin outside Cargo's git cache.
         manifest = tree / "Cargo.toml"
         kio = tomllib.loads(manifest.read_text())["workspace"]["dependencies"]["kio"]
+        if "path" in kio:
+            return tree, kio["path"]
         dep = checkout(self.run, "lean-kio", kio["rev"], kio["git"])
         with manifest.open("a") as f:
             f.write(f'\n[patch."{kio["git"]}".kio]\npath = "../{dep.name}"\n')
         self.run.sh("cargo", "update", "--workspace", cwd=tree)
-        return dep
+        return dep, ""
 
     def __init__(self, run, reuse):
         self.run, self.reuse = run, reuse
@@ -347,12 +349,14 @@ def bench(run, route, rounds, check):
         # A null run reruns what the last one generated from the same sources.
         if name != "null":
             if name in ("dep", "undep"):
-                repo, paths, edited = dep, "src", "src/clock/instant.rs"
+                repo, prefix = dep
+                paths = Path(prefix) / "src"
+                edited = paths / "clock/instant.rs"
             else:
-                repo, paths, edited = tree, "rs", route.edited
+                repo, prefix, paths, edited = tree, "", "rs", route.edited
             run.sh("git", "-C", repo, "checkout", "--quiet", "--", paths)
             if edit:
-                run.sh("git", "-C", repo, "apply", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")
+                run.sh("git", "-C", repo, "apply", f"--directory={prefix}", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")
             # A comment no earlier run wrote, so no cache serves a state an earlier round built.
             with (repo / edited).open("a") as f:
                 f.write(f"// generation bench: {name} {rnd} {time.time_ns()}\n")
@@ -382,8 +386,8 @@ def bench(run, route, rounds, check):
         if dep:
             scenario("dep", rnd, "dep")
             scenario("undep", rnd)
-    if dep:
-        run.sh("git", "-C", dep, "checkout", "--quiet", "--", ".")
+    if dep and dep[0] != tree:
+        run.sh("git", "-C", dep[0], "checkout", "--quiet", "--", ".")
     run.sh("git", "-C", tree, "checkout", "--quiet", "--", ".")
 
 

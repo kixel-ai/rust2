@@ -226,6 +226,11 @@ The measurements were sequential and host contention varied. Seconds from edit t
 The warm outputs matched clean translations for all seven scenarios, including reversing
 each edit. Native Rust and Lean agreed for every call. Translation now sets the time.
 
+The table predates the benchmark's Cargo path override for the pinned Git kio. With that
+override, Cargo treats kio as a local crate throughout the run. A separate verified run
+took 4.49 s for the body edit, 7.46 s for the signature edit and 2.89 s for the dependency
+edit. When moq already includes kio in its workspace, the benchmark edits it in place.
+
 On the same host, the warm `just driver lean-moq` comparison took 43.53 s before and
 14.70 s with Lake. Checking the four Lean modules took 16 s before. Lake reused the
 modules and the native replay executable in 1 s. Replaying the 100,000 native cases and
