@@ -1687,30 +1687,37 @@ def binding_renames(old, new):
         # A Swift identifier can include its own backticks.
         return f"`` {spelling} ``" if "`" in spelling else f"`{spelling}`"
 
+    def member(part):
+        kind, _, name = part.partition(" ")
+        return f"{kind} {code(name)}" if kind in ("as", "field", "variant", "member") else part
+
     before, after = old.get("names", {}), new.get("names", {})
     for language, previous in before.items():
         current = after.get(language, {})
-        # The unsuffixed exception key aliases one of its native classes. Use the
-        # specific key if the old spelling is recorded by either snapshot.
+        shared = previous.keys() & current.keys()
+        # The unsuffixed exception key aliases one of its native classes. Skip it
+        # if the old class name survives or its specific key reports the rename.
         exception_aliases = {
-            (key.split(" / as ", 1)[0], name)
-            for names in (previous, current)
-            for key, name in names.items()
+            (key.split(" / as ", 1)[0], names[key])
+            for names, keys in ((previous, shared), (current, current))
+            for key in keys
             if key.startswith("error ") and " / as " in key
         }
-        for key in previous.keys() & current.keys():
+        for key in shared:
             old_name, new_name = previous[key], current[key]
             if old_name == new_name or (key, old_name) in exception_aliases:
                 continue
             owner, _, suffix = key.partition(" / ")
             kind, _, path = owner.partition(" ")
+            if not path:
+                continue  # The C prefix is binding-wide metadata.
             item = f"exception class for {code(path)}" if kind == "error" else f"{kind} {code(path)}"
             if suffix == "omitted ":
                 suffix = "overload with all Rust parameters"
             elif suffix.startswith("omitted "):
                 suffix = f"overload omitting Rust parameter indices {suffix.removeprefix('omitted ')} (zero-based)"
-            elif suffix.startswith("as "):
-                suffix = f"as {code(suffix.removeprefix('as '))}"
+            elif suffix:
+                suffix = " / ".join(member(part) for part in suffix.split(" / "))
             if suffix:
                 item += f" / {suffix}"
             yield f"{language} {item} from {code(old_name)} to {code(new_name)}"

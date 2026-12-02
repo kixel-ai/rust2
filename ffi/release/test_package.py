@@ -118,9 +118,9 @@ class Changes(unittest.TestCase):
         old = api([], [function("open", None), function("close", None)])
         new = api([], [function("open", None), function("seek", None)])
         old["names"] = {"Python": {"fn moq::open": "open", "fn moq::close": "close"},
-                        "Go": {"fn moq::open": "Open", "fn moq::close": "Close"}}
+                        "Go": {"fn moq::open": "Open", "fn moq::close": "Close"}, "C": {"prefix": "moq"}}
         new["names"] = {"Python": {"fn moq::open": "open_track", "fn moq::seek": "seek"},
-                        "Go": {"fn moq::open": "Open", "fn moq::seek": "Seek"}}
+                        "Go": {"fn moq::open": "Open", "fn moq::seek": "Seek"}, "C": {"prefix": "moq2"}}
         self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
                          "\n### Removed\n\n- fn `moq::close`\n"
                          "\n### Renamed\n\n- Python fn `moq::open` from `open` to `open_track`\n"
@@ -156,12 +156,21 @@ class Changes(unittest.TestCase):
         text = package.changes(old, new, "0.4.11")
         self.assertEqual(text.count("from `ArrayError` to `WordArrayError`"), 1)
         self.assertIn("/ as `UShortArray`", text)
-        # Replacing a native class with one for a new type only moves the alias.
+        # A native type can be respelled even as its exception class changes.
         new["names"]["Kotlin"]["error vec_u16 / as List<UShort>"] = new["names"]["Kotlin"].pop(
             "error vec_u16 / as UShortArray")
-        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\nNone.\n")
+        rename = "exception class for `vec_u16` from `ArrayError` to `WordArrayError`"
+        self.assertIn(rename, package.changes(old, new, "0.4.11"))
         del old["names"]["Kotlin"]["error vec_u16 / as UShortArray"]
-        self.assertIn("exception class for `vec_u16` from `ArrayError` to `WordArrayError`",
+        self.assertIn(rename, package.changes(old, new, "0.4.11"))
+
+    def test_member_names_render_as_code(self):
+        old = api([], [])
+        new = api([], [])
+        key = "type moq::State / variant Open / field _track_"
+        old["names"] = {"Python": {key: "_track_"}}
+        new["names"] = {"Python": {key: "track"}}
+        self.assertIn("Python type `moq::State` / variant `Open` / field `_track_` from `_track_` to `track`",
                       package.changes(old, new, "0.4.11"))
 
     def test_proof_metadata_is_not_an_api_change(self):
