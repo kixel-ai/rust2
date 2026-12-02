@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rust2_driver::rustc::Invocation;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::TyCtxt;
@@ -11,32 +12,42 @@ use rustc_middle::ty::TyCtxt;
 use crate::config::{self, Config};
 use crate::{check, cli, lower, program};
 
-/// The wrapped rustc's path, which names the commit its std's prebuilt files remap to.
+/// The compiler's path, which names the commit its std's prebuilt files remap to.
 pub(crate) static RUSTC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first.
-pub(crate) fn run(args: Vec<String>) -> ExitCode {
-	if let Some(rustc) = args.get(1) {
-		let _ = RUSTC.set(rustc.clone());
-	}
-	rust2_driver::rustc::run("rust2-ts", args, |args, added| {
-		let sysroot = cli::sysroot()?;
-		// Cargo's query of the compiler, whose answer it hashes into every unit's fingerprint
-		// and `-C metadata`: the sysroot is part of what compiles them, so a target
-		// directory keeps what it checks against each sysroot apart.
-		if args[1..] == ["-vV"]
-			&& let Some(sysroot) = &sysroot
-		{
-			println!("rust2-ts-sysroot: {sysroot}");
-		}
-		// The target's crates only: build scripts and proc macros run on the host, with its std.
-		if args.windows(2).any(|w| w[0] == "--target" && w[1] == cli::TARGET)
-			&& let Some(sysroot) = sysroot
-		{
-			added.extend(["--sysroot".into(), sysroot]);
-		}
+/// Run as rustc, with `args` as cargo passed them.
+pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
+	let rustc = if matches!(invocation, Invocation::Wrapper) {
+		&args[1]
+	} else {
+		&args[0]
+	};
+	let _ = RUSTC.set(rustc.clone());
+	invocation.run("rust2-ts", args, sysroot, |args, _| {
 		Ok(Translate::for_args(args)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 	})
+}
+
+fn sysroot(args: &[String], added: &mut Vec<String>) -> Result<(), String> {
+	let Some(sysroot) = cli::sysroot()? else {
+		return Ok(());
+	};
+	// Cargo and mbx probe -vV to identify the compiler. Keep the sysroot in both keys.
+	if args[1..] == ["-vV"] {
+		println!("mbx-driver: rust2-ts sysroot {sysroot}");
+	}
+	// Host build scripts and proc macros use the host std. A workspace wrapper can
+	// hand the prepared command to mbx, which sees the sysroot before it caches it.
+	if args.windows(2).any(|w| w[0] == "--target" && w[1] == cli::TARGET)
+		&& args
+			.windows(2)
+			.rev()
+			.find(|w| w[0] == "--sysroot")
+			.is_none_or(|w| w[1] != sysroot)
+	{
+		added.extend(["--sysroot".into(), sysroot]);
+	}
+	Ok(())
 }
 
 /// Compiles the configured crate, translating it after analysis.
@@ -56,6 +67,9 @@ enum Output {
 impl Translate {
 	/// The job for this rustc invocation, if it compiles the configured library.
 	fn for_args(args: &[String]) -> Result<Option<Self>, String> {
+		if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
+			return Ok(None);
+		}
 		let Some(path) = std::env::var_os(config::env::CONFIG) else {
 			return Ok(None);
 		};

@@ -62,6 +62,28 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 	command
 }
 
+#[test]
+fn direct_compiler_reads_an_argfile_and_uses_the_wasm_sysroot() {
+	let exe = env!("CARGO_BIN_EXE_rust2-ts");
+	let sysroot = scratch().join("direct-compiler");
+	std::fs::create_dir_all(sysroot.join("lib/rustlib").join(TARGET).join("lib")).unwrap();
+	let args = sysroot.join("args");
+	std::fs::write(&args, format!("--target\n{TARGET}\n--print\nsysroot\n")).unwrap();
+	let output = Command::new(exe)
+		.arg(format!("@{}", args.display()))
+		.env("RUST2_DRIVER_RUSTC", exe)
+		.env("RUST2_TS_SYSROOT", &sysroot)
+		.env("CARGO_PRIMARY_PACKAGE", "1")
+		.env("RUST2_TS_CONFIG", sysroot.join("missing.toml"))
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	assert_eq!(
+		String::from_utf8_lossy(&output.stdout).trim(),
+		sysroot.to_str().unwrap()
+	);
+}
+
 /// The flags that name cargo's home `/cargo` in both builds, so the files of the registry's
 /// crates, which a hook's locations name, are named alike on any host, and tokio's `sync`
 /// module `tokio/channels` and bytes' `src` `bytes/source`, remaps of a directory within a
