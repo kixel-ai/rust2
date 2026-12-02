@@ -14,6 +14,7 @@ Decided 2026-12-01 (maintainer, `/quest-import` interview):
 
 - ✅ Support both unconstrained generic `F::Output` (as an opaque foreign-owned handle with drop-on-cancel/timeout semantics so Rust passes it through without monomorphization blowup) and concrete Rust-inspected `F::Output` lowered from every binding into Rust on completion (rejected: generic opaque `F::Output` only).
 - ✅ Generate a typed C poll callback for each distinct output shape so the compiler checks the result slot. The maintainer rejected a common callback with an erased result pointer. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7353838089)
+- ✅ Carry a generic input's value or original exception in its opaque payload. When Rust returns the payload, the binding returns the value or re-raises the exception. Dropping the payload releases it. The maintainer rejected requiring callers to wrap failures as values. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7358384753)
 
 Guidance:
 
@@ -23,9 +24,9 @@ Guidance:
 
 ## Waiting
 
-- Maintainer: How should an unconstrained foreign future report an exception to its caller when Rust returns the opaque result? This affects wrapping moq’s own `read_frame()`. Swift exports it as `async throws`, and Python raises the binding’s exception for a Rust `Err`. Today Swift accepts only a nonthrowing closure and Python aborts on an input exception.
-  - Carry a returned value or a raised error in the opaque payload (Recommended) - Swift accepts an `async throws -> T` input. When Rust returns the payload, the binding returns its value or raises the original error. Dropping it only releases it. Explicitly unit callbacks keep their existing contract.
-  - Carry successful values only - callers must catch failures inside the input and wrap them as values before calling the timeout. Unhandled exceptions keep the binding’s callback failure behavior.
+- Maintainer: How should C++ `future::then` deliver a generic input exception after Rust returns its payload? `then(exec, on_value)` has already returned a cancellation handle when the executor runs the poll. The value callback has no argument it can receive for an exception. Blocking `get()`, direct `poll()`, and coroutine `await_resume()` have a caller to rethrow to.
+  - Deliver it to an error callback (Recommended) - for a potentially throwing input, `then(exec, on_value, on_error)` calls `on_error(std::exception_ptr)` on the executor. The consumer can rethrow the original exception there. Rust timeout errors still reach `on_value` as the outer Rust `Result`.
+  - Rethrow from the posted job - keep `then(exec, on_value)` and let the executor catch the original exception when it runs the job. A worker that lets it escape can terminate the process.
 
 ## Closes
 
