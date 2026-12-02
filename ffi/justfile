@@ -515,6 +515,7 @@ moq-node-run:
 moq-cpp checkout="": (moq-static checkout)
     {{ quote(just_executable()) }} moq-cpp-run
 
+# Run moq/moq.cpp against the built export.
 [private]
 moq-cpp-run:
     #!/usr/bin/env bash
@@ -784,7 +785,8 @@ moq-c checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # Exercise the optional Kotlin and Dart glue in the C gate's static build as well.
+    # Exercise the optional Kotlin and Dart glue in the C gate's static build. Python's
+    # symbols would leave the C link undefined.
     export RUSTFLAGS="{{ moq_rustflags }}"
     cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,dart 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
@@ -872,7 +874,7 @@ moq-web checkout="": (standin checkout "web")
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/export/moq-web
     cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml --target wasm32-wasip1 --features web
 
-# Build the C ABI once for the C++ and Swift checks, which share the static library.
+# Build the static library for C++ and Swift, reusing the full export's release dependencies.
 [private]
 moq-static checkout="": (moq-write checkout)
     #!/usr/bin/env bash

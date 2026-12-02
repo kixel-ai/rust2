@@ -2039,8 +2039,8 @@ just ffi moq      # export moq's crates at the pinned revision, build them, and 
 just ffi moq-c    # the same export, built in debug, running only moq/moq.c: `just ci`'s check on moq
 just ffi moq-cpp  # build only the release static library and run moq/moq.cpp
 just ffi moq-swift  # build only the release static library and run moq/moq.swift
-just ffi moq-react-native  # the same export, running only moq/moq.ts through the React Native binding on Hermes
-just ffi moq-node  # the same export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
+just ffi moq-react-native  # the full export, running only moq/moq.ts through the React Native binding on Hermes
+just ffi moq-node  # the full export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
 just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, which the exports above merge
 just ffi census   # census each into target/census
 just ffi shapes   # round-trip every sampled type shape in every language, as the nightly does
