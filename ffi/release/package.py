@@ -4515,6 +4515,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("facts", help="print the package's Cargo facts as GitHub outputs")
     p.add_argument("--manifest-path", required=True)
+    p.add_argument("--tag", default="", help="require this release tag to name the package and its Cargo version")
     for name, helptext in (("api", "stage each target's API on this host"),
                            ("export", "export the binding of every staged target"),
                            ("build", "build this host's wheels, C archives, and Apple, Go, Dart, and Kotlin libraries")):
@@ -4670,9 +4671,11 @@ def main():
 
     if args.command == "facts":
         info = facts(args.manifest_path)
+        tag = f"{info['name']}-v{info['version']}"
+        if args.tag and args.tag != tag:
+            raise SystemExit(f"release tag {args.tag!r} does not match {tag!r}: check Cargo.toml before tagging")
         lines = [f"{key}={info[key]}" for key in ("name", "version", "lib")]
-        lines += [f"module={pascal(info['lib'])}", f"tag={info['name']}-v{info['version']}",
-                  f"examples={json.dumps(info['examples'])}"]
+        lines += [f"module={pascal(info['lib'])}", f"tag={tag}", f"examples={json.dumps(info['examples'])}"]
         print("\n".join(lines))
     elif args.command == "api":
         stage_api(args)
