@@ -147,7 +147,7 @@ fi
 
 # One function per module and phase; a module skips a phase it has none for.
 check_lint() {
-    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh)
+    local scripts=(bench/*/*.sh ffi/*.sh ffi/release/*.sh sh/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"

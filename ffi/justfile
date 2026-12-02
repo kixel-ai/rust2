@@ -31,7 +31,7 @@ exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_en
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
 # Every recipe builds under clippy, since cargo rebuilds the workspace when its wrapper changes.
-nextest := clippy + " cargo nextest run --locked"
+nextest := if os_family() == "windows" { "bash ./msvc.sh " + exporter_env + " nextest run --locked" } else { clippy + " cargo nextest run --locked" }
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
@@ -605,7 +605,7 @@ moq-node-run:
     deno run --allow-read --allow-ffi target/moq-node/main.ts
     bun target/moq-node/main.ts
 
-# Export moq's crates' C ABI, build its static library in release, and run moq/moq.cpp against it with $CXX or the platform's compiler: MSVC's on Windows, from a developer environment.
+# Export moq's crates' C ABI, build its static library in release, and run moq/moq.cpp against it with $CXX or the platform's compiler: MSVC's on Windows.
 moq-cpp checkout="": (moq-static checkout)
     {{ quote(just_executable()) }} moq-cpp-run {{ moq_static_target }}
 
@@ -620,7 +620,7 @@ moq-cpp-run build=moq_target:
     # The C++ header at OBS's standard, without exceptions or RTTI.
     if [ "{{ os_family() }}" = windows ]; then
         # Git Bash would read a flag that starts with a slash, such as rustc's /defaultlib, as a path.
-        MSYS2_ARG_CONV_EXCL='*' cl -nologo -std:c++17 -permissive- -W4 -WX -MD -EHs-c- -D_HAS_EXCEPTIONS=0 -GR- -I "$out/include" moq/moq.cpp -Fotarget/moq-cpp-test.obj -Fetarget/moq-cpp-test.exe -link "$build/release/moq.lib" "${native[@]}"
+        MSYS2_ARG_CONV_EXCL='*' bash ./msvc.sh cl -nologo -std:c++17 -permissive- -W4 -WX -MD -EHs-c- -D_HAS_EXCEPTIONS=0 -GR- -I "$out/include" moq/moq.cpp -Fotarget/moq-cpp-test.obj -Fetarget/moq-cpp-test.exe -link "$build/release/moq.lib" "${native[@]}"
     else
         # -Wshadow stands in for MSVC's warnings that a name hides another.
         "${CXX:-c++}" -std=c++17 -fno-exceptions -fno-rtti -pedantic -Wall -Wextra -Wshadow -Werror -I "$out/include" moq/moq.cpp "$build/release/libmoq.a" "${native[@]}" -o target/moq-cpp-test
