@@ -16,3 +16,7 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-a
 Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
+
+Decided 2026-12-02 (maintainer, /quest-import, [kixel-ai/rust2#1252](https://github.com/kixel-ai/rust2/issues/1252)):
+
+- ✅ Per-language `std` packages share only `0.<ABI>` with `rust2-std` and advance their patch versions independently for language-specific fixes. Generated bindings declare a minimum compatible version (`>=0.<ABI>.<patch>, <0.<ABI+1>.0` or each registry's equivalent) derived from the language package they target, keeping the shared ABI check and single-runtime rule (rejected: tie every language package to `rust2-std`'s full `0.<ABI>.<patch>` version).
