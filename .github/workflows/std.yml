@@ -94,7 +94,7 @@ jobs:
 
   npm:
     name: npm
-    needs: web
+    needs: [web, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release

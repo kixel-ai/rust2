@@ -147,7 +147,7 @@ before the JIT warms, so its rows count more than its wall time suggests.
    it moves no batch faster. On the wasm engines and Node-API the per-frame row costs less
    than the owned one (197 to 670 against 346 to 1,000 ns), but it is selective access, not
    the same output: it skips each frame's `Instant` and reads one byte through an
-   `rt.Bytes`, which Node-API lends, where the owned row lifts every field into a
+   `std.Bytes`, which Node-API lends, where the owned row lifts every field into a
    `Uint8Array` of its own. So it shows what a TypeScript caller saves by reading less of a
    frame, as #1112's Node profile of payload copies found, not that a handle is faster.
    Hermes, whose calls cost the most, is the exception.
@@ -181,8 +181,8 @@ where each binding checks today:
 | `String` in | each call, aborts | each call: a lone surrogate throws | each call: a lone surrogate raises | once: `String` holds no lone surrogate | each call: not UTF-8 errs, so every call taking text returns `error` | each call: a lone surrogate throws | once: `Str` | each call: `isWellFormed` throws |
 | `char` | each call, aborts | each call: an `Int` | each call: a `str` of one | once: `Unicode.Scalar` | each call: a `rune` | each call: a `String` of one | once: `Scalar` | each call: a number |
 | `NonZero<T>` | each call, aborts | each call | each call | once: `NonZero<T>` | each call | each call | once: `NonZeroU16`... | each call |
-| `usize`, `isize` | native | each call, against the library's width | each call | native `UInt` | native `uint` | `U64`, each call on 32-bit | native `nuint` | `rt.u64` on Node and RN, each call on 32-bit |
-| `u128` | `moq_u128` | each call: `BigInteger` range | each call: `int` range | once: `U128` | once: `rt.U128` | each call: `BigInt` range | once: `U128` | each call: `rt.u128` is checked when made, and again as Node-API and RN write it |
+| `usize`, `isize` | native | each call, against the library's width | each call | native `UInt` | native `uint` | `U64`, each call on 32-bit | native `nuint` | `std.u64` on Node and RN, each call on 32-bit |
+| `u128` | `moq_u128` | each call: `BigInteger` range | each call: `int` range | once: `U128` | once: `rt.U128` | each call: `BigInt` range | once: `U128` | each call: `std.u128` is checked when made, and again as Node-API and RN write it |
 | `i128` | refused | refused | refused | refused | refused | refused | refused | refused |
 | narrower integers | native | native unsigned types | each call: `int` range | native | native | each call: `int` range | native | each call: number range |
 
@@ -218,7 +218,7 @@ for Rust's safety whatever the types say.
    `rs.Vec` exists because something mutates it in place.
 2. **Records holding `rs.Vec` or `rs.String`.** None should: under answer 1 an `rs.*`
    handle appears only as a `&mut` parameter, so a record's field stays eager and native,
-   as TypeScript's `rt.Bytes` is today, and no record owns a resource or needs `close()`.
+   as TypeScript's `std.Bytes` is today, and no record owns a resource or needs `close()`.
    42 of the 130 records and data enums moq exports hold text or bytes, and none holds a
    `Vec` but in a tuple, so handles there would make a third of moq's values disposable for
    no case this spike found faster. A `&mut self` method of an all-`pub` record writes back
