@@ -20,6 +20,12 @@ Guidance:
 - **Concrete `F::Output = T`**: lower `T` from each foreign binding into Rust when the foreign future resolves (supporting the exporter's full value/object/record/result types), respecting ownership, cancellation, and panic/error paths across all 9 bindings.
 - Prove both generic passthrough (`timeout`/`timeout_at` with success, timeout cancellation, and early drop) and concrete Rust-inspected outputs (`Result`, records, objects, primitives) with differential tests against native Rust in `ffi/fixtures/api` across every binding.
 
+## Waiting
+
+- Maintainer: How should a C caller supply a non-unit future's result? The current poll callback returns only a readiness bit. Both choices can keep that callback for explicitly unit futures. Existing generic timeout callers need regenerated bindings because the timeout's success now carries a value.
+  - Generate a typed poll callback per distinct output shape (Recommended) - the C compiler checks the result slot, including an opaque token for unconstrained output and the concrete representation for a Rust-inspected output.
+  - Use a shared poll callback with an erased result pointer - fewer header types, but a caller that writes the wrong result layout can compile and corrupt memory.
+
 ## Closes
 
 - [#1174](https://github.com/kixel-ai/rust2/issues/1174)

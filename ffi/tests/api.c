@@ -63,6 +63,7 @@ typedef struct {
 	int polls;
 	bool freed;
 	api_waker waker;
+	api_Token *result;
 } foreign;
 
 static void foreign_drop(foreign *f) {
@@ -85,7 +86,13 @@ static bool foreign_poll(void *data, api_waker waker) {
 
 static void foreign_free(void *data) {
 	foreign *f = data;
+	if (f->freed) {
+		abort();
+	}
 	foreign_drop(f);
+	if (f->result) {
+		api_Token_free(f->result);
+	}
 	f->freed = true;
 }
 
@@ -104,6 +111,12 @@ static bool foreign_futures(void) {
 	bool ok = api_after_poll(after, waker, &out) == API_POLL_READY && out == 8 && now.polls == 1;
 	api_after_future_free(after);
 	ok = ok && now.freed;
+
+	/* Cancelling before the first poll still releases everything owned by the input. */
+	uint32_t before = api_dropped();
+	foreign unpolled = {.ready = 1, .result = api_Token_new(1)};
+	api_within_future_free(api_within(1, foreign_future(&unpolled)));
+	ok = ok && unpolled.freed && unpolled.polls == 0 && api_dropped() == before + 1;
 
 	/* Pending once: its wake reaches the waker Rust was polled with. */
 	foreign later = {.ready = 2};

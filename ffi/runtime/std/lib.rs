@@ -24,7 +24,7 @@ use std::ops::{Deref, DerefMut};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicBool, AtomicUsize, Ordering};
-use std::task::Context;
+use std::task::Poll;
 
 #[cfg(target_os = "android")]
 mod android;
@@ -2458,42 +2458,13 @@ impl ForeignFuture {
 		let Some(poll) = self.poll else {
 			fail(what, "a future's poll is null");
 		};
-		Box::pin(Polled {
-			poll,
-			free: self.free,
-			data: self.data,
+		Kept::new(self.data, self.free).future(move |data, waker| {
+			// SAFETY: the foreign future's contract; C owns the waker it is given.
+			match unsafe { poll(data, waker) } {
+				true => Poll::Ready(()),
+				false => Poll::Pending,
+			}
 		})
-	}
-}
-
-/// A [`ForeignFuture`] Rust holds, whose poll is not null.
-struct Polled {
-	poll: unsafe extern "C" fn(*mut c_void, Waker) -> bool,
-	free: Option<unsafe extern "C" fn(*mut c_void)>,
-	data: *mut c_void,
-}
-
-// SAFETY: the foreign future's contract: it may be polled and freed from any thread.
-unsafe impl Send for Polled {}
-
-impl std::future::Future for Polled {
-	type Output = ();
-
-	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<()> {
-		// SAFETY: the foreign future's contract; C owns the waker it is given.
-		match unsafe { (self.poll)(self.data, Waker::lower(cx.waker().clone())) } {
-			true => std::task::Poll::Ready(()),
-			false => std::task::Poll::Pending,
-		}
-	}
-}
-
-impl Drop for Polled {
-	fn drop(&mut self) {
-		if let Some(free) = self.free {
-			// SAFETY: the foreign future's contract; Rust drops it once.
-			unsafe { free(self.data) };
-		}
 	}
 }
 
@@ -2529,6 +2500,16 @@ unsafe impl Send for Kept {}
 unsafe impl Sync for Kept {}
 
 impl Kept {
+	/// A foreign future owns its poll callback even if it is dropped before the first poll.
+	fn future<T>(
+		self,
+		mut poll: impl FnMut(*mut c_void, Waker) -> Poll<T> + Send + 'static,
+	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+		Box::pin(std::future::poll_fn(move |cx| {
+			poll(self.get(), Waker::lower(cx.waker().clone()))
+		}))
+	}
+
 	pub fn new(data: *mut c_void, free: Option<unsafe extern "C" fn(*mut c_void)>) -> Self {
 		Self { data, free }
 	}
