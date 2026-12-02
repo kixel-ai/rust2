@@ -38,7 +38,7 @@ lint:
     cargo clippy --locked --all-targets --manifest-path {{ model }} -- -D warnings
     cargo clippy --locked --all-targets --manifest-path {{ bindgen }} -- -D warnings
     RUSTFLAGS=--cfg=web_sys_unstable_apis cargo clippy --locked --all-targets --manifest-path {{ encoder }} -- -D warnings
-    ../sh/check-workspace-format.sh
+    cargo fmt --check
     cargo fmt --check --manifest-path {{ model }}
     cargo fmt --check --manifest-path {{ bindgen }}
     cargo fmt --check --manifest-path {{ encoder }}
