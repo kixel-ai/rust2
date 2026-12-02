@@ -44,6 +44,8 @@ cost 120 MB a target and still leave `-Zbuild-std`'s std uncached, so it is not 
 - kixel-ai/dotfiles: hosts take mbx 1.32.0 or later. jdx answered [the Discussion](https://github.com/jdx/mr-boxington/discussions/1015)
   on 2026-11-28 and shipped [jdx/mr-boxington#1028](https://github.com/jdx/mr-boxington/pull/1028), which caches Rust
   builds that read `/nix/store` paths, in [v1.32.0](https://github.com/jdx/mr-boxington/releases/tag/v1.32.0) on
-  2026-12-01; hosts still run 1.31.0. Check `mbx --version`, then re-measure both web rows and drop the ffi README's
-  caveat: `just ffi bench` for the MIR sysroot's, which requires `RUST2_TS_SYSROOT`, and a cold then warm web export
-  through mbx's Cargo shim with `RUST2_TS_SYSROOT=` cleared for `-Zbuild-std`'s.
+  2026-12-01; hosts still run 1.31.0. Check `mbx --version`, bump the `jdx/mr-boxington-action` `version` from
+  `1.31.0` to `1.32.0` in both `.github/workflows/queue-build.yml` and `.github/workflows/nightly.yml` (`ffi-bench`)
+  alongside the rollout, then re-measure both web rows
+  and drop the ffi README's caveat: `just ffi bench` for the MIR sysroot's, which requires `RUST2_TS_SYSROOT`, and a
+  cold then warm web export through mbx's Cargo shim with `RUST2_TS_SYSROOT=` cleared for `-Zbuild-std`'s.
