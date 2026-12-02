@@ -17,7 +17,7 @@ The translation builds every crate in its own target directory, `target/rust2-le
 A construct outside the subset is a compile error at its span, in a dependency's source too, and so is a `--start-from` path that names no function. A method is named under its type's module, wherever its `impl` is written.
 `--census` lists every refusal with its span instead, then how many reached functions translated, by kind, then each function and whether it translated: a function calling one refused, or in a recursion cycle with one, counts as refused, since it stands on a translation that is missing or wrong, and its row names that callee as `(calls ...)`.
 A closure counts toward the function it is written in, and derived impls and `Debug` impls are not counted, since `deriving` stands in for the first and the second formats.
-Only core Lean is needed, with no Mathlib or other package.
+Only Lean and its own `Std` are needed, with no Mathlib or other package.
 
 ## Subset
 
@@ -70,6 +70,17 @@ Refused at the span: recursion, a closure that changes what it captures passed o
 - Each loop is a function of its own over what it carries, a `partial_fixpoint`, so a proof of termination is induction on its equation, separate from the translation.
 - Names follow the Rust path: `send_credit::Session::step` is `send_credit.Session.step`, and a method or type whose name a field or Lean already takes gets a `'`. A variable named like a crate-root item or a dependency gets a number, so it never hides the namespace, and a generic parameter named like one or like a name Lean takes gets a `''`.
 
+## Proofs
+
+A property is a `Rust.Spec m p`: `m` returns a value satisfying `p`, with no panic and no loop that never ends.
+A proof states each helper as a `Std.Do` triple, `⦃⌜pre⌝⦄ f x ⦃⇓ v => ⌜post v⌝⦄`, and proves it with `rust_spec [f]`, which steps through `f`'s binds, `if`s, and `match`es as Aeneas's `step*` does, takes each call's `@[spec]` triple, and tries `rust_arith`, linear arithmetic over the values of unsigned integers up to `u64`, on what each step leaves; a goal it cannot close returns to the proof.
+The prelude's `@[spec]` triples cover `+?`, `-?`, and `*?`, so an overflow check is a range for `rust_arith` to prove.
+A loop's theorem rewrites with the loop's equation, passes itself to `rust_spec` for the recursive call, and gives a `termination_by` measure, which `decreasing_by all_goals rust_arith` proves.
+A predicate the precondition names is `@[simp]`, so `rust_arith` sees through it, and `Rust.Spec.of_triple` turns a triple into a `Spec`.
+`rust_spec` runs `Std.Do`'s `mvcgen`, which Lean 4.35 deprecates for `Std.WP`'s experimental `vcgen`; `vcgen` loses a recursive call's arguments, so a loop's `decreasing_by` cannot see them.
+`rust_spec` moves to `vcgen` once it keeps them.
+[compare/Ranked.lean](compare/Ranked.lean) is the worked example.
+
 ## Comparisons
 
 The kio, moq, and fixture comparisons below each run in `just ci`, and so in the merge queue, whenever a diff touches `driver/lean/`; a diff elsewhere, such as the driver's front end, the toolchain, or the flake, reaches them only in the nightly's `just gate`, so it never pays for the Lean shell.
@@ -79,7 +90,7 @@ The kio, moq, and fixture comparisons below each run in `just ci`, and so in the
 [compare/](compare) runs the translation on kio's pure `SendCredit` and `WarmSettle` machines, at the revision kio's own Aeneas proof uses: `nix develop .#lean --command just driver lean-kio`.
 
 - It fails if the translation differs from [compare/KioPureMachine.lean](compare/KioPureMachine.lean); `--write` replaces it.
-- [compare/Ranked.lean](compare/Ranked.lean) proves kio's `options_rank_below` on it, with the statement kio's Aeneas proof uses. It is checked with warnings as errors, so a `sorry` fails, and pins the axioms the theorem rests on to Lean's `propext`, `Classical.choice`, and `Quot.sound`, so an `axiom` declared anywhere it reaches fails too.
+- [compare/Ranked.lean](compare/Ranked.lean) proves kio's `options_rank_below` on it, with the statement kio's Aeneas proof uses, by a triple per helper and loop that `rust_spec` proves. It is checked with warnings as errors, so a `sorry` fails, and pins the axioms the theorem rests on to Lean's `propext`, `Classical.choice`, and `Quot.sound`, so an `axiom` declared anywhere it reaches fails too.
 - [compare/lean_diff.rs](compare/lean_diff.rs) records native Rust's outcomes on every reachable state of kio's seven `SendCredit` configs, sampled, and on random relays and events, panics and their messages included. [compare/Diff.lean](compare/Diff.lean) replays them on the translation and fails on any difference.
 
 [compare/verus-kio.sh](compare/verus-kio.sh) proves two lemmas with Verus on the same machines' Rust, with no extraction step, at kio `8013885`, whose `lab/pure-machine` is identical: `just driver verus-kio`, which enters kio's own `.#verus` shell (Linux only).
@@ -94,7 +105,7 @@ Verus measured on one 32-core x86_64 Linux host. The rust2-lean and Aeneas colum
 | | rust2-lean | Aeneas | Verus 0.2026.11.22 |
 |---|---|---|---|
 | Source changes on kio's machines | 0 | 5 rewrites ([kio#9](https://github.com/kixel-ai/kio/pull/9)) | 1: a `let` chain in a condition, nested as `if`s at 4 sites (`leave`, `mine`, `options` twice), which clippy's `collapsible_if` then flags |
-| `options_rank_below` proof | 141 lines, about 20 min of agent work | 116 lines (kio#9: about 35 min) | 107 lines: 77 of contracts on 8 functions and loop invariants, 30 of specs; about 3 min |
+| `options_rank_below` proof | 52 lines: a triple per helper and loop, each proved by `rust_spec` (143 driving binds by hand before it) | 116 lines (kio#9: about 35 min) | 107 lines: 77 of contracts on 8 functions and loop invariants, 30 of specs; about 3 min |
 | `WithinCredit` proof | none | none | 628 lines: 368 of contracts on 30 functions, loop invariants, and hints, 260 of specs and lemmas, among them a counting argument that `make_room` never owes more resets than there are opens in line; about 12 min |
 | Shared setup | none | none | 12 lines in `lib.rs`, and a 26-line `verify/Cargo.toml` |
 | Check, warm | 2.7 s extract, 6.3 s Lean | 9.3 s extract, 95.9 s `lake build` | 3.9 s for both lemmas, no extract: rustc 0.8 s, SMT 1.3 s |
@@ -108,6 +119,9 @@ Verus measured on one 32-core x86_64 Linux host. The rust2-lean and Aeneas colum
 - It fails if the translation differs from [compare/MoqNet.lean](compare/MoqNet.lean), [compare/MoqPattern.lean](compare/MoqPattern.lean), or [compare/Kio.lean](compare/Kio.lean); `--write` replaces them.
 - [compare/moq_diff.rs](compare/moq_diff.rs), copied into moq-net's `route::tests` since what it calls is crate-private, records native Rust's outcomes on random offers, claims, and ports, with costs and path lengths at the bounds `route-algebra/`'s vectors probe, on `Path`'s order, equality, and the methods that read its model on random paths of escaped and multi-byte segments, which reach moq-pattern's segment walk ([compare/MoqPattern.lean](compare/MoqPattern.lean)), on `below` and `within_set` over random path-keyed maps and sets, and on kio's own `Instant` methods, which it translates from kio to [compare/Kio.lean](compare/Kio.lean). [compare/MoqDiff.lean](compare/MoqDiff.lean) replays them, with an `Item` impl whose `lowered` overflows, and fails on any difference.
 - [compare/moq_vectors.rs](compare/moq_vectors.rs), appended to a copy of `algebra.rs` whose algebra calls are renamed to recording ones, checks that its generators still write the proof's checked-in `Vectors.agda` and `ClaimVectors.agda` exactly, and records every algebra call behind them, which `MoqDiff.lean` replays too.
+
+The census of everything `crate::route::relay` reaches in the `Router` at that revision translates 129 of 153 functions.
+Of its 12 refusals, one is `tier`'s `impl Iterator` parameter; the rest are writing a variant's field in place (4), `vec!`'s `Box::new_uninit` (2), two promoted constants, a closure that may panic over a flat map's items that may panic, one recursion, and a lookup in a set of references by a value.
 
 ## Fixture comparison
 

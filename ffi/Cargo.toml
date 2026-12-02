@@ -47,10 +47,17 @@ workspace = true
 
 # The exporter's own check and generation, which no compiler cache serves, take about two
 # minutes of one thread unoptimized and under 30 seconds at opt-level 3, and the dev build is
-# what `cargo run` and `cargo test` make. The dependencies stay unoptimized: the profile
-# names only the two packages that do the work (bench/ffi/README.md, "The export's cache").
+# what `cargo run` and `cargo test` make. The other dependencies stay unoptimized: the profile
+# names only the two packages that do the work (bench/ffi/README.md, "The export's cache"),
+# and loom below.
 [profile.dev.package.rust2-driver]
 opt-level = 3
 
 [profile.dev.package.rust2-ffi]
+opt-level = 3
+
+# The loom models spend their time in loom's scheduler: optimized, the slowest takes about
+# 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
+# beside the fixtures' builds and the coverage job's strace.
+[profile.dev.package.loom]
 opt-level = 3

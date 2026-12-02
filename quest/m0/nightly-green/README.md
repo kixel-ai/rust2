@@ -26,11 +26,9 @@ root cause:
 
 | Job | Since | Cause | Quest |
 |---|---|---|---|
-| Export moq-net to C++ (MSVC), `api_cpp` | 2026-11-20 | the C++ transcript narrows `int` literals (C4244 under `-WX`) | [C++ transcript literals](/quest/m0/nightly-green/cpp-transcript-literals.md) |
 | Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | [dyn auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) |
 | Shapes in every language | 2026-11-20 | the hosted runner shuts down mid-run | [shapes runner](/quest/m0/nightly-green/shapes-runner.md) |
-| Dispatch coverage (ffi) | 2026-11-28 | loom models time out under strace | [coverage's loom timeouts](/quest/m0/nightly-green/coverage-loom.md) |
-| Binding packages, api fixture, Windows build | 1 of 14 runs | `api.lib` differs between two builds | [Windows static library](/quest/m0/nightly-green/windows-lib-repro.md) |
+| Dispatch coverage (ffi) | 2026-12-01 | rust2-ffi's cold build lists `ffi/release/`, outside its dispatch scope | [ffi's cold build scope](/quest/m0/nightly-green/coverage-ffi-release.md) |
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the
@@ -42,9 +40,9 @@ and MSVC. A recurrence of any of them gets its own quest here.
 Agents' dispatches of `check.yml` on `quest/*` branches failed 62% of the time over 30 days,
 but they share no cause with these: the failures sampled are the branches' own work in
 progress (most of them `api::WORD` missing on React Native's 32-bit targets on 2026-11-24,
-which [#993](https://github.com/kixel-ai/rust2/pull/993) fixed and whose test change caused
-the Kotlin failure above), and no agent has dispatched it since the merge queue became the
-only CI build on 2026-11-28 ([#1078](https://github.com/kixel-ai/rust2/pull/1078)).
+which [#993](https://github.com/kixel-ai/rust2/pull/993) fixed), and no agent has dispatched it since
+the merge queue became the only CI build on 2026-11-28
+([#1078](https://github.com/kixel-ai/rust2/pull/1078)).
 
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic

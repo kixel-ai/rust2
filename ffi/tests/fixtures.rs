@@ -146,15 +146,62 @@ fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 		.iter()
 		.map(|file| dir.join(file))
 		.collect();
-	let home = std::env::var_os("CARGO_HOME")
-		.map(PathBuf::from)
-		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
-	for config in dir.ancestors().map(|dir| dir.join(".cargo")).chain(home) {
-		reads.extend([config.join("config.toml"), config.join("config")]);
-	}
+	reads.extend(cargo_config(&dir));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
 	reads
+}
+
+/// `cmd`, an export of the scratch package in `dir` into `out` that must succeed, as a step:
+/// replayed while the exporter, its arguments, the package, [`package_reads`], and the
+/// `go.mod` of any Go module above `out` are unchanged.
+fn package_exported(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
+	package_step(dir, out, |step| step.update(cmd))
+}
+
+/// `cmd`, an export of the scratch package in `dir` into `out` that must fail, as a step, as
+/// [`package_exported`].
+fn package_refused(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
+	package_step(dir, out, |step| step.output(cmd))
+}
+
+/// `run` on the step of an export of the scratch package in `dir` into `out`.
+fn package_step(dir: &Path, out: &Path, run: impl FnOnce(&Step) -> Output) -> Output {
+	let mut reads = package_reads(dir);
+	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
+	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+	run(&Step {
+		stamp: &step::stamp(out),
+		reads: &reads,
+		writes: &[out],
+	})
+}
+
+/// What an export or census of the scratch package in `dir` reads besides its program and
+/// arguments: its manifest, lockfile, and sources, and cargo's config from there and from
+/// here up. Not the whole directory, which holds what the export writes and builds.
+fn package_reads(dir: &Path) -> Vec<PathBuf> {
+	let mut reads: Vec<PathBuf> = ["Cargo.toml", "Cargo.lock", "src", "examples", "rust-toolchain.toml"]
+		.iter()
+		.map(|file| dir.join(file))
+		.collect();
+	reads.extend(cargo_config(dir));
+	if !dir.starts_with(manifest_dir()) {
+		reads.extend(cargo_config(&manifest_dir()));
+	}
+	reads
+}
+
+/// The config files cargo reads run from `dir`: in it and each directory above, and in
+/// cargo's home.
+fn cargo_config(dir: &Path) -> Vec<PathBuf> {
+	let home = std::env::var_os("CARGO_HOME")
+		.map(PathBuf::from)
+		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+	let configs = dir.ancestors().map(|dir| dir.join(".cargo")).chain(home);
+	configs
+		.flat_map(|config| [config.join("config.toml"), config.join("config")])
+		.collect()
 }
 
 /// The export of the fixture `name`, with `args` for rust2-ffi besides. It checks in a
@@ -1821,13 +1868,18 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 	};
 	left();
 	// The library XZ-compressed as release/package.py's `xz` packs it, behind the x86 branch
-	// filter on x86_64, whose decoding XZ for Java must match.
-	let packed = bundled
-		.join("api")
-		.join("native")
-		.join(host())
-		.join(format!("{file}.xz"));
-	run(
+	// filter on x86_64, whose decoding XZ for Java must match. Packed outside the jar's
+	// directory, which each run clears, and replayed while the library is unchanged: XZ's
+	// strongest preset takes seconds.
+	let library = api.lib.join(&file);
+	let packed = scratch().join("api").join("bundled-xz").join(format!("{file}.xz"));
+	std::fs::create_dir_all(packed.parent().unwrap()).unwrap();
+	Step {
+		stamp: &step::stamp(&packed),
+		reads: &[&library],
+		writes: &[&packed],
+	}
+	.run(
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 			.args(["-I", "-c"])
 			.arg(
@@ -1836,10 +1888,19 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 			filters[:0] = [{'id': lzma.FILTER_X86}] if sys.argv[3].startswith('x86_64-') else []; \
 			open(sys.argv[2], 'wb').write(lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters))",
 			)
-			.arg(api.lib.join(&file))
+			.arg(&library)
 			.arg(&packed)
 			.arg(host()),
 	);
+	std::fs::copy(
+		&packed,
+		bundled
+			.join("api")
+			.join("native")
+			.join(host())
+			.join(format!("{file}.xz")),
+	)
+	.unwrap();
 	let index = format!("{} {file}.xz\n", host());
 	let unpacked = caller_with(index.clone(), &[xz.as_path()]);
 	assert!(
@@ -7969,28 +8030,34 @@ fn leaf_profile() {
 			),
 		],
 	);
-	let out = package.join("out");
+	// Each set of cargo args exports into a directory of its own, so each export replays while
+	// the package is unchanged. A build builds the export made last.
+	let out_of = |cargo: &[&str]| {
+		let name = match cargo {
+			[] => "default".to_string(),
+			_ => cargo.concat().replace('-', ""),
+		};
+		package.join("outs").join(name)
+	};
+	let last = std::cell::RefCell::new(PathBuf::new());
 	let export = |cargo: &[&str]| {
-		rust2_ffi()
-			.arg("--manifest-path")
+		let out = out_of(cargo);
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
 			.arg(package.join("Cargo.toml"))
 			.arg("--out")
 			.arg(&out)
 			.arg("--")
 			.args(cargo)
-			.env("CARGO_TARGET_DIR", package.join("build"))
-			.output()
-			.unwrap()
+			.env("CARGO_TARGET_DIR", package.join("build"));
+		(cmd, out)
 	};
 	// Which of Counter's methods are leaves, and the profile they were proven under: its
 	// `PROFILE`, and the directory a build under it alone builds in.
 	let exported = |cargo: &[&str]| {
-		let output = export(cargo);
-		assert!(
-			output.status.success(),
-			"{cargo:?} failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
-		);
+		let (mut cmd, out) = export(cargo);
+		package_exported(&mut cmd, &package, &out);
+		*last.borrow_mut() = out.clone();
 		let api: serde_json::Value =
 			serde_json::from_str(&std::fs::read_to_string(out.join("api.json")).unwrap()).unwrap();
 		let api = &api["api"];
@@ -8013,6 +8080,7 @@ fn leaf_profile() {
 	// script found the check's profile, and the Python calling a method with a hook set,
 	// which times out if the call kept the GIL.
 	let python = |check: &str, dir: &str, rustflags: &str, with: (&[&str], &[(&str, &str)]), name: &str| {
+		let out = last.borrow().clone();
 		// Apart for each check, as cargo keeps the library of whichever unit it built last.
 		let target = package.join("glue").join(check);
 		let (profile, dir) = match dir {
@@ -8029,8 +8097,15 @@ fn leaf_profile() {
 			.args(with.0.iter().flat_map(|config| ["--config", config]))
 			.envs(with.1.iter().copied())
 			.env("RUSTFLAGS", format!("-D warnings {rustflags}")));
+		// Beside a copy of the Python, as the export's directory holds only what it wrote,
+		// which its stamp digests.
 		let lib = shared("leaf_profile");
-		step::copy(&target.join(dir).join(&lib), &out.join("python").join(&lib));
+		let module = package.join("python").join(check);
+		step::copy(&target.join(dir).join(&lib), &module.join(&lib));
+		step::copy(
+			&out.join("python").join("leaf_profile.py"),
+			&module.join("leaf_profile.py"),
+		);
 		let proven = String::from_utf8_lossy(&built.stdout).lines().any(|line| {
 			let message: serde_json::Value = serde_json::from_str(line).unwrap();
 			message["reason"] == "build-script-executed"
@@ -8044,7 +8119,7 @@ fn leaf_profile() {
 		run(
 			Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 				.args(["-P", "-c", &script])
-				.env("PYTHONPATH", out.join("python")),
+				.env("PYTHONPATH", &module),
 		);
 		proven
 	};
@@ -8068,7 +8143,8 @@ fn leaf_profile() {
 	);
 	// A build whose target cfgs, `DEBUG`, or profile variables are not the check's makes no
 	// leaf call, though it builds in the same directory: its build script runs again.
-	let api: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(out.join("api.json")).unwrap()).unwrap();
+	let api = last.borrow().join("api.json");
+	let api: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(api).unwrap()).unwrap();
 	let debug = api["api"]["profiles"][host()]["debug"].as_bool().unwrap();
 	let undebugged = format!("profile.dev.debug={}", !debug);
 	for (rustflags, with) in [
@@ -8142,7 +8218,8 @@ fn leaf_profile() {
 		"a build under another profile of its `PROFILE` ran the check's leaves"
 	);
 	// The glue's manifest carries no profile cargo's config defines.
-	let output = export(&["--profile", "configured"]);
+	let (mut cmd, out) = export(&["--profile", "configured"]);
+	let output = package_refused(&mut cmd, &package, &out);
 	assert!(!output.status.success(), "a profile of cargo's config passed");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(

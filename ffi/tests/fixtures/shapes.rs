@@ -988,12 +988,16 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 		"[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
-	super::write_all(&dir, &[("Cargo.toml", &manifest), ("src/lib.rs", &lib)]);
 	// The api fixture's versions, resolved offline.
-	super::step::copy(&manifest_dir().join("Cargo.lock"), &dir.join("Cargo.lock"));
+	let lock = manifest_dir().join("Cargo.lock");
+	// The census reads every item from a crate of its own, so the crate's own source is
+	// written only when what it keeps changes, and cargo finds its builds fresh.
+	let all = scratch().join(format!("{name}-census"));
+	super::write_all(&all, &[("Cargo.toml", &manifest), ("src/lib.rs", &lib)]);
+	super::step::copy(&lock, &all.join("Cargo.lock"));
 
 	// What the census refuses, the crate leaves out, as the export would fail on it.
-	let refused = refused(&dir);
+	let refused = refused(&all, name);
 	let exported = |item: Item, n: usize| item.paths(n).iter().all(|path| !refused.absent.contains(path));
 	let mut kept = lib;
 	for path in &refused.refused {
@@ -1007,7 +1011,8 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 			kept = cfg_out(&kept, &sink);
 		}
 	}
-	super::write_all(&dir, &[("src/lib.rs", &kept)]);
+	super::write_all(&dir, &[("Cargo.toml", &manifest), ("src/lib.rs", &kept)]);
+	super::step::copy(&lock, &dir.join("Cargo.lock"));
 
 	let mut calls = Vec::new();
 	for n in 0..shapes.len() {
@@ -1099,17 +1104,25 @@ fn later<T>(f: impl Future<Output = T>) -> T {
 fn main() {
 ";
 
-/// What the census of the crate in `dir` says does not export: what it refuses, Swift's
-/// refusals included, and what leaves itself out.
-fn refused(dir: &Path) -> Refused {
+/// What the census of the crate `name` in `dir` says does not export: what it refuses, Swift's
+/// refusals included, and what leaves itself out. Replayed while the crate is unchanged.
+fn refused(dir: &Path, name: &str) -> Refused {
 	let census = dir.join("census");
-	run(super::rust2_ffi()
-		.arg("--manifest-path")
-		.arg(dir.join("Cargo.toml"))
-		.arg("--census")
-		.arg(&census)
-		.env("CARGO_TARGET_DIR", dir.join("build")));
-	let name = dir.file_name().unwrap().to_string_lossy();
+	let reads = super::package_reads(dir);
+	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
+	Step {
+		stamp: &step::stamp(&census),
+		reads: &reads,
+		writes: &[&census],
+	}
+	.run(
+		super::rust2_ffi()
+			.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg("--census")
+			.arg(&census)
+			.env("CARGO_TARGET_DIR", dir.join("build")),
+	);
 	let report = std::fs::read_to_string(census.join(format!("{name}.md"))).unwrap();
 	let mut unexpected = Vec::new();
 	// `checked` sections fail on a construct BY_DESIGN does not name; what C can never hold
@@ -1275,6 +1288,8 @@ struct Built {
 	krate: Crate,
 	/// The export.
 	out: PathBuf,
+	/// The Python module beside its extension.
+	python: PathBuf,
 	/// Where cargo built the static library and the shared one Kotlin and Dart load.
 	lib: PathBuf,
 	/// What a program linking the static library links besides, as rustc prints it.
@@ -1289,15 +1304,19 @@ struct Built {
 fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let krate = emit(name, shapes, drawn);
 	let out = krate.dir.join("out");
-	run(super::rust2_ffi()
-		.arg("--manifest-path")
-		.arg(krate.dir.join("Cargo.toml"))
-		.arg("--out")
-		.arg(&out)
-		// One binding for the host and the target the web binding serves, as the api
-		// fixture's.
-		.args(["--target", super::host(), "--target", super::WEB])
-		.env("CARGO_TARGET_DIR", krate.dir.join("build")));
+	super::package_exported(
+		super::rust2_ffi()
+			.arg("--manifest-path")
+			.arg(krate.dir.join("Cargo.toml"))
+			.arg("--out")
+			.arg(&out)
+			// One binding for the host and the target the web binding serves, as the api
+			// fixture's.
+			.args(["--target", super::host(), "--target", super::WEB])
+			.env("CARGO_TARGET_DIR", krate.dir.join("build")),
+		&krate.dir,
+		&out,
+	);
 	let target = krate.dir.join("glue");
 	let build = |target: &Path, feature: &str| {
 		run(cargo()
@@ -1309,11 +1328,15 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 			.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
 	};
 	// As the api fixture's: the CPython extension builds apart, in a target directory of its
-	// own, and is copied beside the Python.
-	let python = krate.dir.join("glue-python");
-	build(&python, "python");
+	// own, and is copied beside a copy of the Python, as the export's directory holds only
+	// what it wrote, which its stamp digests.
+	let glue_python = krate.dir.join("glue-python");
+	build(&glue_python, "python");
 	let lib = super::shared(name);
-	super::step::copy(&python.join("debug").join(&lib), &out.join("python").join(&lib));
+	let python = krate.dir.join("python");
+	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
+	let module = format!("{name}.py");
+	step::copy(&out.join("python").join(&module), &python.join(&module));
 	let built = build(&target, "kotlin,dart");
 	let native = String::from_utf8_lossy(&built.stderr)
 		.lines()
@@ -1325,6 +1348,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	Built {
 		krate,
 		out,
+		python,
 		lib: target.join("debug"),
 		native,
 		web: std::sync::OnceLock::new(),
@@ -3037,7 +3061,7 @@ fn round_trip(built: &Built, language: &str) {
 				Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 					.args(["-P", "-X", "dev", "-W", "error"])
 					.arg(&main)
-					.env("PYTHONPATH", built.out.join("python")),
+					.env("PYTHONPATH", &built.python),
 			)
 		}
 		"swift" => {
