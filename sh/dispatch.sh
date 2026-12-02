@@ -121,7 +121,7 @@ else
         done
     else
         # Keep Cargo's workspace member discovery inputs, including crate roots and src/bin.
-        # FFI and TS build the shared library and do not compile the member implementations.
+        # The driver module owns formatting and compiling the member implementations.
         driver_inputs=$(awk '
             !/^driver\/(lean|pub)\/(compare|lean|src)\// ||
             /^driver\/(lean|pub)\/src\/(bin(\/|$)|(lib|main)\.rs$)/

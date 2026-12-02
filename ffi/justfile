@@ -67,7 +67,7 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo fmt --all --check
+    ../sh/check-workspace-format.sh
     cargo shear
     cargo sort --workspace --check --no-format
 
