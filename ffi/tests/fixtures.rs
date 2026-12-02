@@ -1481,10 +1481,10 @@ fn api_android() {
 	let abi = run(Command::new(&adb).args(["shell", "getprop", "ro.product.cpu.abi"]));
 	let abi = String::from_utf8_lossy(&abi.stdout).trim().to_string();
 	// Exported for the device's target, the only one its crate builds for.
-	let target = match abi.as_str() {
-		"arm64-v8a" => "aarch64-linux-android",
-		"x86_64" => "x86_64-linux-android",
-		"x86" => "i686-linux-android",
+	let (target, wide) = match abi.as_str() {
+		"arm64-v8a" => ("aarch64-linux-android", true),
+		"x86_64" => ("x86_64-linux-android", true),
+		"x86" => ("i686-linux-android", false),
 		abi => panic!("the android shell's toolchain has no target for the device's ABI {abi}"),
 	};
 	let out = dir.join("out");
@@ -1553,7 +1553,16 @@ fn api_android() {
 	// script's functions marked `OwnFrame` are kept too, as R8 would inline them into their
 	// caller, whose frame ART's interpreter keeps reaching what they held.
 	let jar = dir.join("app.jar");
-	run(kotlinc(&out, &kotlin_transcript(), &jar).arg("-include-runtime"));
+	let mut compile = kotlinc(&out, &kotlin_transcript(), &jar);
+	// Neither of a 32-bit device's targets has `WORD`, so the binding lacks it: one declared
+	// in its package stands in for api.kt's check, and conflicts with the binding's if it
+	// has one after all.
+	if !wide {
+		let word = dir.join("word.kt");
+		std::fs::write(&word, "package api\n\nval WORD: ULong? = null\n").unwrap();
+		compile.arg(word);
+	}
+	run(compile.arg("-include-runtime"));
 	run(Command::new("jar")
 		.arg("xf")
 		.arg(coroutines())
