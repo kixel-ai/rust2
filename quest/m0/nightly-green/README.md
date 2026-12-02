@@ -26,7 +26,6 @@ root cause:
 
 | Job | Since | Cause | Quest |
 |---|---|---|---|
-| Export to Kotlin on Android (API 24, 32-bit) | 2026-11-24 | `api.kt` names `WORD`, which a 32-bit export lacks | [Kotlin's WORD](/quest/m0/nightly-green/kotlin-word.md) |
 | Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | [dyn auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) |
 | Shapes in every language | 2026-11-20 | the hosted runner shuts down mid-run | [shapes runner](/quest/m0/nightly-green/shapes-runner.md) |
 | Dispatch coverage (ffi) | 2026-11-28 | loom models time out under strace | [coverage's loom timeouts](/quest/m0/nightly-green/coverage-loom.md) |
