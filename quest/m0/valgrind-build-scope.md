@@ -25,7 +25,3 @@ Guidance:
 ## Closes
 
 - [#1208](https://github.com/kixel-ai/rust2/issues/1208)
-
-## Related
-
-- [Keep macOS's moq-cpp export inside its nightly timeout](/quest/m0/nightly-green/macos-export-time.md) - also splits `moq-export` builds by language
