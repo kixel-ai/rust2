@@ -47,10 +47,7 @@ fn measure<M: Fair + std::fmt::Debug, K: Matching<M>>(mode: &str, model: M, prop
 	};
 	let seconds = start.elapsed().as_secs_f64();
 	let edges = edges.map_or_else(String::new, |edges| edges.to_string());
-	#[cfg(windows)]
-	let peak = peak_working_set().to_string();
-	#[cfg(not(windows))]
-	let peak = "";
+	let peak = peak_rss();
 	println!(
 		"pass,{},{},{},{edges},{seconds:.9},{peak}",
 		stats.distinct,
@@ -59,8 +56,20 @@ fn measure<M: Fair + std::fmt::Debug, K: Matching<M>>(mode: &str, model: M, prop
 	);
 }
 
+#[cfg(target_os = "linux")]
+fn peak_rss() -> usize {
+	// VmHWM tracks this address space since exec, excluding the launcher.
+	let status = std::fs::read_to_string("/proc/self/status").expect("read process status");
+	let kib = status
+		.lines()
+		.find_map(|line| line.strip_prefix("VmHWM:"))
+		.and_then(|value| value.trim().strip_suffix(" kB"))
+		.expect("process status contains VmHWM in KiB");
+	kib.trim().parse::<usize>().expect("valid VmHWM") * 1024
+}
+
 #[cfg(windows)]
-fn peak_working_set() -> usize {
+fn peak_rss() -> usize {
 	use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 	use windows_sys::Win32::System::Threading::GetCurrentProcess;
 

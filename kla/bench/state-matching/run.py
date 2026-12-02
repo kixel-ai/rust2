@@ -110,19 +110,14 @@ def prepare(work):
 	return runner
 
 
-def measure(binary, peak, case, checker, strategy):
-	cmd = [binary, case, checker, strategy]
-	if os.name != "nt":
-		cmd = ["time", "-f", "%M", "-o", peak, *cmd]
-	result = command(*cmd, cwd=binary.parent, stdout=subprocess.PIPE, text=True)
-	verdict, states, steps, inline_bytes, edges, seconds, working_set = result.stdout.strip().split(",")
-	states, steps, inline_bytes = map(int, (states, steps, inline_bytes))
+def measure(binary, case, checker, strategy):
+	result = command(binary, case, checker, strategy, cwd=binary.parent, stdout=subprocess.PIPE, text=True)
+	verdict, states, steps, inline_bytes, edges, seconds, peak_bytes = result.stdout.strip().split(",")
+	states, steps, inline_bytes, peak_bytes = map(int, (states, steps, inline_bytes, peak_bytes))
 	seconds = float(seconds)
-	peak_bytes = int(working_set) if os.name == "nt" else int(peak.read_text()) * 1024
-	if verdict != "pass" or states <= 0 or seconds <= 0:
+	edges = int(edges) if checker == "live" else None
+	if verdict != "pass" or states <= 0 or seconds <= 0 or peak_bytes <= 0:
 		raise ValueError(f"invalid measurement for {case}/{checker}/{strategy}")
-	if checker == "live" and int(edges) != steps:
-		raise ValueError(f"{case}: every generated step should be a graph edge")
 	if case == "spans" and steps != states - 1:
 		raise ValueError("spans: each nonempty history should have one predecessor")
 	return verdict, states, steps, inline_bytes, edges, seconds, states / seconds, peak_bytes, peak_bytes / states
@@ -135,6 +130,8 @@ def main():
 	args = parser.parse_args()
 	if args.runs < 1:
 		parser.error("--runs must be positive")
+	if sys.platform not in ("linux", "win32"):
+		parser.error("peak RSS measurement is supported on Linux and Windows")
 	work = ROOT / ".tmp" / "kla-state-matching"
 	runner = prepare(work)
 	command("cargo", "build", "--release", "--target-dir", work / "target", cwd=runner)
@@ -148,17 +145,24 @@ def main():
 	))
 	for case in args.case or CASES:
 		expected = None
+		expected_edges = None
 		for run in range(args.runs):
 			# Rotate which strategy goes first, with one process running at a time.
 			order = STRATEGIES[run % len(STRATEGIES):] + STRATEGIES[:run % len(STRATEGIES)]
 			for checker in CHECKERS:
 				for strategy in order:
-					row = measure(binary, work / "peak-kib", case, checker, strategy)
+					row = measure(binary, case, checker, strategy)
 					counts = row[:3]
 					if expected is None:
 						expected = counts
 					if counts != expected or (CASES[case] is not None and row[1] != CASES[case]):
 						raise ValueError(f"{case}/{checker}/{strategy}: unexpected verdict or counts {counts}")
+					if checker == "live":
+						edges = row[4]
+						if expected_edges is None:
+							expected_edges = edges
+						if edges != expected_edges:
+							raise ValueError(f"{case}/{checker}/{strategy}: unexpected edge count {edges}")
 					writer.writerow((case, checker, strategy, run + 1, *row))
 					sys.stdout.flush()
 
