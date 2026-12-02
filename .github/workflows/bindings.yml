@@ -419,6 +419,13 @@ jobs:
           if [[ -n "$GROUP" ]]; then kotlin=(--kotlin); fi
           if [[ -n "$SCOPE" ]]; then kotlin+=(--react-native); fi
           python -I rust2/ffi/release/package.py build --manifest-path "source/$MANIFEST" --features "$FEATURES" --export export --out dist --example "$EXAMPLE" "${kotlin[@]}" "${targets[@]}"
+      - name: Wheel host build timings
+        if: matrix.host == 'apple-darwin' || matrix.host == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-timings-${{ matrix.host }}
+          path: export/target-*/cargo-timings/cargo-timing-*.html
+          if-no-files-found: error
       # One host's: the sources are the same on every host, as `agree` checks their binding.
       - name: Source distribution
         if: matrix.host == 'linux-x64'

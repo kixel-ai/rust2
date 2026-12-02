@@ -1287,6 +1287,11 @@ def check_soname(shared, soname, target):
         raise SystemExit(f"{shared} names itself {found}, not {want}")
 
 
+def wheel_host_timings(target):
+    """Record Cargo's per-crate timings for each target built on the two slowest wheel hosts."""
+    return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
+
+
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files."""
     lib, version = info["lib"], info["version"]
@@ -1309,7 +1314,8 @@ def c_archive(info, manifest, export_dir, target, out):
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
     target_dir = export_dir / SHARED_DIR
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
-                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir, *config,
+                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir,
+                *wheel_host_timings(target), *config,
                 "--lib", "--crate-type", "staticlib,cdylib", "--", "--print=native-static-libs", *link_args,
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -2052,7 +2058,8 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     # Uncolored, so the note below reads as written whatever the caller's terminal.
     built = run(*(["cargo-zigbuild"] if linux else ["cargo"]), "rustc", "--color", "never", "--locked", "--release",
                 "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                "--target-dir", target_dir, *config, "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
+                "--target-dir", target_dir, *wheel_host_timings(target), *config,
+                "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **(env or {})},
                 capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -2142,7 +2149,8 @@ def build(args):
                     # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
                     built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
                                   "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                                  "--target-dir", through / SHARED_DIR, "--features", feature, env=env)
+                                  "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
+                                  "--features", feature, env=env)
                     sys.stderr.write(built.stderr)
                     library = through / SHARED_DIR / target / "release" / library_name(lib, target)
                     with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
@@ -2374,7 +2382,8 @@ def dart_library(info, manifest, export_dir, target, out):
     target_dir = export_dir / ("target-dart" if "apple" in target and floor is not None else SHARED_DIR)
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
                 "--target", f"{target}.{GLIBC}" if glibc else target, "--target-dir", target_dir,
-                "--lib", "--crate-type", "cdylib", "--features", "dart", cwd=Path(manifest).resolve().parent,
+                *wheel_host_timings(target), "--lib", "--crate-type", "cdylib", "--features", "dart",
+                cwd=Path(manifest).resolve().parent,
                 env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
     dest = out / "dart" / dart_file(info, target)
@@ -3059,7 +3068,7 @@ def jvm_library(info, manifest, export_dir, target, out):
     linux = "linux" in target
     built = cargo(manifest, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
                   "--manifest-path", export_dir / "Cargo.toml", "--target", f"{target}.{GLIBC}" if linux else target,
-                  "--target-dir", export_dir / SHARED_DIR, "--features", "kotlin", env=env)
+                  "--target-dir", export_dir / SHARED_DIR, *wheel_host_timings(target), "--features", "kotlin", env=env)
     sys.stderr.write(built.stderr)
     dest = out / "jvm" / target
     dest.mkdir(parents=True)
