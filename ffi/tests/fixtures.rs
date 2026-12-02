@@ -667,22 +667,11 @@ fn header_wasm32(api: &Api) {
 /// `tests/protocol.c`, each matching what the model says each step returns.
 #[test]
 fn api_protocol() {
-	let api = api();
-	let exe = protocol_c(
-		api,
-		&scratch().join("api").join("protocol"),
-		&[],
-		&api.staticlib(),
-		&api.native,
-	);
+	let dir = scratch().join("api").join("protocol");
+	let exe = api_protocol_driver(&dir);
 	let scripts = protocol::scripts(0, PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::C);
 	protocol::covered(&scripts);
-	protocol::check(
-		&scratch().join("api").join("protocol").join("scripts"),
-		&scripts,
-		&[],
-		|_| Command::new(&exe),
-	);
+	protocol::check(&dir.join("scripts"), &scripts, &[], |_| Command::new(&exe));
 }
 
 /// The gate's protocol scripts: how many, and their random steps each.
@@ -693,20 +682,13 @@ const PROTOCOL_STEPS: usize = 100;
 #[test]
 #[ignore = "slow: just ffi protocol"]
 fn api_protocol_nightly() {
+	let dir = scratch().join("api").join("protocol");
+	protocol::Nightly::C.check(&dir.join("nightly"), || api_protocol_driver(&dir));
+}
+
+fn api_protocol_driver(dir: &Path) -> PathBuf {
 	let api = api();
-	let exe = protocol_c(
-		api,
-		&scratch().join("api").join("protocol"),
-		&[],
-		&api.staticlib(),
-		&api.native,
-	);
-	protocol::check(
-		&scratch().join("api").join("protocol").join("nightly"),
-		&protocol::scripts(PROTOCOL_SEEDS, 20_000, 400, protocol::Profile::C),
-		&[],
-		|_| Command::new(&exe),
-	);
+	protocol_c(api, dir, &[], &api.staticlib(), &api.native)
 }
 
 /// `tests/protocol.c` built in `dir` against `lib`, with `flags` to the compiler.
@@ -5249,19 +5231,22 @@ fn go_layout(api: &Api, module: &Path, main: &str) {
 /// `tests/protocol.go`, each matching what the model says each step returns.
 #[test]
 fn api_go_protocol() {
-	go_protocol(&protocol::scripts(0, 100, 100, protocol::Profile::GO), "scripts");
+	let scripts = protocol::scripts(0, 100, 100, protocol::Profile::GO);
+	let built = scratch().join("api").join("go-protocol");
+	let exe = go_protocol_driver(&built);
+	protocol::check(&built.join("scripts"), &scripts, &[], |_| Command::new(&exe));
 }
 
 /// Longer Go protocol scripts from other seeds, as the nightly runs them.
 #[test]
 #[ignore = "slow: just ffi protocol"]
 fn api_go_protocol_nightly() {
-	go_protocol(&protocol::scripts(100, 5000, 400, protocol::Profile::GO), "nightly");
+	let built = scratch().join("api").join("go-protocol");
+	protocol::Nightly::Go.check(&built.join("nightly"), || go_protocol_driver(&built));
 }
 
-fn go_protocol(scripts: &[protocol::Script], dir: &str) {
+fn go_protocol_driver(built: &Path) -> PathBuf {
 	let api = api();
-	let built = scratch().join("api").join("go-protocol");
 	let module = built.join("module");
 	go_layout(
 		api,
@@ -5270,7 +5255,7 @@ fn go_protocol(scripts: &[protocol::Script], dir: &str) {
 	);
 	let exe = built.join(format!("protocol{EXE_SUFFIX}"));
 	go_build(api, &module, &exe);
-	protocol::check(&built.join(dir), scripts, &[], |_| Command::new(&exe));
+	exe
 }
 
 /// Build the Go `module` into `exe` against the api fixture's static library.
