@@ -82,6 +82,41 @@ class Check(unittest.TestCase):
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
 
+    def test_web_declarations_on_the_same_abi(self):
+        read = "export declare function bytesRead(n: number): number;\n"
+        path = std.CRATE / "web.d.ts"
+        base = {**self.write("0.1.1"), path.name: read.encode()}
+        self.write("0.1.2")
+        for source in ("main", "crates.io"):
+            std.at = lambda ref: base
+            self.crates = {"0.1.1": crate("0.1.1", base)} if source == "crates.io" else {}
+            for decl, compatible in [
+                ("export {};\n", False),
+                (read.replace("n: number", "n: string"), False),
+                (read + "export declare const added: number;\n", True),
+                (read.replace("n: number", "n: number, end?: number"), True),
+            ]:
+                with self.subTest(source=source, decl=decl):
+                    path.write_text(decl, encoding="utf-8")
+                    ref = "main" if source == "main" else None
+                    if compatible:
+                        self.assertEqual(std.check(ref), "new")
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "bytesRead"):
+                            std.check(ref)
+
+    def test_web_consumers_use_the_replacement_class_and_brand(self):
+        previous = (b"declare const brand: unique symbol;\n"
+                    b"export type Offset = number & { readonly [brand]: true };\n"
+                    b"export declare class Bytes { #private; private constructor(); at(index: number): number; }\n"
+                    b"export declare function bytesRead(b: Bytes, offset: Offset): number;\n")
+        before = {"abi.txt": b"abi", "web.d.ts": previous}
+        after = {**before, "web.d.ts": previous.replace(b"offset: Offset)", b"offset: Offset, end?: number)")}
+        std.check_line(after, before, "0.1.2", "0.1.1")
+        after["web.d.ts"] = previous.replace(b"at(index: number)", b"at(index: 1)")
+        with self.assertRaisesRegex(SystemExit, r"index|number"):
+            std.check_line(after, before, "0.1.2", "0.1.1")
+
     def test_changed_contents_need_a_version_past_the_bases(self):
         # The base's version, which its publish may not have reached crates.io with yet.
         base = self.write("0.1.1")

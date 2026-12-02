@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 import urllib.error
 import urllib.request
@@ -111,6 +112,35 @@ def parts(version):
     raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch> with unsigned 64-bit components")
 
 
+def check_line(ours, theirs, version, before):
+    """Compare the C layout and the npm declarations against one same-ABI release."""
+    number, _ = parts(version)
+    if theirs.get("abi.txt") != ours["abi.txt"]:
+        raise SystemExit(f"{NAME} {version} changes abi.txt from {before}, which shares its ABI {number}: "
+                         f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+    previous = theirs.get("web.d.ts")
+    if previous is None or previous == ours.get("web.d.ts"):
+        return
+    if "web.d.ts" not in ours:
+        raise SystemExit(f"{NAME} {version} removes the web declarations from {before}")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "previous.d.ts").write_bytes(previous)
+        script = Path(__file__).with_name("web_abi.mjs")
+        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
+                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+                                cwd=root, check=True, stdout=subprocess.PIPE).stdout
+        (root / "candidate.ts").write_bytes(ours["web.d.ts"] + b"\n" + probes)
+        (root / "deno.json").write_text(json.dumps({"compilerOptions": {
+            "strict": True, "exactOptionalPropertyTypes": True, "lib": ["esnext", "dom"],
+        }}), encoding="utf-8")
+        result = subprocess.run(["deno", "check", "--config=deno.json", "--no-remote", "--no-npm", "candidate.ts"],
+                                cwd=root, capture_output=True)
+        if result.returncode:
+            raise SystemExit(f"{NAME} {version} breaks the web declarations from {before}:\n"
+                             + (result.stdout + result.stderr).decode())
+
+
 def check(base=None):
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds."""
@@ -129,9 +159,8 @@ def check(base=None):
             raise SystemExit(f"{NAME} changes since {base} ({', '.join(changed)}) under its version there, {version}: "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         # The base's version may still be publishing, so crates.io's line below can miss it.
-        if previous is not None and previous[0] == number and theirs.get("abi.txt") != ours["abi.txt"]:
-            raise SystemExit(f"{NAME} {version} changes abi.txt from {before}'s at {base}, which shares its ABI {number}: "
-                             f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+        if previous is not None and previous[0] == number:
+            check_line(ours, theirs, version, f"{before}'s at {base}")
     versions = map(parts, published())
     latest = max((v for v in versions if v[0] == number), default=None)
     if latest is None:
@@ -146,9 +175,7 @@ def check(base=None):
             raise SystemExit(f"crates.io holds {NAME} {version} with other contents ({', '.join(changed)}): "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         return "published"
-    if files(newest).get("abi.txt") != ours["abi.txt"]:
-        raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
-                         f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+    check_line(ours, files(newest), version, f"{newest}'s")
     return "new"
 
 

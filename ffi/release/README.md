@@ -434,9 +434,11 @@ an app holds one copy.
 - **Checking**: the builder packs the `@rust2/std` of its rust2 checkout beside each
   package that depends on it, as `std/`, and the consumers install it with the binding, so a
   release checks the binding against the `@rust2/std` it was generated with, published yet
-  or not. The fixture compares the files in the npm tarball with `ffi/runtime/std/web.json`.
+  or not. The fixture records the tarball's declarations in `ffi/runtime/std/web.d.ts`
+  and the remaining file digests in `web.json`. On the same ABI line, the release guard
+  type-checks the previous API against the candidate for both the merge base and crates.io.
   After a package change, bump the crate version and run `UPDATE_EXPECT=1 just ffi test api_web_package`
-  to record the digests in the crate. The crate publication check enforces the version bump.
+  to refresh both files in the crate. The crate publication check enforces the version bump.
 
 ## Sizes
 
