@@ -1626,7 +1626,7 @@ def api_items(api):
     """Each item of an export's api.json by how a changelog names it, with what it declares.
 
     Types are named, not indexed, so an item added elsewhere changes no other; docs and
-    source spans are no part of the API.
+    source spans and internal proofs are left out.
     """
     api = api["api"]
     targets = api["targets"]
@@ -1648,7 +1648,10 @@ def api_items(api):
                     return {key: [name("callbacks", inner[0]), *resolve(inner[1:])]}
                 if key == "Made" and isinstance(inner, dict) and isinstance(inner.get("object"), int):
                     return {key: {**resolve(inner), "object": name("objects", inner["object"])}}
-            return {k: resolve(v) for k, v in value.items() if k not in ("docs", "span", "methods")}
+                if key == "Field":
+                    return {key: {k: resolve(v) for k, v in inner.items() if k not in ("read", "unfrozen", "copy")}}
+            return {k: resolve(v) for k, v in value.items()
+                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes")}
         if isinstance(value, list):
             return [resolve(v) for v in value]
         return value
@@ -1660,6 +1663,9 @@ def api_items(api):
     for kind, label in KINDS.items():
         for i, item in enumerate(api[kind]):
             key = f"{accessor(item) if kind == 'functions' else label} `{name(kind, i)}`"
+            # Only word-sized opaque values use this proof to choose a public binding type.
+            if kind == "records" and (opaque := item.get("opaque")) and opaque["size"] > 8:
+                item = {**item, "opaque": {k: v for k, v in opaque.items() if k != "dense"}}
             items[key] = resolve(item)
             for method in item.get("methods", []) if kind != "functions" else []:
                 path = "::".join(method.get("shown") or method["path"])
@@ -1675,12 +1681,55 @@ def accessor(function):
     return "fn"
 
 
+def binding_renames(old, new):
+    """Describe new spellings for names with the same language and export key."""
+    def code(spelling):
+        # A Swift identifier can include its own backticks.
+        return f"`` {spelling} ``" if "`" in spelling else f"`{spelling}`"
+
+    def member(part):
+        kind, _, name = part.partition(" ")
+        return f"{kind} {code(name)}" if kind in ("as", "field", "variant", "member") else part
+
+    before, after = old.get("names", {}), new.get("names", {})
+    for language, previous in before.items():
+        current = after.get(language, {})
+        shared = previous.keys() & current.keys()
+        # The unsuffixed exception key aliases one of its native classes. Skip it
+        # if the old class name survives or its specific key reports the rename.
+        exception_aliases = {
+            (key.split(" / as ", 1)[0], names[key])
+            for names, keys in ((previous, shared), (current, current))
+            for key in keys
+            if key.startswith("error ") and " / as " in key
+        }
+        for key in shared:
+            old_name, new_name = previous[key], current[key]
+            if old_name == new_name or (key, old_name) in exception_aliases:
+                continue
+            owner, _, suffix = key.partition(" / ")
+            kind, _, path = owner.partition(" ")
+            if not path:
+                continue  # The C prefix is binding-wide metadata.
+            item = f"exception class for {code(path)}" if kind == "error" else f"{kind} {code(path)}"
+            if suffix == "omitted ":
+                suffix = "overload with all Rust parameters"
+            elif suffix.startswith("omitted "):
+                suffix = f"overload omitting Rust parameter indices {suffix.removeprefix('omitted ')} (zero-based)"
+            elif suffix:
+                suffix = " / ".join(member(part) for part in suffix.split(" / "))
+            if suffix:
+                item += f" / {suffix}"
+            yield f"{language} {item} from {code(old_name)} to {code(new_name)}"
+
+
 def changes(old, new, since):
     """A Markdown changelog of `new`'s API against `old`'s, both an export's api.json."""
     before, after = api_items(old), api_items(new)
     sections = [
         ("Removed", [k for k in before if k not in after]),
         ("Changed", [k for k in before if k in after and before[k] != after[k]]),
+        ("Renamed", list(binding_renames(old, new))),
         ("Added", [k for k in after if k not in before]),
     ]
     lost = [t for t in old["api"]["targets"] if t not in new["api"]["targets"]]
