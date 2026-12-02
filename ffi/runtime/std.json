@@ -1,6 +1,5 @@
 {
 	"name": "@rust2/std",
-	"version": "1.0.0",
 	"description": "What every rust2-ffi binding for the web, Node, and React Native shares",
 	"license": "MIT OR Apache-2.0",
 	"repository": {

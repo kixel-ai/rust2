@@ -14,7 +14,7 @@ Decided 2026-12-01 (maintainer, `/quest-import` interview):
 
 - ✅ Wait for [kla transition event and outputs](/quest/m1/kla-transition-output.md) before publishing `0.1.0` so `moq` adopts the clean API with no immediate `0.1` to `0.2` break (rejected: publishing `0.1.0` first and breaking in `0.2.0`).
 
-Mirror [publish rust2-std](/quest/m1/ffi-rs/std-publish.md)'s publishing pattern:
+Mirror [publish rust2-std](https://github.com/kixel-ai/rust2/pull/1145)'s publishing pattern:
 
 - Verify `cargo package --list` in `kla/` includes the license files (`kla/` is its own `[workspace]` while `LICENSE-*` files sit at the repo root; copy or include them cleanly if `cargo package` omits them) and confirm `kla/README.md` renders cleanly on crates.io.
 - Publish the initial `0.1.0` release using Bitwarden Secrets Manager's `cargo-ci-credential` (`publish-new` scope), since crates.io enables Trusted Publishing only after the first publish.
@@ -30,4 +30,4 @@ Mirror [publish rust2-std](/quest/m1/ffi-rs/std-publish.md)'s publishing pattern
 
 ## Related
 
-- [Publish rust2-std to crates.io once per ABI number](/quest/m1/ffi-rs/std-publish.md) - establishes the repo's initial-token plus Trusted Publishing workflow pattern
+- [Publish rust2-std to crates.io once per ABI number](https://github.com/kixel-ai/rust2/pull/1145) - establishes the repo's initial-token plus Trusted Publishing workflow pattern

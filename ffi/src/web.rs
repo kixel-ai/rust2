@@ -666,7 +666,7 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	let json = |s: &str| serde_json::Value::from(s).to_string();
 	let module = |path: &str| format!("{{ \"types\": \"./{path}.d.ts\", \"default\": \"./{path}.js\" }}");
 	// The runtime's `@rust2/std`, of any version of this one's ABI as new as it.
-	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", std_version())));
+	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", crate::glue::runtime("version"))));
 	if mode == Mode::Node {
 		return format!(
 			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
@@ -737,18 +737,15 @@ fn std_import() -> String {
 	format!("import * as std from \"{STD_NAME}\";\n")
 }
 
-/// The version of `@rust2/std` this rust2-ffi holds, whose major is `rust2_std::ABI`.
-pub(crate) fn std_version() -> String {
-	let package: serde_json::Value = serde_json::from_str(STD_PACKAGE).expect("std.json is JSON");
-	package["version"].as_str().expect("std.json has a version").to_string()
-}
-
 /// `@rust2/std` as npm takes it, into `dir`: its `package.json`, its TypeScript, the
 /// JavaScript and declarations made of it, and rust2's license files.
 pub(crate) fn write_std(dir: &std::path::Path) -> Result<(), String> {
 	let (js, dts) = crate::js::emit("std.ts", STD)?;
+	let mut package: serde_json::Value = serde_json::from_str(STD_PACKAGE).expect("std.json is JSON");
+	package["version"] = crate::glue::runtime("version").into();
+	let manifest = format!("{package:#}\n");
 	let files = [
-		("package.json", STD_PACKAGE),
+		("package.json", manifest.as_str()),
 		("std.ts", STD),
 		("std.js", &js),
 		("std.d.ts", &dts),
@@ -4005,18 +4002,6 @@ mod tests {
 		);
 	}
 
-	/// `@rust2/std`'s major version is the ABI of the `rust2-std` this rust2-ffi writes, so a
-	/// change to what a runtime reaches of it, which bumps the ABI, is a new major.
-	#[test]
-	fn std_major_is_abi() {
-		let abi = crate::glue::STD_ABI.to_string();
-		let version = std_version();
-		assert_eq!(
-			version.split('.').next(),
-			Some(abi.as_str()),
-			"@rust2/std {version} is not of ABI {abi}"
-		);
-	}
 
 	/// Node serves each 64-bit little-endian target, and no 32-bit pointer ABI of a 64-bit one.
 	#[test]

@@ -64,9 +64,12 @@ fn cargo() -> Command {
 	cmd
 }
 
-/// The exporter, whose check inherits the test run's cache session.
+/// The exporter, whose check inherits the test run's cache session. The glue builds with
+/// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
-	Command::new(env!("CARGO_BIN_EXE_rust2-ffi"))
+	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-ffi"));
+	cmd.env("RUST2_STD", manifest_dir().join("runtime").join("std"));
+	cmd
 }
 
 /// The shared library a crate of the lib `name` builds.
@@ -955,16 +958,6 @@ fn api_miri() {
 		std::fs::copy(api.out.join(file), copy.join(file)).unwrap();
 	}
 	std::fs::copy(api.out.join("src").join("lib.rs"), copy.join("src").join("lib.rs")).unwrap();
-	std::fs::create_dir_all(copy.join("std").join("src")).unwrap();
-	std::fs::copy(
-		api.out.join("std").join("Cargo.toml"),
-		copy.join("std").join("Cargo.toml"),
-	)
-	.unwrap();
-	for entry in std::fs::read_dir(api.out.join("std").join("src")).unwrap() {
-		let entry = entry.unwrap();
-		std::fs::copy(entry.path(), copy.join("std").join("src").join(entry.file_name())).unwrap();
-	}
 	let mut lib = std::fs::read_to_string(copy.join("src").join("lib.rs")).unwrap();
 	for (module, file) in [("miri", "api.rs"), ("protocol", "protocol.rs")] {
 		lib.push_str(&format!(
@@ -7363,7 +7356,7 @@ fn foreign_role_names() {
 	export_and_build(&package, &[]);
 }
 
-/// The glue declares the facade's `rust-version`, raised to the 1.85 its edition needs.
+/// The glue declares the facade's `rust-version`, raised to the 1.87 its runtime, `rust2-std`, needs.
 #[test]
 fn rust_version() {
 	let package = package(
@@ -7381,7 +7374,7 @@ fn rust_version() {
 		.arg(&out)
 		.env("CARGO_TARGET_DIR", package.join("build")));
 	let manifest = std::fs::read_to_string(out.join("Cargo.toml")).unwrap();
-	assert!(manifest.contains("rust-version = \"1.85\"\n"), "{manifest}");
+	assert!(manifest.contains("rust-version = \"1.87\"\n"), "{manifest}");
 }
 
 /// A dependency the facade's dev-dependency enables an optional dependency of, which

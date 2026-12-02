@@ -14,7 +14,7 @@ Non-goal: release gating. rust2 opts out of the shared plan's "release only nigh
 commits" rule by the maintainer's choice of 2026-12-01
 ([comment](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7316684003)): rust2's
 publish paths, such as rust2-std's `std.yml`
-([std-publish](/quest/m1/ffi-rs/std-publish.md)), don't wait on a nightly-green commit, and
+([std-publish](https://github.com/kixel-ai/rust2/pull/1145)), don't wait on a nightly-green commit, and
 this quest adds no release cron or check to them.
 
 ## Plan

@@ -18,6 +18,10 @@ clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_dr
 dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }
 rustc_driver_dirs := "$(rustc --print sysroot)/lib:$(rustc --print target-libdir)"
 
+# Every export a recipe runs but `run` builds its glue with the caller's RUST2_STD or this
+# checkout's runtime, which crates.io may not hold yet, in place of the published rust2-std.
+export RUST2_STD := env("RUST2_STD", source_directory() / "runtime" / "std")
+
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
 # binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
 # crates never inherit them.
@@ -138,9 +142,10 @@ fix:
 macros:
     src/macros.sh
 
-# Run the exporter: `just ffi run --manifest-path <Cargo.toml> --out <dir>`.
+# Run the exporter: `just ffi run --manifest-path <Cargo.toml> --out <dir>`. Its export depends
+# on the published rust2-std, which builds from any checkout, unless the caller sets RUST2_STD.
 run *args:
-    {{ exporter }} {{ args }}
+    {{ if env("RUST2_STD", "") == "" { "unset RUST2_STD; " } else { "" } }}{{ exporter }} {{ args }}
 
 # Write surface/ for the std packages, the api fixture and moq's stand-in at the pinned moq revision. --check compares the committed files, with api_surface checking the fixture. These exports name their x86_64 Linux targets.
 surface *flags: (moq-write "") (standin "" "web")

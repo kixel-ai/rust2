@@ -1886,7 +1886,8 @@ impl Wire for rt::IpAddr {
 
 	fn write(self, w: &mut Writer) {
 		w.put(self.v6);
-		match self.lift() {
+		// SAFETY: Kotlin receives only what Rust lowered, with the member its `v6` names.
+		match unsafe { self.lift() } {
 			std::net::IpAddr::V4(ip) => w.put(rt::Ipv4Addr::lower(ip)),
 			std::net::IpAddr::V6(ip) => w.put(rt::Ipv6Addr::lower(ip)),
 		}
@@ -1936,7 +1937,8 @@ impl Wire for rt::SocketAddr {
 
 	fn write(self, w: &mut Writer) {
 		w.put(self.v6);
-		match self.lift() {
+		// SAFETY: Kotlin receives only what Rust lowered, with the member its `v6` names.
+		match unsafe { self.lift() } {
 			std::net::SocketAddr::V4(addr) => w.put(rt::SocketAddrV4::lower(addr)),
 			std::net::SocketAddr::V6(addr) => w.put(rt::SocketAddrV6::lower(addr)),
 		}

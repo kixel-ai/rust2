@@ -1499,7 +1499,7 @@ def web_export(root, version="0.4.12"):
         (web / f"{stem}.d.ts").write_text(f"// {stem}\n")
     manifest = {"name": "moq-ffi", "version": version, "description": "generated", "type": "module",
                 "sideEffects": False, "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
-                "peerDependencies": {"@rust2/std": "^1.0.0"}, "files": ["*.js", "*.d.ts", "moq.wasm"]}
+                "peerDependencies": {"@rust2/std": "^0.1.1"}, "files": ["*.js", "*.d.ts", "moq.wasm"]}
     (web / "package.json").write_text(package.json.dumps(manifest))
     (root / "moq.wasm").write_bytes(b"\0asm\1\0\0\0")
     return web
@@ -1524,18 +1524,18 @@ class Web(unittest.TestCase):
             self.assertEqual(manifest["repository"], {"type": "git", "url": "git+https://github.com/moq-dev/moq"})
             self.assertEqual(manifest["exports"]["."]["types"], "./index.d.ts")
             self.assertIn("LICENSE-MIT", manifest["files"])
-            self.assertEqual(manifest["peerDependencies"], {"@rust2/std": "^1.0.0"})
+            self.assertEqual(manifest["peerDependencies"], {"@rust2/std": "^0.1.1"})
             self.assertNotIn("dependencies", manifest)
             config = package.json.loads((jsr / "jsr.json").read_text())
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
             # JSR's modules import `@rust2/std` from npm, by the range npm's takes as a peer.
-            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "npm:@rust2/std@^1.0.0";\n')
+            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "npm:@rust2/std@^0.1.1";\n')
 
     def test_refuses_a_dependency_besides_std(self):
         for field, change, refusal in [
-            ("peerDependencies", {"left-pad": "^1.0.0"}, "not @rust2/std alone"),
-            ("dependencies", {"@rust2/std": "^1.0.0"}, "has peers alone"),
+            ("peerDependencies", {"left-pad": "^0.1.1"}, "not @rust2/std alone"),
+            ("dependencies", {"@rust2/std": "^0.1.1"}, "has peers alone"),
         ]:
             with self.subTest(field), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)

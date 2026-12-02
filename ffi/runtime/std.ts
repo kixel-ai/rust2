@@ -3,8 +3,7 @@
 // 32 bits and its floats' NaNs, `Result`, `Duration`, addresses, `Bytes` a call returned,
 // the errors of run-time checks, and futures as promises. It names no export's C function:
 // a `Bytes` reaches the library that lent it through that binding's runtime, its `Lender`.
-// Its major version is `rust2_std::ABI`, which a change to what a binding's runtime reaches
-// of it bumps.
+// Its version follows the rust2-std crate, whose 0.x minor is the ABI.
 
 // `Symbol.dispose` where the engine lacks it, as stable Safari does: the registry's symbol,
 // which esbuild's `using` helper falls back to too, though TypeScript's throws without one.

@@ -417,10 +417,9 @@ package `moq/moq.ts`, with its wasm32 stand-in as the web package.
 What every export's bindings share is a package of rust2's own, which rust2 publishes once
 per version for every export to depend on, so two exports in one app agree on its types:
 `@rust2/std` on npm, which the web, Node, and React Native bindings import, their JSR
-packages through `npm:` ([TypeScript (web)](/ffi/README.md#typescript-web)). Its major version is
-`rust2_std::ABI`, and a change that keeps the ABI bumps its minor or patch version, in
-[`runtime/std.json`](/ffi/runtime/std.json). A binding takes `^<version>` of the one it was
-generated with as a peer, so a later minor version serves it, another ABI's never does, and
+packages through `npm:` ([TypeScript (web)](/ffi/README.md#typescript-web)). Its version is the [runtime crate's](/ffi/runtime/std/Cargo.toml),
+`0.<ABI>.<patch>`. A binding takes `^<version>` of the one it was
+generated with as a peer, so a later patch serves it, another ABI's never does, and
 an app holds one copy.
 
 - **Publishing**: [`std.yml`](/.github/workflows/std.yml) runs on each push to main that

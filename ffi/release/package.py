@@ -1561,7 +1561,7 @@ def rust2_ffi(*args, env=None):
 
 
 # The npm package every web and React Native binding imports what each export shares from,
-# which rust2 publishes once per `rust2_std::ABI`, its major version. A JSR package imports it
+# which rust2 publishes at the runtime crate's version. A JSR package imports it
 # from npm too, so a Deno app holds one copy of it whichever registry each binding came from.
 STD_NAME = "@rust2/std"
 

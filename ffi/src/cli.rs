@@ -347,7 +347,7 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 	let generated: Metadata =
 		serde_json::from_slice(&output).map_err(|err| format!("reading cargo metadata: {err}"))?;
-	runtime_bytes(&generated)?;
+	runtime(&generated, out)?;
 	// The check's resolution holds more than its build: cargo metadata enables what the
 	// facade's dev-dependencies enable, too. So each dependency the glue builds the facade
 	// with must be one the check resolved for the same dependent, not the other way around.
@@ -392,19 +392,49 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 	}
 }
 
-/// Refuse a `bytes` older than the runtime's oldest, 1.9, whose `Bytes::from_owner` takes a
-/// buffer another library owns: a facade's own `bytes` is the runtime's, which its lockfile pins.
-fn runtime_bytes(generated: &Metadata) -> Result<(), String> {
+/// Refuse a second rust2-std, and a runtime whose `bytes` is not the glue's, as when the facade's
+/// resolution holds a `bytes` from crates.io beside its own from elsewhere, since a buffer the runtime makes
+/// must hold the facade's `Bytes`; or one older than the runtime's oldest, 1.9, whose
+/// `Bytes::from_owner` takes a buffer another library owns, which the facade's lockfile pins.
+fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
+	// One library holds one runtime: a facade depending on another rust2-std than the glue
+	// would link two.
+	let runtimes: Vec<String> = (generated.packages.iter())
+		.filter(|p| p.name == "rust2-std")
+		.map(|p| format!("{} from {}", p.version, p.source.as_deref().unwrap_or("a path")))
+		.collect();
+	if runtimes.len() > 1 {
+		return Err(format!(
+			"the export's library resolves {} rust2-std packages, {}, and links one runtime: depend the facade on the rust2-std the glue does",
+			runtimes.len(),
+			runtimes.join(", ")
+		));
+	}
 	let packages: BTreeMap<&str, &Package> = generated.packages.iter().map(|p| (p.id.as_str(), p)).collect();
-	let rs = generated
+	// By the dependency's name, not its package's: a facade named `bytes` is the glue's
+	// `bytes_export`.
+	let bytes_of = |package: Option<&Package>| {
+		let node = package.and_then(|p| generated.resolve.nodes.iter().find(|n| n.id == p.id));
+		let bytes = node.and_then(|n| n.deps.iter().find(|d| d.name == "bytes"));
+		bytes.and_then(|d| packages.get(d.pkg.as_str()).copied())
+	};
+	let manifest = out.join("Cargo.toml");
+	let glue = generated
 		.packages
 		.iter()
-		.find(|p| p.name == "rust2-std" && p.source.is_none());
-	let node = rs.and_then(|rs| generated.resolve.nodes.iter().find(|n| n.id == rs.id));
-	let bytes = node.and_then(|n| n.deps.iter().find(|d| d.name == "bytes"));
-	let Some(bytes) = bytes.and_then(|d| packages.get(d.pkg.as_str())) else {
+		.find(|p| p.source.is_none() && same_file(&p.manifest_path, &manifest));
+	let runtime = generated.packages.iter().find(|p| p.name == "rust2-std");
+	let (Some(glue), Some(bytes)) = (bytes_of(glue), bytes_of(runtime)) else {
 		return Err("the export's runtime resolves no bytes".to_string());
 	};
+	if glue.id != bytes.id {
+		return Err(format!(
+			"the facade builds with bytes {} from {}, and the export's runtime, rust2-std, with bytes {} from crates.io: patch crates.io's bytes in the facade's workspace to the facade's",
+			glue.version,
+			glue.source.as_deref().unwrap_or("a path"),
+			bytes.version
+		));
+	}
 	let mut parts = bytes
 		.version
 		.split(['.', '-', '+'])
@@ -641,12 +671,32 @@ mod decode_tests {
 
 /// The `[patch]` the glue's workspace resolves the exports by as the check did, wherever
 /// it builds, as TOML with each path absolute, which the glue writes relative to its export,
-/// and the `[profile]` the exports build with.
+/// and the `[profile]` the exports build with, and `checkout-runtime = true` when `RUST2_STD`
+/// patches the runtime in, which the glue then requires exactly.
 fn overrides(metadata: &Metadata, top: &Package) -> Result<String, String> {
-	let (patch, built) = patch(metadata, top)?;
+	let (mut patch, built) = patch(metadata, top)?;
+	let checkout = std::env::var_os("RUST2_STD").is_some();
+	// rust2's own tests build the glue with the runtime of the exporter's checkout, which
+	// crates.io may not hold yet, in place of the published `rust2-std`.
+	if let Some(runtime) = std::env::var_os("RUST2_STD") {
+		let runtime = std::fs::canonicalize(&runtime)
+			.map_err(|err| format!("reading RUST2_STD, {}: {err}", Path::new(&runtime).display()))?;
+		let runtime = runtime
+			.to_str()
+			.ok_or_else(|| format!("RUST2_STD, {}, is not UTF-8", runtime.display()))?;
+		let into = patch.entry("crates-io").or_insert_with(|| toml::Table::new().into());
+		let into = into.as_table_mut().expect("a patch's source is a table");
+		if into.contains_key("rust2-std") {
+			return Err("the facade patches rust2-std, which RUST2_STD patches too".to_string());
+		}
+		into.insert("rust2-std".to_string(), toml::toml! { path = runtime }.into());
+	}
 	let mut overrides = toml::Table::new();
 	if !patch.is_empty() {
 		overrides.insert("patch".to_string(), patch.into());
+	}
+	if checkout {
+		overrides.insert("checkout-runtime".to_string(), true.into());
 	}
 	let manifest = metadata.workspace_root.join("Cargo.toml");
 	let source = std::fs::read_to_string(&manifest).map_err(|err| format!("reading {}: {err}", manifest.display()))?;
@@ -1307,6 +1357,57 @@ fn same_file(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn finds_the_runtime_bytes_beside_a_facade_named_bytes() {
+		let out = std::env::current_dir()
+			.unwrap()
+			.join(".tmp")
+			.join(format!("facade-bytes-{}", std::process::id()));
+		std::fs::create_dir_all(&out).unwrap();
+		std::fs::write(out.join("Cargo.toml"), "").unwrap();
+		let package = |id: &str, name: &str, source: Option<&str>, manifest: PathBuf| Package {
+			id: id.into(),
+			name: name.into(),
+			version: "1.10.0".into(),
+			source: source.map(Into::into),
+			manifest_path: manifest,
+			targets: Vec::new(),
+			dependencies: Vec::new(),
+		};
+		let dep = |name: &str, pkg: &str| Dep {
+			name: name.into(),
+			pkg: pkg.into(),
+			dep_kinds: vec![DepKind { kind: None }],
+		};
+		let registry = "registry+https://github.com/rust-lang/crates.io-index";
+		// The facade's id sorts before crates.io's `bytes`, as a path's does.
+		let (facade, bytes, rt, glue) = ("a-facade", "b-bytes", "c-std", "d-glue");
+		let generated = Metadata {
+			packages: vec![
+				package(facade, "bytes", None, PathBuf::from("/facade/Cargo.toml")),
+				package(bytes, "bytes", Some(registry), PathBuf::new()),
+				package(rt, "rust2-std", Some(registry), PathBuf::new()),
+				package(glue, "bytes-ffi", None, out.join("Cargo.toml")),
+			],
+			workspace_root: out.clone(),
+			resolve: Resolve {
+				nodes: vec![
+					Node {
+						id: glue.into(),
+						deps: vec![dep("bytes_export", facade), dep("bytes", bytes), dep("rust2_std", rt)],
+					},
+					Node {
+						id: rt.into(),
+						deps: vec![dep("bytes", bytes)],
+					},
+				],
+			},
+		};
+		let result = runtime(&generated, &out);
+		std::fs::remove_dir_all(&out).unwrap();
+		assert_eq!(result, Ok(()));
+	}
 
 	#[test]
 	fn matches_partial_versions_as_cargo_does() {
