@@ -3,7 +3,7 @@
 ## Goal
 
 Research work with a named consumer that is not waiting on it yet: rust2-wasm, moq's
-browser route, the TypeScript translator that has to beat it, and [rust2-lean](/quest/m2/lean-router.md),
+browser route, the TypeScript translator that has to beat it, and [rust2-lean](/driver/lean/README.md),
 MIR-to-Lean 4 extraction for `moq` and `kixel-ai/kio` (not gated on the browser WASM gate). crabx's quests moved
 to [kixel-ai/crabx](https://github.com/kixel-ai/crabx).
 
