@@ -1,10 +1,11 @@
 # rust2
 
-Rust to other places.
+New Rust projects, each until it earns its own repository, as swole and crabx did. Most take Rust to other places.
 
 - **TypeScript**: an own rustc driver that translates a [documented Rust subset](ts/README.md) to TypeScript, without WASM.
 - **C, then any language**: an [exporter](ffi/README.md) that turns a crate's `pub` API into a C ABI and header with no attributes, sharing the TypeScript driver's front end, and generates bindings over it in [C++](ffi/README.md#c), [Kotlin](ffi/README.md#kotlin), [Python](ffi/README.md#python), [Swift](ffi/README.md#swift), [Go](ffi/README.md#go), [Dart](ffi/README.md#dart), and [TypeScript for the web](ffi/README.md#typescript-web). The flake's `ffi` package is the one to pin. Its [release builder](ffi/release/README.md) turns an export into checked Python wheels and a Swift package, published by the crate's own workflow.
 - **Lean 4**: [rust2-lean](driver/lean/README.md), a spike on the drivers' front end, translates a pure Rust subset to Lean 4 for proofs.
+- **Model checking**: [kla](kla/README.md), an exhaustive model checker for pure Rust state machines, which checks moq's safety and liveness properties, under fairness, on the Rust itself, to replace its TLA+ specs.
 - **Public-visibility audit**: [rust2-pub](driver/pub/README.md), on the drivers' front end, finds the `pub` items no other crate needs and validates narrowing them.
 - **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) of upstream's levers on moq.
 - **Benchmarks**: [swole](https://github.com/kixel-ai/swole), which counts the [binding benchmark](bench/ffi/README.md)'s instructions, lives in its own repository; `just ffi bench` times it.

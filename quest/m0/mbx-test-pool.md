@@ -29,6 +29,9 @@ That quest confirms the whole-run hold with a second overlap run before posting 
 - kixel-ai/dotfiles: a quest asks mbx upstream to admit a test run's tests one at a time
   without holding the whole pool, and dotfiles takes the mbx release that ships it; advance
   it by running `/quest-plan` in kixel-ai/dotfiles on the follow-up
-  [kixel-ai/rust2#1128](https://github.com/kixel-ai/rust2/pull/1128) lists. Then check that
-  a facade export started during a `just ffi test` is admitted before the test run ends, in
-  mbx's scheduler log read during the run, and delete this quest.
+  [kixel-ai/rust2#1128](https://github.com/kixel-ai/rust2/pull/1128) lists. Note that mbx 1.32.0
+  adjusts Linux nextest CPU reservation to demand while keeping memory reserved, so separate CPU
+  vs memory waits when verifying in mbx's scheduler log (and bump `.github/workflows/queue-build.yml`'s
+  `jdx/mr-boxington-action` version alongside dotfiles). Check that a facade export started during
+  a `just ffi test` is admitted before the test run ends, in mbx's scheduler log read during the
+  run, and delete this quest.

@@ -552,7 +552,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		// every export whether or not the module's code names it; either shows the name a
 		// caller writes.
 		let mut spaces = BTreeSet::new();
-		let linked = doc::links(ts, abi.api, |link| {
+		let linked = doc::links(ts, abi, |link| {
 			let (home, local, shown) = g.link(link.target)?;
 			let target = match home == module {
 				// A renamed export is its local name in its own module, where the export binds
@@ -586,9 +586,25 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			namespaces.insert(name.clone(), imports.replace(".ts\";", ".js\";"));
 		}
 	}
+	// Each module's JavaScript and declarations, a share of the modules a thread.
+	let threads = std::thread::available_parallelism().map_or(1, usize::from);
+	let share = files.len().div_ceil(threads).max(1);
+	let emits: Vec<Result<(String, String), String>> = std::thread::scope(|s| {
+		let shares: Vec<_> = (files.chunks(share))
+			.map(|share| {
+				s.spawn(move || {
+					share
+						.iter()
+						.map(|(name, ts)| crate::js::emit(name, ts))
+						.collect::<Vec<_>>()
+				})
+			})
+			.collect();
+		shares.into_iter().flat_map(crate::glue::join).collect()
+	});
 	let mut emitted = Vec::new();
-	for (name, ts) in &files {
-		let (js, mut dts) = crate::js::emit(name, ts)?;
+	for ((name, _), emit) in files.iter().zip(emits) {
+		let (js, mut dts) = emit?;
 		// Declarations keep no import only a doc names, which the links need.
 		if let Some(imports) = namespaces.get(name) {
 			let at = dts.find('\n').map_or(0, |at| at + 1);

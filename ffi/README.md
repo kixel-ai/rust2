@@ -2057,10 +2057,10 @@ target but wasm32's, whose layouts its TypeScript reads.
 just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, Dart, C#, and TypeScript on Node, Deno, and Bun
 just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.dart, moq/moq.cs, and moq/moq.ts on Hermes and through Node's addon, and compile moq's C# for Unity
 just ffi moq-c    # the same export, built in debug, running only moq/moq.c: `just ci`'s check on moq
-just ffi moq-cpp  # the same export, running only moq/moq.cpp
-just ffi moq-swift  # the same export, running only moq/moq.swift
-just ffi moq-react-native  # the same export, running only moq/moq.ts through the React Native binding on Hermes
-just ffi moq-node  # the same export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
+just ffi moq-cpp  # build the release static library with the default C ABI and run moq/moq.cpp
+just ffi moq-swift  # use the same release static build as moq-cpp and run moq/moq.swift
+just ffi moq-react-native  # the full export, running only moq/moq.ts through the React Native binding on Hermes
+just ffi moq-node  # the full export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
 just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, which the exports above merge
 just ffi census   # census each into target/census
 just ffi shapes   # round-trip every sampled type shape in every language, as the nightly does

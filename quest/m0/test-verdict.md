@@ -13,37 +13,80 @@ show which checks account for the remaining wait.
 lanes. Modules still run one after another, since one module's lanes already fill the
 4-core runner `just gate` uses. On Linux and macOS the ffi recipes run the exporter
 outside cargo's build lock, which `cargo run` held for a whole export; Windows keeps
-`cargo run`. Measured on desktop (24 cores,
-shared with other agent sessions, load 6 to 23), a warm edit to one backend
-(`ffi/src/python.rs`) costs about 530 to 590 CPU seconds through `just ci --only=lint,quest,ffi`.
-Wall time is mostly queueing: the same edit took 430 and 887 s serially, and 230 and
-813 s in lanes. What remains:
+`cargo run`.
 
-- **What reruns with unchanged inputs.** The longest tests now start first (nextest
-  `priority`): the loom models, 10 to 22 s each, had started last, behind every fixture
-  test, and ended the run. In nextest, a no-op `just ffi test` took 50 to 52 s, 36 to 44 s
-  with the order; a `python.rs` edit 48 to 52 s, 38 to 40 s with it (after a 26 to 33 s
-  rebuild); and a no-op at `--test-threads 4` on the same 24 cores, 212 and 262 s, 111
-  and 115 s with it. Traced with `strace -f` on desktop, the programs the tests start spend
-  about 250 s of wall between them on a no-op run: 140 s in 97 rust2-ffi exports, about 80 s
-  in program runs (kotlin 18, python 15, protocol 10, node 9, dotnet 8, deno, dart, bun),
-  and 22 s in 40 glue `cargo build`s. A `python.rs` edit adds a 25 s rebuild and the same
-  mix (exports 145 s). Exports and program runs sit outside `step::Step`, so nothing replays
-  them. Key them on content as `Step` keys builds:
-  - Exports: `Step` keys a program by path and `--version`, so an export's key must also
-    hold rust2-ffi's bytes, digested once per run (`step::once`), and the fixture's sources,
-    lock, and path dependencies. A backend edit then changes every export's key, so exports
-    replay only on no-op and test-only edits; a backend edit gains nothing from them.
-  - Program runs: a backend edit leaves other languages' bindings and libraries unchanged,
-    so their runs would replay. `node_dir` already stages everything Node loads in one
-    directory, which makes `reads` that directory; build the others the same way, and check
-    each `reads` list against one `strace -e trace=openat` of the run. A replay is sound only
-    for a deterministic run. Before keying the loom binaries (`hold`, `thread`, `borrow`,
-    `future`) on their own bytes, check that a backend edit leaves those bytes unchanged.
-  - `tsc` and `kotlinc` (10 s in 3 runs) run unkeyed each time too.
-- **The surface's second api export.** `just ffi surface` exports the api fixture with the
-  same arguments as the tests' `api()`, into another directory. Checking `surface/api`
-  against the tests' export would drop one api analysis per edit.
+`step::Step` replays by content each export of a fixture (keyed on the exporter's bytes,
+the fixtures' workspace, cargo's config, and any `go.mod` above its output), the api
+fixture's Python, Node, and Kotlin runs, every protocol check (a pass replays while its
+driver and scripts are unchanged), and the web and Node `tsc` checks.
+Decided 2026-12-01 (maintainer, /quest-run): ✅ replay the runs whose outcome depends on
+thread scheduling (the bindings' `threads` cases and the protocol scripts) on dev edits and
+in the merge queue, but have the nightly always rerun them fresh (rejected: replay
+everywhere including the nightly; never replay them). The nightly sets `RUST2_FRESH`, under
+which `Step::scheduled` drops the stamps of every protocol check and every run of a binding's
+cases (many race threads besides `threads`), so each day samples scheduling afresh.
+`tests/loom/verdict.rs` replays each loom model's pass while its test binary's bytes are
+unchanged, which a backend edit leaves them. `lock`'s checks run at once, each export in a
+target directory of its own under the scratch directory's `builds/`. `api_surface` checks
+`surface/api` against the tests' export, so `just ffi surface --check` exports the api
+fixture no more. Measured on a 15-core Mac
+shared with other agents, `just ffi test`:
+
+| edit | test phase, before | after | CPU s, before | after |
+|---|---|---|---|---|
+| none | 128 s | 114 s | 527 | 367 |
+| `python.rs` | 187 s | 172 s | 1006, with the rebuild | 816, with the rebuild |
+
+The test phase is nextest's own time; before it each run waited 1 to 8 minutes on mbx's
+scheduler, which it does not time. In a full run, a replayed test still took 10 to 15 s,
+its wait for the run's reserved capacity: `lacks`, which replays in 0.07 s alone, took 15 s.
+The loom binaries alone went from 181 CPU s to 2.2, and `lock` from 126 to 180 s to 82 s
+(5 s replayed). A `python.rs` edit that breaks the Python backend failed the six Python
+tests and passed the rest, as the full suite did; its revert reran and passed them.
+
+A step also keeps an expected failure that aborts (`SIGABRT`), as a binding's broken
+contracts do, so those cases replay too; until then each rerun every time, `api_node`'s 15
+of them about 25 s, much of it the host's crash handler. The shapes crate is written only
+when what it keeps changes: the census reads every item from a crate of its own,
+`<name>-census`, where its source was written twice each run before, so cargo rebuilt both
+glue libraries every run. The shapes census and export, `runtime_names`'s export, and each of
+`leaf_profile`'s exports (each set of cargo args into a directory of its own) replay over
+`package_reads`, the package's manifest, lockfile, sources, and cargo's config; each copies
+its Python beside the extension apart from the export, which its stamp digests. Each of the
+corpus's language checks replays over its own language's part of the export, and the XZ
+packing of the library `api_kotlin` loads replays while the library is unchanged. An
+`strace -e trace=openat` of each of these runs opened nothing in its package besides what
+its `reads` list. Measured on a 24-core Linux host shared with other agents, `just ffi test`'s
+test phase:
+
+| edit | before | after |
+|---|---|---|
+| none | 34 s | 11 to 14 s |
+| `python.rs`, changing the generated Python | 30 and 35 s | 24 s |
+
+The `python.rs` edit's run took 208 CPU s before and 166 after, its exporter build restored
+from the cache in both. A C# backend that emits invalid C# failed the four C# tests, the
+shapes' and `runtime_names`'s among them, and passed the other 222, as the full suite did;
+its revert passed all. After an edit the api fixture's export and glue, about 10 s, lead
+every test that loads it, and then each binding's own runs. What remains:
+
+- **What still reruns with unchanged inputs.** With no edit, the slowest tests now take 7
+  to 9 s each under a full run's load: `reexport`, `api_web`, `go_module`,
+  `go_reserved_packages`, `export_is_relocatable`, `target`, `remapped_spans`.
+  - The exports of the other scratch packages (`package()`: `reexport`,
+    `go_reserved_packages`, `target`, `remapped_spans`, `standard_names`, the census
+    tests), through `package_exported`. `reexport`, `go_reserved_packages`, and `lacks`
+    also export one after another, as `lock` did.
+  - The runs of the api fixture's C, C++, Swift, Go, Dart, and C# programs outside protocol
+    checks, and the shapes' drivers' runs.
+  - In one full run after a `python.rs` edit, `api_kotlin` reran its runs, though its
+    classes and glue were unchanged; its keys then held. Find which read moved.
+  - The glue `cargo build`s, which cargo finds fresh, but each through mbx's shim.
+  - Check each `reads` list against an `strace -e trace=openat` of its run before keying
+    it, as this round did for its own.
+- **Each export's fixed cost.** Through mbx's cargo shim an unchanged export of the small
+  `lock` fixture took about 8 s wall and 5 CPU s, most of it in four cargo invocations of
+  about 2 s each rather than in analysis. Every export a backend edit reruns pays it.
 - **mbx's machine-wide scheduler.** It is the largest term in a developer's wait on the
   shared host, and it, not computation, made the stand-in facade's check slow. Twelve
   exports of `.work/moq-ffi` (the export alone, each run gated) took 8.4 to 249 s wall on

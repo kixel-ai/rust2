@@ -11,8 +11,8 @@ python3 -I bench/generation/run.py --route ts --rounds 1 --incremental --verify
 python3 -I bench/generation/run.py --report target/generation/results.tsv
 ```
 
-Run it in the dev shell after `mbx setup`, under `quest gate` on a shared host; the Lean route
-takes `lean` from `nix develop .#lean` itself. Each route works on its own moq worktree in
+Run it in the dev shell after `mbx setup`, under `quest gate` on a shared host, on Linux or
+macOS; the Lean route takes `lean` from `nix develop .#lean` itself. Each route works on its own moq worktree in
 `.work/generation/`, at the revision its recipes pin: `ffi/justfile`'s `moq_rev`, the
 model fixture's for rust2-ts, and `driver/lean/compare/moq.sh`'s for rust2-lean.
 
@@ -142,6 +142,70 @@ export reused its bindings:
 in one codegen unit, takes 260 to 420 s wall on 316 to 354 CPU s after every edit, and 253 s
 cold with mbx's cache warm; the export 75 to 170 s wall on 28 to 31 CPU s, its wait in mbx's
 scheduler; the link 0.7 s. The build sets the time to a release caller.
+
+### The export's generation
+
+Measured 2026-11-30 on a 15-core arm64 macOS host shared with other agents, timing each step
+inside the facade's compile from a replay of its rustc invocation, so mbx's scheduler and
+cargo are out of it. An export that reuses nothing, as after a signature edit, before (rust2
+`c34b2116`, 5 runs) and after (8 runs, the fastest 2 under `quest gate`), in wall seconds,
+the ranges as wide as the host's load moved them:
+
+| step | before | after |
+|---|---|---|
+| collecting the API | 2.7 to 9.2 | 1.9 to 7.2 |
+| laying out the C ABI | 3.1 to 5.5 | 0.02 to 0.1 |
+| generating the bindings | 4.9 to 7.8 | 0.7 to 1.8 |
+| hashing and writing them | 0.2 to 0.7 | 0.1 to 0.7 |
+
+- **The C ABI**: each round of renaming clashes looked an owner up by name by making every
+  type's C name afresh, thousands of times. A round now makes each name once. moq's export
+  writes the same files.
+- **Generating**: each language's binding is generated on a thread of its own, a share of the
+  web modules' JavaScript a thread, and the index of what a doc link names once an ABI rather
+  than once a file. Node and React Native fell from 0.9 to 4.2 s each to 0.1 to 0.3 s. Dart's
+  binding, which then set the step at 0.7 to 0.9 s, removed each unused constructor with a
+  `str::replace` over all of its types' code, 64% of its time; it now marks each and removes
+  them in one pass, 0.3 to 0.4 s. moq's export writes the same files.
+- **Collecting** sets the export's own time on every edit now, a body edit included: most of
+  it is the trait solver, under `Collector::define`, `methods`, and `infer`.
+
+The glue's dev build after a body edit, one round each on that host: 12.6 CPU s, and 9.0 CPU s
+built as the archive alone (`cargo rustc --crate-type staticlib`), which a C caller links;
+with `CARGO_PROFILE_DEV_DEBUG=line-tables-only` the archive grew from 312 to 542 MB and the
+build took no less. One round is within this host's noise.
+
+### rust2-ts's translation
+
+The same host, a replay of moq-net's check after the body edit under `quest gate`: rustc's
+analysis takes 0.2 to 0.9 s, lowering 1.4 s, writing under 0.1 s, and the `tsc` check 0.2 to
+0.4 s. Before write reuse, both rounds read every body of moq-net for what it writes,
+0.4 to 0.5 s a round, 60% of lowering. Reaching and lowering what the roots reach takes
+0.1 s a round. Most of the read time went to tracing what each write fills (`Trace::fresh`)
+and repeatedly finding each written type's inline parts (`BodyWrites::parts`).
+
+On 2026-12-01, the translator kept the write facts across rounds, scanned only newly
+reached bodies, and cached each written type's inline parts within its body. New bodies
+or generic arguments clear the cached answers about which types are written.
+
+`--route ts --rounds 3 --incremental` before (`7d8cecd1`) and after, on a shared 15-core
+arm64 macOS host with mbx 1.31.0. Both runs used the local cache and `scheduler.tests = false`,
+with the scheduler and pressure admission enabled and priority `low`. Median seconds:
+
+| edit | translate wall before → after | translate CPU before → after | total wall before → after | total CPU before → after |
+|---|---|---|---|---|
+| body | 9.56 → 3.75 | 4.84 → 3.41 | 10.10 → 4.28 | 5.73 → 4.40 |
+| sig | 9.00 → 4.12 | 4.75 → 3.79 | 9.55 → 4.57 | 5.61 → 4.69 |
+
+The runs were sequential, with median translation load about 18 to 19 before and 12
+after. The wall-time differences include host contention. Translation still sets the
+time, with the caller's type check and run together taking about half a wall second.
+
+Replaying each edit's captured moq-net rustc invocation directly took cargo and mbx
+admission out of the measurement. Over three paired replays in alternating order, median
+CPU seconds fell from 3.72 to 3.41 for the body edit and from 3.72 to 3.42 for the signature
+edit, about 8% each. Both translators wrote byte-identical TypeScript and source maps for
+both edits.
 
 Not measured: the replay of native outcomes `just driver lean-moq` adds, a `cargo test` of
 moq-net.

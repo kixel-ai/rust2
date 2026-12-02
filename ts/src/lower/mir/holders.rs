@@ -83,8 +83,9 @@ pub(in crate::lower) struct Memo<'tcx> {
 	/// Where each function's result may point: where its parameters do, or at a constant
 	/// or a thread-local; or `None` if anywhere else.
 	returned: FxHashMap<DefId, Option<Vec<Source<'tcx>>>>,
-	/// Whether std's function or impl, given these arguments, is [`Trace::inert`].
-	inert: FxHashMap<(DefId, GenericArgs<'tcx>), bool>,
+	/// Whether std's function or impl, given these arguments under the caller's bounds,
+	/// is [`Trace::inert`]. The same type parameter may meet different bounds in another body.
+	inert: FxHashMap<(DefId, GenericArgs<'tcx>, TypingEnv<'tcx>), bool>,
 }
 
 /// The locals that may hold a pointer, and where one may escape them.
@@ -551,7 +552,7 @@ impl<'x, 'a, 'tcx> Trace<'x, 'a, 'tcx> {
 	/// slots of the crate's type, bound by none, runs none of it.
 	fn inert(&self, did: DefId, args: GenericArgs<'tcx>) -> bool {
 		let tcx = self.t.tcx;
-		let key = (did, args);
+		let key = (did, args, self.env);
 		if let Some(&inert) = self.memo.borrow().inert.get(&key) {
 			return inert;
 		}

@@ -104,7 +104,7 @@ export function drop$Result_model_Guard_u8(_1: rs.Result<Guard.Guard, rs.u8>): v
 	}
 }
 
-export function drop$Result_sync_Arc_tuple2_model_Guard_model_Guard_sync_Arc_dyn_Any_marker_Sync_marker_Send(_1: rs.Result<rs.Arc<[Guard.Guard, Guard.Guard]>, rs.Arc<Any.Any>>): void {
+export function drop$Result_sync_Arc_tuple2_model_Guard_model_Guard_sync_Arc_dyn_Any_marker_Send_marker_Sync(_1: rs.Result<rs.Arc<[Guard.Guard, Guard.Guard]>, rs.Arc<Any.Any>>): void {
 	if (_1.ok) {
 		rs.arcDrop(_1.value, drop$tuple2_model_Guard_model_Guard);
 	} else {

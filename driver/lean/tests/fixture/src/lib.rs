@@ -2,6 +2,7 @@
 //! kixel-ai/kio#9, written as kio first wrote them.
 
 #![feature(allocator_api)]
+#![feature(panic_internals)]
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Sub {
@@ -2024,6 +2025,180 @@ pub mod cases {
 			(o, (q == r, Reverse(e) == Reverse(BTreeSet::new())))
 		}
 	}
+
+	/// `format!` and `write!` through `Display`, `range` by a `RangeBounds` written here, and
+	/// `String` keys looked up by `str`, whose order `String`'s `Borrow` keeps.
+	pub mod formats {
+		use std::collections::{BTreeMap, BTreeSet};
+		use std::fmt;
+		use std::ops::{Bound, RangeBounds};
+
+		/// Writes `#`, its count, and a `/`, through `write!` and `write_str`.
+		pub struct Count(pub u8);
+
+		impl fmt::Display for Count {
+			fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+				write!(f, "#{}", self.0)?;
+				f.write_str("/")
+			}
+		}
+
+		/// Fails past 200, and panics on overflow past 155.
+		pub struct Picky(pub u8);
+
+		impl fmt::Display for Picky {
+			fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+				if self.0 > 200 {
+					return Err(fmt::Error);
+				}
+				write!(f, "{}", self.0 + 100)
+			}
+		}
+
+		/// Another translated `Display` inside its own, whose failure it passes on.
+		pub struct Wrap(pub Picky);
+
+		impl fmt::Display for Wrap {
+			fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+				write!(f, "<{}>", self.0)
+			}
+		}
+
+		/// Each `Display` the model writes: text, a `String`, a `char`, a `bool`, integers of each
+		/// sign and width, and a translated type.
+		pub fn shown(s: &str, c: char, b: bool, x: u8, y: i64, z: i128, w: u128) -> String {
+			let t = format!("{s}");
+			format!("[{t}|{c}|{b}|{x}|{y}|{z}|{w}|{}]", Count(x))
+		}
+
+		/// A first argument that fails stops the rest, which would panic, and `format!` panics.
+		pub fn picky(a: u8, b: u8) -> String {
+			format!("{}-{}", Picky(a), Wrap(Picky(b)))
+		}
+
+		/// A piece past 127 bytes, which the template holds behind a 16-bit length.
+		pub fn long(s: &str) -> String {
+			format!(
+				"{s}0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+			)
+		}
+
+		/// No placeholder, and arguments `format!` inlines into its text.
+		pub fn plain() -> (String, String) {
+			(format!("plain"), format!("{}-{}", 5, "x"))
+		}
+
+		/// The keys from `lo`, excluded if `open`, up to `hi` if there is one, as moq-net's
+		/// `Descendants` bounds a `Path`.
+		#[derive(Clone)]
+		pub struct Span {
+			pub lo: String,
+			pub hi: Option<String>,
+			pub open: bool,
+		}
+
+		impl RangeBounds<str> for Span {
+			fn start_bound(&self) -> Bound<&str> {
+				if self.open {
+					Bound::Excluded(&self.lo)
+				} else {
+					Bound::Included(&self.lo)
+				}
+			}
+
+			fn end_bound(&self) -> Bound<&str> {
+				self.hi.as_deref().map_or(Bound::Unbounded, Bound::Excluded)
+			}
+		}
+
+		/// A `String`-keyed map's and set's keys within a span, looked up by `str`.
+		pub fn spanned(
+			m: &BTreeMap<String, u8>,
+			s: &BTreeSet<String>,
+			lo: String,
+			hi: Option<String>,
+			open: bool,
+		) -> (Vec<u8>, usize) {
+			let span = Span { lo, hi, open };
+			(m.range::<str, _>(span.clone()).map(|(_, v)| *v).collect(), s.range::<str, _>(span).count())
+		}
+
+		/// Panics of each kind: `assert!`'s, `debug_assert!`'s literal, `panic!`'s formatted, and
+		/// `unreachable!`'s.
+		pub fn checked(x: u8, s: &str) -> u8 {
+			assert!(x != 1);
+			debug_assert!(x != 2, "two");
+			if x == 3 {
+				panic!("three {x} {s}");
+			}
+			assert!(x != 4, "four: {}", x as i64 - 5);
+			if x == 5 {
+				unreachable!();
+			}
+			if x == 6 {
+				panic!("{}", x);
+			}
+			x
+		}
+
+		/// A translated `Display` formatted before an assertion whose message writes only an
+		/// integer.
+		pub fn labeled(x: u8) -> String {
+			let s = format!("{}", Count(x));
+			assert!(x != 7, "seven: {x}");
+			s
+		}
+
+		/// A key looked up, then removed, by `str`.
+		pub fn named(mut m: BTreeMap<String, u8>, k: &str) -> (Option<u8>, Option<u8>, usize) {
+			let got = m.get(k).copied();
+			(got, m.remove(k), m.len())
+		}
+
+		/// Bounds of each kind, out of order now and then: 0 includes, 1 excludes, else none.
+		#[derive(Clone, Copy)]
+		pub struct Window {
+			pub lo: u8,
+			pub hi: u8,
+			pub kinds: (u8, u8),
+		}
+
+		fn bound(kind: u8, at: &u8) -> Bound<&u8> {
+			match kind {
+				0 => Bound::Included(at),
+				1 => Bound::Excluded(at),
+				_ => Bound::Unbounded,
+			}
+		}
+
+		impl RangeBounds<u8> for Window {
+			fn start_bound(&self) -> Bound<&u8> {
+				bound(self.kinds.0, &self.lo)
+			}
+
+			fn end_bound(&self) -> Bound<&u8> {
+				bound(self.kinds.1, &self.hi)
+			}
+		}
+
+		/// A bound read back by a match.
+		fn at(b: Bound<&u8>) -> Option<u8> {
+			match b {
+				Bound::Included(x) | Bound::Excluded(x) => Some(*x),
+				Bound::Unbounded => None,
+			}
+		}
+
+		/// The keys within a window of a map and of one that has held a key since removed,
+		/// whose bounds out of order panic, and the window's bounds read directly.
+		pub fn windowed(m: &BTreeMap<u8, u8>, w: Window, k: u8) -> (Vec<u8>, usize, (Option<u8>, Option<u8>)) {
+			let mut e = BTreeSet::new();
+			e.insert(k);
+			e.remove(&k);
+			let read = (at(w.start_bound()), at(w.end_bound()));
+			(m.range(w).map(|(k, _)| *k).collect(), e.range(w).count(), read)
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -2402,10 +2577,6 @@ pub mod refused {
 		Readings(n).sum()
 	}
 
-	pub fn boom() -> u8 {
-		panic!("boom")
-	}
-
 	pub struct Packet {
 		pub name: String,
 	}
@@ -2526,11 +2697,6 @@ pub mod refused {
 		s.contains(k)
 	}
 
-	/// A `String` key looked up by `str`, which a different `Ord` could order.
-	pub fn named(m: &std::collections::BTreeMap<String, u8>, k: &str) -> Option<u8> {
-		m.get(k).copied()
-	}
-
 	pub trait Source {
 		type Out;
 		fn pull(&self) -> Self::Out;
@@ -2551,10 +2717,6 @@ pub mod refused {
 
 	pub fn oddest(a: Odd, b: Odd) -> Odd {
 		a.max(b)
-	}
-
-	pub fn unname(m: &mut std::collections::BTreeMap<String, u8>, k: &str) -> Option<u8> {
-		m.remove(k)
 	}
 
 	/// A `u128` method without a model.
@@ -2644,6 +2806,89 @@ pub mod refused {
 	/// A range unbounded on one side, which has no model.
 	pub fn range_from(m: &std::collections::BTreeMap<u8, u8>, a: u8) -> usize {
 		m.range(a..).count()
+	}
+
+	/// A start bound that may panic, which Rust calls only once the map has held a key.
+	pub struct Bumped(pub u8);
+
+	impl std::ops::RangeBounds<u8> for Bumped {
+		fn start_bound(&self) -> std::ops::Bound<&u8> {
+			if self.0 + 1 > 3 {
+				std::ops::Bound::Included(&self.0)
+			} else {
+				std::ops::Bound::Unbounded
+			}
+		}
+
+		fn end_bound(&self) -> std::ops::Bound<&u8> {
+			std::ops::Bound::Unbounded
+		}
+	}
+
+	pub fn range_bumped(m: &std::collections::BTreeMap<u8, u8>, b: Bumped) -> usize {
+		m.range(b).count()
+	}
+
+	/// A placeholder with options, which the `Formatter` holds.
+	pub fn padded(x: u8) -> String {
+		format!("{x:>4}")
+	}
+
+	/// One argument written twice, which the template names by its position.
+	pub fn written_twice(x: u8) -> String {
+		format!("{x}{x}")
+	}
+
+	/// `Debug`, which has no model.
+	pub fn debugged(x: u8) -> String {
+		format!("{x:?}")
+	}
+
+	/// A panic's message written by a translated `Display`, which could panic while panicking.
+	pub fn panic_shown(x: u8) {
+		panic!("count {}", crate::cases::formats::Count(x));
+	}
+
+	/// The `fmt::Arguments` `panic_passed` panics with, whose formatters the panic's trace cannot see.
+	fn handed(a: core::fmt::Arguments<'_>) -> core::fmt::Arguments<'_> {
+		a
+	}
+
+	/// A panic's message by `core`'s own `panic_fmt`, of arguments another call returns.
+	pub fn panic_passed(x: u8) {
+		core::panicking::panic_fmt(handed(format_args!("count {}", crate::cases::formats::Count(x))));
+	}
+
+	/// `panic!("{}", x)` of a translated `Display`, which writes `x` alone.
+	pub fn panic_displayed(x: u8) {
+		panic!("{}", crate::cases::formats::Count(x));
+	}
+
+	/// A field holding `fmt::Arguments`, which Lean holds as a function.
+	pub struct Message<'a>(pub std::fmt::Arguments<'a>);
+
+	pub fn message(m: Message<'_>) -> Message<'_> {
+		m
+	}
+
+	/// A `Deref` written here, which `as_deref` would call.
+	pub struct Boxed(pub u8);
+
+	impl std::ops::Deref for Boxed {
+		type Target = u8;
+
+		fn deref(&self) -> &u8 {
+			&self.0
+		}
+	}
+
+	pub fn unboxed(o: Option<Boxed>) -> Option<u8> {
+		o.as_deref().copied()
+	}
+
+	/// A type parameter's `Display`, which Rust selects for each type it is given.
+	pub fn displayed<T: std::fmt::Display>(t: T) -> String {
+		format!("{t}")
 	}
 
 	fn count_cloned<T: Clone>(it: std::iter::Cloned<std::slice::Iter<'_, T>>) -> usize {

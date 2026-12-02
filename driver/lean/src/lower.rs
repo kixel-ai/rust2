@@ -26,6 +26,7 @@ use rustc_span::hygiene::{ExpnKind, MacroKind};
 
 use crate::structure::{self, Ex, Node, Op, Term, Var};
 
+mod fmt;
 mod model;
 mod path;
 
@@ -811,10 +812,10 @@ impl<'tcx> Cx<'tcx> {
 			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Char | ty::Param(_) => true,
 			ty::Tuple(tys) => tys.iter().all(|t| self.structural_ord_in(t, seen)),
 			ty::Array(t, _) | ty::Slice(t) | ty::Ref(_, t, _) => self.structural_ord_in(*t, seen),
-			// Byte order on UTF-8, which is Lean's code point order on a `String`; `Path`'s
-			// `Ord` orders its strings so.
+			// Byte order on UTF-8, which is Lean's code point order on a `String`; a `String`'s
+			// and `Path`'s `Ord` order their strings so.
 			ty::Str => true,
-			ty::Adt(..) if self.moq_path_ty(ty) => true,
+			ty::Adt(..) if self.moq_path_ty(ty) || self.string(ty) => true,
 			ty::Adt(def, args) => {
 				if !seen.insert(ty) {
 					return true;
@@ -1284,8 +1285,10 @@ impl<'tcx> Cx<'tcx> {
 					format!("(List {item})")
 				}
 			}
+			ty::Adt(def, _) if let Some(item) = self.fmt_item(def.did()) => Self::fmt_ty(item).into(),
 			ty::Adt(def, args) => match self.std_name(def.did()).as_str() {
 				"Option" => format!("(Option {})", self.ty(args.type_at(0), span)?),
+				"Bound" if self.ops_bound(def.did()) => format!("(Rust.Bound {})", self.ty(args.type_at(0), span)?),
 				"Vec" => format!("(Array {})", self.ty(args.type_at(0), span)?),
 				// Shared and never written in place, so the value it holds.
 				"Arc" => self.ty(args.type_at(0), span)?,
@@ -1396,6 +1399,12 @@ impl<'tcx> Cx<'tcx> {
 					.iter()
 					.any(|p| path.strip_prefix(p) == Some(*name))
 			})
+	}
+
+	/// Whether `did` is `core::ops::Bound`, a bound of a range.
+	fn ops_bound(&self, did: DefId) -> bool {
+		let path = self.tcx.def_path_str(did);
+		path == "std::ops::Bound" || path == "core::ops::Bound"
 	}
 
 	/// Whether `did` is `core::cmp::Ordering`, not the atomic one.
@@ -1841,6 +1850,17 @@ impl<'tcx> Cx<'tcx> {
 					return refuse(
 						tcx.def_span(field.did),
 						"a field holding a function pointer or trait object is not supported",
+					);
+				}
+				// Each is a Lean function, which a structure's derived `DecidableEq` cannot compare.
+				if normal.walk().any(|a| {
+					a.as_type().is_some_and(|t| {
+						matches!(t.kind(), ty::Adt(d, _) if matches!(self.fmt_item(d.did()), Some("Arguments" | "Argument" | "Formatter")))
+					})
+				}) {
+					return refuse(
+						tcx.def_span(field.did),
+						format!("`{fty}`, a formatting value, held in a field is not supported"),
 					);
 				}
 				self.ty(fty, tcx.def_span(field.did))?;
@@ -2550,6 +2570,12 @@ struct Fx<'a, 'tcx> {
 	spread: HashMap<Local, Vec<Operand<'tcx>>>,
 	/// Type parameters this body or one of its callees needs to clone.
 	clones: BTreeSet<u32>,
+	/// Each `fmt::Arguments::new` call's template, by the block it ends, as its pieces.
+	templates: HashMap<BasicBlock, Result<Vec<fmt::Piece>, String>>,
+	/// The temporaries holding a template, which only its call reads.
+	template_locals: HashSet<Local>,
+	/// The `fmt::Argument`s a translated `Display` impl formats, which a panic's message refuses.
+	displayed: HashSet<Local>,
 }
 
 impl<'a, 'tcx> Fx<'a, 'tcx> {
@@ -2800,9 +2826,13 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			reserved,
 			spread: HashMap::new(),
 			clones: BTreeSet::new(),
+			templates: HashMap::new(),
+			template_locals: HashSet::new(),
+			displayed: HashSet::new(),
 		};
 		fx.count();
 		fx.find_spread();
+		fx.find_templates();
 		fx.find_mutable()?;
 		fx.find_copies();
 		fx.make_vars()?;
@@ -3119,6 +3149,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			if matches!(self.mutable.get(&local), Some(Mutable::Borrow(_) | Mutable::Lens))
 				|| self.copies.contains_key(&local)
 				|| self.spread.contains_key(&local)
+				|| self.template_locals.contains(&local)
 				|| self.cx.entry_handle(decl.ty)
 			{
 				continue;
@@ -3463,8 +3494,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			StatementKind::Assign(assign) => {
 				let (place, rvalue) = &**assign;
 				if place.projection.is_empty() {
-					// Passed one by one by the call that takes it.
-					if self.spread.contains_key(&place.local) {
+					// Passed one by one by the call that takes it, or read by its call as a template.
+					if self.spread.contains_key(&place.local) || self.template_locals.contains(&place.local) {
 						return Ok(());
 					}
 					if matches!(self.mutable.get(&place.local), Some(Mutable::Lens))
@@ -4146,6 +4177,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				let lean_ty = self.cx.ty(ty, span)?;
 				let var = def.variant(*variant);
 				if def.is_struct() && !self.cx.translated(*did) {
+					if self.cx.fmt_item(*did) == Some("Error") {
+						return Ok(atom("()".into()));
+					}
 					let name = self.cx.std_name(*did);
 					return match (self.cx.ops_range(*did).unwrap_or(&name), vals.as_slice()) {
 						("Reverse", [v]) => Ok(atom_of(format!("({{ x0 := {} }} : {lean_ty})", v.text), &refs)),
@@ -4176,6 +4210,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					(false, "Option", "None") => return Ok(atom(format!("(none : {lean_ty})"))),
 					(false, "Result", "Ok") => "Except.ok".to_string(),
 					(false, "Result", "Err") => "Except.error".to_string(),
+					(false, "Bound", name) if self.cx.ops_bound(*did) => format!("Rust.Bound.{}", name.to_lowercase()),
 					(true, _, name) => format!("{}.{}", self.cx.adt_name(*did), structure::ident(name)),
 					_ => return refuse(span, format!("`{ty}` has no Lean model")),
 				};
@@ -4398,15 +4433,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			.iter()
 			.any(|p| path.starts_with(p))
 		{
-			// At the `panic!` the source wrote, not inside the macro's expansion.
-			return refuse(
-				span.source_callsite(),
-				"an explicit panic is not supported, since its message has no model",
-			);
-		}
-		if path.starts_with("core::fmt::Arguments::") || path.starts_with("std::fmt::Arguments::") {
-			self.assign(*destination, atom("()".into()), span, ops)?;
-			return Ok(target.is_none());
+			self.panic(callee, args, span, ops)?;
+			return Ok(true);
 		}
 		// Structural equality, which Lean's derived `DecidableEq` decides.
 		let eq_trait = tcx.lang_items().eq_trait();
@@ -4485,6 +4513,9 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		if self.lens_model(&key, &call, ops)? {
 			return Ok(target.is_none());
 		}
+		if self.fmt_model(&key, &call, ops)? {
+			return Ok(target.is_none());
+		}
 		if lens {
 			return refuse(span, "a call returning a mutable reference is not supported");
 		}
@@ -4529,7 +4560,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					ops,
 				)?;
 			}
-			"Deref::deref for Vec" => {
+			"Deref::deref for Vec" | "Deref::deref for String" | "String::as_str" => {
 				let v = arg(self, 0)?;
 				self.assign(*destination, v, span, ops)?;
 			}
@@ -5326,6 +5357,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			(false, "Result", "Ok") => ".ok".to_string(),
 			(false, "Result", "Err") => ".error".to_string(),
 			(false, "ControlFlow", name) => format!(".{name}"),
+			(false, "Bound", name) if self.cx.ops_bound(def.did()) => format!(".{}", name.to_lowercase()),
 			(true, _, name) => format!(".{}", structure::ident(name)),
 			_ => {
 				return refuse(

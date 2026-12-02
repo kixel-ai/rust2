@@ -724,19 +724,25 @@ impl<'tcx> Fx<'_, 'tcx> {
 				self.ordered(k, span)?;
 				let bounds = match r.kind() {
 					ty::Adt(def, _) => match self.cx.ops_range(def.did()) {
-						Some("Range") => "Rust.Bound.range",
-						Some("RangeInclusive") => "Rust.Bound.rangeInclusive",
-						_ => return refuse(span, format!("`{key}` by `{r}` is not supported")),
+						Some("Range") => Some("Rust.Bound.range"),
+						Some("RangeInclusive") => Some("Rust.Bound.rangeInclusive"),
+						_ => None,
 					},
-					_ => return refuse(span, format!("`{key}` by `{r}` is not supported")),
+					_ => None,
 				};
 				self.same_list(call, false)?;
 				let m = self.operand(&call.args[0].node, span)?;
-				let x = self.operand(&call.args[1].node, span)?;
+				let bounds = match bounds {
+					Some(f) => {
+						let x = self.operand(&call.args[1].node, span)?;
+						compound(format!("{f} {}", x.paren()), &[&x])
+					}
+					None => self.range_bounds(call, key, r, span, ops)?,
+				};
 				let ns = key.split_once("::").expect("keys have a method").0;
 				bound(compound(
-					format!("Rust.{ns}.range {} ({bounds} {})", m.paren(), x.paren()),
-					&[&m, &x],
+					format!("Rust.{ns}.range {} {}", m.paren(), bounds.paren()),
+					&[&m, &bounds],
 				))
 			}
 			"Extend::extend for BTreeSet" | "Extend::extend for Vec" => {
@@ -939,6 +945,17 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				let ex = compound(text, &[&x, &f.f]);
 				if f.monadic { bound(ex) } else { ex }
+			}
+			// What a `String` or `Vec` dereferences to, a `str` or slice, which Lean holds as the
+			// same value.
+			"Option::as_deref" => {
+				let t = call.gargs.type_at(0);
+				let identity =
+					matches!(t.kind(), ty::Adt(d, _) if matches!(self.cx.std_name(d.did()).as_str(), "String" | "Vec"));
+				if !identity {
+					return refuse(span, format!("`Option::as_deref` of `{t}` is not supported"));
+				}
+				self.operand(&call.args[0].node, span)?
 			}
 			// A reference to what the option holds is that value, as `&T` is.
 			"Option::as_ref" => {
@@ -1630,11 +1647,66 @@ impl<'tcx> Fx<'_, 'tcx> {
 	}
 
 	/// Whether a lookup of a `K` key by a `Q` finds what a lookup by the same key does: `Q` is
-	/// `K`, or `str` for moq-net's `Path`, whose `Borrow<str>` is the string the model holds.
+	/// `K`, or `str` for a `String` or moq-net's `Path`, whose `Borrow<str>` is the string the
+	/// model holds.
 	fn same_key(&self, k: Ty<'tcx>, q: Ty<'tcx>) -> bool {
 		let tcx = self.cx.tcx;
 		tcx.erase_and_anonymize_regions(k) == tcx.erase_and_anonymize_regions(q)
-			|| (self.cx.moq_path_ty(k) && q.is_str())
+			|| ((self.cx.moq_path_ty(k) || self.cx.string(k)) && q.is_str())
+	}
+
+	/// The bounds of `range`'s argument, of type `r`, by a `RangeBounds` impl written in a
+	/// translated crate: its `start_bound` and `end_bound`, which Rust calls only once the
+	/// collection has held an item, so each must not panic, as the model calls both first.
+	fn range_bounds(&mut self, call: &Call<'_, 'tcx>, key: &str, r: Ty<'tcx>, span: Span, ops: &mut Vec<Op>) -> R<Ex> {
+		let tcx = self.cx.tcx;
+		let unsupported = || refuse(span, format!("`{key}` by `{r}` is not supported"));
+		// `R: RangeBounds<T>`, from the callee's own bounds.
+		let r_index = call.gargs.len() - 1;
+		let Some(tr) = self
+			.cx
+			.param_bounds(call.callee, r_index as u32)
+			.into_iter()
+			.find(|t| tcx.item_name(*t).as_str() == "RangeBounds")
+		else {
+			return unsupported();
+		};
+		let args = tcx.mk_args(&[r.into(), call.gargs[r_index - 1]]);
+		let mut parts = Vec::new();
+		// Made once, before the call, as Rust makes its argument, and read by both.
+		let mut x = self.operand(&call.args[1].node, span)?;
+		if x.monadic || !x.atom || x.text.starts_with('(') {
+			let lean = self.cx.ty(r, span)?;
+			let v = self.var("range", lean, false);
+			self.before(ops, Some(v), x.monadic);
+			push_set(ops, v, x);
+			self.written.insert(v);
+			x = var_ex(&self.vars, v);
+		}
+		for name in ["start_bound", "end_bound"] {
+			let Some(method) = tcx
+				.associated_items(tr)
+				.filter_by_name_unhygienic(rustc_span::Symbol::intern(name))
+				.next()
+			else {
+				return unsupported();
+			};
+			let Some((did, gargs)) = resolve_local(tcx, self.env, method.def_id, args) else {
+				return unsupported();
+			};
+			self.implementation(did, span)?;
+			if self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed) {
+				return refuse(
+					span,
+					format!(
+						"`{key}` by `{r}`, whose `{name}` may panic, is not supported, since Rust calls it only once the collection has held an item"
+					),
+				);
+			}
+			let f = self.callee_text(did, gargs, span)?;
+			parts.push(format!("{f} {}", x.paren()));
+		}
+		Ok(atom_of(format!("({})", parts.join(", ")), &[&x]))
 	}
 
 	/// Refuse a key type whose `Ord` the translation's `Ord` may not match.
@@ -1918,6 +1990,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				(false, "Option", "Some") => "some".into(),
 				(false, "Result", "Ok") => "Except.ok".into(),
 				(false, "Result", "Err") => "Except.error".into(),
+				(false, "Bound", name) if self.cx.ops_bound(adt) => format!("Rust.Bound.{}", name.to_lowercase()),
 				_ => {
 					return refuse(
 						span,
