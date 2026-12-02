@@ -241,3 +241,24 @@ one signature edit were 1.66 and 1.60 s in rustc analysis, 2.74 and 2.93 s in lo
 was the largest measured stage inside the callback. The whole translation took 15.38
 and 16.02 s wall (9.50 and 6.94 CPU), including Cargo, rustc outside the callback,
 and time waiting on the shared host. Both edits matched clean output and native Rust.
+
+### The static C caller
+
+On the same Linux host, linking the same 394 MiB debug archive and running the same C
+caller in GNU ld, LLD, LLD, GNU ld order took 7.59, 0.57, 0.55 and 7.37 s for the link.
+All four executables printed 3. The C route selects `staticlib` with `cargo rustc` and
+uses the LLD shipped in the native Linux Rust toolchain.
+
+Before these changes the dev body and signature routes took 62.92 and 68.96 s. The
+largest stage in both was the glue build at 28.85 and 38.15 s, followed by the export at
+26.13 and 23.04 s. The C link took 7.64 s in each. In the release body edit the total fell
+from 321.88 to 306.50 s. Building the glue took 296.71 and 284.41 s respectively and
+linking the caller took 3.22 and 0.20 s. These are single rounds on a shared host. Fat LTO
+still determines release latency.
+
+With mbx 1.31.0 learned incremental compilation enabled, strict verification found stale
+source lengths in `api.json` after a dev null edit and a release body reversal. The
+generated bindings matched. The discrepancy also reproduced with only the exporter and
+the dependency edit. Rebuilding moq-net in place restored byte equality. The same sequence
+passed with `MBX_LEARNED_INCREMENTAL=false` and `CARGO_INCREMENTAL=1`.
+[Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)

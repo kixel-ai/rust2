@@ -15,7 +15,7 @@ public signature change on each route and times every stage to the consumer's co
 result. The drivers now keep the analyzed package's incremental state across edits: with
 incremental compilation on, a Lean body edit's translation fell from 7.2 s to 1.7 s (the
 whole route from 11.6 s to 6.3 s, or 2.6 s with only changed modules rechecked, as `lake`
-would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
+would), and the TypeScript route from 9.7 s to 6.3 s.
 
 - **FFI**: an export whose bindings are generated from what the last one's were, as after a
   body edit, now reuses them, so the facade's compile fell from 6.9 to 2.6 s. A signature
@@ -23,12 +23,10 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   renaming round rather than on every lookup, and the bindings are generated at once
   ([results](/bench/generation/README.md#the-exports-generation)). What sets the time now:
   collecting the API, 2 to 7 s of the facade's compile on every edit, mostly the trait
-  solver; the dev glue build, which recompiles
-  moq-net and every moq crate above it, and writes a 312 to 417 MB `libmoq.a` and links a
-  123 to 137 MB `libmoq.so` every time, both crate types and full debug info, of which a C
-  caller links only the archive (one round built the archive alone in 9.0 CPU s, against
-  12.6 for both, within the host's noise; line tables alone saved nothing); and the C
-  caller's link of that archive, 1.7 to 3.6 s. In `ffi-release`, the glue's fat-LTO build,
+  solver, and the dev glue build, which recompiles moq-net and every moq crate above it.
+  The static C caller now builds only the archive. Relinking the same debug archive on
+  Linux took 0.55 to 0.57 s with bundled LLD, down from 7.37 to 7.59 s with GNU ld.
+  In `ffi-release`, the glue's fat-LTO build,
   260 to 420 s an edit, sets the time. The check cannot share its compilation with the glue's
   build: it emits metadata alone, under the release profile, with `-Z` flags the leaf proofs
   need and only the exporter's nightly takes, while the glue builds code with the rustc cargo
@@ -40,15 +38,16 @@ would), and the TypeScript route from 9.7 s to 6.3 s. What remains:
   ([results](/bench/generation/README.md#rust2-tss-translation)), paired compiler replays
   saved about 8% CPU on the body and signature edits. Translation still sets the route's
   time, at 3.75 to 4.12 wall s in the sequential post-change run. The caller's type check
-  and run together took about half a wall second. The split between rustc's analysis,
-  lowering, and the translator's own `tsc` check has yet to be profiled after this change.
-- **Lean**: `Rust.lean`, which no edit changes, is rechecked on every run for 2 to 4 s; the
-  translation's 1.7 s is near the incremental check of moq-net.
-- **Proof**: the benchmark checks each consumer's result against values worked out by hand,
-  not against native Rust run on the edited source, and replays no edit in a dependency,
-  which the reused output depends on (kio for Lean, which the pinned checkout takes from git,
-  so it needs a path checkout). The replay of native outcomes `just driver lean-moq` adds is
-  unmeasured.
+  and run together took about half a wall second. On Linux, lowering was the largest part
+  of the rustc callback in both edits ([profile](/bench/generation/README.md#typescript-after-write-reuse)).
+- **Lean**: Lake reuses unchanged modules. Translation now sets the edit time. The warm
+  `just driver lean-moq` native comparison took 14.70 s, down from 43.53 s
+  ([timings](/bench/generation/README.md#lean-module-checks-and-native-replay)).
+- **Proof**: each timed caller is compared with native Rust from the edited source, including
+  the edit and reversal of kio's `Instant::duration_since` in a path checkout. The FFI
+  byte-for-byte comparison found stale dependency span lengths when mbx learned incremental
+  compilation was enabled. Track the source of the stale metadata and verify the default
+  warm export across reversals ([reproduction](https://github.com/kixel-ai/rust2/issues/1248)).
 
 Decided by the coordinator on 2026-11-29 while the maintainer was away, open to the maintainer
 at review ([#1109](https://github.com/kixel-ai/rust2/pull/1109)):

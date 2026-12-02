@@ -170,7 +170,7 @@ class Ffi:
 
     def generated(self, out):
         export = out / "export"
-        return {p.relative_to(export): p.read_bytes() for p in export.rglob("*") if p.is_file() and "target" not in p.relative_to(export).parts[:1]}
+        return {p.relative_to(export): p for p in export.rglob("*") if p.is_file() and "target" not in p.relative_to(export).parts[:1]}
 
     def stale(self):
         return self.run.sh("cc", "-fsyntax-only", "-std=c11", "-Werror", "-I", self.out / "export/include", HERE / "consumers/base.c", check=False, capture=True).returncode != 0
@@ -216,7 +216,7 @@ class Ts:
         return ["--config", ROOT / "ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out]
 
     def generated(self, out):
-        return {p.relative_to(out): p.read_bytes() for p in out.rglob("*.ts*") if p.name not in ("consumer.ts", "stale.ts")}
+        return {p.relative_to(out): p for p in out.rglob("*.ts*") if p.name not in ("consumer.ts", "stale.ts")}
 
     def stale(self):
         shutil.copy(HERE / "consumers/base.ts", self.out / "stale.ts")
@@ -295,7 +295,7 @@ class Lean:
         return ["--out", out, "--manifest-path", tree / "rs/moq-net/Cargo.toml", *starts]
 
     def generated(self, out):
-        return {p.relative_to(out): p.read_bytes() for p in out.glob("*.lean") if p.name not in ("Consumer.lean", "Stale.lean")}
+        return {p.relative_to(out): p for p in out.glob("*.lean") if p.name not in ("Consumer.lean", "Stale.lean")}
 
     def stale(self):
         shutil.copy(HERE / "consumers/Base.lean", self.out / "Stale.lean")
@@ -313,8 +313,10 @@ def verify(run, route, tree, verifier):
     env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib"}
     exe, cwd = verifier
     run.sh(exe, *route.translate(tree, out), cwd=cwd, env=env, capture=True)
-    if route.generated(route.out) != route.generated(out):
-        sys.exit(f"{route.name}: the warm output differs from a clean translation's in {out}")
+    warm, clean = route.generated(route.out), route.generated(out)
+    for name in sorted(warm.keys() | clean.keys()):
+        if name not in warm or name not in clean or warm[name].read_bytes() != clean[name].read_bytes():
+            sys.exit(f"{route.name}: {name} differs between {route.out} and the clean output in {out}")
 
 
 def native_result(run, route, tree, consumer):

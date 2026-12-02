@@ -378,6 +378,12 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+in the generated glue crate. Add `--release` for its release profile. On native Linux,
+pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
+to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
+in the [generation benchmark](../bench/generation/README.md).
+
 - **Handles** are `Arc`s, and a call borrows the value as Rust's receiver or parameter
   does, checked at run time: shared for `&T`, exclusive for `&mut T`, and moved out for
   `T`, after which the handle is only freed. A `Copy` object, one whose bytes its value
