@@ -117,6 +117,14 @@ class Check(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"index|number"):
             std.check_line(after, before, "0.1.2", "0.1.1")
 
+    def test_web_consumers_can_still_name_construct_and_mutate_types(self):
+        previous = b"export type Place<T = number> = { v: T, label?: string };"
+        before = {"abi.txt": b"abi", "web.d.ts": previous}
+        for candidate in (previous.replace(b"v: T", b"readonly v: T"), previous.replace(b", label?: string", b""),
+                          previous.replace(b" = number", b""), previous.replace(b"export type", b"type")):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(SystemExit, "Place"):
+                std.check_line({**before, "web.d.ts": candidate}, before, "0.1.2", "0.1.1")
+
     def test_changed_contents_need_a_version_past_the_bases(self):
         # The base's version, which its publish may not have reached crates.io with yet.
         base = self.write("0.1.1")

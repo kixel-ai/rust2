@@ -7,13 +7,23 @@ const text = node => source.slice(node.start, node.end);
 
 // The expectations live inside the candidate module so a brand or a private class referenced
 // in an old signature has the identity it will have when that consumer recompiles.
-const checks = ['import * as $api from "./candidate.ts";', "namespace $compat {", "type Check<T, U extends T> = U;"];
+const checks = [
+	'import * as $api from "./candidate.ts";', "namespace $compat {", "type Check<T, U extends T> = U;",
+	"type Writable<T> = { -readonly [K in keyof T]: T[K] };",
+	"type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false;",
+	"type WriteKeys<T> = { [K in keyof T]-?: Equal<Pick<T,K>, Writable<Pick<T,K>>> extends true ? K : never }[keyof T];",
+];
 let index = 0;
 function check(expected, actual, params = "") {
 	checks.push(`type $check${index++}${params} = Check<${expected}, ${actual}>;`);
 }
 function generic(params = []) {
 	return params.length ? `<${params.join(", ")}>` : "";
+}
+function checkMembers(old, next, params) {
+	// Structural assignment permits missing optional properties and ignores readonly.
+	check(`keyof ${next}`, `keyof ${old}`, params);
+	check(`WriteKeys<${next}>`, `WriteKeys<${old}>`, params);
 }
 function checkCall(item, target, outer = []) {
 	// TS permits dropping parameters in an assignment and treats method parameters
@@ -66,13 +76,21 @@ for (const statement of program.body) {
 		check(`typeof ${old}`, `typeof ${next}`);
 	} else if (item.type === "ClassDeclaration") {
 		check(`Pick<${old}${args}, keyof ${old}${args}>`, next + args, params);
+		checkMembers(old + args, next + args, params);
 		check(`Omit<typeof ${old}, "prototype">`, `typeof ${next}`);
 		const ctors = item.body.body.filter(m => m.kind === "constructor");
 		if (!ctors.length) checks.push(`function $new${index++}${params}(...args: ConstructorParameters<typeof ${old}${args}>) { return new ${next}${args}(...args); }`);
 	} else if (item.type === "TSInterfaceDeclaration" || item.type === "TSTypeAliasDeclaration") {
 		// Consumers can both construct these types and read them back from the runtime.
-		check(old + args, next + args, params);
-		check(next + args, old + args, params);
+		const parameters = item.typeParameters?.params ?? [];
+		for (let n = parameters.filter(p => !p.default).length; n <= parameters.length; n++) {
+			const supplied = parameters.slice(0, n);
+			const scope = generic(supplied.map(text));
+			const actual = generic(supplied.map(p => p.name.name));
+			check(old + actual, next + actual, scope);
+			check(next + actual, old + actual, scope);
+			checkMembers(old + actual, next + actual, scope);
+		}
 	} else {
 		throw Error(`unsupported previous declaration: ${text(item)}`);
 	}
