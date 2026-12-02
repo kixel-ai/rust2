@@ -1,0 +1,12 @@
+[repo]
+# The default shell's profile includes RUST2_TS_SYSROOT. Hermes is built separately.
+cache = [
+    "packages.hermes",
+    "devShells.default",
+    "devShells.android",
+    "devShells.bench",
+    "devShells.build-bench",
+    "devShells.clang",
+    "devShells.lean",
+    "devShells.sanitize",
+]
