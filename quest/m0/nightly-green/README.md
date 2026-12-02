@@ -26,7 +26,7 @@ root cause:
 
 | Job | Since | Cause | Quest |
 |---|---|---|---|
-| Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | [dyn auto-trait order](/quest/m0/nightly-green/ts-auto-trait-order.md) |
+| Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | fixed by [#1165](https://github.com/kixel-ai/rust2/pull/1165) |
 | Shapes in every language | 2026-11-20 | the C, C++, Go, and Swift drivers each called every shape from one function, whose compile ran the runner out of memory | fixed by [#1164](https://github.com/kixel-ai/rust2/pull/1164) |
 | Dispatch coverage (ffi) | 2026-12-01 | rust2-ffi's cold build lists `ffi/release/`, outside its dispatch scope | [ffi's cold build scope](/quest/m0/nightly-green/coverage-ffi-release.md) |
 | Export moq-net to C++ (Apple Clang) | 2026-12-01 | the export step grew from 7 to over 77 minutes | [macOS export time](/quest/m0/nightly-green/macos-export-time.md) |
