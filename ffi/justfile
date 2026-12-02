@@ -42,6 +42,10 @@ nextest := clippy + " cargo nextest run --locked"
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
 moq_rev := "1aa86d5e6d091848cb1848c702a911099706b1a4"
 
+# Deny a future hard error while the moq pin can still move, and ask rustc which native
+# libraries downstream linkers need.
+moq_rustflags := "-D recursion_depth_exceeding_limit --print=native-static-libs"
+
 # swift-collections 1.7.5, whose `UniqueArray` the generated Swift imports.
 swift_collections_rev := "f96b909e1a9e469620bc5037c1e24e00153f376f"
 
@@ -449,7 +453,7 @@ bench-program lang:
     esac
 
 # Export moq's crates' C ABI, build it, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.dart, moq/moq.cs, and moq/moq.ts against it, the last on Hermes and through Node's addon, and compile its C# for Unity, from the pinned moq revision or a checkout.
-moq checkout="": (moq-cpp checkout)
+moq checkout="": (moq-export checkout) moq-cpp-run
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
@@ -506,8 +510,11 @@ moq-node-run:
     deno run --allow-read --allow-ffi target/moq-node/main.ts
     bun target/moq-node/main.ts
 
-# Export and build moq's crates' C ABI as `just ffi moq` does, and run only moq/moq.cpp against it, built by $CXX or the platform's compiler: MSVC's on Windows, from a developer environment.
-moq-cpp checkout="": (moq-export checkout)
+# Export moq's crates' C ABI, build its static library in release, and run moq/moq.cpp against it with $CXX or the platform's compiler: MSVC's on Windows, from a developer environment.
+moq-cpp checkout="": (moq-static checkout) moq-cpp-run
+
+[private]
+moq-cpp-run:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
@@ -522,8 +529,8 @@ moq-cpp checkout="": (moq-export checkout)
     fi
     target/moq-cpp-test
 
-# Export and build moq's crates' C ABI as `just ffi moq` does, and run only moq/moq.swift against it, through Swift on PATH: Apple's on macOS.
-moq-swift checkout="": (moq-export checkout) moq-swift-run
+# Export moq's crates' C ABI, build its static library in release, and run moq/moq.swift against it with Swift on PATH: Apple's on macOS.
+moq-swift checkout="": (moq-static checkout) moq-swift-run
 
 # Build the exported Swift as the module Moq, and run moq/moq.swift against it.
 [private]
@@ -774,10 +781,8 @@ moq-c checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # The lint moq-export denies, and the native libraries; only the static library, which
-    # the C program links, with the glue of every language but Python's, whose symbols
-    # would leave the link undefined.
-    export RUSTFLAGS="-D recursion_depth_exceeding_limit --print=native-static-libs"
+    # Exercise the optional Kotlin and Dart glue in the C gate's static build as well.
+    export RUSTFLAGS="{{ moq_rustflags }}"
     cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,dart 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native
@@ -864,15 +869,23 @@ moq-web checkout="": (standin checkout "web")
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/export/moq-web
     cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml --target wasm32-wasip1 --features web
 
+# Build the C ABI once for the C++ and Swift checks, which share the static library.
+[private]
+moq-static checkout="": (moq-write checkout)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=target/export/moq
+    export RUSTFLAGS="{{ moq_rustflags }}"
+    cargo rustc --locked --quiet --release --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib 2>&1 | tee target/moq-build.log
+    sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
+
 # Export moq's crates' C ABI into target/export/moq and build it, with the libraries a program linking it needs besides in target/moq-native.
 [private]
 moq-export checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # A later nightly makes this future-compat lint a hard error; fail on it in moq's crates
-    # and the glue now, while the pin can still move. rustc prints the native libraries.
-    export RUSTFLAGS="-D recursion_depth_exceeding_limit --print=native-static-libs"
+    export RUSTFLAGS="{{ moq_rustflags }}"
     # The CPython extension's symbols would leave the C programs' links undefined, so it
     # builds apart, before the library they link, and moves beside the Python.
     case "{{ os() }}" in
