@@ -437,8 +437,8 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
-  binding uses. A tagged build checks that rust2 has released it (`package.py std
-  --published`), since its publish may still be queued, or have failed.
+  binding uses. A tagged build checks that rust2 has released a version in that range
+  (`package.py std --published`), since its publish may still be queued, or have failed.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive
   `package.py std` writes beside the export's, and the export writes the runtime's headers

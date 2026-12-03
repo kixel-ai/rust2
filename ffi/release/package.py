@@ -1221,17 +1221,21 @@ def std_check(base=None):
 
 
 def std_published(repo):
-    """The C std package's release in `repo` at this checkout's version, which a tagged export's C
-    archive requires at least: one std.yml has not published, as while it is queued or after it
-    failed, would leave the archive uninstallable, so its absence fails."""
-    version = std_version("c")
-    tag, asset = f"rust2-std-c-v{version}", f"rust2-std-{version}.tar.gz"
-    found = subprocess.run(["gh", "release", "view", tag, "--repo", repo, "--json", "assets"], capture_output=True,
-                           encoding="utf-8")
-    if found.returncode != 0 or asset not in {a["name"] for a in json.loads(found.stdout)["assets"]}:
-        raise SystemExit(f"{repo} has no release {tag} holding {asset}, which this export's C archive requires: "
-                         f"re-run the failed std.yml run on {repo}'s main, then this one\n{found.stderr}")
-    return tag
+    """A C std package release in `repo` within the range a tagged export's C archive requires:
+    this checkout's version up to the next ABI's. One std.yml has not published, as while it is
+    queued or after it failed, would leave the archive uninstallable, so none in range fails. A
+    newer one serves, since std.yml's queue may skip a version a later push replaced."""
+    low, high = std_requirement(std_version("c"))
+    low, high = version_key(low), version_key(high)
+    releases = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases"))
+    for release in (r for page in releases for r in page if not r["draft"]):
+        version = release["tag_name"].removeprefix("rust2-std-c-v")
+        if version == release["tag_name"] or SEMVER.fullmatch(version) is None:
+            continue
+        if low <= version_key(version) < high and f"rust2-std-{version}.tar.gz" in {a["name"] for a in release["assets"]}:
+            return release["tag_name"]
+    raise SystemExit(f"{repo} has released no C std package from {std_version('c')} below {std_requirement(std_version('c'))[1]}, "
+                     f"which this export's C archive requires: re-run the failed std.yml run on {repo}'s main, then this one")
 
 
 STD_C = "rust2_std"
@@ -5021,7 +5025,7 @@ def main():
     action.add_argument("--out", help="the directory each language's package goes under")
     action.add_argument("--check", action="store_true", help="check each package's version, against --base's too")
     action.add_argument("--version", help="print this language's package's version")
-    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released the C package's version")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)

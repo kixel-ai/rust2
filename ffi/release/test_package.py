@@ -1038,18 +1038,24 @@ class Std(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "older than 0.1.1 at HEAD"):
                     package.std_check("HEAD")
 
-    def test_a_tagged_build_needs_the_released_c_package(self):
+    def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):
         version = package.std_version("c")
+        abi, patch = package.std_parts("c", version)
 
-        def gh(assets, code=0):
-            return subprocess.CompletedProcess([], code, json.dumps({"assets": [{"name": a} for a in assets]}), "")
+        def releases(*tags, asset=True):
+            return json.dumps([[{"tag_name": t, "draft": False,
+                                 "assets": [{"name": f"rust2-std-{t.removeprefix('rust2-std-c-v')}.tar.gz"}] if asset else []}
+                                for t in tags]])
 
-        with mock.patch.object(package.subprocess, "run", return_value=gh([f"rust2-std-{version}.tar.gz"])) as run:
-            self.assertEqual(package.std_published("kixel-ai/rust2"), f"rust2-std-c-v{version}")
-            self.assertEqual(run.call_args.args[0][:4], ["gh", "release", "view", f"rust2-std-c-v{version}"])
-        for found in (gh([]), gh([], code=1)):
-            with mock.patch.object(package.subprocess, "run", return_value=found):
-                with self.assertRaisesRegex(SystemExit, f"no release rust2-std-c-v{version}"):
+        newer = f"rust2-std-c-v0.{abi}.{patch + 1}"
+        for found, published in ((releases(f"rust2-std-c-v{version}"), f"rust2-std-c-v{version}"),
+                                 (releases("moq-v1.0.0", newer), newer)):
+            with mock.patch.object(package, "output", return_value=found):
+                self.assertEqual(package.std_published("kixel-ai/rust2"), published)
+        for found in (releases(), releases(f"rust2-std-c-v0.{abi + 1}.0"), releases(f"rust2-std-c-v{version}", asset=False),
+                      *([releases(f"rust2-std-c-v0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=found):
+                with self.assertRaisesRegex(SystemExit, "has released no C std package"):
                     package.std_published("kixel-ai/rust2")
 
     def test_the_c_package_is_the_headers_found_three_ways(self):

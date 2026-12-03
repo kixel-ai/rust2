@@ -878,9 +878,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      # A tagged release's archive requires the C std package of its rust2 checkout's version,
-      # which std.yml publishes from rust2's main: fail here rather than upload one no one can
-      # install while that publish is queued or failed.
+      # A tagged release's archive requires a C std package from its rust2 checkout's version
+      # to the next ABI's, which std.yml publishes from rust2's main: fail here rather than
+      # upload one no one can install while that publish is queued or failed.
       - name: Std package
         if: inputs.tag != ''
         env:
