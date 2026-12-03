@@ -49,6 +49,10 @@ empty directory, from an emptied target directory.
 
 ## Stages
 
+Before timing, a run builds rust2-ffi and rust2-ts in the release profile, as consumers run
+them, and the ffi route's `export` and the ts route's `translate` run the built binary
+directly, apart from cargo. The lean route's `translate` runs `just driver lean`.
+
 - **ffi**: `standin` writes the facade; `export` runs rust2-ffi, a `cargo check` of the
   facade and the moq crates it reaches, then every language's binding and the glue crate,
   unless the last export's are still those of the same inputs;
@@ -247,6 +251,26 @@ was the largest measured stage inside the callback. The whole translation took 1
 and 16.02 s wall (9.50 and 6.94 CPU), including Cargo, rustc outside the callback,
 and time waiting on the shared host. Both edits matched clean output and native Rust.
 
+### What an edit recompiles, and the translator's own build
+
+On 2026-12-03, on the shared x86_64 Linux host at a load of 11 to 36, one round each:
+
+- **The dev glue build after a body edit** recompiled moq-net and every crate above it,
+  qmux, moq-tokio, hang, moq-json, moq-loc, moq-mux, the facade and the glue, each for 15
+  to 35 s of overlapping wall time. `mbx explain --last` names moq-net's new `.rmeta` as
+  every dependent's only changed input. A private body edit still changes that metadata,
+  as it holds each source file's hash and the spans in it, and rustc recompiles a crate's
+  dependents whenever it changes. Upstream work on relinking without rebuilding is
+  [rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265).
+- **The TypeScript translation after a body edit**, sampled with `perf` (no call graphs on
+  this host): rustc's own work was 44% of the samples, rust2-ts's 17%, `tsc` 16%, cargo 10%
+  and libc 7%. The benchmark then ran rust2-ts through `just ts run`, an unoptimized dev
+  build, while the flake's package, which consumers run, builds it for release. Over three
+  body edits and their reversals each, sequentially, both run through `cargo run`, the translation's median CPU time fell
+  from 5.97 to 4.60 s after the body edit and from 6.53 to 5.31 s after the reversal with
+  a release build, which the benchmark now times. Lowering's 2.74 s above was measured on
+  the unoptimized build.
+
 ### The static C caller
 
 On the same Linux host, linking the same 394 MiB debug archive and running the same C
@@ -262,8 +286,16 @@ linking the caller took 3.22 and 0.20 s. These are single rounds on a shared hos
 still determines release latency.
 
 With mbx 1.31.0 learned incremental compilation enabled, strict verification found stale
-source lengths in `api.json` after a dev null edit and a release body reversal. The
-generated bindings matched. The discrepancy also reproduced with only the exporter and
-the dependency edit. Rebuilding moq-net in place restored byte equality. The same sequence
-passed with `MBX_LEARNED_INCREMENTAL=false` and `CARGO_INCREMENTAL=1`.
-[Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)
+source lengths in `api.json` after a dev null edit and a release body reversal. rustc
+copies a crate's last metadata when the queries it encodes are unchanged, but reads the
+source files its spans point into without tracking them. An edit that keeps every item's
+line and column, such as a comment, therefore keeps the old file's length, hash and byte
+offsets. Each benchmark edit appends a comment, so a compile whose previous session had
+the same tokens meets it. Every rust2
+driver now records the local sources beside each crate's incremental session, and stops
+a compile that would reuse metadata from different sources. It then discards that
+session and compiles the crate again ([`driver/src/metadata.rs`](../../driver/src/metadata.rs)).
+On the same Linux host, an export after growing and then shortening a trailing comment in
+`moq-net/src/stats.rs` recorded the previous length, 125273 bytes for a 125229-byte file,
+before the change, and matched the clean export after it. In one round each, the repeated
+compile made that export about 17 CPU seconds slower than the stale one. [Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)

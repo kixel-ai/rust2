@@ -29,10 +29,10 @@ the alternative. Strategy B isn't viable for moq.
 
 ## The prototype
 
-`just ffi standin "" web` writes moq-ffi's stand-in without moq-tokio, which is three facades
-in one:
+The measured revision's `just ffi standin "" web` wrote moq-ffi's stand-in without moq-tokio.
+The prototype used three facades.
 
-- **mono**: the stand-in as it is, re-exporting kio's waiter and clock, moq-net, moq-pattern,
+- **mono**: the stand-in at that pin, re-exporting kio's waiter and clock, moq-net, moq-pattern,
   hang, and moq-mux under the prefix `moq`.
 - **net**: kio's items, moq-net, and moq-pattern alone, under `moqnet`.
 - **mux**: hang and moq-mux alone, under `moqmux`.
@@ -341,7 +341,8 @@ module variant its highest package names. This is one of the open picks in the f
 
 ## Reproducing
 
-From `ffi/`, in the dev shell:
+Use rust2 `00889f4d` and its moq pin `1aa86d5e`. Run these commands from `ffi/` in that
+revision's dev shell.
 
 ```sh
 just standin "" web

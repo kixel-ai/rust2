@@ -2302,8 +2302,9 @@ staged API from other sources. Nightly stages every target moq ships a binding t
 host on the host with its C toolchain, Android's in the Android shell from the runner's NDK,
 and runs `just ffi moq` on Linux over all of them, so an item two targets define
 differently fails it. `moq/moq.c` publishes and subscribes to a moq-net
-track in one process, polling each read, scopes an origin to moq-pattern's patterns and
-hands it to a client to publish, polls its driver until the origin's last owner drops, reads an OpusHead into hang's catalog through moq-mux,
+track in one process, polling each read and checking the returned `Frame` record's timestamp,
+payload, and creation time. It scopes an origin to a set of path prefixes and hands it to a
+client to publish, polls its driver until the origin's last owner drops, reads an OpusHead into hang's catalog through moq-mux,
 sets and reads a field of the catalog lent to C through `catalog::Producer::mutate`, and
 serves a broadcast from a moq-tokio server bound to port 0 to a client that reads it over
 QUIC, both on moq-tokio's fallback runtime, whose threads wake C's. `moq/moq.cpp` does the

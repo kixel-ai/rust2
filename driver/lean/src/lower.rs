@@ -117,13 +117,16 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		if cx.skipped(did) {
 			continue;
 		}
+		// A dependency's bodiless function, which only a path naming it exactly reaches, to be
+		// refused at its span.
+		let no_body = bodiless(tcx, did);
 		let path = match did.is_local() {
 			true => format!("crate::{}", cx.rust_path(did)),
 			false => cx.rust_path(did),
 		};
 		let mut hit = false;
 		for (root, m) in roots.iter().zip(&mut matched) {
-			if path == *root || path.starts_with(&format!("{root}::")) {
+			if path == *root || (!no_body && path.starts_with(&format!("{root}::"))) {
 				*m = true;
 				hit = true;
 			}
@@ -1301,9 +1304,9 @@ impl<'tcx> Cx<'tcx> {
 				"BTreeSet" => format!("(Rust.BTreeSet {})", self.ty(args.type_at(0), span)?),
 				"Duration" => "Rust.Duration".into(),
 				// A map's entry, as a copy of the value at its key, which only a match reads; its
-				// lens writes the map.
+				// lens writes the map. Its arguments are its lifetime, then `K` and `V`.
 				"Entry" if tcx.def_path_str(def.did()).contains("btree_map::") => {
-					format!("(Option {})", self.ty(args.type_at(1), span)?)
+					format!("(Option {})", self.ty(args.type_at(2), span)?)
 				}
 				"VacantEntry" | "OccupiedEntry" if self.entry_handle(ty) => "Unit".into(),
 				"VecDeque" => format!("(Rust.VecDeque {})", self.ty(args.type_at(0), span)?),
@@ -2147,6 +2150,16 @@ impl<'tcx> Cx<'tcx> {
 		if let Some(model) = self.path_model(did) {
 			return self.path_model_text(did, model);
 		}
+		if bodiless(tcx, did) {
+			let kind = match tcx.is_foreign_item(did) {
+				true => "an `extern` function",
+				false => "a trait's required method",
+			};
+			return refuse(
+				span,
+				format!("`{}`, {kind}, has no body to translate", self.rust_path(did)),
+			);
+		}
 		if !tcx.is_mir_available(did) {
 			return refuse(
 				span,
@@ -2194,7 +2207,7 @@ impl<'tcx> Cx<'tcx> {
 		// A trait's default body, whose name the class's field takes: a call through the bound
 		// reaches the field.
 		let mut name = fx.cx.fn_name(did);
-		if fx.cx.tcx.trait_of_assoc(did).is_some() && fx.cx.tcx.impl_of_assoc(did).is_none() {
+		if trait_method(fx.cx.tcx, did) {
 			structure::prime(&mut name);
 		}
 		let mut generics = fx.cx.generic_names(did);
@@ -2469,6 +2482,17 @@ fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
 		&& expn.macro_def_id.is_some_and(|m| Some(m.krate) == core)
 }
 
+/// Whether `did` is a trait's own method, not an impl's: a call reaches its class's field, and a
+/// default body is a definition of its own.
+fn trait_method(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	tcx.trait_of_assoc(did).is_some() && tcx.impl_of_assoc(did).is_none()
+}
+
+/// Whether `did` is a function without a body: an `extern` one, or a trait's without a default.
+fn bodiless(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	tcx.is_foreign_item(did) || (tcx.trait_of_assoc(did).is_some() && !tcx.defaultness(did).has_value())
+}
+
 /// Whether a function is left out of the translation: a derived impl's, which is modeled
 /// structurally where it is called, or `Debug` formatting, which the translation leaves out.
 fn skipped(tcx: TyCtxt<'_>, did: DefId) -> bool {
@@ -2665,6 +2689,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	/// Instantiate the clone arguments the callee needs at this use of its definition.
 	fn clone_args(&mut self, did: DefId, args: GenericArgsRef<'tcx>, span: Span) -> R<String> {
 		let mut text = String::new();
+		// A call through a trait's bound reaches its class's field, which takes none of a default
+		// body's clones.
+		if trait_method(self.cx.tcx, did) {
+			return Ok(text);
+		}
 		let clones = self
 			.cx
 			.shapes
@@ -3621,10 +3650,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			}
 			None => {
 				let local = self.copies.get(&place.local).copied().unwrap_or(place.local);
-				(
-					self.local_var[local.as_usize()].expect("value locals have variables"),
-					place.projection.as_slice(),
-				)
+				// An entry's handle is only the lens a match on `entry` fills, with no variable.
+				let Some(var) = self.local_var[local.as_usize()] else {
+					let msg = match self.cx.entry_handle(self.body.local_decls[local].ty) {
+						true => "a map entry's handle not taken by a match on `entry` is not supported",
+						false => "this value is not supported",
+					};
+					return refuse(span, msg);
+				};
+				(var, place.projection.as_slice())
 			}
 		};
 		let mut ty = place_ty(self.body, tcx, place, place.projection.len() - rest.len());
@@ -4965,6 +4999,69 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		Ok(text)
 	}
 
+	/// Refuse where `declared`, a type in `callee`'s signature, holds an iterator whose items are
+	/// lazy and the type `gargs` makes of it does not, or the other way: an iterator's items are
+	/// lazy when making one may panic, as a type parameter's clone may and the caller's may not,
+	/// so the two Lean types would differ.
+	fn same_laziness(
+		&mut self,
+		callee: DefId,
+		declared: Ty<'tcx>,
+		gargs: GenericArgsRef<'tcx>,
+		verb: &str,
+		span: Span,
+	) -> R<()> {
+		let tcx = self.cx.tcx;
+		let callee_env = TypingEnv::post_analysis(tcx, callee);
+		// An `impl Iterator` as the type it stands for, in the callee and as the caller instantiates it.
+		let declared = tcx
+			.try_normalize_erasing_regions(callee_env, ty::Unnormalized::new_wip(declared))
+			.unwrap_or(declared);
+		let mut walk = declared.walk();
+		while let Some(arg) = walk.next() {
+			let Some(t) = arg.as_type() else { continue };
+			// A closure's Lean type is what it captures; its signature is checked where it is called.
+			if let ty::Closure(_, cargs) = *t.kind() {
+				walk.skip_current_subtree();
+				self.same_laziness(callee, cargs.as_closure().tupled_upvars_ty(), gargs, verb, span)?;
+				continue;
+			}
+			let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
+			let given = match given.has_escaping_bound_vars() {
+				true => given,
+				false => tcx
+					.try_normalize_erasing_regions(self.cx.env, ty::Unnormalized::new_wip(given))
+					.unwrap_or(given),
+			};
+			let outer = std::mem::replace(&mut self.cx.env, callee_env);
+			let lazy = self.cx.iterator(t).map(|(_, lazy)| lazy);
+			self.cx.env = outer;
+			if lazy.is_some_and(|lazy| self.cx.iterator(given).map(|(_, l)| l) != Some(lazy)) {
+				return refuse(
+					span,
+					format!(
+						"{verb} `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
+					),
+				);
+			}
+		}
+		Ok(())
+	}
+
+	/// [`Self::same_laziness`] of closure `did`'s own signature against `cargs`, the instance of it
+	/// called here or passed to a model that calls it.
+	fn closure_laziness(&mut self, did: DefId, cargs: GenericArgsRef<'tcx>, span: Span) -> R<()> {
+		let tcx = self.cx.tcx;
+		let ty::Closure(_, own) = *tcx.type_of(did).instantiate_identity().skip_norm_wip().kind() else {
+			unreachable!("a closure's type is a closure")
+		};
+		let sig = tcx.instantiate_bound_regions_with_erased(own.as_closure().sig());
+		for t in sig.inputs() {
+			self.same_laziness(did, *t, cargs, "passing", span)?;
+		}
+		self.same_laziness(did, sig.output(), cargs, "returning", span)
+	}
+
 	fn local_call(
 		&mut self,
 		callee: DefId,
@@ -4978,28 +5075,13 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let shape = self.cx.shapes.get(&callee);
 		// A call through a trait's bound reaches its class's field, which is always in `Rust.M`,
 		// whatever the shape of a default body.
-		let through_class = tcx.trait_of_assoc(callee).is_some() && tcx.impl_of_assoc(callee).is_none();
+		let through_class = trait_method(tcx, callee);
 		let monadic = through_class || shape.is_none_or(|s| s.monadic || s.failed);
-		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
-		// An iterator's items are lazy when making one may panic, as a type parameter's clone
-		// may and its argument's may not, so the callee's Lean type would differ from the caller's.
-		let inputs = sig.inputs().iter().map(|t| ("passing", *t));
-		for (verb, pty) in inputs.chain([("returning", sig.output())]) {
-			for t in pty.walk().filter_map(|a| a.as_type()) {
-				let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
-				let outer = std::mem::replace(&mut self.cx.env, TypingEnv::post_analysis(tcx, callee));
-				let declared = self.cx.iterator(t).map(|(_, lazy)| lazy);
-				self.cx.env = outer;
-				if declared.is_some_and(|lazy| self.cx.iterator(given).map(|(_, l)| l) != Some(lazy)) {
-					return refuse(
-						span,
-						format!(
-							"{verb} `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
-						),
-					);
-				}
-			}
+		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(callee).instantiate_identity().skip_norm_wip());
+		for pty in sig.inputs() {
+			self.same_laziness(callee, *pty, gargs, "passing", span)?;
 		}
+		self.same_laziness(callee, sig.output(), gargs, "returning", span)?;
 		let mut text = self.callee_text(callee, gargs, span)?;
 		let mut reads = Vec::new();
 		let mut writebacks = Vec::new();
@@ -5204,6 +5286,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(span, "calling a closure that changes what it captures is not supported");
 				}
 				self.cx.ty(callee, span)?;
+				self.closure_laziness(did, cargs, span)?;
 				let env = receiver(self)?;
 				let text = format!("{} {}", self.closure_name(did, cargs, span)?, env.paren());
 				let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);

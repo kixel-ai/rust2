@@ -52,13 +52,14 @@ CALLS = [
 	("field", "`info.priority`, a primitive `pub` field: a leaf"),
 	("hop:call", "Dart only: the handle call while Rust holds a closure, on a worker"),
 	("hop:field", "Dart only: the field then, a leaf call on the isolate's thread"),
-	("write", "`group.write_frame(at, frame)`, 100 B"),
+	("write", "write 100 B `Frame` records with one timestamp per group"),
 	("stamped", "the same, with a new `Timestamp` each"),
 	("ready", "a 100 B frame written and read, ready"),
 	("woken", "the same, read after a wake"),
 	("loop", "one managed reader and writer, including their handoff; Go writes only after the read pends"),
 	("drained", "Swift only: one reader on a drained executor, no writer handoff"),
-	("payload", "`frame.payload`, 100 B"),
+	("payload", "`frame.payload` getter, 100 B"),
+	("payload-byte", "first byte of the returned payload, 100 B"),
 ]
 
 # What a language does in place of a case it cannot run, printed in that case's cell.
@@ -277,8 +278,10 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 		return f"{number(values[i])} ({values[2]:.0f})"
 
 	thru = [(key, name) for key, name in langs if (key, f"mbps:{SIZES[0]}") in median]
-	payloads = sorted({int(case.split(":")[1]) for _, case in median if case.startswith("payload:")})
-	sized = [(key, name) for key, name in langs if any((key, f"payload:{n}") in median for n in payloads)]
+	sized_cases = [
+		("payload", "`frame.payload` getter by size", "call"),
+		("ready-read", "Ready frame read by payload size, including reader setup and close", "read"),
+	]
 	for i, clock, rate in [(1, "CPU", "MB per CPU second"), (0, "wall", "MB/s")]:
 		print(f"### Calls (ns per call, {clock} time; load average)\n")
 		header = ["call"] + [name for _, name in langs]
@@ -290,10 +293,14 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 		rows = [[LABELS[n]] + [cell(lang, f"mbps:{n}", i) for lang, _ in thru] for n in SIZES]
 		print(table(header, rows))
 		print()
-		if sized:
-			print(f"### `frame.payload` by size (ns per call, {clock} time; load average)\n")
+		for prefix, label, unit in sized_cases:
+			payloads = sorted({int(case.split(":")[1]) for _, case in median if case.startswith(f"{prefix}:")})
+			if not payloads:
+				continue
+			sized = [(key, name) for key, name in langs if any((key, f"{prefix}:{n}") in median for n in payloads)]
+			print(f"### {label} (ns per {unit}, {clock} time; load average)\n")
 			header = ["payload"] + [name for _, name in sized]
-			rows = [[LABELS[n]] + [cell(lang, f"payload:{n}", i) for lang, _ in sized] for n in payloads]
+			rows = [[LABELS[n]] + [cell(lang, f"{prefix}:{n}", i) for lang, _ in sized] for n in payloads]
 			print(table(header, rows))
 			print()
 
