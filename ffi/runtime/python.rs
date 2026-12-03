@@ -1512,7 +1512,8 @@ pub fn addr_v6_out(addr: rt::SocketAddrV6) -> R<Obj> {
 }
 
 pub fn addr_out(addr: rt::SocketAddr) -> R<Obj> {
-	socket_out(addr.lift())
+	// SAFETY: Rust handed it over, as `lower` writes it, with the member its `v6` names.
+	socket_out(unsafe { addr.lift() })
 }
 
 /// A socket address as Python's `socket` module writes one.
@@ -1581,7 +1582,8 @@ fn address_in(obj: *mut PyObject, family: Family) -> R<std::net::IpAddr> {
 }
 
 pub fn ip_out(ip: rt::IpAddr) -> R<Obj> {
-	address_out(ip.lift())
+	// SAFETY: Rust handed it over, as `lower` writes it, with the member its `v6` names.
+	address_out(unsafe { ip.lift() })
 }
 
 pub fn ipv4_out(ip: rt::Ipv4Addr) -> R<Obj> {
@@ -2932,8 +2934,12 @@ unsafe fn returned_obj(obj: *mut PyObject) -> *mut ReturnedObj {
 }
 
 /// A waker Rust returned, as a `Waker` whose node is a `Returned`.
-pub fn waker_out(waker: rt::Waker) -> R<Obj> {
-	let waker = waker.lift();
+///
+/// # Safety
+/// As [`rt::Waker::lift`]'s.
+pub unsafe fn waker_out(waker: rt::Waker) -> R<Obj> {
+	// SAFETY: the caller's contract.
+	let waker = unsafe { waker.lift() };
 	let returned = RETURNED.get().expect("made with the module").ptr().cast();
 	// SAFETY: the thread is attached, `returned` is `Returned`, and `T_WAKER` the `Waker` class.
 	unsafe {
