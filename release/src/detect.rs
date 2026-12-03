@@ -121,21 +121,51 @@ impl Repo<'_> {
 		Ok(String::from_utf8(output.stdout)?.trim().to_string())
 	}
 
-	/// The files `cargo package` would ship from the workspace at `rev`, relative to the crate.
-	fn packaged_at(&self, rev: &str, name: &str) -> Result<BTreeSet<String>> {
+	/// The root manifest of the workspace the crate in `dir` belonged to at `rev`: the nearest
+	/// manifest at or above it with a `[workspace]` table, or its own if none has one.
+	fn workspace_at(&self, rev: &str, dir: &str) -> Result<Option<String>> {
+		let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+		loop {
+			let path = manifest_path(&parts.join("/"));
+			if let Some(text) = self.show(rev, &path)?
+				&& text.parse::<toml::Table>().is_ok_and(|t| t.contains_key("workspace"))
+			{
+				return Ok(Some(text));
+			}
+			if parts.pop().is_none() {
+				return self.show(rev, &manifest_path(dir));
+			}
+		}
+	}
+
+	/// The files `cargo package` would ship of the crate in `dir` at `rev`, relative to the crate.
+	fn packaged_at(&self, rev: &str, dir: &str, name: &str) -> Result<BTreeSet<String>> {
 		let scratch = tempfile::tempdir().context("creating a scratch directory")?;
 		let tree = scratch.path().join("tree");
 		let tree_arg = tree.to_str().context("a non-UTF-8 scratch path")?;
 		self.git(&["worktree", "add", "--detach", "--quiet", tree_arg, rev])?;
-		let listed = relative(self.root, self.workspace).and_then(|dir| self.packaged(&tree.join(dir), name));
+		// Cargo finds the crate's workspace from its own manifest, wherever that was at `rev`; a
+		// member in a submodule needs the submodule checked out.
+		let listed = (|| {
+			if tree.join(".gitmodules").exists() {
+				let status = Command::new("git")
+					.arg("-C")
+					.arg(&tree)
+					.args(["submodule", "update", "--init", "--recursive", "--quiet"])
+					.status()
+					.context("running git submodule update")?;
+				ensure!(status.success(), "checking out submodules at {rev} failed");
+			}
+			self.packaged(&tree.join(dir), name)
+		})();
 		let removed = self.git(&["worktree", "remove", "--force", tree_arg]);
 		let listed = listed?;
 		removed?;
 		Ok(listed)
 	}
 
-	/// The files `cargo package` would ship from the workspace at `workspace`, relative to the crate.
-	fn packaged(&self, workspace: &Path, name: &str) -> Result<BTreeSet<String>> {
+	/// The files `cargo package` would ship of the crate whose manifest is in `dir`, relative to it.
+	fn packaged(&self, dir: &Path, name: &str) -> Result<BTreeSet<String>> {
 		let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 			// A plan reads the working tree, which may be dirty, and must not rewrite the lockfile.
 			.args([
@@ -148,7 +178,7 @@ impl Repo<'_> {
 				name,
 				"--manifest-path",
 			])
-			.arg(workspace.join("Cargo.toml"))
+			.arg(dir.join("Cargo.toml"))
 			.output()
 			.context("running cargo package --list")?;
 		ensure!(
@@ -195,7 +225,7 @@ impl Repo<'_> {
 			.filter(|inner| *inner != "Cargo.toml" && code(inner))
 			.collect();
 		if !candidates.is_empty() {
-			let packaged = self.packaged(self.workspace, &krate.name)?;
+			let packaged = self.packaged(&krate.dir, &krate.name)?;
 			let deleted: Vec<&&String> = candidates
 				.iter()
 				.filter(|inner| !krate.dir.join(inner).exists())
@@ -204,7 +234,7 @@ impl Repo<'_> {
 			let tagged = if deleted.is_empty() {
 				BTreeSet::new()
 			} else {
-				self.packaged_at(&base, &krate.name)?
+				self.packaged_at(&base, &dir, &krate.name)?
 			};
 			for inner in candidates {
 				if packaged.contains(inner) || tagged.contains(inner) {
@@ -216,22 +246,13 @@ impl Repo<'_> {
 		changes.manifest = manifest_changes(krate, entry);
 		// The manifest's other build settings, with what it inherits from the workspace resolved,
 		// so an edition change in `[workspace.package]` counts too.
-		let manifest = if dir.is_empty() {
-			"Cargo.toml".to_string()
-		} else {
-			format!("{dir}/Cargo.toml")
-		};
-		let root_dir = relative(self.root, self.workspace)?;
-		let root = if root_dir.is_empty() {
-			"Cargo.toml".to_string()
-		} else {
-			format!("{root_dir}/Cargo.toml")
-		};
+		let manifest = manifest_path(&dir);
+		let root = manifest_path(&relative(self.root, self.workspace)?);
 		let after = std::fs::read_to_string(krate.dir.join("Cargo.toml"))?;
 		let after_root = std::fs::read_to_string(self.workspace.join("Cargo.toml"))?;
 		let now = view(&after, &after_root).with_context(|| format!("parsing {manifest}"))?;
 		// The resolved manifest fields that differ from the published baseline.
-		let differ: BTreeSet<Vec<String>> = match (self.show(&base, &manifest)?, self.show(&base, &root)?) {
+		let differ: BTreeSet<Vec<String>> = match (self.show(&base, &manifest)?, self.workspace_at(&base, &dir)?) {
 			(Some(before), Some(before_root)) => {
 				let before = view(&before, &before_root).with_context(|| format!("parsing {manifest} at {base}"))?;
 				if settings(&before) != settings(&now) {
@@ -300,6 +321,15 @@ impl Repo<'_> {
 			});
 		}
 		Ok(changes)
+	}
+}
+
+/// The manifest in `dir`, both relative to the repository.
+fn manifest_path(dir: &str) -> String {
+	if dir.is_empty() {
+		"Cargo.toml".to_string()
+	} else {
+		format!("{dir}/Cargo.toml")
 	}
 }
 
@@ -541,34 +571,52 @@ fn view(manifest: &str, root: &str) -> Result<BTreeMap<Field, toml::Value>> {
 	}
 	for table in deps {
 		for (name, value) in table.iter_mut() {
-			if !inherits(value) {
-				continue;
-			}
-			let mut resolved = match section("dependencies").and_then(|d| d.get(name.as_str())) {
-				Some(toml::Value::String(version)) => {
-					toml::Table::from_iter([("version".to_string(), version.clone().into())])
-				}
-				Some(toml::Value::Table(t)) => t.clone(),
-				_ => continue,
-			};
-			for (key, local) in value.as_table().into_iter().flatten() {
-				match key.as_str() {
-					"workspace" => {}
-					"features" => {
-						let mut features: Vec<toml::Value> = resolved
-							.get("features")
-							.and_then(toml::Value::as_array)
-							.cloned()
-							.unwrap_or_default();
-						features.extend(local.as_array().cloned().unwrap_or_default());
-						resolved.insert(key.clone(), features.into());
+			if inherits(value) {
+				let mut resolved = match section("dependencies").and_then(|d| d.get(name.as_str())) {
+					Some(toml::Value::String(version)) => {
+						toml::Table::from_iter([("version".to_string(), version.clone().into())])
 					}
-					_ => {
-						resolved.insert(key.clone(), local.clone());
+					Some(toml::Value::Table(t)) => t.clone(),
+					_ => continue,
+				};
+				let defaults_off = |t: &toml::Table| {
+					t.get("default-features")
+						.or_else(|| t.get("default_features"))
+						.and_then(toml::Value::as_bool)
+						== Some(false)
+				};
+				let base_defaults_off = defaults_off(&resolved);
+				for (key, local) in value.as_table().into_iter().flatten() {
+					match key.as_str() {
+						"workspace" => {}
+						"features" => {
+							let mut features: Vec<toml::Value> = resolved
+								.get("features")
+								.and_then(toml::Value::as_array)
+								.cloned()
+								.unwrap_or_default();
+							features.extend(local.as_array().cloned().unwrap_or_default());
+							resolved.insert(key.clone(), features.into());
+						}
+						// Cargo ignores a member's `default-features = false` unless the workspace
+						// entry turns defaults off too, so the workspace's setting stands.
+						"default-features" | "default_features" if !base_defaults_off => {}
+						_ => {
+							resolved.insert(key.clone(), local.clone());
+						}
 					}
 				}
+				*value = resolved.into();
 			}
-			*value = resolved.into();
+			// One spelling per requirement, as the index comparison normalizes them.
+			if let toml::Value::String(version) = value {
+				*value = toml::Table::from_iter([("version".to_string(), version.clone().into())]).into();
+			}
+			if let Some(toml::Value::String(version)) = value.get_mut("version")
+				&& let Ok(req) = VersionReq::parse(version)
+			{
+				*version = req.to_string();
+			}
 		}
 	}
 	let mut leaves = BTreeMap::new();
@@ -583,6 +631,10 @@ fn inherits(value: &toml::Value) -> bool {
 
 fn flatten(path: &mut Field, value: &toml::Value, leaves: &mut BTreeMap<Field, toml::Value>) {
 	match value {
+		// An explicit empty table, such as `[lib]`, still declares something.
+		toml::Value::Table(table) if table.is_empty() && !path.is_empty() => {
+			leaves.insert(path.clone(), value.clone());
+		}
 		toml::Value::Table(table) => {
 			for (key, value) in table {
 				path.push(key.clone());
@@ -627,13 +679,39 @@ mod tests {
 		let crate_toml = "[package]\nname = \"a\"\n[dependencies]\naxum = { workspace = true, features = [\"ws\"] }\n";
 		let view = view(crate_toml, root).unwrap();
 		let field = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Field>();
-		assert_eq!(view[&field(&["dependencies", "axum", "version"])], "0.8".into());
+		assert_eq!(view[&field(&["dependencies", "axum", "version"])], "^0.8".into());
 		assert_eq!(
 			view[&field(&["dependencies", "axum", "features"])],
 			toml::Value::Array(vec!["tokio".into(), "ws".into()])
 		);
 		// A root entry the crate does not use is no field of its own.
 		assert!(view.keys().all(|k| !k.contains(&"pkcs8".to_string())));
+		// Equivalent spellings of one requirement are one field value.
+		let caret = root.replace("version = \"0.8\"", "version = \"^0.8\"");
+		assert_eq!(super::view(crate_toml, &caret).unwrap(), view);
+
+		// A member's `default-features = false` stands only where the workspace entry turns them off.
+		let member = "[package]\nname = \"a\"\n[dependencies]\naxum = { workspace = true, default-features = false }\n";
+		let defaults = |root: &str| {
+			super::view(member, root)
+				.unwrap()
+				.get(&field(&["dependencies", "axum", "default-features"]))
+				.cloned()
+		};
+		assert_eq!(defaults("[workspace.dependencies]\naxum = \"0.8\"\n"), None);
+		assert_eq!(
+			defaults("[workspace.dependencies]\naxum = { version = \"0.8\", default-features = false }\n"),
+			Some(false.into())
+		);
+	}
+
+	#[test]
+	fn empty_target_table_counts() {
+		let bin = "[package]\nname = \"a\"\nautolib = false\n[[bin]]\nname = \"a\"\n";
+		assert_ne!(
+			targets(&format!("{bin}[lib]\n"), "").unwrap(),
+			targets(bin, "").unwrap()
+		);
 	}
 
 	#[test]
