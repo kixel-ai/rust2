@@ -1065,6 +1065,10 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 			"the C++{standard} payloads differ from the native ones"
 		),
 	}
+	// Each allocation of a call that is not `async` fails before Rust starts it.
+	if !plain {
+		native_case(&exe, Some("eager"), true);
+	}
 	native_case(&exe, Some("lifetimes"), true);
 	native_case(&exe, Some("checks"), true);
 	let rehomed = native_case(&exe, Some("rehomed"), true);
@@ -1073,6 +1077,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
+		("payload moved from", "api_awaited_poll: a future is null"),
 		(
 			"shared moved out",
 			"api_Gauge_into_level: a handle's value was moved out",

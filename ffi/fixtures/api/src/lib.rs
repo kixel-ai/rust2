@@ -1839,6 +1839,20 @@ where
 	future.await
 }
 
+static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// `future`, counted in `starts` as the call is made, before any poll: a function that is
+/// not `async` starting work the caller cannot take back.
+pub fn started<F: IntoFuture>(future: F) -> impl Future<Output = F::Output> {
+	STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+	future.into_future()
+}
+
+/// How many calls of `started` were made.
+pub fn starts() -> u32 {
+	STARTS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
 /// outputs of their own.
 pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {

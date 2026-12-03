@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <cerrno>
 #include <chrono>
@@ -23,6 +24,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #if defined(__cpp_exceptions)
 #include <stdexcept>
@@ -1283,6 +1285,17 @@ int broken(const char *which) {
 		api::waker waker([]() {});
 		recv.poll(waker);
 		recv.poll(waker);
+	} else if (std::strcmp(which, "payload moved from") == 0) {
+		struct ready {
+			std::optional<std::uint32_t> poll(const api::waker &) noexcept {
+				return 1;
+			}
+		};
+		api::awaited_future<std::uint32_t> f = api::awaited(ready{});
+		api::awaited_future<std::uint32_t> &same = f;
+		api::awaited_future<std::uint32_t> g = std::move(f);
+		api::waker waker([]() {});
+		(void)same.poll(waker);
 	} else if (std::strcmp(which, "null view") == 0) {
 		api::len(api::view(nullptr, 1));
 	} else if (std::strcmp(which, "lent ledger") == 0) {
@@ -1534,7 +1547,53 @@ int payloads() {
 	return 0;
 }
 
+#if defined(__cpp_exceptions)
+// How many allocations from now the one that fails is, none at 0.
+std::atomic<int> fail_in{0};
+
+// A call of a function that is not `async`, each of whose allocations fails in turn: each
+// failure throws before Rust starts the call, and the call made once none fails starts once.
+int eager() {
+	for (int n = 1;; n++) {
+		std::uint32_t before = api::starts();
+		counted<std::uint32_t> input(nullptr, 1, 3);
+		fail_in.store(n);
+		try {
+			auto started = api::started(std::move(input));
+			fail_in.store(0);
+			check(api::starts() == before + 1, "a call starts once");
+			check(std::move(started).get() == 3, "a started call finishes");
+			return 0;
+		} catch (const std::bad_alloc &) {
+			fail_in.store(0);
+			check(api::starts() == before, "a failed allocation leaves the call unstarted");
+		}
+	}
+}
+#endif
+
 } // namespace
+
+#if defined(__cpp_exceptions)
+void *operator new(std::size_t size) {
+	int left = fail_in.load();
+	if (left > 0 && fail_in.fetch_sub(1) == 1) {
+		throw std::bad_alloc();
+	}
+	if (void *p = std::malloc(size ? size : 1)) {
+		return p;
+	}
+	throw std::bad_alloc();
+}
+
+void operator delete(void *p) noexcept {
+	std::free(p);
+}
+
+void operator delete(void *p, std::size_t) noexcept {
+	std::free(p);
+}
+#endif
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
@@ -1547,6 +1606,11 @@ int main(int argc, char **argv) {
 	if (argc > 1 && std::strcmp(argv[1], "payloads") == 0) {
 		return payloads();
 	}
+#if defined(__cpp_exceptions)
+	if (argc > 1 && std::strcmp(argv[1], "eager") == 0) {
+		return eager();
+	}
+#endif
 	if (argc > 1 && std::strcmp(argv[1], "lifetimes") == 0) {
 		return lifetimes();
 	}

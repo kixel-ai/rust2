@@ -2240,6 +2240,7 @@ export declare function p_local_or_new_later(f: number, w$: number): [boolean, L
 export declare function p_log_later(f: number, w$: number): [boolean, boolean];
 export declare function p_parse_later(f: number, w$: number): [boolean, rt.Result<number, string>];
 export declare function p_poll_tripled(f: number, w$: number): [boolean, number];
+export declare function p_started(f: number, w$: number): [boolean, void];
 export declare function p_unescaped_later(f: number, w$: number): [boolean, string];
 export declare function p_unescaped_maybe(f: number, w$: number): [boolean, string | undefined];
 export declare function p_within(f: number, w$: number): [boolean, rt.Result<undefined, Error_>];
@@ -2912,6 +2913,8 @@ export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
 export declare function awaited(future: Promise<unknown>): rt.Call<void>;
 export declare function awaitedSend(future: Promise<unknown>): rt.Call<void>;
+export declare function started(future: Promise<unknown>): rt.Call<void>;
+export declare function starts(): number;
 export declare function both(first: Promise<unknown>, second: Promise<unknown>): rt.Call<void>;
 export declare function consume(future: Promise<unknown>): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;

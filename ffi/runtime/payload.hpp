@@ -133,22 +133,33 @@ struct tagged {
 	}
 };
 
-// `f`, the Rust future of a call whose inputs produce `T`, tagged with this module's tag
-// of `T`, or freed through `free` if tagging it throws.
-template <class T, class Raw>
-tagged<Raw> *tag_call(Raw *f, void (*free)(Raw *)) {
-#if defined(__cpp_exceptions)
-	try {
-		return new tagged<Raw>{f, &kept<T>::tag, &tagged<Raw>::destroy};
-	} catch (...) {
-		free(f);
-		throw;
+// A `tagged` allocated before the Rust call it holds, so no allocation fails once Rust has
+// started the call, freed unless `install` hands it over.
+template <class Raw>
+class tagging {
+	tagged<Raw> *t_;
+
+public:
+	explicit tagging(tagged<Raw> *t) noexcept : t_(t) {}
+	tagging(const tagging &) = delete;
+	tagging &operator=(const tagging &) = delete;
+	~tagging() {
+		if (t_) {
+			t_->release(t_);
+		}
 	}
-#else
-	// Without exceptions, a failed allocation terminates, leaving nothing to free.
-	(void)free;
-	return new tagged<Raw>{f, &kept<T>::tag, &tagged<Raw>::destroy};
-#endif
+
+	// `f`, the Rust future of the call, tagged.
+	tagged<Raw> *install(Raw *f) noexcept {
+		t_->f = f;
+		return ::std::exchange(t_, nullptr);
+	}
+};
+
+// The tagging of a call whose inputs produce `T`, with this module's tag of `T`.
+template <class T, class Raw>
+tagging<Raw> tag_call() {
+	return tagging<Raw>(new tagged<Raw>{nullptr, &kept<T>::tag, &tagged<Raw>::destroy});
 }
 
 // Releases a payload through its own `free`, in the module that made it.
@@ -170,11 +181,15 @@ decltype(auto) unpack(c_payload payload, const void *expected, K k) {
 	}
 	released guard{payload};
 	auto *held = static_cast<kept<T> *>(payload.data);
-#if defined(__cpp_exceptions)
+	// A module built with exceptions may have made the payload of a call this one, built
+	// without, polls.
 	if (held->error) {
+#if defined(__cpp_exceptions)
 		::std::rethrow_exception(held->error);
-	}
+#else
+		fail("an input future raised an exception, which a build without exceptions cannot rethrow");
 #endif
+	}
 	if constexpr (::std::is_void_v<T>) {
 		return k();
 	} else {

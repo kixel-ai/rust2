@@ -2043,10 +2043,14 @@ impl<'a> Header<'a> {
 		}
 		if let Some(future) = &export.future {
 			match function.ok == Type::Payload {
-				true => body.push(format!(
-					"return {d}::access::wrap<{ret}>({d}::tag_call<{}>({call}, &::{}));",
-					self.payload, future.free.name
-				)),
+				// Tagged before the call, which may start work Rust cannot take back.
+				true => {
+					body.push(format!(
+						"auto c_tagged_ = {d}::tag_call<{}, ::{}>();",
+						self.payload, future.handle
+					));
+					body.push(format!("return {d}::access::wrap<{ret}>(c_tagged_.install({call}));"));
+				}
 				false => body.push(format!("return {d}::access::wrap<{ret}>({call});")),
 			}
 		} else {
@@ -2294,7 +2298,8 @@ impl<'a> Header<'a> {
 		};
 		let payload = function.ok == Type::Payload;
 		// A payload's future is Rust's beside the tag its payload is checked against.
-		let f = if payload { "f->f" } else { "f" };
+		// A moved-from future's is null, which Rust's poll refuses.
+		let f = if payload { "f ? f->f : nullptr" } else { "f" };
 		let mut args = vec![f.to_string(), "w".to_string()];
 		args.extend(outs.iter().map(|(name, _)| format!("&c_{name}_")));
 		// A poll on another thread than a future's that is not `Send` aborts, as C++ throws

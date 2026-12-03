@@ -21,6 +21,7 @@ Decided 2026-12-01 (maintainer, `/quest-import` interview):
 - ✅ Land the generic payload ABI with C and C++ first, fully generic and with `on_error` proven, while the other seven bindings pass an empty payload and keep their surfaces; this quest then covers their remaining work. The maintainer rejected landing all nine bindings in one PR. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7385944753)
 - ✅ Offer the payload only for an output the bounds leave free, which no other parameter or bound names; refuse a bound equating two futures' outputs, and one fixing an output as `Box<dyn Any + Send + Sync>`, with a source span. Count a binding's own future input as throwing, and tag `<prefix>_payload` with its producer so a binding checks it before reading the data. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7390525508)
 - ✅ Refuse a concrete `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` parameter with a source span, read a bound on `<F as IntoFuture>::IntoFuture` as part of `F`, and have a returned C++ future check its payload against the tag of the module that made the call. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7394177022)
+- ✅ Pass a moved-from C++ payload future's null handle to Rust's own null-future abort, check a payload's stored exception in every build and abort where it cannot be rethrown, and allocate the tag wrapper before the Rust call. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7394804931)
 
 Guidance:
 

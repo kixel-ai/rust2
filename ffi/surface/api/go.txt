@@ -257,6 +257,8 @@ func Spell(filter *p_tracingcore.Level) string
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
+func Started(ctx context.Context, future func(context.Context)) error
+func Starts() uint32
 func Stored(receipt *Receipt) (uint32, error)
 func StoredText(stored string) (string, error)
 func Stray() string
