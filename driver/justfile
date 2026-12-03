@@ -2,7 +2,7 @@
 #
 # The driver front end, invoked from the repo root as `just driver <recipe>`.
 # Its own workspace on ts/rust-toolchain.toml's nightly, which the dev shell exports as
-# RUST2_TS_TOOLCHAIN; without it, rustup reads the same file through the link here.
+# RUST2_TS_TOOLCHAIN; without it, rustup reads its copy here.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 

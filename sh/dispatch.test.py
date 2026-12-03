@@ -128,6 +128,10 @@ class SelectTests(unittest.TestCase):
         self.change("ts/rust-toolchain.toml")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
+    def test_a_nightly_bump_selects_every_project_on_it(self):
+        self.change(*(f"{d}/rust-toolchain.toml" for d in ("ts", "driver", "ffi", "go")))
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "go", "ts"])
+
     def test_a_go_diff_with_a_shared_input_still_selects_go(self):
         self.change("go/src/lib.rs", "flake.nix")
         self.assertEqual(self.select(), [m for m in EVERYTHING if m != "lean"])

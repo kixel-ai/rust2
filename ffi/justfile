@@ -2,7 +2,7 @@
 #
 # The C exporter, invoked from the repo root as `just ffi <recipe>`. Its crates are their
 # own workspace on ts/rust-toolchain.toml's nightly, which the dev shell exports as
-# RUST2_TS_TOOLCHAIN; without it, rustup reads the same file through the link here.
+# RUST2_TS_TOOLCHAIN; without it, rustup reads its copy here.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -66,7 +66,6 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo fmt --check
     cargo shear
     cargo sort --workspace --check --no-format

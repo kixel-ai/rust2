@@ -36,8 +36,8 @@ declare -A scope=(
     [release]='^(ffi/(release/|runtime/std/)|LICENSE-)'
     # The model checker, on the repo's stable toolchain.
     [kla]="^(kla/|$justs)"
-    # The driver and ffi link ts's toolchain, and both of the others build on
-    # the driver's front end.
+    # The driver and ffi build on ts's toolchain, which each holds a copy of, and both of
+    # the others build on the driver's front end.
     [driver]="^(driver/|ts/rust-toolchain\\.toml$|$justs)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose.
     [ffi]="^(ffi/|driver/|ts/rust-toolchain\\.toml$|$justs)"
@@ -149,8 +149,25 @@ check_lint() {
     shfmt -d "${scripts[@]}"
     taplo format --check
     nixfmt --check flake.nix
+    # rustup reads the nightly from the nearest rust-toolchain.toml, and a Windows checkout
+    # has no symlinks, so each nightly project holds a copy of ts/'s: fail on any drift.
+    local copy
+    for copy in driver ffi go; do
+        if [[ -L "$copy/rust-toolchain.toml" ]] || ! cmp -s ts/rust-toolchain.toml "$copy/rust-toolchain.toml"; then
+            echo "error: $copy/rust-toolchain.toml is not a copy of ts/rust-toolchain.toml: cp ts/rust-toolchain.toml $copy/" >&2
+            return 1
+        fi
+    done
 }
 check_quest() { quest check; }
+# rust2-std, its own workspace on the repo's stable toolchain, which the dev shell's PATH holds.
+check_release() {
+    local std=ffi/runtime/std
+    cargo clippy --locked --manifest-path "$std/Cargo.toml" --all-targets --all-features -- -D warnings
+    cargo fmt --check --manifest-path "$std/Cargo.toml"
+    cargo shear "$std"
+    cargo sort --check --no-format "$std"
+}
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
