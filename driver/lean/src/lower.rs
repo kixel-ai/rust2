@@ -2155,7 +2155,10 @@ impl<'tcx> Cx<'tcx> {
 				true => "an `extern` function",
 				false => "a trait's required method",
 			};
-			return refuse(span, format!("`{}`, {kind}, has no body to translate", self.rust_path(did)));
+			return refuse(
+				span,
+				format!("`{}`, {kind}, has no body to translate", self.rust_path(did)),
+			);
 		}
 		if !tcx.is_mir_available(did) {
 			return refuse(
