@@ -20,6 +20,21 @@ Guidance:
 - For returned iterators whose laziness is observable or not proven pure (impure `Filter`, custom iterators with side effects or panics, infinite or stateful iterators), export a lazy iterator handle with `next()` and borrow tracking tied to the borrowed receiver's lifetime (checked at runtime via the borrow table and disposable in every binding, matching Rust drop order and borrow exclusivity).
 - Prove exact laziness, short-circuit panic avoidance, borrow exclusivity while live, and drop order with differential tests against native Rust in `ffi/fixtures/api` across every binding.
 
+## Waiting
+
+- Maintainer: Which build configurations may use eager collection when the effect proof checked the compiled predicate?
+  - Require a matching export configuration (Recommended) - Use the fast path under the proven configuration and diagnose other builds with re-export instructions.
+  - Prove a set of build configurations - Share one ABI across the set when all of its proofs agree.
+- Maintainer: Should the eager proof cover item conversion as well as traversal? Cloning a moq catalog config can share observable `Bytes` backing storage.
+  - Prove conversion too (Recommended) - Keep the handle until its conversions can also run early without observable effects.
+  - Use bulk snapshots for pure traversal - Keep the arrays and make early conversion part of their API contract.
+- Maintainer: How should an exported item keep a borrow of the iterator's source when the item can outlive the iterator?
+  - Retain source loans in yielded handles (Recommended) - Preserve the item's lifetime independently of the iterator.
+  - Refuse lifetime-bearing items with a source span - Keep the supported item shapes and defer exporting these borrows.
+- Maintainer: Which handle should a factory return when its named Rust iterator type already has bindings for inherent methods?
+  - Preserve named iterator APIs (Recommended) - Add trait `next()` to existing object bindings where possible and use factory-specific handles for other iterators.
+  - Return factory-specific handles for all lazy returns - Require callers of existing inherent methods to migrate.
+
 ## Closes
 
 - [#1173](https://github.com/kixel-ai/rust2/issues/1173)
