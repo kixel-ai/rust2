@@ -117,17 +117,16 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		if cx.skipped(did) {
 			continue;
 		}
-		// A dependency's bodiless functions, an `extern` one and a trait's without a default, which
-		// only a path naming one exactly reaches, to be refused at its span.
-		let bodiless =
-			tcx.is_foreign_item(did) || (tcx.trait_of_assoc(did).is_some() && !tcx.defaultness(did).has_value());
+		// A dependency's bodiless function, which only a path naming it exactly reaches, to be
+		// refused at its span.
+		let no_body = bodiless(tcx, did);
 		let path = match did.is_local() {
 			true => format!("crate::{}", cx.rust_path(did)),
 			false => cx.rust_path(did),
 		};
 		let mut hit = false;
 		for (root, m) in roots.iter().zip(&mut matched) {
-			if path == *root || (!bodiless && path.starts_with(&format!("{root}::"))) {
+			if path == *root || (!no_body && path.starts_with(&format!("{root}::"))) {
 				*m = true;
 				hit = true;
 			}
@@ -2151,6 +2150,13 @@ impl<'tcx> Cx<'tcx> {
 		if let Some(model) = self.path_model(did) {
 			return self.path_model_text(did, model);
 		}
+		if bodiless(tcx, did) {
+			let kind = match tcx.is_foreign_item(did) {
+				true => "an `extern` function",
+				false => "a trait's required method",
+			};
+			return refuse(span, format!("`{}`, {kind}, has no body to translate", self.rust_path(did)));
+		}
 		if !tcx.is_mir_available(did) {
 			return refuse(
 				span,
@@ -2477,6 +2483,11 @@ fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
 /// default body is a definition of its own.
 fn trait_method(tcx: TyCtxt<'_>, did: DefId) -> bool {
 	tcx.trait_of_assoc(did).is_some() && tcx.impl_of_assoc(did).is_none()
+}
+
+/// Whether `did` is a function without a body: an `extern` one, or a trait's without a default.
+fn bodiless(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	tcx.is_foreign_item(did) || (tcx.trait_of_assoc(did).is_some() && !tcx.defaultness(did).has_value())
 }
 
 /// Whether a function is left out of the translation: a derived impl's, which is modeled

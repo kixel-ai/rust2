@@ -87,8 +87,8 @@ src/lib.rs:3024:3: 3024:11: returning `std::iter::Cloned<std::slice::Iter<'_, u8
 src/lib.rs:3031:3: 3031:6: returning `std::iter::Cloned<std::slice::Iter<'_, u8>>` where the callee declares `std::iter::Cloned<std::slice::Iter<'_, T>>`, whose items differ in whether they are lazy, is not supported
 src/lib.rs:3036:5: 3036:51: returning `std::iter::Cloned<std::slice::Iter<'_, u8>>` where the callee declares `std::iter::Cloned<std::slice::Iter<'_, T>>`, whose items differ in whether they are lazy, is not supported
 dep/src/lib.rs:18:42: 18:63: `core::num::<impl u64>::wrapping_sub` has no Lean model
-dep/src/lib.rs:64:3: 64:24: `fixture_dep::bodiless::Named::name` has no MIR to translate, as in a crate built without rust2-lean's profile
-dep/src/lib.rs:68:3: 68:34: `fixture_dep::bodiless::abs` has no MIR to translate, as in a crate built without rust2-lean's profile
+dep/src/lib.rs:64:3: 64:24: `fixture_dep::bodiless::Named::name`, a trait's required method, has no body to translate
+dep/src/lib.rs:68:3: 68:34: `fixture_dep::bodiless::abs`, an `extern` function, has no body to translate
 moq-net/src/lib.rs:11:10: 11:16: reading moq-net's `Path` representation is not supported: its model holds the string alone
 moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, which this `Path` lacks
 
@@ -99,7 +99,6 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     4  returning _ where the callee declares _, whose items differ in whether they are lazy, is not supported
     3  a bound on _ is not supported, since Lean binds instances only on type parameters
     2  _ by _ is not supported
-    2  _ has no MIR to translate, as in a crate built without rust2-lean's profile
     2  _, an iterator stepped by its _, held in a field is not supported
     2  a closure that may panic over a flat map's items, which may panic, is not supported
     2  a format placeholder with options, such as a width or an argument's position, is not supported
@@ -121,6 +120,8 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     1  _ where an item or the closure may panic is not supported
     1  _'s model reads _, which this _ lacks
     1  _, a formatting value, held in a field is not supported
+    1  _, a trait's required method, has no body to translate
+    1  _, an _ function, has no body to translate
     1  _, stepped by its _, is unsupported by this operation
     1  _, which holds a map or set, passed where _ is bound is not supported
     1  a _ index that may panic is not supported
