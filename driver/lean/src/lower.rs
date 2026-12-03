@@ -2665,6 +2665,12 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 	/// Instantiate the clone arguments the callee needs at this use of its definition.
 	fn clone_args(&mut self, did: DefId, args: GenericArgsRef<'tcx>, span: Span) -> R<String> {
 		let mut text = String::new();
+		// A call through a trait's bound reaches its class's field, which takes none of a default
+		// body's clones.
+		let tcx = self.cx.tcx;
+		if tcx.trait_of_assoc(did).is_some() && tcx.impl_of_assoc(did).is_none() {
+			return Ok(text);
+		}
 		let clones = self
 			.cx
 			.shapes

@@ -252,6 +252,10 @@ structure cases.cloning.Read.Dyn' where
 class cases.cloning.Plus (Self : Type) where
   plus : Self → UInt8 → Rust.M UInt8
 
+/-- `cases::cloning::Dup` -/
+class cases.cloning.Dup (Self : Type) where
+  dup : Self → Rust.M Self
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -508,6 +512,20 @@ def cases.cloning.map_clone (x : UInt8) : Rust.M (Option UInt8) := do
   let t13 := t16
   let arg := (← cases.dup_generic (rustClone'0 := ⟨(Rust.BTreeMap.cloneValues (fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0)))⟩) t11).get t13
   return arg.map (cases.cloning.map_clone.closure0 ())
+
+def cases.cloning.Dup.dup' {Self : Type} [Inhabited Self] [rustTrait'0'0 : cases.cloning.Dup Self] [rustClone'0 : Rust.Clone Self] (self : Self) : Rust.M Self := do
+  return (← (@Rust.Clone.clone _ rustClone'0) self)
+
+def cases.cloning.Fresh.Dup.dup (self : cases.cloning.Fresh) : cases.cloning.Fresh :=
+  ({ x0 := self.x0 ^^^ 1 } : cases.cloning.Fresh)
+
+def cases.cloning.dup_of {X : Type} [Inhabited X] [rustTrait'0'0 : cases.cloning.Dup X] (x : X) : Rust.M X := do
+  return (← cases.cloning.Dup.dup x)
+
+def cases.cloning.bound_dup (x : UInt8) : Rust.M UInt8 := do
+  let t4 := ({ x0 := x } : cases.cloning.Fresh)
+  let t2 := (← cases.cloning.dup_of (rustTrait'0'0 := { dup := fun x'0 => pure (cases.cloning.Fresh.Dup.dup x'0) }) t4)
+  return t2.x0
 
 def cases.cloning.Zeroed.Clone.clone (self : cases.cloning.Zeroed) : cases.cloning.Zeroed :=
   ({ x0 := (0 : UInt8) } : cases.cloning.Zeroed)

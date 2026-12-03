@@ -295,6 +295,28 @@ pub mod cases {
 			super::dup_generic(&original).get(&1).map(|fresh| fresh.0)
 		}
 
+		/// A default body that clones `Self`, which a call through the bound reaches by the
+		/// class's field, taking none of the default body's clones.
+		pub trait Dup: Clone {
+			fn dup(&self) -> Self {
+				self.clone()
+			}
+		}
+
+		impl Dup for Fresh {
+			fn dup(&self) -> Self {
+				Fresh(self.0 ^ 1)
+			}
+		}
+
+		fn dup_of<X: Dup>(x: &X) -> X {
+			x.dup()
+		}
+
+		pub fn bound_dup(x: u8) -> u8 {
+			dup_of(&Fresh(x)).0
+		}
+
 		#[derive(Copy, PartialEq, Eq, PartialOrd, Ord)]
 		pub struct Zeroed(pub u8);
 

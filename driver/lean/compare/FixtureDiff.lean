@@ -339,7 +339,8 @@ def case : D (List String) := do
     let lazy ← expect "lazy_clone" (cases.cloning.lazy_clone x 255) boolean
     let flat ← expect "flat_clone" (cases.cloning.flat_clone x) boolean
     let map ← expect "map_clone" (cases.cloning.map_clone x) (opt u8)
-    pure (copied ++ bound ++ constant ++ borrowed ++ lifetimes ++ shared ++ dropped ++ derived ++ selected ++ marked ++ lazy ++ flat ++ map)
+    let dup ← expect "bound_dup" (cases.cloning.bound_dup x) u8
+    pure (copied ++ bound ++ constant ++ borrowed ++ lifetimes ++ shared ++ dropped ++ derived ++ selected ++ marked ++ lazy ++ flat ++ map ++ dup)
   | 57 =>
     let v ← arr u8; let s ← arr u8; let x ← u8
     let values := v.map cases.cloning.Zeroed.mk

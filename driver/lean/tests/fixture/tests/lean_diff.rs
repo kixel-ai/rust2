@@ -899,6 +899,7 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || cases::cloning::lazy_clone(x, u8::MAX));
 			outcome(&mut w, || cases::cloning::flat_clone(x));
 			outcome(&mut w, || cases::cloning::map_clone(x));
+			outcome(&mut w, || cases::cloning::bound_dup(x));
 		}
 		57 => {
 			use cases::cloning::{self, Fresh, Zeroed};
