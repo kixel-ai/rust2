@@ -139,16 +139,16 @@ class Ffi:
         self.facade = ROOT / "ffi/.work/moq-ffi"
 
     def tools(self):
-        self.run.sh("just", "ffi", "run", "--help", capture=True)
+        # A release build, as consumers run it, run apart from cargo as ffi/justfile's
+        # exporter recipe runs it.
+        self.exe = self.run.binary(ROOT / "ffi", "--release", "--bin", "rust2-ffi")
         self.linker = []
         if sys.platform.startswith("linux"):
             libdir = self.run.sh("rustc", "--print", "target-libdir", capture=True).stdout.strip()
             self.linker = [f"-B{Path(libdir).parent / 'bin/gcc-ld'}", "-fuse-ld=lld"]
 
     def verifier(self):
-        # As ffi/justfile builds it, under clippy, so cargo reuses the recipe's build.
-        clippy = {"CARGO_BUILD_WARNINGS": "deny", "RUSTC_WORKSPACE_WRAPPER": f"{self.run.env['RUST2_TS_TOOLCHAIN']}/bin/clippy-driver"}
-        return self.run.binary(ROOT / "ffi", "--bin", "rust2-ffi", env=clippy), ROOT / "ffi"
+        return self.exe, ROOT / "ffi"
 
     def clean(self, tree):
         for d in (self.out, self.facade / "target", tree / "target"):
@@ -160,7 +160,7 @@ class Ffi:
     def generate(self, tree, consumer):
         r = self.run
         r.stage("standin", "just", "ffi", "standin", tree)
-        r.stage("export", "just", "ffi", "run", *self.translate(tree, self.out), env=STD)
+        r.stage("export", self.exe, *self.translate(tree, self.out), cwd=ROOT / "ffi", env=STD)
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "rustc", "--lib", "--crate-type", "staticlib", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")
         exe = self.out / "consumer"
@@ -195,11 +195,12 @@ class Ts:
         self.out = OUT / "ts"
 
     def tools(self):
-        self.run.sh("just", "ts", "run", "--help", capture=True)
+        # A release build, as consumers run it.
+        self.exe = self.run.binary(ROOT / "ts", "--release", "--bin", "rust2-ts")
 
     def verifier(self):
         # From ts/, as its recipe runs, which resolves a relative RUST2_TS_SYSROOT.
-        return self.run.binary(ROOT / "ts"), ROOT / "ts"
+        return self.exe, ROOT / "ts"
 
     def clean(self, tree):
         for d in (self.out, tree / "target"):
@@ -209,7 +210,7 @@ class Ts:
         r, out = self.run, self.out
         for f in ("consumer.ts", "stale.ts"):
             (out / f).unlink(missing_ok=True)
-        r.stage("translate", "just", "ts", "run", *self.translate(tree, out))
+        r.stage("translate", self.exe, *self.translate(tree, out), cwd=ROOT / "ts")
         (out / "tsconfig.json").write_text(f'{{ "extends": "{ROOT}/ts/runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }}\n')
         shutil.copy(HERE / f"consumers/{consumer}.ts", out / "consumer.ts")
         r.stage("tsc", "tsc", "-p", out)
@@ -312,7 +313,7 @@ def verify(run, route, tree, verifier):
     out, target = OUT / f"{route.name}-clean", OUT / f"{route.name}-clean-target"
     for d in (out, target):
         shutil.rmtree(d, ignore_errors=True)
-    # The translator the timed run's recipe built, so the empty target directory empties only
+    # The translator the timed run built, so the empty target directory empties only
     # the analyzed crate's build; its library path holds the nightly's rustc_driver.
     sysroot = run.sh("rustc", "--print", "sysroot", capture=True).stdout.strip()
     env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib", **STD}
