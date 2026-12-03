@@ -114,6 +114,10 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		if !matches!(tcx.def_kind(did), DefKind::Fn | DefKind::AssocFn) {
 			continue;
 		}
+		// A dependency's bodiless functions: an `extern` one, and a trait's without a default.
+		if tcx.is_foreign_item(did) || (tcx.trait_of_assoc(did).is_some() && !tcx.defaultness(did).has_value()) {
+			continue;
+		}
 		if cx.skipped(did) {
 			continue;
 		}

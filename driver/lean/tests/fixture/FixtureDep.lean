@@ -40,4 +40,7 @@ def larger {T : Type} [Inhabited T] [DecidableEq T] [Ord T] (a : T) (b : T) : T 
   else
     return a
 
+def bodiless.one : UInt8 :=
+  (1 : UInt8)
+
 end fixture_dep

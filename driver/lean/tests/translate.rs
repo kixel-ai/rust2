@@ -47,6 +47,8 @@ fn translates() {
 			"crate::Session",
 			"--start-from",
 			"crate::cases",
+			"--start-from",
+			"fixture_dep::bodiless",
 		],
 	);
 	// Each crate the translation reaches, in a file of its own.
