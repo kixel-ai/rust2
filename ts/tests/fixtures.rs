@@ -1511,11 +1511,6 @@ fn regenerate() {
 
 	// The type check's scratch project, behind a link.
 	symlink(outside.join("target.ts"), out.join("rs/bind.json")).unwrap();
-	let output = run();
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		!output.status.success() && stderr.contains("bind.json is a link"),
-		"{stderr}"
-	);
+	refused("bind.json is a link");
 	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
 }

@@ -559,7 +559,10 @@ impl Program {
 		}
 		// Every destination is checked before anything is removed or written, so a refusal
 		// leaves the output as it was.
-		for (file, _) in &files {
+		// The type check's scratch files too, which it replaces and then removes.
+		let check = module_file(&crate::lower::check_module());
+		let scratch = [check.with_extension("json"), check];
+		for file in files.iter().map(|(file, _)| file).chain(&scratch) {
 			destination(out, file)?;
 		}
 		clean(out)?;
@@ -716,13 +719,18 @@ fn generated_map(map: &Path) -> bool {
 	};
 	regular(map)
 		&& generated(&module)
-		&& std::fs::read_to_string(&module)
-			.is_ok_and(|text| text.ends_with(&format!("//# sourceMappingURL={}\n", name.to_string_lossy())))
+		&& std::fs::read_to_string(&module).is_ok_and(|text| {
+			// Where file names ignore case, the module found may be spelled as an earlier
+			// run named it, as may the map it names.
+			text.strip_suffix('\n')
+				.and_then(|text| text.rsplit_once("\n//# sourceMappingURL="))
+				.is_some_and(|(_, named)| named.eq_ignore_ascii_case(&name.to_string_lossy()))
+		})
 }
 
 /// Check that writing `file` within `out` replaces only what an earlier run wrote, and
 /// passes through no link, which could lead outside the output.
-pub(crate) fn destination(out: &Path, file: &Path) -> Result<(), String> {
+fn destination(out: &Path, file: &Path) -> Result<(), String> {
 	let mut path = out.to_path_buf();
 	let mut parts = file.components().peekable();
 	while let Some(part) = parts.next() {
