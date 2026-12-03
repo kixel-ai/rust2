@@ -313,14 +313,14 @@ export function closures(out: rs.String): void {
 		captured7[Symbol.dispose]();
 	}));
 	const f5: rs.JsValue = function_$dyn_ops_FnMut_tuple1_String_String(once);
+	const _298: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const _309: rs.JsValue = null;
 	const _311: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("a");
-	const _298: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const part12 = called(rs.jsCatch(() => rs.jsAny(f5).call(_309, _311), (item16: unknown) => item16 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
 	note(_298, rs.fmtFormat(["once ", (f: rs.Formatter) => rs.fmtPad(f, part12.v)]));
+	const _318: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const _329: rs.JsValue = null;
 	const _331: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("b");
-	const _318: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const part13 = called(rs.jsCatch(() => rs.jsAny(f5).call(_329, _331), (item17: unknown) => item17 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
 	note(_318, rs.fmtFormat(["once ", (f: rs.Formatter) => rs.fmtPad(f, part13.v)]));
 	once[Symbol.dispose]();
@@ -330,14 +330,14 @@ export function closures(out: rs.String): void {
 	}, (): void => {
 		captured8[Symbol.dispose]();
 	})));
+	const _345: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const _356: rs.JsValue = null;
 	const _358: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(5);
-	const _345: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const part14 = called(rs.jsCatch(() => rs.jsAny(f6).call(_356, _358), (item18: unknown) => item18 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
 	note(_345, rs.fmtFormat(["once_into_js ", (f: rs.Formatter) => rs.fmtPad(f, part14.v)]));
+	const _364: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const _375: rs.JsValue = null;
 	const _377: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(5);
-	const _364: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const part15 = called(rs.jsCatch(() => rs.jsAny(f6).call(_375, _377), (item19: unknown) => item19 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
 	note(_364, rs.fmtFormat(["once_into_js ", (f: rs.Formatter) => rs.fmtPad(f, part15.v)]));
 	const fallible: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_i32_Result_i32_wasm_bindgen_JsValue_harness_closures_closure8((x5: rs.i32): rs.Result<rs.i32, rs.JsValue> => {
