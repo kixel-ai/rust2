@@ -30,13 +30,9 @@ using polled_t = decltype(::std::declval<F &>().poll(::std::declval<const waker 
 template <class F>
 using payload_t = typename ready_output<polled_t<F>>::type;
 
-// Whether a poll of `F` may throw: any but a binding's own future, which throws only an
-// exception its own input raised.
+// Whether a poll of `F` may throw, as a binding's own future's may in converting its output.
 template <class F>
 struct poll_throws : ::std::bool_constant<!noexcept(::std::declval<F &>().poll(::std::declval<const waker &>()))> {};
-
-template <class Op>
-struct poll_throws<future<Op>> : op_throws<Op> {};
 
 // Whether `T` moves without throwing, as `void` does.
 template <class T>
@@ -52,45 +48,31 @@ inline constexpr bool payload_throws =
     false;
 #endif
 
-// The name of `T`, as the compiler spells it, the same in every module: what tells one
-// payload's type from another's with RTTI off, where Rust may hand back a payload of
-// another call.
+// A payload of `T`: the output, or the exception that took its place.
 template <class T>
-const char *type_name() noexcept {
-#if defined(_MSC_VER) && !defined(__clang__)
-	return __FUNCSIG__;
-#else
-	return __PRETTY_FUNCTION__;
-#endif
-}
+struct kept {
+	// What tells a payload of `T` from any other before its data is read, where Rust may
+	// hand back a payload of another call or producer: its address, unique to `T`, a type
+	// of internal linkage too, and writable so no linker folds two into one. A payload
+	// made in another shared library may have another address, so it aborts as foreign.
+	static inline char tag = 0;
 
-// What every payload C++ makes starts with: the name of the type it holds.
-struct kept_base {
-	const char *type;
-};
-
-// A payload of `T`: the output, or the exception that took its place. Its data is its
-// `kept_base`.
-template <class T>
-struct kept : kept_base {
 	::std::optional<T> value;
 	::std::exception_ptr error;
 
-	kept() noexcept : kept_base{type_name<T>()} {}
-
 	static void release(void *data) noexcept {
-		delete static_cast<kept *>(static_cast<kept_base *>(data));
+		delete static_cast<kept *>(data);
 	}
 };
 
 template <>
-struct kept<void> : kept_base {
+struct kept<void> {
+	static inline char tag = 0;
+
 	::std::exception_ptr error;
 
-	kept() noexcept : kept_base{type_name<void>()} {}
-
 	static void release(void *data) noexcept {
-		delete static_cast<kept *>(static_cast<kept_base *>(data));
+		delete static_cast<kept *>(data);
 	}
 };
 
@@ -111,7 +93,7 @@ c_payload_future payload_future(F *f) noexcept {
 			if constexpr (!::std::is_void_v<T>) {
 				k->value.emplace(::std::move(*polled));
 			}
-			*out = c_payload{static_cast<kept_base *>(k.release()), &kept<T>::release};
+			*out = c_payload{k.release(), &kept<T>::release, &kept<T>::tag};
 			return true;
 		}
 		static bool poll(void *data, c_waker w, c_payload *out) noexcept {
@@ -123,7 +105,7 @@ c_payload_future payload_future(F *f) noexcept {
 				} catch (...) {
 					auto *k = new kept<T>();
 					k->error = ::std::current_exception();
-					*out = c_payload{static_cast<kept_base *>(k), &kept<T>::release};
+					*out = c_payload{k, &kept<T>::release, &kept<T>::tag};
 					return true;
 				}
 			}
@@ -146,20 +128,16 @@ struct released {
 };
 
 // The payload Rust handed back, which C++ owns again, passed to `k` as the output it holds:
-// none for `void`. One holding an exception rethrows it instead. One of another type, as a
-// Rust call may keep a payload and hand it back to a later call of another, aborts: it is
-// told by its type's name, since each module has its own `release`.
+// none for `void`. One holding an exception rethrows it instead. One of another type or
+// producer, as a Rust call may keep a payload and hand it back to a later call of another,
+// aborts, told by its tag alone.
 template <class T, class K>
 decltype(auto) unpack(c_payload payload, K k) {
-	if (!payload.data || !payload.free) {
-		fail("a payload Rust handed back is empty");
-	}
-	auto *base = static_cast<kept_base *>(payload.data);
-	if (::std::strcmp(base->type, type_name<T>()) != 0) {
-		fail("a payload Rust handed back is of another type");
+	if (payload.tag != &kept<T>::tag) {
+		fail("a payload Rust handed back is of another type or producer");
 	}
 	released guard{payload};
-	auto *held = static_cast<kept<T> *>(base);
+	auto *held = static_cast<kept<T> *>(payload.data);
 #if defined(__cpp_exceptions)
 	if (held->error) {
 		::std::rethrow_exception(held->error);

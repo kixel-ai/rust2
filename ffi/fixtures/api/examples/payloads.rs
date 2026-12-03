@@ -83,6 +83,7 @@ fn main() {
 	println!("awaited ok {}", run(awaited(Countdown::new("awaited", 2, 9u32))));
 	run(awaited(Countdown::new("awaited unit", 2, ())));
 	println!("awaited unit ok");
+	println!("nested ok {}", run(awaited(awaited(Countdown::new("nested", 2, 4u32)))));
 	println!(
 		"both ok {}",
 		run(both(

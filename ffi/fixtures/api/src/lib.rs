@@ -1837,6 +1837,14 @@ pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Outpu
 	second.await
 }
 
+/// How many futures ran: one, taking `fallback` of the same output, so the future produces
+/// what Rust also takes from the caller.
+pub async fn consume<F: Future>(future: F, fallback: F::Output) -> u32 {
+	drop(fallback);
+	future.await;
+	1
+}
+
 /// Runs `future` until it pends more than `polls` times, which fails with `Overflow`: a
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.

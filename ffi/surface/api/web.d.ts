@@ -2224,6 +2224,7 @@ export declare function p_after_counter(f: number, w$: number): [boolean, rt.u64
 export declare function p_awaited(f: number, w$: number): [boolean, void];
 export declare function p_both(f: number, w$: number): [boolean, void];
 export declare function p_byte_len(f: number, w$: number): [boolean, number];
+export declare function p_consume(f: number, w$: number): [boolean, number];
 export declare function p_corner_later(f: number, w$: number): [boolean, [number, number]];
 export declare function p_counted(f: number, w$: number): [boolean, rt.Result<number, Error_>];
 export declare function p_drive(f: number, w$: number): [boolean, string];
@@ -2910,6 +2911,7 @@ export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
 export declare function awaited(future: Promise<unknown>): rt.Call<void>;
 export declare function both(first: Promise<unknown>, second: Promise<unknown>): rt.Call<void>;
+export declare function consume(future: Promise<unknown>): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): rt.Result<Stamp, Stamp>;

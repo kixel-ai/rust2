@@ -872,7 +872,7 @@ impl<'a> Gen<'a> {
 				if !self.structs.contains_key("payload") {
 					self.structs.insert(
 						"payload".to_string(),
-						"/// What a future produced, which Dart passes empty.\nfinal class _Payload extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> data;\n\texternal ffi.Pointer<ffi.Void> free;\n}\n\n/// A future of a payload.\nfinal class _PayloadFuture extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> poll;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> data;\n}\n\n".to_string(),
+						"/// What a future produced, which Dart passes empty.\nfinal class _Payload extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> data;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> tag;\n}\n\n/// A future of a payload.\nfinal class _PayloadFuture extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> poll;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> data;\n}\n\n".to_string(),
 					);
 				}
 				return match ty {

@@ -1577,6 +1577,19 @@ pub async fn boxed_after<F: Future<Output = ()>>(future: F) -> Box<dyn std::any:
 	Box::new(1u8)
 }
 
+/// Refused: either future's output, which a bound equates.
+pub async fn either<A: Future, B: Future<Output = A::Output>>(first: A, second: B, pick: bool) -> A::Output {
+	match pick {
+		true => first.await,
+		false => second.await,
+	}
+}
+
+/// Refused: an output a bound fixes as a boxed `Any`, which Rust inspects.
+pub async fn inspect<F: Future<Output = Box<dyn std::any::Any + Send + Sync>>>(future: F) -> bool {
+	future.await.is::<u32>()
+}
+
 /// Refused at the instance `bits` names, as any union is, as zerovec's `NichedOptionULE`.
 #[derive(Clone, Copy)]
 pub union Bits<T: Copy> {

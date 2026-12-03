@@ -207,7 +207,7 @@ impl Header<'_> {
 		));
 		if api.payloads() {
 			self.line(format!(
-			"/** What a payload future produced, which Rust only holds and hands back to C: free,\n * if not null, releases data once, from any thread, when Rust drops it. One Rust returns\n * is the caller's, to release. */\ntypedef struct {p}_payload {{\n\tvoid *data;\n\tvoid (*free)(void *data);\n}} {p}_payload;\n"
+			"/** What a payload future produced, which Rust only holds and hands back to C: free,\n * if not null, releases data once, from any thread, when Rust drops it. One Rust returns\n * is the caller's, to release. tag, which Rust only carries, tells its producer's payloads\n * from others' before data is read: any value, null for none. */\ntypedef struct {p}_payload {{\n\tvoid *data;\n\tvoid (*free)(void *data);\n\tconst void *tag;\n}} {p}_payload;\n"
 		));
 			self.line(format!(
 			"/** A future C implements of a payload, which a function generic over its future's\n * output takes: as a {p}_foreign_future, but its poll writes the payload to *out as it\n * returns true. */\ntypedef struct {p}_payload_future {{\n\t{poll};\n\tvoid (*free)(void *data);\n\tvoid *data;\n}} {p}_payload_future;\n",

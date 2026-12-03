@@ -1999,6 +1999,7 @@ Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
 Cancelable<void> awaited(Future<void> future);
 Cancelable<void> both(Future<void> first, Future<void> second);
+Cancelable<int> consume(Future<void> future);
 Cancelable<void> within(int polls, Future<void> future);
 Cancelable<void> withinAt(Stamp now, Stamp deadline, Future<void> future);
 Stamp past(Stamp at, Stamp deadline);

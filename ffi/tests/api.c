@@ -108,12 +108,15 @@ static void payload_release(void *data) {
 	released++;
 }
 
+/* What tags this file's payloads. */
+static const char payload_tag = 0;
+
 /* A future C implements whose payload is the future itself, which Rust hands back. */
 static bool payload_poll(void *data, api_waker waker, api_payload *out) {
 	if (!foreign_poll(data, waker)) {
 		return false;
 	}
-	*out = (api_payload){.data = data, .free = payload_release};
+	*out = (api_payload){.data = data, .free = payload_release, .tag = &payload_tag};
 	return true;
 }
 
@@ -166,7 +169,7 @@ static bool foreign_futures(void) {
 	within = api_within(1, payload_future(&twice));
 	ok = ok && api_within_poll(within, waker, &got, &err) == API_POLL_PENDING;
 	ok = ok && api_within_poll(within, waker, &got, &err) == API_POLL_READY && twice.polls == 2;
-	ok = ok && got.data == &twice && got.free == payload_release;
+	ok = ok && got.data == &twice && got.free == payload_release && got.tag == &payload_tag;
 	api_within_future_free(within);
 	ok = ok && twice.freed && released == 0;
 	got.free(got.data);
@@ -176,7 +179,7 @@ static bool foreign_futures(void) {
 	foreign empty = {.ready = 1};
 	within = api_within(0, api_payload_future_of(foreign_future(&empty)));
 	ok = ok && api_within_poll(within, waker, &got, &err) == API_POLL_READY;
-	ok = ok && !got.data && !got.free && empty.freed;
+	ok = ok && !got.data && !got.free && !got.tag && empty.freed;
 	api_within_future_free(within);
 
 	/* A poll of a waiter, made of each poll's waker, of a future C implements, which the

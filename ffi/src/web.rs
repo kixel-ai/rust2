@@ -1049,8 +1049,9 @@ impl<'a> Gen<'a> {
 			| Ty::Fn(..)
 			| Ty::Data
 			| Ty::Jni(_) => l(word, word),
-			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::PayloadFuture | Ty::ForeignReader => l(3 * word, word),
-			Ty::Payload => l(2 * word, word),
+			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::PayloadFuture | Ty::Payload | Ty::ForeignReader => {
+				l(3 * word, word)
+			}
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),

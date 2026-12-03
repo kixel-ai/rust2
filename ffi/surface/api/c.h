@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x9e4034e0c951cef9ULL)
+#define API_CONTRACT ((uint64_t)0x1593370b1d2fd41bULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -94,6 +94,7 @@ typedef struct api_foreign_future {
 typedef struct api_payload {
 	void *data;
 	void (*free)(void *data);
+	const void *tag;
 } api_payload;
 typedef struct api_payload_future {
 	bool (*poll)(void *data, api_waker waker, api_payload *out);
@@ -2557,6 +2558,11 @@ API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_fut
 API_MUST_USE api_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);
 API_MUST_USE api_poll api_both_poll(api_both_future *future, api_waker waker, api_payload *out);
 void api_both_future_free(api_both_future *future);
+typedef struct api_consume_future api_consume_future;
+API_MUST_USE api_consume_future *api_consume(api_foreign_future future_);
+API_MUST_USE api_poll api_consume_start(api_foreign_future future_, uint32_t *out, api_consume_future **future);
+API_MUST_USE api_poll api_consume_poll(api_consume_future *future, api_waker waker, uint32_t *out);
+void api_consume_future_free(api_consume_future *future);
 typedef struct api_within_future api_within_future;
 API_MUST_USE api_within_future *api_within(uint32_t polls, api_payload_future future_);
 API_MUST_USE api_poll api_within_start(uint32_t polls, api_payload_future future_, api_payload *out, api_Error *err, api_within_future **future);

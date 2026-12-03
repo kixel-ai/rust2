@@ -713,6 +713,7 @@ impl<'a> Gen<'a> {
 	{
 		public void* data;
 		public IntPtr free;
+		public void* tag;
 	}
 
 	/// `&lt;prefix&gt;_payload_future`: a future of a payload.

@@ -4553,6 +4553,24 @@ impl<'tcx> Collector<'tcx> {
 				// A future the foreign side implements, which Rust polls until done: of a
 				// payload Rust passes through where the bounds leave its output free, and the
 				// future is no poll's pinned loan.
+				if self.shares_output(def_id, param) {
+					return Err(why(
+						"future whose output another future's bound names",
+						param.to_string(),
+					));
+				}
+				// A boxed `Any` the bounds fix, which Rust may inspect, unlike a payload it only
+				// holds.
+				let payload = self.payload();
+				let fixed = (self.generic_clauses(def_id).into_iter())
+					.filter_map(|clause| clause.as_projection_clause())
+					.map(|pred| pred.skip_binder())
+					.filter(|pred| pred.projection_term.self_ty() == param && self.is_output(pred.def_id()))
+					.filter_map(|pred| pred.term.as_type())
+					.find(|ty| (ty.walk().filter_map(|arg| arg.as_type())).any(|ty| self.same(payload, ty)));
+				if let Some(fixed) = fixed {
+					return Err(why("Box<dyn Any> but as a foreign future's output", fixed.to_string()));
+				}
 				if !self.lends_pinned(def_id, param) && self.payload_output(def_id, param) {
 					candidates.extend(self.payload_future().map(|ty| (ty, None)));
 				}
@@ -5346,20 +5364,83 @@ impl<'tcx> Collector<'tcx> {
 			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
 			_ => output,
 		};
-		matches!(ok.kind(), ty::Alias(..)) && ok.walk().any(|arg| arg.as_type() == Some(param))
+		self.output_of(ok) == Some(param)
+	}
+
+	/// The type whose future output `ty` is: `F` of `<F as Future>::Output` or
+	/// `<F as IntoFuture>::Output`.
+	fn output_of(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+		let ty::Alias(_, alias) = ty.kind() else {
+			return None;
+		};
+		let ty::AliasTyKind::Projection { def_id } = alias.kind else {
+			return None;
+		};
+		self.is_output(def_id).then(|| alias.self_ty())
+	}
+
+	/// Whether `item` is `Future::Output` or `IntoFuture::Output`.
+	fn is_output(&self, item: DefId) -> bool {
+		let tcx = self.tcx;
+		tcx.lang_items().future_output() == Some(item)
+			|| (tcx.is_diagnostic_item(sym::IntoFuture, tcx.parent(item)) && tcx.item_name(item) == sym::Output)
+	}
+
+	/// Whether a bound of `def_id` equates its future parameter `param`'s output with another
+	/// future's, as `B: Future<Output = A::Output>` does, either way round.
+	fn shares_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let outputs = |ty: Ty<'tcx>| (ty.walk().filter_map(|arg| arg.as_type())).filter_map(|ty| self.output_of(ty));
+		(self.generic_clauses(def_id).into_iter()).any(|clause| {
+			let Some(pred) = clause.as_projection_clause().map(|pred| pred.skip_binder()) else {
+				return false;
+			};
+			let term = pred.projection_term;
+			let Some(value) = pred.term.as_type() else {
+				return false;
+			};
+			self.is_output(pred.def_id())
+				&& (outputs(value).any(|of| of == param)
+					|| (term.self_ty() == param && outputs(value).any(|of| matches!(of.kind(), ty::Param(_)))))
+		})
 	}
 
 	/// Whether `def_id`'s future parameter `param` is a future of a payload: one whose output
 	/// the call passes back whole, or one whose output nothing it returns names, which Rust
 	/// only drops. Any other, such as one a returned handle's output names, is a future of
-	/// `()`.
+	/// `()`, as is one whose output a bound fixes, another parameter's type names, or another
+	/// type's bound names, which each see the output as Rust's own.
 	fn payload_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
 		let names = |ty: Ty<'tcx>| ty.walk().any(|arg| arg.as_type() == Some(param));
+		let sig = self.generic_sig(def_id);
 		let named = match self.generic_output(def_id) {
 			Some(output) => names(output),
-			None => names(self.generic_sig(def_id).output()),
+			None => names(sig.output()),
 		};
-		!named || self.passes_output(def_id, param)
+		let taken = sig.inputs().iter().any(|&input| input != param && names(input));
+		// A bound on `param` or its output, such as `F::Output: Send`, leaves it free unless it
+		// fixes the output; any other naming either is another type's.
+		let subject = |ty: Ty<'tcx>| ty == param || self.output_of(ty) == Some(param);
+		let arg_names = |arg: ty::GenericArg<'tcx>| arg.walk().any(|arg| arg.as_type() == Some(param));
+		let bound = (self.generic_clauses(def_id).into_iter()).any(|clause| match clause.kind().skip_binder() {
+			ty::ClauseKind::Trait(pred) => {
+				let args = pred.trait_ref.args;
+				(!subject(pred.self_ty()) && args.iter().any(arg_names)) || args.iter().skip(1).any(arg_names)
+			}
+			ty::ClauseKind::Projection(pred) => {
+				let term = pred.projection_term;
+				(term.self_ty() == param && self.is_output(pred.def_id()))
+					|| (!subject(term.self_ty()) && term.args.iter().any(arg_names))
+					|| term.args.iter().skip(1).any(arg_names)
+					|| pred.term.as_type().is_some_and(names)
+			}
+			_ => false,
+		});
+		!taken && !bound && (!named || self.passes_output(def_id, param))
+	}
+
+	/// `def_id`'s bounds at its own parameters, with each they imply.
+	fn generic_clauses(&self, def_id: DefId) -> Vec<ty::Clause<'tcx>> {
+		self.implied(def_id, ty::GenericArgs::identity_for_item(self.tcx, def_id).as_slice())
 	}
 
 	/// `def_id`'s signature at its own parameters.
