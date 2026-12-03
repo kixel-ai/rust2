@@ -1,0 +1,33 @@
+# [M] Manifest bumping, post-bump hooks, and resumable OIDC publishing
+
+## Goal
+
+Implement `rust2-release bump` and `rust2-release publish` to apply planned version updates surgically to Cargo manifests and `Cargo.lock` without running `cargo update`, execute repo `post-bump` hooks, preflight `cargo package --locked` / `cargo publish --dry-run`, and publish crates topologically via crates.io Trusted Publishing (OIDC) with git tags and GitHub Releases, without touching `CHANGELOG.md`.
+
+Non-goals: maintaining per-crate `CHANGELOG.md` files, running `cargo update` on external dependencies, or calling LLMs.
+
+## Plan
+
+Builds on [the deterministic planner](/quest/m1/release/planner.md) for [rust2-release](/quest/m1/release/README.md):
+
+- **Surgical manifest and lockfile bumping (`rust2-release bump`):**
+  - Edit workspace and crate `Cargo.toml` files using `toml_edit`, preserving formatting, comments, and table ordering (compatible with `cargo sort`).
+  - Update `[package].version` for each bumped crate and update matching `[workspace.dependencies]` and direct path-dependency version requirements for bumped workspace crates (leaving compatible requirements untouched when a dependency only took a patch bump, or advancing to the new version when required by a breaking bump or explicit pin).
+  - Refresh `Cargo.lock` ONLY for workspace crate versions (`cargo metadata` / `cargo update --workspace --offline` or surgical lock update verified by `cargo metadata --locked`) so external dependencies in `Cargo.lock` are never mutated during a release.
+  - Run any configured `[workspace.metadata.release].post-bump` command (such as `just rs cargo-nix`) before verification.
+  - Run `cargo package --locked` / `cargo publish --dry-run` across all bumped crates (accounting for unpublished workspace siblings in the same batch via `--allow-dirty` / workspace packaging checks where Cargo requires it) before returning success, restoring all modified files atomically if any step fails.
+  - Never create or edit `CHANGELOG.md`.
+- **Resumable topological OIDC publishing (`rust2-release publish`):**
+  - Order crates topologically by workspace normal/build dependencies.
+  - For each crate whose committed version is not yet on the crates.io sparse index:
+    - Acquire a short-lived crates.io token via GitHub Actions OIDC (`ACTIONS_ID_TOKEN_REQUEST_URL` / `ACTIONS_ID_TOKEN_REQUEST_TOKEN` exchanged at crates.io's Trusted Publishing endpoint), with `CARGO_REGISTRY_TOKEN` supported only as an explicit fallback for initial first-time crate publishes before Trusted Publishing can be registered.
+    - Publish the crate, then poll the crates.io sparse index (with bounded timeout and backoff) until the newly published version is visible before publishing any crate that depends on it.
+    - Already-published versions are skipped cleanly so a partial failure mid-batch resumes idempotently without re-publishing or failing.
+  - Create and push `<crate>-v<version>` git tags on the published commit (skipping tags that already point to the same commit on resume, failing loudly if a tag already points to a different commit).
+  - Create GitHub Releases for published tags using GitHub's generated release notes (or optional notes file passed from a breaking Release PR), without needing per-crate `CHANGELOG.md` files.
+
+Tests: fixture workspace tests covering (1) `toml_edit` formatting/comment preservation and `Cargo.lock` external-dependency invariance, (2) `post-bump` hook execution and full file rollback when the hook or packaging dry-run fails, (3) topological publish ordering and idempotent resume against a mock crates.io registry/index server, (4) OIDC token exchange against a mock OIDC + crates.io token endpoint, and (5) refusal when a release tag already exists on a different commit.
+
+## Required
+
+- [Workspace change detection, shared-minor version groups, and deterministic plan](/quest/m1/release/planner.md) - defines the `Plan` input and `[workspace.metadata.release]` configuration
