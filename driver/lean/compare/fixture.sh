@@ -20,7 +20,9 @@ timed() {
 
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
 rm -rf "$work/out"
-CARGO_TARGET_DIR=$work/target timed "$driver/target/release/rust2-lean" --out "$work/out" \
+# rust2-lean builds apart from the native test, as it would by default, since it cleans the
+# package it checks.
+CARGO_TARGET_DIR=$work/target/rust2-lean timed "$driver/target/release/rust2-lean" --out "$work/out" \
 	--manifest-path "$fixture/Cargo.toml" --start-from 'crate::cases'
 # The test profile keeps the overflow checks the translation keeps.
 LEAN_DIFF_OUT=$work/out/cases.txt CARGO_TARGET_DIR=$work/target timed cargo test --quiet \
