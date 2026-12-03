@@ -1177,7 +1177,7 @@ typedef struct {
 
 static void *step_elsewhere(void *data) {
 	stored_elsewhere *test = data;
-	DISCARD(api_LocalSteps_stored_iterator_next(test->iterator, &test->status));
+	(void)api_LocalSteps_stored_iterator_next(test->iterator, &test->status);
 	return NULL;
 }
 
