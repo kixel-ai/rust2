@@ -10,10 +10,6 @@ keywords = ["model-checking", "state-machine", "verification", "tla"]
 categories = ["development-tools::testing"]
 exclude = ["/bench"]
 
-[dependencies]
-hashbrown = { version = "0.17.2", default-features = false }
-siphasher = { version = "1.0.4", default-features = false }
-
 [workspace]
 # Its own workspace on the repo's stable toolchain, apart from the translators' nightly.
 resolver = "3"
@@ -21,6 +17,10 @@ resolver = "3"
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
+
+[dependencies]
+hashbrown = { version = "0.17.2", default-features = false }
+siphasher = { version = "1.0.4", default-features = false }
 
 [lints]
 workspace = true
