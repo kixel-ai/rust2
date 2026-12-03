@@ -1830,6 +1830,15 @@ pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
 	future.await
 }
 
+/// As `awaited`, with a bound restating what `IntoFuture` holds of the future `future`
+/// becomes, besides that it is `Send`.
+pub async fn awaited_send<F: IntoFuture>(future: F) -> F::Output
+where
+	F::IntoFuture: Future<Output = F::Output> + Send,
+{
+	future.await
+}
+
 /// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
 /// outputs of their own.
 pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {

@@ -3976,6 +3976,16 @@ impl<'tcx> Collector<'tcx> {
 						}
 						mapped => mapped,
 					};
+					// Only a type parameter's instance leaves the output to the payload: a
+					// boxed future the signature spells has a boxed `Any` Rust may inspect.
+					if matches!(mapped, Type::PayloadFuture(_))
+						&& !generic
+							.inputs()
+							.get(i)
+							.is_some_and(|input| matches!(input.kind(), ty::Param(_)))
+					{
+						errs.push(why("Box<dyn Any> but as a foreign future's output", ty.to_string()));
+					}
 					// Rust writes back what the call left in a value C passes, which a
 					// future, a callback, or a null pointer for `None` would complicate
 					// with no use for it.
@@ -4565,7 +4575,7 @@ impl<'tcx> Collector<'tcx> {
 				let fixed = (self.generic_clauses(def_id).into_iter())
 					.filter_map(|clause| clause.as_projection_clause())
 					.map(|pred| pred.skip_binder())
-					.filter(|pred| pred.projection_term.self_ty() == param && self.is_output(pred.def_id()))
+					.filter(|pred| self.own(pred.projection_term.self_ty()) == param && self.is_output(pred.def_id()))
 					.filter_map(|pred| pred.term.as_type())
 					.find(|ty| (ty.walk().filter_map(|arg| arg.as_type())).any(|ty| self.same(payload, ty)));
 				if let Some(fixed) = fixed {
@@ -5368,15 +5378,36 @@ impl<'tcx> Collector<'tcx> {
 	}
 
 	/// The type whose future output `ty` is: `F` of `<F as Future>::Output` or
-	/// `<F as IntoFuture>::Output`.
+	/// `<F as IntoFuture>::Output`, and of `<F::IntoFuture as Future>::Output`, its own
+	/// future's.
 	fn output_of(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+		let (item, of) = self.projection(ty)?;
+		self.is_output(item).then(|| self.own(of))
+	}
+
+	/// `F` of `<F as IntoFuture>::IntoFuture`, the future `F` becomes, else `ty`.
+	fn own(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
+		let tcx = self.tcx;
+		match self.projection(ty) {
+			Some((item, of))
+				if tcx.is_diagnostic_item(sym::IntoFuture, tcx.parent(item))
+					&& tcx.item_name(item) == sym::IntoFuture =>
+			{
+				of
+			}
+			_ => ty,
+		}
+	}
+
+	/// The associated type and self type of `ty`, a projection.
+	fn projection(&self, ty: Ty<'tcx>) -> Option<(DefId, Ty<'tcx>)> {
 		let ty::Alias(_, alias) = ty.kind() else {
 			return None;
 		};
 		let ty::AliasTyKind::Projection { def_id } = alias.kind else {
 			return None;
 		};
-		self.is_output(def_id).then(|| alias.self_ty())
+		Some((def_id, alias.self_ty()))
 	}
 
 	/// Whether `item` is `Future::Output` or `IntoFuture::Output`.
@@ -5398,9 +5429,13 @@ impl<'tcx> Collector<'tcx> {
 			let Some(value) = pred.term.as_type() else {
 				return false;
 			};
+			// A bound on `param`'s own future, as `F::IntoFuture: Future<Output = F::Output>`
+			// restates, is `param`'s.
 			self.is_output(pred.def_id())
-				&& (outputs(value).any(|of| of == param)
-					|| (term.self_ty() == param && outputs(value).any(|of| matches!(of.kind(), ty::Param(_)))))
+				&& match self.own(term.self_ty()) == param {
+					true => outputs(value).any(|of| of != param && matches!(of.kind(), ty::Param(_))),
+					false => outputs(value).any(|of| of == param),
+				}
 		})
 	}
 
@@ -5419,7 +5454,7 @@ impl<'tcx> Collector<'tcx> {
 		let taken = sig.inputs().iter().any(|&input| input != param && names(input));
 		// A bound on `param` or its output, such as `F::Output: Send`, leaves it free unless it
 		// fixes the output; any other naming either is another type's.
-		let subject = |ty: Ty<'tcx>| ty == param || self.output_of(ty) == Some(param);
+		let subject = |ty: Ty<'tcx>| self.own(ty) == param || self.output_of(ty) == Some(param);
 		let arg_names = |arg: ty::GenericArg<'tcx>| arg.walk().any(|arg| arg.as_type() == Some(param));
 		let bound = (self.generic_clauses(def_id).into_iter()).any(|clause| match clause.kind().skip_binder() {
 			ty::ClauseKind::Trait(pred) => {
@@ -5428,10 +5463,14 @@ impl<'tcx> Collector<'tcx> {
 			}
 			ty::ClauseKind::Projection(pred) => {
 				let term = pred.projection_term;
-				(term.self_ty() == param && self.is_output(pred.def_id()))
-					|| (!subject(term.self_ty()) && term.args.iter().any(arg_names))
-					|| term.args.iter().skip(1).any(arg_names)
-					|| pred.term.as_type().is_some_and(names)
+				let own = self.own(term.self_ty()) == param && self.is_output(pred.def_id());
+				// `F::IntoFuture: Future<Output = F::Output>` restates what `IntoFuture` holds.
+				let restated = own && pred.term.as_type().is_some_and(|ty| self.output_of(ty) == Some(param));
+				!restated
+					&& (own
+						|| (!subject(term.self_ty()) && term.args.iter().any(arg_names))
+						|| term.args.iter().skip(1).any(arg_names)
+						|| pred.term.as_type().is_some_and(names))
 			}
 			_ => false,
 		});

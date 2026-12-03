@@ -104,7 +104,7 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		"nested Option" => "use one `Option`, or wrap the inner one in an enum, since C has one `None` per option",
 		"Result outside a return" => "return the `Result`, instead of taking or holding it",
 		"Box<dyn Any> but as a foreign future's output" => {
-			"return a concrete type, and fix no future's output as one; `Box<dyn Any + Send + Sync>` crosses only as a future input's output its bounds leave free, which the returned future produces whole or as its `Result`'s value"
+			"return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value"
 		}
 		"future whose output another future's bound names" => {
 			"drop the bound equating the outputs and return one input's, as `B::Output`: each future input's output is its own type"

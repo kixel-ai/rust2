@@ -624,12 +624,6 @@ impl<'a> Header<'a> {
 			Type::Object(_) => format!("{d}::access::wrap<{}>({e})", self.owned(ty)),
 			Type::Array(n) => format!("{d}::lift_array<{n}>({e})"),
 			Type::Waker => format!("::{}::waker({d}::returned({e}))", self.ns),
-			Type::Payload => {
-				let t = &self.payload;
-				format!(
-					"{d}::unpack<{t}>({e}, [](auto &&...v_) -> {t} {{ return {t}(::std::forward<decltype(v_)>(v_)...); }})"
-				)
-			}
 			Type::Tuple(elements) => {
 				let lifted: Vec<String> = (elements.iter().enumerate())
 					.map(|(n, ty)| self.lift(ty, &format!("{e}._{n}")))
@@ -1756,12 +1750,14 @@ impl<'a> Header<'a> {
 					.collect();
 				format!("{}({})", self.owned(&function.ok), lifted.join(", "))
 			}
+			// Unpacked below, with the tag of the module that made the call.
+			Type::Payload => String::new(),
 			ok => self.lift(&owned(ok), "c_out_"),
 		};
 		let ok = match (function.err.is_some(), &function.ok) {
 			// A payload unpacks into its result, which a `void` one passes nothing.
 			(true, Type::Payload) => format!(
-				"{}::unpack<{}>(c_out_, [](auto &&...v_) {{ return {output}::ok(::std::forward<decltype(v_)>(v_)...); }})",
+				"{}::unpack<{}>(c_out_, f->tag, [](auto &&...v_) {{ return {output}::ok(::std::forward<decltype(v_)>(v_)...); }})",
 				self.d(),
 				self.payload
 			),
@@ -2045,8 +2041,14 @@ impl<'a> Header<'a> {
 				);
 			}
 		}
-		if export.future.is_some() {
-			body.push(format!("return {d}::access::wrap<{ret}>({call});"));
+		if let Some(future) = &export.future {
+			match function.ok == Type::Payload {
+				true => body.push(format!(
+					"return {d}::access::wrap<{ret}>({d}::tag_call<{}>({call}, &::{}));",
+					self.payload, future.free.name
+				)),
+				false => body.push(format!("return {d}::access::wrap<{ret}>({call});")),
+			}
 		} else {
 			let (declared, ok, err) = self.outs(function, &outs, &ret);
 			body.extend(declared);
@@ -2284,13 +2286,16 @@ impl<'a> Header<'a> {
 			(None, Type::Unit) => "out.emplace();".to_string(),
 			// A payload of `void` emplaces nothing, which no argument expression can pass.
 			(None, Type::Payload) => format!(
-				"{}::unpack<{}>(c_out_, [&](auto &&...v_) {{ out.emplace(::std::forward<decltype(v_)>(v_)...); }});",
+				"{}::unpack<{}>(c_out_, f->tag, [&](auto &&...v_) {{ out.emplace(::std::forward<decltype(v_)>(v_)...); }});",
 				self.d(),
 				self.payload
 			),
 			_ => format!("out.emplace({ok});"),
 		};
-		let mut args = vec!["f".to_string(), "w".to_string()];
+		let payload = function.ok == Type::Payload;
+		// A payload's future is Rust's beside the tag its payload is checked against.
+		let f = if payload { "f->f" } else { "f" };
+		let mut args = vec![f.to_string(), "w".to_string()];
 		args.extend(outs.iter().map(|(name, _)| format!("&c_{name}_")));
 		// A poll on another thread than a future's that is not `Send` aborts, as C++ throws
 		// nothing.
@@ -2307,16 +2312,17 @@ impl<'a> Header<'a> {
 		cases.push("\t\tdefault:\n\t\t\tbreak;".to_string());
 		let declared: String = declared.iter().map(|d| format!("\t\t{d}\n")).collect();
 		// Of the output its input future produces, whose exception a poll rethrows.
-		let (template, throws) = match function.ok == Type::Payload {
+		let (template, throws, raw, freed) = match payload {
 			true => (
 				"template <class T, bool Throws>\n",
 				"\tstatic constexpr bool throws = Throws;\n",
+				format!("tagged<::{handle}>"),
+				format!("if (f) {{\n\t\t\t::{}(f->f);\n\t\t\tf->release(f);\n\t\t}}", free.name),
 			),
-			false => ("", ""),
+			false => ("", "", format!("::{handle}"), format!("::{}(f);", free.name)),
 		};
 		self.line(format!(
-			"namespace detail {{\n\n{template}struct {name}_op {{\n\tusing raw = ::{handle};\n\tusing output = {output};\n{throws}\n\tstatic void free(raw *f) noexcept {{\n\t\t::{}(f);\n\t}}\n\n\tstatic void poll(raw *f, c_waker w, slot<output> &out) {{\n{declared}\t\tswitch (::{}({})) {{\n{}\n\t\t}}\n\t}}\n}};\n\n}} // namespace detail\n",
-			free.name,
+			"namespace detail {{\n\n{template}struct {name}_op {{\n\tusing raw = {raw};\n\tusing output = {output};\n{throws}\n\tstatic void free(raw *f) noexcept {{\n\t\t{freed}\n\t}}\n\n\tstatic void poll(raw *f, c_waker w, slot<output> &out) {{\n{declared}\t\tswitch (::{}({})) {{\n{}\n\t\t}}\n\t}}\n}};\n\n}} // namespace detail\n",
 			poll.name,
 			args.join(", "),
 			cases.join("\n")

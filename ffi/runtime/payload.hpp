@@ -53,8 +53,8 @@ template <class T>
 struct kept {
 	// What tells a payload of `T` from any other before its data is read, where Rust may
 	// hand back a payload of another call or producer: its address, unique to `T`, a type
-	// of internal linkage too, and writable so no linker folds two into one. A payload
-	// made in another shared library may have another address, so it aborts as foreign.
+	// of internal linkage too, and writable so no linker folds two into one. Each shared
+	// library may have its own, so a call keeps the one of the library that made it.
 	static inline char tag = 0;
 
 	::std::optional<T> value;
@@ -119,6 +119,38 @@ c_payload_future payload_future(F *f) noexcept {
 	return c_payload_future{&calls::poll, &calls::free, f};
 }
 
+// A Rust future of a payload, with the tag of the payloads the module that made the call
+// produced, which its own is checked against wherever the future is polled. `release`
+// frees it in that module.
+template <class Raw>
+struct tagged {
+	Raw *f;
+	const void *tag;
+	void (*release)(tagged *) noexcept;
+
+	static void destroy(tagged *t) noexcept {
+		delete t;
+	}
+};
+
+// `f`, the Rust future of a call whose inputs produce `T`, tagged with this module's tag
+// of `T`, or freed through `free` if tagging it throws.
+template <class T, class Raw>
+tagged<Raw> *tag_call(Raw *f, void (*free)(Raw *)) {
+#if defined(__cpp_exceptions)
+	try {
+		return new tagged<Raw>{f, &kept<T>::tag, &tagged<Raw>::destroy};
+	} catch (...) {
+		free(f);
+		throw;
+	}
+#else
+	// Without exceptions, a failed allocation terminates, leaving nothing to free.
+	(void)free;
+	return new tagged<Raw>{f, &kept<T>::tag, &tagged<Raw>::destroy};
+#endif
+}
+
 // Releases a payload through its own `free`, in the module that made it.
 struct released {
 	c_payload payload;
@@ -128,12 +160,12 @@ struct released {
 };
 
 // The payload Rust handed back, which C++ owns again, passed to `k` as the output it holds:
-// none for `void`. One holding an exception rethrows it instead. One of another type or
-// producer, as a Rust call may keep a payload and hand it back to a later call of another,
-// aborts, told by its tag alone.
+// none for `void`. One holding an exception rethrows it instead. One whose tag is not
+// `expected`, the call's, as a Rust call may keep a payload of another type or producer
+// and hand it back to a later call, aborts, told by its tag alone.
 template <class T, class K>
-decltype(auto) unpack(c_payload payload, K k) {
-	if (payload.tag != &kept<T>::tag) {
+decltype(auto) unpack(c_payload payload, const void *expected, K k) {
+	if (payload.tag != expected) {
 		fail("a payload Rust handed back is of another type or producer");
 	}
 	released guard{payload};

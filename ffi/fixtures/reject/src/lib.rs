@@ -1590,6 +1590,13 @@ pub async fn inspect<F: Future<Output = Box<dyn std::any::Any + Send + Sync>>>(f
 	future.await.is::<u32>()
 }
 
+/// Refused as `inspect` is: a boxed future whose type spells its boxed `Any` output.
+pub async fn inspect_boxed(
+	future: std::pin::Pin<Box<dyn Future<Output = Box<dyn std::any::Any + Send + Sync>> + Send>>,
+) -> bool {
+	future.await.is::<u32>()
+}
+
 /// Refused at the instance `bits` names, as any union is, as zerovec's `NichedOptionULE`.
 #[derive(Clone, Copy)]
 pub union Bits<T: Copy> {

@@ -512,7 +512,8 @@ in the [generation benchmark](../bench/generation/README.md).
   returns true. Rust releases a payload it never hands back, once, from any thread; one it
   hands back is the caller's to release. A payload's `tag`, which Rust only carries, lets
   its producer tell its own payloads from others' without reading `data`: C++ aborts on one
-  whose tag is not its output type's, as one Rust kept from another call or producer is.
+  whose tag is not the one its call's module gave its output type, as one Rust kept from
+  another call or producer is, wherever the call's future is polled.
 - **Callbacks** are a struct of a table and its data. Rust calls `free` once it drops the
   implementation, and may call the others from any thread. A callback takes scalars and
   buffers lent for the call, and returns a scalar. Each method is its table's member by

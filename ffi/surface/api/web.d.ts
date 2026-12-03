@@ -2222,6 +2222,7 @@ export declare function p_Waiter_poll_future(f: number, w$: number): [boolean, v
 export declare function p_after(f: number, w$: number): [boolean, number];
 export declare function p_after_counter(f: number, w$: number): [boolean, rt.u64];
 export declare function p_awaited(f: number, w$: number): [boolean, void];
+export declare function p_awaited_send(f: number, w$: number): [boolean, void];
 export declare function p_both(f: number, w$: number): [boolean, void];
 export declare function p_byte_len(f: number, w$: number): [boolean, number];
 export declare function p_consume(f: number, w$: number): [boolean, number];
@@ -2910,6 +2911,7 @@ export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
 export declare function awaited(future: Promise<unknown>): rt.Call<void>;
+export declare function awaitedSend(future: Promise<unknown>): rt.Call<void>;
 export declare function both(first: Promise<unknown>, second: Promise<unknown>): rt.Call<void>;
 export declare function consume(future: Promise<unknown>): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;

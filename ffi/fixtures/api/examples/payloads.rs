@@ -5,7 +5,7 @@ use std::future::Future;
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
 
-use api::{Error, awaited, both, within};
+use api::{Error, awaited, awaited_send, both, within};
 
 /// A future ready with `output` on its `ready`th poll, which says when it drops.
 struct Countdown<T> {
@@ -84,6 +84,7 @@ fn main() {
 	run(awaited(Countdown::new("awaited unit", 2, ())));
 	println!("awaited unit ok");
 	println!("nested ok {}", run(awaited(awaited(Countdown::new("nested", 2, 4u32)))));
+	println!("sent ok {}", run(awaited_send(Countdown::new("sent", 2, 6u32))));
 	println!(
 		"both ok {}",
 		run(both(

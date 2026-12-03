@@ -1883,6 +1883,7 @@ fun isKept(status: api.Status): kotlin.Boolean
 @kotlin.jvm.JvmName("yielded") suspend fun yielded(value: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("after") suspend fun after(first: suspend () -> kotlin.Unit, value: kotlin.UInt): kotlin.UInt
 suspend fun awaited(future: suspend () -> kotlin.Unit)
+suspend fun awaitedSend(future: suspend () -> kotlin.Unit)
 suspend fun both(first: suspend () -> kotlin.Unit, second: suspend () -> kotlin.Unit)
 suspend fun consume(future: suspend () -> kotlin.Unit): kotlin.UInt
 @kotlin.jvm.JvmName("within") @kotlin.jvm.Throws(ErrorException::class) suspend fun within(polls: kotlin.UInt, future: suspend () -> kotlin.Unit)

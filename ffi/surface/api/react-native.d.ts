@@ -2247,6 +2247,7 @@ export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
 export declare function awaited(future: Promise<unknown>): rt.Call<void>;
+export declare function awaitedSend(future: Promise<unknown>): rt.Call<void>;
 export declare function both(first: Promise<unknown>, second: Promise<unknown>): rt.Call<void>;
 export declare function consume(future: Promise<unknown>): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;

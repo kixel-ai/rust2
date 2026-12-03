@@ -1485,6 +1485,13 @@ int payloads() {
 		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
 		q.drain();
 	}
+	// An input whose own future a bound restates.
+	{
+		api::task task = api::awaited_send(counted<std::uint32_t>("sent", 2, 6))
+		                     .then(q.executor(), [](std::uint32_t got) { std::printf("sent ok %u\n", static_cast<unsigned>(got)); },
+		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
 	// Two inputs of outputs of their own, the first's dropped in Rust.
 	{
 		api::task task = api::both(counted<std::string>("first", 2, "dropped"), counted<std::uint32_t>("second", 1, 5))
