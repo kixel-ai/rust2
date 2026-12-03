@@ -737,7 +737,10 @@ fn same_file(map: &Path, named: &str) -> bool {
 	if Path::new(named).file_name().is_none_or(|name| name != named) {
 		return false;
 	}
-	match (std::fs::symlink_metadata(map), std::fs::symlink_metadata(map.with_file_name(named))) {
+	match (
+		std::fs::symlink_metadata(map),
+		std::fs::symlink_metadata(map.with_file_name(named)),
+	) {
 		(Ok(map), Ok(named)) => (map.dev(), map.ino()) == (named.dev(), named.ino()),
 		_ => false,
 	}
