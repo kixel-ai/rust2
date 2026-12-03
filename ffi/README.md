@@ -44,8 +44,8 @@ public path in its own crate ([Rules](#rules)). The prefix of every C name
 is the library's crate name, Cargo's `[lib] name`, which defaults to the package's name in
 snake case, without its leading and trailing `_`s and keeping one `_` of each run, since C
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
-starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, the crate of its runtime,
-`std/` (`rust2-std`), which it depends on, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
+starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
+[`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
 exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
@@ -53,7 +53,7 @@ which an item the target compiles would be missing, or one it leaves out left ov
 layouts, `usize` included, are the target's the crate builds for. It builds `--locked` against the `Cargo.lock` written beside
 the manifest: the facade's, with what the crate adds of its own resolved in. If that moves
 any package the exports build with from the version the check resolved, the export fails.
-Its manifest declares the facade's `rust-version`. That crate enables the facade's features as the check did;
+Its manifest declares the facade's `rust-version`, raised to the runtime's. That crate enables the facade's features as the check did;
 a feature named in a dependency, `--features <dependency>/<feature>`, is an error, since
 the facade enables what its dependencies build with. It resolves them as the check did,
 wherever it is built: its manifest carries, as a `[patch]`, each patch or `[replace]` cargo applied
@@ -110,7 +110,8 @@ that crate. The glue depends on that crate directly, as the facade resolves it; 
 another of its name shares, the facade's root names, or another registry serves is not
 reached. A crate only signatures reach keeps the roles of one no export is: its error in a
 `Result` crosses as its message, and its type behind an `Arc` as an opaque handle, refused
-bare. Its errors, the types implementing `std::error::Error`, are never reached, so an
+bare. std's `io::Error` is the exception, crossing whole as `<prefix>_IoError` wherever it
+appears, as the table says. Its errors, the types implementing `std::error::Error`, are never reached, so an
 exported error holding one is an object, as it was. A type it cannot reach, such as one no
 public path names, or an error taken by value, is held by value as an opaque handle instead.
 
@@ -130,7 +131,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `fn` and inherent `pub` methods | functions named through their type |
 | an object's `Deref` to an exported type, followed as far as the chain reaches | the target's `pub` methods and fields, a record's too, on the object, as auto-deref finds them: a method the object or a nearer target has, exported or not, hides a method, and a field a field; a `&mut self` method or a setter only while every `Deref` on the way is a `DerefMut`; and the census names each by the object's path |
 | a `()` parameter of a function, not of a callback's method | nothing: C passes no argument for it |
-| `Result<T, E>` | `bool f(..., T *out, E *err)`; an `E` of another crate that implements `Display`, such as `anyhow::Error` or `io::Error`, is `String`, its message; a `()` error, as once_cell's `race::OnceBool::set` returns, is refused, having no value to raise |
+| `Result<T, E>` | `bool f(..., T *out, E *err)`; an `E` of another crate that implements `Display`, such as `anyhow::Error`, is `String`, its message, but std's `io::Error`, which crosses whole as `<prefix>_IoError`; a `()` error, as once_cell's `race::OnceBool::set` returns, is refused, having no value to raise |
 | a returned tuple `(A, B)` | one out pointer each: `void f(..., A *out0, B *out1)` |
 | a tuple inside another type, or as a field or parameter | `<prefix>_tuple_<A>_<B>`: a struct of fields `_0`, `_1`, and so on; of references only returned |
 | `async fn`, or a return that implements `Future` | a future: `f` makes it, `f_poll` polls it, `f_future_free` drops it, and `f_start` makes it and polls it once, returning a handle only if it pends; a function that is not `async` runs at the call, as in Rust, and when its future borrows the arguments, the future owns them as an `async fn`'s does, holding each in place until it drops |
@@ -150,10 +151,12 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `IpAddr` | `<prefix>_ip_addr`: `v6`, and a union `ip` of the two |
 | `url::Url` | an object `<prefix>_Url`, made by `<prefix>_Url_parse`, which fails with the parse error's message, and printed by `_to_string` |
 | `Arc<T>` of another crate's `Send` and `Sync` type that no other rule maps, such as `Arc<rustls::ServerConfig>`, or `Arc<dyn Trait>` and `&'static dyn Trait` of another crate's trait without generic arguments, whose auto traits are `Send` and `Sync` but those the trait implies, borrowing nothing C lends, as rustls's `Arc<dyn ResolvesServerCert>` | an opaque object named by `T`'s crate and name, such as `<prefix>_rustls_ServerConfig`, with `_clone` and `_free` and none of `T`'s API: it only passes back to Rust |
-| another crate's `Send` and `Sync` type taken or returned by value or lent, with no type parameters, that no other rule maps, that is no iterator or future, and that is not reached by its public path, such as one only a `#[doc(hidden)]` module names, or a standard library type no other rule maps, such as `io::Error`, named by its full path, `<prefix>_std_io_Error` | an opaque object named as the `Arc` form is, with `_free` and none of `T`'s API, holding the value: Rust takes it back by value, or borrows it; a type also named behind an `Arc` is that form, and refused by value |
+| another crate's `Send` and `Sync` type taken or returned by value or lent, with no type parameters, that no other rule maps, that is no iterator or future, and that is not reached by its public path, such as one only a `#[doc(hidden)]` module names, or a standard library type no other rule maps, such as `num::ParseIntError`, named by its full path, `<prefix>_std_num_ParseIntError` | an opaque object named as the `Arc` form is, with `_free` and none of `T`'s API, holding the value: Rust takes it back by value, or borrows it; a type also named behind an `Arc` is that form, and refused by value |
 | a type implementing `PartialEq` and `Hash` | beside `<T>_eq`, `uint64_t <T>_hash`, its `Hash` through std's hasher with its fixed keys, so equal values hash alike in every binding |
 | a type implementing `PartialOrd` with itself | `int8_t <T>_partial_cmp(a, b)`: -1, 0, or 1 as `a` is less than, equal to, or greater than `b`, or 2 when the two are unordered; with `Ord`, `int8_t <T>_cmp(a, b)` too, -1, 0, or 1. Every binding's `<` and its kin call `_partial_cmp`, as Rust's do, and its total order, where it has one, `_cmp` |
 | `std::time::Instant` | an object `<prefix>_Instant`, which only Rust makes, copied into each call that takes it and compared by `_eq` and ordered by `_cmp`, with none of its methods |
+| `std::io::Error` | an object `<prefix>_IoError`, which only Rust makes, and Rust takes back or borrows whole: its `kind`, its `raw_os_error`, an `int32_t` the OS reported if any, and its message and `Debug` text; none of its other methods |
+| `std::io::ErrorKind` | an opaque value `<prefix>_IoErrorKind`, which only Rust makes, compared by `_eq`, ordered by `_cmp`, and named by its `Debug` text, as `NotFound`, which tells every kind apart, or its message |
 | `tracing::Level` | `<prefix>_Level`: a C enum of its five levels, `ERROR` (0) to `TRACE` (4), numbered in tracing's `Ord`, the more verbose after the less, so every language's own order of it agrees with Rust's |
 | `tracing::level_filters::LevelFilter` | `Option<tracing::Level>`, whose `None` is `OFF` |
 | `serde_json::Value` | an object `<prefix>_Json`, made by `<prefix>_Json_parse` from JSON text, which fails with serde_json's message, and read back by `_to_text`; its contents are the caller's JSON library's to read |
@@ -605,6 +608,34 @@ in the [generation benchmark](../bench/generation/README.md).
   name. A type instance's methods are named through it, and a function instance appends
   its arguments' names, a reference's by what it borrows and a const's by its value: the
   api fixture's `drain` is `api_drain_4` at `Batch` and `api_drain_2` at `Batch<2>`.
+
+### The runtime crate
+
+The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
+glue crate one library links, such as each of a family's crates', shares one borrow table,
+one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
+compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
+of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, or a breaking
+change to its Rust API bumps both, and any other change to the crate the patch version. The
+glue depends on the version the exporter ships, so on any release of that ABI at least as new,
+which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
+soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
+the glue states the contract it upholds beside each call.
+The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
+another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
+manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
+export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
+
+[`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
+trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
+`just ci` runs too, refuses a version crates.io holds with other contents, a change since the
+merge base under the base's version, which crates.io may not hold yet, and a new one whose
+ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
+items the crate defines, which `tests/abi.rs` checks against its source and its minor
+version against `ABI`. rust2's own exports, through `just` and the tests, build with the
+checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
+in. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
+its export may build from another checkout.
 
 ## Every binding
 

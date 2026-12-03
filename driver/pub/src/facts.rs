@@ -26,7 +26,7 @@ pub(crate) struct Unit {
 	pub(crate) crate_name: String,
 	/// The compilation's `StableCrateId`, the crate half of each of its own hashes.
 	pub(crate) crate_id: u64,
-	/// The package's directory, from `CARGO_MANIFEST_DIR`.
+	/// The package's canonical directory, from `CARGO_MANIFEST_DIR`.
 	pub(crate) package: PathBuf,
 	/// Whether it is a test harness, whose roots are tests.
 	pub(crate) test: bool,

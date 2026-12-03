@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "bench/generation"
 WORK = ROOT / ".work/generation"
 OUT = ROOT / "target/generation"
+# Both FFI exports, timed and verifying, build against the checkout's rust2-std, which crates.io
+# may not hold yet.
+STD = {"RUST2_STD": str(ROOT / "ffi/runtime/std")}
 MOQ = "https://github.com/moq-dev/moq"
 # What the glue's `libmoq.a` links against, as `--print=native-static-libs` names it.
 NATIVE = (
@@ -157,7 +160,7 @@ class Ffi:
     def generate(self, tree, consumer):
         r = self.run
         r.stage("standin", "just", "ffi", "standin", tree)
-        r.stage("export", "just", "ffi", "run", *self.translate(tree, self.out))
+        r.stage("export", "just", "ffi", "run", *self.translate(tree, self.out), env=STD)
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "rustc", "--lib", "--crate-type", "staticlib", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")
         exe = self.out / "consumer"
@@ -312,7 +315,7 @@ def verify(run, route, tree, verifier):
     # The translator the timed run's recipe built, so the empty target directory empties only
     # the analyzed crate's build; its library path holds the nightly's rustc_driver.
     sysroot = run.sh("rustc", "--print", "sysroot", capture=True).stdout.strip()
-    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib"}
+    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib", **STD}
     exe, cwd = verifier
     run.sh(exe, *route.translate(tree, out), cwd=cwd, env=env, capture=True)
     warm, clean = route.generated(route.out), route.generated(out)
@@ -353,7 +356,9 @@ def bench(run, route, rounds, check):
                 paths = Path(prefix) / "src"
                 edited = paths / "clock/instant.rs"
             else:
-                repo, prefix, paths, edited = tree, "", "rs", route.edited
+                # Only moq-net, which every other edit patches, so an in-tree kio keeps its
+                # last dependency edit and no later scenario rebuilds it.
+                repo, prefix, paths, edited = tree, "", "rs/moq-net", route.edited
             run.sh("git", "-C", repo, "checkout", "--quiet", "--", paths)
             if edit:
                 run.sh("git", "-C", repo, "apply", f"--directory={prefix}", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")

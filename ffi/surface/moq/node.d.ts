@@ -1985,6 +1985,25 @@ export declare function toString(self: InvalidPattern): string;
 export declare function debug(self: InvalidPattern): string;
 export declare function eq(a: InvalidPattern, b: InvalidPattern): boolean;
 
+// IoError.ts
+import * as rt from "./rt.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
+export type IoError = rt.Handle<"IoError">;
+export declare function toString(self: IoError): string;
+export declare function debug(self: IoError): string;
+export declare function kind(self: IoError): IoErrorKind;
+export declare function rawOsError(self: IoError): number | undefined;
+
+// IoErrorKind.ts
+import * as rt from "./rt.ts";
+export type IoErrorKind = rt.Opaque<"IoErrorKind">;
+export declare function toString(self: IoErrorKind): string;
+export declare function debug(self: IoErrorKind): string;
+export declare function eq(a: IoErrorKind, b: IoErrorKind): boolean;
+export declare function hash(self: IoErrorKind): rt.u64;
+export declare function partialCmp(a: IoErrorKind, b: IoErrorKind): number | undefined;
+export declare function cmp(a: IoErrorKind, b: IoErrorKind): number;
+
 // Json.ts
 import * as rt from "./rt.ts";
 export type Json = rt.Handle<"Json">;
@@ -2097,14 +2116,17 @@ export declare function debug(self: MoqSockUdpEcnCodepoint): string;
 export declare function fromBits(x: number): MoqSockUdpEcnCodepoint | undefined;
 
 // MoqTokioAcceptFailure.ts
+import type { IoError } from "./IoError.ts";
 export type MoqTokioAcceptFailure = "Connection" | "Exhausted" | "Unknown";
 export declare function toString(self: MoqTokioAcceptFailure): string;
 export declare function debug(self: MoqTokioAcceptFailure): string;
 export declare function ALL(): MoqTokioAcceptFailure[];
+export declare function classify(err: IoError): MoqTokioAcceptFailure;
 export declare function asStr(self: MoqTokioAcceptFailure): string;
 
 // MoqTokioAcceptHealth.ts
 import * as rt from "./rt.ts";
+import type { IoError } from "./IoError.ts";
 import type { MoqTokioAcceptFailure } from "./MoqTokioAcceptFailure.ts";
 export type MoqTokioAcceptHealth = rt.Handle<"MoqTokioAcceptHealth">;
 export declare function debug(self: MoqTokioAcceptHealth): string;
@@ -2112,6 +2134,7 @@ export declare function clone(self: MoqTokioAcceptHealth): MoqTokioAcceptHealth;
 export declare function new$(listener: string): MoqTokioAcceptHealth;
 export declare function listener(self: MoqTokioAcceptHealth): string;
 export declare function accepted(self: MoqTokioAcceptHealth): void;
+export declare function failed(self: MoqTokioAcceptHealth, err: IoError): rt.Duration | undefined;
 export declare function failures(self: MoqTokioAcceptHealth, failure: MoqTokioAcceptFailure): rt.u64;
 export declare function stalled(self: MoqTokioAcceptHealth): rt.Duration | undefined;
 export { new$ as new };
@@ -9724,6 +9747,7 @@ export declare function status(self: TokioError): number | undefined;
 
 // TokioListenBind.ts
 import * as rt from "./rt.ts";
+import type { IoError } from "./IoError.ts";
 export type TokioListenBind = {
     tag: "Addr";
     _0: rt.SocketAddr;
@@ -9735,7 +9759,7 @@ export type TokioListenBind = {
 export declare function toString(self: TokioListenBind): string;
 export declare function debug(self: TokioListenBind): string;
 export declare function eq(a: TokioListenBind, b: TokioListenBind): boolean;
-export declare function resolve(self: TokioListenBind): rt.Result<rt.SocketAddr, string>;
+export declare function resolve(self: TokioListenBind): rt.Result<rt.SocketAddr, IoError>;
 
 // TokioListenConfig.ts
 import * as rt from "./rt.ts";
@@ -10742,6 +10766,7 @@ import type { HangError } from "./HangError.ts";
 import type { HangStatsRendition } from "./HangStatsRendition.ts";
 import type { IntersectionError } from "./IntersectionError.ts";
 import type { InvalidPattern } from "./InvalidPattern.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
 import type { Json } from "./Json.ts";
 import type { Level } from "./Level.ts";
 import type { MoqJsonTimedCatalog } from "./MoqJsonTimedCatalog.ts";
@@ -10992,6 +11017,7 @@ export declare const k_Driver: rt.Kind;
 export declare const k_Error: rt.Kind;
 export declare const k_Instance: rt.Kind;
 export declare const k_Instant: rt.Kind;
+export declare const k_IoError: rt.Kind;
 export declare const k_Json: rt.Kind;
 export declare const k_Park: rt.Kind;
 export declare const k_Path: rt.Kind;
@@ -11600,6 +11626,7 @@ export declare function p_track_Subscriber_recv_group(f: number, w$: number): [b
 export declare function p_track_Subscriber_refresh(f: number, w$: number): [boolean, rt.Result<undefined, Error_>];
 export declare function p_track_Subscriber_start(f: number, w$: number): [boolean, rt.u64 | undefined];
 export declare function r_InvalidPattern(p: number, o: boolean): InvalidPattern;
+export declare function r_IoErrorKind(p: number, o: boolean): IoErrorKind;
 export declare function r_Segment(p: number, o: boolean): Segment;
 export declare function r_SessionError(p: number, o: boolean): SessionError;
 export declare function r_StreamError(p: number, o: boolean): StreamError;
@@ -11666,6 +11693,7 @@ export declare function r_option_hang_catalog_Display(p: number, o: boolean): Ha
 export declare function r_option_hang_catalog_Mastering(p: number, o: boolean): HangCatalogMastering | undefined;
 export declare function r_option_hang_catalog_Stereo(p: number, o: boolean): HangCatalogStereo | undefined;
 export declare function r_option_hang_catalog_VideoCodec(p: number, o: boolean): HangCatalogVideoCodec | undefined;
+export declare function r_option_i32(p: number, o: boolean): number | undefined;
 export declare function r_option_i64(p: number, o: boolean): rt.i64 | undefined;
 export declare function r_option_i8(p: number, o: boolean): number | undefined;
 export declare function r_option_ip_addr(p: number, o: boolean): rt.IpAddr | undefined;
@@ -11810,6 +11838,7 @@ export declare function t4(f: (a0: ClockInstant, a1: Waiter) => rt.Result<ClockI
 export declare function t_clock_Instant(p: number, v: ClockInstant): void;
 export declare function t_option_clock_Instant(p: number, v: ClockInstant | undefined): void;
 export declare function w_InvalidPattern(p: number, v: InvalidPattern): void;
+export declare function w_IoErrorKind(p: number, v: IoErrorKind): void;
 export declare function w_Segment(p: number, v: Segment): void;
 export declare function w_SessionError(p: number, v: SessionError): void;
 export declare function w_StreamError(p: number, v: StreamError): void;

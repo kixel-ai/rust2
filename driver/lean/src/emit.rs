@@ -62,15 +62,51 @@ pub fn write(tcx: TyCtxt<'_>, extraction: &Extraction, out: &Path) -> Result<(),
 	Ok(())
 }
 
+/// A span as rustc's diagnostics print it, with `/` between the file's path components so the
+/// census reads the same on every platform. Only Windows separates with `\`, and no file
+/// name there can contain one; elsewhere it is a legitimate filename character and stays.
+fn span_text(tcx: TyCtxt<'_>, span: rustc_span::Span) -> String {
+	let text = tcx.sess.source_map().span_to_diagnostic_string(span);
+	if cfg!(windows) { text.replace('\\', "/") } else { text }
+}
+
+/// A refusal message with the paths of the spans rustc prints inside its types, such as
+/// `{closure@src\lib.rs:1:2: 1:3}`, joined by `/` on Windows like `span_text`. Only those paths
+/// change: the rest of a message may hold a `\` that is text, such as an escaped character.
+fn message_text(msg: &str) -> String {
+	if cfg!(windows) {
+		slash_type_paths(msg)
+	} else {
+		msg.to_string()
+	}
+}
+
+/// Replace `\` with `/` in each `@path:line` of `msg`, where `path` runs to the first `:` that
+/// a digit follows (a drive's `C:\` is followed by a `\`).
+fn slash_type_paths(msg: &str) -> String {
+	let mut out = String::with_capacity(msg.len());
+	let mut rest = msg;
+	while let Some(at) = rest.find('@') {
+		out += &rest[..=at];
+		rest = &rest[at + 1..];
+		let end = rest
+			.match_indices(':')
+			.find(|(i, _)| rest[i + 1..].starts_with(|c: char| c.is_ascii_digit()))
+			.map_or(0, |(i, _)| i);
+		out += &rest[..end].replace('\\', "/");
+		rest = &rest[end..];
+	}
+	out + rest
+}
+
 /// Every refusal with its span, then how many reached functions translated.
 pub fn census(tcx: TyCtxt<'_>, extraction: &Extraction) -> String {
-	let sm = tcx.sess.source_map();
 	let mut out = String::new();
 	let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
 	let mut refusals: Vec<_> = extraction.refusals.iter().collect();
 	refusals.sort_by_key(|r| r.span.lo());
 	for refusal in refusals {
-		out += &format!("{}: {}\n", sm.span_to_diagnostic_string(refusal.span), refusal.msg);
+		out += &format!("{}: {}\n", span_text(tcx, refusal.span), message_text(&refusal.msg));
 		// Group by the message with its quoted parts dropped.
 		let kind = refusal
 			.msg
@@ -96,4 +132,22 @@ pub fn census(tcx: TyCtxt<'_>, extraction: &Extraction) -> String {
 		out += &format!("{} {path}\n", if *ok { "translated" } else { "refused   " });
 	}
 	out
+}
+
+#[cfg(test)]
+mod tests {
+	use super::slash_type_paths;
+
+	#[test]
+	fn type_paths_only() {
+		assert_eq!(
+			slash_type_paths(r"`Scan<Iter<'_, u8>, u8, {closure@src\lib.rs:1715:23: 1715:29}>` and '\n'"),
+			r"`Scan<Iter<'_, u8>, u8, {closure@src/lib.rs:1715:23: 1715:29}>` and '\n'"
+		);
+		assert_eq!(
+			slash_type_paths(r"{closure@C:\a\b.rs:1:2: 1:3} {closure@x\y.rs:4:5: 4:6}"),
+			r"{closure@C:/a/b.rs:1:2: 1:3} {closure@x/y.rs:4:5: 4:6}"
+		);
+		assert_eq!(slash_type_paths(r"no span \ here @ end"), r"no span \ here @ end");
+	}
 }

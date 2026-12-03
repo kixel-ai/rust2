@@ -1,8 +1,12 @@
 //! `rust2-std`, the runtime every export shares: buffers, handles, lent functions, wakers, and
-//! futures across the C ABI. rust2-ffi writes it as its own crate, `std/`, beside the
-//! generated code, which depends on it. A library holds one borrow table, one set of
-//! thread ids, and one future executor only while every glue crate it links depends on the
-//! same `rust2-std` package, which an export's own `std/` is to its glue alone.
+//! futures across the C ABI. The glue rust2-ffi generates depends on it from crates.io, where
+//! its version is `0.<ABI>.x`, so Cargo's compatible line is [`ABI`]. A library holds one
+//! borrow table, one set of thread ids, and one future executor while every glue crate it
+//! links depends on the same line.
+//!
+//! It is not an API for code of your own: only the glue calls it. A function whose soundness
+//! rests on what the C side gave it, such as a handle, a buffer, or a callback, is `unsafe`,
+//! and its `# Safety` section states the contract of the C ABI the glue upholds at each call.
 //!
 //! A buffer crosses between two libraries in one process, such as two rust2 exports',
 //! through its owner's [`Vtable`]: each library frees, shares, and reads only its own
@@ -16,6 +20,13 @@
 
 #![allow(unused_unsafe, reason = "each unsafe call is in its own block, nested or not")]
 #![allow(dead_code, reason = "the runtime serves every API and binding feature")]
+#![allow(
+	clippy::new_ret_no_self,
+	clippy::result_unit_err,
+	clippy::missing_transmute_annotations,
+	clippy::type_complexity,
+	reason = "the generated glue is its one caller, under the contracts of the C ABI it serves"
+)]
 
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
@@ -920,8 +931,11 @@ pub struct IpAddr {
 }
 
 impl IpAddr {
-	pub fn lift(self) -> std::net::IpAddr {
-		// SAFETY: `v6` names the member the caller wrote.
+	/// # Safety
+	///
+	/// `ip`'s member that `v6` names is initialized: a C caller wrote it, or [`lower`](Self::lower) did.
+	pub unsafe fn lift(self) -> std::net::IpAddr {
+		// SAFETY: `v6` names an initialized member, as the caller guarantees.
 		match self.v6 {
 			true => unsafe { self.ip.v6 }.lift().into(),
 			false => unsafe { self.ip.v4 }.lift().into(),
@@ -1007,8 +1021,11 @@ pub struct SocketAddr {
 }
 
 impl SocketAddr {
-	pub fn lift(self) -> std::net::SocketAddr {
-		// SAFETY: `v6` names the member the caller wrote.
+	/// # Safety
+	///
+	/// `addr`'s member that `v6` names is initialized: a C caller wrote it, or [`lower`](Self::lower) did.
+	pub unsafe fn lift(self) -> std::net::SocketAddr {
+		// SAFETY: `v6` names an initialized member, as the caller guarantees.
 		match self.v6 {
 			true => unsafe { self.addr.v6 }.lift().into(),
 			false => unsafe { self.addr.v4 }.lift().into(),
@@ -1265,11 +1282,14 @@ impl<T: Send + 'static> ExclusiveArc<T> {
 /// A value that is not `Send`, held by a handle that keeps it on the thread that made it:
 /// every borrow, move, and drop of it checks it is on that thread, or for a drop, queues
 /// it there. So a handle to it may cross threads, which the type says to the runtime.
+/// Code reaches one only through `Object`'s unsafe functions, whose caller keeps it, and any
+/// clone of it, on that thread: it is `Send` for the runtime alone.
 #[repr(transparent)]
 pub struct Unsent<T>(T);
 
 // SAFETY: only an `Object` holds one, made by `Object::unsent` and its kin, whose every use
-// of it runs on its owner's thread, or for a drop, queues it there.
+// of it runs on its owner's thread, or for a drop, queues it there, and any other code
+// keeps it there, as the type says.
 unsafe impl<T> Send for Unsent<T> {}
 
 impl Unsent<()> {
@@ -2454,7 +2474,12 @@ pub struct ForeignFuture {
 
 impl ForeignFuture {
 	/// The Rust future around it, which frees it when dropped.
-	pub fn lift(self, what: &str) -> Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+	///
+	/// # Safety
+	/// It is a future C owns, not yet freed: `poll` and `free` may be called with `data`
+	/// from any thread, one call at a time, and the Rust future now owns it, so neither it
+	/// nor any copy of it is used again.
+	pub unsafe fn lift(self, what: &str) -> Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
 		let Some(poll) = self.poll else {
 			fail(what, "a future's poll is null");
 		};
@@ -2529,7 +2554,10 @@ unsafe impl Send for Kept {}
 unsafe impl Sync for Kept {}
 
 impl Kept {
-	pub fn new(data: *mut c_void, free: Option<unsafe extern "C" fn(*mut c_void)>) -> Self {
+	/// # Safety
+	/// `data` is a kept function's, which `free`, if any, frees: the `Kept` now owns it, so
+	/// it frees it once it drops, from any thread, and nothing else frees it.
+	pub unsafe fn new(data: *mut c_void, free: Option<unsafe extern "C" fn(*mut c_void)>) -> Self {
 		Self { data, free }
 	}
 
@@ -2558,7 +2586,12 @@ pub struct ForeignReader {
 
 impl ForeignReader {
 	/// The Rust reader around it.
-	pub fn lift(self, what: &'static str) -> Reader {
+	///
+	/// # Safety
+	/// It is a reader C lent: `read` and `seek` may be called with `data` from any thread,
+	/// one call at a time, until the [`Reader`] drops, and a failed call writes a buffer
+	/// `<prefix>_buf_copy` made, or none.
+	pub unsafe fn lift(self, what: &'static str) -> Reader {
 		let (Some(read), Some(seek)) = (self.read, self.seek) else {
 			fail(what, "a reader's function is null");
 		};

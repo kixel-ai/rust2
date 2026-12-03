@@ -54,6 +54,15 @@ const gets = [0, 0x10].flatMap((text) => {
 });
 
 /**
+ * `strs::split_ats` of a `str` and a `String` at every byte offset up to two past the end of
+ * its 13 bytes of text, among them each inside a char, and of no text, and at `usize::MAX`.
+ */
+const splitAtsOp = op("strs::split_ats");
+const splitAts = [0, 1].flatMap((text) =>
+	[0, 2].flatMap((via) => [...getsAt(text === 0 ? 13 : 0)].map((at) => Uint8Array.of(...splitAtsOp, text | via, at))),
+);
+
+/**
  * `strs::unicode`'s case maps of a capital sigma (0) alone, twice, and beside a cased char
  * (`A` 3, `ǅ` 5, `\u{10400}` 6), a case-ignorable one (`.` 11, `\u{345}` 15, which is cased
  * too, `\u{1d167}` 17), and one that is neither (space 18, `1` 19, `中` 20), each before and
@@ -71,4 +80,4 @@ const unicode = [
 	...[1, 2, 3, 4].flatMap((kind) => [every, [14, 3, 14], [17, 14, 0]].map((data) => Uint8Array.of(...op("strs::unicode"), kind, ...data))),
 ];
 
-export const cases: Uint8Array[] = [...edits, ...drains, ...iters, ...splitEnds, ...hinted, ...gets, ...unicode];
+export const cases: Uint8Array[] = [...edits, ...drains, ...iters, ...splitEnds, ...hinted, ...gets, ...splitAts, ...unicode];

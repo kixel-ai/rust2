@@ -29,6 +29,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "dep-fixture",
+ "futures-io",
  "jni",
  "serde",
  "serde_json",
@@ -221,6 +222,12 @@ name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
+
+[[package]]
+name = "futures-io"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
 
 [[package]]
 name = "futures-task"
@@ -1182,12 +1189,21 @@ dependencies = [
  "loom",
  "oxc",
  "proc-macro2",
+ "quote",
  "rust2-driver",
+ "rust2-std",
  "serde",
  "serde_json",
  "syn 3.0.10",
  "toml",
  "wasmparser",
+]
+
+[[package]]
+name = "rust2-std"
+version = "0.1.1"
+dependencies = [
+ "bytes",
 ]
 
 [[package]]

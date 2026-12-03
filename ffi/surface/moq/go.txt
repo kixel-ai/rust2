@@ -1,3 +1,25 @@
+package core // import "moq/core"
+
+TYPES
+type IoError struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *IoError) Close() error
+func (self *IoError) Error() string
+func (self *IoError) GoString() string
+func (self *IoError) Kind() (IoErrorKind, error)
+func (self *IoError) RawOsError() (*int32, error)
+func (self *IoError) String() string
+type IoErrorKind struct {
+	Bytes_ [1]uint8
+	Made_ bool
+}
+func (self IoErrorKind) Compare(other IoErrorKind) int
+func (self IoErrorKind) Equal(other IoErrorKind) bool
+func (self IoErrorKind) GoString() string
+func (self IoErrorKind) PartialCompare(other IoErrorKind) (int, bool)
+func (self IoErrorKind) String() string
+
 package hang // import "moq/hang"
 
 CONSTANTS
@@ -8165,6 +8187,7 @@ const (
 	AcceptFailureUnknown    AcceptFailure = 2
 )
 func AcceptFailureALL() []AcceptFailure
+func AcceptFailureClassify(err *p_core.IoError) (AcceptFailure, error)
 func (self AcceptFailure) AsStr() string
 func (self AcceptFailure) Equal(other AcceptFailure) bool
 func (self AcceptFailure) GoString() string
@@ -8176,6 +8199,7 @@ func NewAcceptHealth(listener string) (*AcceptHealth, error)
 func (self *AcceptHealth) Accepted() error
 func (self *AcceptHealth) Clone() (*AcceptHealth, error)
 func (self *AcceptHealth) Close() error
+func (self *AcceptHealth) Failed(err *p_core.IoError) (*p_rt.Duration, error)
 func (self *AcceptHealth) Failures(failure AcceptFailure) (uint64, error)
 func (self *AcceptHealth) GoString() string
 func (self *AcceptHealth) Listener() (string, error)

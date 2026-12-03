@@ -524,6 +524,35 @@ def pyproject(targets):
             f"targets = [\n{listed}]\n")
 
 
+def git_index(directory):
+    """The Git work tree holding `directory`: its root and its index's mode of each path relative to it, or None outside one."""
+    probe = subprocess.run(["git", "-C", str(directory), "rev-parse", "--show-toplevel"], capture_output=True,
+                           encoding="utf-8", env={**os.environ, "LC_ALL": "C"})
+    if probe.returncode and "not a git repository" in probe.stderr:
+        return None
+    if probe.returncode or not probe.stdout.strip():
+        raise SystemExit(f"git cannot read the index of {directory}: {probe.stderr.strip() or probe.stdout.strip()}")
+    top = Path(os.path.realpath(probe.stdout.strip()))
+    entries = output("git", "-C", top, "ls-files", "--stage", "-z").split("\0")
+    return top, {name: meta.split(" ", 1)[0] for meta, name in (e.split("\t", 1) for e in entries if e)}
+
+
+def git_executable(directory, name, index):
+    """Whether `index`, from `git_index`, marks executable the file `name` lists under `directory`, through any symlink
+    to it or to a directory above it, as a Unix file system reads its target's exec bit."""
+    top, modes = index
+    listed = Path(os.path.realpath(directory)) / name
+    real = Path(os.path.realpath(listed))
+    if real == listed:
+        if link := next((p for p in [listed, *listed.parents] if p.is_relative_to(top)
+                         and modes.get(p.relative_to(top).as_posix()) == "120000"), None):
+            raise SystemExit(f"Git tracks {link} as a symlink, which this checkout holds as a file of its target's "
+                             "name: clone with core.symlinks=true")
+    if not real.is_relative_to(top):
+        raise SystemExit(f"{listed} resolves to {real}, outside the Git work tree {top}, whose index holds its mode")
+    return modes.get(real.relative_to(top).as_posix()) == "100755"
+
+
 def sdist(info, manifest, export, out):
     """The sdist: the export's crate in binding/, every local package it builds with in sources/,
     laid out as they lie relative to each other, with their workspace roots, and the backend."""
@@ -549,10 +578,17 @@ def sdist(info, manifest, export, out):
         # a package, such as Cargo.toml.orig, is on no disk.
         listed = output("cargo", "package", "--list", "--allow-dirty", "--manifest-path", directory / "Cargo.toml",
                         cwd=directory)
-        for name in listed.splitlines():
-            path = directory / name
+        # The owner's exec bit, as cargo reads it; on Windows, which keeps none, Git's index,
+        # and outside one, none, as cargo packs there.
+        index = git_index(directory) if os.name == "nt" else None
+        for name in backend.lines(listed, f"cargo package --list of {directory}"):
+            path, name = directory / name, Path(name).as_posix()
             if path.is_file():
-                files[f"{at}/{name}"] = (path.read_bytes(), os.access(path, os.X_OK))
+                if os.name != "nt":
+                    executable = bool(path.stat().st_mode & 0o100)
+                else:
+                    executable = index is not None and git_executable(directory, name, index)
+                files[f"{at}/{name}"] = (path.read_bytes(), executable)
         # Relative paths hold, as the packages keep their places; absolute ones move with them.
         manifest = relocate((directory / "Cargo.toml").read_text(encoding="utf-8"), moves(at))
         files[f"{at}/Cargo.toml"] = (manifest.encode(), False)
@@ -1287,6 +1323,11 @@ def check_soname(shared, soname, target):
         raise SystemExit(f"{shared} names itself {found}, not {want}")
 
 
+def wheel_host_timings(target):
+    """Record Cargo's per-crate timings for each target built on the two slowest wheel hosts."""
+    return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
+
+
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files."""
     lib, version = info["lib"], info["version"]
@@ -1309,7 +1350,8 @@ def c_archive(info, manifest, export_dir, target, out):
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
     target_dir = export_dir / SHARED_DIR
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
-                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir, *config,
+                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir,
+                *wheel_host_timings(target), *config,
                 "--lib", "--crate-type", "staticlib,cdylib", "--", "--print=native-static-libs", *link_args,
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -1359,24 +1401,36 @@ def c_archive(info, manifest, export_dir, target, out):
         (root / "lib/cps").mkdir(parents=True)
         (root / f"lib/cps/{lib}.cps").write_text(cps(info, files, natives), newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
-        return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"])
+        return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"],
+                    {files["shared"]})
 
 
-def pack(root, path, stamp):
-    """`root` as a ZIP or gzipped tarball under its own name, owned by no one, readable by all, stamped `stamp`, and the same bytes whoever packs it."""
+def pack(root, path, stamp, executable):
+    """`root` as a ZIP or gzipped tarball under its own name, owned by no one, readable by all, stamped `stamp`, and the same bytes whoever packs it.
+
+    `executable` names the files, relative to `root`, that take 0755; every other file takes
+    0644, whatever its host mode, which Windows reports for no DLL."""
     found = sorted(root.rglob("*"), key=lambda p: p.relative_to(root.parent).as_posix())
+    files = {p.relative_to(root).as_posix() for p in found if p.is_file() and not p.is_symlink()}
+    if missing := set(executable) - files:
+        raise SystemExit(f"{root} holds no file {sorted(missing)} to mark executable")
+
+    def mode(rel, directory):
+        return 0o755 if directory or rel in executable else 0o644
+
     if path.suffix == ".zip":
         write_zip(path, [(f"{root.name}/", b"", 0o755)] + [
             (p.relative_to(root.parent).as_posix() + ("/" if p.is_dir() else ""), b"" if p.is_dir() else p.read_bytes(),
-             0o755 if p.is_dir() or p.stat().st_mode & 0o111 else 0o644) for p in found], stamp)
+             mode(p.relative_to(root).as_posix(), p.is_dir())) for p in found], stamp)
         return path
 
     def owned(member):
         member.uid = member.gid = 0
         member.uname = member.gname = ""
         member.mtime = stamp
-        if not member.issym():
-            member.mode = 0o755 if member.isdir() or member.mode & 0o100 else 0o644
+        # A symlink too: macOS keeps the umask in a link's mode, which nothing reads.
+        member.mode = 0o777 if member.issym() else mode(member.name.split("/", 1)[1] if "/" in member.name else "",
+                                                         member.isdir())
         return member
 
     # No name or time in gzip's header, and the members in order rather than the file system's.
@@ -2101,7 +2155,8 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     # Uncolored, so the note below reads as written whatever the caller's terminal.
     built = run(*(["cargo-zigbuild"] if linux else ["cargo"]), "rustc", "--color", "never", "--locked", "--release",
                 "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                "--target-dir", target_dir, *config, "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
+                "--target-dir", target_dir, *wheel_host_timings(target), *config,
+                "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **(env or {})},
                 capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -2194,7 +2249,8 @@ def build(args):
                     # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
                     built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
                                   "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                                  "--target-dir", through / SHARED_DIR, "--features", feature, env=env)
+                                  "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
+                                  "--features", feature, env=env)
                     sys.stderr.write(built.stderr)
                     library = through / SHARED_DIR / target / "release" / library_name(lib, target)
                     with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
@@ -2449,7 +2505,8 @@ def dart_library(info, manifest, export_dir, target, out):
     target_dir = export_dir / ("target-dart" if "apple" in target and floor is not None else SHARED_DIR)
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
                 "--target", f"{target}.{GLIBC}" if glibc else target, "--target-dir", target_dir,
-                "--lib", "--crate-type", "cdylib", "--features", "dart", cwd=Path(manifest).resolve().parent,
+                *wheel_host_timings(target), "--lib", "--crate-type", "cdylib", "--features", "dart",
+                cwd=Path(manifest).resolve().parent,
                 env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
     dest = out / "dart" / dart_file(info, target)
@@ -3173,7 +3230,7 @@ def jvm_library(info, manifest, export_dir, target, out):
     linux = "linux" in target
     built = cargo(manifest, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
                   "--manifest-path", export_dir / "Cargo.toml", "--target", f"{target}.{GLIBC}" if linux else target,
-                  "--target-dir", export_dir / SHARED_DIR, "--features", "kotlin", env=env)
+                  "--target-dir", export_dir / SHARED_DIR, *wheel_host_timings(target), "--features", "kotlin", env=env)
     sys.stderr.write(built.stderr)
     dest = out / "jvm" / target
     dest.mkdir(parents=True)

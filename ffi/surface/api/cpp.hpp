@@ -1838,8 +1838,8 @@ namespace api {
 	inline ::api::result<::std::uint64_t, ::api::buf> spend(::api::Counter e, ::api::Counter it);
 	inline bool is_kept(::api::Status_2 status);
 	template <class F0> inline ::api::result<void, ::api::buf> attempt(F0 &&check);
-	template <class F0> inline ::api::result<::std::tuple<::api::buf, ::std::uint64_t>, ::api::buf> tail(F0 &file, ::std::uint64_t len);
-	template <class F0> inline ::api::result<::std::uint64_t, ::api::buf> seek_to(F0 &file, ::std::uint64_t at);
+	template <class F0> inline ::api::result<::std::tuple<::api::buf, ::std::uint64_t>, ::api::IoError> tail(F0 &file, ::std::uint64_t len);
+	template <class F0> inline ::api::result<::std::uint64_t, ::api::IoError> seek_to(F0 &file, ::std::uint64_t at);
 	inline ::api::halved_future halved(::std::uint32_t n);
 	inline ::api::yielded_future yielded(::std::uint32_t value);
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
@@ -1951,9 +1951,15 @@ namespace api {
 	inline ::api::parse_later_future parse_later(::api::input text);
 	inline ::api::tls_Resolver resolver(::api::input name);
 	inline ::api::buf resolved(::api::tls_Resolver resolver);
-	inline ::api::std_io_Error failure(::api::input message);
-	inline ::api::buf failure_message(const ::api::std_io_Error &error);
-	inline ::api::buf failure_kind(::api::std_io_Error error);
+	inline ::api::IoError failure(::api::input message);
+	inline ::api::buf failure_message(const ::api::IoError &error);
+	inline ::api::buf failure_kind(::api::IoError error);
+	inline ::std::optional<::std::int32_t> failure_code(::api::IoError error);
+	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_io(::std::int32_t code, ::api::input message, bool invalid);
+	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_futures_io(::std::int32_t code);
+	inline ::api::std_num_ParseIntError unparsed(::api::input text);
+	inline ::api::buf unparsed_message(const ::api::std_num_ParseIntError &error);
+	inline ::api::buf unparsed_kind(::api::std_num_ParseIntError error);
 	inline ::std::uint32_t sum_all(const ::std::vector<::std::uint32_t> &items_);
 	inline ::std::uint64_t weigh_all_Counter(::std::vector<::api::Counter> items_);
 	inline ::std::size_t offered_len(const ::api::items<::api::view> &alpns);
@@ -2142,10 +2148,36 @@ namespace std {
 #endif
 #include "rt.hpp"
 namespace api {
-	class RUST2_FFI_CONSUMABLE std_io_Error {
-		RUST2_FFI_UNCONSUMED std_io_Error(std_io_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		std_io_Error &operator=(std_io_Error &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE IoError {
+		RUST2_FFI_UNCONSUMED IoError(IoError &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		IoError &operator=(IoError &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf to_string() const;
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		RUST2_FFI_CALLABLE ::api::IoErrorKind kind() const;
+		RUST2_FFI_CALLABLE ::std::optional<::std::int32_t> raw_os_error() const;
 	};
+	class RUST2_FFI_CONSUMABLE std_num_ParseIntError {
+		RUST2_FFI_UNCONSUMED std_num_ParseIntError(std_num_ParseIntError &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		std_num_ParseIntError &operator=(std_num_ParseIntError &&other) noexcept = default;
+	};
+	class IoErrorKind {
+		friend bool operator==(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator!=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator<(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		::api::buf to_string() const;
+		::api::buf debug() const;
+	};
+	inline bool operator==(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator<(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(const IoErrorKind &a_2, const IoErrorKind &b_);
+	#endif
 }
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
@@ -2486,6 +2518,7 @@ namespace api {
 	struct clash_Escaped;
 	struct clash_Underscored;
 	struct tls_policy_Lifetime;
+	class IoErrorKind;
 	struct Core;
 	class Board;
 	class Tab;
@@ -2565,7 +2598,8 @@ namespace api {
 	class Url;
 	class Json;
 	class Instant;
-	class std_io_Error;
+	class IoError;
+	class std_num_ParseIntError;
 	class tls_Config;
 	class tls_Cert;
 	class tls_Resolver;

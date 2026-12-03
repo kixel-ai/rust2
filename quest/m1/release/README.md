@@ -26,3 +26,4 @@ Decided 2026-12-02 (maintainer, `/quest-plan` in `rust2`):
 
 - [Catch binding signature breaks and exhaustive enum additions in the FFI baseline](/quest/m1/ffi-baseline-signatures.md) - covers per-language `rust2-ffi` breaking-change detection that plugs in via the external checker hook
 - [Publish kla to crates.io](/quest/m1/kla-publish.md) - exercises crates.io Trusted Publishing in this repo
+- [Extend rust2-release for multi-workspace repos and migrate rust2's crates](/quest/m2/ts-release/release-multi-workspace.md) - adds `--manifest-path` / multi-workspace support after m1 lands so `rust2` dogfoods `rust2-release` without delaying `moq` and `rind` cutover, keeping `rustc_private` out of `rust2-release`

@@ -516,3 +516,54 @@ fn one(s: &str, out: &mut Vec<u8>) {
 	}
 	out.push(<f64 as std::str::FromStr>::from_str(s).is_ok() as u8);
 }
+
+/// Signed integer zeros as floats: each width's `%`, `/`, `*`, and negation of the first
+/// two bytes, which JS can leave as -0, cast to `f64` and `f32`, whose bits show the sign
+/// `==` would miss; an `i32`'s remainder widened or converted to unsigned before its cast;
+/// and a float zero of the first byte's sign, which keeps its sign.
+pub fn int_zeros(_kind: u8, data: &[u8], out: &mut Vec<u8>) {
+	let (x, y) = match data {
+		[x, y, ..] => (*x as i8, *y as i8),
+		_ => return,
+	};
+	let mut put = |v: f64, s: f32| {
+		out.extend_from_slice(&v.to_bits().to_be_bytes());
+		out.extend_from_slice(&s.to_bits().to_be_bytes());
+	};
+	macro_rules! width {
+		($($t:ty),*) => {$({
+			let (x, y) = (<$t>::from(x), <$t>::from(y));
+			let mut results = vec![x.wrapping_mul(y)];
+			if x != <$t>::MIN {
+				results.push(-x);
+			}
+			if y != 0 && !(x == <$t>::MIN && y == -1) {
+				results.extend([x % y, x / y]);
+			}
+			for r in results {
+				put(r as f64, r as f32);
+			}
+		})*};
+	}
+	width!(i8, i16, i32, i64, i128, isize);
+	// A narrow result, which may be JS's -0, widened or converted before the cast.
+	if y != 0 && !(x == i8::MIN && y == -1) {
+		let r = i32::from(x) % i32::from(y);
+		for w in [i64::from(r), i64::from(-r)] {
+			put(w as f64, w as f32);
+			let w = i128::from(w);
+			put(w as f64, w as f32);
+		}
+		if let Ok(u) = u32::try_from(r) {
+			put(u as f64, u as f32);
+			put(u64::from(u) as f64, u64::from(u) as f32);
+		}
+		if let Ok(u) = u8::try_from(r) {
+			put(u as f64, u as f32);
+		}
+	}
+	let zero = f64::from(x) * 0.0;
+	put(zero, zero as f32);
+	let single = f32::from(x) * 0.0;
+	put(f64::from(single), single);
+}
