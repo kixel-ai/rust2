@@ -86,7 +86,8 @@ fn remap_flags() -> String {
 			.expect("a home directory, which holds cargo's")
 			.join(".cargo"),
 	};
-	let lock = std::fs::read_to_string(manifest_dir().join("Cargo.lock")).unwrap();
+	// The nightly workspace's lockfile, which resolves the fixtures.
+	let lock = std::fs::read_to_string(manifest_dir().parent().unwrap().join("Cargo.lock")).unwrap();
 	let version = |name: &str| {
 		let (_, rest) = lock
 			.split_once(&format!("name = \"{name}\"\nversion = \""))

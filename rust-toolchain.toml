@@ -1,4 +1,10 @@
 [toolchain]
-# Matches moq's build toolchain. Keep in sync with flake.nix, which reads this file.
-channel = "1.98.1"
-components = ["rustfmt", "clippy", "rust-src", "rust-analyzer", "llvm-tools"]
+# The drivers link rustc's internal crates, which only a nightly's rustc-dev ships, and their
+# API changes every release: pin one for the nightly workspace, Cargo.toml beside this file.
+# flake.nix reads it for the dev shell's RUST2_TS_TOOLCHAIN, and sh/canary.sh rewrites it.
+# kla and rust2-std pin stable in their own directories.
+channel = "nightly-2026-11-12"
+components = ["rustc-dev", "llvm-tools", "rust-src", "rustfmt", "clippy"]
+# Translation type-checks for wasm32, whose 32-bit usize is the one a JS number holds, and
+# rust2-ffi's web binding runs over a wasm32-wasip1 build, whose std imports its platform.
+targets = ["wasm32-unknown-unknown", "wasm32-wasip1"]

@@ -625,7 +625,7 @@ The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` 
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
-The crate is its own workspace, with its own lockfile, on the repo's stable toolchain rather
+The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
 than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
 [`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's

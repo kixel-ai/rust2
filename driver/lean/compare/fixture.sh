@@ -8,8 +8,10 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
+# The nightly workspace's target directory, where cargo builds rust2-lean.
+target=$(cd "$driver/.." && pwd)/target
 fixture=$driver/lean/tests/fixture
-work=$driver/target/lean-fixture
+work=$target/lean-fixture
 mkdir -p "$work"
 
 timed() {
@@ -20,7 +22,7 @@ timed() {
 
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
 rm -rf "$work/out"
-CARGO_TARGET_DIR=$work/target timed "$driver/target/release/rust2-lean" --out "$work/out" \
+CARGO_TARGET_DIR=$work/target timed "$target/release/rust2-lean" --out "$work/out" \
 	--manifest-path "$fixture/Cargo.toml" --start-from 'crate::cases'
 # The test profile keeps the overflow checks the translation keeps.
 LEAN_DIFF_OUT=$work/out/cases.txt CARGO_TARGET_DIR=$work/target timed cargo test --quiet \

@@ -40,13 +40,34 @@ class SelectTests(unittest.TestCase):
         ).stdout.strip()
 
     def change(self, *paths):
+        """Modify each of `paths`, which the base holds, committing it there first if new."""
+        new = [path for path in paths if not (self.repo / path).exists()]
+        if new:
+            self.add(*new)
+            self.git("add", *new)
+            self.git("commit", "-qm", "base")
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        for path in paths:
+            file = self.repo / path
+            file.write_text(file.read_text() + "\n")
+
+    def reset(self):
+        """Undo every change since the last commit."""
+        self.git("checkout", "-q", "--", ".")
+        self.git("clean", "-fdq")
+
+    def add(self, *paths):
+        """Add each of `paths`, untracked."""
+        for path in paths:
+            file = self.repo / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("added\n")
+
+    def commit(self, *paths):
         for path in paths:
             file = self.repo / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(file.read_text() + "\n" if file.exists() else "changed\n")
-
-    def commit(self, *paths):
-        self.change(*paths)
         self.git("add", ".")
         self.git("commit", "-qm", "change")
         return self.git("rev-parse", "HEAD")
@@ -85,7 +106,7 @@ class SelectTests(unittest.TestCase):
             with self.subTest(paths=paths):
                 self.change(*paths)
                 self.assertEqual(self.select(), expected)
-                self.git("clean", "-fdq")
+                self.reset()
 
     def test_the_driver_selects_its_dependents(self):
         self.change("driver/src/lib.rs")
@@ -105,32 +126,75 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", "driver", *own])
                 self.change("driver/src/lib.rs")
                 self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts", *own])
-                self.git("clean", "-fdq")
+                self.reset()
 
-    def test_cargo_discovery_paths_still_select_driver_dependents(self):
-        for path in (
-            "driver/pub/Cargo.toml",
-            "driver/pub/src/lib.rs",
-            "driver/pub/src/main.rs",
-            "driver/pub/src/bin/tool.rs",
-            "driver/pub/tests/audit.rs",
+    def test_cargo_discovery_paths_select_the_nightly_workspace(self):
+        # Cargo loads every member's manifest and looks for its targets and README.
+        for path, own in (
+            ("driver/pub/Cargo.toml", []),
+            ("ts/fixtures/lang/args/Cargo.toml", []),
+            ("go/fixtures/ints/Cargo.toml", ["go"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
-                self.git("clean", "-fdq")
+                self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
+                self.reset()
+        for path, own in (
+            ("driver/pub/src/lib.rs", []),
+            ("driver/pub/src/main.rs", []),
+            ("driver/pub/src/bin/tool.rs", []),
+            ("driver/pub/tests/audit.rs", []),
+            ("driver/pub/README.md", []),
+            ("ffi/tests/new.rs", []),
+            ("ts/fixtures/lang/args/src/lib.rs", []),
+            ("go/fixtures/ints/examples/main.rs", ["go"]),
+        ):
+            with self.subTest(path=path):
+                self.add(path)
+                self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
+                self.reset()
+
+    def test_a_member_s_sources_select_only_its_module(self):
+        # Their content is the member's own: only adding or removing one reaches the others.
+        for path, own in (
+            ("ts/fixtures/lang/args/src/lib.rs", ["ts"]),
+            ("ffi/tests/fixtures.rs", ["ffi"]),
+            ("driver/pub/src/main.rs", ["driver"]),
+        ):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest"] + own)
+                self.reset()
+
+    def test_paths_take_a_status(self):
+        for line, expected in (
+            ("ts/fixtures/lang/args/src/lib.rs", ["lint", "quest", "ts"]),
+            ("M\tts/fixtures/lang/args/src/lib.rs", ["lint", "quest", "ts"]),
+            ("A\tts/fixtures/lang/args/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
+            ("D\tts/fixtures/lang/args/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
+        ):
+            with self.subTest(line=line):
+                result = subprocess.run(
+                    ["bash", "sh/dispatch.sh", "ci", "--paths", "--query"],
+                    cwd=self.repo, env=self.env, input=line + "\n", text=True, capture_output=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.split(), expected)
 
     def test_a_lean_diff_with_a_shared_input_still_selects_lean(self):
         self.change("driver/lean/src/lib.rs", "flake.nix")
         self.assertEqual(self.select(), SHARED + ["lean"])
 
-    def test_the_shared_nightly_selects_each_project_on_it(self):
-        self.change("ts/rust-toolchain.toml")
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
+    def test_the_nightly_workspace_selects_each_project_on_it(self):
+        for path in ("rust-toolchain.toml", "Cargo.toml", "Cargo.lock", ".config/nextest.toml"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
+                self.reset()
 
-    def test_a_nightly_bump_selects_every_project_on_it(self):
-        self.change(*(f"{d}/rust-toolchain.toml" for d in ("ts", "driver", "ffi", "go")))
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "go", "ts"])
+    def test_the_stable_toolchain_selects_everything(self):
+        self.change("kla/rust-toolchain.toml")
+        self.assertEqual(self.select(), SHARED)
 
     def test_a_go_diff_with_a_shared_input_still_selects_go(self):
         self.change("go/src/lib.rs", "flake.nix")
@@ -147,7 +211,7 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest"])
-                self.git("clean", "-fdq")
+                self.reset()
 
     def test_other_prose_in_a_project_still_selects_it(self):
         for path, expected in (
@@ -155,12 +219,12 @@ class SelectTests(unittest.TestCase):
             ("ts/fixtures/census/census.md", ["lint", "quest", "ts"]),
             # Cargo looks for a crate's README.
             ("ffi/README.md", ["lint", "quest", "ffi"]),
-            ("driver/pub/README.md", ["lint", "quest", "driver", "ffi", "ts"]),
+            ("driver/pub/README.md", ["lint", "quest", "driver"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
-                self.git("clean", "-fdq")
+                self.reset()
 
     def test_what_loading_the_justfiles_reads_selects_each_module_running_just(self):
         for path in (
@@ -173,7 +237,7 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "kla", "driver", "ffi", "ts"])
-                self.git("clean", "-fdq")
+                self.reset()
         # The parked go's own still selects it.
         self.change("go/justfile")
         self.assertEqual(self.select(), ["lint", "quest", "kla", "driver", "ffi", "go", "ts"])
@@ -201,7 +265,6 @@ class SelectTests(unittest.TestCase):
         for path in (
             "flake.nix",
             "flake.lock",
-            "rust-toolchain.toml",
             "justfile",
             ".github/workflows/nightly.yml",
             "sh/dispatch.sh",
@@ -214,7 +277,7 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), SHARED)
                 self.git("checkout", "-q", ".")
-                self.git("clean", "-fdq")
+                self.reset()
 
     def test_all_selects_everything(self):
         self.assertEqual(self.select("--all"), EVERYTHING)
@@ -232,22 +295,25 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_deletions_count(self):
-        self.commit("ts/src/lib.rs")
+        self.commit("ts/src/lower/mod.rs", "ts/src/lib.rs")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        (self.repo / "ts/src/lib.rs").unlink()
+        (self.repo / "ts/src/lower/mod.rs").unlink()
         self.assertEqual(self.select(), ["lint", "quest", "ts"])
+        # A crate root's deletion is a target cargo stops finding, in every module's load.
+        (self.repo / "ts/src/lib.rs").unlink()
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_base_changes_since_the_branch_do_not_count(self):
         branch = self.git("rev-parse", "HEAD")
-        self.commit("go/src/lib.rs")
+        self.commit("go/src/lower.rs")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.git("checkout", "-q", "-b", "work", branch)
-        self.commit("ts/src/lib.rs")
+        self.commit("ts/src/lower.rs")
         self.assertEqual(self.select(), ["lint", "quest", "ts"])
 
     def test_land_gate_base_comes_before_origin_main(self):
         base = self.git("rev-parse", "HEAD")
-        self.commit("ts/src/lib.rs")
+        self.commit("ts/src/lower/mod.rs")
         # The gate's clone has no remote; origin/main standing at HEAD selects nothing.
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.assertEqual(self.select(), ["lint", "quest"])

@@ -14,7 +14,9 @@ rev=512e3d95a54c7c9cb8940ec3d1fc3948b5fa2159
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-work=$driver/target/lean-moq
+# The nightly workspace's target directory, where cargo builds rust2-lean.
+target=$(cd "$driver/.." && pwd)/target
+work=$target/lean-moq
 moq=$work/moq
 net=$moq/rs/moq-net
 mkdir -p "$work"
@@ -44,7 +46,7 @@ rm -rf "$work/out"
 # reach moq-pattern's segment walk, the lookups by prefix, and the clock arithmetic of kio's `Instant`, which
 # translates from kio's own source.
 instant=kio::clock::instant::Instant
-timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
+timed "$target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
 	--start-from 'crate::route::relay::Offer' \
 	--start-from 'crate::route::relay::Here' \
 	--start-from 'crate::route::relay::order' \

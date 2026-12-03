@@ -39,6 +39,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arrayvec"
+version = "0.7.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -61,10 +67,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bind-fixture"
+version = "0.0.0"
+dependencies = [
+ "blob",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+
+[[package]]
+name = "blob"
+version = "0.0.0"
 
 [[package]]
 name = "bumpalo"
@@ -104,10 +121,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "census-fixture"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "chacha20"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "rand_core",
+]
 
 [[package]]
 name = "cobs"
@@ -116,6 +151,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "codec"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "codec-fixture"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "codec-web"
+version = "0.0.0"
+dependencies = [
+ "codec-fixture",
 ]
 
 [[package]]
@@ -148,6 +208,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "417bef24afe1460300965a25ff4a24b8b45ad011948302ec221e8a0a81eb2c79"
 
 [[package]]
+name = "cpufeatures"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "crates-dep"
+version = "0.0.0"
+
+[[package]]
+name = "crates-fixture"
+version = "0.0.0"
+dependencies = [
+ "crates-dep",
+]
+
+[[package]]
 name = "dep-fixture"
 version = "0.0.0"
 
@@ -167,6 +247,10 @@ name = "edge-fixture"
 version = "0.0.0"
 
 [[package]]
+name = "edition2018"
+version = "0.0.0"
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -183,6 +267,10 @@ name = "embedded-io"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
+
+[[package]]
+name = "enums"
+version = "0.0.0"
 
 [[package]]
 name = "equivalent"
@@ -216,6 +304,16 @@ name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+
+[[package]]
+name = "fmt"
+version = "0.0.0"
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
@@ -271,12 +369,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "getrandom"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "r-efi",
+ "rand_core",
+]
+
+[[package]]
+name = "hand"
+version = "0.0.0"
+
+[[package]]
 name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 dependencies = [
  "allocator-api2",
+ "equivalent",
+ "foldhash",
+]
+
+[[package]]
+name = "hashlink"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
+dependencies = [
+ "hashbrown",
 ]
 
 [[package]]
@@ -446,6 +571,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ints"
+version = "0.0.0"
+
+[[package]]
+name = "items"
+version = "0.0.0"
+dependencies = [
+ "items-dep",
+]
+
+[[package]]
+name = "items-dep"
+version = "0.0.0"
+
+[[package]]
 name = "itertools"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -456,9 +596,9 @@ dependencies = [
 
 [[package]]
 name = "itoa"
-version = "1.0.18"
+version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jni"
@@ -537,6 +677,307 @@ dependencies = [
 ]
 
 [[package]]
+name = "lang-args-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-arrays-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-ascii-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-atomics-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-borrows-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-bounds-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-boxes-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-capacity-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-captures-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-cells-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-chars-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-chunks-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-clones-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-collections-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-collects-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-combinators-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-constants-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-conversions-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-counts-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-cows-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-cycles-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-defaults-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-drops-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-durations-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-dyns-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-edits-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-elements-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-ends-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-errors-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-fields-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-floats-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-folds-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-futures-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-hashes-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-heap-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-hints-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-holds-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-inlines-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-ints-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-iters-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-joins-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-keys-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-lengths-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-lists-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-locals-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-locks-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-manual-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-methods-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-nested-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-objects-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-operators-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-orders-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-panics-fixture"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "edition2018",
+ "tokio",
+]
+
+[[package]]
+name = "lang-pointers-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-refs-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-results-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-returns-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-rings-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-saturates-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-searches-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-separated-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-shapes-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-shares-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-singles-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-slices-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-sorts-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-splits-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-statics-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-strs-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-tuples-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-utf8-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-wrappers-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-wraps-fixture"
+version = "0.0.0"
+
+[[package]]
+name = "lang-zeros-fixture"
+version = "0.0.0"
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -602,6 +1043,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "names-fixture"
+version = "0.0.0"
+
+[[package]]
 name = "nonmax"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -649,6 +1094,10 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "order"
+version = "0.0.0"
 
 [[package]]
 name = "outref"
@@ -759,7 +1208,7 @@ dependencies = [
  "oxc_ecmascript",
  "oxc_index",
  "oxc_semantic",
- "oxc_sourcemap",
+ "oxc_sourcemap 10.0.0",
  "oxc_span",
  "oxc_str",
  "oxc_syntax",
@@ -922,6 +1371,19 @@ dependencies = [
  "rustc-hash",
  "self_cell",
  "smallvec",
+]
+
+[[package]]
+name = "oxc_sourcemap"
+version = "9.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1133371a5fadc14b9f66a8fec14be3564a77647c7ab21b1ef0ec973bd82613ce"
+dependencies = [
+ "base64-simd",
+ "json-escape-simd",
+ "rustc-hash",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1151,6 +1613,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "r-efi"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "rand"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c9fb96cbc91e3478eaae79a69fcd3f1ae4ad052e471fe6732fff548984b4af"
+dependencies = [
+ "chacha20",
+ "getrandom",
+ "rand_core",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rangemap"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a611d15b50743feb4c76b7d03edcb0e64f399c26961e4efe6975bc398be6aa3d"
+
+[[package]]
 name = "regex-automata"
 version = "0.4.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1166,6 +1657,17 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "reject"
+version = "0.0.0"
+
+[[package]]
+name = "reject-fixture"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+]
 
 [[package]]
 name = "ropey"
@@ -1191,7 +1693,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "rust2-driver",
- "rust2-std",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -1200,10 +1701,46 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust2-std"
-version = "0.1.2"
+name = "rust2-go"
+version = "0.0.0"
 dependencies = [
- "bytes",
+ "codec",
+ "enums",
+ "fmt",
+ "hand",
+ "ints",
+ "items",
+ "order",
+ "rust2-driver",
+ "toml",
+ "vecs",
+]
+
+[[package]]
+name = "rust2-lean"
+version = "0.0.0"
+dependencies = [
+ "rust2-driver",
+ "serde_json",
+]
+
+[[package]]
+name = "rust2-pub"
+version = "0.0.0"
+dependencies = [
+ "rust2-driver",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rust2-ts"
+version = "0.0.0"
+dependencies = [
+ "oxc_sourcemap 9.0.0",
+ "rust2-driver",
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -1322,6 +1859,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "share-fixture"
+version = "0.0.0"
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1357,9 +1898,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.4"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0d5d4b1981b8bbbb7aed204cae5726d683d5d6ac7e74ec54122ea28f315e7c8"
+checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
 dependencies = [
  "serde",
 ]
@@ -1381,6 +1922,21 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "stock-fixture"
+version = "0.0.0"
+dependencies = [
+ "arrayvec",
+ "bytes",
+ "getrandom",
+ "hashbrown",
+ "hashlink",
+ "rand",
+ "rangemap",
+ "smallvec",
+ "tracing",
+]
 
 [[package]]
 name = "str_indices"
@@ -1419,6 +1975,24 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "task-fixture"
+version = "0.0.0"
+dependencies = [
+ "task-kio",
+]
+
+[[package]]
+name = "task-kio"
+version = "0.0.0"
+
+[[package]]
+name = "task-web"
+version = "0.0.0"
+dependencies = [
+ "task-fixture",
 ]
 
 [[package]]
@@ -1477,6 +2051,34 @@ name = "tls-fixture"
 version = "0.0.0"
 
 [[package]]
+name = "tokio"
+version = "1.54.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+dependencies = [
+ "pin-project-lite",
+ "tokio-macros",
+]
+
+[[package]]
+name = "tokio-fixture"
+version = "0.0.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
+name = "tokio-macros"
+version = "2.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "toml"
 version = "1.1.8+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1522,7 +2124,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
  "pin-project-lite",
+ "tracing-attributes",
  "tracing-core",
+]
+
+[[package]]
+name = "tracing-attributes"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1611,6 +2225,10 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "vecs"
+version = "0.0.0"
 
 [[package]]
 name = "vsimd"

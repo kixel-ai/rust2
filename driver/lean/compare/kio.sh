@@ -12,7 +12,9 @@ rev=073df54a961b802b8524c437e8957277490f9003
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-work=$driver/target/lean-kio
+# The nightly workspace's target directory, where cargo builds rust2-lean.
+target=$(cd "$driver/.." && pwd)/target
+work=$target/lean-kio
 kio=$work/kio
 mkdir -p "$work"
 if [ "$(git -C "$kio" rev-parse HEAD 2>/dev/null)" != "$rev" ]; then
@@ -30,7 +32,7 @@ timed() {
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
 rm -rf "$work/out"
 # prove.sh's roots, and the relay's step for the differential test.
-timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$kio/lab/pure-machine/Cargo.toml" \
+timed "$target/release/rust2-lean" --out "$work/out" --manifest-path "$kio/lab/pure-machine/Cargo.toml" \
 	--start-from 'crate::send_credit::Session::step' \
 	--start-from 'crate::send_credit::Session::new' \
 	--start-from 'crate::send_credit::Session::within_credit' \

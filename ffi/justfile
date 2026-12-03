@@ -1,8 +1,8 @@
 #!/usr/bin/env just --justfile
 #
-# The C exporter, invoked from the repo root as `just ffi <recipe>`. Its crates are their
-# own workspace on ts/rust-toolchain.toml's nightly, which the dev shell exports as
-# RUST2_TS_TOOLCHAIN; without it, rustup reads its copy here.
+# The C exporter, invoked from the repo root as `just ffi <recipe>`. Its crates are members
+# of the nightly workspace, on rust-toolchain.toml's nightly, which the dev shell exports as
+# RUST2_TS_TOOLCHAIN; without it, rustup reads the same file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -12,6 +12,9 @@ export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { car
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
 # Clippy enforced from the compile itself, which the exporter and the tests share.
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
+# Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
+# for a command that would otherwise reach every module's: a recipe line's prefix.
+own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq -r --arg dir " + quote(file_name(source_directory()) + "/") + " '.workspace_root as $root | [.packages[] | select(.manifest_path | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 # Every export a recipe runs but `run` builds its glue with the caller's RUST2_STD or this
 # checkout's runtime, which crates.io may not hold yet, in place of the published rust2-std.
@@ -67,8 +70,6 @@ check:
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
     cargo fmt --check
-    cargo shear
-    cargo sort --workspace --check --no-format
 
 # Export each fixture, build it, and run its C test, enforcing clippy from the same compile.
 test *args:
@@ -129,9 +130,7 @@ sanitize:
 # Apply formatters without changing program behavior.
 fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets
-    cargo fmt --all
-    cargo shear --fix
-    cargo sort --workspace --no-format
+    {{ own }}cargo fmt $packages
 
 # Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
 macros:
@@ -432,7 +431,7 @@ bench-run rounds="3": mbx-shim mir-sysroot
     }
     build() {
         wipe
-        local ffi=target/release/rust2-ffi
+        local ffi=../target/release/rust2-ffi
         local native=(--manifest-path .work/moq-ffi/Cargo.toml --out "$scratch/moq")
         local web=(--manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out "$scratch/moq-web")
         # Each export writes into an emptied output too, as the cold one does.

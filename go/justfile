@@ -1,8 +1,8 @@
 #!/usr/bin/env just --justfile
 #
 # The Go translator, invoked from the repo root as `just go <recipe>`. Its crates are
-# their own workspace on ts/rust-toolchain.toml's nightly, which the dev shell exports as
-# RUST2_TS_TOOLCHAIN; without it, rustup reads its copy here.
+# members of the nightly workspace, on rust-toolchain.toml's nightly, which the dev shell
+# exports as RUST2_TS_TOOLCHAIN; without it, rustup reads the same file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -10,6 +10,9 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
+# Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
+# for a command that would otherwise reach every module's: a recipe line's prefix.
+own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq -r --arg dir " + quote(file_name(source_directory()) + "/") + " '.workspace_root as $root | [.packages[] | select(.manifest_path | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 default:
     @just --list
@@ -21,9 +24,7 @@ check:
 
 # Everything `check` verifies besides the workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo fmt --all --check
-    cargo shear
-    cargo sort --workspace --check --no-format
+    {{ own }}cargo fmt --check $packages
     test -z "$(gofmt -l runtime tests bench)"
     cd runtime && go vet rt.go rt_fmt.go
 
@@ -34,9 +35,7 @@ test *args:
 # Apply formatters without changing program behavior.
 fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets
-    cargo fmt --all
-    cargo shear --fix
-    cargo sort --workspace --no-format
+    {{ own }}cargo fmt $packages
     gofmt -w runtime tests bench
 
 # Run the translator: `just go run --manifest-path <Cargo.toml> --out <dir>`.

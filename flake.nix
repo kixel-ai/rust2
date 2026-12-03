@@ -75,7 +75,7 @@
               })
             ];
           };
-          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./kla/rust-toolchain.toml;
           # Playwright's WPE build of WebKit, headless over Mesa's software EGL, so a host
           # with no GPU or display runs it: `webkit-headless <url>`. Its tip-of-tree engine
           # stands in for Safari, which has no Linux build.
@@ -132,9 +132,39 @@
           nightly = pkgs.rust-bin.nightly."2026-10-22".minimal.override {
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
-          # The TypeScript driver's own nightly, kept off PATH so the other projects keep
-          # the repo toolchain. ts/justfile puts it first for its recipes.
-          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./ts/rust-toolchain.toml;
+          # The nightly workspace's toolchain, kept off PATH so kla and rust2-std keep the
+          # stable one. The drivers' justfiles put it first for their recipes.
+          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          # A driver's source: the nightly workspace's manifest and lockfile, every member's
+          # manifest, which cargo loads to build any one member, and `dirs`, what the driver
+          # builds. postPatch gives each member left out an empty crate root, so editing it
+          # leaves the package's derivation alone.
+          workspaceSrc =
+            dirs:
+            pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions (
+                [
+                  ./Cargo.toml
+                  ./Cargo.lock
+                ]
+                ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
+                  ./driver
+                  ./ffi
+                  ./go
+                  ./ts
+                ]
+                ++ dirs
+              );
+            };
+          workspaceStubs = ''
+            for manifest in $(find driver ffi go ts -name Cargo.toml); do
+              dir=''${manifest%/Cargo.toml}
+              if [ ! -e "$dir/src/lib.rs" ] && [ ! -e "$dir/src/main.rs" ]; then
+                mkdir -p "$dir/src" && touch "$dir/src/lib.rs"
+              fi
+            done
+          '';
           # What a driver links beside rustc's own driver, which takes `-lz`, a library
           # nixpkgs' macOS SDK omits.
           driverLibs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.zlib;
@@ -177,16 +207,13 @@
                 pname = "rust2-ts";
                 version = "0.0.0";
                 # With the driver front end it shares, which it depends on by path.
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./ts
-                    ./driver
-                  ];
-                };
+                src = workspaceSrc [
+                  ./ts
+                  ./driver
+                ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "ts";
-                cargoRoot = "ts";
-                cargoLock.lockFile = ./ts/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ts"
@@ -212,13 +239,14 @@
               {
                 pname = "rust2-pub";
                 version = "0.0.0";
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = ./driver;
-                };
+                src = workspaceSrc [ ./driver ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "driver/pub";
-                cargoRoot = "driver";
-                cargoLock.lockFile = ./driver/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
+                cargoBuildFlags = [
+                  "--package"
+                  "rust2-pub"
+                ];
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 buildInputs = driverLibs;
@@ -242,17 +270,14 @@
               {
                 pname = "rust2-ffi";
                 version = "0.0.0";
-                # With its fixtures, its workspace's members, and the front end it shares.
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./ffi
-                    ./driver
-                  ];
-                };
+                # With the front end it shares.
+                src = workspaceSrc [
+                  ./ffi
+                  ./driver
+                ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "ffi";
-                cargoRoot = "ffi";
-                cargoLock.lockFile = ./ffi/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ffi"
@@ -463,11 +488,9 @@
               })
             }/bin/python3.15t";
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              extensions =
-                (builtins.fromTOML (builtins.readFile ./ts/rust-toolchain.toml)).toolchain.components
-                ++ [
-                  "miri"
-                ];
+              extensions = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.components ++ [
+                "miri"
+              ];
             };
           });
           # `just ffi android` builds the Kotlin's library for an Android device, with the NDK
@@ -477,7 +500,7 @@
           devShells.android = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cargo-ndk ];
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              targets = (builtins.fromTOML (builtins.readFile ./ts/rust-toolchain.toml)).toolchain.targets ++ [
+              targets = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.targets ++ [
                 "aarch64-linux-android"
                 "armv7-linux-androideabi"
                 "i686-linux-android"
