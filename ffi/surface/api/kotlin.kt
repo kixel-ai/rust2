@@ -1469,6 +1469,7 @@ class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Steps
+		@kotlin.jvm.JvmStatic fun withLent(visit: (api.Steps) -> kotlin.Boolean): kotlin.Boolean
 	}
 }
 class Refusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {

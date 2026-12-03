@@ -2080,6 +2080,7 @@ namespace Api {
 	}
 	public sealed unsafe partial class Steps : RustObject {
 		public static Steps Default();
+		public static bool WithLent(Func<Steps, bool> visit);
 		public uint Pulls();
 		public StepsFilteredIterator Filtered();
 		public StepCursor Cursor();

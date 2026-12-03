@@ -1873,6 +1873,7 @@ import type { StepCursor } from "./StepCursor.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
 export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
+export declare function withLent(visit: (a0: Steps) => boolean): boolean;
 export declare function pulls(self: Steps): number;
 export declare function filtered(self: Steps): StepsFilteredIterator;
 export declare function cursor(self: Steps): StepCursor;

@@ -1705,6 +1705,7 @@ final class Stack extends _Object {
 }
 final class Steps extends _Object {
 	factory Steps.default_();
+	static bool withLent(bool Function(Steps) visit);
 	int pulls();
 	StepsFilteredIterator filtered();
 	StepCursor cursor();

@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x7a85a51ee145543dULL)
+#define API_CONTRACT ((uint64_t)0xa605e3e14a345ce1ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2367,6 +2367,7 @@ uint64_t api_Stack_depth_past_polar_Point(const api_Stack *self, api_polar_Point
 void api_Steps_free(api_Steps *self);
 void api_Steps_drop(api_Steps *self, api_status *status);
 API_MUST_USE api_Steps *api_Steps_default(void);
+bool api_Steps_with_lent(bool (*visit)(void *data, api_Steps *), void *visit_data);
 uint32_t api_Steps_pulls(const api_Steps *self, api_status *status);
 API_MUST_USE api_Steps_filtered_iterator *api_Steps_filtered(const api_Steps *self, api_status *status);
 API_MUST_USE api_StepCursor *api_Steps_cursor(api_Steps *self, api_status *status);

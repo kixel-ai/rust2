@@ -1492,6 +1492,7 @@ public struct Stack: ~Copyable, @unchecked Sendable {
 }
 public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Steps
+	@inlinable public static func withLent(_ visit: @Sendable (inout Steps) -> Swift.Bool) -> Swift.Bool
 	@inlinable public func pulls() throws -> Swift.UInt32
 	@inlinable public func filtered() throws -> StepsFilteredIterator
 	@inlinable public mutating func cursor() throws -> StepCursor

@@ -674,6 +674,7 @@ namespace api {
 		RUST2_FFI_UNCONSUMED Steps(Steps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Steps &operator=(Steps &&other) noexcept = default;
 		static Steps default_();
+		template <class F0> static bool with_lent(F0 &&visit);
 		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
 		RUST2_FFI_CALLABLE ::api::Steps_filtered_iterator filtered() const;
 		RUST2_FFI_CALLABLE ::api::StepCursor cursor();
