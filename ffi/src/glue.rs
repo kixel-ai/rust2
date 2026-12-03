@@ -16,8 +16,8 @@ use rustc_data_structures::stable_hash::StableHasher;
 use crate::abi::{self, Abi, CFG, Ty};
 use crate::config::Package;
 use crate::ir::{
-	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, On, Opaque, Read, Receiver, Task,
-	TaskKind, Traits, Type,
+	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, Object, On, Opaque, Read, Receiver,
+	Task, TaskKind, Traits, Type,
 };
 
 const RUNTIME: &str = include_str!("../runtime/std/lib.rs");
@@ -1298,6 +1298,17 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	})
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BorrowFor {
+	Call,
+	Future,
+	Iterator,
+}
+
+fn iterator_next(object: &Object) -> Option<&Function> {
+	object.methods.first().filter(|method| method.access == Access::Next)
+}
+
 struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// The exported packages, for the docs.
@@ -1631,6 +1642,11 @@ impl Gen<'_> {
 				Held::Value => "rt::Owned".to_string(),
 			},
 			Type::Object(i) if api.objects[*i].foreign => foreign_path(&api.objects[*i].path),
+			Type::Object(i) if let Some(next) = iterator_next(&api.objects[*i]) => {
+				let output = rs(&self.abi.ty(&next.ok));
+				let send = if api.objects[*i].send { " + Send" } else { "" };
+				format!("::std::boxed::Box<dyn FnMut() -> {output}{send}>")
+			}
 			Type::Object(i) => generic(&api.objects[*i].path, api.objects[*i].lifetimes, &api.objects[*i].args),
 			// A negative argument is an expression, which Rust takes only in braces.
 			Type::Const(Literal::Int(_, v)) if *v < 0 => format!("{{{v}}}"),
@@ -1958,6 +1974,12 @@ impl Gen<'_> {
 				Held::Arc => format!("rt::Object::new(rt::Opaque::new({e}))"),
 				Held::Value => format!("rt::Object::new(rt::Owned::new({e}))"),
 			},
+			Type::Object(i) if let Some(next) = iterator_next(&self.abi.api.objects[*i]) => {
+				let step = self.lower(&next.ok, "::std::iter::Iterator::next(&mut iterator)");
+				let alias = self.rust(ty);
+				let object = self.new_object(*i, "next");
+				format!("{{ let mut iterator = {e}; let next: {alias} = Box::new(move || {step}); {object} }}")
+			}
 			Type::Object(i) if self.holding.get() => {
 				let holding = match self.abi.api.objects[*i].send {
 					true => "holding",
@@ -2038,6 +2060,12 @@ impl Gen<'_> {
 		self.line("#![allow(unused_mut, reason = \"a borrow is declared alike for every method\")]");
 		self.line("#![allow(unreachable_code, reason = \"a call returning an uninhabited type never returns\")]\n");
 		self.line("use rust2_std as rt;\n");
+		if api.objects.iter().any(|object| iterator_next(object).is_some()) {
+			self.line(format!(
+				"#[allow(dead_code, reason = \"each binding uses only the iterator guards it needs\")]\nmod iter {{\n{}}}\n",
+				include_str!("iterator_glue.rs")
+			));
+		}
 		self.line("#[cfg(feature = \"kotlin\")]\nmod jni;\n");
 		self.line("#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\nmod python;\n");
 		self.line("#[cfg(feature = \"dart\")]\nmod dart;\n");
@@ -2966,7 +2994,7 @@ impl Gen<'_> {
 	/// An argument: the statement reserving each value it moves out of a handle, the
 	/// statement binding it from its C parameter `c` to `local`, and the expression passing
 	/// it. A future owns its arguments, so it borrows nothing from the caller.
-	fn arg(&self, ty: &Type, c: &str, local: &str, future: bool) -> (String, String, String) {
+	fn arg(&self, ty: &Type, c: &str, local: &str, for_: BorrowFor) -> (String, String, String) {
 		if self.moves(ty) {
 			let reserve = self.reserve(ty, c);
 			self.reserved.set(true);
@@ -2977,19 +3005,20 @@ impl Gen<'_> {
 		if self.refusable(ty) {
 			let reserve = self.reserve(ty, c);
 			self.reserved.set(true);
-			let (stmt, pass) = self.arg_of(ty, c, local, future);
+			let (stmt, pass) = self.arg_of(ty, c, local, for_);
 			self.reserved.set(false);
 			return (reserve, stmt, pass);
 		}
-		let (stmt, pass) = self.arg_of(ty, c, local, future);
+		let (stmt, pass) = self.arg_of(ty, c, local, for_);
 		(String::new(), stmt, pass)
 	}
 
-	fn arg_of(&self, ty: &Type, c: &str, local: &str, future: bool) -> (String, String) {
+	fn arg_of(&self, ty: &Type, c: &str, local: &str, for_: BorrowFor) -> (String, String) {
+		let owns = for_ != BorrowFor::Call;
 		match ty {
-			Type::Ref(m, inner) => match (&**inner, m, future) {
+			Type::Ref(m, inner) => match (&**inner, m, owns) {
 				(Type::Object(i), _, _) => {
-					let (binding, borrow) = self.borrow(*i, *m, c, future);
+					let (binding, borrow) = self.borrow(*i, *m, c, for_);
 					let object = &self.abi.api.objects[*i];
 					let pass = match (m, object.opaque) {
 						(Mutability::Not, Some(_)) => format!("{local}.get(w)"),
@@ -3043,9 +3072,9 @@ impl Gen<'_> {
 				format!("::std::iter::IntoIterator::into_iter({local})"),
 			),
 			// `Some` of a borrow, lent as the borrow alone is: a null handle or buffer is `None`.
-			Type::Option(opt) if let Type::Ref(m, inner) = &**opt => match (&**inner, future) {
+			Type::Option(opt) if let Type::Ref(m, inner) = &**opt => match (&**inner, owns) {
 				(Type::Object(i), _) => {
-					let (binding, borrow) = self.borrow(*i, *m, c, future);
+					let (binding, borrow) = self.borrow(*i, *m, c, for_);
 					let object = &self.abi.api.objects[*i];
 					let pass = match (m, object.opaque) {
 						(Mutability::Not, Some(_)) => format!("{local}.as_deref().map(|v| v.get(w))"),
@@ -3104,32 +3133,33 @@ impl Gen<'_> {
 
 	/// The binding and expression borrowing object `i`'s handle `c` as `m` does. A future
 	/// may be polled on any thread, so it holds a value that is not `Sync` exclusively.
-	fn borrow(&self, i: usize, m: Mutability, c: &str, future: bool) -> (&'static str, String) {
-		let exclusive = m == Mutability::Mut || (future && !self.abi.api.objects[i].sync);
-		let borrow = match (exclusive, future) {
-			(false, false) => self.shared(i),
-			(true, false) => "borrow_mut",
-			(false, true) => "borrow_arc",
-			(true, true) => "borrow_mut_arc",
+	fn borrow(&self, i: usize, m: Mutability, c: &str, for_: BorrowFor) -> (&'static str, String) {
+		let sync = self.abi.api.objects[i].sync;
+		let exclusive = m == Mutability::Mut || (for_ == BorrowFor::Future && !sync);
+		let borrow = match (exclusive, for_) {
+			(false, BorrowFor::Call) => self.shared(i),
+			(true, BorrowFor::Call) => "borrow_mut",
+			(false, _) => "borrow_arc",
+			(true, _) => "borrow_mut_arc",
 		};
 		let binding = match m {
 			Mutability::Mut => "let mut",
 			Mutability::Not => "let",
 		};
 		// A type no export can misuse is borrowed shared for a call uncounted.
-		if !exclusive && !future && !self.abi.checked[i] {
+		if !exclusive && for_ == BorrowFor::Call && !self.abi.checked[i] {
 			return (
 				binding,
 				format!("unsafe {{ rt::Object::<{}>::peek({c}, w) }}", self.object_path(i)),
 			);
 		}
-		(
-			binding,
-			self.checked(&format!(
-				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}",
-				self.object_path(i)
-			)),
-		)
+		let ty = self.object_path(i);
+		let acquire = if !exclusive && !sync && for_ == BorrowFor::Iterator {
+			format!("iter::local::<{ty}>")
+		} else {
+			format!("rt::Object::<{ty}>::{borrow}")
+		};
+		(binding, self.checked(&format!("unsafe {{ {acquire}({c}, w) }}")))
 	}
 
 	/// The out pointers a call's value is written through: one per element of a tuple.
@@ -3145,6 +3175,9 @@ impl Gen<'_> {
 	/// function or a tuple, write it through its out pointers or `err`, and return whether
 	/// it succeeded.
 	fn finish(&self, function: &Function, ok: &Type, ret: (&str, &str, &str)) -> String {
+		if function.access == Access::Next {
+			return "result".into();
+		}
 		let (ok_value, ready, error) = ret;
 		let write = |ty: &Type, out: &str, v: &str| {
 			format!(
@@ -3208,6 +3241,17 @@ impl Gen<'_> {
 		// unless the future it returns borrows them: it then owns them, as an `async fn`'s
 		// future does, and holds each it lends in place until the future is dropped.
 		let future = function.future && (!function.eager || function.holds);
+		let keeps = |index| {
+			function
+				.iterator_borrows
+				.as_ref()
+				.is_some_and(|args| args.contains(&index))
+		};
+		let borrow_for = |index| match () {
+			_ if keeps(index) => BorrowFor::Iterator,
+			_ if future => BorrowFor::Future,
+			_ => BorrowFor::Call,
+		};
 		let mut held = Vec::new();
 		// Each argument's statements: those that cannot fail a check first, so what C gave
 		// Rust, such as a kept closure or a buffer, drops if a check fails; then those that
@@ -3248,7 +3292,7 @@ impl Gen<'_> {
 						// The receiver's exclusive borrow, kept alive past the call by the
 						// handle it returns, as Rust keeps it while that value lives.
 						Receiver::Mut if function.lends_mut => {
-							let (_, borrow) = self.borrow(*i, Mutability::Mut, "this", true);
+							let (_, borrow) = self.borrow(*i, Mutability::Mut, "this", BorrowFor::Future);
 							let pass = match self.abi.api.objects[*i].send {
 								true => "a_self",
 								false => "&mut **a_self",
@@ -3268,7 +3312,7 @@ impl Gen<'_> {
 							));
 							self.ending(*i, "this", "a_self")
 						}
-						_ => self.arg(&ty, "this", "a_self", future),
+						_ => self.arg(&ty, "this", "a_self", borrow_for(0)),
 					};
 					if function.ties && self.abi.held[*i] {
 						sort(
@@ -3283,12 +3327,12 @@ impl Gen<'_> {
 						_ => "::std::ops::Deref::deref",
 					};
 					args.push((0..function.derefs).fold(made.2, |pass, _| format!("{deref}({pass})")));
-					if function.holds && *receiver != Receiver::Owned {
+					if (function.holds || keeps(0)) && *receiver != Receiver::Owned {
 						held.push("a_self".to_string());
 					}
 				}
 				value => {
-					if function.holds && *receiver != Receiver::Owned {
+					if (function.holds || keeps(0)) && *receiver != Receiver::Owned {
 						held.push("a_self".to_string());
 					}
 					// Read through a pointer, so the caller keeps it, and for `&mut self`
@@ -3384,7 +3428,8 @@ impl Gen<'_> {
 						Type::Option(inner) => matches!(**inner, Type::Ref(..)),
 						ty => matches!(ty, Type::Ref(..)),
 					};
-					if function.holds && lent {
+					let index = usize::from(receiver_ty.is_some()) + place;
+					if (function.holds || keeps(index)) && lent {
 						held.push(format!("a{n}"));
 					}
 					// A handle an exclusive lend may have returned, as C passes one: by value,
@@ -3418,7 +3463,7 @@ impl Gen<'_> {
 							));
 							self.ending(*j, &format!("p{n}"), &format!("a{n}"))
 						}
-						_ => self.arg(&param.ty, &format!("p{n}"), &format!("a{n}"), future),
+						_ => self.arg(&param.ty, &format!("p{n}"), &format!("a{n}"), borrow_for(index)),
 					};
 					if !made.0.is_empty()
 						&& let Some(release) = self.release(&param.ty, &format!("p{n}"))
@@ -3461,11 +3506,10 @@ impl Gen<'_> {
 			}
 			all
 		};
-		// Each owned argument the call lends moves to the heap, where it stays while the
-		// future borrows it, and the call reborrows it through the reference it is now.
+		// Each retained argument stays on the heap until the future or iterator drops.
 		for local in &held {
 			stmts.push(format!(
-				"let {local}_held = rt::Pinned::new({local});\n\tlet {local} = unsafe {{ {local}_held.get() }};"
+				"let {local}_held = rt::Pinned::new({local});\n\t// SAFETY: this is the only access through the holder. The return drops before its holders.\n\tlet {local} = unsafe {{ {local}_held.get() }};"
 			));
 		}
 		for arg in &mut args {
@@ -3583,6 +3627,7 @@ impl Gen<'_> {
 				args[0]
 			),
 			Access::Text => format!("::std::string::ToString::to_string({})", args[0]),
+			Access::Next => format!("({})()", args[0]),
 		};
 		if function.lends {
 			let Some((_, Type::Object(i))) = &owner else {
@@ -3596,6 +3641,12 @@ impl Gen<'_> {
 				"let lender = unsafe {{ rt::Object::<{}>::{lender}(this, w) }};",
 				self.object_path(*i)
 			));
+		}
+		let held: String = held.iter().map(|local| format!("{local}_held, ")).collect();
+		let iterator_held = function.iterator_borrows.is_some() && !held.is_empty();
+		if iterator_held && function.err.is_some() {
+			// The error may still borrow an argument even though no iterator was made.
+			stmts.push(format!("let mut iterator_holders = Some(({held}));"));
 		}
 		let body = stmts.join("\n\t");
 		// The handles it takes of values that is not `Send`, the first present of which
@@ -3619,13 +3670,10 @@ impl Gen<'_> {
 			// A function that is not `async` runs when called, and what it returns
 			// borrows nothing, so it is called now; an `async fn` runs when polled.
 			let (now, later) = match (function.eager, &function.task) {
-				(true, _) if function.holds => {
-					let held: String = held.iter().map(|local| format!("{local}_held, ")).collect();
-					(
-						format!("\n\tlet future = rt::Holding::new({call}, ({held}));"),
-						"future".to_string(),
-					)
-				}
+				(true, _) if function.holds => (
+					format!("\n\tlet future = rt::Holding::new({call}, ({held}));"),
+					"future".to_string(),
+				),
 				(true, _) => (format!("\n\tlet future = {call};"), "future".to_string()),
 				(false, None) => (String::new(), call),
 				(false, Some(task)) => {
@@ -3744,14 +3792,28 @@ impl Gen<'_> {
 		self.lends = false;
 		self.holding.set(false);
 		let ended: String = ended.iter().map(|end| format!("\n\t{end}")).collect();
-		let call = match (function.collect, &function.err, &function.access) {
-			// An iterator's items, all taken now.
-			(true, ..) => format!("::std::iter::Iterator::collect::<::std::vec::Vec<_>>({call})"),
+		let map_success = |call: String, make: &str| match function.err {
+			Some(_) => format!("({call}).map(|value| {make})"),
+			None => format!("{{ let value = {call}; {make} }}"),
+		};
+		let call = match (&function.err, function.access) {
 			// A parse's error is its message already.
-			(_, _, Access::Parse) => call,
+			(_, Access::Parse) => call,
 			// A `String` error may stand for another crate's, as its message.
-			(_, Some(Type::String), _) => format!("({call}).map_err(|e| ::std::string::ToString::to_string(&e))"),
+			(Some(Type::String), _) => format!("({call}).map_err(|e| ::std::string::ToString::to_string(&e))"),
 			_ => call,
+		};
+		let call = if function.collect {
+			map_success(call, "::std::iter::Iterator::collect::<::std::vec::Vec<_>>(value)")
+		} else if iterator_held {
+			let holders = if function.err.is_some() {
+				"iterator_holders.take().expect(\"the iterator is made once\")".to_string()
+			} else {
+				format!("({held})")
+			};
+			map_success(call, &format!("iter::Holding(value, {holders})"))
+		} else {
+			call
 		};
 		// A Java exception the call left pending is what Kotlin gets, as from any native
 		// method: nothing is written for Kotlin's glue to read, and the result drops with

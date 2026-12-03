@@ -4740,8 +4740,7 @@ impl Trail {
 			.flatten()
 	}
 
-	/// Its points past `x`, as hang's `enabled` filters its renditions: the predicate runs
-	/// on every point at the call.
+	/// Its points past `x`, as hang's `enabled` filters its renditions.
 	pub fn beyond(&self, x: i32) -> impl Iterator<Item = &Point> {
 		self.points.iter().filter(move |p| p.x > x)
 	}
@@ -4751,10 +4750,82 @@ impl Trail {
 		self.route.bytes()
 	}
 
-	/// Its labels, drained: every one is taken at the call, so none are left.
+	/// Its labels, drained. Dropping the iterator removes any labels it still holds.
 	pub fn drain(&mut self) -> std::vec::Drain<'_, Label> {
 		self.labels.drain(..)
 	}
+}
+
+/// The state a Rust iterator reads or borrows exclusively.
+#[derive(Default)]
+pub struct Steps {
+	pulls: std::sync::atomic::AtomicU32,
+	trace: u32,
+}
+
+impl Steps {
+	/// The number of times the filter checked an item.
+	pub fn pulls(&self) -> u32 {
+		self.pulls.load(std::sync::atomic::Ordering::Relaxed)
+	}
+
+	/// A filter that checks each item only when the caller asks for it.
+	pub fn filtered(&self) -> impl Iterator<Item = u32> + '_ {
+		[1, 2].into_iter().filter(|&n| {
+			self.pulls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+			assert_eq!(n, 1, "the caller did not ask for the second item");
+			true
+		})
+	}
+
+	/// A cursor that keeps the receiver's exclusive borrow until drop.
+	pub fn cursor(&mut self) -> StepCursor<'_> {
+		StepCursor {
+			steps: self,
+			at: 0,
+			_token: Token::new(0),
+		}
+	}
+
+	/// A digit per cursor step, followed by 9 when it drops.
+	pub fn trace(&self) -> u32 {
+		self.trace
+	}
+}
+
+/// A cursor that can yield another value after returning `None`.
+pub struct StepCursor<'a> {
+	steps: &'a mut Steps,
+	at: u32,
+	_token: Token,
+}
+
+impl Iterator for StepCursor<'_> {
+	type Item = u32;
+
+	fn next(&mut self) -> Option<Self::Item> {
+		self.at = self.at.wrapping_add(1);
+		self.steps.trace = self.steps.trace.wrapping_mul(10).wrapping_add(self.at);
+		(self.at != 2).then_some(self.at)
+	}
+}
+
+impl Drop for StepCursor<'_> {
+	fn drop(&mut self) {
+		self.steps.trace = self.steps.trace.wrapping_mul(10).wrapping_add(9);
+	}
+}
+
+/// The segments of a route, through a custom iterator borrowing its input.
+pub fn route_parts(mut route: &str) -> impl Iterator<Item = &str> {
+	std::iter::from_fn(move || {
+		if route.is_empty() {
+			return None;
+		}
+		let (part, rest) = route.split_once('/').unwrap_or((route, ""));
+		route = rest;
+		Some(part)
+	})
 }
 
 /// A counter for each name, counting from its index, last first.

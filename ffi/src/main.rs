@@ -40,6 +40,7 @@ mod csharp;
 mod dart;
 mod doc;
 mod driver;
+mod effects;
 mod gate;
 mod glue;
 mod go;

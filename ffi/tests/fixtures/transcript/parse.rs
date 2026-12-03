@@ -1902,7 +1902,9 @@ impl Scope<'_> {
 		};
 		(methods.iter().enumerate())
 			.filter(|(_, f)| {
-				f.path.last().map(String::as_str) == Some(name) && f.receiver.is_some() && f.access == Access::Call
+				f.path.last().map(String::as_str) == Some(name)
+					&& f.receiver.is_some()
+					&& matches!(f.access, Access::Call | Access::Next)
 			})
 			.map(|(index, _)| FnId { owner, index })
 			.collect()

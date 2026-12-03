@@ -320,6 +320,20 @@ fn checked(api: &Api) -> Vec<bool> {
 			_ => {}
 		}
 		f.params.iter().for_each(|p| param(api, &p.ty, true, &mut checked));
+		if let Some(positions) = &f.iterator_borrows {
+			if let Some(i) = owner
+				&& f.receiver.is_some()
+				&& positions.contains(&0)
+			{
+				checked[i] = true;
+			}
+			let arguments = (0..).filter(|at| !f.units.contains(at));
+			for (p, at) in f.params.iter().zip(arguments) {
+				if positions.contains(&(at + usize::from(f.receiver.is_some()))) {
+					lent(api, &p.ty, &mut checked);
+				}
+			}
+		}
 		if f.lends {
 			lent(api, &f.ok, &mut checked);
 		}

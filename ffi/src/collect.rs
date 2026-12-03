@@ -2165,6 +2165,7 @@ impl<'tcx> Collector<'tcx> {
 			task: None,
 			send: true,
 			collect: false,
+			iterator_borrows: None,
 			lends: false,
 			lends_mut: false,
 			derefs: 0,
@@ -2225,6 +2226,7 @@ impl<'tcx> Collector<'tcx> {
 						task: None,
 						send: true,
 						collect: false,
+						iterator_borrows: None,
 						lends: false,
 						lends_mut: false,
 						derefs: 0,
@@ -2702,6 +2704,100 @@ impl<'tcx> Collector<'tcx> {
 		for (object, self_ty, names, chain) in chains {
 			self.forward(object, self_ty, names, chain, &records);
 		}
+		self.iterators();
+	}
+
+	/// Give every iterator factory a handle with the same object machinery as Rust types.
+	fn iterators(&mut self) {
+		let api = &mut self.api;
+		let mut objects = Vec::new();
+		let mut by_path = rustc_data_structures::fx::FxHashMap::default();
+		let first = api.objects.len();
+		let functions = api
+			.functions
+			.iter_mut()
+			.map(|f| (None, &[][..], f))
+			.chain(
+				api.records
+					.iter_mut()
+					.flat_map(|r| r.methods.iter_mut().map(|m| (Some(&r.home), &r.args[..], m))),
+			)
+			.chain(
+				api.enums
+					.iter_mut()
+					.flat_map(|e| e.methods.iter_mut().map(|m| (Some(&e.home), &e.args[..], m))),
+			)
+			.chain(
+				api.objects
+					.iter_mut()
+					.flat_map(|o| o.methods.iter_mut().map(|m| (Some(&o.home), &o.args[..], m))),
+			);
+		for (home, owner_args, factory) in functions.filter(|(_, _, f)| f.iterator_borrows.is_some()) {
+			let home = home.unwrap_or(&factory.home);
+			let index = *by_path.entry(factory.shown.clone()).or_insert_with(|| {
+				let mut path = factory.path.clone();
+				path.last_mut().expect("a factory has a name").push_str("_iterator");
+				let mut shown = factory.shown.clone();
+				let name = shown.last_mut().expect("a factory has a name");
+				name.insert_str(name.find('<').unwrap_or(name.len()), "_iterator");
+				let mut next_path = shown.clone();
+				next_path.push("next".into());
+				let mut args = owner_args.to_vec();
+				args.extend(factory.instance.iter().flat_map(|i| i.named.iter()).cloned());
+				let next = Function {
+					path: next_path.clone(),
+					shown: next_path,
+					span: factory.span,
+					on: factory.on,
+					docs: "Advances the iterator once, returning its next item if any.".into(),
+					deprecated: None,
+					receiver: Some(Receiver::Mut),
+					params: Vec::new(),
+					units: Vec::new(),
+					ok: factory.ok.clone(),
+					err: None,
+					future: false,
+					eager: false,
+					holds: false,
+					task: None,
+					send: factory.send,
+					collect: false,
+					iterator_borrows: None,
+					lends: false,
+					lends_mut: false,
+					derefs: 0,
+					leaf: false,
+					ties: false,
+					access: Access::Next,
+					instance: None,
+					home: home.clone(),
+				};
+				let index = first + objects.len();
+				objects.push(Object {
+					path,
+					shown,
+					home: home.clone(),
+					args,
+					span: factory.span,
+					on: factory.on,
+					docs: "A returned Rust iterator. Closing it drops the iterator and ends its borrows.".into(),
+					deprecated: None,
+					sync: false,
+					send: factory.send,
+					copy: false,
+					shared: false,
+					lifetimes: 0,
+					methods: vec![next],
+					traits: Traits::default(),
+					variants: Vec::new(),
+					foreign: false,
+					opaque: None,
+				});
+				index
+			});
+			factory.ok = Type::Object(index);
+		}
+		api.objects.extend(objects);
 	}
 
 	/// The types `ty` derefs to in turn, as Rust's auto-deref reaches them, each with its key
@@ -3086,6 +3182,7 @@ impl<'tcx> Collector<'tcx> {
 						task: None,
 						send: true,
 						collect: false,
+						iterator_borrows: None,
 						lends: false,
 						lends_mut: false,
 						derefs: 0,
@@ -3671,17 +3768,16 @@ impl<'tcx> Collector<'tcx> {
 				ty::AssocKind::Fn { has_self: true, .. }
 			);
 		let unbound = sig.skip_binder();
+		let declared_output = tcx.liberate_late_bound_regions(def_id, sig).output();
 		let exclusive = (self.exclusive(def_id, unbound, has_self)).filter(|&region| {
 			// Its lifetimes free, as a call's are: the late-bound ones its own.
-			let free = tcx.liberate_late_bound_regions(def_id, sig).output();
-			let ok = match free.kind() {
+			let ok = match declared_output.kind() {
 				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
-				_ => free,
+				_ => declared_output,
 			};
 			self.lifetime_generic(ok) && self.lend_bounds_hold(def_id, args, region)
 		});
 		let (statics, lifetimes, interned) = self.borrows(def_id, unbound, exclusive);
-		errs.extend(lifetimes);
 		// Whether what it returns borrows: any lifetime in it that is not `'static`.
 		let borrows = unbound.output().walk().any(|arg| match arg.kind() {
 			GenericArgKind::Lifetime(region) => !statics.contains(&region),
@@ -4047,22 +4143,111 @@ impl<'tcx> Collector<'tcx> {
 		{
 			errs.push(why("&mut of a value beside a JNI value", ""));
 		}
-		// An iterator no other rule maps crosses as the array of its items, all taken at
-		// the call, as `collect` takes them, when no caller could tell; a future's stays
-		// refused.
-		let mut collect = false;
-		if !future
-			&& self.probe(|| self.ret(output)).is_err()
-			&& let Some(items) = self
-				.collected(output, env)
-				.and_then(|item| self.vec_of(normalize(item)))
-		{
-			output = items;
-			collect = true;
+		let success = |ty: Ty<'tcx>| match ty.kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+			_ => ty,
+		};
+		let ok_ty = success(output);
+		let collect = (!future && !callback && receiver != Some(Receiver::Mut))
+			.then(|| self.collected(ok_ty, env))
+			.flatten()
+			.and_then(|item| self.vec_of(normalize(item)));
+		let iterator = (!future
+			&& !callback
+			&& collect.is_none()
+			&& !matches!(self.probe(|| self.ret(ok_ty)), Ok(Type::Range(_))))
+		.then(|| self.iterator_item(ok_ty, env))
+		.flatten();
+		let iterator_borrows = iterator.map(|_| {
+			let signature = success(unbound.output());
+			let mut regions: Vec<_> = signature.walk().filter_map(|arg| arg.as_region()).collect();
+			let mut i = 0;
+			while let Some(&region) = regions.get(i) {
+				for &(long, short) in &outlives {
+					if short == region && !regions.contains(&long) {
+						regions.push(long);
+					}
+				}
+				i += 1;
+			}
+			let held: Vec<_> = unbound
+				.inputs()
+				.iter()
+				.enumerate()
+				.filter_map(|(i, input)| {
+					(!interned.contains(&i) && self.lifetimes(*input).1.iter().any(|r| regions.contains(r)))
+						.then_some(i)
+				})
+				.collect();
+			send = self.is_send(ok_ty, env)
+				&& held.iter().all(|&i| {
+					let input = normalize(sig.inputs()[i]);
+					let borrowed = match input.kind() {
+						ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Option, adt.did()) => args.type_at(0),
+						_ => input,
+					};
+					self.is_send(input, env) && (!borrowed.is_ref() || self.is_send(borrowed.peel_refs(), env))
+				});
+			held
+		});
+		errs.extend(
+			lifetimes
+				.into_iter()
+				.filter(|why| iterator.is_none() || why.construct != "returned object that borrows"),
+		);
+		if (iterator.is_some() || collect.is_some()) && !self.declared_iterator(def_id, success(declared_output)) {
+			errs.push(why(
+				"Iterator impl unavailable for the declared return",
+				ok_ty.to_string(),
+			));
+		}
+		if let Some(held) = &iterator_borrows {
+			if held.contains(&0)
+				&& first != 0
+				&& receiver == Some(Receiver::Mut)
+				&& !self_ty.is_some_and(|ty| {
+					matches!(ty.kind(),
+					ty::Adt(adt, args) if matches!(self.decl(adt.did(), *args), Some(Decl::Object(_))))
+				}) {
+				errs.push(why("iterator borrowing a value written back", ok_ty.to_string()));
+			}
+			if task.is_some()
+				|| params
+					.iter()
+					.any(|p| matches!(p.ty, Type::List(Collection::IterRef, _) | Type::Jni(_)))
+			{
+				errs.push(why("iterator borrowing a call-only argument", ok_ty.to_string()));
+			}
+			for (n, param) in params.iter().enumerate() {
+				let place = (0..)
+					.filter(|at| !units.contains(at))
+					.nth(n)
+					.expect("a parameter has a position");
+				let borrowed = match &param.ty {
+					Type::Option(inner) => matches!(**inner, Type::Ref(..)),
+					Type::Ref(_, inner) => **inner != Type::Reader,
+					_ => false,
+				};
+				if held.contains(&(first + place)) && (param.ty.written() || !borrowed) {
+					errs.push(why("iterator borrowing a call-only argument", param.name.clone()));
+				}
+			}
 		}
 		// Only the returned value itself, a bare `&Object`, is lent: not one inside it, nor
 		// the error.
 		let ret = |ty: Ty<'tcx>| {
+			if let Some(item) = iterator {
+				if item.is_unit() {
+					return Err(why("iterator with unit items", ty.to_string()));
+				}
+				// Every handle from next may outlive the iterator. The borrow of a string
+				// crosses as its contents, but an item object can keep its own lifetimes.
+				if !self.lifetimes(item).0.is_empty() {
+					return Err(why("iterator item that carries a borrow", item.to_string()));
+				}
+				return self.ret(item).map(|item| Type::Option(Box::new(item)));
+			}
+			let ty = collect.unwrap_or(ty);
 			self.lending
 				.set(lendable && !future && matches!(ty.kind(), ty::Ref(_, _, ty::Mutability::Not)));
 			let mapped = self.ret(ty);
@@ -4100,10 +4285,6 @@ impl<'tcx> Collector<'tcx> {
 			}
 			_ => (ret(output), None),
 		};
-		let ok_ty = match output.kind() {
-			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
-			_ => output,
-		};
 		// A future's output is owned before the future ends, as a `Cow` may borrow what the
 		// future holds: the glue owns one at its top, in its `Option`, or as a tuple's
 		// element, and an error's `Cow<str>` becomes its message.
@@ -4138,7 +4319,9 @@ impl<'tcx> Collector<'tcx> {
 				else {
 					continue;
 				};
-				if ty == unrevealed && (future || collect) {
+				if (ty == unrevealed && future)
+					|| (ty == success(unrevealed) && (collect.is_some() || iterator.is_some()))
+				{
 					let bounds = tcx.item_bounds(*def_id).skip_binder();
 					named.extend(bounds.iter().filter_map(|clause| {
 						let term = clause.as_projection_clause()?.skip_binder().term.as_type()?;
@@ -4155,9 +4338,13 @@ impl<'tcx> Collector<'tcx> {
 			}
 		}
 		let lends = ok.as_ref().is_ok_and(lent) && !self.is_clone(ok_ty.peel_refs());
-		let lends_mut = exclusive.is_some() && !future && !collect && matches!(ok, Ok(Type::Object(_)));
+		let lends_mut = exclusive.is_some()
+			&& !future
+			&& collect.is_none()
+			&& iterator.is_none()
+			&& matches!(ok, Ok(Type::Object(_)));
 		// The borrow `borrows` let through is the lend's, or nothing may hold it.
-		if exclusive.is_some() && !lends_mut && ok.is_ok() {
+		if exclusive.is_some() && iterator.is_none() && !lends_mut && ok.is_ok() {
 			errs.push(why("returned object that borrows", unbound.output().to_string()));
 		}
 		let ok = ok.map_err(|why| errs.push(why)).ok();
@@ -4205,7 +4392,8 @@ impl<'tcx> Collector<'tcx> {
 				holds: future && eager && borrows,
 				task,
 				send,
-				collect,
+				collect: collect.is_some(),
+				iterator_borrows,
 				lends,
 				lends_mut,
 				derefs: 0,
@@ -5255,15 +5443,42 @@ impl<'tcx> Collector<'tcx> {
 		))
 	}
 
+	/// What a returned iterator yields on one call to `next`.
+	fn iterator_item(&self, ty: Ty<'tcx>, env: TypingEnv<'tcx>) -> Option<Ty<'tcx>> {
+		let tcx = self.tcx;
+		let iterator = tcx.get_diagnostic_item(sym::Iterator)?;
+		let item = tcx.get_diagnostic_item(sym::IteratorItem)?;
+		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
+		if !infcx
+			.type_implements_trait(iterator, [ty], param_env)
+			.must_apply_modulo_regions()
+		{
+			return None;
+		}
+		let projection = Ty::new_projection(tcx, ty::IsRigid::No, item, [ty]);
+		tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(projection))
+			.ok()
+	}
+
+	/// The glue extends the borrow only for storage. In particular this must never
+	/// select an Iterator implementation restricted to `'static`.
+	fn declared_iterator(&self, def_id: DefId, ty: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let Some(iterator) = tcx.get_diagnostic_item(sym::Iterator) else {
+			return false;
+		};
+		let env = tcx.param_env(def_id);
+		let infcx = tcx.infer_ctxt().build(ty::TypingMode::non_body_analysis());
+		let ocx = ObligationCtxt::new(&infcx);
+		let tr = ty::TraitRef::new(tcx, iterator, [ty]);
+		ocx.register_obligation(Obligation::new(tcx, ObligationCause::dummy(), env, tr));
+		ocx.evaluate_obligations_error_on_ambiguity().no_errors()
+			&& ocx.resolve_regions(rustc_hir::def_id::CRATE_DEF_ID, env, []).is_empty()
+	}
+
 	/// What `ty` yields, if it is an iterator whose items a return can take at the call with
-	/// no caller able to tell: one of core's and alloc's iterators over a slice, string, or
-	/// collection, or serde_json's over its map, through adapters that neither make nor
-	/// compare items, and no trait object. Collecting it ends and runs no other crate's code
-	/// but `Clone`, which a borrowed item crosses through anyway, and the closures and
-	/// functions inside, such as `Filter`'s predicate or `Split`'s pattern, which run on
-	/// every item at the call rather than only on those a caller stopping early reaches:
-	/// each must drop nothing, and a `Filter` only items whose drop runs nothing, so what
-	/// it discards at the call is no different from what it would discard later.
+	/// no caller able to tell. Only known finite library iterators and adapters qualify.
+	/// Each predicate, clone, and destruction that can move earlier must be unobservable.
 	/// A range is a value, which crosses as itself or not at all.
 	fn collected(&self, ty: Ty<'tcx>, env: TypingEnv<'tcx>) -> Option<Ty<'tcx>> {
 		/// Their paths below the crate, which are the same in core and alloc as in std: the
@@ -5276,7 +5491,6 @@ impl<'tcx> Collector<'tcx> {
 			"collections::BinaryHeap",
 			"collections::LinkedList",
 			"collections::VecDeque",
-			"collections::binary_heap::Drain",
 			"collections::binary_heap::IntoIter",
 			"collections::binary_heap::Iter",
 			"collections::btree_map::IntoIter",
@@ -5290,14 +5504,12 @@ impl<'tcx> Collector<'tcx> {
 			"collections::linked_list::IntoIter",
 			"collections::linked_list::Iter",
 			"collections::linked_list::IterMut",
-			"collections::vec_deque::Drain",
 			"collections::vec_deque::IntoIter",
 			"collections::vec_deque::Iter",
 			"collections::vec_deque::IterMut",
 			"iter::Chain",
 			"iter::Cloned",
 			"iter::Copied",
-			"iter::Enumerate",
 			"iter::Filter",
 			"iter::Flatten",
 			"iter::Fuse",
@@ -5319,8 +5531,6 @@ impl<'tcx> Collector<'tcx> {
 			"str::Split",
 			"str::SplitTerminator",
 			"str::SplitWhitespace",
-			"string::Drain",
-			"vec::Drain",
 			"vec::IntoIter",
 			"vec::Vec",
 		];
@@ -5380,7 +5590,6 @@ impl<'tcx> Collector<'tcx> {
 			ty::Instance::try_resolve(tcx, env, method, tcx.mk_args(&[ty.into()]))
 				.is_ok_and(|instance| instance.is_some_and(|instance| ours(instance.def_id().krate)))
 		};
-		let filter = |ty: Ty<'tcx>| matches!(ty.kind(), ty::Adt(adt, _) if std(adt.did().krate) && tcx.def_path_str(adt.did()).ends_with("::iter::Filter"));
 		// Every type the iterator holds, and every item and iterator its adapters drive,
 		// which `ty`'s own arguments need not name: `Flatten` turns each item into its own.
 		let mut seen = rustc_data_structures::fx::FxHashSet::default();
@@ -5394,7 +5603,7 @@ impl<'tcx> Collector<'tcx> {
 				}
 				// A closure or function is called, not driven: what it captures is no item.
 				if matches!(ty.kind(), ty::Closure(..) | ty::FnDef(..)) {
-					if ty.needs_drop(tcx, env) {
+					if ty.needs_drop(tcx, env) || !crate::effects::predicate(tcx, ty) {
 						return None;
 					}
 					walk.skip_current_subtree();
@@ -5427,8 +5636,14 @@ impl<'tcx> Collector<'tcx> {
 				if !listed || !by_std(method, ty) {
 					return None;
 				}
+				if let ty::Adt(adt, args) = ty.kind()
+					&& tcx.def_path_str(adt.did()).ends_with("::iter::Cloned")
+					&& !self.quiet_clone(project(item, args.type_at(0))?.peel_refs())
+				{
+					return None;
+				}
 				let driven = project(driven, ty)?;
-				if filter(ty) && driven.needs_drop(tcx, env) {
+				if method == next && !self.quiet_drop(driven, env) {
 					return None;
 				}
 				queue.push(driven);
@@ -5450,7 +5665,103 @@ impl<'tcx> Collector<'tcx> {
 		if seen.iter().any(|&ty| calls(ty)) {
 			return None;
 		}
-		project(item, ty)
+		let item = project(item, ty)?;
+		self.quiet_lower(item).then_some(item)
+	}
+
+	/// Whether an item can be moved from the iterator into a binding before it is asked for.
+	fn quiet_lower(&self, ty: Ty<'tcx>) -> bool {
+		match ty.kind() {
+			ty::Ref(_, inner, ty::Mutability::Not) => self.quiet_clone(*inner) && self.quiet_lower(*inner),
+			ty::Ref(..) => false,
+			ty::Tuple(fields) => fields.iter().all(|field| self.quiet_lower(field)),
+			ty::Adt(adt, args)
+				if adt.is_box()
+					|| [sym::Option, sym::Vec]
+						.into_iter()
+						.any(|name| self.tcx.is_diagnostic_item(name, adt.did())) =>
+			{
+				self.quiet_lower(args.type_at(0))
+			}
+			_ => true,
+		}
+	}
+
+	fn quiet_clone(&self, ty: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let Some(clone) = tcx.lang_items().clone_trait() else {
+			return false;
+		};
+		let env = TypingEnv::fully_monomorphized();
+		let mut seen = rustc_data_structures::fx::FxHashSet::default();
+		let mut pending = vec![ty];
+		while let Some(part) = pending.pop() {
+			if !seen.insert(part) {
+				continue;
+			}
+			if !part.is_freeze(tcx, env) {
+				return false;
+			}
+			match part.kind() {
+				ty::Adt(adt, args) => {
+					let did = adt.did();
+					if ["Arc", "Rc"]
+						.into_iter()
+						.any(|name| tcx.is_diagnostic_item(rustc_span::Symbol::intern(name), did))
+					{
+						return false;
+					}
+					if adt.is_box() || tcx.is_diagnostic_item(sym::Vec, did) {
+						if !matches!(args.type_at(1).kind(), ty::Adt(adt, _) if Some(adt.did()) == tcx.lang_items().global_alloc_ty())
+						{
+							return false;
+						}
+						pending.push(args.type_at(0));
+					} else {
+						pending.extend(adt.all_fields().map(|field| field.ty(tcx, *args).skip_norm_wip()));
+					}
+				}
+				ty::Tuple(fields) => pending.extend(fields.iter()),
+				ty::Array(inner, _) | ty::Slice(inner) => pending.push(*inner),
+				_ => {}
+			}
+		}
+		self.leaf_impl(ty, clone, &mut Default::default(), &mut true)
+	}
+
+	/// Dropping a remaining item can release its own allocation, but runs no destructor
+	/// that can call user code or update shared state.
+	fn quiet_drop(&self, ty: Ty<'tcx>, env: TypingEnv<'tcx>) -> bool {
+		fn quiet<'tcx>(
+			tcx: TyCtxt<'tcx>,
+			ty: Ty<'tcx>,
+			env: TypingEnv<'tcx>,
+			seen: &mut rustc_data_structures::fx::FxHashSet<Ty<'tcx>>,
+		) -> bool {
+			if !ty.needs_drop(tcx, env) {
+				return true;
+			}
+			match ty.kind() {
+				ty::Adt(adt, args) if seen.insert(ty) => {
+					let did = adt.did();
+					let allocator = |at| matches!(args.type_at(at).kind(), ty::Adt(adt, _) if Some(adt.did()) == tcx.lang_items().global_alloc_ty());
+					if tcx.lang_items().string() == Some(did) {
+						return true;
+					}
+					if adt.is_box() || tcx.is_diagnostic_item(sym::Vec, did) {
+						return allocator(1) && quiet(tcx, args.type_at(0), env, seen);
+					}
+					!adt.has_dtor(tcx)
+						&& adt
+							.all_fields()
+							.all(|f| quiet(tcx, f.ty(tcx, *args).skip_norm_wip(), env, seen))
+				}
+				ty::Array(inner, _) => quiet(tcx, *inner, env, seen),
+				ty::Tuple(fields) => fields.iter().all(|f| quiet(tcx, f, env, seen)),
+				_ => false,
+			}
+		}
+		quiet(self.tcx, ty, env, &mut Default::default())
 	}
 
 	/// What `ty` resolves to when awaited, if it is a future.
@@ -6128,6 +6439,7 @@ impl<'tcx> Collector<'tcx> {
 				task: None,
 				send: true,
 				collect: false,
+				iterator_borrows: None,
 				lends: false,
 				lends_mut: false,
 				derefs: 0,

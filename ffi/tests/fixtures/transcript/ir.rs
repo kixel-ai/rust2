@@ -190,6 +190,7 @@ pub(crate) enum Access {
 	Const,
 	Parse,
 	Text,
+	Next,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]

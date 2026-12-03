@@ -1423,6 +1423,34 @@ static int statuses(void) {
 	}
 	api_Channel_free(channel);
 
+	/* A cursor holds an exclusive borrow through both next and close. */
+	{
+		api_Steps *steps = api_Steps_default();
+		api_Steps_cursor_iterator *cursor = api_Steps_cursor(steps, NULL);
+		status = 0;
+		DISCARD(api_Steps_trace(steps, &status));
+		if (status != API_STATUS_EXCLUSIVE) {
+			fprintf(stderr, "a read during a cursor wrote %d\n", status);
+			failed = 1;
+		}
+		status = 0;
+		api_Steps_drop(steps, &status);
+		if (status != API_STATUS_BORROWED) {
+			fprintf(stderr, "a drop during a cursor wrote %d\n", status);
+			failed = 1;
+		}
+		DISCARD(api_Steps_cursor_iterator_next(cursor, NULL));
+		api_Steps_cursor_iterator_drop(cursor, NULL);
+		status = 0;
+		DISCARD(api_Steps_cursor_iterator_next(cursor, &status));
+		if (status != API_STATUS_MOVED || api_Steps_trace(steps, NULL) != 19) {
+			fprintf(stderr, "closing the cursor did not release its receiver after drop\n");
+			failed = 1;
+		}
+		api_Steps_cursor_iterator_free(cursor);
+		api_Steps_free(steps);
+	}
+
 	/* A draft holds its ledger's exclusive borrow until it drops: any other use of the
 	 * ledger fails meanwhile, as Rust's borrow checker refuses it, and a commit, a close,
 	 * or a free of the draft gives it back. */

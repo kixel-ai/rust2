@@ -569,6 +569,9 @@ pub(crate) struct Function {
 	/// Whether it returns another crate's iterator, whose items the export collects into
 	/// the array it returns.
 	pub(crate) collect: bool,
+	/// Argument positions whose borrows the returned iterator keeps, including the receiver.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub(crate) iterator_borrows: Option<Vec<usize>>,
 	/// Whether it returns a borrow of an object that is not `Clone`, which C holds as a handle
 	/// lent from its receiver's: shared, until the receiver's value is borrowed
 	/// exclusively, moved out, or freed.
@@ -644,6 +647,8 @@ pub(crate) enum Access {
 	Parse,
 	/// It writes its receiver as text, with `Display`: a foreign type exported as an object.
 	Text,
+	/// It advances a returned iterator once.
+	Next,
 }
 
 /// How a getter reads a field in Rust, which the field's struct decides: a `repr(packed)`
@@ -1062,6 +1067,7 @@ impl Function {
 			task: None,
 			send: true,
 			collect: false,
+			iterator_borrows: None,
 			lends: false,
 			lends_mut: false,
 			leaf: false,

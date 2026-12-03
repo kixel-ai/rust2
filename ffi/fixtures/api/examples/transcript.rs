@@ -932,7 +932,7 @@ fn main() {
 		&["a".to_string(), "b".to_string()],
 	);
 	println!("trail {:?} {:?}", trail.points(), trail.labels());
-	// Returned iterators, each collected at the call: drained labels are gone after.
+	// Pure iterators cross as arrays.
 	let mut trail = trail;
 	println!(
 		"iterated {:?} {:?} {:?}",
@@ -940,12 +940,11 @@ fn main() {
 		trail.names().collect::<Vec<_>>(),
 		trail.bytes().collect::<Vec<_>>()
 	);
-	println!(
-		"drained {:?} then {:?}",
-		trail.drain().collect::<Vec<_>>(),
-		trail.labels()
-	);
-	// A filter, collected at the call.
+	let mut labels = trail.drain();
+	println!("drained first {:?}", labels.next());
+	drop(labels);
+	println!("after drain {:?}", trail.labels());
+	// A filter whose predicate can run early.
 	println!(
 		"beyond {}",
 		trail
@@ -961,6 +960,28 @@ fn main() {
 			.collect::<Vec<_>>()
 			.join(", ")
 	);
+	let mut steps = api::Steps::default();
+	let untouched = steps.filtered();
+	println!("filter created {}", steps.pulls());
+	drop(untouched);
+	println!("filter dropped {}", steps.pulls());
+	let mut filtered = steps.filtered();
+	println!("filter pulled {:?}", filtered.next());
+	drop(filtered);
+	println!("filter pulls {}", steps.pulls());
+	let before_cursor = api::dropped();
+	let mut cursor = steps.cursor();
+	println!("cursor first {:?}", cursor.next());
+	println!("cursor gap {:?}", cursor.next());
+	println!("cursor resumes {:?}", cursor.next());
+	println!("cursor live {}", api::dropped() == before_cursor);
+	drop(cursor);
+	println!("cursor dropped {} {}", steps.trace(), api::dropped() > before_cursor);
+	let mut route = api::route_parts("one/two");
+	println!("route first {:?}", route.next());
+	println!("route second {:?}", route.next());
+	println!("route end {:?}", route.next());
+	drop(route);
 	let (v4, v6) = api::nexts("127.0.0.1:8080".parse().unwrap(), "[::1%3]:443".parse().unwrap());
 	println!("nexts {} {}", socket_hex(v4.into()), socket_hex(v6.into()));
 	// IP addresses of each family, printed as their bytes in hex, so their length shows their
