@@ -559,9 +559,13 @@ impl Program {
 		}
 		// Every destination is checked before anything is removed or written, so a refusal
 		// leaves the output as it was.
-		// The type check's scratch files too, which it replaces and then removes.
+		// The type check's scratch files too, which it replaces and then removes, when it
+		// runs at all.
 		let check = module_file(&crate::lower::check_module());
-		let scratch = [check.with_extension("json"), check];
+		let scratch = match written.is_empty() && self.checks.is_empty() {
+			true => vec![],
+			false => vec![check.with_extension("json"), check],
+		};
 		for file in files.iter().map(|(file, _)| file).chain(&scratch) {
 			destination(out, file)?;
 		}
@@ -724,7 +728,7 @@ fn generated_map(map: &Path) -> bool {
 			// run named it, as may the map it names.
 			text.strip_suffix('\n')
 				.and_then(|text| text.rsplit_once("\n//# sourceMappingURL="))
-				.is_some_and(|(_, named)| named.eq_ignore_ascii_case(&name.to_string_lossy()))
+				.is_some_and(|(_, named)| named.to_lowercase() == name.to_string_lossy().to_lowercase())
 		})
 }
 
@@ -803,4 +807,25 @@ pub(crate) fn write_file(path: &Path, text: &str) -> Result<(), String> {
 		std::fs::create_dir_all(dir).map_err(|err| format!("creating {}: {err}", dir.display()))?;
 	}
 	std::fs::write(path, text).map_err(|err| format!("writing {}: {err}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// Where file names ignore case, a case-only rename finds the earlier module, whose
+	/// trailer names the earlier map in another case, beyond ASCII too.
+	#[test]
+	fn map_named_in_another_case() {
+		let dir = std::env::temp_dir().join(format!("rust2-ts-map-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let (module, map) = (dir.join("lib.CafÉ.ts"), dir.join("lib.CafÉ.ts.map"));
+		std::fs::write(&map, "{}").unwrap();
+		let trailer = |named: &str| format!("{HEADER}\n//# sourceMappingURL={named}\n");
+		std::fs::write(&module, trailer("lib.Café.ts.map")).unwrap();
+		assert!(generated_map(&map));
+		std::fs::write(&module, trailer("lib.Cafe.ts.map")).unwrap();
+		assert!(!generated_map(&map));
+		std::fs::remove_dir_all(&dir).unwrap();
+	}
 }

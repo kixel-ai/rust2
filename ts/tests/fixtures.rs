@@ -1513,4 +1513,13 @@ fn regenerate() {
 	symlink(outside.join("target.ts"), out.join("rs/bind.json")).unwrap();
 	refused("bind.json is a link");
 	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
+
+	// Which a translation of the runtime alone, which type-checks nothing, never touches.
+	let roots = dir.join("runtime.toml");
+	let names = std::fs::read_to_string(&config).unwrap();
+	std::fs::write(&roots, names.replace(r#"roots = ["run"]"#, "roots = []")).unwrap();
+	let output = driver("names", &roots, &["--out".as_ref(), out.as_ref()], "regenerate");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	assert!(sources(&out).is_empty());
+	assert!(out.join("rs/bind.json").is_symlink());
 }
