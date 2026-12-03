@@ -1493,8 +1493,9 @@ class Sdist(unittest.TestCase):
             subprocess.run(["git", "-C", crate, "add", "."], check=True)
             subprocess.run(["git", "-C", crate, "update-index", "--chmod=+x", "configure", "src/run tests.sh"], check=True)
             self.assertEqual(package.git_executables(crate), {"configure", "src/run tests.sh"})
-        with tempfile.TemporaryDirectory() as outside, self.assertRaises(SystemExit):
-            package.git_executables(outside)
+        # A path dependency unpacked from an archive, outside any work tree.
+        with tempfile.TemporaryDirectory() as outside:
+            self.assertIsNone(package.git_executables(outside))
 
 
 class Backend(unittest.TestCase):

@@ -525,7 +525,13 @@ def pyproject(targets):
 
 
 def git_executables(directory):
-    """The files under `directory` Git's index marks executable, relative to it, failing outside a Git work tree."""
+    """The files under `directory` Git's index marks executable, relative to it, or None outside a Git work tree."""
+    probe = subprocess.run(["git", "-C", str(directory), "rev-parse", "--is-inside-work-tree"], capture_output=True,
+                           encoding="utf-8", env={**os.environ, "LC_ALL": "C"})
+    if probe.returncode and "not a git repository" in probe.stderr:
+        return None
+    if probe.returncode or probe.stdout.strip() != "true":
+        raise SystemExit(f"git cannot read the index of {directory}: {probe.stderr.strip() or probe.stdout.strip()}")
     listed = output("git", "-C", directory, "ls-files", "--stage", "-z", "--", ".")
     return {entry.split("\t", 1)[1] for entry in listed.split("\0") if entry.startswith("100755 ")}
 
@@ -555,8 +561,9 @@ def sdist(info, manifest, export, out):
         # a package, such as Cargo.toml.orig, is on no disk.
         listed = output("cargo", "package", "--list", "--allow-dirty", "--manifest-path", directory / "Cargo.toml",
                         cwd=directory)
-        # The owner's exec bit, as cargo reads it; on Windows, which keeps none, Git's index.
-        tracked = git_executables(directory) if os.name == "nt" else None
+        # The owner's exec bit, as cargo reads it; on Windows, which keeps none, Git's index,
+        # and outside one, none, as cargo packs there.
+        tracked = (git_executables(directory) or set()) if os.name == "nt" else None
         for name in listed.splitlines():
             path, name = directory / name, Path(name).as_posix()
             if path.is_file():
