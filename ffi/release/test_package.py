@@ -1485,22 +1485,46 @@ class Sdist(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 backend.write_sdist(root, "moq-ffi", "0.4.12rc1", {"rust2/executables": (b"", False)}, 1700000000)
 
+    def test_records_end_at_lf_alone(self):
+        self.assertEqual(backend.lines("a\u2028b\x85c\rd\n\ne\n", "list"), ["a\u2028b\x85c\rd", "", "e"])
+        self.assertEqual(backend.lines("", "list"), [])
+        with self.assertRaises(SystemExit):
+            backend.lines("a\nb", "list")
 
     def test_executables_from_gits_index(self):
-        # What a Windows checkout keeps of an exec bit, which its file system drops.
+        # What a Windows checkout keeps of an exec bit, which its file system drops: a link's
+        # is its target's, as a Unix file system reads it.
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
+            repo = Path(tmp) / "repo"
+            git = ["git", "-C", repo, "-c", "core.symlinks=true"]
             subprocess.run(["git", "init", "-q", repo], check=True)
             crate = repo / "crates" / "kio"
             (crate / "src").mkdir(parents=True)
-            for name in ("configure", "src/lib.rs", "src/run tests.sh"):
-                (crate / name).write_bytes(b"#!/bin/sh\n")
-            subprocess.run(["git", "-C", crate, "add", "."], check=True)
-            subprocess.run(["git", "-C", crate, "update-index", "--chmod=+x", "configure", "src/run tests.sh"], check=True)
-            self.assertEqual(package.git_executables(crate), {"configure", "src/run tests.sh"})
+            (repo / "tools").mkdir()
+            for name in ("crates/kio/configure", "crates/kio/src/lib.rs", "tools/run.sh", "tools/data.txt"):
+                (repo / name).write_bytes(b"#!/bin/sh\n")
+            (crate / "run.sh").symlink_to("../../tools/run.sh")
+            (crate / "tools").symlink_to("../../tools", target_is_directory=True)
+            (Path(tmp) / "elsewhere.sh").write_bytes(b"#!/bin/sh\n")
+            (crate / "elsewhere.sh").symlink_to(Path(tmp) / "elsewhere.sh")
+            subprocess.run([*git, "add", "."], check=True)
+            subprocess.run([*git, "update-index", "--chmod=+x", "crates/kio/configure", "tools/run.sh"], check=True)
+            # A link Git tracks that a checkout without core.symlinks holds as a file of its target's name.
+            blob = subprocess.run([*git, "hash-object", "-w", "--stdin"], input=b"../../tools/run.sh", capture_output=True,
+                                  check=True).stdout.decode().strip()
+            (crate / "flat.sh").write_bytes(b"../../tools/run.sh")
+            subprocess.run([*git, "update-index", "--add", "--cacheinfo", f"120000,{blob},crates/kio/flat.sh"], check=True)
+            index = package.git_index(crate)
+            self.assertEqual(index[0], Path(os.path.realpath(repo)))
+            for name, executable in [("configure", True), ("src/lib.rs", False), ("run.sh", True), ("tools/run.sh", True),
+                                     ("tools/data.txt", False)]:
+                self.assertEqual(package.git_executable(crate, name, index), executable, name)
+            for name in ("flat.sh", "elsewhere.sh"):
+                with self.assertRaises(SystemExit):
+                    package.git_executable(crate, name, index)
         # A path dependency unpacked from an archive, outside any work tree.
         with tempfile.TemporaryDirectory() as outside:
-            self.assertIsNone(package.git_executables(outside))
+            self.assertIsNone(package.git_index(outside))
 
 
 class Backend(unittest.TestCase):

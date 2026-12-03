@@ -123,6 +123,14 @@ def write_wheel(out, metadata, tag, lib, module, library, target, licenses, stam
 EXECUTABLES = "rust2/executables"
 
 
+def lines(text, what):
+    """The LF-ended records of `text`, a list of paths, each of which may hold any other line break, such as U+2028."""
+    records = text.split("\n")
+    if records.pop() != "":
+        raise SystemExit(f"{what} does not end its last path with a newline")
+    return records
+
+
 def write_sdist(out, name, version, files, stamp):
     """An sdist of `files`, each path's bytes and whether it is executable, in sorted order,
     every entry and the gzip header stamped `stamp`, with the executable paths listed in
@@ -299,11 +307,7 @@ def build_sdist(sdist_directory, config_settings=None):
     names = ["PKG-INFO", "pyproject.toml", "rust-toolchain.toml", *meta.get_all("License-File", [])]
     paths = [root / name for name in names if (root / name).is_file()]
     paths += [p for top in ("rust2", "binding", "sources") for p in sorted((root / top).rglob("*")) if p.is_file()]
-    # LF alone ends a record, as write_sdist writes it: a path may hold any other line break, such as U+2028.
-    records = (root / EXECUTABLES).read_bytes().decode("utf-8").split("\n")
-    if records.pop() != "":
-        raise SystemExit(f"{EXECUTABLES} does not end its last path with a newline")
-    executable = set(records)
+    executable = set(lines((root / EXECUTABLES).read_bytes().decode("utf-8"), EXECUTABLES))
     files = {}
     for path in paths:
         rel = path.relative_to(root)

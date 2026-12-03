@@ -524,16 +524,33 @@ def pyproject(targets):
             f"targets = [\n{listed}]\n")
 
 
-def git_executables(directory):
-    """The files under `directory` Git's index marks executable, relative to it, or None outside a Git work tree."""
-    probe = subprocess.run(["git", "-C", str(directory), "rev-parse", "--is-inside-work-tree"], capture_output=True,
+def git_index(directory):
+    """The Git work tree holding `directory`: its root and its index's mode of each path relative to it, or None outside one."""
+    probe = subprocess.run(["git", "-C", str(directory), "rev-parse", "--show-toplevel"], capture_output=True,
                            encoding="utf-8", env={**os.environ, "LC_ALL": "C"})
     if probe.returncode and "not a git repository" in probe.stderr:
         return None
-    if probe.returncode or probe.stdout.strip() != "true":
+    if probe.returncode or not probe.stdout.strip():
         raise SystemExit(f"git cannot read the index of {directory}: {probe.stderr.strip() or probe.stdout.strip()}")
-    listed = output("git", "-C", directory, "ls-files", "--stage", "-z", "--", ".")
-    return {entry.split("\t", 1)[1] for entry in listed.split("\0") if entry.startswith("100755 ")}
+    top = Path(os.path.realpath(probe.stdout.strip()))
+    entries = output("git", "-C", top, "ls-files", "--stage", "-z").split("\0")
+    return top, {name: meta.split(" ", 1)[0] for meta, name in (e.split("\t", 1) for e in entries if e)}
+
+
+def git_executable(directory, name, index):
+    """Whether `index`, from `git_index`, marks executable the file `name` lists under `directory`, through any symlink
+    to it or to a directory above it, as a Unix file system reads its target's exec bit."""
+    top, modes = index
+    listed = Path(os.path.realpath(directory)) / name
+    real = Path(os.path.realpath(listed))
+    if real == listed:
+        if link := next((p for p in [listed, *listed.parents] if p.is_relative_to(top)
+                         and modes.get(p.relative_to(top).as_posix()) == "120000"), None):
+            raise SystemExit(f"Git tracks {link} as a symlink, which this checkout holds as a file of its target's "
+                             "name: clone with core.symlinks=true")
+    if not real.is_relative_to(top):
+        raise SystemExit(f"{listed} resolves to {real}, outside the Git work tree {top}, whose index holds its mode")
+    return modes.get(real.relative_to(top).as_posix()) == "100755"
 
 
 def sdist(info, manifest, export, out):
@@ -563,11 +580,14 @@ def sdist(info, manifest, export, out):
                         cwd=directory)
         # The owner's exec bit, as cargo reads it; on Windows, which keeps none, Git's index,
         # and outside one, none, as cargo packs there.
-        tracked = (git_executables(directory) or set()) if os.name == "nt" else None
-        for name in listed.splitlines():
+        index = git_index(directory) if os.name == "nt" else None
+        for name in backend.lines(listed, f"cargo package --list of {directory}"):
             path, name = directory / name, Path(name).as_posix()
             if path.is_file():
-                executable = name in tracked if tracked is not None else bool(path.stat().st_mode & 0o100)
+                if os.name != "nt":
+                    executable = bool(path.stat().st_mode & 0o100)
+                else:
+                    executable = index is not None and git_executable(directory, name, index)
                 files[f"{at}/{name}"] = (path.read_bytes(), executable)
         # Relative paths hold, as the packages keep their places; absolute ones move with them.
         manifest = relocate((directory / "Cargo.toml").read_text(encoding="utf-8"), moves(at))
