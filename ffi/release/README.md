@@ -155,8 +155,9 @@ the builder unpacks over its checkout before reading the checks.
    resolve and their absolute ones are rewritten; a workspace root they inherit from keeps
    its `[workspace]` table alone. A `rust-toolchain.toml` pins the channel rustup resolves
    from the crate's directory, without its components. `rust2/executables` lists the paths
-   the sdist marks executable, by cargo's rule of the owner's exec bit, which its rebuild
-   reads on any host, since a Windows file system keeps no such bit. The backend builds for
+   the sdist marks executable, by cargo's rule of the owner's exec bit, read on Windows from
+   Git's index through any symlink, which its rebuild reads on any host, since a Windows file
+   system keeps no such bit. The backend builds for
    `CARGO_BUILD_TARGET`, or else rustc's host, passed as `--target` over a cargo config's
    `build.target`; builds the `abi3t` extension on a free-threaded CPython, refusing one
    before 3.15, and the `abi3` one otherwise; requires the target to match Python's OS,
