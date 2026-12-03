@@ -550,8 +550,8 @@ impl Drop for Scope {
 				let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
 				PyErr_Fetch(&mut kind, &mut value, &mut trace);
 				while let Some(future) = self.futures.pop() {
-					// An awaitable the call never took.
-					pollable_free(future.data);
+					// An awaitable the call never took, so a supplied future the caller still owns.
+					pollable_discard(future.data);
 				}
 				PyErr_Restore(kind, value, trace);
 			}
@@ -2026,6 +2026,7 @@ fn str_of(obj: *mut PyObject) -> R<Obj> {
 }
 
 static CLOSE: Key = Key::new(c"close");
+static DISCARD: Key = Key::new(c"discard");
 
 /// Let go of a Python implementation of a trait, from any thread: closed first if it has
 /// a `close` method.
@@ -2830,7 +2831,7 @@ pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
 		}),
 		started: false,
 	});
-	let future: rt::ForeignFuture = rt::ForeignFuture {
+	let future = rt::ForeignFuture {
 		poll: Some(pollable_poll),
 		free: Some(pollable_free),
 		data: Box::into_raw(pollable).cast(),
@@ -2885,6 +2886,17 @@ unsafe extern "C" fn pollable_free(data: *mut c_void) {
 	}
 	upcall("free", || {
 		call_method(pollable.obj.ptr(), &CLOSE, Vec::new())?;
+		drop(pollable);
+		Ok(())
+	});
+}
+
+/// Let go of an awaitable a failed call never handed Rust, which leaves a supplied future alone.
+unsafe fn pollable_discard(data: *mut c_void) {
+	// SAFETY: the scope frees each untaken one once.
+	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
+	upcall("free", || {
+		call_method(pollable.obj.ptr(), &DISCARD, Vec::new())?;
 		drop(pollable);
 		Ok(())
 	});

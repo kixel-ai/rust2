@@ -24,11 +24,11 @@ fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn abi_values() {
+fn abi_one_values() {
 	use rust2_std::Status::*;
 	use std::ops::Bound::{Excluded, Included, Unbounded};
 
-	assert_eq!(rust2_std::ABI, 2);
+	assert_eq!(rust2_std::ABI, 1);
 	assert_eq!(
 		[Moved, Exclusive, Borrowed, Thread, Lent, Outlived, NotSend].map(|status| status as i32),
 		[1, 2, 3, 4, 5, 6, 7]

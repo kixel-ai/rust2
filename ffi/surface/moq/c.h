@@ -17,10 +17,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0xf4184a006a652ca5ULL)
+#define MOQ_CONTRACT ((uint64_t)0x3e969e2b8ae2713cULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
-#define MOQ_STD_ABI ((uint32_t)2)
+#define MOQ_STD_ABI ((uint32_t)1)
 uint32_t moq_std_abi(void);
 typedef int32_t moq_status;
 enum {

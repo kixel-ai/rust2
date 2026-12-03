@@ -335,7 +335,7 @@ impl Owned {
 /// The number of `rust2-std`'s ABI: the layout of every type it shares between libraries and of
 /// [`Vtable`], and their contracts. Each library returns it from `<prefix>_std_abi`, which a
 /// binding checks once as it loads; a change to either bumps it.
-pub const ABI: u32 = 2;
+pub const ABI: u32 = 1;
 
 /// What every owner of a returned [`Buf`] points at first: the functions of the library
 /// that made it, through which any other library in the process frees, shares, or reads
@@ -2461,26 +2461,27 @@ impl<T> Drop for ExclusiveArc<T> {
 	}
 }
 
-/// A future C implements. Its output determines the signature of its poll callback.
+/// A future C implements, of nothing.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct ForeignFuture<P = unsafe extern "C" fn(*mut c_void, Waker) -> bool> {
-	pub poll: Option<P>,
+pub struct ForeignFuture {
+	pub poll: Option<unsafe extern "C" fn(*mut c_void, Waker) -> bool>,
 	pub free: Option<unsafe extern "C" fn(*mut c_void)>,
 	pub data: *mut c_void,
 }
 
 impl ForeignFuture {
-	/// Lift a unit future, whose poll has no output slot, which frees it when dropped.
+	/// The Rust future around it, which frees it when dropped.
 	///
 	/// # Safety
 	/// It is a future C owns, not yet freed: `poll` and `free` may be called with `data`
 	/// from any thread, one call at a time, and the Rust future now owns it, so neither it
 	/// nor any copy of it is used again.
 	pub unsafe fn lift(self, what: &str) -> Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
 		// SAFETY: the caller's contract.
 		unsafe {
-			self.poll_with(what, |poll, data, waker| {
+			owned(self.free, self.data, move |data, waker| {
 				// SAFETY: the foreign future's contract; C owns the waker it is given.
 				match unsafe { poll(data, waker) } {
 					true => Poll::Ready(()),
@@ -2491,43 +2492,35 @@ impl ForeignFuture {
 	}
 }
 
-impl<P: Copy + Send + 'static> ForeignFuture<P> {
-	/// Own the foreign state until Rust drops the future, including before its first poll.
-	///
-	/// # Safety
-	/// As [`ForeignFuture::lift`]: the Rust future now owns `data`, and `free`, if any, frees
-	/// it once from any thread.
-	pub unsafe fn poll_with<T>(
-		self,
-		what: &str,
-		mut call: impl FnMut(P, *mut c_void, Waker) -> Poll<T> + Send + 'static,
-	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
-		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
-		// SAFETY: the caller's contract.
-		let owner = unsafe { Kept::new(self.data, self.free) };
-		Box::pin(std::future::poll_fn(move |cx| {
-			call(poll, owner.get(), Waker::lower(cx.waker().clone()))
-		}))
-	}
+/// A future C implements whose ready poll writes its output, a `C`, to the slot it is given.
+/// It crosses no C boundary yet, so it is not `#[repr(C)]` and not in the ABI.
+#[derive(Clone, Copy)]
+pub struct ForeignOutput<C> {
+	pub poll: Option<unsafe extern "C" fn(*mut c_void, Waker, *mut C) -> bool>,
+	pub free: Option<unsafe extern "C" fn(*mut c_void)>,
+	pub data: *mut c_void,
 }
 
-impl<C: 'static> ForeignFuture<unsafe extern "C" fn(*mut c_void, Waker, *mut C) -> bool> {
-	/// Lift the value C writes on readiness, leaving a pending poll's slot unread.
+impl<C: 'static> ForeignOutput<C> {
+	/// The Rust future around it, lifting the output C writes on readiness with `lift` and
+	/// leaving a pending poll's slot unread, which frees it when dropped.
 	///
 	/// # Safety
-	/// On a ready poll, the callback must initialize the output and transfer ownership.
-	pub unsafe fn lift_output<T>(
+	/// As [`ForeignFuture::lift`], and a ready poll initializes the slot with an output whose
+	/// ownership passes to Rust.
+	pub unsafe fn lift<T>(
 		self,
 		what: &str,
 		lift: impl Fn(C) -> T + Send + 'static,
 	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
-		// SAFETY: the caller's contract, which includes `poll_with`'s.
+		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
+		// SAFETY: the caller's contract.
 		unsafe {
-			self.poll_with(what, move |poll, data, waker| {
+			owned(self.free, self.data, move |data, waker| {
 				let mut output = MaybeUninit::uninit();
 				// SAFETY: the caller's contract. C owns the waker even on a pending poll.
 				if unsafe { poll(data, waker, output.as_mut_ptr()) } {
-					// SAFETY: a ready callback initialized the slot and handed the value to Rust.
+					// SAFETY: a ready poll initialized the slot and handed the value to Rust.
 					Poll::Ready(lift(unsafe { output.assume_init() }))
 				} else {
 					Poll::Pending
@@ -2535,6 +2528,23 @@ impl<C: 'static> ForeignFuture<unsafe extern "C" fn(*mut c_void, Waker, *mut C) 
 			})
 		}
 	}
+}
+
+/// A future polling `data` through `call` with a waker of each poll's own, which frees `data`
+/// through `free` when dropped, polled or not.
+///
+/// # Safety
+/// As [`ForeignFuture::lift`].
+unsafe fn owned<T>(
+	free: Option<unsafe extern "C" fn(*mut c_void)>,
+	data: *mut c_void,
+	mut call: impl FnMut(*mut c_void, Waker) -> Poll<T> + Send + 'static,
+) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+	// SAFETY: the caller's contract.
+	let owner = unsafe { Kept::new(data, free) };
+	Box::pin(std::future::poll_fn(move |cx| {
+		call(owner.get(), Waker::lower(cx.waker().clone()))
+	}))
 }
 
 /// The data of a function C lends for a call, which Rust only passes back to it.
@@ -2558,7 +2568,6 @@ impl Data {
 }
 
 /// A foreign-owned payload and the function Rust calls once when it drops the payload.
-#[repr(C)]
 pub struct Kept {
 	data: *mut c_void,
 	free: Option<unsafe extern "C" fn(*mut c_void)>,
@@ -2572,8 +2581,9 @@ unsafe impl Sync for Kept {}
 
 impl Kept {
 	/// # Safety
-	/// `data` is a kept function's, which `free`, if any, frees: the `Kept` now owns it, so
-	/// it frees it once it drops, from any thread, and nothing else frees it.
+	/// `data` is a foreign-owned payload, such as a kept function's or a future's, which
+	/// `free`, if any, releases: the `Kept` now owns it, so it frees it once it drops, from
+	/// any thread, and nothing else frees it.
 	pub unsafe fn new(data: *mut c_void, free: Option<unsafe extern "C" fn(*mut c_void)>) -> Self {
 		Self { data, free }
 	}

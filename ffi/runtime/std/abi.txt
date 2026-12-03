@@ -1,6 +1,6 @@
 # The ABI of rust2-std: each #[repr(C)] item it defines, which ffi/tests/abi.rs renders
 # from its source. A change to any bumps ABI and the crate's minor version.
-abi 2
+abi 1
 dart.rs: # [ repr ( C ) ] struct Table { major : i32 , minor : i32 , functions : * const Entry , }
 dart.rs: # [ repr ( C ) ] struct Entry { name : * const c_char , function : * const c_void , }
 dart.rs: # [ repr ( C ) ] pub struct Relay { pub f : * const c_void , pub token : * mut c_void , pub home : & ' static Home , }
@@ -24,7 +24,6 @@ lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct List < T > { p
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Range < T > { pub start : T , pub end : T , }
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Bound < T > { pub kind : i32 , pub value : T , }
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Bounds < T > { pub start : Bound < T > , pub end : Bound < T > , }
-lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignFuture < P = unsafe extern "C" fn ( * mut c_void , Waker ) - > bool > { pub poll : Option < P > , pub free : Option < unsafe extern "C" fn ( * mut c_void ) > , pub data : * mut c_void , }
-lib.rs: # [ repr ( C ) ] pub struct Kept { data : * mut c_void , free : Option < unsafe extern "C" fn ( * mut c_void ) > , }
+lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignFuture { pub poll : Option < unsafe extern "C" fn ( * mut c_void , Waker ) - > bool > , pub free : Option < unsafe extern "C" fn ( * mut c_void ) > , pub data : * mut c_void , }
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignReader { pub read : Option < unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut Buf ) - > bool > , pub seek : Option < unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut Buf ) - > bool > , pub data : * mut c_void , }
 node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , }

@@ -1176,8 +1176,10 @@ caller imports it with no ignores.
   as a coroutine is. Futures and wakers run on asyncio's event loop alone: an await or a
   `Waker` where none runs, as under trio, raises `RuntimeError` saying so.
 - An **awaitable Python implements** is an `Awaitable[None]`, such as a coroutine, passed
-  on a running event loop, where Rust's first poll runs it as a task. Rust dropping it
-  cancels the task, or closes a coroutine it never started. One that raises, or that
+  on a running event loop, where Rust's first poll runs it as a task, or, for a future
+  already done, finishes within that poll. Rust dropping it cancels the task or a supplied
+  future, started or not, or closes a coroutine it never started; a call that fails before
+  Rust takes it closes a coroutine and leaves a supplied future alone. One that raises, or that
   anything but Rust cancels, prints its traceback and aborts. A value that is not
   awaitable, or a future of another loop, raises at the call. A poll lent one pinned,
   as `Waiter.poll_future`, is an `async def` taking it, whose future owns it.

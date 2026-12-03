@@ -17,10 +17,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x05872e7104cd93e7ULL)
+#define API_CONTRACT ((uint64_t)0xc119b72ff3bc0413ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
-#define API_STD_ABI ((uint32_t)2)
+#define API_STD_ABI ((uint32_t)1)
 uint32_t api_std_abi(void);
 typedef int32_t api_status;
 enum {

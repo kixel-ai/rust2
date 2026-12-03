@@ -860,6 +860,16 @@ async def foreign():
 		raise AssertionError("a pending future must lose at an expired deadline")
 	await asyncio.sleep(0)
 	check(pending.cancelled(), "the deadline cancels the supplied future")
+	untaken: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+	try:
+		api.after(untaken, "not a u32")  # type: ignore[arg-type]
+	except TypeError:
+		pass
+	else:
+		raise AssertionError("a str is no u32")
+	await asyncio.sleep(0)
+	check(not untaken.cancelled(), "a call that fails before Rust takes a future leaves it alone")
+	untaken.cancel()
 
 	# Rust waits on a coroutine that waits, which wakes it once it ends.
 	gate = asyncio.get_running_loop().create_future()

@@ -117,13 +117,13 @@ fn foreign_poll_transfers_the_result_once_or_frees_it_on_cancel() {
 			buf: Some(other(b"from another library")),
 			pending: true,
 		});
-		let future = rt::ForeignFuture {
+		let future = rt::ForeignOutput {
 			poll: Some(produce as unsafe extern "C" fn(*mut c_void, rt::Waker, *mut rt::Buf) -> bool),
 			free: Some(free_producer),
 			data: Box::into_raw(state).cast(),
 		};
 		// SAFETY: produce writes exactly one owned buffer on readiness.
-		unsafe { future.lift_output("test", |buf| buf.bytes_in("test", true)) }
+		unsafe { future.lift("test", |buf| buf.bytes_in("test", true)) }
 	};
 	let mut cx = Context::from_waker(Waker::noop());
 	drop(make());
