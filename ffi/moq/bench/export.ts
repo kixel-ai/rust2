@@ -15,6 +15,7 @@ import type { FrameFrame } from "./web/FrameFrame.ts";
 import * as FrameProducer from "./web/FrameProducer.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
 import * as GroupDemand from "./web/GroupDemand.ts";
+import * as GroupFinished from "./web/GroupFinished.ts";
 import * as GroupProducer from "./web/GroupProducer.ts";
 import * as Timescale from "./web/Timescale.ts";
 import * as Timestamp from "./web/Timestamp.ts";
@@ -40,7 +41,7 @@ let groups = 10000;
 const frames = 100;
 let n = groups * frames;
 const sizes = [100, 1024, 16384, 65536, 1048576];
-/** The payload field-read rows, for the same sizes as previous runs. */
+/** Ready frame reads, across the payload sizes used in previous runs. */
 const payloads = [16, 64, 100, 256, 1024, 4096, 16384, 65536, 262144, 1048576];
 
 /** Wall and CPU nanoseconds: a point, or a span per call. */
@@ -184,22 +185,19 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 	return { wall: 1e3 / ns.wall, cpu: 1e3 / ns.cpu };
 }
 
-/** `frame.payload` of one frame of `size` bytes, read many times, a byte of each touched. */
+/** Read the same cached frame through fresh readers to time the returned payload. */
 async function payload(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
-	const track = createTrack(broadcast, `payload[${size}]`);
-	const subscriber = await subscribe(track);
-	const group = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array(size))), "appendGroup");
-	const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-	const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
-	reader[Symbol.dispose]();
-	finish(group);
-	subscriber[Symbol.dispose]();
-	track[Symbol.dispose]();
+	const calls = Math.min(n, Math.max(1000, Math.floor((1 << 30) / size)));
+	using track = createTrack(broadcast, `payload[${size}]`);
+	using group = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array(size))), "appendGroup");
+	using finished = ok(GroupProducer.finish(group), "finish");
 	const start = begin();
-	for (let i = 0; i < n; i++) {
+	for (let i = 0; i < calls; i++) {
+		using reader = GroupFinished.consume(finished);
+		const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
 		sink += read.payload[0]!;
 	}
-	return end(start, `payload[${size}]`);
+	return end(start, `payload[${size}]`, calls);
 }
 
 async function round(): Promise<Map<string, Span>> {

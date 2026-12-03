@@ -283,16 +283,18 @@ mod rust {
 				.unwrap();
 			let mut reader = resolve(subscribed.subscriber.recv_group()).unwrap().unwrap();
 			let mut cx = Context::from_waker(Waker::noop());
-			{
+			let mut group = {
 				let mut reading = pin!(reader.read_frame());
 				assert!(reading.as_mut().poll(&mut cx).is_pending());
 				first.write(frame.as_slice()).unwrap();
+				// Whole-frame reads wait for the streamed frame to commit.
+				let group = first.finish().unwrap();
 				let Poll::Ready(read) = reading.poll(&mut cx) else {
 					panic!("pending")
 				};
 				black_box(read.unwrap());
-			}
-			let mut group = first.finish().unwrap();
+				group
+			};
 			for _ in 1..FRAMES {
 				let mut reading = pin!(reader.read_frame());
 				assert!(reading.as_mut().poll(&mut cx).is_pending());

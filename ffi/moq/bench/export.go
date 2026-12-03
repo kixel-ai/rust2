@@ -117,6 +117,9 @@ func frameAt(at net.Timestamp, payload rt.Bytes) net.FrameFrame {
 
 var created = kio.ClockInstantZERO()
 
+// throughput writes groups of 100 frames of size bytes, reading each back and touching its
+// payload's first byte, in about 64 MiB and at least 300 frames: megabytes a wall and a
+// CPU second. Each group starts at the next of micros, which stamps its frames.
 func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *uint64, size int) span {
 	count := min(max((64<<20)/(size*frames), 3), 2000)
 	frame := rt.NewBytes(make([]byte, size))

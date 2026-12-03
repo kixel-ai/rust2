@@ -291,7 +291,7 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 		print(table(header, rows))
 		print()
 		if sized:
-			print(f"### `frame.payload` by size (ns per call, {clock} time; load average)\n")
+			print(f"### Ready frame read by payload size (ns per read, {clock} time; load average)\n")
 			header = ["payload"] + [name for _, name in sized]
 			rows = [[LABELS[n]] + [cell(lang, f"payload:{n}", i) for lang, _ in sized] for n in payloads]
 			print(table(header, rows))

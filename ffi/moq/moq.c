@@ -211,7 +211,7 @@ int main(void) {
 	CHECK(frame.some && is(frame.value.payload, "hello"));
 	CHECK(!moq_Timestamp_scale(&frame.value.timestamp).some);
 	CHECK(moq_Timestamp_value(&frame.value.timestamp) == 0);
-	/* The instant is stamped when the frame's last byte reaches the cache. */
+	/* Finishing the streamed frame commits it and stamps its creation time. */
 	moq_clock_Instant now = moq_clock_now();
 	CHECK(moq_clock_Instant_checked_duration_since(&frame.value.created, before_write).some);
 	CHECK(moq_clock_Instant_checked_duration_since(&now, frame.value.created).some);

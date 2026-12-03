@@ -50,11 +50,12 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
 | payload | read the first byte of the 100 B payload already returned in the `Frame` record | none |
-| payload by size | the same from 16 B to 1 MiB in TypeScript and C# | none |
+| payload by size | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript and C# | none |
 | throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
 
 The historical payload timings below measured a separate getter. Returning the payload now
-contributes to the frame read in the ready, woken, loop, and throughput cases.
+contributes to the frame read in the ready, woken, loop, throughput, and payload-by-size cases.
+The per-size timings also include opening and closing the reader.
 
 The four threaded cases start their threads, wait until all are ready, then time each
 making a million calls (Python 100,000), as the single-thread rows do. Wall time is per call
@@ -566,8 +567,8 @@ already written costs 9 ns more a call than `read_frame` in Rust and 11 in C. A 
 suspends wakes as `read_frame`'s does, which no row here times. The prototype drops each
 frame's `arrived`, which a batch the bindings ship must carry. The export takes both calls
 unchanged, and their tuples cross by value: a C caller passes the batch as an array of
-views and frees what it reads in one call. The decided batch carries moq's `Frame`
-instead, which crosses by value only once item 4's quest lands.
+views and frees what it reads in one call. The chosen batch API carries moq's `Frame`.
+The current moq pin exposes `Frame::created`, so the binding already exports that type by value.
 
 What limits each shape:
 
@@ -590,10 +591,10 @@ What limits each shape:
    each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
    `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
    100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
-4. **`Frame` is a handle.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
-   cross as a handle a frame and pay item 2's ownership in every language; the prototype's
-   tuples cross by value. [A struct with private fields by
-   value](../../quest/m2/private-field-value.md) plans crossing `Frame` by value.
+4. **`Frame` was a handle at the measured pin.** Its private `arrived` kept it from being a
+   record, and its `Bytes` kept it from being an opaque value. A `Vec<Frame>` would cross as
+   a handle per frame and pay item 2's ownership cost in every language. The prototype's
+   tuples crossed by value.
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser

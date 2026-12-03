@@ -221,28 +221,22 @@ static class Bench
 		return new Span(1e3 / ns.Wall, 1e3 / ns.Cpu);
 	}
 
-	/// Touch one byte of a returned payload N times, at each of the benchmark's sizes.
+	/// Read the same cached frame through fresh readers to time the returned payload.
 	static async Task<Span> Payload(BroadcastProducer broadcast, int size)
 	{
+		var calls = Math.Min(N, Math.Max(1000, (1 << 30) / size));
 		var name = $"payload[{size}]";
 		using var track = Track(broadcast, name);
-		using var subscriber = await Subscribe(track);
-		var at = GroupStart();
-		using var group = track.AppendGroup(FrameAt(at, new byte[size]));
-		Bytes payload;
-		using (var reader = (await subscriber.RecvGroup())!)
-		{
-			payload = (await reader.ReadFrame())!.Value.Payload;
-		}
-		group.Finish().Dispose();
+		using var group = track.AppendGroup(FrameAt(GroupStart(), new byte[size]));
+		using var finished = group.Finish();
 		var start = Begin();
-		for (var i = 0; i < N; i++)
+		for (var i = 0; i < calls; i++)
 		{
+			using var reader = finished.Consume();
+			using var payload = (await reader.ReadFrame())!.Value.Payload;
 			sink += payload.Span[0];
 		}
-		var ns = End(start, name);
-		payload.Dispose();
-		return ns;
+		return End(start, name, calls);
 	}
 
 	static async Task<Dictionary<string, Span>> Round(bool measured)
