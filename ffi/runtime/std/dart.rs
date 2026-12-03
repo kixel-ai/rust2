@@ -187,8 +187,12 @@ pub struct Home {
 
 /// The isolate the calling thread is in, whose port is `port` and which `dropped` tells
 /// of each implementation Rust drops on its thread.
-pub fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Home {
-	// SAFETY: a call from Dart.
+///
+/// # Safety
+/// A call from Dart, after [`init`], whose `port` is the isolate's: `dropped` may be called
+/// on the isolate's thread with the token of any implementation the isolate gives Rust.
+pub unsafe fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Home {
+	// SAFETY: the caller's contract.
 	let isolate = unsafe { (api().isolate)() } as usize;
 	Box::leak(Box::new(Home {
 		port,
@@ -249,7 +253,10 @@ impl Home {
 	/// or else as a job the isolate runs while this thread waits.
 	///
 	/// # Safety
-	/// `f` only calls into Dart.
+	/// `f` only calls into Dart, and what it captures, and what it returns, may be used and
+	/// dropped on the isolate's thread while this one waits, and this thread may then
+	/// receive, use, and drop what `f` returned. `R` is not bound by `Send` because a C
+	/// value, such as a handle's pointer, is not.
 	pub unsafe fn call<R>(&self, what: &str, f: impl FnOnce() -> R) -> R {
 		if self.here() {
 			return f();
@@ -286,7 +293,10 @@ impl Home {
 	/// thread does for the handles `f` borrows, as does this one for each job's.
 	///
 	/// # Safety
-	/// Called from Dart in this isolate, and `f` is a call through the C ABI.
+	/// Called from Dart in this isolate, and `f` is a call through the C ABI, which, with
+	/// what it captures and returns, may run on a worker while this thread waits; this
+	/// thread may then receive, use, and drop what `f` returned. `R` is not bound by `Send`
+	/// because a C value, such as a handle's pointer, is not.
 	pub unsafe fn serve<R>(&'static self, f: impl FnOnce() -> R) -> R {
 		// Only this thread makes a relay, so none appears before `f` returns.
 		if self.relays.load(Ordering::Acquire) == 0 {
@@ -636,7 +646,8 @@ impl Foreign {
 unsafe extern "C" fn poll_foreign(data: *mut c_void, waker: rt::Waker) -> bool {
 	// SAFETY: `future` made `data`, which Rust holds until `free_foreign`.
 	let foreign = unsafe { &*data.cast::<Foreign>() };
-	let waker = waker.lift();
+	// SAFETY: the future's contract: Rust's poll gives it a waker it owns.
+	let waker = unsafe { waker.lift() };
 	if foreign.done.load(Ordering::Acquire) {
 		return true;
 	}

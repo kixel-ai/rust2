@@ -38,6 +38,8 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
 struct Collect {
 	/// Where to write them.
 	facts: PathBuf,
+	/// The package's canonical directory.
+	package: PathBuf,
 	edits: Arc<Edits>,
 	/// The files rustc read as bytes, for `include_bytes!` or `include_str!`.
 	embedded: Arc<Mutex<Vec<PathBuf>>>,
@@ -56,8 +58,12 @@ impl Collect {
 		let Some(package) = std::env::var_os("CARGO_MANIFEST_DIR") else {
 			return Ok(None);
 		};
+		// The local directories are canonical, and cargo spells one package's directory as
+		// it found it: on Windows, with or without the `\\?\` prefix.
+		let package = std::fs::canonicalize(&package)
+			.map_err(|err| format!("resolving {}: {err}", Path::new(&package).display()))?;
 		let local = read_json::<Vec<PathBuf>>(std::env::var_os(facts::env::LOCAL).as_deref(), facts::env::LOCAL)?;
-		if !local.iter().any(|dir| dir == Path::new(&package)) {
+		if !local.contains(&package) {
 			return Ok(None);
 		}
 		let edits = match std::env::var_os(facts::env::EDITS) {
@@ -66,6 +72,7 @@ impl Collect {
 		};
 		Ok(Some(Self {
 			facts: facts.into(),
+			package,
 			edits: Arc::new(edits),
 			embedded: Arc::default(),
 		}))
@@ -87,7 +94,7 @@ impl Callbacks for Collect {
 	}
 
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-		let mut unit = Collector::unit(tcx, &self.edits);
+		let mut unit = Collector::unit(tcx, &self.edits, self.package.clone());
 		unit.embedded = std::mem::take(&mut *self.embedded.lock().expect("not poisoned"));
 		let name = format!("{}-{:016x}-{}.json", unit.crate_name, unit.crate_id, std::process::id());
 		let path = self.facts.join(name);
@@ -202,7 +209,7 @@ struct Collector<'tcx> {
 }
 
 impl<'tcx> Collector<'tcx> {
-	fn unit(tcx: TyCtxt<'tcx>, edits: &Edits) -> Unit {
+	fn unit(tcx: TyCtxt<'tcx>, edits: &Edits, package: PathBuf) -> Unit {
 		let narrowed = edits
 			.iter()
 			.map(|(file, offsets)| {
@@ -406,7 +413,7 @@ impl<'tcx> Collector<'tcx> {
 		Unit {
 			crate_name: tcx.crate_name(rustc_hir::def_id::LOCAL_CRATE).to_string(),
 			crate_id,
-			package: std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default().into(),
+			package,
 			test: tcx.sess.opts.test,
 			lib,
 			files: this.files,

@@ -8,14 +8,9 @@ Non-goal: disabling LTO on shipped release libraries without measuring size and 
 
 ## Plan
 
-`.github/workflows/bindings.yml:282-331` already notes that wheel hosts run 6 fat-LTO builds taking 85 to 92 minutes against the 120-minute cap (`apple-darwin` builds `abi3`, `abi3t`, `c_archive`, `APPLE_TARGETS` in `target-swift`, `dart_library`, and `jvm_library`, running `coexist()` twice; `windows` builds 5 MSVC artifacts in `SHARED_DIR` plus 1 GNU artifact in `target-go`). Once [moq-packages](/quest/m1/ffi-rs/moq-packages.md) ships both `default` and `all` native variants on dynamic targets, those legs will exceed 120 minutes unless trimmed.
+[The timing study](https://github.com/kixel-ai/rust2/pull/1243) records per-crate timings for the six builds on each wheel host, the original package matrix wall times, and the [paired crate-type benchmark](https://github.com/kixel-ai/rust2/actions/runs/46945356654). The existing target directory reuses dependencies across the two Python ABIs, C, Dart and JVM. Apple Swift/Go builds at a different deployment floor with line tables, and Windows Go builds for GNU instead of MSVC.
 
-Guidance:
-
-- Measure each of the 6 builds on `apple-darwin` and `windows` separately, breaking out dependency compilation (`target-swift` / `target-go` vs `SHARED_DIR`) from the final fat-LTO link step.
-- Check whether `cargo build` calls for `abi3`, `abi3t`, and `jvm_library` in `ffi/release/package.py` (`:2138`, `:3055`) are compiling or linking unnecessary crate types compared to `cargo rustc --crate-type cdylib`.
-- Evaluate and ship the highest-leverage cuts supported by the measurements (for example: sharing or avoiding duplicate `target-swift`/`coexist()` work, avoiding extra crate types, or splitting Windows MSVC and GNU into parallel legs).
-- Report before-and-after wall times on the real `bindings.yml` matrix.
+Measure the real `default` and `all` dynamic builds when [moq-packages](/quest/m1/ffi-rs/moq-packages.md) can produce them. Compare the whole Apple and Windows jobs with the 120-minute cap, including packaging and runner setup. Use the per-crate reports to choose further cuts if needed. The current stand-in produces a single feature variant.
 
 ## Closes
 

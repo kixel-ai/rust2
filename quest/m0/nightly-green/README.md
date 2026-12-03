@@ -47,8 +47,16 @@ the merge queue became the only CI build on 2026-11-28
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
 finishes when scheduled runs on `main` pass every job of both suites: one Nightly run and
-one Valgrind run, each passing. Nightly's Report job closes
-[#766](https://github.com/kixel-ai/rust2/issues/766), "The nightly fails", on a Nightly pass
-alone, so check Valgrind's run separately. If [nightly-batch](/quest/m0/nightly-batch.md)
-resumes and lands first, Valgrind's own schedule is gone and it is one Nightly run whose
-Valgrind call passed too.
+one Valgrind run, each passing. Nightly's Report job closes the open "The nightly fails"
+issue, now [#1222](https://github.com/kixel-ai/rust2/issues/1222), on a Nightly pass alone,
+so check Valgrind's run separately. Leave the issue for the Report job:
+[#766](https://github.com/kixel-ai/rust2/issues/766) was closed by hand on 2026-12-01 while
+the suite was still red, and the next scheduled run opened #1222. Its first run, at
+`1895a65b`, failed only jobs this table owns or that have since been fixed
+([#1163](https://github.com/kixel-ai/rust2/pull/1163) for MSVC's `api_cpp`). If
+[nightly-batch](/quest/m0/nightly-batch.md) resumes and lands first, Valgrind's own schedule
+is gone and it is one Nightly run whose Valgrind call passed too.
+
+## Closes
+
+- [#1222](https://github.com/kixel-ai/rust2/issues/1222)

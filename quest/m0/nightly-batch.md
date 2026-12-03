@@ -14,7 +14,7 @@ Non-goal: release gating. rust2 opts out of the shared plan's "release only nigh
 commits" rule by the maintainer's choice of 2026-12-01
 ([comment](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7316684003)): rust2's
 publish paths, such as rust2-std's `std.yml`
-([std-publish](/quest/m1/ffi-rs/std-publish.md)), don't wait on a nightly-green commit, and
+([std-publish](https://github.com/kixel-ai/rust2/pull/1145)), don't wait on a nightly-green commit, and
 this quest adds no release cron or check to them.
 
 ## Plan
@@ -41,11 +41,11 @@ Guidance:
   `cancel-in-progress: false`, as quest's guidance asks, so a run longer than 6 h coalesces
   rather than being cancelled.
 - The Report job's `needs` gains the batch job and the Valgrind call. It comments on or
-  opens the nightly issue ([#766](https://github.com/kixel-ai/rust2/issues/766)'s title,
-  "The nightly fails") when any needed job failed, and closes it only when every needed job
-  succeeded. Today it closes on "nothing failed", so a batch step that fails to read the run
-  history would skip every suite and close the issue on a run that tested nothing. A run the
-  batch step cancelled because `main` is unchanged reports nothing.
+  opens the nightly issue (found by its exact title, "The nightly fails") when any needed
+  job failed, and closes it only when every needed job succeeded. Today it closes on
+  "nothing failed", so a batch step that fails to read the run history would skip every
+  suite and close the issue on a run that tested nothing. A run the batch step cancelled
+  because `main` is unchanged reports nothing.
 - Only the batch job gets `actions: write`; every test job keeps read-only permissions.
 
 Validate on the real surface: a second scheduled run with `main` unchanged cancels itself,
