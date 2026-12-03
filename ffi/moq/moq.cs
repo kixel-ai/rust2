@@ -405,13 +405,14 @@ static class Program
 		var remote = received.Consume();
 		var connection = client.Clone().WithReconnect(false).Consume(received);
 		Expect(connection != null, "a client with a URL dials it");
+		var established = await connection!.PollEstablished();
 
 		var subscriber = await (await remote.Request("live", null)).Track("video").Subscribe(null);
 		var group = await subscriber.RecvGroup();
 		var frame = group == null ? null : await group.ReadFrame();
 		Expect(frame != null && Text(frame.Value.Payload) == "hello", "a session reads the frame the server serves");
 
-		await connection!.Close();
+		await established.Close();
 		await client.Close();
 		stop.Cancel();
 		try

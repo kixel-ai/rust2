@@ -336,6 +336,7 @@ async def session():
 	remote = received.consume()
 	connection = client.clone().with_reconnect(False).consume(received)
 	expect(connection is not None, "a client with a URL dials it")
+	established = await connection.poll_established()
 
 	broadcast = await remote.request("live", None)
 	subscriber = await broadcast.track("video").subscribe(None)
@@ -343,7 +344,7 @@ async def session():
 	frame = None if group is None else await group.read_frame()
 	expect(frame is not None and bytes(frame.payload) == b"hello", "a session reads the frame the server serves")
 
-	await connection.close()
+	await established.close()
 	await client.close()
 	serving.cancel()
 	try:

@@ -210,6 +210,7 @@ int main(void) {
 	moq_group_Consumer_read_frame_future_free(reading);
 	CHECK(frame.some && is(frame.value.payload, "hello"));
 	CHECK(!moq_Timestamp_scale(&frame.value.timestamp).some);
+	CHECK(moq_Timestamp_value(&frame.value.timestamp) == 0);
 	/* The instant is stamped when the frame's last byte reaches the cache. */
 	moq_clock_Instant now = moq_clock_now();
 	CHECK(moq_clock_Instant_checked_duration_since(&frame.value.created, before_write).some);
@@ -675,6 +676,12 @@ int main(void) {
 	moq_tokio_Client_free(once);
 	moq_origin_Producer_free(received);
 	CHECK(connection != NULL);
+	moq_tokio_Connecting_poll_established_future *establishing = moq_tokio_Connecting_poll_established(connection);
+	moq_tokio_Connecting_free(connection);
+	moq_tokio_Connection *established = NULL;
+	AWAIT(moq_tokio_Connecting_poll_established_poll(establishing, session_waker, &established, &tokio_err));
+	moq_tokio_Connecting_poll_established_future_free(establishing);
+	CHECK(established != NULL);
 
 	moq_origin_Consumer_request_future *requesting = moq_origin_Consumer_request(remote, str("live"), NULL, NULL);
 	moq_broadcast_Consumer *remote_broadcast = NULL;
@@ -701,10 +708,10 @@ int main(void) {
 	moq_track_Consumer_free(remote_track);
 	moq_broadcast_Consumer_free(remote_broadcast);
 
-	moq_tokio_Connecting_close_future *closing = moq_tokio_Connecting_close(connection);
-	AWAIT(moq_tokio_Connecting_close_poll(closing, session_waker, &tokio_err));
-	moq_tokio_Connecting_close_future_free(closing);
-	moq_tokio_Connecting_free(connection);
+	moq_tokio_Connection_close_future *closing = moq_tokio_Connection_close(established, NULL);
+	moq_tokio_Connection_free(established);
+	AWAIT(moq_tokio_Connection_close_poll(closing, session_waker, &tokio_err));
+	moq_tokio_Connection_close_future_free(closing);
 	moq_tokio_Client_close_future *client_closing = moq_tokio_Client_close(dialer, NULL);
 	moq_tokio_Client_free(dialer);
 	AWAIT(moq_tokio_Client_close_poll(client_closing, session_waker));

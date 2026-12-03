@@ -48,6 +48,7 @@ import * as TokioClientConfig from "./react-native/TokioClientConfig.ts";
 import * as TokioConnectConfig from "./react-native/TokioConnectConfig.ts";
 import * as TokioConnectError from "./react-native/TokioConnectError.ts";
 import * as TokioConnecting from "./react-native/TokioConnecting.ts";
+import * as TokioConnection from "./react-native/TokioConnection.ts";
 import * as TokioListenBind from "./react-native/TokioListenBind.ts";
 import * as TokioListenConfig from "./react-native/TokioListenConfig.ts";
 import * as TokioServer from "./react-native/TokioServer.ts";
@@ -487,6 +488,7 @@ async function session(): Promise<void> {
 	using remote = OriginProducer.consume(received);
 	using connection = TokioClient.consume(TokioClient.withReconnect(TokioClient.clone(client), false), received);
 	expect(connection !== undefined, "a client with a URL dials it");
+	using established = ok(await TokioConnecting.pollEstablished(some(connection, "consume")), "pollEstablished");
 
 	using broadcast = ok(await OriginConsumer.request(remote, "live", undefined), "request");
 	using track = ok(BroadcastConsumer.track(broadcast, "video"), "track");
@@ -495,7 +497,7 @@ async function session(): Promise<void> {
 	const frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
 	expect(same(frame.payload, ascii("hello")), "a session reads the frame the server serves");
 
-	ok(await TokioConnecting.close(some(connection, "consume")), "close");
+	ok(await TokioConnection.close(established), "close");
 	await TokioClient.close(client);
 	serving.cancel();
 	await serving.catch(() => undefined);

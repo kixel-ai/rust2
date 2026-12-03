@@ -363,7 +363,7 @@ fn version(found: &Path) -> String {
 
 /// The inherited variables a compiler, linker, or JVM reads, by prefix, such as the Nix C
 /// wrapper's flags, the SDK an Apple or MSVC toolchain finds, Go's, those cargo and rustc
-/// read, which the exporter runs, and the script runtimes'; others, such as a shell's
+/// read, which the exporter runs, and the script runtimes', and the locale; others, such as a shell's
 /// temporary directory, would make each run's key new. So would a directory on `PATH` in
 /// that temporary directory, such as a Cargo shim's session, which is left out.
 fn inherited() -> &'static [(OsString, OsString)] {
@@ -388,6 +388,10 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"MACOSX_",
 		"JAVA",
 		"KOTLIN",
+		// The locale picks the bytes a JVM encodes its stdout in, and so a replay's output.
+		"LC_ALL",
+		"LC_CTYPE",
+		"LANG",
 		"GO",
 		"CGO_",
 		"DART",

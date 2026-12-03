@@ -38,7 +38,6 @@ Decided 2026-11-30 (maintainer, /quest-run):
 ## Required
 
 - [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - per-crate packages share `std` types
-- [Publish rust2-std](/quest/m1/ffi-rs/std-publish.md) - every crate's glue links one runtime
 
 ## Related
 

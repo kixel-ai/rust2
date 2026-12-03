@@ -328,12 +328,13 @@ fun main() {
 			val remote = received.consume()
 			val connection = client.clone().withReconnect(false).consume(received)
 			expect(connection != null, "a client with a URL dials it")
+			val established = connection!!.pollEstablished()
 
 			val subscriber = remote.request("live", null).track("video").subscribe(null)
 			val frame = subscriber.recvGroup()?.readFrame()
 			expect(frame?.payload?.toByteArray()?.decodeToString() == "hello", "a session reads the frame the server serves")
 
-			connection!!.close_()
+			established.close_()
 			client.close_()
 			serving.cancel()
 		}

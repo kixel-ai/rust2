@@ -433,6 +433,8 @@ int main() {
 		moq::origin_Consumer remote = incoming.consume();
 		auto connection = client->clone().with_reconnect(false).consume(std::move(incoming));
 		CHECK(connection);
+		auto established = connection->poll_established().get();
+		CHECK(established);
 
 		auto remote_broadcast = remote.request("live", std::nullopt).get();
 		CHECK(remote_broadcast);
@@ -445,7 +447,7 @@ int main() {
 		auto remote_frame = remote_group.value()->read_frame().get();
 		CHECK(remote_frame && remote_frame.value() && is(remote_frame.value()->payload, "hello"));
 
-		CHECK(connection->close().get());
+		CHECK(std::move(*established).close().get());
 		std::move(*client).close().get();
 		serving = moq::task();
 		CHECK(!stopped);

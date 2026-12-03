@@ -53,6 +53,9 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 | payload by size | the same from 16 B to 1 MiB in TypeScript and C# | none |
 | throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
 
+The historical payload timings below measured a separate getter. Returning the payload now
+contributes to the frame read in the ready, woken, loop, and throughput cases.
+
 The four threaded cases start their threads, wait until all are ready, then time each
 making a million calls (Python 100,000), as the single-thread rows do. Wall time is per call
 on one thread and CPU time per call over all of them, so where the threads never meet,

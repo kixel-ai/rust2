@@ -460,13 +460,14 @@ func script() throws {
 		let remote = try received.consume()
 		let connection = try client.clone().withReconnect(false).consume(received)
 		expect(connection != nil, "a client with a URL dials it")
+		let established = try await connection!.pollEstablished()
 
 		var subscriber = try await remote.request("live", nil).track("video").subscribe(nil)
 		var group = try await subscriber.recvGroup()
 		let frame = try await group?.readFrame()
 		expect(text(frame?.payload) == "hello", "a session reads the frame the server serves")
 
-		try await connection!.close()
+		try await established.close()
 		try await client.close()
 		serving.cancel()
 	}

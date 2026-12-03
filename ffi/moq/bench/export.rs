@@ -31,18 +31,12 @@ struct Start {
 fn cpu() -> f64 {
 	let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
 	// SAFETY: `ts` is a valid out pointer.
-	assert_eq!(
-		unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) },
-		0
-	);
+	assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) }, 0);
 	ts.tv_sec as f64 * 1e9 + ts.tv_nsec as f64
 }
 
 fn now() -> Start {
-	Start {
-		wall: Instant::now(),
-		cpu: cpu(),
-	}
+	Start { wall: Instant::now(), cpu: cpu() }
 }
 
 /// Wall and CPU nanoseconds since `start`.
@@ -133,11 +127,7 @@ mod rust {
 			.with_timescale(moq::Timescale::MICRO)
 			.with_max_age(None);
 		let track = broadcast.create_track("bench", info).unwrap();
-		Track {
-			_broadcast: broadcast,
-			track,
-			micros: 0,
-		}
+		Track { _broadcast: broadcast, track, micros: 0 }
 	}
 
 	/// A track holding one group, and that group's demand.
@@ -174,10 +164,7 @@ mod rust {
 	pub fn read() -> Read {
 		let mut subscribed = subscribed();
 		let frame = ready_one(&mut subscribed).unwrap();
-		Read {
-			_subscribed: subscribed,
-			frame,
-		}
+		Read { _subscribed: subscribed, frame }
 	}
 
 	/// The `throughput` case of one frame size: its subscribed track, a frame, and the groups
@@ -375,15 +362,9 @@ fn round() -> Vec<(String, (f64, f64))> {
 	let tracks: Vec<_> = (0..THREADS).map(|_| track.clone()).collect();
 	let demands: Vec<_> = (0..THREADS).map(|_| demand.clone()).collect();
 	out.push(("shared:call".into(), concurrent(&[track; THREADS], n, is_closed)));
-	out.push((
-		"own:call".into(),
-		concurrent(&tracks.iter().collect::<Vec<_>>(), n, is_closed),
-	));
+	out.push(("own:call".into(), concurrent(&tracks.iter().collect::<Vec<_>>(), n, is_closed)));
 	out.push(("shared:getter".into(), concurrent(&[demand; THREADS], n, sequence)));
-	out.push((
-		"own:getter".into(),
-		concurrent(&demands.iter().collect::<Vec<_>>(), n, sequence),
-	));
+	out.push(("own:getter".into(), concurrent(&demands.iter().collect::<Vec<_>>(), n, sequence)));
 	drop((tracks, demands));
 
 	out.push(("record".into(), per_call(|| rust::record(&appended))));

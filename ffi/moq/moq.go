@@ -422,12 +422,13 @@ func session() {
 	remote := must(received.Consume())
 	connection := must(must(must(client.Clone()).WithReconnect(false)).Consume(received))
 	expect(connection != nil, "a client with a URL dials it")
+	established := must(connection.PollEstablished(ctx))
 
 	subscriber := must(must(must(remote.Request(ctx, "live", nil)).Track("video")).Subscribe(ctx, nil))
 	frame := must(must(subscriber.RecvGroup(ctx)).ReadFrame(ctx))
 	expect(frame != nil && string(frame.Payload.Copy()) == "hello", "a session reads the frame the server serves")
 
-	expect(connection.Close_(ctx) == nil, "a connection closes")
+	expect(established.Close_(ctx) == nil, "a connection closes")
 	expect(client.Close_(ctx) == nil, "a client closes")
 }
 

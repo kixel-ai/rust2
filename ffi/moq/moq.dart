@@ -398,6 +398,7 @@ Future<void> session() async {
   final remote = received.consume();
   final connection = client.clone().withReconnect(false).consume(received);
   expect(connection != null, 'a client with a URL dials it');
+  final established = await connection!.pollEstablished();
 
   final broadcast = await remote.request('live', null);
   final subscriber = await broadcast.track('video').subscribe(null);
@@ -408,7 +409,7 @@ Future<void> session() async {
     'a session reads the frame the server serves',
   );
 
-  await connection!.close_();
+  await established.close_();
   await client.close_();
   serving.cancel();
 }
