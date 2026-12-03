@@ -126,7 +126,8 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a `pub` field of an object or opaque value | a getter returning a copy, and a setter assigning in place, as `x.field = value` does; a `repr(packed)` struct's field that may lie unaligned, which rustc lets no reference point at, is copied out if `Copy`, else read unaligned into a `ManuallyDrop`, which the struct still owns and drops, so one that must be lent instead, a field that is not `Clone`, is refused unless aligned within the packing, as is one holding an atomic or `Cell` inline, whose unaligned copy would race a write through `&self` |
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
 | a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
-| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets, as kio's `clock::timeout` takes, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `<prefix>_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
+| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data and the function releasing it, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output; `<prefix>_payload_future_of` makes one of a `<prefix>_foreign_future`, with an empty payload. C and C++ carry any output through it, and the other bindings pass a future of nothing |
+| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `<prefix>_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
 | a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `<prefix>_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
 | `fn` and inherent `pub` methods | functions named through their type |
 | an object's `Deref` to an exported type, followed as far as the chain reaches | the target's `pub` methods and fields, a record's too, on the object, as auto-deref finds them: a method the object or a nearer target has, exported or not, hides a method, and a field a field; a `&mut self` method or a setter only while every `Deref` on the way is a `DerefMut`; and the census names each by the object's path |
@@ -507,7 +508,9 @@ in the [generation benchmark](../bench/generation/README.md).
   thread, one call at a time, with a `<prefix>_waker` of its own each time, which C owns
   and drops once, until it returns true; C wakes the latest waker once the future can
   progress. Rust calls `free` once it drops the future, done or not, which may be before
-  any poll. A null `poll` aborts.
+  any poll. A null `poll` aborts. A payload future's `poll` writes its payload as it
+  returns true. Rust releases a payload it never hands back, once, from any thread; one it
+  hands back is the caller's to release.
 - **Callbacks** are a struct of a table and its data. Rust calls `free` once it drops the
   implementation, and may call the others from any thread. A callback takes scalars and
   buffers lent for the call, and returns a scalar. Each method is its table's member by
@@ -796,9 +799,13 @@ packages place it in.
   on the executor. An executor is any callable taking a `void()` job to run once, later, on any
   thread: never inline, since a wake may come from inside Rust. Each wake that lands while
   the future polls polls it again, and a future has one poller at a time, since awaiting
-  it moves it.
-- A **future C++ implements** is any value with `bool poll(const api::waker &)`, such as a
-  binding's `future` of `void`, which Rust takes by value, polls from any thread until it
+  it moves it. A future whose output is its input's, as `within` returns, rethrows an
+  exception the input raised from `poll`, `get`, and `co_await`; when the input's poll may
+  throw, it takes `then(exec, on_value, on_error)`, which calls `on_error` with that
+  exception's `std::exception_ptr` instead, while a Rust error still reaches `on_value`.
+- A **future C++ implements** is any value with `bool poll(const api::waker &)`, or
+  `std::optional<T> poll(const api::waker &)` for a function generic over its output, such
+  as a binding's `future` of `void`, which Rust takes by value, polls from any thread until it
   returns true, and destroys once done with it. One a poll borrows pinned, as
   `Waiter::poll_future` does, the future that poll makes owns.
 - A **waker** is a shared callable, which Rust may call from any thread. One Rust returns
