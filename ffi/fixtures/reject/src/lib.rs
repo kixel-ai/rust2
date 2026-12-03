@@ -615,7 +615,7 @@ pub fn opaques() -> std::slice::Iter<'static, Opaque> {
 	[].iter()
 }
 
-/// An iterator inside a `Result`, which crosses only as a whole return.
+/// An iterator returned on the success branch of a `Result`.
 pub fn tried() -> Result<std::vec::IntoIter<u8>, String> {
 	Ok(Vec::new().into_iter())
 }
@@ -689,14 +689,14 @@ pub fn ones() -> std::iter::Repeat<u8> {
 	std::iter::repeat(1)
 }
 
-/// Long words, through a filter that drops the rest at the call, where a caller who stops
-/// early would have dropped them later or never.
+/// Long words. The filter drops rejected words as the caller asks for more items, and
+/// drops unread words with the rest of the iterator.
 pub fn long_words(words: Vec<String>) -> impl Iterator<Item = String> {
 	words.into_iter().filter(|word| word.len() > 3)
 }
 
-/// The values `keep` holds, through a closure whose capture drops at the call rather than
-/// with the caller's iterator.
+/// The values `keep` holds. The closure keeps its owned capture until the iterator drops,
+/// even when the caller reads only one value.
 pub fn kept_in(values: Vec<u32>, keep: Vec<u32>) -> impl Iterator<Item = u32> {
 	values.into_iter().filter(move |value| keep.contains(value))
 }

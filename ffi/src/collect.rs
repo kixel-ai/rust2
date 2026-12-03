@@ -3778,6 +3778,7 @@ impl<'tcx> Collector<'tcx> {
 			self.lifetime_generic(ok) && self.lend_bounds_hold(def_id, args, region)
 		});
 		let (statics, lifetimes, interned) = self.borrows(def_id, unbound, exclusive);
+		let lifetime_position = errs.len();
 		// Whether what it returns borrows: any lifetime in it that is not `'static`.
 		let borrows = unbound.output().walk().any(|arg| match arg.kind() {
 			GenericArgKind::Lifetime(region) => !statics.contains(&region),
@@ -4148,14 +4149,18 @@ impl<'tcx> Collector<'tcx> {
 			_ => ty,
 		};
 		let ok_ty = success(output);
-		let collect = (!future && !callback && receiver != Some(Receiver::Mut))
-			.then(|| self.collected(ok_ty, env))
-			.flatten()
-			.and_then(|item| self.vec_of(normalize(item)));
+		let collect =
+			(!future && receiver != Some(Receiver::Mut) && (!callback || self.probe(|| self.ret(output)).is_err()))
+				.then(|| self.collected(ok_ty, env))
+				.flatten()
+				.and_then(|item| self.vec_of(normalize(item)));
 		let iterator = (!future
 			&& !callback
 			&& collect.is_none()
-			&& !matches!(self.probe(|| self.ret(ok_ty)), Ok(Type::Range(_))))
+			&& !matches!(
+				self.probe(|| self.ret(ok_ty)),
+				Ok(Type::Range(_)) | Err(Why { construct: "Range", .. })
+			))
 		.then(|| self.iterator_item(ok_ty, env))
 		.flatten();
 		let iterator_borrows = iterator.map(|_| {
@@ -4190,11 +4195,12 @@ impl<'tcx> Collector<'tcx> {
 				});
 			held
 		});
-		errs.extend(
+		drop(errs.splice(
+			lifetime_position..lifetime_position,
 			lifetimes
 				.into_iter()
 				.filter(|why| iterator.is_none() || why.construct != "returned object that borrows"),
-		);
+		));
 		if (iterator.is_some() || collect.is_some()) && !self.declared_iterator(def_id, success(declared_output)) {
 			errs.push(why(
 				"Iterator impl unavailable for the declared return",
