@@ -862,7 +862,7 @@ async def foreign():
 	check(pending.cancelled(), "the deadline cancels the supplied future")
 	untaken: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 	try:
-		api.after(untaken, "not a u32")  # type: ignore[arg-type]
+		await api.after(untaken, "not a u32")  # type: ignore[arg-type]
 	except TypeError:
 		pass
 	else:
