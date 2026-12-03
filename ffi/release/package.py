@@ -1248,7 +1248,7 @@ unset(_{STD_C}_prefix)
             "Cflags: -I${includedir}",
         ]) + "\n", newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
-        return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH)
+        return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
 
 
 def std_requirement(version):
