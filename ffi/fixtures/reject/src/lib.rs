@@ -1732,3 +1732,12 @@ where
 {
 	std::iter::once_with(move || text.len())
 }
+
+/// The binding's temporary waker cannot live as long as the returned iterator.
+pub fn waker_iterator<'a>(cx: &std::task::Context<'a>) -> impl Iterator<Item = u8> + use<'a> {
+	let waker = cx.waker();
+	std::iter::once_with(move || {
+		waker.wake_by_ref();
+		1
+	})
+}

@@ -1,6 +1,40 @@
+// core.hpp
+#ifndef MOQ_HPP_CRATE0
+#define MOQ_HPP_CRATE0
+#include "rt.hpp"
+namespace moq {
+	class RUST2_FFI_CONSUMABLE IoError {
+		RUST2_FFI_UNCONSUMED IoError(IoError &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		IoError &operator=(IoError &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::IoErrorKind kind() const;
+		RUST2_FFI_CALLABLE ::std::optional<::std::int32_t> raw_os_error() const;
+	};
+	class IoErrorKind {
+		friend bool operator==(const IoErrorKind &a, const IoErrorKind &b);
+		friend bool operator!=(const IoErrorKind &a, const IoErrorKind &b);
+		friend bool operator<(const IoErrorKind &a, const IoErrorKind &b);
+		friend bool operator<=(const IoErrorKind &a, const IoErrorKind &b);
+		friend bool operator>(const IoErrorKind &a, const IoErrorKind &b);
+		friend bool operator>=(const IoErrorKind &a, const IoErrorKind &b);
+		::moq::buf to_string() const;
+		::moq::buf debug() const;
+	};
+	inline bool operator==(const IoErrorKind &a, const IoErrorKind &b);
+	inline bool operator<(const IoErrorKind &a, const IoErrorKind &b);
+	inline bool operator<=(const IoErrorKind &a, const IoErrorKind &b);
+	inline bool operator>(const IoErrorKind &a, const IoErrorKind &b);
+	inline bool operator>=(const IoErrorKind &a, const IoErrorKind &b);
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(const IoErrorKind &a, const IoErrorKind &b);
+	#endif
+}
+#endif
+
 // hang.hpp
-#ifndef MOQ_HPP_CRATE8
-#define MOQ_HPP_CRATE8
+#ifndef MOQ_HPP_CRATE9
+#define MOQ_HPP_CRATE9
 #include "rt.hpp"
 #include "kio.hpp"
 #include "net.hpp"
@@ -873,8 +907,8 @@ namespace moq {
 #endif
 
 // json.hpp
-#ifndef MOQ_HPP_CRATE7
-#define MOQ_HPP_CRATE7
+#ifndef MOQ_HPP_CRATE8
+#define MOQ_HPP_CRATE8
 #include "rt.hpp"
 #include "net.hpp"
 #include "serdejson.hpp"
@@ -896,8 +930,8 @@ namespace moq {
 #endif
 
 // kio.hpp
-#ifndef MOQ_HPP_CRATE1
-#define MOQ_HPP_CRATE1
+#ifndef MOQ_HPP_CRATE2
+#define MOQ_HPP_CRATE2
 #include "rt.hpp"
 #include "std.hpp"
 namespace moq {
@@ -1101,8 +1135,8 @@ namespace moq {
 #endif
 
 // mux.hpp
-#ifndef MOQ_HPP_CRATE9
-#define MOQ_HPP_CRATE9
+#ifndef MOQ_HPP_CRATE10
+#define MOQ_HPP_CRATE10
 #include "rt.hpp"
 #include "hang.hpp"
 #include "kio.hpp"
@@ -5088,8 +5122,8 @@ namespace moq {
 #endif
 
 // net.hpp
-#ifndef MOQ_HPP_CRATE5
-#define MOQ_HPP_CRATE5
+#ifndef MOQ_HPP_CRATE6
+#define MOQ_HPP_CRATE6
 #include "rt.hpp"
 #include "kio.hpp"
 #include "pattern.hpp"
@@ -7360,8 +7394,8 @@ namespace std {
 #endif
 
 // pattern.hpp
-#ifndef MOQ_HPP_CRATE3
-#define MOQ_HPP_CRATE3
+#ifndef MOQ_HPP_CRATE4
+#define MOQ_HPP_CRATE4
 #include "rt.hpp"
 namespace moq {
 	enum class IntersectionError {
@@ -7511,8 +7545,8 @@ namespace std {
 #endif
 
 // qmux.hpp
-#ifndef MOQ_HPP_CRATE14
-#define MOQ_HPP_CRATE14
+#ifndef MOQ_HPP_CRATE15
+#define MOQ_HPP_CRATE15
 #include "rt.hpp"
 #include "kio.hpp"
 #include "net.hpp"
@@ -7535,8 +7569,8 @@ namespace moq {
 #endif
 
 // quic.hpp
-#ifndef MOQ_HPP_CRATE13
-#define MOQ_HPP_CRATE13
+#ifndef MOQ_HPP_CRATE14
+#define MOQ_HPP_CRATE14
 #include "rt.hpp"
 namespace moq {
 	enum class moq_quic_connection_mux_Version {
@@ -7892,6 +7926,7 @@ namespace moq {
 	struct mux_container_ts_Descriptor;
 	struct rustls_client_TicketRequest;
 	struct rustls_crypto_hpke_HpkePublicKey;
+	class IoErrorKind;
 	class Park;
 	class Waiter;
 	class WaiterList;
@@ -8328,6 +8363,7 @@ namespace moq {
 	class Url;
 	class Json;
 	class Instant;
+	class IoError;
 	class rustls_ServerConfig;
 	class rustls_ResolvesClientCert;
 	class rustls_KeyLog;
@@ -8699,8 +8735,8 @@ namespace moq {
 #endif
 
 // rustls.hpp
-#ifndef MOQ_HPP_CRATE12
-#define MOQ_HPP_CRATE12
+#ifndef MOQ_HPP_CRATE13
+#define MOQ_HPP_CRATE13
 #include "rt.hpp"
 #include "rustlspkitypes.hpp"
 namespace moq {
@@ -8876,8 +8912,8 @@ namespace moq {
 #endif
 
 // rustlspkitypes.hpp
-#ifndef MOQ_HPP_CRATE11
-#define MOQ_HPP_CRATE11
+#ifndef MOQ_HPP_CRATE12
+#define MOQ_HPP_CRATE12
 #include "rt.hpp"
 namespace moq {
 	class RUST2_FFI_CONSUMABLE rustls_pki_types_CertificateDer {
@@ -8938,8 +8974,8 @@ namespace std {
 #endif
 
 // serdejson.hpp
-#ifndef MOQ_HPP_CRATE6
-#define MOQ_HPP_CRATE6
+#ifndef MOQ_HPP_CRATE7
+#define MOQ_HPP_CRATE7
 #include "rt.hpp"
 namespace moq {
 	class RUST2_FFI_CONSUMABLE Json {
@@ -8952,8 +8988,8 @@ namespace moq {
 #endif
 
 // sock.hpp
-#ifndef MOQ_HPP_CRATE10
-#define MOQ_HPP_CRATE10
+#ifndef MOQ_HPP_CRATE11
+#define MOQ_HPP_CRATE11
 #include "rt.hpp"
 namespace moq {
 	enum class moq_sock_demux_Discard {
@@ -8995,8 +9031,8 @@ namespace moq {
 #endif
 
 // std.hpp
-#ifndef MOQ_HPP_CRATE0
-#define MOQ_HPP_CRATE0
+#ifndef MOQ_HPP_CRATE1
+#define MOQ_HPP_CRATE1
 #include "rt.hpp"
 namespace moq {
 	class RUST2_FFI_CONSUMABLE Instant {
@@ -9025,9 +9061,10 @@ namespace std {
 #endif
 
 // tokio.hpp
-#ifndef MOQ_HPP_CRATE15
-#define MOQ_HPP_CRATE15
+#ifndef MOQ_HPP_CRATE16
+#define MOQ_HPP_CRATE16
 #include "rt.hpp"
+#include "core.hpp"
 #include "kio.hpp"
 #include "net.hpp"
 #include "quic.hpp"
@@ -9538,6 +9575,7 @@ namespace moq {
 		static ::moq::moq_tokio_accept_Health new_(::moq::input listener);
 		RUST2_FFI_CALLABLE ::moq::buf listener() const;
 		RUST2_FFI_CALLABLE void accepted() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> failed(const ::moq::IoError &err) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t failures(::moq::moq_tokio_accept_Failure failure) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> stalled() const;
 	};
@@ -9856,7 +9894,7 @@ namespace moq {
 	inline bool operator!=(const ::moq::tokio_listen_Bind &a, const ::moq::tokio_listen_Bind &b);
 	inline ::moq::buf tokio_listen_Bind_to_string(const ::moq::tokio_listen_Bind &self);
 	inline ::moq::buf tokio_listen_Bind_debug(const ::moq::tokio_listen_Bind &self);
-	inline ::moq::result<::moq::socket_addr, ::moq::buf> tokio_listen_Bind_resolve(const ::moq::tokio_listen_Bind &self);
+	inline ::moq::result<::moq::socket_addr, ::moq::IoError> tokio_listen_Bind_resolve(const ::moq::tokio_listen_Bind &self);
 	inline bool operator==(::moq::moq_tokio_quic_CongestionControl a, ::moq::moq_tokio_quic_CongestionControl b);
 	inline bool operator!=(::moq::moq_tokio_quic_CongestionControl a, ::moq::moq_tokio_quic_CongestionControl b);
 	inline ::moq::buf moq_tokio_quic_CongestionControl_debug(::moq::moq_tokio_quic_CongestionControl self);
@@ -9866,6 +9904,7 @@ namespace moq {
 	inline ::moq::buf moq_tokio_accept_Failure_to_string(::moq::moq_tokio_accept_Failure self);
 	inline ::moq::buf moq_tokio_accept_Failure_debug(::moq::moq_tokio_accept_Failure self);
 	inline ::std::vector<::moq::moq_tokio_accept_Failure> moq_tokio_accept_Failure_ALL();
+	inline ::moq::moq_tokio_accept_Failure moq_tokio_accept_Failure_classify(const ::moq::IoError &err);
 	inline ::moq::buf moq_tokio_accept_Failure_as_str(::moq::moq_tokio_accept_Failure self);
 	inline bool operator==(::moq::moq_tokio_Redirect a, ::moq::moq_tokio_Redirect b);
 	inline bool operator!=(::moq::moq_tokio_Redirect a, ::moq::moq_tokio_Redirect b);
@@ -9896,8 +9935,8 @@ namespace std {
 #endif
 
 // tracingcore.hpp
-#ifndef MOQ_HPP_CRATE4
-#define MOQ_HPP_CRATE4
+#ifndef MOQ_HPP_CRATE5
+#define MOQ_HPP_CRATE5
 #include "rt.hpp"
 namespace moq {
 	enum class Level {
@@ -9921,8 +9960,8 @@ namespace moq {
 #endif
 
 // url.hpp
-#ifndef MOQ_HPP_CRATE2
-#define MOQ_HPP_CRATE2
+#ifndef MOQ_HPP_CRATE3
+#define MOQ_HPP_CRATE3
 #include "rt.hpp"
 namespace moq {
 	class RUST2_FFI_CONSUMABLE Url {

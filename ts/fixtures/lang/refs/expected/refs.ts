@@ -1846,7 +1846,7 @@ export function few(b: rs.u8): rs.f32 {
 	if (n === 4) {
 		return -0.0;
 	}
-	return Math.fround(n);
+	return Math.fround(n + 0);
 }
 
 /** What `partial_cmp` answered, as its `Ordering`'s byte, or 9 for `None`. */

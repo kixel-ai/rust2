@@ -1,0 +1,65 @@
+name: kla
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - kla/Cargo.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kla-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish kla
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # kla uses stable Rust, independently of the repository's pinned nightly.
+      RUSTUP_TOOLCHAIN: stable
+    defaults:
+      run:
+        shell: bash
+        working-directory: kla
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check crates.io
+        id: check
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked |
+            jq -er '.packages[] | select(.name == "kla") | .version')
+          state=$(curl --fail --silent --show-error --header 'Cache-Control: no-cache' https://index.crates.io/3/k/kla |
+            jq -ser --arg version "$version" '
+              if length == 0 or any(.[]; .name != "kla" or (.vers | type) != "string") then
+                error("invalid kla index")
+              elif any(.[]; .vers == $version) then "published"
+              else "new"
+              end')
+          echo "kla $version: $state"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate
+        if: steps.check.outputs.state == 'new'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Publish
+        if: steps.check.outputs.state == 'new'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked

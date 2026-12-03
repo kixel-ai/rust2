@@ -180,6 +180,8 @@ fixtures/reject/src/lib.rs:1719:1: rust2-ffi: cannot export fn `borrowed_iterato
 	help: return an owned object that borrows nothing, or a guard of a `&mut self` method borrowing the receiver alone
 fixtures/reject/src/lib.rs:1729:1: rust2-ffi: cannot export fn `static_iterator`: iterator borrow with a lifetime-specific bound `&'a str`
 	help: make the bound hold for an ordinary borrow, or give the iterator an owned value
+fixtures/reject/src/lib.rs:1737:1: rust2-ffi: cannot export fn `waker_iterator`: iterator borrowing a call-only argument `cx`
+	help: take an owned value, or borrow an object handle the iterator can keep alive
 fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 fixtures/reject/src/lib.rs:204:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`

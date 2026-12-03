@@ -600,7 +600,7 @@ export function eqs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (_32 === 11) {
 		const secs: rs.Vec<rs.f64> = rs.vecFrom([0.0, -0.0, 1.5, -1.0, NaN, Infinity, -Infinity, 1e30]);
 		const _105: rs.Iter<rs.f64> = rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_211: rs.u8): rs.f64 => {
-			return ((_211 << 24) >> 24 as rs.f64) / 4.0;
+			return (((_211 << 24) >> 24) + 0 as rs.f64) / 4.0;
 		});
 		rs.iterExtend(secs, _105, undefined, 8, true);
 		const s16 = secs.items;

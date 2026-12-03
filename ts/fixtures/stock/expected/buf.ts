@@ -4713,7 +4713,7 @@ export function writeAll$Vec_u8(buf: rs.ByteVec, dataData: Uint8Array, dataStart
 			rs.byteVecExtendFromSlice(buf, rs.bytesMutView(src2));
 			src2[Symbol.dispose]();
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			rs.byteVecPutBytes(buf, rs.f32ToBeBytes(_58), false);
 		} else if (_18 === 17) {
 			const _60: rs.i64 = rs.i64Cast(v);
@@ -4723,7 +4723,7 @@ export function writeAll$Vec_u8(buf: rs.ByteVec, dataData: Uint8Array, dataStart
 			const _64: rs.usize = rs.usizeRem(n2 as rs.usize, 10);
 			rs.byteVecPutInt(buf, rs.u64ToBeBytes(v), _64, true);
 		} else if (_18 === 19) {
-			rs.byteVecPutBytes(buf, rs.f64ToBeBytes((n2 as rs.f64) / 3.0), false);
+			rs.byteVecPutBytes(buf, rs.f64ToBeBytes((n2 + 0 as rs.f64) / 3.0), false);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -4805,7 +4805,7 @@ export function writeAll$boxed_Box_Vec_u8(buf: rs.Place<rs.ByteVec>, dataData: U
 			rs.byteVecPutChunked(buf.v, rs.bytesMutView(src2));
 			src2[Symbol.dispose]();
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			rs.byteVecPutBytes(buf.v, rs.f32ToBeBytes(_58), false);
 		} else if (_18 === 17) {
 			const _60: rs.i64 = rs.i64Cast(v);
@@ -4815,7 +4815,7 @@ export function writeAll$boxed_Box_Vec_u8(buf: rs.Place<rs.ByteVec>, dataData: U
 			const _64: rs.usize = rs.usizeRem(n2 as rs.usize, 10);
 			rs.byteVecPutInt(buf.v, rs.u64ToBeBytes(v), _64, true);
 		} else if (_18 === 19) {
-			rs.byteVecPutBytes(buf.v, rs.f64ToBeBytes((n2 as rs.f64) / 3.0), false);
+			rs.byteVecPutBytes(buf.v, rs.f64ToBeBytes((n2 + 0 as rs.f64) / 3.0), false);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -4897,7 +4897,7 @@ export function writeAll$boxed_Box_bytes_BytesMut(buf: rs.Place<rs.BytesMut>, da
 			rs.bytesMutPutChunked(buf.v, rs.bytesMutView(src2));
 			src2[Symbol.dispose]();
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			rs.bytesMutPutBytes(buf.v, rs.f32ToBeBytes(_58), false);
 		} else if (_18 === 17) {
 			const _60: rs.i64 = rs.i64Cast(v);
@@ -4907,7 +4907,7 @@ export function writeAll$boxed_Box_bytes_BytesMut(buf: rs.Place<rs.BytesMut>, da
 			const _64: rs.usize = rs.usizeRem(n2 as rs.usize, 10);
 			rs.bytesMutPutInt(buf.v, rs.u64ToBeBytes(v), _64, true);
 		} else if (_18 === 19) {
-			rs.bytesMutPutBytes(buf.v, rs.f64ToBeBytes((n2 as rs.f64) / 3.0), false);
+			rs.bytesMutPutBytes(buf.v, rs.f64ToBeBytes((n2 + 0 as rs.f64) / 3.0), false);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -4992,7 +4992,7 @@ export function writeAll$bytes_BytesMut(buf: rs.BytesMut, dataData: Uint8Array, 
 			const _54: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(3).fill(n2)), 0));
 			rs.bytesMutPutMut(buf, _54);
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			rs.bytesMutPutBytes(buf, rs.f32ToBeBytes(_58), false);
 		} else if (_18 === 17) {
 			const _60: rs.i64 = rs.i64Cast(v);
@@ -5002,7 +5002,7 @@ export function writeAll$bytes_BytesMut(buf: rs.BytesMut, dataData: Uint8Array, 
 			const _64: rs.usize = rs.usizeRem(n2 as rs.usize, 10);
 			rs.bytesMutPutInt(buf, rs.u64ToBeBytes(v), _64, true);
 		} else if (_18 === 19) {
-			rs.bytesMutPutBytes(buf, rs.f64ToBeBytes((n2 as rs.f64) / 3.0), false);
+			rs.bytesMutPutBytes(buf, rs.f64ToBeBytes((n2 + 0 as rs.f64) / 3.0), false);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -5085,7 +5085,7 @@ export function writeAll$mut_Vec_u8(buf: rs.Place<rs.ByteVec>, dataData: Uint8Ar
 			rs.byteVecPutChunked(buf.v, rs.bytesMutView(src2));
 			src2[Symbol.dispose]();
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			rs.byteVecPutBytes(buf.v, rs.f32ToBeBytes(_58), false);
 		} else if (_18 === 17) {
 			const _60: rs.i64 = rs.i64Cast(v);
@@ -5095,7 +5095,7 @@ export function writeAll$mut_Vec_u8(buf: rs.Place<rs.ByteVec>, dataData: Uint8Ar
 			const _64: rs.usize = rs.usizeRem(n2 as rs.usize, 10);
 			rs.byteVecPutInt(buf.v, rs.u64ToBeBytes(v), _64, true);
 		} else if (_18 === 19) {
-			rs.byteVecPutBytes(buf.v, rs.f64ToBeBytes((n2 as rs.f64) / 3.0), false);
+			rs.byteVecPutBytes(buf.v, rs.f64ToBeBytes((n2 + 0 as rs.f64) / 3.0), false);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -5177,7 +5177,7 @@ export function writeAll$mut_bytes_BytesMut(buf: rs.Place<rs.BytesMut>, dataData
 			rs.bytesMutPutChunked(buf.v, rs.bytesMutView(src2));
 			src2[Symbol.dispose]();
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			rs.bytesMutPutBytes(buf.v, rs.f32ToBeBytes(_58), false);
 		} else if (_18 === 17) {
 			const _60: rs.i64 = rs.i64Cast(v);
@@ -5187,7 +5187,7 @@ export function writeAll$mut_bytes_BytesMut(buf: rs.Place<rs.BytesMut>, dataData
 			const _64: rs.usize = rs.usizeRem(n2 as rs.usize, 10);
 			rs.bytesMutPutInt(buf.v, rs.u64ToBeBytes(v), _64, true);
 		} else if (_18 === 19) {
-			rs.bytesMutPutBytes(buf.v, rs.f64ToBeBytes((n2 as rs.f64) / 3.0), false);
+			rs.bytesMutPutBytes(buf.v, rs.f64ToBeBytes((n2 + 0 as rs.f64) / 3.0), false);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -5264,14 +5264,14 @@ export function writeAll$mut_mut_slice_mem_MaybeUninit_u8(buf: rs.Place<rs.Place
 			const _54: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(3).fill(n2)), 0));
 			buf_mut_put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_BytesMut(buf, _54);
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			putF32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(buf, _58);
 		} else if (_18 === 17) {
 			putInt$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(buf, rs.i64Cast(v), rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 18) {
 			putUintLe$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(buf, v, rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 19) {
-			putF64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(buf, (n2 as rs.f64) / 3.0);
+			putF64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(buf, (n2 + 0 as rs.f64) / 3.0);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -5347,14 +5347,14 @@ export function writeAll$mut_mut_slice_u8(buf: rs.Place<rs.Place<rs.ByteSlice>>,
 			const _54: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(3).fill(n2)), 0));
 			buf_mut_put$bytes_BufMut_mut_mut_slice_u8_bytes_BytesMut(buf, _54);
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			putF32$bytes_BufMut_mut_mut_slice_u8(buf, _58);
 		} else if (_18 === 17) {
 			putInt$bytes_BufMut_mut_mut_slice_u8(buf, rs.i64Cast(v), rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 18) {
 			putUintLe$bytes_BufMut_mut_mut_slice_u8(buf, v, rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 19) {
-			putF64$bytes_BufMut_mut_mut_slice_u8(buf, (n2 as rs.f64) / 3.0);
+			putF64$bytes_BufMut_mut_mut_slice_u8(buf, (n2 + 0 as rs.f64) / 3.0);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -5430,14 +5430,14 @@ export function writeAll$mut_slice_mem_MaybeUninit_u8(buf: rs.Place<rs.ByteSlice
 			const _54: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(3).fill(n2)), 0));
 			buf_mut_put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_BytesMut(buf, _54);
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			putF32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(buf, _58);
 		} else if (_18 === 17) {
 			putInt$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(buf, rs.i64Cast(v), rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 18) {
 			putUintLe$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(buf, v, rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 19) {
-			putF64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(buf, (n2 as rs.f64) / 3.0);
+			putF64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(buf, (n2 + 0 as rs.f64) / 3.0);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));
@@ -5513,14 +5513,14 @@ export function writeAll$mut_slice_u8(buf: rs.Place<rs.ByteSlice>, dataData: Uin
 			const _54: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(3).fill(n2)), 0));
 			buf_mut_put$bytes_BufMut_mut_slice_u8_bytes_BytesMut(buf, _54);
 		} else if (_18 === 16) {
-			const _58: rs.f32 = Math.fround(Math.fround(n2) / 3.0);
+			const _58: rs.f32 = Math.fround(Math.fround(n2 + 0) / 3.0);
 			putF32$bytes_BufMut_mut_slice_u8(buf, _58);
 		} else if (_18 === 17) {
 			putInt$bytes_BufMut_mut_slice_u8(buf, rs.i64Cast(v), rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 18) {
 			putUintLe$bytes_BufMut_mut_slice_u8(buf, v, rs.usizeRem(n2 as rs.usize, 10));
 		} else if (_18 === 19) {
-			putF64$bytes_BufMut_mut_slice_u8(buf, (n2 as rs.f64) / 3.0);
+			putF64$bytes_BufMut_mut_slice_u8(buf, (n2 + 0 as rs.f64) / 3.0);
 		} else if (_18 === 20) {
 			const _70: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(op2, n2, op2));
 			const _69: Pieces.Pieces = Pieces.new(_70.data, _70.start, _70.length, rs.usizeRem(n2 as rs.usize, 4));

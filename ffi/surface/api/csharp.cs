@@ -1196,6 +1196,21 @@ namespace Api {
 		public static bool operator !=(TlsPolicyLifetime a, TlsPolicyLifetime b);
 		public string Debug();
 	}
+	public unsafe partial struct IoErrorKind : IEquatable<IoErrorKind>, IComparable<IoErrorKind> {
+		public bool Equals(IoErrorKind other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(IoErrorKind a, IoErrorKind b);
+		public static bool operator !=(IoErrorKind a, IoErrorKind b);
+		public int? PartialCompareTo(IoErrorKind other);
+		public static bool operator <(IoErrorKind a, IoErrorKind b);
+		public static bool operator <=(IoErrorKind a, IoErrorKind b);
+		public static bool operator >(IoErrorKind a, IoErrorKind b);
+		public static bool operator >=(IoErrorKind a, IoErrorKind b);
+		public int CompareTo(IoErrorKind other);
+		public override string ToString();
+		public string Debug();
+	}
 	public unsafe partial struct Core {
 		public uint Id;
 		public Core(uint id);
@@ -2193,7 +2208,13 @@ namespace Api {
 		public int CompareTo(Instant? other);
 		public string Debug();
 	}
-	public sealed unsafe partial class StdIoError : RustObject {
+	public sealed unsafe partial class IoError : RustObject {
+		public override string ToString();
+		public string Debug();
+		public IoErrorKind Kind();
+		public int? RawOsError();
+	}
+	public sealed unsafe partial class StdNumParseIntError : RustObject {
 	}
 	public sealed unsafe partial class TlsConfig : RustObject {
 		public TlsConfig Clone();
@@ -2220,6 +2241,14 @@ namespace Api {
 	public sealed unsafe partial class OwnedWordsIterator : RustObject {
 		public Str? Next();
 		public Str[] Collect();
+	}
+	public sealed unsafe partial class ChainedCharsIterator : RustObject {
+		public Scalar? Next();
+		public Scalar[] Collect();
+	}
+	public sealed unsafe partial class WakeOnceIterator : RustObject {
+		public byte? Next();
+		public Bytes Collect();
 	}
 	public sealed unsafe partial class CounterItemsIterator : RustObject {
 		public Counter? Next();
@@ -2368,6 +2397,10 @@ namespace Api {
 	public sealed class FaultException : RustException {
 		public Fault Error { get; }
 		public FaultException(Fault error);
+	}
+	public sealed class IoErrorException : RustException {
+		public IoError Error { get; }
+		public IoErrorException(IoError error);
 	}
 	public sealed class RefusalException : RustException {
 		public Refusal Error { get; }
@@ -2571,9 +2604,15 @@ namespace Api {
 		public static ValueTask<uint> ParseLater(Str text, CancellationToken cancellationToken = default);
 		public static TlsResolver Resolver(Str name);
 		public static Str Resolved(TlsResolver resolver);
-		public static StdIoError Failure(Str message);
-		public static Str FailureMessage(StdIoError error);
-		public static Str FailureKind(StdIoError error);
+		public static IoError Failure(Str message);
+		public static Str FailureMessage(IoError error);
+		public static Str FailureKind(IoError error);
+		public static int? FailureCode(IoError error);
+		public static uint AttemptIo(int code, Str message, bool invalid);
+		public static uint AttemptFuturesIo(int code);
+		public static StdNumParseIntError Unparsed(Str text);
+		public static Str UnparsedMessage(StdNumParseIntError error);
+		public static Str UnparsedKind(StdNumParseIntError error);
 		public static uint SumAll(uint[] items);
 		public static ulong WeighAllCounter(Counter[] items);
 		public static nuint OfferedLen(Bytes[] alpns);
@@ -2621,6 +2660,8 @@ namespace Api {
 		public static RoutePartsIterator RouteParts(Str route);
 		public static NamedSteps NamedSteps();
 		public static OwnedWordsIterator OwnedWords(Str[] words);
+		public static ChainedCharsIterator ChainedChars(Str first, Str second);
+		public static WakeOnceIterator WakeOnce(Action cx, byte value);
 		public static CounterItemsIterator CounterItems(Counter counter);
 		public static DebugItemsIterator DebugItems();
 		public static NumberedIterator Numbered(Str[] names);

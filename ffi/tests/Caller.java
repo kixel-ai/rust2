@@ -11,6 +11,7 @@ import api.Bytes;
 import api.ClashStore;
 import api.Duration;
 import api.Hits;
+import api.IoErrorException;
 import api.IpAddr;
 import api.Ipv4Addr;
 import api.Ipv6Addr;
@@ -126,8 +127,8 @@ class Caller {
 			try {
 				ApiKt.seekTo(far, -2L);
 				throw new AssertionError("a seek StartSeekable refuses lands");
-			} catch (StringException e) {
-				check(e.getError().equals("past the end") && far.at == -1L && far.sought == 2, "StartSeekable fails a seek with an IOException");
+			} catch (IoErrorException e) {
+				check(e.getError().toString().equals("past the end") && far.at == -1L && far.sought == 2, "StartSeekable fails a seek with an IOException");
 			}
 		}
 

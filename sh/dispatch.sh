@@ -32,14 +32,14 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     [sh]='^sh/(dispatch|coverage)\.test\.py'
-    # The release builder's scripts, which only their own tests and the release run, and
-    # rust2-std, which std.py checks against crates.io, with the licenses it ships.
+    # The release builder's inputs and rust2-std, with the licenses it ships.
     [release]='^(ffi/(release/|runtime/std/)|LICENSE-)'
     # The model checker, on the repo's stable toolchain.
     [kla]="^(kla/|$justs)"
     # The driver and ffi link ts's toolchain, and both of the others build on
     # the driver's front end.
     [driver]="^(driver/|ts/rust-toolchain\\.toml$|$justs)"
+    # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose.
     [ffi]="^(ffi/|driver/|ts/rust-toolchain\\.toml$|$justs)"
     # The parked go translator runs on its own diff only; its shared inputs
     # (the driver, ts's toolchain and codec fixture) reach it in the nightly's
@@ -53,17 +53,13 @@ declare -A scope=(
 )
 # The modules only their own diff, or `just gate`, selects.
 own='^(go|lean)$'
-# A path a module's pattern matches that it never reads, since another module owns it.
-declare -A except=(
-    [ffi]='^ffi/release/'
-)
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh release kla driver ffi go ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$|ffi/(FACADE|release/README)\.md$)'
+lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
 selected=()
 if [[ "$base" == --all ]]; then
@@ -133,7 +129,6 @@ else
             if [[ "$module" == ffi || "$module" == ts ]]; then
                 ours=$driver_inputs
             fi
-            [[ -z "${except[$module]+set}" ]] || ours=$(grep -vE "${except[$module]}" <<<"$ours" || true)
             if [[ -z "$pattern" ]] || grep -qE "$pattern" <<<"$ours"; then
                 selected+=("$module")
             fi

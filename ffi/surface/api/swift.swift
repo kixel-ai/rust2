@@ -751,6 +751,16 @@ public struct TlsPolicyLifetime: Sendable, CustomDebugStringConvertible, Equatab
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: TlsPolicyLifetime, b: TlsPolicyLifetime) -> Swift.Bool
 }
+public struct IoErrorKind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable, Comparable {
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func < (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func <= (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func > (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func >= (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
 public struct Core: Sendable {
 	public var id: Swift.UInt32
 	@inlinable public init(id: Swift.UInt32)
@@ -1593,7 +1603,13 @@ public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, H
 	@inlinable public static func >= (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
-public struct StdIoError: ~Copyable, @unchecked Sendable {}
+public final class IoError: @unchecked Sendable {
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func kind() throws -> IoErrorKind
+	@inlinable public func rawOsError() throws -> Swift.Int32?
+}
+public struct StdNumParseIntError: ~Copyable, @unchecked Sendable {}
 public struct TlsConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TlsConfig
 }
@@ -1617,6 +1633,14 @@ public struct RoutePartsIterator: ~Copyable, @unchecked Sendable {
 public struct OwnedWordsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
 	@inlinable public consuming func collect() throws -> [Swift.String]
+}
+public struct ChainedCharsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.Unicode.Scalar?
+	@inlinable public consuming func collect() throws -> [Swift.Unicode.Scalar]
+}
+public struct WakeOnceIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt8?
+	@inlinable public consuming func collect() throws -> Bytes
 }
 public struct CounterItemsIterator: ~Copyable {
 	@inlinable public mutating func next() throws -> Counter?
@@ -1766,6 +1790,7 @@ public struct VecClashToneError: Swift.Error, CustomStringConvertible {
 extension ClashMalformed: Swift.Error {}
 extension Error: Swift.Error {}
 extension Fault: Swift.Error {}
+extension IoError: Swift.Error {}
 extension Refusal: Swift.Error {}
 extension Stamp: Swift.Error {}
 public let LIMIT: Swift.UInt64
@@ -1956,9 +1981,15 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func parseLater(_ text: Swift.String) async throws -> Swift.UInt32
 @inlinable public func resolver(_ name: Swift.String) -> TlsResolver
 @inlinable public func resolved(_ resolver: consuming TlsResolver) throws -> Swift.String
-@inlinable public func failure(_ message: Swift.String) -> StdIoError
-@inlinable public func failureMessage(_ error: borrowing StdIoError) throws -> Swift.String
-@inlinable public func failureKind(_ error: consuming StdIoError) throws -> Swift.String
+@inlinable public func failure(_ message: Swift.String) -> IoError
+@inlinable public func failureMessage(_ error: IoError) throws -> Swift.String
+@inlinable public func failureKind(_ error: IoError) throws -> Swift.String
+@inlinable public func failureCode(_ error: IoError) throws -> Swift.Int32?
+@inlinable public func attemptIo(_ code: Swift.Int32, _ message: Swift.String, _ invalid: Swift.Bool) throws -> Swift.UInt32
+@inlinable public func attemptFuturesIo(_ code: Swift.Int32) throws -> Swift.UInt32
+@inlinable public func unparsed(_ text: Swift.String) -> StdNumParseIntError
+@inlinable public func unparsedMessage(_ error: borrowing StdNumParseIntError) throws -> Swift.String
+@inlinable public func unparsedKind(_ error: consuming StdNumParseIntError) throws -> Swift.String
 @inlinable public func sumAll(_ items: [Swift.UInt32]) -> Swift.UInt32
 @inlinable public func weighAllCounter(_ items: consuming UniqueArray<Counter>) throws -> Swift.UInt64
 @inlinable public func offeredLen(_ alpns: [Bytes]) -> Swift.UInt
@@ -2006,6 +2037,8 @@ public let WORD: Swift.UInt
 @inlinable public func routeParts(_ route: Swift.String) -> RoutePartsIterator
 @inlinable public func namedSteps() -> NamedSteps
 @inlinable public func ownedWords(_ words: [Swift.String]) -> OwnedWordsIterator
+@inlinable public func chainedChars(_ first: Swift.String, _ second: Swift.String) -> ChainedCharsIterator
+@inlinable public func wakeOnce(_ cx: @escaping @Sendable () -> Void, _ value: Swift.UInt8) -> WakeOnceIterator
 @inlinable public func counterItems(_ counter: borrowing Counter) throws -> CounterItemsIterator
 @inlinable public func debugItems() -> DebugItemsIterator
 @inlinable public func numbered(_ names: [Swift.String]) -> NumberedIterator

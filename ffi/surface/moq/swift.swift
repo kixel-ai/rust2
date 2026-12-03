@@ -934,6 +934,16 @@ public struct RustlsCryptoHpkeHpkePublicKey: Sendable, CustomDebugStringConverti
 	@inlinable public init(_ _0: Bytes)
 	@inlinable public var debugDescription: Swift.String { get }
 }
+public struct IoErrorKind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable, Comparable {
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func < (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func <= (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func > (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func >= (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
 public enum EncodeError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	case boundsExceeded
 	case tooLarge
@@ -1601,6 +1611,7 @@ public enum MoqTokioAcceptFailure: Sendable, CustomStringConvertible, CustomDebu
 	@inlinable public static func == (a: MoqTokioAcceptFailure, b: MoqTokioAcceptFailure) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var ALL: [MoqTokioAcceptFailure] { get }
+	@inlinable public static func classify(_ err: IoError) -> MoqTokioAcceptFailure
 	@inlinable public func asStr() -> Swift.String
 }
 public enum MoqTokioRedirect: Sendable, CustomDebugStringConvertible, Equatable {
@@ -6961,6 +6972,7 @@ public struct MoqTokioAcceptHealth: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ listener: Swift.String) -> MoqTokioAcceptHealth
 	@inlinable public func listener() -> Swift.String
 	@inlinable public func accepted()
+	@inlinable public func failed(_ err: IoError) -> RustDuration?
 	@inlinable public func failures(_ failure: MoqTokioAcceptFailure) -> Swift.UInt64
 	@inlinable public func stalled() -> RustDuration?
 }
@@ -7370,6 +7382,12 @@ public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, H
 	@inlinable public static func >= (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
+public final class IoError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func kind() -> IoErrorKind
+	@inlinable public func rawOsError() -> Swift.Int32?
+}
 public struct RustlsServerConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> RustlsServerConfig
 }
@@ -7439,6 +7457,7 @@ extension Error: Swift.Error {}
 extension HangError: Swift.Error {}
 extension IntersectionError: Swift.Error {}
 extension InvalidPattern: Swift.Error {}
+extension IoError: Swift.Error {}
 extension MoqTokioConnectError: Swift.Error {}
 extension MoqTokioWebsocketError: Swift.Error {}
 extension MuxCodecAacAdtsError: Swift.Error {}

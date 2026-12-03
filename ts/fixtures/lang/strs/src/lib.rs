@@ -27,5 +27,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("strs::unicode", strs::unicode),
 		("strs::utf16", strs::utf16),
 		("strs::pointers", strs::pointers),
+		("strs::split_ats", strs::split_ats),
 	]
 }

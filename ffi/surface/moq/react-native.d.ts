@@ -2017,6 +2017,25 @@ export declare function toString(self: InvalidPattern): string;
 export declare function debug(self: InvalidPattern): string;
 export declare function eq(a: InvalidPattern, b: InvalidPattern): boolean;
 
+// IoError.ts
+import * as rt from "./rt.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
+export type IoError = rt.Handle<"IoError">;
+export declare function toString(self: IoError): string;
+export declare function debug(self: IoError): string;
+export declare function kind(self: IoError): IoErrorKind;
+export declare function rawOsError(self: IoError): number | undefined;
+
+// IoErrorKind.ts
+import * as rt from "./rt.ts";
+export type IoErrorKind = rt.Opaque<"IoErrorKind">;
+export declare function toString(self: IoErrorKind): string;
+export declare function debug(self: IoErrorKind): string;
+export declare function eq(a: IoErrorKind, b: IoErrorKind): boolean;
+export declare function hash(self: IoErrorKind): rt.u64;
+export declare function partialCmp(a: IoErrorKind, b: IoErrorKind): number | undefined;
+export declare function cmp(a: IoErrorKind, b: IoErrorKind): number;
+
 // Json.ts
 import * as rt from "./rt.ts";
 export type Json = rt.Handle<"Json">;
@@ -2129,14 +2148,17 @@ export declare function debug(self: MoqSockUdpEcnCodepoint): string;
 export declare function fromBits(x: number): MoqSockUdpEcnCodepoint | undefined;
 
 // MoqTokioAcceptFailure.ts
+import type { IoError } from "./IoError.ts";
 export type MoqTokioAcceptFailure = "Connection" | "Exhausted" | "Unknown";
 export declare function toString(self: MoqTokioAcceptFailure): string;
 export declare function debug(self: MoqTokioAcceptFailure): string;
 export declare function ALL(): MoqTokioAcceptFailure[];
+export declare function classify(err: IoError): MoqTokioAcceptFailure;
 export declare function asStr(self: MoqTokioAcceptFailure): string;
 
 // MoqTokioAcceptHealth.ts
 import * as rt from "./rt.ts";
+import type { IoError } from "./IoError.ts";
 import type { MoqTokioAcceptFailure } from "./MoqTokioAcceptFailure.ts";
 export type MoqTokioAcceptHealth = rt.Handle<"MoqTokioAcceptHealth">;
 export declare function debug(self: MoqTokioAcceptHealth): string;
@@ -2144,6 +2166,7 @@ export declare function clone(self: MoqTokioAcceptHealth): MoqTokioAcceptHealth;
 export declare function new$(listener: string): MoqTokioAcceptHealth;
 export declare function listener(self: MoqTokioAcceptHealth): string;
 export declare function accepted(self: MoqTokioAcceptHealth): void;
+export declare function failed(self: MoqTokioAcceptHealth, err: IoError): rt.Duration | undefined;
 export declare function failures(self: MoqTokioAcceptHealth, failure: MoqTokioAcceptFailure): rt.u64;
 export declare function stalled(self: MoqTokioAcceptHealth): rt.Duration | undefined;
 export { new$ as new };
@@ -9786,6 +9809,7 @@ export declare function status(self: TokioError): number | undefined;
 
 // TokioListenBind.ts
 import * as rt from "./rt.ts";
+import type { IoError } from "./IoError.ts";
 export type TokioListenBind = {
     tag: "Addr";
     _0: rt.SocketAddr;
@@ -9797,7 +9821,7 @@ export type TokioListenBind = {
 export declare function toString(self: TokioListenBind): string;
 export declare function debug(self: TokioListenBind): string;
 export declare function eq(a: TokioListenBind, b: TokioListenBind): boolean;
-export declare function resolve(self: TokioListenBind): rt.Result<rt.SocketAddr, string>;
+export declare function resolve(self: TokioListenBind): rt.Result<rt.SocketAddr, IoError>;
 
 // TokioListenConfig.ts
 import * as rt from "./rt.ts";

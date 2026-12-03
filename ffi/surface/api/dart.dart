@@ -811,6 +811,18 @@ final class TlsPolicyLifetime {
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
+final class IoErrorKind implements Comparable<IoErrorKind> {
+	@override String toString();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	int? partialCompareTo(IoErrorKind other);
+	bool operator <(IoErrorKind other);
+	bool operator <=(IoErrorKind other);
+	bool operator >(IoErrorKind other);
+	bool operator >=(IoErrorKind other);
+	@override int compareTo(IoErrorKind other);
+}
 final class Core {
 	final int id;
 	const Core({required this.id});
@@ -1796,7 +1808,13 @@ final class Instant extends _Object implements Comparable<Instant> {
 	bool operator >=(Instant other);
 	@override int compareTo(Instant other);
 }
-final class StdIoError extends _Object {
+final class IoError extends _Object implements Exception {
+	@override String toString();
+	String debug();
+	IoErrorKind kind();
+	int? rawOsError();
+}
+final class StdNumParseIntError extends _Object {
 }
 final class TlsConfig extends _Object {
 	TlsConfig clone();
@@ -1823,6 +1841,14 @@ final class RoutePartsIterator extends _Object {
 final class OwnedWordsIterator extends _Object {
 	String? next();
 	List<String> collect();
+}
+final class ChainedCharsIterator extends _Object {
+	String? next();
+	List<String> collect();
+}
+final class WakeOnceIterator extends _Object {
+	int? next();
+	typed.Uint8List collect();
 }
 final class CounterItemsIterator extends _Object {
 	Counter? next();
@@ -2162,9 +2188,15 @@ int parseCert(String text);
 Cancelable<int> parseLater(String text);
 TlsResolver resolver(String name);
 String resolved(TlsResolver resolver);
-StdIoError failure(String message);
-String failureMessage(StdIoError error);
-String failureKind(StdIoError error);
+IoError failure(String message);
+String failureMessage(IoError error);
+String failureKind(IoError error);
+int? failureCode(IoError error);
+int attemptIo(int code, String message, bool invalid);
+int attemptFuturesIo(int code);
+StdNumParseIntError unparsed(String text);
+String unparsedMessage(StdNumParseIntError error);
+String unparsedKind(StdNumParseIntError error);
 int sumAll(List<int> items);
 U64 weighAllCounter(List<Counter> items);
 U64 offeredLen(List<typed.Uint8List> alpns);
@@ -2212,6 +2244,8 @@ typed.Uint32List get primes;
 RoutePartsIterator routeParts(String route);
 NamedSteps namedSteps();
 OwnedWordsIterator ownedWords(List<String> words);
+ChainedCharsIterator chainedChars(String first, String second);
+WakeOnceIterator wakeOnce(void Function() cx, int value);
 CounterItemsIterator counterItems(Counter counter);
 DebugItemsIterator debugItems();
 NumberedIterator numbered(List<String> names);
