@@ -21,8 +21,8 @@ layout with its own `config.json`. Planning never writes to the repository or it
   outside it) into one scratch workspace that a single offline `cargo metadata` reads, so Cargo
   itself parses what shipped. A published version without its tag is an error. Unpublished crates
   and first releases need no archive.
-- **Change**: a code file that differs from the archive's copy, is missing, or now ships when the
-  archive lacks it, skipping docs (`README*`, `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`,
+- **Change**: a code file that differs from the archive's copy, is missing, ships now when the
+  archive lacks it, or no longer ships though the archive holds it, skipping docs (`README*`, `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`,
   `benches/`, `examples/`, `Cargo.lock`, and `.rust2-release.json`; `cargo package --list` runs
   only when a new file, a manifest edit, or a `.gitignore` edit could ship something new. Or a
   published manifest field differs, as `cargo metadata` reads both sides: a normal or build
@@ -31,9 +31,9 @@ layout with its own `config.json`. Planning never writes to the repository or it
 - **Breaking floor**: a commit since the tag that touches the crate's code with a conventional
   `type!:` subject or a `BREAKING CHANGE:` footer moves it past its compatible range: a minor on
   `0.x`, a major from `1.0`, when a file it touched still differs from the archive. A root manifest
-  commit counts for a crate only when it changed a `[workspace.package]` or
-  `[workspace.dependencies]` field the crate inherits that still differs from the archive, compared
-  as Cargo reads them (`_` and `-` keys alike, omitted `default-features` as `true`, equivalent
+  commit counts for a crate only when it changed a `[workspace.package]` key or a
+  `[workspace.dependencies]` property (`version`, `default-features`, `features`, ...) the crate
+  inherited at that commit and that still differs from the archive, compared as Cargo reads them (`_` and `-` keys alike, omitted `default-features` as `true`, equivalent
   requirements equal). On `0.0.x` every
   bump is breaking, as Cargo's caret is.
 - **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.

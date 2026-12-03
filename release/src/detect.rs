@@ -49,8 +49,25 @@ impl Changes {
 pub enum Field {
 	/// A `[package]` key, such as `edition` or `rust-version`.
 	Package(String),
-	/// A dependency, by the key it is declared under.
-	Dep(String),
+	/// One property of a dependency, by the key it is declared under: `version`,
+	/// `default-features`, `features`, `package`, and so on.
+	Dep(String, String),
+}
+
+/// What a member manifest inherits with `workspace = true`: `[package]` keys and dependency keys.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Inherits {
+	package: BTreeSet<String>,
+	deps: BTreeSet<String>,
+}
+
+impl Inherits {
+	fn covers(&self, field: &Field) -> bool {
+		match field {
+			Field::Package(key) => self.package.contains(key),
+			Field::Dep(key, _) => self.deps.contains(key),
+		}
+	}
 }
 
 /// The repository the workspace lives in.
@@ -159,11 +176,8 @@ impl Repo<'_> {
 		// `license-file` from outside the crate into its root; the crate never holds those.
 		let copied = copied_in(&baseline.dir.join("Cargo.toml"))?;
 		let mut files = BTreeSet::new();
-		for inner in baseline
-			.files
-			.iter()
-			.filter(|f| !generated(f) && code(f) && !copied.contains(*f))
-		{
+		let shipped_code = |f: &String| !generated(f) && code(f) && !copied.contains(f);
+		for inner in baseline.files.iter().filter(|f| shipped_code(f)) {
 			match std::fs::read(krate.dir.join(inner)) {
 				Ok(now) => {
 					if now != std::fs::read(baseline.dir.join(inner))? {
@@ -176,8 +190,8 @@ impl Repo<'_> {
 				Err(e) => return Err(e).with_context(|| format!("reading {}", krate.dir.join(inner).display())),
 			}
 		}
-		// A file the archive lacks can ship now only if it is new, or an edit to the manifest
-		// or a `.gitignore` widened what ships: only then does listing the package pay off.
+		// The set of shipped files moves only with a new file, or an edit to the manifest or a
+		// `.gitignore` that widens or narrows it: only then does listing the package pay off.
 		let mut touched: Vec<String> = self
 			.git(&["diff", "--name-only", "--no-renames", &base, "--", &spec])?
 			.lines()
@@ -188,17 +202,22 @@ impl Repo<'_> {
 				.lines()
 				.map(str::to_string),
 		);
-		let widened = touched.iter().any(|path| {
+		let relist = touched.iter().any(|path| {
 			let inner = ours(path);
 			inner.as_deref().is_some_and(|inner| {
 				(code(inner) && !generated(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
 			}) || path.ends_with(".gitignore")
 		});
-		if widened {
-			for inner in self.packaged(krate)? {
-				if !generated(&inner) && code(&inner) && !baseline.files.contains(&inner) {
-					files.insert(inner);
-				}
+		// Whether the manifest or a `.gitignore` added or dropped a shipped file, so that a
+		// commit editing them changed what ships.
+		let mut listing_moved = false;
+		if relist {
+			let listed: BTreeSet<String> = self.packaged(krate)?.into_iter().filter(|f| shipped_code(f)).collect();
+			let was: BTreeSet<String> = baseline.files.iter().filter(|f| shipped_code(f)).cloned().collect();
+			for inner in listed.symmetric_difference(&was) {
+				// A file gone from disk left by deletion, not by the listing.
+				listing_moved |= krate.dir.join(inner).exists();
+				files.insert(inner.clone());
 			}
 		}
 		changes.files = files.into_iter().collect();
@@ -210,12 +229,7 @@ impl Repo<'_> {
 		// that still differs from what shipped.
 		let manifest = manifest_path(&dir);
 		let root = manifest_path(&relative(self.root, self.workspace)?);
-		let current = std::fs::read_to_string(krate.dir.join("Cargo.toml"))?;
-		let inherited: BTreeSet<Field> = inherited(&current)?
-			.into_iter()
-			.filter(|f| differ.contains(f))
-			.collect();
-		let follow_root = root != manifest && !inherited.is_empty();
+		let follow_root = root != manifest && !differ.is_empty();
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let range = format!("{base}..HEAD");
 		let mut args = vec![
@@ -239,7 +253,7 @@ impl Repo<'_> {
 			};
 			let from_root = follow_root
 				&& files.lines().any(|path| path == root)
-				&& self.moved(sha, &root)?.iter().any(|f| inherited.contains(f));
+				&& self.inherits_moved(sha, &root, &manifest, &differ)?;
 			let files: Vec<String> = files.lines().filter_map(&ours).collect();
 			// A commit touching only a nested member belongs to that member.
 			if files.is_empty() && !from_root {
@@ -248,7 +262,9 @@ impl Repo<'_> {
 			// A breaking marker counts only where the commit's change still ships.
 			let touches_code = from_root
 				|| files.iter().any(|inner| {
-					shipped.contains(inner.as_str()) || (inner == "Cargo.toml" && !changes.manifest.is_empty())
+					shipped.contains(inner.as_str())
+						|| (inner == "Cargo.toml" && !changes.manifest.is_empty())
+						|| ((inner == "Cargo.toml" || inner.ends_with(".gitignore")) && listing_moved)
 				});
 			changes.commits.push(Commit {
 				sha: sha.to_string(),
@@ -260,9 +276,14 @@ impl Repo<'_> {
 		Ok(changes)
 	}
 
-	/// The `[workspace.package]` and `[workspace.dependencies]` fields `commit` changed in the
-	/// root manifest at `root`.
-	fn moved(&self, commit: &str, root: &str) -> Result<BTreeSet<Field>> {
+	/// Whether `commit` changed a `[workspace.package]` or `[workspace.dependencies]` field of
+	/// the root manifest at `root` that the member at `manifest` inherited at that commit and
+	/// that still differs from what shipped (`differ`).
+	fn inherits_moved(&self, commit: &str, root: &str, manifest: &str, differ: &BTreeSet<Field>) -> Result<bool> {
+		let Some(member) = self.show(commit, manifest)? else {
+			return Ok(false);
+		};
+		let inherits = inherited(&member)?;
 		let after = self.show(commit, root)?.unwrap_or_default();
 		let before = self.show(&format!("{commit}^"), root)?.unwrap_or_default();
 		let (after, before) = (workspace_fields(&after)?, workspace_fields(&before)?);
@@ -270,8 +291,7 @@ impl Repo<'_> {
 			.keys()
 			.chain(before.keys())
 			.filter(|f| after.get(*f) != before.get(*f))
-			.cloned()
-			.collect())
+			.any(|f| differ.contains(f) && inherits.covers(f)))
 	}
 }
 
@@ -325,32 +345,33 @@ fn workspace_fields(root: &str) -> Result<BTreeMap<Field, toml::Value>> {
 		if let toml::Value::Array(features) = dep.entry("features").or_insert(toml::Value::Array(Vec::new())) {
 			features.sort_by_key(|f| f.to_string());
 		}
-		fields.insert(Field::Dep(name.clone()), dep.into());
+		for (property, value) in dep {
+			fields.insert(Field::Dep(name.clone(), property), value);
+		}
 	}
 	Ok(fields)
 }
 
 /// The fields a member manifest inherits with `workspace = true`.
-fn inherited(manifest: &str) -> Result<BTreeSet<Field>> {
+fn inherited(manifest: &str) -> Result<Inherits> {
 	let table: toml::Table = manifest.parse().context("parsing the crate manifest")?;
 	let inherits = |v: &toml::Value| v.get("workspace").and_then(toml::Value::as_bool) == Some(true);
-	let mut fields = BTreeSet::new();
+	let mut found = Inherits::default();
 	if let Some(package) = table.get("package").and_then(toml::Value::as_table) {
-		fields.extend(
+		found.package.extend(
 			package
 				.iter()
 				.filter(|(_, v)| inherits(v))
-				.map(|(k, _)| Field::Package(k.replace('_', "-"))),
+				.map(|(k, _)| k.replace('_', "-")),
 		);
 	}
-	let mut tables: Vec<&toml::Table> = Vec::new();
 	fn deps(t: &toml::Table) -> Vec<&toml::Table> {
 		["dependencies", "build-dependencies", "build_dependencies"]
 			.iter()
 			.filter_map(|k| t.get(*k).and_then(toml::Value::as_table))
 			.collect()
 	}
-	tables.extend(deps(&table));
+	let mut tables = deps(&table);
 	for platform in table
 		.get("target")
 		.and_then(toml::Value::as_table)
@@ -362,13 +383,11 @@ fn inherited(manifest: &str) -> Result<BTreeSet<Field>> {
 		}
 	}
 	for t in tables {
-		fields.extend(
-			t.iter()
-				.filter(|(_, v)| inherits(v))
-				.map(|(k, _)| Field::Dep(k.clone())),
-		);
+		found
+			.deps
+			.extend(t.iter().filter(|(_, v)| inherits(v)).map(|(k, _)| k.clone()));
 	}
-	Ok(fields)
+	Ok(found)
 }
 
 /// A dependency spelled one way on both sides of the comparison.
@@ -423,7 +442,29 @@ pub fn compare(now: &Crate, was: &Crate) -> (Vec<String>, BTreeSet<Field>) {
 			"dependency {} {what} {} ({}{target})",
 			dep.key, dep.req, dep.kind
 		));
-		fields.insert(Field::Dep(dep.key.clone()));
+	}
+	// Each property that differs, so a root commit that moved only another property of the
+	// same dependency, since reverted, is not taken for this change.
+	let keys: BTreeSet<&str> = current.symmetric_difference(&before).map(|d| d.key.as_str()).collect();
+	let property = |d: &Shipped, name: &str| match name {
+		"version" => d.req.clone(),
+		"default-features" => d.default_features.to_string(),
+		"features" => d.features.join(","),
+		"package" => d.package.clone(),
+		_ => d.optional.to_string(),
+	};
+	for key in keys {
+		for name in ["version", "default-features", "features", "package", "optional"] {
+			let values = |side: &BTreeSet<Shipped>| -> BTreeSet<String> {
+				side.iter()
+					.filter(|d| d.key == key)
+					.map(|d| property(d, name))
+					.collect()
+			};
+			if values(&current) != values(&before) {
+				fields.insert(Field::Dep(key.to_string(), name.to_string()));
+			}
+		}
 	}
 	let features = |c: &Crate| -> BTreeMap<String, Vec<String>> {
 		c.features
@@ -588,7 +629,13 @@ mod tests {
 	#[test]
 	fn workspace_fields_read_as_cargo_does() {
 		let fields = |root: &str| workspace_fields(root).unwrap();
-		let dep = |root: &str| fields(root)[&Field::Dep("axum".into())].clone();
+		let dep = |root: &str| -> Vec<toml::Value> {
+			fields(root)
+				.into_iter()
+				.filter(|(f, _)| matches!(f, Field::Dep(k, _) if k == "axum"))
+				.map(|(_, v)| v)
+				.collect()
+		};
 		// Omitted and explicit `default-features = true` are one value, as are `_` and `-`
 		// keys, and equivalent requirements.
 		assert_eq!(
@@ -616,11 +663,10 @@ mod tests {
 		let manifest = "[package]\nname = \"a\"\nedition.workspace = true\n[dependencies]\naxum = { workspace = true }\nlocal = \"1\"\n[target.'cfg(unix)'.build-dependencies]\ncc.workspace = true\n";
 		assert_eq!(
 			inherited(manifest).unwrap(),
-			BTreeSet::from([
-				Field::Package("edition".into()),
-				Field::Dep("axum".into()),
-				Field::Dep("cc".into())
-			])
+			Inherits {
+				package: BTreeSet::from(["edition".into()]),
+				deps: BTreeSet::from(["axum".into(), "cc".into()]),
+			}
 		);
 	}
 }
