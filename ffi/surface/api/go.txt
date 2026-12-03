@@ -22,6 +22,7 @@ func Area(size p_dep.Size) uint64
 func AreaScaledPoint(self *p_dep.Area, by Point) (uint64, error)
 func Assert(holds bool) bool
 func Attempt(check func() error) error
+func AttemptFuturesIo(code int32) (uint32, error)
 func AttemptIo(code int32, message string, invalid bool) (uint32, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)

@@ -3018,6 +3018,7 @@ export declare function failureMessage(error: IoError): string;
 export declare function failureKind(error: IoError): string;
 export declare function failureCode(error: IoError): number | undefined;
 export declare function attemptIo(code: number, message: string, invalid: boolean): rt.Result<number, IoError>;
+export declare function attemptFuturesIo(code: number): rt.Result<number, IoError>;
 export declare function unparsed(text: string): StdNumParseIntError;
 export declare function unparsedMessage(error: StdNumParseIntError): string;
 export declare function unparsedKind(error: StdNumParseIntError): string;

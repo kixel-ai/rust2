@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xc9a55ac9750e17e6ULL)
+#define API_CONTRACT ((uint64_t)0xcf769917b421609fULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2695,6 +2695,7 @@ API_MUST_USE api_buf api_failure_message(const api_IoError *error, api_status *s
 API_MUST_USE api_buf api_failure_kind(api_IoError *error, api_status *status);
 api_option_i32 api_failure_code(api_IoError *error, api_status *status);
 API_MUST_USE bool api_attempt_io(int32_t code, api_buf message, bool invalid, uint32_t *out, api_IoError **err);
+API_MUST_USE bool api_attempt_futures_io(int32_t code, uint32_t *out, api_IoError **err);
 API_MUST_USE api_std_num_ParseIntError *api_unparsed(api_buf text);
 API_MUST_USE api_buf api_unparsed_message(const api_std_num_ParseIntError *error, api_status *status);
 API_MUST_USE api_buf api_unparsed_kind(api_std_num_ParseIntError *error, api_status *status);

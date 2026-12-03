@@ -1956,6 +1956,7 @@ namespace api {
 	inline ::api::buf failure_kind(::api::IoError error);
 	inline ::std::optional<::std::int32_t> failure_code(::api::IoError error);
 	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_io(::std::int32_t code, ::api::input message, bool invalid);
+	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_futures_io(::std::int32_t code);
 	inline ::api::std_num_ParseIntError unparsed(::api::input text);
 	inline ::api::buf unparsed_message(const ::api::std_num_ParseIntError &error);
 	inline ::api::buf unparsed_kind(::api::std_num_ParseIntError error);

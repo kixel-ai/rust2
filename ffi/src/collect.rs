@@ -2145,12 +2145,19 @@ impl<'tcx> Collector<'tcx> {
 			};
 		}
 		let role = self.role(def_id).expect("a foreign type is in FOREIGN");
-		// Its path is its own crate's, which the glue names it by, std's through its module;
-		// it shows at the facade's root, which names it in every language.
-		let own: Path = match self.sysroot.contains(&def_id.krate) {
-			true => tcx.def_path_str(def_id).split("::").map(str::to_string).collect(),
-			false => vec![krate.to_string(), name.to_string()],
-		};
+		// Its path is the one `FOREIGN` names it by in its own crate, which the glue names it
+		// by: never `def_path_str`'s, which may pick a dependency's re-export, as
+		// `futures_io::Error` is std's. It shows at the facade's root, which names it in every
+		// language.
+		let own: Path = (FOREIGN.iter())
+			.find(|&&(_, _, other)| other == role)
+			.map(|&(krate, path, _)| {
+				std::iter::once(krate)
+					.chain(path.split("::"))
+					.map(str::to_string)
+					.collect()
+			})
+			.expect("a role is in FOREIGN");
 		let path = |name: &str| -> Path { [&own[..], &[name.to_string()]].concat() };
 		let shown = |name: &str| -> Path { vec![self.report.root.clone(), role.to_string(), name.to_string()] };
 		let method =

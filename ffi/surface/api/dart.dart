@@ -2110,6 +2110,7 @@ String failureMessage(IoError error);
 String failureKind(IoError error);
 int? failureCode(IoError error);
 int attemptIo(int code, String message, bool invalid);
+int attemptFuturesIo(int code);
 StdNumParseIntError unparsed(String text);
 String unparsedMessage(StdNumParseIntError error);
 String unparsedKind(StdNumParseIntError error);

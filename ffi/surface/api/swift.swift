@@ -1903,6 +1903,7 @@ public let WORD: Swift.UInt
 @inlinable public func failureKind(_ error: IoError) throws -> Swift.String
 @inlinable public func failureCode(_ error: IoError) throws -> Swift.Int32?
 @inlinable public func attemptIo(_ code: Swift.Int32, _ message: Swift.String, _ invalid: Swift.Bool) throws -> Swift.UInt32
+@inlinable public func attemptFuturesIo(_ code: Swift.Int32) throws -> Swift.UInt32
 @inlinable public func unparsed(_ text: Swift.String) -> StdNumParseIntError
 @inlinable public func unparsedMessage(_ error: borrowing StdNumParseIntError) throws -> Swift.String
 @inlinable public func unparsedKind(_ error: consuming StdNumParseIntError) throws -> Swift.String

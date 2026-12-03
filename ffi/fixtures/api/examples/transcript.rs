@@ -736,6 +736,15 @@ fn main() {
 		Ok(n) => println!("attempt_io {n}"),
 		Err(err) => println!("attempt_io os {:?} {:?}", err.raw_os_error(), api::failure_code(err)),
 	}
+	// The same error through a dependency's re-export of `std::io::Result`.
+	match api::attempt_futures_io(13) {
+		Ok(n) => println!("attempt_futures_io {n}"),
+		Err(err) => println!(
+			"attempt_futures_io {:?} {:?}",
+			err.raw_os_error(),
+			api::failure_code(err)
+		),
+	}
 	// A standard library value no type maps, in a handle.
 	let unparsed = api::unparsed("x");
 	println!(

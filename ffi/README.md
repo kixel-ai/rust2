@@ -110,7 +110,8 @@ that crate. The glue depends on that crate directly, as the facade resolves it; 
 another of its name shares, the facade's root names, or another registry serves is not
 reached. A crate only signatures reach keeps the roles of one no export is: its error in a
 `Result` crosses as its message, and its type behind an `Arc` as an opaque handle, refused
-bare. Its errors, the types implementing `std::error::Error`, are never reached, so an
+bare. std's `io::Error` is the exception, crossing whole as `<prefix>_IoError` wherever it
+appears, as the table says. Its errors, the types implementing `std::error::Error`, are never reached, so an
 exported error holding one is an object, as it was. A type it cannot reach, such as one no
 public path names, or an error taken by value, is held by value as an opaque handle instead.
 

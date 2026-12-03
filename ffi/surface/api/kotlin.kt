@@ -1995,6 +1995,7 @@ fun failureMessage(error: api.IoError): kotlin.String
 fun failureKind(error: api.IoError): kotlin.String
 fun failureCode(error: api.IoError): kotlin.Int?
 @kotlin.jvm.Throws(IoErrorException::class) fun attemptIo(code: kotlin.Int, message: kotlin.String, invalid: kotlin.Boolean): kotlin.UInt
+@kotlin.jvm.Throws(IoErrorException::class) fun attemptFuturesIo(code: kotlin.Int): kotlin.UInt
 fun unparsed(text: kotlin.String): api.StdNumParseIntError
 fun unparsedMessage(error: api.StdNumParseIntError): kotlin.String
 fun unparsedKind(error: api.StdNumParseIntError): kotlin.String

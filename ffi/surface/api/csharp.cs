@@ -2526,6 +2526,7 @@ namespace Api {
 		public static Str FailureKind(IoError error);
 		public static int? FailureCode(IoError error);
 		public static uint AttemptIo(int code, Str message, bool invalid);
+		public static uint AttemptFuturesIo(int code);
 		public static StdNumParseIntError Unparsed(Str text);
 		public static Str UnparsedMessage(StdNumParseIntError error);
 		public static Str UnparsedKind(StdNumParseIntError error);
