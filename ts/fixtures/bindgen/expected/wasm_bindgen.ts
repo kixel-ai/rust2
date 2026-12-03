@@ -348,15 +348,15 @@ export function asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(se
 }
 
 export function from$convert_From_i32_wasm_bindgen_JsValue(n: rs.i32): rs.JsValue {
-	return fromF64$wasm_bindgen_JsValue(n as rs.f64);
+	return fromF64$wasm_bindgen_JsValue(n + 0 as rs.f64);
 }
 
 export function from$convert_From_u32_wasm_bindgen_JsValue(n: rs.u32): rs.JsValue {
-	return fromF64$wasm_bindgen_JsValue(n as rs.f64);
+	return fromF64$wasm_bindgen_JsValue(n + 0 as rs.f64);
 }
 
 export function from$convert_From_u8_wasm_bindgen_JsValue(n: rs.u8): rs.JsValue {
-	return fromF64$wasm_bindgen_JsValue(n as rs.f64);
+	return fromF64$wasm_bindgen_JsValue(n + 0 as rs.f64);
 }
 
 export function from$convert_From_f64_wasm_bindgen_JsValue(n: rs.f64): rs.JsValue {

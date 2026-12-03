@@ -154,7 +154,10 @@ the builder unpacks over its checkout before reading the checks.
    lists it, at the places they hold relative to each other, so their relative paths still
    resolve and their absolute ones are rewritten; a workspace root they inherit from keeps
    its `[workspace]` table alone. A `rust-toolchain.toml` pins the channel rustup resolves
-   from the crate's directory, without its components. The backend builds for
+   from the crate's directory, without its components. `rust2/executables` lists the paths
+   the sdist marks executable, by cargo's rule of the owner's exec bit, read on Windows from
+   Git's index through any symlink, which its rebuild reads on any host, since a Windows file
+   system keeps no such bit. The backend builds for
    `CARGO_BUILD_TARGET`, or else rustc's host, passed as `--target` over a cargo config's
    `build.target`; builds the `abi3t` extension on a free-threaded CPython, refusing one
    before 3.15, and the `abi3` one otherwise; requires the target to match Python's OS,
@@ -196,7 +199,8 @@ the builder unpacks over its checkout before reading the checks.
    line, which the build checks by `atos` on a dSYM of each slice's link.
 7. C and C++: an archive per wheel target, `<crate>-<version>-<target>.tar.gz`, or `.zip`
    on Windows, built like the wheels, Linux's against glibc 2.28 and macOS's at 11.0. It
-   holds `include/` with both headers, the static and shared libraries, and three ways to
+   holds `include/` with both headers, the static and shared libraries, the shared one its only
+   executable member on every host, and three ways to
    find them, each naming the native libraries the static library needs, from rustc's
    `--print native-static-libs`, and requiring `rust2_std`, the [std package](#std-packages)
    holding `rust2/std.h` and `rust2/std.hpp`, which the headers include, from the version

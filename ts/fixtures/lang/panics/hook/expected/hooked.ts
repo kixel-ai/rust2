@@ -275,9 +275,9 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (k === 2) {
 			rs.byteVecPush(out, rs.clamp(n, rs.max(n, 1), rs.u8Sub(rs.max(n, 1), 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 202, col: 41 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 202, col: 25 }));
 		} else if (k === 3) {
-			rs.byteVecPush(out, rs.u8FromF64(rs.f64Clamp(n as rs.f64, 1.0, 0.0)));
+			rs.byteVecPush(out, rs.u8FromF64(rs.f64Clamp(n + 0 as rs.f64, 1.0, 0.0)));
 		} else if (k === 4) {
-			rs.byteVecPush(out, rs.u8FromF64(rs.f32Clamp(Math.fround(n), 1.0, 0.0) as rs.f64));
+			rs.byteVecPush(out, rs.u8FromF64(rs.f32Clamp(Math.fround(n + 0), 1.0, 0.0) as rs.f64));
 		} else if (k === 5) {
 			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.charEncodeUtf8(rs.max(n, 128) as rs.char, rs.byteSliceFrom(Uint8Array.of(0))).v));
 		} else if (k === 6) {
@@ -431,13 +431,13 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			rs.fence([0, 4][_301], { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/sync/atomic.rs", line: 4907, col: 24 });
 		} else if (k === 39) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromSecsF64(-1.0 - (n as rs.f64), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1052, col: 23 })) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromSecsF64(-1.0 - (n + 0 as rs.f64), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1052, col: 23 })) & 0xff);
 		} else if (k === 40) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromSecsF32(Math.fround(-1.0 - Math.fround(n)), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1089, col: 23 })) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromSecsF32(Math.fround(-1.0 - Math.fround(n + 0)), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1089, col: 23 })) & 0xff);
 		} else if (k === 41) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationMulF64(rs.durationFromSecs(1), -1.0 - (n as rs.f64), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1052, col: 23 })) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationMulF64(rs.durationFromSecs(1), -1.0 - (n + 0 as rs.f64), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1052, col: 23 })) & 0xff);
 		} else if (k === 42) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationDivF32(rs.durationFromSecs(1), Math.fround(-1.0 - Math.fround(n)), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1052, col: 23 })) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationDivF32(rs.durationFromSecs(1), Math.fround(-1.0 - Math.fround(n + 0)), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1052, col: 23 })) & 0xff);
 		} else if (k === 43) {
 			const s3 = rs.byteSliceView(rs.byteSliceFrom(Uint8Array.of(rs.max(n, 1), 255)));
 			let front3 = 0;
