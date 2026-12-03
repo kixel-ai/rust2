@@ -20,9 +20,10 @@ fn warm_metadata_names_current_sources() {
 	let _ = std::fs::remove_dir_all(&dir);
 	std::fs::create_dir_all(dir.join("src")).unwrap();
 	std::fs::write(dir.join("src/lib.rs"), "pub mod m;\n").unwrap();
-	// The collect job runs for a local package's crate, as the CLI would name it.
+	// The collect job runs for a local package's crate, named canonically as the CLI names it.
 	std::fs::create_dir_all(dir.join("facts")).unwrap();
-	std::fs::write(dir.join("local.json"), serde_json::to_vec(&[&dir]).unwrap()).unwrap();
+	let local = [std::fs::canonicalize(&dir).unwrap()];
+	std::fs::write(dir.join("local.json"), serde_json::to_vec(&local).unwrap()).unwrap();
 	let driver = |job: bool| {
 		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-pub"));
 		cmd.arg("rustc");
