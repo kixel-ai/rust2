@@ -244,7 +244,7 @@ func script() throws {
 	let hello = frame.take()!
 	expect(text(hello.payload) == "hello", "a frame has its payload")
 	expect(hello.timestamp.scale() == nil, "an untimed frame's timestamp has no scale")
-	expect(try clockNow().checkedDurationSince(hello.created) != nil, "a frame was created before now")
+	expect(clockNow().checkedDurationSince(hello.created) != nil, "a frame was created before now")
 
 	// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
 	// untimed, so a timed frame is refused.
@@ -335,7 +335,7 @@ func script() throws {
 	// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
 	// a JSON document, and a section Swift parses from text, set in the lent catalog and
 	// read back as text.
-	let status = try catalog.jsonSnapshotConfig(
+	var status = try catalog.jsonSnapshotConfig(
 		try publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI))!, MuxJsonConfig.default(), MuxJsonOptions.default())
 	expect(try status.name() == "status", "a JSON snapshot has its track's name")
 	expect(try catalog.isClaimedJsonConfig("status"), "the JSON snapshot claims its name")
