@@ -42,7 +42,11 @@ struct Run {
 
 fn measure<M: Fair + std::fmt::Debug>(run: Run, model: M, property: Property<M>) {
 	let start = Instant::now();
-	let checker = if run.exact { kla::checker(model).exact() } else { kla::checker(model) };
+	let checker = if run.exact {
+		kla::checker(model).exact()
+	} else {
+		kla::checker(model)
+	};
 	let stats = if run.live {
 		checker.live(&[property]).unwrap()
 	} else {
