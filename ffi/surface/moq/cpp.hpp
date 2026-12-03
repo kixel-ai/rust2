@@ -33,13 +33,36 @@ namespace moq {
 #endif
 
 // hang.hpp
-#ifndef MOQ_HPP_CRATE9
-#define MOQ_HPP_CRATE9
+#ifndef MOQ_HPP_CRATE8
+#define MOQ_HPP_CRATE8
 #include "rt.hpp"
 #include "kio.hpp"
 #include "net.hpp"
 #include "serdejson.hpp"
 namespace moq {
+	enum class hang_health_Verdict {
+		unknown = 0,
+		healthy = 1,
+		degraded = 2,
+		unhealthy = 3,
+	};
+	enum class hang_health_Role {
+		publisher = 0,
+		viewer = 1,
+	};
+	enum class hang_health_Reset {
+		decrease = 0,
+		replaced = 1,
+	};
+	enum class hang_health_Input {
+		rtt = 0,
+		loss = 1,
+		headroom = 2,
+		skipped = 3,
+		late = 4,
+		errors = 5,
+		stalled = 6,
+	};
 	enum class hang_catalog_AudioCodecKind {
 		aac = 0,
 		opus = 1,
@@ -61,6 +84,10 @@ namespace moq {
 	enum class hang_catalog_ColorRange {
 		limited = 0,
 		full = 1,
+	};
+	enum class hang_catalog_Orientation {
+		landscape = 0,
+		portrait = 1,
 	};
 	inline constexpr ::std::uint64_t hang_catalog_MAX_SAFE_INTEGER = MOQ_HANG_CATALOG_MAX_SAFE_INTEGER;
 	class RUST2_FFI_CONSUMABLE hang_Catalog {
@@ -102,6 +129,44 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
+	class RUST2_FFI_CONSUMABLE hang_Catalog_Extra {
+		RUST2_FFI_UNCONSUMED hang_Catalog_Extra(hang_Catalog_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_Catalog_Extra &operator=(hang_Catalog_Extra &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_Catalog_Extra clone() const;
+		friend bool operator==(const hang_Catalog_Extra &a, const hang_Catalog_Extra &b);
+		friend bool operator!=(const hang_Catalog_Extra &a, const hang_Catalog_Extra &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_Catalog_Extra default_();
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Video video_get() const;
+		RUST2_FFI_CALLABLE void video_set(::moq::hang_catalog_Video value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Audio audio_get() const;
+		RUST2_FFI_CALLABLE void audio_set(::moq::hang_catalog_Audio value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Timeline sync_get() const;
+		RUST2_FFI_CALLABLE void sync_set(const ::moq::hang_catalog_Timeline &value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Text text_get() const;
+		RUST2_FFI_CALLABLE void text_set(::moq::hang_catalog_Text value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Json json_get() const;
+		RUST2_FFI_CALLABLE void json_set(::moq::hang_catalog_Json value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Binary binary_get() const;
+		RUST2_FFI_CALLABLE void binary_set(::moq::hang_catalog_Binary value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Stats> stats_get() const;
+		RUST2_FFI_CALLABLE void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Echo> echo_get() const;
+		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> include_get() const;
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Extra ext_get() const;
+		RUST2_FFI_CALLABLE void ext_set(::moq::hang_catalog_Extra value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Skipped skipped_get() const;
+		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
+		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
+		static ::moq::result<::moq::hang_Catalog_Extra, ::moq::hang_Error> from_slice(::moq::input v);
+		static ::moq::result<::moq::hang_Catalog_Extra, ::moq::hang_Error> from_reader(::moq::input reader);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
+	};
 	class RUST2_FFI_CONSUMABLE hang_Error {
 		RUST2_FFI_UNCONSUMED hang_Error(hang_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_Error &operator=(hang_Error &&other) noexcept = default;
@@ -122,6 +187,21 @@ namespace moq {
 		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> renditions_get() const;
 		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_stats_Rendition>> value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_stats_Snapshot_string {
+		RUST2_FFI_UNCONSUMED hang_stats_Snapshot_string(hang_stats_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_stats_Snapshot_string &operator=(hang_stats_Snapshot_string &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_stats_Snapshot_string clone() const;
+		friend bool operator==(const hang_stats_Snapshot_string &a, const hang_stats_Snapshot_string &b);
+		friend bool operator!=(const hang_stats_Snapshot_string &a, const hang_stats_Snapshot_string &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_stats_Snapshot_string default_();
+		RUST2_FFI_CALLABLE ::moq::hang_stats_Transport transport_get() const;
+		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> renditions_get() const;
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_stats_Rendition>> value);
+		RUST2_FFI_CALLABLE ::moq::buf ext_get() const;
+		RUST2_FFI_CALLABLE void ext_set(::moq::input value);
 	};
 	class RUST2_FFI_CONSUMABLE hang_stats_Rendition {
 		RUST2_FFI_UNCONSUMED hang_stats_Rendition(hang_stats_Rendition &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -158,6 +238,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE void lost_bytes_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> lost_packets_get() const;
 		RUST2_FFI_CALLABLE void lost_packets_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> sent_bytes_get() const;
+		RUST2_FFI_CALLABLE void sent_bytes_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> uptime_get() const;
+		RUST2_FFI_CALLABLE void uptime_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> age_get() const;
 		RUST2_FFI_CALLABLE void age_set(const ::std::optional<::moq::duration> &value);
 	};
@@ -173,6 +257,21 @@ namespace moq {
 		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_echo_Rendition>> renditions_get() const;
 		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_echo_Rendition>> value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_echo_Snapshot_string {
+		RUST2_FFI_UNCONSUMED hang_echo_Snapshot_string(hang_echo_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_echo_Snapshot_string &operator=(hang_echo_Snapshot_string &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_echo_Snapshot_string clone() const;
+		friend bool operator==(const hang_echo_Snapshot_string &a, const hang_echo_Snapshot_string &b);
+		friend bool operator!=(const hang_echo_Snapshot_string &a, const hang_echo_Snapshot_string &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_echo_Snapshot_string default_();
+		RUST2_FFI_CALLABLE ::moq::hang_stats_Transport transport_get() const;
+		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_echo_Rendition>> renditions_get() const;
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_echo_Rendition>> value);
+		RUST2_FFI_CALLABLE ::moq::buf ext_get() const;
+		RUST2_FFI_CALLABLE void ext_set(::moq::input value);
 	};
 	class RUST2_FFI_CONSUMABLE hang_echo_Rendition {
 		RUST2_FFI_UNCONSUMED hang_echo_Rendition(hang_echo_Rendition &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -214,6 +313,167 @@ namespace moq {
 		RUST2_FFI_CALLABLE void wall_set(const ::moq::clock_Wall &value);
 		static ::moq::hang_echo_Arrival new_(const ::moq::Timestamp &timestamp, const ::moq::clock_Wall &wall);
 	};
+	class RUST2_FFI_CONSUMABLE hang_health_Observer {
+		RUST2_FFI_UNCONSUMED hang_health_Observer(hang_health_Observer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Observer &operator=(hang_health_Observer &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Observer clone() const;
+		friend bool operator==(const hang_health_Observer &a, const hang_health_Observer &b);
+		friend bool operator!=(const hang_health_Observer &a, const hang_health_Observer &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::Path path_get() const;
+		RUST2_FFI_CALLABLE void path_set(::moq::Path value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Identity> identity_get() const;
+		RUST2_FFI_CALLABLE void identity_set(::std::optional<::moq::Identity> value);
+		static ::moq::hang_health_Observer new_(::moq::Path path, ::std::optional<::moq::Identity> identity);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_Report_echo_Snapshot_string {
+		RUST2_FFI_UNCONSUMED hang_health_Report_echo_Snapshot_string(hang_health_Report_echo_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Report_echo_Snapshot_string &operator=(hang_health_Report_echo_Snapshot_string &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Report_echo_Snapshot_string clone() const;
+		friend bool operator==(const hang_health_Report_echo_Snapshot_string &a, const hang_health_Report_echo_Snapshot_string &b);
+		friend bool operator!=(const hang_health_Report_echo_Snapshot_string &a, const hang_health_Report_echo_Snapshot_string &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_health_Observer observer_get() const;
+		RUST2_FFI_CALLABLE void observer_set(::moq::hang_health_Observer value);
+		RUST2_FFI_CALLABLE ::moq::hang_echo_Snapshot_string snapshot_get() const;
+		RUST2_FFI_CALLABLE void snapshot_set(::moq::hang_echo_Snapshot_string value);
+		static ::moq::hang_health_Report_echo_Snapshot_string new_(::moq::hang_health_Observer observer, ::moq::hang_echo_Snapshot_string snapshot);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_Report_stats_Snapshot_string {
+		RUST2_FFI_UNCONSUMED hang_health_Report_stats_Snapshot_string(hang_health_Report_stats_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Report_stats_Snapshot_string &operator=(hang_health_Report_stats_Snapshot_string &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Report_stats_Snapshot_string clone() const;
+		friend bool operator==(const hang_health_Report_stats_Snapshot_string &a, const hang_health_Report_stats_Snapshot_string &b);
+		friend bool operator!=(const hang_health_Report_stats_Snapshot_string &a, const hang_health_Report_stats_Snapshot_string &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_health_Observer observer_get() const;
+		RUST2_FFI_CALLABLE void observer_set(::moq::hang_health_Observer value);
+		RUST2_FFI_CALLABLE ::moq::hang_stats_Snapshot_string snapshot_get() const;
+		RUST2_FFI_CALLABLE void snapshot_set(::moq::hang_stats_Snapshot_string value);
+		static ::moq::hang_health_Report_stats_Snapshot_string new_(::moq::hang_health_Observer observer, ::moq::hang_stats_Snapshot_string snapshot);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_Thresholds {
+		RUST2_FFI_UNCONSUMED hang_health_Thresholds(hang_health_Thresholds &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Thresholds &operator=(hang_health_Thresholds &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Thresholds clone() const;
+		friend bool operator==(const hang_health_Thresholds &a, const hang_health_Thresholds &b);
+		friend bool operator!=(const hang_health_Thresholds &a, const hang_health_Thresholds &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_health_Thresholds default_();
+		RUST2_FFI_CALLABLE ::moq::duration stale_get() const;
+		RUST2_FFI_CALLABLE void stale_set(::moq::duration value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_TransportThresholds transport_get() const;
+		RUST2_FFI_CALLABLE void transport_set(::moq::hang_health_TransportThresholds value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_PublisherThresholds publisher_get() const;
+		RUST2_FFI_CALLABLE void publisher_set(::moq::hang_health_PublisherThresholds value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_ViewerThresholds viewer_get() const;
+		RUST2_FFI_CALLABLE void viewer_set(::moq::hang_health_ViewerThresholds value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_TransportThresholds {
+		RUST2_FFI_UNCONSUMED hang_health_TransportThresholds(hang_health_TransportThresholds &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_TransportThresholds &operator=(hang_health_TransportThresholds &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_TransportThresholds clone() const;
+		friend bool operator==(const hang_health_TransportThresholds &a, const hang_health_TransportThresholds &b);
+		friend bool operator!=(const hang_health_TransportThresholds &a, const hang_health_TransportThresholds &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_duration rtt_get() const;
+		RUST2_FFI_CALLABLE void rtt_set(const ::moq::hang_health_Limits_duration &value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 loss_get() const;
+		RUST2_FFI_CALLABLE void loss_set(const ::moq::hang_health_Limits_f64 &value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 headroom_get() const;
+		RUST2_FFI_CALLABLE void headroom_set(const ::moq::hang_health_Limits_f64 &value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_PublisherThresholds {
+		RUST2_FFI_UNCONSUMED hang_health_PublisherThresholds(hang_health_PublisherThresholds &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_PublisherThresholds &operator=(hang_health_PublisherThresholds &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_PublisherThresholds clone() const;
+		friend bool operator==(const hang_health_PublisherThresholds &a, const hang_health_PublisherThresholds &b);
+		friend bool operator!=(const hang_health_PublisherThresholds &a, const hang_health_PublisherThresholds &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 skipped_get() const;
+		RUST2_FFI_CALLABLE void skipped_set(const ::moq::hang_health_Limits_f64 &value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_ViewerThresholds {
+		RUST2_FFI_UNCONSUMED hang_health_ViewerThresholds(hang_health_ViewerThresholds &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_ViewerThresholds &operator=(hang_health_ViewerThresholds &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_ViewerThresholds clone() const;
+		friend bool operator==(const hang_health_ViewerThresholds &a, const hang_health_ViewerThresholds &b);
+		friend bool operator!=(const hang_health_ViewerThresholds &a, const hang_health_ViewerThresholds &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 late_get() const;
+		RUST2_FFI_CALLABLE void late_set(const ::moq::hang_health_Limits_f64 &value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 errors_get() const;
+		RUST2_FFI_CALLABLE void errors_set(const ::moq::hang_health_Limits_f64 &value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 stalled_get() const;
+		RUST2_FFI_CALLABLE void stalled_set(const ::moq::hang_health_Limits_f64 &value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_Evidence {
+		RUST2_FFI_UNCONSUMED hang_health_Evidence(hang_health_Evidence &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Evidence &operator=(hang_health_Evidence &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Evidence clone() const;
+		friend bool operator==(const hang_health_Evidence &a, const hang_health_Evidence &b);
+		friend bool operator!=(const hang_health_Evidence &a, const hang_health_Evidence &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_health_Input input_get() const;
+		RUST2_FFI_CALLABLE void input_set(::moq::hang_health_Input value);
+		RUST2_FFI_CALLABLE ::std::optional<double> value_get() const;
+		RUST2_FFI_CALLABLE void value_set(const ::std::optional<double> &value);
+		RUST2_FFI_CALLABLE ::moq::hang_health_Verdict verdict_get() const;
+		RUST2_FFI_CALLABLE void verdict_set(::moq::hang_health_Verdict value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_Connection {
+		RUST2_FFI_UNCONSUMED hang_health_Connection(hang_health_Connection &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Connection &operator=(hang_health_Connection &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Connection clone() const;
+		friend bool operator==(const hang_health_Connection &a, const hang_health_Connection &b);
+		friend bool operator!=(const hang_health_Connection &a, const hang_health_Connection &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_health_Connection default_();
+		RUST2_FFI_CALLABLE ::moq::hang_health_Verdict verdict_get() const;
+		RUST2_FFI_CALLABLE void verdict_set(::moq::hang_health_Verdict value);
+		RUST2_FFI_CALLABLE ::std::vector<::moq::hang_health_Evidence> evidence_get() const;
+		RUST2_FFI_CALLABLE void evidence_set(::std::vector<::moq::hang_health_Evidence> value);
+		RUST2_FFI_CALLABLE bool stale_get() const;
+		RUST2_FFI_CALLABLE void stale_set(bool value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> lost_bytes_get() const;
+		RUST2_FFI_CALLABLE void lost_bytes_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> lost_packets_get() const;
+		RUST2_FFI_CALLABLE void lost_packets_set(const ::std::optional<::std::uint64_t> &value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_health_Rendition {
+		RUST2_FFI_UNCONSUMED hang_health_Rendition(hang_health_Rendition &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_health_Rendition &operator=(hang_health_Rendition &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_health_Rendition clone() const;
+		friend bool operator==(const hang_health_Rendition &a, const hang_health_Rendition &b);
+		friend bool operator!=(const hang_health_Rendition &a, const hang_health_Rendition &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_health_Rendition default_();
+		RUST2_FFI_CALLABLE ::moq::hang_health_Verdict verdict_get() const;
+		RUST2_FFI_CALLABLE void verdict_set(::moq::hang_health_Verdict value);
+		RUST2_FFI_CALLABLE ::std::vector<::moq::hang_health_Evidence> evidence_get() const;
+		RUST2_FFI_CALLABLE void evidence_set(::std::vector<::moq::hang_health_Evidence> value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> frames_get() const;
+		RUST2_FFI_CALLABLE void frames_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bytes_get() const;
+		RUST2_FFI_CALLABLE void bytes_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bitrate_get() const;
+		RUST2_FFI_CALLABLE void bitrate_set(const ::std::optional<::std::uint64_t> &value);
+	};
+	class RUST2_FFI_CONSUMABLE hang_catalog_Extra {
+		RUST2_FFI_UNCONSUMED hang_catalog_Extra(hang_catalog_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		hang_catalog_Extra &operator=(hang_catalog_Extra &&other) noexcept = default;
+		RUST2_FFI_CALLABLE hang_catalog_Extra clone() const;
+		friend bool operator==(const hang_catalog_Extra &a, const hang_catalog_Extra &b);
+		friend bool operator!=(const hang_catalog_Extra &a, const hang_catalog_Extra &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static hang_catalog_Extra default_();
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> get(::moq::input name) const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::Json>> iter() const;
+		RUST2_FFI_CALLABLE ::std::size_t len() const;
+		RUST2_FFI_CALLABLE bool is_empty() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> set(::moq::input name, ::moq::Json value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> remove(::moq::input name);
+	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Skipped {
 		RUST2_FFI_UNCONSUMED hang_catalog_Skipped(hang_catalog_Skipped &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_catalog_Skipped &operator=(hang_catalog_Skipped &&other) noexcept = default;
@@ -241,6 +501,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED hang_catalog_Consumer(hang_catalog_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_catalog_Consumer &operator=(hang_catalog_Consumer &&other) noexcept = default;
 		static ::moq::hang_catalog_Consumer new_(::moq::track_Consumer track, ::moq::duration delay);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Consumer_poll_info_future poll_info();
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Consumer_poll_next_future poll_next();
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Audio {
@@ -270,8 +531,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
 		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_AudioCodec codec_get() const;
@@ -324,8 +583,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Mode mode_get() const;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> mime_get() const;
@@ -369,8 +626,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::path_Relative broadcast_get() const;
 		RUST2_FFI_CALLABLE void broadcast_set(::moq::path_Relative value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		static ::moq::hang_catalog_Include new_(::moq::path_Relative broadcast);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Json {
@@ -398,8 +653,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Mode mode_get() const;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> schema_get() const;
@@ -450,8 +703,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_TextFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(const ::moq::hang_catalog_TextFormat &value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_TextRole role_get() const;
@@ -533,6 +784,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE bool is_empty() const;
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> enabled() const;
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> ranked() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Orientation> orientation(const ::moq::hang_catalog_VideoConfig &config) const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> set_properties(::moq::hang_catalog_VideoProperties properties);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_VideoProperties {
@@ -561,8 +813,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
 		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_VideoCodec codec_get() const;
@@ -606,6 +856,19 @@ namespace moq {
 		static ::moq::hang_catalog_VideoConfig new_(const ::moq::hang_catalog_VideoCodec &codec);
 		RUST2_FFI_CALLABLE bool same_identity(const ::moq::hang_catalog_VideoConfig &other) const;
 	};
+	class RUST2_FFI_CONSUMABLE moq_json_Timed_Catalog_Extra {
+		RUST2_FFI_UNCONSUMED moq_json_Timed_Catalog_Extra(moq_json_Timed_Catalog_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		moq_json_Timed_Catalog_Extra &operator=(moq_json_Timed_Catalog_Extra &&other) noexcept = default;
+		RUST2_FFI_CALLABLE moq_json_Timed_Catalog_Extra clone() const;
+		friend bool operator==(const moq_json_Timed_Catalog_Extra &a, const moq_json_Timed_Catalog_Extra &b);
+		friend bool operator!=(const moq_json_Timed_Catalog_Extra &a, const moq_json_Timed_Catalog_Extra &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_Catalog_Extra value_get() const;
+		RUST2_FFI_CALLABLE void value_set(::moq::hang_Catalog_Extra value);
+		RUST2_FFI_CALLABLE ::moq::Timestamp at_get() const;
+		RUST2_FFI_CALLABLE void at_set(const ::moq::Timestamp &value);
+		static ::moq::moq_json_Timed_Catalog_Extra new_(::moq::hang_Catalog_Extra value, const ::moq::Timestamp &at);
+	};
 	class RUST2_FFI_CONSUMABLE moq_json_Timed_Catalog {
 		RUST2_FFI_UNCONSUMED moq_json_Timed_Catalog(moq_json_Timed_Catalog &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_json_Timed_Catalog &operator=(moq_json_Timed_Catalog &&other) noexcept = default;
@@ -619,6 +882,20 @@ namespace moq {
 		RUST2_FFI_CALLABLE void at_set(const ::moq::Timestamp &value);
 		static ::moq::moq_json_Timed_Catalog new_(::moq::hang_Catalog value, const ::moq::Timestamp &at);
 	};
+	struct hang_health_Limits_f64 {
+		double degraded;
+		double unhealthy;
+		friend bool operator==(const hang_health_Limits_f64 &a, const hang_health_Limits_f64 &b);
+		friend bool operator!=(const hang_health_Limits_f64 &a, const hang_health_Limits_f64 &b);
+		::moq::buf debug() const;
+	};
+	struct hang_health_Limits_duration {
+		::moq::duration degraded;
+		::moq::duration unhealthy;
+		friend bool operator==(const hang_health_Limits_duration &a, const hang_health_Limits_duration &b);
+		friend bool operator!=(const hang_health_Limits_duration &a, const hang_health_Limits_duration &b);
+		::moq::buf debug() const;
+	};
 	struct hang_catalog_AAC {
 		::std::uint8_t profile;
 		friend bool operator==(const hang_catalog_AAC &a, const hang_catalog_AAC &b);
@@ -630,9 +907,8 @@ namespace moq {
 		friend bool operator==(const hang_catalog_Clock &a, const hang_catalog_Clock &b);
 		friend bool operator!=(const hang_catalog_Clock &a, const hang_catalog_Clock &b);
 		::moq::buf debug() const;
-		::moq::Timestamp wall_get() const;
-		void wall_set(const ::moq::Timestamp &value);
 		static ::moq::result<::moq::hang_catalog_Clock, ::moq::hang_Error> new_(const ::moq::Timestamp &wall);
+		::moq::Timestamp wall() const;
 		::moq::result<::moq::clock_Wall, ::moq::hang_Error> wall_clock(const ::moq::Timestamp &pts) const;
 	};
 	class hang_catalog_Priorities {
@@ -820,6 +1096,8 @@ namespace moq {
 	struct hang_catalog_Stereo_Unknown {
 		::moq::buf _0;
 	};
+	inline bool operator==(const hang_health_Limits_f64 &a, const hang_health_Limits_f64 &b);
+	inline bool operator==(const hang_health_Limits_duration &a, const hang_health_Limits_duration &b);
 	inline bool operator==(const hang_catalog_AAC &a, const hang_catalog_AAC &b);
 	inline bool operator==(const hang_catalog_Clock &a, const hang_catalog_Clock &b);
 	inline bool operator==(const hang_catalog_Priorities &a, const hang_catalog_Priorities &b);
@@ -831,6 +1109,26 @@ namespace moq {
 	inline bool operator==(const hang_catalog_H265 &a, const hang_catalog_H265 &b);
 	inline bool operator==(const hang_catalog_VP9 &a, const hang_catalog_VP9 &b);
 	inline bool operator==(const hang_catalog_Display &a, const hang_catalog_Display &b);
+	inline bool operator==(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	inline bool operator!=(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	inline bool operator<(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	inline bool operator<=(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	inline bool operator>(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	inline bool operator>=(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
+	#endif
+	inline ::moq::buf hang_health_Verdict_debug(::moq::hang_health_Verdict self);
+	inline hang_health_Verdict hang_health_Verdict_default();
+	inline bool operator==(::moq::hang_health_Role a, ::moq::hang_health_Role b);
+	inline bool operator!=(::moq::hang_health_Role a, ::moq::hang_health_Role b);
+	inline ::moq::buf hang_health_Role_debug(::moq::hang_health_Role self);
+	inline bool operator==(::moq::hang_health_Reset a, ::moq::hang_health_Reset b);
+	inline bool operator!=(::moq::hang_health_Reset a, ::moq::hang_health_Reset b);
+	inline ::moq::buf hang_health_Reset_debug(::moq::hang_health_Reset self);
+	inline bool operator==(::moq::hang_health_Input a, ::moq::hang_health_Input b);
+	inline bool operator!=(::moq::hang_health_Input a, ::moq::hang_health_Input b);
+	inline ::moq::buf hang_health_Input_debug(::moq::hang_health_Input self);
 	inline bool operator==(const ::moq::hang_catalog_AudioCodec &a, const ::moq::hang_catalog_AudioCodec &b);
 	inline bool operator!=(const ::moq::hang_catalog_AudioCodec &a, const ::moq::hang_catalog_AudioCodec &b);
 	inline ::moq::buf hang_catalog_AudioCodec_to_string(const ::moq::hang_catalog_AudioCodec &self);
@@ -872,6 +1170,10 @@ namespace moq {
 	inline bool operator!=(const ::moq::hang_catalog_Stereo &a, const ::moq::hang_catalog_Stereo &b);
 	inline ::moq::buf hang_catalog_Stereo_to_string(const ::moq::hang_catalog_Stereo &self);
 	inline ::moq::buf hang_catalog_Stereo_debug(const ::moq::hang_catalog_Stereo &self);
+	inline bool operator==(::moq::hang_catalog_Orientation a, ::moq::hang_catalog_Orientation b);
+	inline bool operator!=(::moq::hang_catalog_Orientation a, ::moq::hang_catalog_Orientation b);
+	inline ::moq::buf hang_catalog_Orientation_debug(::moq::hang_catalog_Orientation self);
+	inline ::std::optional<::moq::hang_catalog_Orientation> hang_catalog_Orientation_of(::std::uint32_t width, ::std::uint32_t height);
 	inline ::moq::buf hang_echo_SUFFIX();
 	inline ::moq::buf hang_echo_TRACK();
 	inline bool hang_echo_is_echo(const ::moq::Path &path);
@@ -883,8 +1185,8 @@ namespace moq {
 #endif
 
 // json.hpp
-#ifndef MOQ_HPP_CRATE8
-#define MOQ_HPP_CRATE8
+#ifndef MOQ_HPP_CRATE7
+#define MOQ_HPP_CRATE7
 #include "rt.hpp"
 #include "net.hpp"
 #include "serdejson.hpp"
@@ -931,6 +1233,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE Waiter clone() const;
 		static ::moq::Waiter new_(const ::moq::waker &waker_);
 		static ::moq::Waiter noop();
+		RUST2_FFI_CALLABLE bool is_noop() const;
 		RUST2_FFI_CALLABLE void register_(::moq::WaiterList &list) const;
 		RUST2_FFI_CALLABLE ::moq::waker waker() const;
 		RUST2_FFI_CALLABLE ::moq::waker context() const;
@@ -959,6 +1262,7 @@ namespace moq {
 		static ::moq::clock_Clock current();
 		RUST2_FFI_CALLABLE ::moq::clock_Instant now() const;
 		RUST2_FFI_CALLABLE ::moq::clock_Wall wall() const;
+		RUST2_FFI_CALLABLE ::moq::duration suspended() const;
 	};
 	class RUST2_FFI_CONSUMABLE clock_Deadline {
 		RUST2_FFI_UNCONSUMED clock_Deadline(clock_Deadline &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -997,8 +1301,11 @@ namespace moq {
 		static ::moq::clock_Manual new_();
 		RUST2_FFI_CALLABLE ::moq::clock_Instant now() const;
 		RUST2_FFI_CALLABLE ::moq::clock_Wall wall() const;
+		RUST2_FFI_CALLABLE ::moq::duration suspended() const;
 		RUST2_FFI_CALLABLE void advance(::moq::duration duration_);
 		RUST2_FFI_CALLABLE void step_wall(const ::moq::clock_Wall &wall);
+		RUST2_FFI_CALLABLE void set_drift(::std::int32_t ppm);
+		RUST2_FFI_CALLABLE void suspend(::moq::duration duration_);
 	};
 	class RUST2_FFI_CONSUMABLE clock_Rng {
 		RUST2_FFI_UNCONSUMED clock_Rng(clock_Rng &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1065,7 +1372,7 @@ namespace moq {
 		friend bool operator>=(const clock_Wall &a, const clock_Wall &b);
 		::moq::buf debug() const;
 		static ::moq::clock_Wall UNIX_EPOCH();
-		static ::moq::clock_Wall MOQ_EPOCH();
+		static ::moq::clock_Wall from_unix_secs(::std::uint64_t secs);
 		static ::moq::clock_Wall now();
 		::std::optional<::moq::duration> checked_duration_since(const ::moq::clock_Wall &earlier) const;
 		::moq::duration saturating_duration_since(const ::moq::clock_Wall &earlier) const;
@@ -1110,9 +1417,109 @@ namespace moq {
 }
 #endif
 
-// mux.hpp
+// kuic.hpp
+#ifndef MOQ_HPP_CRATE13
+#define MOQ_HPP_CRATE13
+#include "rt.hpp"
+namespace moq {
+	class RUST2_FFI_CONSUMABLE kuic_Limits {
+		RUST2_FFI_UNCONSUMED kuic_Limits(kuic_Limits &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		kuic_Limits &operator=(kuic_Limits &&other) noexcept = default;
+		RUST2_FFI_CALLABLE kuic_Limits clone() const;
+		friend bool operator==(const kuic_Limits &a, const kuic_Limits &b);
+		friend bool operator!=(const kuic_Limits &a, const kuic_Limits &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static kuic_Limits default_();
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> max_streams_get() const;
+		RUST2_FFI_CALLABLE void max_streams_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> receive_window_get() const;
+		RUST2_FFI_CALLABLE void receive_window_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> stream_receive_window_get() const;
+		RUST2_FFI_CALLABLE void stream_receive_window_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> send_window_get() const;
+		RUST2_FFI_CALLABLE void send_window_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::kuic_Rate> receive_rate_get() const;
+		RUST2_FFI_CALLABLE void receive_rate_set(const ::std::optional<::moq::kuic_Rate> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::kuic_Rate> send_rate_get() const;
+		RUST2_FFI_CALLABLE void send_rate_set(const ::std::optional<::moq::kuic_Rate> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> ping_interval_get() const;
+		RUST2_FFI_CALLABLE void ping_interval_set(const ::std::optional<::moq::duration> &value);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> validate() const;
+	};
+	struct kuic_Rate_Unlimited {
+	};
+	struct kuic_Rate_BytesPerSecond {
+		::std::uint64_t _0;
+	};
+	inline bool operator==(const ::moq::kuic_Rate &a, const ::moq::kuic_Rate &b);
+	inline bool operator!=(const ::moq::kuic_Rate &a, const ::moq::kuic_Rate &b);
+	inline ::moq::buf kuic_Rate_debug(const ::moq::kuic_Rate &self);
+}
+#endif
+
+// kuicsock.hpp
 #ifndef MOQ_HPP_CRATE10
 #define MOQ_HPP_CRATE10
+#include "rt.hpp"
+#include "kio.hpp"
+namespace moq {
+	enum class kuic_sock_demux_Discard {
+		stun = 0,
+		unknown = 1,
+		unclaimed = 2,
+		overflow = 3,
+	};
+	enum class kuic_sock_udp_EcnCodepoint {
+		ect0 = 2,
+		ect1 = 1,
+		ce = 3,
+	};
+	class RUST2_FFI_CONSUMABLE kuic_sock_admission_Admission {
+		RUST2_FFI_UNCONSUMED kuic_sock_admission_Admission(kuic_sock_admission_Admission &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		kuic_sock_admission_Admission &operator=(kuic_sock_admission_Admission &&other) noexcept = default;
+		RUST2_FFI_UNCONSUMED kuic_sock_admission_Admission(const kuic_sock_admission_Admission &other) = default;
+		kuic_sock_admission_Admission &operator=(const kuic_sock_admission_Admission &other) = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static kuic_sock_admission_Admission default_();
+		RUST2_FFI_CALLABLE ::std::optional<::moq::kuic_sock_admission_Admitted> enter() const;
+		RUST2_FFI_CALLABLE void drain() const;
+		RUST2_FFI_CALLABLE ::moq::kuic_sock_admission_Admission_close_future close() const;
+	};
+	class RUST2_FFI_CONSUMABLE kuic_sock_admission_Admitted {
+		RUST2_FFI_UNCONSUMED kuic_sock_admission_Admitted(kuic_sock_admission_Admitted &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		kuic_sock_admission_Admitted &operator=(kuic_sock_admission_Admitted &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+	};
+	class RUST2_FFI_CONSUMABLE kuic_sock_demux_Counters {
+		RUST2_FFI_UNCONSUMED kuic_sock_demux_Counters(kuic_sock_demux_Counters &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		kuic_sock_demux_Counters &operator=(kuic_sock_demux_Counters &&other) noexcept = default;
+		RUST2_FFI_UNCONSUMED kuic_sock_demux_Counters(const kuic_sock_demux_Counters &other) = default;
+		kuic_sock_demux_Counters &operator=(const kuic_sock_demux_Counters &other) = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static kuic_sock_demux_Counters default_();
+		RUST2_FFI_CALLABLE void discard(::moq::kuic_sock_demux_Discard reason) const;
+		RUST2_FFI_CALLABLE ::std::uint64_t get(::moq::kuic_sock_demux_Discard reason) const;
+	};
+	class RUST2_FFI_CONSUMABLE kuic_sock_demux_Pin {
+		RUST2_FFI_UNCONSUMED kuic_sock_demux_Pin(kuic_sock_demux_Pin &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		kuic_sock_demux_Pin &operator=(kuic_sock_demux_Pin &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+	};
+	inline bool operator==(::moq::kuic_sock_demux_Discard a, ::moq::kuic_sock_demux_Discard b);
+	inline bool operator!=(::moq::kuic_sock_demux_Discard a, ::moq::kuic_sock_demux_Discard b);
+	inline ::moq::buf kuic_sock_demux_Discard_debug(::moq::kuic_sock_demux_Discard self);
+	inline ::std::vector<::moq::kuic_sock_demux_Discard> kuic_sock_demux_Discard_ALL();
+	inline ::moq::buf kuic_sock_demux_Discard_as_str(::moq::kuic_sock_demux_Discard self);
+	inline bool operator==(::moq::kuic_sock_udp_EcnCodepoint a, ::moq::kuic_sock_udp_EcnCodepoint b);
+	inline bool operator!=(::moq::kuic_sock_udp_EcnCodepoint a, ::moq::kuic_sock_udp_EcnCodepoint b);
+	inline ::moq::buf kuic_sock_udp_EcnCodepoint_debug(::moq::kuic_sock_udp_EcnCodepoint self);
+	inline ::std::optional<::moq::kuic_sock_udp_EcnCodepoint> kuic_sock_udp_EcnCodepoint_from_bits(::std::uint8_t x);
+}
+#endif
+
+// mux.hpp
+#ifndef MOQ_HPP_CRATE9
+#define MOQ_HPP_CRATE9
 #include "rt.hpp"
 #include "hang.hpp"
 #include "kio.hpp"
@@ -1148,9 +1555,9 @@ namespace moq {
 	};
 	enum class mux_import_VideoFormat {
 		avc1 = 0,
-		avc3 = 1,
+		h264 = 1,
 		hvc1 = 2,
-		hev1 = 3,
+		h265 = 3,
 		av01 = 4,
 		vp8 = 5,
 		vp9 = 6,
@@ -1186,44 +1593,6 @@ namespace moq {
 		audio = 1,
 		video = 2,
 		data = 0,
-	};
-	class RUST2_FFI_CONSUMABLE hang_Catalog_Extra {
-		RUST2_FFI_UNCONSUMED hang_Catalog_Extra(hang_Catalog_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		hang_Catalog_Extra &operator=(hang_Catalog_Extra &&other) noexcept = default;
-		RUST2_FFI_CALLABLE hang_Catalog_Extra clone() const;
-		friend bool operator==(const hang_Catalog_Extra &a, const hang_Catalog_Extra &b);
-		friend bool operator!=(const hang_Catalog_Extra &a, const hang_Catalog_Extra &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static hang_Catalog_Extra default_();
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Video video_get() const;
-		RUST2_FFI_CALLABLE void video_set(::moq::hang_catalog_Video value);
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Audio audio_get() const;
-		RUST2_FFI_CALLABLE void audio_set(::moq::hang_catalog_Audio value);
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Timeline sync_get() const;
-		RUST2_FFI_CALLABLE void sync_set(const ::moq::hang_catalog_Timeline &value);
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Text text_get() const;
-		RUST2_FFI_CALLABLE void text_set(::moq::hang_catalog_Text value);
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Json json_get() const;
-		RUST2_FFI_CALLABLE void json_set(::moq::hang_catalog_Json value);
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Binary binary_get() const;
-		RUST2_FFI_CALLABLE void binary_set(::moq::hang_catalog_Binary value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Stats> stats_get() const;
-		RUST2_FFI_CALLABLE void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Echo> echo_get() const;
-		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> include_get() const;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
-		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Extra ext_get() const;
-		RUST2_FFI_CALLABLE void ext_set(::moq::mux_catalog_hang_Extra value);
-		RUST2_FFI_CALLABLE ::moq::hang_catalog_Skipped skipped_get() const;
-		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
-		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
-		static ::moq::result<::moq::hang_Catalog_Extra, ::moq::hang_Error> from_slice(::moq::input v);
-		static ::moq::result<::moq::hang_Catalog_Extra, ::moq::hang_Error> from_reader(::moq::input reader);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
 	class RUST2_FFI_CONSUMABLE hang_Catalog_Ext {
 		RUST2_FFI_UNCONSUMED hang_Catalog_Ext(hang_Catalog_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1332,10 +1701,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_Source_catalog_Ext_future catalog_Ext(::moq::mux_catalog_CatalogFormat format) const;
 		RUST2_FFI_CALLABLE ::moq::mux_Source_catalog_unit_future catalog_unit(::moq::mux_catalog_CatalogFormat format) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Path> resolve_reference(const ::moq::path_Relative *rel) const;
-		RUST2_FFI_CALLABLE ::moq::mux_Source_resolve_future resolve(const ::moq::path_Relative *rel, const ::moq::Instance *instance) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_Binding, ::moq::mux_Error> bind(const ::moq::path_Relative *rel, const ::moq::Instance *instance) const;
-		RUST2_FFI_CALLABLE ::moq::mux_Source_subscribe_track_future subscribe_track(const ::moq::path_Relative *rel, const ::moq::Instance *instance, ::moq::input name) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_follow_Instances, ::moq::mux_Error> follow(const ::moq::path_Relative *rel, const ::moq::Instance *instance) const;
+		RUST2_FFI_CALLABLE ::moq::mux_Source_resolve_future resolve(const ::moq::path_Relative *rel) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_Binding, ::moq::mux_Error> bind(const ::moq::path_Relative *rel) const;
+		RUST2_FFI_CALLABLE ::moq::mux_Source_subscribe_track_future subscribe_track(const ::moq::path_Relative *rel, ::moq::input name) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_follow_Identities, ::moq::mux_Error> follow(const ::moq::path_Relative *rel) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_Error {
 		RUST2_FFI_UNCONSUMED mux_Error(mux_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1469,8 +1838,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> include_get() const;
 		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
-		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Extra ext_get() const;
-		RUST2_FFI_CALLABLE void ext_set(::moq::mux_catalog_hang_Extra value);
+		RUST2_FFI_CALLABLE ::moq::hang_catalog_Extra ext_get() const;
+		RUST2_FFI_CALLABLE void ext_set(::moq::hang_catalog_Extra value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Skipped skipped_get() const;
 		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
@@ -1518,29 +1887,41 @@ namespace moq {
 		static ::moq::result<::moq::mux_catalog_Producer, ::moq::mux_Error> new_(::moq::broadcast_Producer &broadcast, ::moq::mux_catalog_Config config);
 		RUST2_FFI_CALLABLE ::moq::track_Info track_info(::std::int8_t priority) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
-		template <class F0> RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> mutate(F0 &&f);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_catalog_Guard, ::moq::mux_Error> modify();
+		template <class F0> RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> mutate(F0 &&f, const ::moq::Timestamp &timestamp);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_catalog_Guard, ::moq::mux_Error> modify(const ::moq::Timestamp &timestamp);
+		RUST2_FFI_CALLABLE ::moq::Timestamp next_timestamp() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog snapshot() const;
 		RUST2_FFI_CALLABLE ::moq::mux_Clock clock() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Timebase timebase() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Reserved reserve() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> video_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> video_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> video_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> video_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_VideoConfig, ::moq::mux_Error> video_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> video_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> audio_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> video_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> audio_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> audio_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_AudioConfig, ::moq::mux_Error> audio_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_AudioConfig, ::moq::mux_Error> audio_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> audio_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> text_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> audio_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> text_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> text_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_TextConfig, ::moq::mux_Error> text_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_TextConfig, ::moq::mux_Error> text_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> text_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_JsonConfig, ::moq::mux_Error> track_Container_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_BinaryConfig, ::moq::mux_Error> track_Container_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> track_Container_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> track_Container_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> track_Container_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> text_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_JsonConfig, ::moq::mux_Error> track_hang_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_BinaryConfig, ::moq::mux_Error> track_hang_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> track_hang_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> track_hang_Wire_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> track_hang_Wire_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_JsonConfig, ::moq::mux_Error> track_cts_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_BinaryConfig, ::moq::mux_Error> track_cts_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> track_cts_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> track_cts_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> track_cts_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_JsonConfig, ::moq::mux_Error> track_fmp4_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_BinaryConfig, ::moq::mux_Error> track_fmp4_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> track_fmp4_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
@@ -1556,6 +1937,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> track_loc_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> track_loc_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> track_loc_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_JsonConfig, ::moq::mux_Error> track_raw_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_BinaryConfig, ::moq::mux_Error> track_raw_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::moq::input name) const;
@@ -1577,29 +1963,41 @@ namespace moq {
 		static ::moq::result<::moq::mux_catalog_Producer_Extra, ::moq::mux_Error> new_(::moq::broadcast_Producer &broadcast, ::moq::mux_catalog_Config_Extra config);
 		RUST2_FFI_CALLABLE ::moq::track_Info track_info(::std::int8_t priority) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
-		template <class F0> RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> mutate(F0 &&f);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_catalog_Guard_Extra, ::moq::mux_Error> modify();
+		template <class F0> RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> mutate(F0 &&f, const ::moq::Timestamp &timestamp);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_catalog_Guard_Extra, ::moq::mux_Error> modify(const ::moq::Timestamp &timestamp);
+		RUST2_FFI_CALLABLE ::moq::Timestamp next_timestamp() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog_Extra snapshot() const;
 		RUST2_FFI_CALLABLE ::moq::mux_Clock clock() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Timebase_Extra timebase() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Reserved_Extra reserve() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> video_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> video_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> video_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> video_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_VideoConfig, ::moq::mux_Error> video_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> video_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> audio_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> video_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> audio_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> audio_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_AudioConfig, ::moq::mux_Error> audio_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_AudioConfig, ::moq::mux_Error> audio_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> audio_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> text_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> audio_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> text_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> text_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_TextConfig, ::moq::mux_Error> text_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_TextConfig, ::moq::mux_Error> text_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> text_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_JsonConfig, ::moq::mux_Error> track_Container_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_BinaryConfig, ::moq::mux_Error> track_Container_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> track_Container_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> track_Container_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> track_Container_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> text_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_JsonConfig, ::moq::mux_Error> track_hang_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_BinaryConfig, ::moq::mux_Error> track_hang_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> track_hang_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> track_hang_Wire_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> track_hang_Wire_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_JsonConfig, ::moq::mux_Error> track_cts_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_BinaryConfig, ::moq::mux_Error> track_cts_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> track_cts_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> track_cts_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> track_cts_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_JsonConfig, ::moq::mux_Error> track_fmp4_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_BinaryConfig, ::moq::mux_Error> track_fmp4_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> track_fmp4_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
@@ -1615,6 +2013,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> track_loc_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> track_loc_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> track_loc_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_JsonConfig, ::moq::mux_Error> track_raw_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_BinaryConfig, ::moq::mux_Error> track_raw_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::moq::input name) const;
@@ -1636,29 +2039,41 @@ namespace moq {
 		static ::moq::result<::moq::mux_catalog_Producer_Ext, ::moq::mux_Error> new_(::moq::broadcast_Producer &broadcast, ::moq::mux_catalog_Config_Ext config);
 		RUST2_FFI_CALLABLE ::moq::track_Info track_info(::std::int8_t priority) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
-		template <class F0> RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> mutate(F0 &&f);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_catalog_Guard_Ext, ::moq::mux_Error> modify();
+		template <class F0> RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> mutate(F0 &&f, const ::moq::Timestamp &timestamp);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_catalog_Guard_Ext, ::moq::mux_Error> modify(const ::moq::Timestamp &timestamp);
+		RUST2_FFI_CALLABLE ::moq::Timestamp next_timestamp() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog_Ext snapshot() const;
 		RUST2_FFI_CALLABLE ::moq::mux_Clock clock() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Timebase_Ext timebase() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Reserved_Ext reserve() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> video_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> video_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> video_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> video_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_VideoConfig, ::moq::mux_Error> video_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> video_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> audio_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> video_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> audio_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> audio_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_AudioConfig, ::moq::mux_Error> audio_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_AudioConfig, ::moq::mux_Error> audio_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> audio_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> text_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> audio_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> text_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> text_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_TextConfig, ::moq::mux_Error> text_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_TextConfig, ::moq::mux_Error> text_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> text_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_JsonConfig, ::moq::mux_Error> track_Container_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_BinaryConfig, ::moq::mux_Error> track_Container_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> track_Container_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> track_Container_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> track_Container_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> text_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_JsonConfig, ::moq::mux_Error> track_hang_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_BinaryConfig, ::moq::mux_Error> track_hang_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> track_hang_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> track_hang_Wire_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> track_hang_Wire_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_JsonConfig, ::moq::mux_Error> track_cts_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_BinaryConfig, ::moq::mux_Error> track_cts_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> track_cts_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> track_cts_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> track_cts_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_JsonConfig, ::moq::mux_Error> track_fmp4_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_BinaryConfig, ::moq::mux_Error> track_fmp4_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> track_fmp4_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
@@ -1674,6 +2089,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> track_loc_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> track_loc_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> track_loc_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_JsonConfig, ::moq::mux_Error> track_raw_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_BinaryConfig, ::moq::mux_Error> track_raw_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::moq::input name) const;
@@ -1692,22 +2112,22 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_catalog_Timebase(mux_catalog_Timebase &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_Timebase &operator=(mux_catalog_Timebase &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_catalog_Timebase clone() const;
-		RUST2_FFI_CALLABLE ::moq::mux_catalog_Reserved reserve() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> place(const ::moq::Timestamp &pts, const ::moq::clock_Wall &wall) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> shift(const ::moq::Timestamp &pts) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_Timebase_Extra {
 		RUST2_FFI_UNCONSUMED mux_catalog_Timebase_Extra(mux_catalog_Timebase_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_Timebase_Extra &operator=(mux_catalog_Timebase_Extra &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_catalog_Timebase_Extra clone() const;
-		RUST2_FFI_CALLABLE ::moq::mux_catalog_Reserved_Extra reserve() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> place(const ::moq::Timestamp &pts, const ::moq::clock_Wall &wall) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> shift(const ::moq::Timestamp &pts) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_Timebase_Ext {
 		RUST2_FFI_UNCONSUMED mux_catalog_Timebase_Ext(mux_catalog_Timebase_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_Timebase_Ext &operator=(mux_catalog_Timebase_Ext &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_catalog_Timebase_Ext clone() const;
-		RUST2_FFI_CALLABLE ::moq::mux_catalog_Reserved_Ext reserve() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> place(const ::moq::Timestamp &pts, const ::moq::clock_Wall &wall) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> shift(const ::moq::Timestamp &pts) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_Reserved {
 		RUST2_FFI_UNCONSUMED mux_catalog_Reserved(mux_catalog_Reserved &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1715,23 +2135,34 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_catalog_Reserved clone() const;
 		RUST2_FFI_CONSUMES ::moq::mux_catalog_Reserved with_interval(const ::std::optional<::moq::duration> &interval) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Info track_info(::std::int8_t priority) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> video_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> video_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> video_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> video_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_VideoConfig, ::moq::mux_Error> video_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> video_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> audio_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> video_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> audio_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> audio_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_AudioConfig, ::moq::mux_Error> audio_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_AudioConfig, ::moq::mux_Error> audio_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> audio_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> text_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> audio_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> text_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> text_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_TextConfig, ::moq::mux_Error> text_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_TextConfig, ::moq::mux_Error> text_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> text_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_JsonConfig, ::moq::mux_Error> track_Container_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_BinaryConfig, ::moq::mux_Error> track_Container_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> track_Container_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> track_Container_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> track_Container_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> text_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_JsonConfig, ::moq::mux_Error> track_hang_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_BinaryConfig, ::moq::mux_Error> track_hang_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> track_hang_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> track_hang_Wire_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> track_hang_Wire_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_JsonConfig, ::moq::mux_Error> track_cts_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_BinaryConfig, ::moq::mux_Error> track_cts_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> track_cts_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> track_cts_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> track_cts_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_JsonConfig, ::moq::mux_Error> track_fmp4_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_BinaryConfig, ::moq::mux_Error> track_fmp4_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> track_fmp4_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
@@ -1747,6 +2178,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> track_loc_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> track_loc_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> track_loc_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_JsonConfig, ::moq::mux_Error> track_raw_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_BinaryConfig, ::moq::mux_Error> track_raw_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_Reserved_Extra {
@@ -1755,23 +2191,34 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_catalog_Reserved_Extra clone() const;
 		RUST2_FFI_CONSUMES ::moq::mux_catalog_Reserved_Extra with_interval(const ::std::optional<::moq::duration> &interval) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Info track_info(::std::int8_t priority) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> video_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> video_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> video_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> video_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_VideoConfig, ::moq::mux_Error> video_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> video_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> audio_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> video_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> audio_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> audio_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_AudioConfig, ::moq::mux_Error> audio_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_AudioConfig, ::moq::mux_Error> audio_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> audio_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> text_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> audio_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> text_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> text_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_TextConfig, ::moq::mux_Error> text_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_TextConfig, ::moq::mux_Error> text_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> text_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_JsonConfig, ::moq::mux_Error> track_Container_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_BinaryConfig, ::moq::mux_Error> track_Container_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> track_Container_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> track_Container_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> track_Container_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> text_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_JsonConfig, ::moq::mux_Error> track_hang_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_BinaryConfig, ::moq::mux_Error> track_hang_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> track_hang_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> track_hang_Wire_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> track_hang_Wire_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_JsonConfig, ::moq::mux_Error> track_cts_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_BinaryConfig, ::moq::mux_Error> track_cts_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> track_cts_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> track_cts_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> track_cts_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_JsonConfig, ::moq::mux_Error> track_fmp4_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_BinaryConfig, ::moq::mux_Error> track_fmp4_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> track_fmp4_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
@@ -1787,6 +2234,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> track_loc_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> track_loc_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> track_loc_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_JsonConfig, ::moq::mux_Error> track_raw_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_BinaryConfig, ::moq::mux_Error> track_raw_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_Reserved_Ext {
@@ -1795,23 +2247,34 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_catalog_Reserved_Ext clone() const;
 		RUST2_FFI_CONSUMES ::moq::mux_catalog_Reserved_Ext with_interval(const ::std::optional<::moq::duration> &interval) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Info track_info(::std::int8_t priority) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> video_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> video_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> video_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> video_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_VideoConfig, ::moq::mux_Error> video_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> video_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> audio_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> video_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> audio_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> audio_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_AudioConfig, ::moq::mux_Error> audio_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_AudioConfig, ::moq::mux_Error> audio_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> audio_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> text_Container(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> audio_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> text_hang_Wire(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> text_cts_Wire(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_TextConfig, ::moq::mux_Error> text_fmp4_Wire(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_legacy_Wire_TextConfig, ::moq::mux_Error> text_legacy_Wire(::moq::track_Producer track, const ::moq::mux_container_legacy_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> text_loc_Wire(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_JsonConfig, ::moq::mux_Error> track_Container_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_BinaryConfig, ::moq::mux_Error> track_Container_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_VideoConfig, ::moq::mux_Error> track_Container_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_AudioConfig, ::moq::mux_Error> track_Container_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_Container_TextConfig, ::moq::mux_Error> track_Container_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> text_raw_Wire(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_JsonConfig, ::moq::mux_Error> track_hang_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_BinaryConfig, ::moq::mux_Error> track_hang_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_VideoConfig, ::moq::mux_Error> track_hang_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_AudioConfig, ::moq::mux_Error> track_hang_Wire_AudioConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_hang_Wire_TextConfig, ::moq::mux_Error> track_hang_Wire_TextConfig(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_JsonConfig, ::moq::mux_Error> track_cts_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_BinaryConfig, ::moq::mux_Error> track_cts_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_VideoConfig, ::moq::mux_Error> track_cts_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_AudioConfig, ::moq::mux_Error> track_cts_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_cts_Wire_TextConfig, ::moq::mux_Error> track_cts_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_JsonConfig, ::moq::mux_Error> track_fmp4_Wire_JsonConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_BinaryConfig, ::moq::mux_Error> track_fmp4_Wire_BinaryConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_fmp4_Wire_VideoConfig, ::moq::mux_Error> track_fmp4_Wire_VideoConfig(::moq::track_Producer track, ::moq::mux_container_fmp4_Wire container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
@@ -1827,6 +2290,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_VideoConfig, ::moq::mux_Error> track_loc_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_AudioConfig, ::moq::mux_Error> track_loc_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_loc_Wire_TextConfig, ::moq::mux_Error> track_loc_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_loc_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_JsonConfig, ::moq::mux_Error> track_raw_Wire_JsonConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_JsonConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_BinaryConfig, ::moq::mux_Error> track_raw_Wire_BinaryConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_BinaryConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_VideoHint {
@@ -1867,16 +2335,32 @@ namespace moq {
 		RUST2_FFI_CALLABLE void preference_set(::std::int32_t value);
 		RUST2_FFI_CALLABLE void apply(::moq::hang_catalog_VideoConfig &config) const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Consumer_Container {
-		RUST2_FFI_UNCONSUMED mux_container_Consumer_Container(mux_container_Consumer_Container &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Consumer_Container &operator=(mux_container_Consumer_Container &&other) noexcept = default;
-		static ::moq::mux_container_Consumer_Container new_(::moq::track_Subscriber track, ::moq::mux_catalog_hang_Container format);
+	class RUST2_FFI_CONSUMABLE mux_container_Read {
+		RUST2_FFI_UNCONSUMED mux_container_Read(mux_container_Read &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Read &operator=(mux_container_Read &&other) noexcept = default;
+		RUST2_FFI_UNCONSUMED mux_container_Read(const mux_container_Read &other) = default;
+		mux_container_Read &operator=(const mux_container_Read &other) = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Consumer_hang_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Consumer_hang_Wire(mux_container_Consumer_hang_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Consumer_hang_Wire &operator=(mux_container_Consumer_hang_Wire &&other) noexcept = default;
+		static ::moq::mux_container_Consumer_hang_Wire new_(::moq::track_Subscriber track, ::moq::mux_catalog_hang_Wire format);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> arrival() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> backlog() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_Container_read_future read();
+		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_hang_Wire_read_future read();
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
-		RUST2_FFI_CALLABLE void set_delay(const ::moq::track_Delay &delay);
-		RUST2_FFI_CALLABLE void set_playhead(::moq::mux_sync_Consumer playhead);
+		RUST2_FFI_CALLABLE void set_delay(const ::moq::mux_container_Delay &delay);
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Consumer_cts_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Consumer_cts_Wire(mux_container_Consumer_cts_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Consumer_cts_Wire &operator=(mux_container_Consumer_cts_Wire &&other) noexcept = default;
+		static ::moq::mux_container_Consumer_cts_Wire new_(::moq::track_Subscriber track, const ::moq::mux_container_cts_Wire &format);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> arrival() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> backlog() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_cts_Wire_read_future read();
+		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE void set_delay(const ::moq::mux_container_Delay &delay);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_Consumer_fmp4_Wire {
 		RUST2_FFI_UNCONSUMED mux_container_Consumer_fmp4_Wire(mux_container_Consumer_fmp4_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1886,8 +2370,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> backlog() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_fmp4_Wire_read_future read();
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
-		RUST2_FFI_CALLABLE void set_delay(const ::moq::track_Delay &delay);
-		RUST2_FFI_CALLABLE void set_playhead(::moq::mux_sync_Consumer playhead);
+		RUST2_FFI_CALLABLE void set_delay(const ::moq::mux_container_Delay &delay);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_Consumer_legacy_Wire {
 		RUST2_FFI_UNCONSUMED mux_container_Consumer_legacy_Wire(mux_container_Consumer_legacy_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1897,8 +2380,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> backlog() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_legacy_Wire_read_future read();
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
-		RUST2_FFI_CALLABLE void set_delay(const ::moq::track_Delay &delay);
-		RUST2_FFI_CALLABLE void set_playhead(::moq::mux_sync_Consumer playhead);
+		RUST2_FFI_CALLABLE void set_delay(const ::moq::mux_container_Delay &delay);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_Consumer_loc_Wire {
 		RUST2_FFI_UNCONSUMED mux_container_Consumer_loc_Wire(mux_container_Consumer_loc_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1908,15 +2390,31 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> backlog() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_loc_Wire_read_future read();
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
-		RUST2_FFI_CALLABLE void set_delay(const ::moq::track_Delay &delay);
-		RUST2_FFI_CALLABLE void set_playhead(::moq::mux_sync_Consumer playhead);
+		RUST2_FFI_CALLABLE void set_delay(const ::moq::mux_container_Delay &delay);
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_GroupConsumer_Container {
-		RUST2_FFI_UNCONSUMED mux_container_GroupConsumer_Container(mux_container_GroupConsumer_Container &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_GroupConsumer_Container &operator=(mux_container_GroupConsumer_Container &&other) noexcept = default;
-		static ::moq::mux_container_GroupConsumer_Container new_(::moq::group_Consumer group, ::moq::mux_catalog_hang_Container format);
+	class RUST2_FFI_CONSUMABLE mux_container_Consumer_raw_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Consumer_raw_Wire(mux_container_Consumer_raw_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Consumer_raw_Wire &operator=(mux_container_Consumer_raw_Wire &&other) noexcept = default;
+		static ::moq::mux_container_Consumer_raw_Wire new_(::moq::track_Subscriber track, const ::moq::mux_container_raw_Wire &format);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> arrival() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> backlog() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Consumer_raw_Wire_read_future read();
+		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE void set_delay(const ::moq::mux_container_Delay &delay);
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_GroupConsumer_hang_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_GroupConsumer_hang_Wire(mux_container_GroupConsumer_hang_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_GroupConsumer_hang_Wire &operator=(mux_container_GroupConsumer_hang_Wire &&other) noexcept = default;
+		static ::moq::mux_container_GroupConsumer_hang_Wire new_(::moq::group_Consumer group, ::moq::mux_catalog_hang_Wire format);
 		RUST2_FFI_CALLABLE ::std::uint64_t start() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_GroupConsumer_Container_read_future read();
+		RUST2_FFI_CALLABLE ::moq::mux_container_GroupConsumer_hang_Wire_read_future read();
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_GroupConsumer_cts_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_GroupConsumer_cts_Wire(mux_container_GroupConsumer_cts_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_GroupConsumer_cts_Wire &operator=(mux_container_GroupConsumer_cts_Wire &&other) noexcept = default;
+		static ::moq::mux_container_GroupConsumer_cts_Wire new_(::moq::group_Consumer group, const ::moq::mux_container_cts_Wire &format);
+		RUST2_FFI_CALLABLE ::std::uint64_t start() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_GroupConsumer_cts_Wire_read_future read();
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_GroupConsumer_fmp4_Wire {
 		RUST2_FFI_UNCONSUMED mux_container_GroupConsumer_fmp4_Wire(mux_container_GroupConsumer_fmp4_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1939,9 +2437,29 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::uint64_t start() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_GroupConsumer_loc_Wire_read_future read();
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Finished_Container_AudioConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Finished_Container_AudioConfig(mux_container_Finished_Container_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Finished_Container_AudioConfig &operator=(mux_container_Finished_Container_AudioConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_GroupConsumer_raw_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_GroupConsumer_raw_Wire(mux_container_GroupConsumer_raw_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_GroupConsumer_raw_Wire &operator=(mux_container_GroupConsumer_raw_Wire &&other) noexcept = default;
+		static ::moq::mux_container_GroupConsumer_raw_Wire new_(::moq::group_Consumer group, const ::moq::mux_container_raw_Wire &format);
+		RUST2_FFI_CALLABLE ::std::uint64_t start() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_GroupConsumer_raw_Wire_read_future read();
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Join {
+		RUST2_FFI_UNCONSUMED mux_container_Join(mux_container_Join &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Join &operator=(mux_container_Join &&other) noexcept = default;
+		RUST2_FFI_CALLABLE mux_container_Join clone() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static mux_container_Join default_();
+		static ::moq::duration DEFAULT();
+		static ::moq::mux_container_Join new_(::moq::duration span);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> fill(const ::moq::Timestamp &start, const ::moq::Timestamp &end);
+		RUST2_FFI_CALLABLE bool opens(const ::moq::Timestamp &start) const;
+		RUST2_FFI_CALLABLE bool full(const ::moq::Timestamp &start, const ::moq::Timestamp &end) const;
+		RUST2_FFI_CALLABLE void reset();
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_hang_Wire_AudioConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_hang_Wire_AudioConfig(mux_container_Finished_hang_Wire_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_hang_Wire_AudioConfig &operator=(mux_container_Finished_hang_Wire_AudioConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
@@ -1949,9 +2467,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Finished_Container_BinaryConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Finished_Container_BinaryConfig(mux_container_Finished_Container_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Finished_Container_BinaryConfig &operator=(mux_container_Finished_Container_BinaryConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_hang_Wire_BinaryConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_hang_Wire_BinaryConfig(mux_container_Finished_hang_Wire_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_hang_Wire_BinaryConfig &operator=(mux_container_Finished_hang_Wire_BinaryConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
@@ -1959,9 +2477,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Finished_Container_JsonConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Finished_Container_JsonConfig(mux_container_Finished_Container_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Finished_Container_JsonConfig &operator=(mux_container_Finished_Container_JsonConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_hang_Wire_JsonConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_hang_Wire_JsonConfig(mux_container_Finished_hang_Wire_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_hang_Wire_JsonConfig &operator=(mux_container_Finished_hang_Wire_JsonConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
@@ -1969,9 +2487,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Finished_Container_TextConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Finished_Container_TextConfig(mux_container_Finished_Container_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Finished_Container_TextConfig &operator=(mux_container_Finished_Container_TextConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_hang_Wire_TextConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_hang_Wire_TextConfig(mux_container_Finished_hang_Wire_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_hang_Wire_TextConfig &operator=(mux_container_Finished_hang_Wire_TextConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
@@ -1979,9 +2497,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Finished_Container_VideoConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Finished_Container_VideoConfig(mux_container_Finished_Container_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Finished_Container_VideoConfig &operator=(mux_container_Finished_Container_VideoConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_hang_Wire_VideoConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_hang_Wire_VideoConfig(mux_container_Finished_hang_Wire_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_hang_Wire_VideoConfig &operator=(mux_container_Finished_hang_Wire_VideoConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
@@ -1989,9 +2507,69 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Finished_Container {
-		RUST2_FFI_UNCONSUMED mux_container_Finished_Container(mux_container_Finished_Container &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Finished_Container &operator=(mux_container_Finished_Container &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_hang_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_hang_Wire(mux_container_Finished_hang_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_hang_Wire &operator=(mux_container_Finished_hang_Wire &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_cts_Wire_AudioConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_cts_Wire_AudioConfig(mux_container_Finished_cts_Wire_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_cts_Wire_AudioConfig &operator=(mux_container_Finished_cts_Wire_AudioConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_cts_Wire_BinaryConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_cts_Wire_BinaryConfig(mux_container_Finished_cts_Wire_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_cts_Wire_BinaryConfig &operator=(mux_container_Finished_cts_Wire_BinaryConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_cts_Wire_JsonConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_cts_Wire_JsonConfig(mux_container_Finished_cts_Wire_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_cts_Wire_JsonConfig &operator=(mux_container_Finished_cts_Wire_JsonConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_cts_Wire_TextConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_cts_Wire_TextConfig(mux_container_Finished_cts_Wire_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_cts_Wire_TextConfig &operator=(mux_container_Finished_cts_Wire_TextConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_cts_Wire_VideoConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_cts_Wire_VideoConfig(mux_container_Finished_cts_Wire_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_cts_Wire_VideoConfig &operator=(mux_container_Finished_cts_Wire_VideoConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_cts_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_cts_Wire(mux_container_Finished_cts_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_cts_Wire &operator=(mux_container_Finished_cts_Wire &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
@@ -2179,6 +2757,66 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_raw_Wire_AudioConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_raw_Wire_AudioConfig(mux_container_Finished_raw_Wire_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_raw_Wire_AudioConfig &operator=(mux_container_Finished_raw_Wire_AudioConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_raw_Wire_BinaryConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_raw_Wire_BinaryConfig(mux_container_Finished_raw_Wire_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_raw_Wire_BinaryConfig &operator=(mux_container_Finished_raw_Wire_BinaryConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_raw_Wire_JsonConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_raw_Wire_JsonConfig(mux_container_Finished_raw_Wire_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_raw_Wire_JsonConfig &operator=(mux_container_Finished_raw_Wire_JsonConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_raw_Wire_TextConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_raw_Wire_TextConfig(mux_container_Finished_raw_Wire_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_raw_Wire_TextConfig &operator=(mux_container_Finished_raw_Wire_TextConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_raw_Wire_VideoConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_raw_Wire_VideoConfig(mux_container_Finished_raw_Wire_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_raw_Wire_VideoConfig &operator=(mux_container_Finished_raw_Wire_VideoConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Finished_raw_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Finished_raw_Wire(mux_container_Finished_raw_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Finished_raw_Wire &operator=(mux_container_Finished_raw_Wire &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+	};
 	class RUST2_FFI_CONSUMABLE mux_container_Guard_unit {
 		RUST2_FFI_UNCONSUMED mux_container_Guard_unit(mux_container_Guard_unit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_Guard_unit &operator=(mux_container_Guard_unit &&other) noexcept = default;
@@ -2192,8 +2830,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
 		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_AudioCodec codec_get() const;
@@ -2228,8 +2864,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Mode mode_get() const;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> mime_get() const;
@@ -2251,8 +2885,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Mode mode_get() const;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> schema_get() const;
@@ -2274,8 +2906,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_TextFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(const ::moq::hang_catalog_TextFormat &value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_TextRole role_get() const;
@@ -2299,8 +2929,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
 		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_VideoCodec codec_get() const;
@@ -2343,9 +2971,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE void delay_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE bool same_identity(const ::moq::hang_catalog_VideoConfig &other) const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Producer_Container_AudioConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Producer_Container_AudioConfig(mux_container_Producer_Container_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Producer_Container_AudioConfig &operator=(mux_container_Producer_Container_AudioConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_hang_Wire_AudioConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_hang_Wire_AudioConfig(mux_container_Producer_hang_Wire_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_hang_Wire_AudioConfig &operator=(mux_container_Producer_hang_Wire_AudioConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_AudioConfig config);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_AudioConfig, ::moq::mux_Error> modify();
@@ -2353,31 +2981,28 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_AudioConfig with_buffer(::moq::duration duration_) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_AudioConfig, ::moq::mux_Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_Container_AudioConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_Container_AudioConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_hang_Wire_AudioConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -2386,9 +3011,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Producer_Container_BinaryConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Producer_Container_BinaryConfig(mux_container_Producer_Container_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Producer_Container_BinaryConfig &operator=(mux_container_Producer_Container_BinaryConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_hang_Wire_BinaryConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_hang_Wire_BinaryConfig(mux_container_Producer_hang_Wire_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_hang_Wire_BinaryConfig &operator=(mux_container_Producer_hang_Wire_BinaryConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_BinaryConfig config);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_BinaryConfig, ::moq::mux_Error> modify();
@@ -2396,31 +3021,28 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_BinaryConfig with_buffer(::moq::duration duration_) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_BinaryConfig, ::moq::mux_Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_BinaryConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_Container_BinaryConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_Container_BinaryConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_hang_Wire_BinaryConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -2429,9 +3051,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Producer_Container_JsonConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Producer_Container_JsonConfig(mux_container_Producer_Container_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Producer_Container_JsonConfig &operator=(mux_container_Producer_Container_JsonConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_hang_Wire_JsonConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_hang_Wire_JsonConfig(mux_container_Producer_hang_Wire_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_hang_Wire_JsonConfig &operator=(mux_container_Producer_hang_Wire_JsonConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_JsonConfig config);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_JsonConfig, ::moq::mux_Error> modify();
@@ -2439,31 +3061,28 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_JsonConfig with_buffer(::moq::duration duration_) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_JsonConfig, ::moq::mux_Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_JsonConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_Container_JsonConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_Container_JsonConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_hang_Wire_JsonConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -2472,9 +3091,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Producer_Container_TextConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Producer_Container_TextConfig(mux_container_Producer_Container_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Producer_Container_TextConfig &operator=(mux_container_Producer_Container_TextConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_hang_Wire_TextConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_hang_Wire_TextConfig(mux_container_Producer_hang_Wire_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_hang_Wire_TextConfig &operator=(mux_container_Producer_hang_Wire_TextConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_TextConfig config);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_TextConfig, ::moq::mux_Error> modify();
@@ -2482,31 +3101,28 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_TextConfig with_buffer(::moq::duration duration_) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_TextConfig, ::moq::mux_Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_TextConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_Container_TextConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_Container_TextConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_hang_Wire_TextConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -2515,9 +3131,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Producer_Container_VideoConfig {
-		RUST2_FFI_UNCONSUMED mux_container_Producer_Container_VideoConfig(mux_container_Producer_Container_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Producer_Container_VideoConfig &operator=(mux_container_Producer_Container_VideoConfig &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_hang_Wire_VideoConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_hang_Wire_VideoConfig(mux_container_Producer_hang_Wire_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_hang_Wire_VideoConfig &operator=(mux_container_Producer_hang_Wire_VideoConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_VideoConfig config);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_VideoConfig, ::moq::mux_Error> modify();
@@ -2525,31 +3141,28 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_VideoConfig with_buffer(::moq::duration duration_) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_Container_VideoConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_Container_VideoConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_hang_Wire_VideoConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -2558,10 +3171,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_Producer_Container {
-		RUST2_FFI_UNCONSUMED mux_container_Producer_Container(mux_container_Producer_Container &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_Producer_Container &operator=(mux_container_Producer_Container &&other) noexcept = default;
-		static ::moq::mux_container_Producer_Container new_(::moq::track_Producer track, ::moq::mux_catalog_hang_Container container);
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_hang_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_hang_Wire(mux_container_Producer_hang_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_hang_Wire &operator=(mux_container_Producer_hang_Wire &&other) noexcept = default;
+		static ::moq::mux_container_Producer_hang_Wire new_(::moq::track_Producer track, ::moq::mux_catalog_hang_Wire container);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_unit, ::moq::mux_Error> modify();
@@ -2569,31 +3182,269 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container with_buffer(::moq::duration duration_) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_Container with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container, ::moq::mux_Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_Container> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_Container_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_hang_Wire_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_cts_Wire_AudioConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_cts_Wire_AudioConfig(mux_container_Producer_cts_Wire_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_cts_Wire_AudioConfig &operator=(mux_container_Producer_cts_Wire_AudioConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_AudioConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_AudioConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_cts_Wire_AudioConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_cts_Wire_BinaryConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_cts_Wire_BinaryConfig(mux_container_Producer_cts_Wire_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_cts_Wire_BinaryConfig &operator=(mux_container_Producer_cts_Wire_BinaryConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_BinaryConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_BinaryConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_BinaryConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_cts_Wire_BinaryConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_cts_Wire_JsonConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_cts_Wire_JsonConfig(mux_container_Producer_cts_Wire_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_cts_Wire_JsonConfig &operator=(mux_container_Producer_cts_Wire_JsonConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_JsonConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_JsonConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_JsonConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_cts_Wire_JsonConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_cts_Wire_TextConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_cts_Wire_TextConfig(mux_container_Producer_cts_Wire_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_cts_Wire_TextConfig &operator=(mux_container_Producer_cts_Wire_TextConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_TextConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_TextConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_TextConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_cts_Wire_TextConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_cts_Wire_VideoConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_cts_Wire_VideoConfig(mux_container_Producer_cts_Wire_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_cts_Wire_VideoConfig &operator=(mux_container_Producer_cts_Wire_VideoConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_VideoConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_VideoConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_cts_Wire_VideoConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_cts_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_cts_Wire(mux_container_Producer_cts_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_cts_Wire &operator=(mux_container_Producer_cts_Wire &&other) noexcept = default;
+		static ::moq::mux_container_Producer_cts_Wire new_(::moq::track_Producer track, const ::moq::mux_container_cts_Wire &container);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set();
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_unit, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_cts_Wire, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_cts_Wire_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -2612,7 +3463,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
@@ -2623,18 +3474,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_fmp4_Wire_AudioConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_fmp4_Wire_AudioConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2655,7 +3503,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
@@ -2666,18 +3514,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_BinaryConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_fmp4_Wire_BinaryConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2698,7 +3543,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
@@ -2709,18 +3554,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_JsonConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_fmp4_Wire_JsonConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_fmp4_Wire_JsonConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2741,7 +3583,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
@@ -2752,18 +3594,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_TextConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_fmp4_Wire_TextConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_fmp4_Wire_TextConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2784,7 +3623,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
@@ -2795,18 +3634,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_fmp4_Wire_VideoConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_fmp4_Wire_VideoConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2828,7 +3664,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire with_buffer(::moq::duration duration_) &&;
@@ -2839,18 +3675,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_fmp4_Wire, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_fmp4_Wire> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_fmp4_Wire_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2871,7 +3704,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
@@ -2882,18 +3715,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_legacy_Wire_AudioConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_legacy_Wire_AudioConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2914,7 +3744,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
@@ -2925,18 +3755,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_BinaryConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_legacy_Wire_BinaryConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_legacy_Wire_BinaryConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -2957,7 +3784,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
@@ -2968,18 +3795,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_JsonConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_legacy_Wire_JsonConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_legacy_Wire_JsonConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3000,7 +3824,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
@@ -3011,18 +3835,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_TextConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_legacy_Wire_TextConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_legacy_Wire_TextConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3043,7 +3864,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
@@ -3054,18 +3875,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_legacy_Wire_VideoConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_legacy_Wire_VideoConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3087,7 +3905,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire with_buffer(::moq::duration duration_) &&;
@@ -3098,18 +3916,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_legacy_Wire, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_legacy_Wire> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_legacy_Wire_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3130,7 +3945,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
@@ -3141,18 +3956,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_loc_Wire_AudioConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_loc_Wire_AudioConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3173,7 +3985,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
@@ -3184,18 +3996,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_BinaryConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_loc_Wire_BinaryConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_loc_Wire_BinaryConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3216,7 +4025,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
@@ -3227,18 +4036,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_JsonConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_loc_Wire_JsonConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_loc_Wire_JsonConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3259,7 +4065,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
@@ -3270,18 +4076,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_TextConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_loc_Wire_TextConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_loc_Wire_TextConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3302,7 +4105,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
@@ -3313,18 +4116,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_loc_Wire_VideoConfig> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_loc_Wire_VideoConfig_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3346,7 +4146,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
-		RUST2_FFI_CALLABLE void reorder(const ::moq::Timestamp &delay);
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire with_buffer(::moq::duration duration_) &&;
@@ -3357,18 +4157,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_loc_Wire, ::moq::mux_Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_container_Producer_loc_Wire> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_loc_Wire_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
@@ -3379,40 +4176,278 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_follow_Instances {
-		RUST2_FFI_UNCONSUMED mux_follow_Instances(mux_follow_Instances &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_follow_Instances &operator=(mux_follow_Instances &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::mux_follow_Instances_next_future next();
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_raw_Wire_AudioConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_raw_Wire_AudioConfig(mux_container_Producer_raw_Wire_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_raw_Wire_AudioConfig &operator=(mux_container_Producer_raw_Wire_AudioConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_AudioConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_AudioConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_AudioConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_raw_Wire_AudioConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_import_Container {
-		RUST2_FFI_UNCONSUMED mux_import_Container(mux_import_Container &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_import_Container &operator=(mux_import_Container &&other) noexcept = default;
-		static ::moq::result<::moq::mux_import_Container, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved, const ::moq::mux_import_ContainerInit &init);
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_raw_Wire_BinaryConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_raw_Wire_BinaryConfig(mux_container_Producer_raw_Wire_BinaryConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_raw_Wire_BinaryConfig &operator=(mux_container_Producer_raw_Wire_BinaryConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_BinaryConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_BinaryConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_BinaryConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_BinaryConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_raw_Wire_BinaryConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_raw_Wire_JsonConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_raw_Wire_JsonConfig(mux_container_Producer_raw_Wire_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_raw_Wire_JsonConfig &operator=(mux_container_Producer_raw_Wire_JsonConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_JsonConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_JsonConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_JsonConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_JsonConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_raw_Wire_JsonConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_raw_Wire_TextConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_raw_Wire_TextConfig(mux_container_Producer_raw_Wire_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_raw_Wire_TextConfig &operator=(mux_container_Producer_raw_Wire_TextConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_TextConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_TextConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_TextConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_TextConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_raw_Wire_TextConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_raw_Wire_VideoConfig {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_raw_Wire_VideoConfig(mux_container_Producer_raw_Wire_VideoConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_raw_Wire_VideoConfig &operator=(mux_container_Producer_raw_Wire_VideoConfig &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::hang_catalog_VideoConfig config);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_VideoConfig, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire_VideoConfig, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_raw_Wire_VideoConfig_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_container_Producer_raw_Wire {
+		RUST2_FFI_UNCONSUMED mux_container_Producer_raw_Wire(mux_container_Producer_raw_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_Producer_raw_Wire &operator=(mux_container_Producer_raw_Wire &&other) noexcept = default;
+		static ::moq::mux_container_Producer_raw_Wire new_(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set();
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_bitrate(::std::uint64_t bitrate);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Guard_unit, ::moq::mux_Error> modify();
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Timestamp, ::moq::mux_Error> timestamp(const ::std::optional<::moq::Timestamp> &hint) const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_Estimate estimate() const;
+		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
+		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
+		RUST2_FFI_CALLABLE bool needs_keyframe() const;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
+		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
+		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> live_edge() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> write(const ::moq::mux_container_Frame &frame);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_raw_Wire, ::moq::mux_Error> fail(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber consume() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_Producer_raw_Wire_closed_future closed() const;
+		RUST2_FFI_CALLABLE bool is_closed() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
+		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
+		RUST2_FFI_CALLABLE ::moq::track_AbortHandle abort_handle() const;
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
+		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
+	};
+	class RUST2_FFI_CONSUMABLE mux_follow_Identities {
+		RUST2_FFI_UNCONSUMED mux_follow_Identities(mux_follow_Identities &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_follow_Identities &operator=(mux_follow_Identities &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::mux_follow_Identities_next_future next();
+	};
+	class RUST2_FFI_CONSUMABLE mux_import_Demuxer {
+		RUST2_FFI_UNCONSUMED mux_import_Demuxer(mux_import_Demuxer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_import_Demuxer &operator=(mux_import_Demuxer &&other) noexcept = default;
+		static ::moq::result<::moq::mux_import_Demuxer, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved, const ::moq::mux_import_ContainerInit &init);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_import_container_Finished, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 	};
-	class RUST2_FFI_CONSUMABLE mux_import_Container_Extra {
-		RUST2_FFI_UNCONSUMED mux_import_Container_Extra(mux_import_Container_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_import_Container_Extra &operator=(mux_import_Container_Extra &&other) noexcept = default;
-		static ::moq::result<::moq::mux_import_Container_Extra, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved, const ::moq::mux_import_ContainerInit &init);
+	class RUST2_FFI_CONSUMABLE mux_import_Demuxer_Extra {
+		RUST2_FFI_UNCONSUMED mux_import_Demuxer_Extra(mux_import_Demuxer_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_import_Demuxer_Extra &operator=(mux_import_Demuxer_Extra &&other) noexcept = default;
+		static ::moq::result<::moq::mux_import_Demuxer_Extra, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved, const ::moq::mux_import_ContainerInit_Extra &init);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_import_container_Finished_Extra, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 	};
-	class RUST2_FFI_CONSUMABLE mux_import_Container_Ext {
-		RUST2_FFI_UNCONSUMED mux_import_Container_Ext(mux_import_Container_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_import_Container_Ext &operator=(mux_import_Container_Ext &&other) noexcept = default;
-		static ::moq::result<::moq::mux_import_Container_Ext, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved, const ::moq::mux_import_ContainerInit &init);
+	class RUST2_FFI_CONSUMABLE mux_import_Demuxer_Ext {
+		RUST2_FFI_UNCONSUMED mux_import_Demuxer_Ext(mux_import_Demuxer_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_import_Demuxer_Ext &operator=(mux_import_Demuxer_Ext &&other) noexcept = default;
+		static ::moq::result<::moq::mux_import_Demuxer_Ext, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved, const ::moq::mux_import_ContainerInit_Ext &init);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_import_container_Finished_Ext, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 	};
 	class RUST2_FFI_CONSUMABLE mux_import_AudioInit {
 		RUST2_FFI_UNCONSUMED mux_import_AudioInit(mux_import_AudioInit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -3437,14 +4472,43 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_import_ContainerInit(mux_import_ContainerInit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_import_ContainerInit &operator=(mux_import_ContainerInit &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_import_ContainerInit clone() const;
-		friend bool operator==(const mux_import_ContainerInit &a, const mux_import_ContainerInit &b);
-		friend bool operator!=(const mux_import_ContainerInit &a, const mux_import_ContainerInit &b);
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_import_ContainerFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_ContainerFormat value);
 		RUST2_FFI_CALLABLE ::moq::buf data_get() const;
 		RUST2_FFI_CALLABLE void data_set(::moq::input value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::mux_catalog_Timebase> timebase_get() const;
+		RUST2_FFI_CALLABLE void timebase_set(::std::optional<::moq::mux_catalog_Timebase> value);
 		static ::moq::mux_import_ContainerInit new_(::moq::mux_import_ContainerFormat format, ::moq::input data);
+		RUST2_FFI_CONSUMES ::moq::mux_import_ContainerInit with_timebase(::std::optional<::moq::mux_catalog_Timebase> timebase) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_import_ContainerInit_Extra {
+		RUST2_FFI_UNCONSUMED mux_import_ContainerInit_Extra(mux_import_ContainerInit_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_import_ContainerInit_Extra &operator=(mux_import_ContainerInit_Extra &&other) noexcept = default;
+		RUST2_FFI_CALLABLE mux_import_ContainerInit_Extra clone() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::mux_import_ContainerFormat format_get() const;
+		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_ContainerFormat value);
+		RUST2_FFI_CALLABLE ::moq::buf data_get() const;
+		RUST2_FFI_CALLABLE void data_set(::moq::input value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::mux_catalog_Timebase_Extra> timebase_get() const;
+		RUST2_FFI_CALLABLE void timebase_set(::std::optional<::moq::mux_catalog_Timebase_Extra> value);
+		static ::moq::mux_import_ContainerInit_Extra new_(::moq::mux_import_ContainerFormat format, ::moq::input data);
+		RUST2_FFI_CONSUMES ::moq::mux_import_ContainerInit_Extra with_timebase(::std::optional<::moq::mux_catalog_Timebase_Extra> timebase) &&;
+	};
+	class RUST2_FFI_CONSUMABLE mux_import_ContainerInit_Ext {
+		RUST2_FFI_UNCONSUMED mux_import_ContainerInit_Ext(mux_import_ContainerInit_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_import_ContainerInit_Ext &operator=(mux_import_ContainerInit_Ext &&other) noexcept = default;
+		RUST2_FFI_CALLABLE mux_import_ContainerInit_Ext clone() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::mux_import_ContainerFormat format_get() const;
+		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_ContainerFormat value);
+		RUST2_FFI_CALLABLE ::moq::buf data_get() const;
+		RUST2_FFI_CALLABLE void data_set(::moq::input value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::mux_catalog_Timebase_Ext> timebase_get() const;
+		RUST2_FFI_CALLABLE void timebase_set(::std::optional<::moq::mux_catalog_Timebase_Ext> value);
+		static ::moq::mux_import_ContainerInit_Ext new_(::moq::mux_import_ContainerFormat format, ::moq::input data);
+		RUST2_FFI_CONSUMES ::moq::mux_import_ContainerInit_Ext with_timebase(::std::optional<::moq::mux_catalog_Timebase_Ext> timebase) &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_import_VideoInit {
 		RUST2_FFI_UNCONSUMED mux_import_VideoInit(mux_import_VideoInit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -3477,11 +4541,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_import_track_Finished, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_import_Track> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 	};
@@ -3496,9 +4558,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_import_track_Finished, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_import_TrackStream> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 	};
@@ -3512,7 +4572,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> update(const ::moq::Json &value, const ::moq::Timestamp &timestamp);
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_json_Snapshot_Json> abort_unwanted(::moq::Error err) &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_json_Stream_Json {
 		RUST2_FFI_UNCONSUMED mux_json_Stream_Json(mux_json_Stream_Json &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -3523,7 +4582,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> append(const ::moq::Json &value, const ::moq::Timestamp &timestamp);
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_json_Stream_Json> abort_unwanted(::moq::Error err) &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_json_Consumer_Json {
 		RUST2_FFI_UNCONSUMED mux_json_Consumer_Json(mux_json_Consumer_Json &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -3669,39 +4727,32 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_catalog_hang_Consumer(mux_catalog_hang_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_hang_Consumer &operator=(mux_catalog_hang_Consumer &&other) noexcept = default;
 		static ::moq::mux_catalog_hang_Consumer new_(::moq::track_Consumer track);
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Consumer_info_future info();
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Consumer_next_future next();
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_hang_Consumer_Extra {
 		RUST2_FFI_UNCONSUMED mux_catalog_hang_Consumer_Extra(mux_catalog_hang_Consumer_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_hang_Consumer_Extra &operator=(mux_catalog_hang_Consumer_Extra &&other) noexcept = default;
 		static ::moq::mux_catalog_hang_Consumer_Extra new_(::moq::track_Consumer track);
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Consumer_Extra_info_future info();
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Consumer_Extra_next_future next();
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_hang_Consumer_Ext {
 		RUST2_FFI_UNCONSUMED mux_catalog_hang_Consumer_Ext(mux_catalog_hang_Consumer_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_hang_Consumer_Ext &operator=(mux_catalog_hang_Consumer_Ext &&other) noexcept = default;
 		static ::moq::mux_catalog_hang_Consumer_Ext new_(::moq::track_Consumer track);
+		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Consumer_Ext_info_future info();
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_hang_Consumer_Ext_next_future next();
 	};
-	class RUST2_FFI_CONSUMABLE mux_catalog_hang_Container {
-		RUST2_FFI_UNCONSUMED mux_catalog_hang_Container(mux_catalog_hang_Container &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_catalog_hang_Container &operator=(mux_catalog_hang_Container &&other) noexcept = default;
-		static ::moq::result<::moq::mux_catalog_hang_Container, ::moq::mux_Error> new_(const ::moq::hang_catalog_Container &container, ::moq::mux_container_Kind kind);
-	};
-	class RUST2_FFI_CONSUMABLE mux_catalog_hang_Extra {
-		RUST2_FFI_UNCONSUMED mux_catalog_hang_Extra(mux_catalog_hang_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_catalog_hang_Extra &operator=(mux_catalog_hang_Extra &&other) noexcept = default;
-		RUST2_FFI_CALLABLE mux_catalog_hang_Extra clone() const;
-		friend bool operator==(const mux_catalog_hang_Extra &a, const mux_catalog_hang_Extra &b);
-		friend bool operator!=(const mux_catalog_hang_Extra &a, const mux_catalog_hang_Extra &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static mux_catalog_hang_Extra default_();
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> get(::moq::input name) const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::Json>> iter() const;
-		RUST2_FFI_CALLABLE ::std::size_t len() const;
-		RUST2_FFI_CALLABLE bool is_empty() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set(::moq::input name, ::moq::Json value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> remove(::moq::input name);
+	class RUST2_FFI_CONSUMABLE mux_catalog_hang_Wire {
+		RUST2_FFI_UNCONSUMED mux_catalog_hang_Wire(mux_catalog_hang_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_catalog_hang_Wire &operator=(mux_catalog_hang_Wire &&other) noexcept = default;
+		static ::moq::mux_catalog_hang_Wire legacy(::moq::mux_container_Kind kind);
+		static ::moq::mux_catalog_hang_Wire cmaf(::moq::mux_container_fmp4_Wire wire);
+		static ::moq::mux_catalog_hang_Wire loc(::moq::mux_container_Kind kind);
+		static ::moq::mux_catalog_hang_Wire raw(::moq::mux_container_Kind kind);
+		static ::moq::mux_catalog_hang_Wire cts(::moq::mux_container_Kind kind);
+		static ::moq::result<::moq::mux_catalog_hang_Wire, ::moq::mux_Error> new_(const ::moq::hang_catalog_Container &container, ::moq::mux_container_Kind kind);
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_msf_Consumer {
 		RUST2_FFI_UNCONSUMED mux_catalog_msf_Consumer(mux_catalog_msf_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -3750,12 +4801,10 @@ namespace moq {
 		static ::moq::result<::moq::mux_codec_aac_Import, ::moq::mux_Error> new_unit(::moq::track_Producer track, ::moq::mux_catalog_Reserved reserved, ::moq::hang_catalog_AudioConfig config);
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_aac_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_annexb_Error {
@@ -3774,13 +4823,11 @@ namespace moq {
 		static ::moq::result<::moq::mux_codec_av1_Import, ::moq::mux_Error> new_unit(::moq::track_Producer track, ::moq::mux_catalog_Reserved reserved, ::moq::mux_catalog_VideoHint hint);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> initialize(::moq::input buf_);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_av1_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(const ::std::vector<::moq::mux_container_Frame> &frames);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_av1_Split {
@@ -3799,12 +4846,10 @@ namespace moq {
 		static ::moq::result<::moq::mux_codec_flac_Import, ::moq::mux_Error> new_Ext(::moq::track_Producer track, ::moq::mux_catalog_Reserved_Ext reserved, ::moq::hang_catalog_AudioConfig config);
 		static ::moq::result<::moq::mux_codec_flac_Import, ::moq::mux_Error> new_unit(::moq::track_Producer track, ::moq::mux_catalog_Reserved reserved, ::moq::hang_catalog_AudioConfig config);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_flac_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_h264_Avc1 {
@@ -3856,16 +4901,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_h264_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> observe_reorder(const ::moq::Timestamp &reorder);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> observe_reorder(::moq::duration reorder);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(const ::std::vector<::moq::mux_container_Frame> &frames);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_h264_Split {
@@ -3908,16 +4951,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE void pps_set(const ::moq::items<::moq::view> &value);
 		static ::moq::result<::moq::mux_codec_h265_Hvcc, ::moq::mux_codec_h265_Error> parse(::moq::input hvcc);
 	};
-	class RUST2_FFI_CONSUMABLE mux_codec_h265_Sps {
-		RUST2_FFI_UNCONSUMED mux_codec_h265_Sps(mux_codec_h265_Sps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_codec_h265_Sps &operator=(mux_codec_h265_Sps &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED mux_codec_h265_Sps(const mux_codec_h265_Sps &other) = default;
-		mux_codec_h265_Sps &operator=(const mux_codec_h265_Sps &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::result<::moq::mux_codec_h265_Sps, ::moq::mux_codec_h265_Error> parse(::moq::input nal);
-		RUST2_FFI_CALLABLE ::std::tuple<::std::uint32_t, ::std::uint32_t> size() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::mux_codec_h265_VideoSignal> video_signal() const;
-	};
 	class RUST2_FFI_CONSUMABLE mux_codec_h265_Import {
 		RUST2_FFI_UNCONSUMED mux_codec_h265_Import(mux_codec_h265_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_codec_h265_Import &operator=(mux_codec_h265_Import &&other) noexcept = default;
@@ -3928,16 +4961,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::track_Producer track() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_h265_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> observe_reorder(const ::moq::Timestamp &reorder);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> observe_reorder(::moq::duration reorder);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(const ::std::vector<::moq::mux_container_Frame> &frames);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_h265_Split {
@@ -3956,12 +4987,10 @@ namespace moq {
 		static ::moq::result<::moq::mux_codec_mp3_Import, ::moq::mux_Error> new_Ext(::moq::track_Producer track, ::moq::mux_catalog_Reserved_Ext reserved, ::moq::hang_catalog_AudioConfig config);
 		static ::moq::result<::moq::mux_codec_mp3_Import, ::moq::mux_Error> new_unit(::moq::track_Producer track, ::moq::mux_catalog_Reserved reserved, ::moq::hang_catalog_AudioConfig config);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_mp3_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_opus_Config {
@@ -3994,12 +5023,10 @@ namespace moq {
 		static ::moq::result<::moq::mux_codec_opus_Import, ::moq::mux_Error> new_unit(::moq::track_Producer track, ::moq::mux_catalog_Reserved reserved, ::moq::hang_catalog_AudioConfig config);
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_AudioConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_AudioConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_opus_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_vp8_Import {
@@ -4011,13 +5038,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> initialize(::moq::input buf_);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_vp8_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_vp9_Import {
 		RUST2_FFI_UNCONSUMED mux_codec_vp9_Import(mux_codec_vp9_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -4028,21 +5053,19 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> initialize(::moq::input buf_);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input frame, const ::std::optional<::moq::Timestamp> &pts);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_Container_VideoConfig, ::moq::mux_Error> finish() &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_Finished_hang_Wire_VideoConfig, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_codec_vp9_Import> abort_unwanted(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_flv_Import {
 		RUST2_FFI_UNCONSUMED mux_container_flv_Import(mux_container_flv_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_flv_Import &operator=(mux_container_flv_Import &&other) noexcept = default;
 		static ::moq::mux_container_flv_Import new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_flv_Import with_timebase(::moq::mux_catalog_Timebase timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_flv_Import with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_flv_Finished, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
@@ -4050,9 +5073,9 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_flv_Import_Extra(mux_container_flv_Import_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_flv_Import_Extra &operator=(mux_container_flv_Import_Extra &&other) noexcept = default;
 		static ::moq::mux_container_flv_Import_Extra new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_flv_Import_Extra with_timebase(::moq::mux_catalog_Timebase_Extra timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_flv_Import_Extra with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_flv_Finished_Extra, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
@@ -4060,9 +5083,9 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_flv_Import_Ext(mux_container_flv_Import_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_flv_Import_Ext &operator=(mux_container_flv_Import_Ext &&other) noexcept = default;
 		static ::moq::mux_container_flv_Import_Ext new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_flv_Import_Ext with_timebase(::moq::mux_catalog_Timebase_Ext timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_flv_Import_Ext with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_flv_Finished_Ext, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
@@ -4099,12 +5122,12 @@ namespace moq {
 		mux_container_fmp4_Import &operator=(mux_container_fmp4_Import &&other) noexcept = default;
 		static ::moq::mux_container_fmp4_Import new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut();
+		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import with_timebase(::moq::mux_catalog_Timebase timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import with_select(::moq::mux_select_Broadcast select) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import with_cmaf(bool cmaf) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_fmp4_Finished, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> rejoin();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 	};
@@ -4113,12 +5136,12 @@ namespace moq {
 		mux_container_fmp4_Import_Extra &operator=(mux_container_fmp4_Import_Extra &&other) noexcept = default;
 		static ::moq::mux_container_fmp4_Import_Extra new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut();
+		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import_Extra with_timebase(::moq::mux_catalog_Timebase_Extra timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import_Extra with_select(::moq::mux_select_Broadcast select) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import_Extra with_cmaf(bool cmaf) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_fmp4_Finished_Extra, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> rejoin();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 	};
@@ -4127,12 +5150,12 @@ namespace moq {
 		mux_container_fmp4_Import_Ext &operator=(mux_container_fmp4_Import_Ext &&other) noexcept = default;
 		static ::moq::mux_container_fmp4_Import_Ext new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut();
+		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import_Ext with_timebase(::moq::mux_catalog_Timebase_Ext timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import_Ext with_select(::moq::mux_select_Broadcast select) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_fmp4_Import_Ext with_cmaf(bool cmaf) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_fmp4_Finished_Ext, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> rejoin();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 	};
@@ -4163,24 +5186,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::buf>, ::moq::mux_Error> init() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::mux_Error> fragment(::std::uint32_t sequence, const ::std::vector<::moq::mux_container_Frame> &frames, const ::std::optional<::moq::Timestamp> &end) const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_legacy_Audio {
-		RUST2_FFI_UNCONSUMED mux_container_legacy_Audio(mux_container_legacy_Audio &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_legacy_Audio &operator=(mux_container_legacy_Audio &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED mux_container_legacy_Audio(const mux_container_legacy_Audio &other) = default;
-		mux_container_legacy_Audio &operator=(const mux_container_legacy_Audio &other) = default;
-		friend bool operator==(const mux_container_legacy_Audio &a, const mux_container_legacy_Audio &b);
-		friend bool operator!=(const mux_container_legacy_Audio &a, const mux_container_legacy_Audio &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::std::optional<::moq::mux_container_legacy_Audio> new_(const ::moq::hang_catalog_AudioConfig &config);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> duration(::moq::input payload) const;
-	};
 	class RUST2_FFI_CONSUMABLE mux_container_mkv_Import {
 		RUST2_FFI_UNCONSUMED mux_container_mkv_Import(mux_container_mkv_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_mkv_Import &operator=(mux_container_mkv_Import &&other) noexcept = default;
 		static ::moq::mux_container_mkv_Import new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_mkv_Import with_timebase(::moq::mux_catalog_Timebase timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_mkv_Import with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_mkv_Finished, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
@@ -4188,9 +5200,9 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_mkv_Import_Extra(mux_container_mkv_Import_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_mkv_Import_Extra &operator=(mux_container_mkv_Import_Extra &&other) noexcept = default;
 		static ::moq::mux_container_mkv_Import_Extra new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_mkv_Import_Extra with_timebase(::moq::mux_catalog_Timebase_Extra timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_mkv_Import_Extra with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_mkv_Finished_Extra, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
@@ -4198,9 +5210,9 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_mkv_Import_Ext(mux_container_mkv_Import_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_mkv_Import_Ext &operator=(mux_container_mkv_Import_Ext &&other) noexcept = default;
 		static ::moq::mux_container_mkv_Import_Ext new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_mkv_Import_Ext with_timebase(::moq::mux_catalog_Timebase_Ext timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_mkv_Import_Ext with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> seek(::std::uint64_t start);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_mkv_Finished_Ext, ::moq::mux_Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 	};
@@ -4269,6 +5281,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::buf track_get() const;
 		RUST2_FFI_CALLABLE void track_set(::moq::input value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint16_t> pcr_pid_get() const;
+		RUST2_FFI_CALLABLE void pcr_pid_set(const ::std::optional<::std::uint16_t> &value);
 		RUST2_FFI_CALLABLE bool random_access_get() const;
 		RUST2_FFI_CALLABLE void random_access_set(bool value);
 		static ::moq::mux_container_ts_PassthroughTrack new_(::moq::input track);
@@ -4353,26 +5367,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_ts_Export_Consumer_Extra {
-		RUST2_FFI_UNCONSUMED mux_container_ts_Export_Consumer_Extra(mux_container_ts_Export_Consumer_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_ts_Export_Consumer_Extra &operator=(mux_container_ts_Export_Consumer_Extra &&other) noexcept = default;
-		static ::moq::mux_container_ts_Export_Consumer_Extra new_(::moq::mux_Source source, ::moq::mux_catalog_Consumer_Extra catalog, ::moq::duration delay);
-		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Export_Consumer_Extra with_mux_rate(::std::uint64_t mux_rate) &&;
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Export_Consumer_Extra_next_future next();
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Export stats() const;
-		RUST2_FFI_CALLABLE ::std::uint64_t discontinuity() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_ts_Export_Consumer_Extra, ::moq::mux_Error> follow(::moq::broadcast_Consumer broadcast, ::moq::mux_catalog_Consumer_Extra catalog) &&;
-	};
-	class RUST2_FFI_CONSUMABLE mux_container_ts_Export_Consumer_Ext {
-		RUST2_FFI_UNCONSUMED mux_container_ts_Export_Consumer_Ext(mux_container_ts_Export_Consumer_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_ts_Export_Consumer_Ext &operator=(mux_container_ts_Export_Consumer_Ext &&other) noexcept = default;
-		static ::moq::mux_container_ts_Export_Consumer_Ext new_(::moq::mux_Source source, ::moq::mux_catalog_Consumer_Ext catalog, ::moq::duration delay);
-		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Export_Consumer_Ext with_mux_rate(::std::uint64_t mux_rate) &&;
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Export_Consumer_Ext_next_future next();
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Export stats() const;
-		RUST2_FFI_CALLABLE ::std::uint64_t discontinuity() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_ts_Export_Consumer_Ext, ::moq::mux_Error> follow(::moq::broadcast_Consumer broadcast, ::moq::mux_catalog_Consumer_Ext catalog) &&;
-	};
 	class RUST2_FFI_CONSUMABLE mux_container_ts_Export_Consumer {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Export_Consumer(mux_container_ts_Export_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Export_Consumer &operator=(mux_container_ts_Export_Consumer &&other) noexcept = default;
@@ -4392,28 +5386,20 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Export_Consumer export_() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Follower_next_future next();
 	};
-	class RUST2_FFI_CONSUMABLE mux_container_ts_Follower_Extra {
-		RUST2_FFI_UNCONSUMED mux_container_ts_Follower_Extra(mux_container_ts_Follower_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_ts_Follower_Extra &operator=(mux_container_ts_Follower_Extra &&other) noexcept = default;
-		static ::moq::result<::moq::mux_container_ts_Follower_Extra, ::moq::mux_Error> new_(::moq::mux_container_ts_Export_Consumer_Extra export_);
-		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Follower_Extra with_follow(::moq::duration follow) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Follower_Extra with_stitch(bool stitch) &&;
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Export_Consumer_Extra export_() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Follower_Extra_next_future next();
-	};
-	class RUST2_FFI_CONSUMABLE mux_container_ts_Follower_Ext {
-		RUST2_FFI_UNCONSUMED mux_container_ts_Follower_Ext(mux_container_ts_Follower_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		mux_container_ts_Follower_Ext &operator=(mux_container_ts_Follower_Ext &&other) noexcept = default;
-		static ::moq::result<::moq::mux_container_ts_Follower_Ext, ::moq::mux_Error> new_(::moq::mux_container_ts_Export_Consumer_Ext export_);
-		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Follower_Ext with_follow(::moq::duration follow) &&;
-		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Follower_Ext with_stitch(bool stitch) &&;
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Export_Consumer_Ext export_() const;
-		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Follower_Ext_next_future next();
+	class RUST2_FFI_CONSUMABLE mux_container_ts_Follower_Release {
+		RUST2_FFI_UNCONSUMED mux_container_ts_Follower_Release(mux_container_ts_Follower_Release &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		mux_container_ts_Follower_Release &operator=(mux_container_ts_Follower_Release &&other) noexcept = default;
+		static ::moq::result<::moq::mux_container_ts_Follower_Release, ::moq::mux_Error> new_(::moq::mux_container_ts_Release export_);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Follower_Release with_follow(::moq::duration follow) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Follower_Release with_stitch(bool stitch) &&;
+		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Release export_() const;
+		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Follower_Release_next_future next();
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_ts_Passthrough {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Passthrough(mux_container_ts_Passthrough &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Passthrough &operator=(mux_container_ts_Passthrough &&other) noexcept = default;
 		static ::moq::result<::moq::mux_container_ts_Passthrough, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Passthrough with_timebase(::moq::mux_catalog_Timebase_Ext timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Passthrough with_pcr_pid(::std::uint16_t pid) &&;
 		RUST2_FFI_CALLABLE ::moq::buf track() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
@@ -4424,6 +5410,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Passthrough_unit(mux_container_ts_Passthrough_unit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Passthrough_unit &operator=(mux_container_ts_Passthrough_unit &&other) noexcept = default;
 		static ::moq::result<::moq::mux_container_ts_Passthrough_unit, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Passthrough_unit with_timebase(::moq::mux_catalog_Timebase timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Passthrough_unit with_pcr_pid(::std::uint16_t pid) &&;
 		RUST2_FFI_CALLABLE ::moq::buf track() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
@@ -4434,6 +5421,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Passthrough_Extra(mux_container_ts_Passthrough_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Passthrough_Extra &operator=(mux_container_ts_Passthrough_Extra &&other) noexcept = default;
 		static ::moq::result<::moq::mux_container_ts_Passthrough_Extra, ::moq::mux_Error> new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Passthrough_Extra with_timebase(::moq::mux_catalog_Timebase_Extra timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Passthrough_Extra with_pcr_pid(::std::uint16_t pid) &&;
 		RUST2_FFI_CALLABLE ::moq::buf track() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> decode(::moq::input data);
@@ -4462,11 +5450,11 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE mux_container_ts_Republish {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Republish(mux_container_ts_Republish &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Republish &operator=(mux_container_ts_Republish &&other) noexcept = default;
-		static ::moq::result<::moq::mux_container_ts_Republish, ::moq::mux_container_ts_Error> new_(::moq::origin_Producer origin, ::moq::Path name, ::moq::Instance instance, ::moq::mux_catalog_Config config);
+		static ::moq::result<::moq::mux_container_ts_Republish, ::moq::mux_container_ts_Error> new_(::moq::origin_Producer origin, ::moq::Path name, ::moq::Identity identity, ::moq::mux_catalog_Config config);
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Republish with_program(::std::uint16_t program) &&;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Producer broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::mux_catalog_Producer_Ext catalog() const;
-		RUST2_FFI_CALLABLE ::moq::Instance instance() const;
+		RUST2_FFI_CALLABLE ::moq::Identity identity() const;
 		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::mux_container_ts_Republished>, ::moq::mux_container_ts_Error> decode(::moq::input data);
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Snapshot stats() const;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_ts_republish_Finished, ::moq::mux_container_ts_Error> finish() &&;
@@ -4486,10 +5474,10 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Import(mux_container_ts_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Import &operator=(mux_container_ts_Import &&other) noexcept = default;
 		static ::moq::mux_container_ts_Import new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import with_timebase(::moq::mux_catalog_Timebase timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import with_program(::std::uint16_t program) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_container_ts_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_container_ts_Error> seek(::std::uint64_t sequence);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_ts_Finished, ::moq::mux_container_ts_Error> finish() &&;
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Snapshot stats() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
@@ -4498,10 +5486,10 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Import_Extra(mux_container_ts_Import_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Import_Extra &operator=(mux_container_ts_Import_Extra &&other) noexcept = default;
 		static ::moq::mux_container_ts_Import_Extra new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Extra reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import_Extra with_timebase(::moq::mux_catalog_Timebase_Extra timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import_Extra with_program(::std::uint16_t program) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import_Extra with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_container_ts_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_container_ts_Error> seek(::std::uint64_t sequence);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_ts_Finished_Extra, ::moq::mux_container_ts_Error> finish() &&;
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Snapshot stats() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
@@ -4510,10 +5498,10 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Import_Ext(mux_container_ts_Import_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Import_Ext &operator=(mux_container_ts_Import_Ext &&other) noexcept = default;
 		static ::moq::mux_container_ts_Import_Ext new_(::moq::broadcast_Producer broadcast, ::moq::mux_catalog_Reserved_Ext reserved);
+		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import_Ext with_timebase(::moq::mux_catalog_Timebase_Ext timebase) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import_Ext with_program(::std::uint16_t program) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_ts_Import_Ext with_container(::moq::hang_catalog_Container container) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_container_ts_Error> decode(::moq::input data);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_container_ts_Error> seek(::std::uint64_t sequence);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::mux_container_ts_Finished_Ext, ::moq::mux_container_ts_Error> finish() &&;
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Snapshot stats() const;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
@@ -4729,8 +5717,22 @@ namespace moq {
 		RUST2_FFI_CALLABLE void sample(::moq::mux_container_ts_stats_Snapshot latest);
 		RUST2_FFI_CALLABLE void finish(const ::moq::mux_container_ts_stats_Snapshot &latest) const;
 	};
+	class RUST2_FFI_CONSUMABLE moq_json_Timed_Catalog_Ext {
+		RUST2_FFI_UNCONSUMED moq_json_Timed_Catalog_Ext(moq_json_Timed_Catalog_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		moq_json_Timed_Catalog_Ext &operator=(moq_json_Timed_Catalog_Ext &&other) noexcept = default;
+		RUST2_FFI_CALLABLE moq_json_Timed_Catalog_Ext clone() const;
+		friend bool operator==(const moq_json_Timed_Catalog_Ext &a, const moq_json_Timed_Catalog_Ext &b);
+		friend bool operator!=(const moq_json_Timed_Catalog_Ext &a, const moq_json_Timed_Catalog_Ext &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::hang_Catalog_Ext value_get() const;
+		RUST2_FFI_CALLABLE void value_set(::moq::hang_Catalog_Ext value);
+		RUST2_FFI_CALLABLE ::moq::Timestamp at_get() const;
+		RUST2_FFI_CALLABLE void at_set(const ::moq::Timestamp &value);
+		static ::moq::moq_json_Timed_Catalog_Ext new_(::moq::hang_Catalog_Ext value, const ::moq::Timestamp &at);
+	};
 	struct mux_container_Frame {
 		::moq::Timestamp timestamp;
+		::std::optional<::moq::Timestamp> decode;
 		::std::optional<::moq::Timestamp> duration;
 		::moq::buf payload;
 		bool keyframe;
@@ -4744,19 +5746,33 @@ namespace moq {
 		::moq::buf to_string() const;
 		::moq::buf debug() const;
 	};
+	struct mux_container_Delay {
+		::std::optional<::moq::duration> min;
+		::std::optional<::moq::duration> max;
+		friend bool operator==(const mux_container_Delay &a, const mux_container_Delay &b);
+		friend bool operator!=(const mux_container_Delay &a, const mux_container_Delay &b);
+		::moq::buf debug() const;
+		static mux_container_Delay default_();
+		::moq::mux_container_Delay with_min(const ::std::optional<::moq::duration> &min_) const;
+		::moq::mux_container_Delay with_max(const ::std::optional<::moq::duration> &max_) const;
+		::moq::track_Subscription subscription(::moq::track_Subscription subscription) const;
+		::moq::track_Subscription update(const ::moq::track_Subscription &current, ::moq::track_Subscription subscription) const;
+	};
 	struct mux_container_Playout {
-		::moq::track_Delay delay;
+		::moq::mux_container_Delay delay;
 		::moq::duration warmup;
 		friend bool operator==(const mux_container_Playout &a, const mux_container_Playout &b);
 		friend bool operator!=(const mux_container_Playout &a, const mux_container_Playout &b);
 		::moq::buf debug() const;
 		static mux_container_Playout default_();
-		static ::moq::mux_container_Playout new_(const ::moq::track_Delay &delay_, ::moq::duration warmup_);
+		static ::moq::mux_container_Playout new_(const ::moq::mux_container_Delay &delay_, ::moq::duration warmup_);
 		::moq::track_Subscription subscription(::moq::track_Subscription subscription) const;
-		::moq::mux_container_Consumer_Container consumer_Container(::moq::track_Subscriber track, ::moq::mux_catalog_hang_Container format) const;
+		::moq::mux_container_Consumer_hang_Wire consumer_hang_Wire(::moq::track_Subscriber track, ::moq::mux_catalog_hang_Wire format) const;
+		::moq::mux_container_Consumer_cts_Wire consumer_cts_Wire(::moq::track_Subscriber track, const ::moq::mux_container_cts_Wire &format) const;
 		::moq::mux_container_Consumer_fmp4_Wire consumer_fmp4_Wire(::moq::track_Subscriber track, ::moq::mux_container_fmp4_Wire format) const;
 		::moq::mux_container_Consumer_legacy_Wire consumer_legacy_Wire(::moq::track_Subscriber track, const ::moq::mux_container_legacy_Wire &format) const;
 		::moq::mux_container_Consumer_loc_Wire consumer_loc_Wire(::moq::track_Subscriber track, const ::moq::mux_container_loc_Wire &format) const;
+		::moq::mux_container_Consumer_raw_Wire consumer_raw_Wire(::moq::track_Subscriber track, const ::moq::mux_container_raw_Wire &format) const;
 	};
 	struct mux_codec_flac_Config {
 		::std::uint16_t min_block_size;
@@ -4785,15 +5801,6 @@ namespace moq {
 		::moq::buf debug() const;
 		static ::moq::result<::moq::mux_codec_h264_Sps, ::moq::mux_codec_h264_Error> parse(::moq::input nal);
 	};
-	struct mux_codec_h265_VideoSignal {
-		::std::uint8_t primaries;
-		::std::uint8_t transfer;
-		::std::uint8_t matrix;
-		bool full_range;
-		friend bool operator==(const mux_codec_h265_VideoSignal &a, const mux_codec_h265_VideoSignal &b);
-		friend bool operator!=(const mux_codec_h265_VideoSignal &a, const mux_codec_h265_VideoSignal &b);
-		::moq::buf debug() const;
-	};
 	struct mux_codec_mp3_Config {
 		::std::uint32_t sample_rate;
 		::std::uint32_t channel_count;
@@ -4808,6 +5815,9 @@ namespace moq {
 		::std::uint8_t coupled() const;
 		::moq::buf table() const;
 	};
+	struct mux_container_cts_Wire {
+		::moq::mux_container_Kind _0;
+	};
 	struct mux_container_fmp4_Fragment {
 		::moq::buf data;
 		bool independent;
@@ -4820,24 +5830,22 @@ namespace moq {
 	struct mux_container_loc_Wire {
 		::moq::mux_container_Kind _0;
 	};
+	struct mux_container_mp4_Chapter {
+		::moq::Timestamp time;
+		::moq::buf title;
+		friend bool operator==(const mux_container_mp4_Chapter &a, const mux_container_mp4_Chapter &b);
+		friend bool operator!=(const mux_container_mp4_Chapter &a, const mux_container_mp4_Chapter &b);
+		::moq::buf debug() const;
+	};
+	struct mux_container_raw_Wire {
+		::moq::mux_container_Kind _0;
+	};
 	struct mux_container_ts_Descriptor {
 		::std::uint8_t tag;
 		::moq::buf data;
 		friend bool operator==(const mux_container_ts_Descriptor &a, const mux_container_ts_Descriptor &b);
 		friend bool operator!=(const mux_container_ts_Descriptor &a, const mux_container_ts_Descriptor &b);
 		::moq::buf debug() const;
-	};
-	struct mux_container_Read_Frame {
-		::std::uint64_t group;
-		::moq::mux_container_Frame frame;
-	};
-	struct mux_container_Read_Gap {
-		::moq::Timestamp timestamp;
-		::moq::Timestamp duration;
-	};
-	struct mux_container_Read_End {
-		::std::uint64_t group;
-		::moq::Timestamp end;
 	};
 	struct mux_container_ReorderError_Depth {
 		::std::uint8_t reorder;
@@ -4937,6 +5945,48 @@ namespace moq {
 	struct mux_catalog_msf_Error_MissingAudioSampleEntry {
 		::moq::buf _0;
 	};
+	struct mux_codec_legacy_Error_Ac3HeaderTooShort {
+	};
+	struct mux_codec_legacy_Error_Ac3MissingSyncWord {
+	};
+	struct mux_codec_legacy_Error_Ac3InvalidFrameSizeCode {
+	};
+	struct mux_codec_legacy_Error_Ac3UnsupportedBsid {
+		::std::uint8_t _0;
+	};
+	struct mux_codec_legacy_Error_Ac3ReservedSampleRate {
+	};
+	struct mux_codec_legacy_Error_Eac3HeaderTooShort {
+	};
+	struct mux_codec_legacy_Error_Eac3MissingSyncWord {
+	};
+	struct mux_codec_legacy_Error_Eac3NotEac3Bsid {
+		::std::uint8_t _0;
+	};
+	struct mux_codec_legacy_Error_Eac3ReservedStreamType {
+	};
+	struct mux_codec_legacy_Error_Eac3DependentSubstream {
+	};
+	struct mux_codec_legacy_Error_Eac3AdditionalSubstream {
+		::std::uint8_t _0;
+	};
+	struct mux_codec_legacy_Error_Eac3FrameShorterThanHeader {
+		::std::size_t _0;
+	};
+	struct mux_codec_legacy_Error_Eac3ReservedSampleRate {
+	};
+	struct mux_codec_legacy_Error_Mp2HeaderTooShort {
+	};
+	struct mux_codec_legacy_Error_Mp2MissingSync {
+	};
+	struct mux_codec_legacy_Error_Mp2ReservedVersion {
+	};
+	struct mux_codec_legacy_Error_Mp2NotLayerII {
+	};
+	struct mux_codec_legacy_Error_Mp2ReservedSampleRate {
+	};
+	struct mux_codec_legacy_Error_Mp2InvalidBitrate {
+	};
 	struct mux_codec_opus_Error_HeadTooShort {
 	};
 	struct mux_codec_opus_Error_InvalidSignature {
@@ -4994,10 +6044,11 @@ namespace moq {
 		::std::size_t _0;
 	};
 	inline bool operator==(const mux_container_TimestampRewind &a, const mux_container_TimestampRewind &b);
+	inline bool operator==(const mux_container_Delay &a, const mux_container_Delay &b);
 	inline bool operator==(const mux_container_Playout &a, const mux_container_Playout &b);
 	inline bool operator==(const mux_codec_flac_Config &a, const mux_codec_flac_Config &b);
-	inline bool operator==(const mux_codec_h265_VideoSignal &a, const mux_codec_h265_VideoSignal &b);
 	inline bool operator==(const mux_codec_opus_Mapping &a, const mux_codec_opus_Mapping &b);
+	inline bool operator==(const mux_container_mp4_Chapter &a, const mux_container_mp4_Chapter &b);
 	inline bool operator==(const mux_container_ts_Descriptor &a, const mux_container_ts_Descriptor &b);
 	inline bool operator==(::moq::mux_catalog_CatalogFormat a, ::moq::mux_catalog_CatalogFormat b);
 	inline bool operator!=(::moq::mux_catalog_CatalogFormat a, ::moq::mux_catalog_CatalogFormat b);
@@ -5009,7 +6060,6 @@ namespace moq {
 	inline bool operator==(::moq::mux_container_Kind a, ::moq::mux_container_Kind b);
 	inline bool operator!=(::moq::mux_container_Kind a, ::moq::mux_container_Kind b);
 	inline ::moq::buf mux_container_Kind_debug(::moq::mux_container_Kind self);
-	inline ::moq::buf mux_container_Read_debug(const ::moq::mux_container_Read &self);
 	inline bool operator==(const ::moq::mux_container_ReorderError &a, const ::moq::mux_container_ReorderError &b);
 	inline bool operator!=(const ::moq::mux_container_ReorderError &a, const ::moq::mux_container_ReorderError &b);
 	inline ::moq::buf mux_container_ReorderError_to_string(const ::moq::mux_container_ReorderError &self);
@@ -5018,6 +6068,7 @@ namespace moq {
 	inline bool operator!=(::moq::mux_import_AudioFormat a, ::moq::mux_import_AudioFormat b);
 	inline ::moq::buf mux_import_AudioFormat_to_string(::moq::mux_import_AudioFormat self);
 	inline ::moq::buf mux_import_AudioFormat_debug(::moq::mux_import_AudioFormat self);
+	inline ::moq::buf mux_import_AudioFormat_track_suffix(::moq::mux_import_AudioFormat self);
 	inline bool operator==(::moq::mux_import_ContainerFormat a, ::moq::mux_import_ContainerFormat b);
 	inline bool operator!=(::moq::mux_import_ContainerFormat a, ::moq::mux_import_ContainerFormat b);
 	inline ::moq::buf mux_import_ContainerFormat_to_string(::moq::mux_import_ContainerFormat self);
@@ -5035,6 +6086,7 @@ namespace moq {
 	inline bool operator!=(::moq::mux_import_VideoFormat a, ::moq::mux_import_VideoFormat b);
 	inline ::moq::buf mux_import_VideoFormat_to_string(::moq::mux_import_VideoFormat self);
 	inline ::moq::buf mux_import_VideoFormat_debug(::moq::mux_import_VideoFormat self);
+	inline ::moq::buf mux_import_VideoFormat_track_suffix(::moq::mux_import_VideoFormat self);
 	inline bool operator==(const ::moq::mux_rate_Target &a, const ::moq::mux_rate_Target &b);
 	inline bool operator!=(const ::moq::mux_rate_Target &a, const ::moq::mux_rate_Target &b);
 	inline ::moq::buf mux_rate_Target_debug(const ::moq::mux_rate_Target &self);
@@ -5042,6 +6094,8 @@ namespace moq {
 	inline ::moq::buf mux_catalog_msf_Error_debug(const ::moq::mux_catalog_msf_Error &self);
 	inline ::moq::buf mux_codec_flac_Error_to_string(::moq::mux_codec_flac_Error self);
 	inline ::moq::buf mux_codec_flac_Error_debug(::moq::mux_codec_flac_Error self);
+	inline ::moq::buf mux_codec_legacy_Error_to_string(const ::moq::mux_codec_legacy_Error &self);
+	inline ::moq::buf mux_codec_legacy_Error_debug(const ::moq::mux_codec_legacy_Error &self);
 	inline ::moq::buf mux_codec_mp3_Error_to_string(::moq::mux_codec_mp3_Error self);
 	inline ::moq::buf mux_codec_mp3_Error_debug(::moq::mux_codec_mp3_Error self);
 	inline ::moq::buf mux_codec_opus_Error_to_string(const ::moq::mux_codec_opus_Error &self);
@@ -5087,16 +6141,15 @@ namespace moq {
 	inline ::moq::duration mux_codec_opus_WARMUP();
 	inline ::std::optional<::std::uint32_t> mux_codec_opus_packet_samples(::moq::input packet);
 	inline ::moq::result<::moq::hang_catalog_AudioConfig, ::moq::mux_Error> mux_codec_opus_config(::moq::input init);
-	template <class F0> inline ::moq::result<::std::optional<::moq::mux_container_mp4_Finish>, ::moq::mux_Error> mux_container_mp4_repair(F0 &file);
+	template <class F0> inline ::moq::result<::std::optional<::moq::mux_container_mp4_Finish>, ::moq::mux_Error> mux_container_mp4_repair(F0 &file, const ::std::vector<::moq::mux_container_mp4_Chapter> &chapters);
 }
 #endif
 
 // net.hpp
-#ifndef MOQ_HPP_CRATE6
-#define MOQ_HPP_CRATE6
+#ifndef MOQ_HPP_CRATE5
+#define MOQ_HPP_CRATE5
 #include "rt.hpp"
 #include "kio.hpp"
-#include "pattern.hpp"
 #include "url.hpp"
 namespace moq {
 	enum class EncodeError {
@@ -5121,6 +6174,7 @@ namespace moq {
 		too_long = 0,
 		empty_segment = 1,
 		invalid_escape = 2,
+		too_deep = 3,
 	};
 	enum class setup_Role {
 		publisher = 0,
@@ -5175,8 +6229,7 @@ namespace moq {
 		malformed = 2,
 		role = 3,
 		unasked = 4,
-		regressed = 5,
-		other = 6,
+		other = 5,
 	};
 	enum class stats_RouteRefusal {
 		path = 0,
@@ -5190,6 +6243,10 @@ namespace moq {
 	enum class transport_Address {
 		uri = 0,
 		setup = 1,
+	};
+	enum class transport_Liveness {
+		live = 0,
+		stale = 1,
 	};
 	enum class transport_CloseKind {
 		transport = 0,
@@ -5221,11 +6278,6 @@ namespace moq {
 		offline = 3,
 		restart = 4,
 	};
-	enum class transport_poll_Acked {
-		delivered = 0,
-		unsupported = 1,
-		sent = 2,
-	};
 	inline constexpr ::std::size_t Path_MAX_PARTS = MOQ_PATH_MAX_PARTS;
 	inline constexpr ::std::size_t Path_MAX_BYTES = MOQ_PATH_MAX_BYTES;
 	inline constexpr ::std::uint64_t setup_Token_OUT_OF_BAND = MOQ_SETUP_TOKEN_OUT_OF_BAND;
@@ -5245,21 +6297,21 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::clock_Instant>, ::moq::Error> poll(const ::moq::clock_Instant &now, const ::moq::Waiter &waiter);
 	};
-	class RUST2_FFI_CONSUMABLE Instance {
-		RUST2_FFI_UNCONSUMED Instance(Instance &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Instance &operator=(Instance &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED Instance(const Instance &other) = default;
-		Instance &operator=(const Instance &other) = default;
-		friend bool operator==(const Instance &a, const Instance &b);
-		friend bool operator!=(const Instance &a, const Instance &b);
-		friend bool operator<(const Instance &a, const Instance &b);
-		friend bool operator<=(const Instance &a, const Instance &b);
-		friend bool operator>(const Instance &a, const Instance &b);
-		friend bool operator>=(const Instance &a, const Instance &b);
+	class RUST2_FFI_CONSUMABLE Identity {
+		RUST2_FFI_UNCONSUMED Identity(Identity &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Identity &operator=(Identity &&other) noexcept = default;
+		RUST2_FFI_UNCONSUMED Identity(const Identity &other) = default;
+		Identity &operator=(const Identity &other) = default;
+		friend bool operator==(const Identity &a, const Identity &b);
+		friend bool operator!=(const Identity &a, const Identity &b);
+		friend bool operator<(const Identity &a, const Identity &b);
+		friend bool operator<=(const Identity &a, const Identity &b);
+		friend bool operator>(const Identity &a, const Identity &b);
+		friend bool operator>=(const Identity &a, const Identity &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::Instance random();
+		static ::moq::Identity random();
 		RUST2_FFI_CALLABLE ::moq::buf as_str() const;
 		RUST2_FFI_CALLABLE bool is_minted() const;
 	};
@@ -5292,6 +6344,51 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Path> try_resolve(const ::moq::path_Relative &rel) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::path_Relative> relative(const ::moq::Path &base) const;
 	};
+	class RUST2_FFI_CONSUMABLE Prefix {
+		RUST2_FFI_UNCONSUMED Prefix(Prefix &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Prefix &operator=(Prefix &&other) noexcept = default;
+		RUST2_FFI_UNCONSUMED Prefix(const Prefix &other) = default;
+		Prefix &operator=(const Prefix &other) = default;
+		friend bool operator==(const Prefix &a, const Prefix &b);
+		friend bool operator!=(const Prefix &a, const Prefix &b);
+		friend bool operator<(const Prefix &a, const Prefix &b);
+		friend bool operator<=(const Prefix &a, const Prefix &b);
+		friend bool operator>(const Prefix &a, const Prefix &b);
+		friend bool operator>=(const Prefix &a, const Prefix &b);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static Prefix default_();
+		static ::moq::Prefix all();
+		RUST2_FFI_CALLABLE ::moq::buf as_str() const;
+		RUST2_FFI_CALLABLE bool is_empty() const;
+		RUST2_FFI_CALLABLE bool matches(::moq::input path) const;
+		RUST2_FFI_CALLABLE bool overlaps(::moq::input path) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Prefix, ::moq::InvalidPrefix> rooted(::moq::input root) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Prefix> rebase(::moq::input root) const;
+	};
+	class RUST2_FFI_CONSUMABLE Prefixes {
+		RUST2_FFI_UNCONSUMED Prefixes(Prefixes &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Prefixes &operator=(Prefixes &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Prefixes clone() const;
+		friend bool operator==(const Prefixes &a, const Prefixes &b);
+		friend bool operator!=(const Prefixes &a, const Prefixes &b);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static Prefixes default_();
+		static ::moq::Prefixes new_();
+		static ::moq::Prefixes all();
+		RUST2_FFI_CALLABLE bool insert(::moq::Prefix prefix);
+		RUST2_FFI_CALLABLE bool matches(::moq::input path) const;
+		RUST2_FFI_CALLABLE bool covers(const ::moq::Prefixes &other) const;
+		RUST2_FFI_CALLABLE bool overlaps(::moq::input path) const;
+		RUST2_FFI_CALLABLE ::moq::Prefixes intersect(const ::moq::Prefixes &other) const;
+		RUST2_FFI_CALLABLE ::moq::Prefixes rebase(::moq::input root) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Prefixes, ::moq::InvalidPrefix> rooted(::moq::input root) const;
+		RUST2_FFI_CALLABLE ::std::vector<::moq::Prefix> iter() const;
+		RUST2_FFI_CALLABLE ::std::size_t len() const;
+		RUST2_FFI_CALLABLE bool is_empty() const;
+	};
 	class RUST2_FFI_CONSUMABLE Server {
 		RUST2_FFI_UNCONSUMED Server(Server &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Server &operator=(Server &&other) noexcept = default;
@@ -5309,10 +6406,9 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::Server with_timeout(const ::std::optional<::moq::duration> &timeout) &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> deadline(const ::moq::clock_Instant &arrived) const;
 		RUST2_FFI_CONSUMES ::moq::Server with_receive_window(::std::uint64_t window) &&;
-		RUST2_FFI_CALLABLE ::moq::Server_accept_memory_Session_future accept_memory_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
-		RUST2_FFI_CALLABLE ::moq::Server_accept_qmux_Session_future accept_qmux_Session(const ::moq::clock_Instant &now, ::moq::qmux_Session session) const;
-		RUST2_FFI_CALLABLE ::moq::Server_handshake_memory_Session_future handshake_memory_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
-		RUST2_FFI_CALLABLE ::moq::Server_handshake_qmux_Session_future handshake_qmux_Session(const ::moq::clock_Instant &now, ::moq::qmux_Session session) const;
+		RUST2_FFI_CONSUMES ::moq::Server with_cost(const ::moq::origin_Cost &cost) &&;
+		RUST2_FFI_CALLABLE ::moq::Server_accept_Session_future accept_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
+		RUST2_FFI_CALLABLE ::moq::Server_handshake_Session_future handshake_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
 	};
 	class RUST2_FFI_CONSUMABLE Session {
 		RUST2_FFI_UNCONSUMED Session(Session &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5333,6 +6429,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::Session_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> goaway(::moq::goaway_Goaway goaway) const;
 		RUST2_FFI_CALLABLE ::moq::goaway_Consumer draining() const;
+		RUST2_FFI_CALLABLE ::moq::Session_idle_future idle() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::transport_Liveness> liveness() const;
+		RUST2_FFI_CALLABLE ::moq::Session_liveness_changed_future liveness_changed(::moq::transport_Liveness last) const;
 		RUST2_FFI_CALLABLE ::moq::auth_Handle auth() const;
 	};
 	class RUST2_FFI_CONSUMABLE Client {
@@ -5356,8 +6455,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::Client with_implementation(::moq::input implementation) &&;
 		RUST2_FFI_CONSUMES ::moq::Client with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CONSUMES ::moq::Client with_peer_node(::std::uint64_t node) &&;
-		RUST2_FFI_CALLABLE ::moq::Client_connect_memory_Session_future connect_memory_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
-		RUST2_FFI_CALLABLE ::moq::Client_connect_qmux_Session_future connect_qmux_Session(const ::moq::clock_Instant &now, ::moq::qmux_Session session) const;
+		RUST2_FFI_CALLABLE ::moq::Client_connect_Session_future connect_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
 	};
 	class RUST2_FFI_CONSUMABLE Error {
 		RUST2_FFI_UNCONSUMED Error(Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5395,7 +6493,6 @@ namespace moq {
 		Versions &operator=(const Versions &other) = default;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static Versions default_();
-		static ::moq::Versions all();
 		RUST2_FFI_CALLABLE ::std::vector<::moq::buf> alpns() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Versions> filter(const ::moq::Versions &other) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Version> select(const ::moq::Version &version) const;
@@ -5436,12 +6533,12 @@ namespace moq {
 		friend bool operator!=(const auth_Grant &a, const auth_Grant &b);
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static auth_Grant default_();
-		RUST2_FFI_CALLABLE ::moq::Patterns publish_get() const;
-		RUST2_FFI_CALLABLE void publish_set(::moq::Patterns value);
-		RUST2_FFI_CALLABLE ::moq::Patterns subscribe_get() const;
-		RUST2_FFI_CALLABLE void subscribe_set(::moq::Patterns value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> expires_get() const;
-		RUST2_FFI_CALLABLE void expires_set(const ::std::optional<::moq::clock_Instant> &value);
+		RUST2_FFI_CALLABLE ::moq::Prefixes publish_get() const;
+		RUST2_FFI_CALLABLE void publish_set(::moq::Prefixes value);
+		RUST2_FFI_CALLABLE ::moq::Prefixes subscribe_get() const;
+		RUST2_FFI_CALLABLE void subscribe_set(::moq::Prefixes value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Wall> expires_get() const;
+		RUST2_FFI_CALLABLE void expires_set(const ::std::optional<::moq::clock_Wall> &value);
 		static ::moq::auth_Grant all();
 	};
 	class RUST2_FFI_CONSUMABLE auth_Handle {
@@ -5593,26 +6690,11 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_peer_node(::std::uint64_t node) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_stats(::moq::stats_Session stats) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_limits(const ::moq::session_Limits &limits) &&;
+		RUST2_FFI_CONSUMES ::moq::server_Handshake with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_receive_window(::std::uint64_t window) &&;
 		RUST2_FFI_CALLABLE ::moq::server_Handshake_expired_future expired();
 		RUST2_FFI_CONSUMES ::moq::server_Handshake_ok_future ok() &&;
 		RUST2_FFI_CONSUMES void close(::moq::Error err) &&;
-	};
-	class RUST2_FFI_CONSUMABLE server_Admission {
-		RUST2_FFI_UNCONSUMED server_Admission(server_Admission &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		server_Admission &operator=(server_Admission &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED server_Admission(const server_Admission &other) = default;
-		server_Admission &operator=(const server_Admission &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static server_Admission default_();
-		RUST2_FFI_CALLABLE ::std::optional<::moq::server_Admitted> enter() const;
-		RUST2_FFI_CALLABLE void drain() const;
-		RUST2_FFI_CALLABLE ::moq::server_Admission_close_future close() const;
-	};
-	class RUST2_FFI_CONSUMABLE server_Admitted {
-		RUST2_FFI_UNCONSUMED server_Admitted(server_Admitted &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		server_Admitted &operator=(server_Admitted &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE session_Stats {
 		RUST2_FFI_UNCONSUMED session_Stats(session_Stats &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5640,8 +6722,27 @@ namespace moq {
 		RUST2_FFI_CALLABLE void packets_lost_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> streams_evicted_get() const;
 		RUST2_FFI_CALLABLE void streams_evicted_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> credit_stalls_get() const;
+		RUST2_FFI_CALLABLE void credit_stalls_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> credit_stalled_get() const;
+		RUST2_FFI_CALLABLE void credit_stalled_set(const ::std::optional<::moq::duration> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> age_get() const;
+		RUST2_FFI_CALLABLE void age_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> datagrams_unrouted_get() const;
 		RUST2_FFI_CALLABLE void datagrams_unrouted_set(const ::std::optional<::std::uint64_t> &value);
+	};
+	class RUST2_FFI_CONSUMABLE session_Limits {
+		RUST2_FFI_UNCONSUMED session_Limits(session_Limits &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		session_Limits &operator=(session_Limits &&other) noexcept = default;
+		RUST2_FFI_CALLABLE session_Limits clone() const;
+		friend bool operator==(const session_Limits &a, const session_Limits &b);
+		friend bool operator!=(const session_Limits &a, const session_Limits &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static session_Limits default_();
+		RUST2_FFI_CALLABLE ::std::size_t announces_get() const;
+		RUST2_FFI_CALLABLE void announces_set(::std::size_t value);
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> live_edges_get() const;
+		RUST2_FFI_CALLABLE void live_edges_set(const ::std::optional<::std::uint64_t> &value);
 	};
 	class RUST2_FFI_CONSUMABLE stats_Tier {
 		RUST2_FFI_UNCONSUMED stats_Tier(stats_Tier &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5696,8 +6797,23 @@ namespace moq {
 		RUST2_FFI_CALLABLE void publisher_set(const ::moq::stats_Traffic &value);
 		RUST2_FFI_CALLABLE ::moq::stats_Traffic subscriber_get() const;
 		RUST2_FFI_CALLABLE void subscriber_set(const ::moq::stats_Traffic &value);
+		RUST2_FFI_CALLABLE ::moq::stats_Announced announced_get() const;
+		RUST2_FFI_CALLABLE void announced_set(const ::moq::stats_Announced &value);
 		RUST2_FFI_CALLABLE bool closed_get() const;
 		RUST2_FFI_CALLABLE void closed_set(bool value);
+	};
+	class RUST2_FFI_CONSUMABLE stats_Announced {
+		RUST2_FFI_UNCONSUMED stats_Announced(stats_Announced &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		stats_Announced &operator=(stats_Announced &&other) noexcept = default;
+		RUST2_FFI_CALLABLE stats_Announced clone() const;
+		friend bool operator==(const stats_Announced &a, const stats_Announced &b);
+		friend bool operator!=(const stats_Announced &a, const stats_Announced &b);
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		static stats_Announced default_();
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Wall> publisher_get() const;
+		RUST2_FFI_CALLABLE void publisher_set(const ::std::optional<::moq::clock_Wall> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Wall> subscriber_get() const;
+		RUST2_FFI_CALLABLE void subscriber_set(const ::std::optional<::moq::clock_Wall> &value);
 	};
 	class RUST2_FFI_CONSUMABLE stats_SessionEntry {
 		RUST2_FFI_UNCONSUMED stats_SessionEntry(stats_SessionEntry &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5706,6 +6822,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::stats_Tier tier_get() const;
 		RUST2_FFI_CALLABLE void tier_set(::moq::stats_Tier value);
+		RUST2_FFI_CALLABLE ::moq::Path root_get() const;
+		RUST2_FFI_CALLABLE void root_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::moq::Path label_get() const;
 		RUST2_FFI_CALLABLE void label_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::moq::stats_Presence presence_get() const;
@@ -5719,10 +6837,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE stats_Config clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static stats_Config default_();
-		RUST2_FFI_CALLABLE ::moq::Patterns exclude_get() const;
-		RUST2_FFI_CALLABLE void exclude_set(::moq::Patterns value);
+		RUST2_FFI_CALLABLE ::moq::Prefixes exclude_get() const;
+		RUST2_FFI_CALLABLE void exclude_set(::moq::Prefixes value);
+		RUST2_FFI_CALLABLE ::moq::Prefixes exclude_rooted_get() const;
+		RUST2_FFI_CALLABLE void exclude_rooted_set(::moq::Prefixes value);
 		static ::moq::stats_Config new_();
-		RUST2_FFI_CONSUMES ::moq::stats_Config with_exclude(::moq::Pattern pattern) &&;
+		RUST2_FFI_CONSUMES ::moq::stats_Config with_exclude(::moq::Prefix prefix) &&;
+		RUST2_FFI_CONSUMES ::moq::stats_Config with_exclude_rooted(::moq::Prefix prefix) &&;
 	};
 	class RUST2_FFI_CONSUMABLE stats_Registry {
 		RUST2_FFI_UNCONSUMED stats_Registry(stats_Registry &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5745,7 +6866,7 @@ namespace moq {
 		static stats_Handle default_();
 		RUST2_FFI_CALLABLE void refuse(::moq::stats_Refusal refusal) const;
 		RUST2_FFI_CALLABLE ::moq::stats_Session session(::moq::stats_SessionInfo session) const;
-		RUST2_FFI_CALLABLE ::moq::stats_Session request(::moq::Path label) const;
+		RUST2_FFI_CALLABLE ::moq::stats_Session request(::moq::stats_SessionInfo request) const;
 	};
 	class RUST2_FFI_CONSUMABLE stats_Refusal {
 		RUST2_FFI_UNCONSUMED stats_Refusal(stats_Refusal &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5765,7 +6886,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::Path label_get() const;
 		RUST2_FFI_CALLABLE void label_set(::moq::Path value);
+		RUST2_FFI_CALLABLE ::moq::Path root_get() const;
+		RUST2_FFI_CALLABLE void root_set(::moq::Path value);
 		static ::moq::stats_SessionInfo new_(::moq::Path label);
+		RUST2_FFI_CONSUMES ::moq::stats_SessionInfo with_root(::moq::Path root) &&;
 	};
 	class RUST2_FFI_CONSUMABLE stats_Wire {
 		RUST2_FFI_UNCONSUMED stats_Wire(stats_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5802,6 +6926,17 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::uint64_t received_bytes() const;
 		RUST2_FFI_CALLABLE void set_sent_bytes(::std::uint64_t total) const;
 		RUST2_FFI_CALLABLE void set_received_bytes(::std::uint64_t total) const;
+		RUST2_FFI_CALLABLE ::std::uint64_t lost_bytes() const;
+		RUST2_FFI_CALLABLE void set_lost_bytes(::std::uint64_t total) const;
+		RUST2_FFI_CALLABLE ::moq::duration cwnd_blocked() const;
+		RUST2_FFI_CALLABLE ::moq::duration pacing_blocked() const;
+		RUST2_FFI_CALLABLE void set_congestion_blocked(::moq::duration cwnd, ::moq::duration pacing) const;
+		RUST2_FFI_CALLABLE ::std::uint64_t credit_stalls() const;
+		RUST2_FFI_CALLABLE ::moq::duration credit_stalled() const;
+		RUST2_FFI_CALLABLE void set_credit_stalls(::std::uint64_t stalls, ::moq::duration stalled) const;
+		RUST2_FFI_CALLABLE ::moq::duration credit_held_readers() const;
+		RUST2_FFI_CALLABLE ::moq::duration credit_held_evicted() const;
+		RUST2_FFI_CALLABLE void set_credit_held(::moq::duration readers, ::moq::duration evicted) const;
 	};
 	class RUST2_FFI_CONSUMABLE transport_Probe {
 		RUST2_FFI_UNCONSUMED transport_Probe(transport_Probe &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5921,6 +7056,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::broadcast_Tracks, ::moq::Error> tracks() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info info() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Consumer, ::moq::Error> track(::moq::input name) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::meta_Consumer, ::moq::Error> meta(::moq::input name) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::datagram_Consumer, ::moq::Error> datagrams(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer_closed_future closed() const;
@@ -5945,8 +7081,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE void cache_duration_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::moq::Path path_get() const;
 		RUST2_FFI_CALLABLE void path_set(::moq::Path value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Instance> instance_get() const;
-		RUST2_FFI_CALLABLE void instance_set(::std::optional<::moq::Instance> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Identity> identity_get() const;
+		RUST2_FFI_CALLABLE void identity_set(::std::optional<::moq::Identity> value);
 		static ::moq::broadcast_Info new_();
 		RUST2_FFI_CONSUMES ::moq::broadcast_Producer produce() &&;
 	};
@@ -5957,11 +7093,11 @@ namespace moq {
 		static ::moq::broadcast_Producer new_(::moq::broadcast_Info info);
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info info() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Demand demand() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Producer, ::moq::Error> create_track(::moq::input name, ::std::optional<::moq::track_Info> info) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::datagram_Producer, ::moq::Error> create_datagrams(::moq::input name, const ::moq::datagram_Info &info) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Request, ::moq::Error> reserve_track(::moq::input name) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Request, ::moq::Error> reserve_unlisted_track(::moq::input name) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Producer, ::moq::Error> unique_track(::moq::input suffix, ::std::optional<::moq::track_Info> info) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Producer> create_track(::moq::input name, ::std::optional<::moq::track_Info> info) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::datagram_Producer> create_datagrams(::moq::input name, const ::moq::datagram_Info &info) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Request> reserve_track(::moq::input name) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Request> reserve_unlisted_track(::moq::input name) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer unique_track(::moq::input suffix, ::std::optional<::moq::track_Info> info) const;
 		RUST2_FFI_CALLABLE ::moq::buf unique_name(::moq::input suffix) const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Requests requests() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer consume() const;
@@ -6027,6 +7163,7 @@ namespace moq {
 		static ::moq::cache_Pool unbounded();
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> capacity() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t used() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t pinned() const;
 		RUST2_FFI_CALLABLE void resize(const ::std::optional<::std::uint64_t> &capacity) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> expiry() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> poll(const ::moq::clock_Instant &now, const ::moq::Waiter &waiter) const;
@@ -6046,8 +7183,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE datagram_Producer clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::datagram_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::std::uint64_t, ::moq::Error> append(const ::moq::Timestamp &timestamp, ::moq::input payload);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> insert(const ::moq::datagram_Datagram &datagram);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> write(const ::moq::datagram_Datagram &datagram);
 		RUST2_FFI_CALLABLE ::moq::datagram_Consumer consume() const;
 		RUST2_FFI_CONSUMES void finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
@@ -6095,21 +7231,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::size_t remaining() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> write(::moq::input chunk);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::group_Producer, ::moq::Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort() &&;
 		RUST2_FFI_CALLABLE ::std::uint64_t size_get() const;
 		RUST2_FFI_CALLABLE ::moq::Timestamp timestamp_get() const;
-	};
-	class RUST2_FFI_CONSUMABLE frame_Frame {
-		RUST2_FFI_UNCONSUMED frame_Frame(frame_Frame &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		frame_Frame &operator=(frame_Frame &&other) noexcept = default;
-		RUST2_FFI_CALLABLE frame_Frame clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		RUST2_FFI_CALLABLE ::moq::Timestamp timestamp_get() const;
-		RUST2_FFI_CALLABLE void timestamp_set(const ::moq::Timestamp &value);
-		RUST2_FFI_CALLABLE ::moq::buf payload_get() const;
-		RUST2_FFI_CALLABLE void payload_set(::moq::input value);
-		static ::moq::frame_Frame new_(const ::moq::Timestamp &timestamp, ::moq::input payload);
-		RUST2_FFI_CALLABLE ::moq::clock_Instant arrived() const;
 	};
 	class RUST2_FFI_CONSUMABLE frame_Consumer {
 		RUST2_FFI_UNCONSUMED frame_Consumer(frame_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6124,14 +7248,15 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED group_Producer(group_Producer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		group_Producer &operator=(group_Producer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timescale> timescale() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> start_at(::std::uint64_t index);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> write_frame(const ::moq::Timestamp &timestamp, ::moq::input data);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> write_frame(const ::moq::frame_Frame &frame);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::frame_Producer, ::moq::Error> create_frame(const ::moq::frame_Info &frame) &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::group_Finished, ::moq::Error> finish_at(::std::uint64_t end) &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::group_Finished, ::moq::Error> finish() &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abort() &&;
+		RUST2_FFI_CONSUMES void skip() &&;
 		RUST2_FFI_CALLABLE ::moq::group_Producer_ready_future ready(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::size_t frame_count() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> latest() const;
 		RUST2_FFI_CALLABLE ::moq::group_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::moq::group_Producer_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::group_Demand demand() const;
@@ -6140,7 +7265,6 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE group_Finished {
 		RUST2_FFI_UNCONSUMED group_Finished(group_Finished &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		group_Finished &operator=(group_Finished &&other) noexcept = default;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::std::size_t frame_count() const;
 		RUST2_FFI_CALLABLE ::moq::group_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t start_get() const;
@@ -6159,7 +7283,7 @@ namespace moq {
 		group_Consumer &operator=(group_Consumer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE group_Consumer clone() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timescale> timescale() const;
-		RUST2_FFI_CALLABLE ::moq::clock_Instant arrived() const;
+		RUST2_FFI_CALLABLE ::moq::clock_Instant created() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t index() const;
 		RUST2_FFI_CONSUMES ::moq::group_Consumer with_range(const ::moq::bounds_u64 &frames) &&;
 		RUST2_FFI_CALLABLE void skip_to(::std::uint64_t index);
@@ -6178,10 +7302,34 @@ namespace moq {
 		static group_Fetch default_();
 		RUST2_FFI_CALLABLE ::std::int8_t priority_get() const;
 		RUST2_FFI_CALLABLE void priority_set(::std::int8_t value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> max_delay_get() const;
-		RUST2_FFI_CALLABLE void max_delay_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CONSUMES ::moq::group_Fetch with_priority(::std::int8_t priority) &&;
-		RUST2_FFI_CONSUMES ::moq::group_Fetch with_max_delay(::moq::duration max_delay) &&;
+	};
+	class RUST2_FFI_CONSUMABLE meta_Subscriber {
+		RUST2_FFI_UNCONSUMED meta_Subscriber(meta_Subscriber &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		meta_Subscriber &operator=(meta_Subscriber &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::track_Control control() const;
+		RUST2_FFI_CALLABLE ::moq::meta_Subscriber_recv_group_future recv_group();
+		RUST2_FFI_CALLABLE ::moq::meta_Subscriber_finished_future finished();
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> update(::moq::track_Subscription subscription);
+	};
+	class RUST2_FFI_CONSUMABLE meta_Group {
+		RUST2_FFI_UNCONSUMED meta_Group(meta_Group &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		meta_Group &operator=(meta_Group &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t index() const;
+		RUST2_FFI_CALLABLE ::moq::meta_Group_next_header_future next_header();
+		RUST2_FFI_CALLABLE ::std::uint64_t start_get() const;
+	};
+	class RUST2_FFI_CONSUMABLE meta_Consumer {
+		RUST2_FFI_UNCONSUMED meta_Consumer(meta_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		meta_Consumer &operator=(meta_Consumer &&other) noexcept = default;
+		RUST2_FFI_CALLABLE meta_Consumer clone() const;
+		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
+		RUST2_FFI_CALLABLE ::moq::meta_Consumer_subscribe_future subscribe(::std::optional<::moq::track_Subscription> subscription) const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Finished {
 		RUST2_FFI_UNCONSUMED track_Finished(track_Finished &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6190,7 +7338,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Finished_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::track_Consumer consume() const;
@@ -6203,6 +7350,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests_requested_fill_future requested_fill() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::group_Producer>, ::moq::Error> claim_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> create_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE bool has_group(::std::uint64_t start) const;
+		RUST2_FFI_CALLABLE void drop_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Demand {
 		RUST2_FFI_UNCONSUMED track_Demand(track_Demand &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6225,15 +7378,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber_recv_group_future recv_group();
 		RUST2_FFI_CONSUMES ::moq::track_Ordered ordered() &&;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Subscriber &other) const;
-		RUST2_FFI_CALLABLE ::moq::track_Subscriber_start_future start();
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> floor() const;
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> next_in_range(::std::uint64_t from) const;
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber_finished_future finished();
 		RUST2_FFI_CONSUMES ::moq::track_Subscriber with_range(const ::moq::bounds_u64 &groups) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscription subscription() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> update(::moq::track_Subscription subscription);
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber_largest_future largest();
+		RUST2_FFI_CALLABLE ::moq::track_Subscriber_newest_group_future newest_group();
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber_refresh_future refresh() const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Ordered {
@@ -6243,6 +7395,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Ordered_next_group_future next_group();
+		RUST2_FFI_CALLABLE ::moq::track_Ordered_next_item_future next_item();
 		RUST2_FFI_CALLABLE ::moq::track_Control control() const;
 		RUST2_FFI_CALLABLE ::moq::track_Ordered_refresh_future refresh() const;
 		RUST2_FFI_CALLABLE ::moq::track_Subscription subscription() const;
@@ -6255,7 +7408,6 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE track_Item {
 		RUST2_FFI_UNCONSUMED track_Item(track_Item &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		track_Item &operator=(track_Item &&other) noexcept = default;
-		RUST2_FFI_CONSUMES ::std::optional<::moq::group_Consumer> group() &&;
 	};
 	class RUST2_FFI_CONSUMABLE track_Request {
 		RUST2_FFI_UNCONSUMED track_Request(track_Request &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6318,17 +7470,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::group_Info &group) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::Timestamp &start) const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> write_frame(const ::moq::Timestamp &timestamp, ::moq::input frame);
+		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> append_group(const ::moq::frame_Frame &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::frame_Producer, ::moq::Error> append_frame(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> write_frame(const ::moq::frame_Frame &frame);
 		RUST2_FFI_CONSUMES ::moq::result<::moq::track_Finished, ::moq::Error> finish() &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::track_Finished, ::moq::Error> fail(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> finish_at(const ::moq::track_Position &end);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> start_at(const ::std::optional<::std::uint64_t> &key);
-		RUST2_FFI_CALLABLE void skip_groups(const ::moq::range_u64 &groups) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
-		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::track_Producer> abort_unwanted(::moq::Error err) &&;
+		RUST2_FFI_CONSUMES void abandon() &&;
 		RUST2_FFI_CALLABLE ::moq::track_Producer_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
@@ -6377,22 +7527,28 @@ namespace moq {
 		friend bool operator!=(const track_Subscription &a, const track_Subscription &b);
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static track_Subscription default_();
-		RUST2_FFI_CALLABLE ::std::int8_t priority_get() const;
-		RUST2_FFI_CALLABLE void priority_set(::std::int8_t value);
-		RUST2_FFI_CALLABLE ::moq::track_Delay delay_get() const;
-		RUST2_FFI_CALLABLE void delay_set(const ::moq::track_Delay &value);
 		RUST2_FFI_CALLABLE ::std::vector<::moq::track_Range> ranges_get() const;
 		RUST2_FFI_CALLABLE void ranges_set(const ::std::vector<::moq::track_Range> &value);
-		RUST2_FFI_CALLABLE ::moq::track_Order order_get() const;
-		RUST2_FFI_CALLABLE void order_set(::moq::track_Order value);
-		RUST2_FFI_CONSUMES ::moq::track_Subscription with_priority(::std::int8_t priority) &&;
-		RUST2_FFI_CONSUMES ::moq::track_Subscription with_delay(const ::moq::track_Delay &delay) &&;
 		RUST2_FFI_CONSUMES ::moq::track_Subscription with_ranges(const ::std::vector<::moq::track_Range> &ranges) &&;
-		RUST2_FFI_CONSUMES ::moq::track_Subscription with_order(::moq::track_Order order) &&;
 	};
-	class RUST2_FFI_CONSUMABLE track_Fill {
-		RUST2_FFI_UNCONSUMED track_Fill(track_Fill &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		track_Fill &operator=(track_Fill &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE track_FillGroups {
+		RUST2_FFI_UNCONSUMED track_FillGroups(track_FillGroups &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		track_FillGroups &operator=(track_FillGroups &&other) noexcept = default;
+		RUST2_FFI_CALLABLE track_FillGroups clone() const;
+		RUST2_FFI_CALLABLE ::moq::track_Position start() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t floor() const;
+		RUST2_FFI_CALLABLE bool is_time_start() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t frame_start(::std::uint64_t key) const;
+		RUST2_FFI_CALLABLE ::std::uint64_t end() const;
+		RUST2_FFI_CALLABLE ::std::int8_t priority() const;
+		RUST2_FFI_CALLABLE ::moq::track_Order order() const;
+		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::group_Producer>, ::moq::Error> accept(::std::uint64_t key, ::std::optional<::moq::track_Info> info) const;
+		RUST2_FFI_CALLABLE void drop_groups(const ::moq::range_u64 &groups) const;
+		RUST2_FFI_CALLABLE void refuse_groups(const ::moq::range_u64 &groups, ::moq::Error err) const;
+		RUST2_FFI_CALLABLE bool is_wanted(::std::uint64_t key) const;
+		RUST2_FFI_CALLABLE ::moq::track_FillGroups_unwanted_future unwanted(::std::uint64_t key) const;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> wanted() const;
+		RUST2_FFI_CALLABLE ::moq::track_FillGroups_wanted_changed_future wanted_changed();
 	};
 	class RUST2_FFI_CONSUMABLE origin_Following {
 		RUST2_FFI_UNCONSUMED origin_Following(origin_Following &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6403,7 +7559,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED origin_Claim(origin_Claim &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Claim &operator=(origin_Claim &&other) noexcept = default;
 		RUST2_FFI_CALLABLE origin_Claim clone() const;
-		RUST2_FFI_CALLABLE ::moq::Instance instance() const;
+		RUST2_FFI_CALLABLE ::moq::Identity identity() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> announce() const;
 		RUST2_FFI_CALLABLE void withdraw() const;
 		RUST2_FFI_CALLABLE bool is_announced() const;
@@ -6417,21 +7573,21 @@ namespace moq {
 		RUST2_FFI_CALLABLE origin_Config clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static origin_Config default_();
-		RUST2_FFI_CALLABLE ::std::uint64_t node_get() const;
-		RUST2_FFI_CALLABLE void node_set(::std::uint64_t value);
 		RUST2_FFI_CALLABLE ::std::size_t max_hops_get() const;
 		RUST2_FFI_CALLABLE void max_hops_set(::std::size_t value);
 		RUST2_FFI_CALLABLE ::moq::cache_Pool pool_get() const;
 		RUST2_FFI_CALLABLE void pool_set(::moq::cache_Pool value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> cache_duration_get() const;
 		RUST2_FFI_CALLABLE void cache_duration_set(const ::std::optional<::moq::duration> &value);
-		static ::moq::origin_Config new_(::std::uint64_t node);
+		RUST2_FFI_CALLABLE bool proxy_get() const;
+		RUST2_FFI_CALLABLE void proxy_set(bool value);
 	};
 	class RUST2_FFI_CONSUMABLE origin_Consumer {
 		RUST2_FFI_UNCONSUMED origin_Consumer(origin_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Consumer &operator=(origin_Consumer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE origin_Consumer clone() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t node() const;
+		RUST2_FFI_CONSUMES ::moq::origin_Consumer local() &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Consumer with_hidden(bool hidden) &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Consumer covering() &&;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> exclude(::moq::input prefix) const;
@@ -6439,11 +7595,11 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::announce_Consumer announced() const;
 		RUST2_FFI_CALLABLE ::moq::origin_Routes routes() const;
 		RUST2_FFI_CALLABLE ::moq::origin_Consumer consume() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::input path, ::std::optional<::moq::Instance> instance) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::input root, const ::moq::Patterns &patterns) const;
-		RUST2_FFI_CALLABLE ::moq::origin_Consumer_request_future request(::moq::input path, ::std::optional<::moq::Instance> instance) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::input path, ::std::optional<::moq::Identity> identity) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::input root, const ::moq::Prefixes &prefixes) const;
+		RUST2_FFI_CALLABLE ::moq::origin_Consumer_request_future request(::moq::input path, ::std::optional<::moq::Identity> identity) const;
 		RUST2_FFI_CALLABLE ::moq::Path root() const;
-		RUST2_FFI_CALLABLE ::moq::Patterns allowed() const;
+		RUST2_FFI_CALLABLE ::moq::Prefixes allowed() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Driver {
@@ -6459,18 +7615,17 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::origin_Producer with_stats(::moq::stats_Session session) &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Producer with_link(::moq::origin_Link link) &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Producer with_priority(const ::moq::origin_Priority &priority) &&;
-		RUST2_FFI_CONSUMES ::moq::origin_Producer with_proxy(bool proxy) &&;
 		RUST2_FFI_CALLABLE ::moq::origin_Config config() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t node() const;
 		RUST2_FFI_CALLABLE bool is_own(::std::uint64_t id) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Route, ::moq::Error> route(::moq::input path, ::moq::origin_RouteOptions options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Claim, ::moq::Error> claim(::moq::input prefix, ::moq::origin_RouteOptions options) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> scope(::moq::input root, const ::moq::Patterns &patterns) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> scope(::moq::input root, const ::moq::Prefixes &prefixes) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> exclude(::moq::input prefix) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> mount(::moq::input at, ::moq::input target) const;
 		RUST2_FFI_CALLABLE ::moq::origin_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::moq::Path root() const;
-		RUST2_FFI_CALLABLE ::moq::Patterns allowed() const;
+		RUST2_FFI_CALLABLE ::moq::Prefixes allowed() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Request {
@@ -6481,13 +7636,14 @@ namespace moq {
 		RUST2_FFI_CONSUMES void serve_Producer(const ::moq::broadcast_Producer &broadcast) &&;
 		RUST2_FFI_CONSUMES void serve_Consumer(const ::moq::broadcast_Consumer &broadcast) &&;
 		RUST2_FFI_CONSUMES void reject(::moq::Error err) &&;
+		RUST2_FFI_CALLABLE ::moq::origin_Request_unwanted_future unwanted() const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Route {
 		RUST2_FFI_UNCONSUMED origin_Route(origin_Route &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Route &operator=(origin_Route &&other) noexcept = default;
 		RUST2_FFI_CALLABLE origin_Route clone() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Producer broadcast() const;
-		RUST2_FFI_CALLABLE ::moq::Instance instance() const;
+		RUST2_FFI_CALLABLE ::moq::Identity identity() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> announce() const;
 		RUST2_FFI_CALLABLE void withdraw() const;
 		RUST2_FFI_CALLABLE bool is_announced() const;
@@ -6502,9 +7658,10 @@ namespace moq {
 		friend bool operator==(const origin_RouteInfo &a, const origin_RouteInfo &b);
 		friend bool operator!=(const origin_RouteInfo &a, const origin_RouteInfo &b);
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		RUST2_FFI_CALLABLE ::moq::Instance instance() const;
+		RUST2_FFI_CALLABLE ::moq::Identity identity() const;
 		RUST2_FFI_CALLABLE ::moq::origin_Cost cost() const;
 		RUST2_FFI_CALLABLE bool available() const;
+		RUST2_FFI_CALLABLE bool draining() const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_RouteOptions {
 		RUST2_FFI_UNCONSUMED origin_RouteOptions(origin_RouteOptions &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6516,7 +7673,7 @@ namespace moq {
 		static ::moq::origin_RouteOptions hidden();
 		RUST2_FFI_CONSUMES ::moq::origin_RouteOptions with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CONSUMES ::moq::origin_RouteOptions with_auth(::moq::auth_Credential auth) &&;
-		RUST2_FFI_CONSUMES ::moq::origin_RouteOptions with_instance(::moq::Instance instance, ::std::uint64_t epoch) &&;
+		RUST2_FFI_CONSUMES ::moq::origin_RouteOptions with_identity(::moq::Identity identity, ::std::uint64_t epoch) &&;
 	};
 	class RUST2_FFI_CONSUMABLE origin_RouteEvent {
 		RUST2_FFI_UNCONSUMED origin_RouteEvent(origin_RouteEvent &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6562,8 +7719,6 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::Path prefix_get() const;
 		RUST2_FFI_CALLABLE void prefix_set(::moq::Path value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::vector<::moq::Pattern>> captures_get() const;
-		RUST2_FFI_CALLABLE void captures_set(::std::optional<::std::vector<::moq::Pattern>> value);
 		RUST2_FFI_CALLABLE ::moq::origin_RouteInfo route_get() const;
 		RUST2_FFI_CALLABLE void route_set(::moq::origin_RouteInfo value);
 	};
@@ -6659,14 +7814,6 @@ namespace moq {
 		friend bool operator!=(const setup_Token &a, const setup_Token &b);
 		::moq::buf debug() const;
 	};
-	class session_Limits {
-		friend bool operator==(const session_Limits &a, const session_Limits &b);
-		friend bool operator!=(const session_Limits &a, const session_Limits &b);
-		::moq::buf debug() const;
-		static session_Limits default_();
-		::std::size_t announces_get() const;
-		void announces_set(::std::size_t value);
-	};
 	class stats_Content {
 		friend bool operator==(const stats_Content &a, const stats_Content &b);
 		friend bool operator!=(const stats_Content &a, const stats_Content &b);
@@ -6744,10 +7891,23 @@ namespace moq {
 		void wire_tx_set(::std::uint64_t value);
 		::std::uint64_t wire_rx_get() const;
 		void wire_rx_set(::std::uint64_t value);
-		::std::uint64_t routes_refused_get() const;
-		void routes_refused_set(::std::uint64_t value);
+		::std::uint64_t wire_lost_get() const;
+		void wire_lost_set(::std::uint64_t value);
+		::std::uint64_t credit_stalls_get() const;
+		void credit_stalls_set(::std::uint64_t value);
+		::std::uint64_t credit_stalled_us_get() const;
+		void credit_stalled_us_set(::std::uint64_t value);
+		::std::uint64_t credit_held_readers_us_get() const;
+		void credit_held_readers_us_set(::std::uint64_t value);
+		::std::uint64_t credit_held_evicted_us_get() const;
+		void credit_held_evicted_us_set(::std::uint64_t value);
+		::std::uint64_t cwnd_blocked_us_get() const;
+		void cwnd_blocked_us_set(::std::uint64_t value);
+		::std::uint64_t pacing_blocked_us_get() const;
+		void pacing_blocked_us_set(::std::uint64_t value);
 		::moq::stats_Routes routes_get() const;
 		void routes_set(const ::moq::stats_Routes &value);
+		void rebase_wire(const ::moq::stats_Presence &start);
 		void add(const ::moq::stats_Presence &other);
 		::std::uint64_t active() const;
 	};
@@ -6828,8 +7988,6 @@ namespace moq {
 		void role_set(::std::uint64_t value);
 		::std::uint64_t unasked_get() const;
 		void unasked_set(::std::uint64_t value);
-		::std::uint64_t regressed_get() const;
-		void regressed_set(::std::uint64_t value);
 		::std::uint64_t other_get() const;
 		void other_set(::std::uint64_t value);
 		::std::uint64_t count(::moq::stats_RouteClose kind) const;
@@ -6923,17 +8081,24 @@ namespace moq {
 		::moq::bandwidth_Rate abs_diff(const ::moq::bandwidth_Rate &other) const;
 	};
 	struct datagram_Datagram {
-		::std::uint64_t sequence;
 		::moq::Timestamp timestamp;
 		::moq::buf payload;
 		friend bool operator==(const datagram_Datagram &a, const datagram_Datagram &b);
 		friend bool operator!=(const datagram_Datagram &a, const datagram_Datagram &b);
 		::moq::buf debug() const;
+		static ::moq::datagram_Datagram new_(const ::moq::Timestamp &timestamp_, ::moq::input payload_);
 	};
 	struct frame_Info {
 		::std::uint64_t size;
 		::moq::Timestamp timestamp;
 		::moq::buf debug() const;
+	};
+	struct frame_Frame {
+		::moq::Timestamp timestamp;
+		::moq::buf payload;
+		::moq::clock_Instant created;
+		::moq::buf debug() const;
+		static ::moq::frame_Frame new_(const ::moq::Timestamp &timestamp_, ::moq::input payload_);
 	};
 	struct group_Info {
 		::std::uint64_t start;
@@ -6944,16 +8109,6 @@ namespace moq {
 		friend bool operator>(const group_Info &a, const group_Info &b);
 		friend bool operator>=(const group_Info &a, const group_Info &b);
 		::moq::buf debug() const;
-	};
-	struct track_Delay {
-		::std::optional<::moq::duration> min;
-		::std::optional<::moq::duration> max;
-		friend bool operator==(const track_Delay &a, const track_Delay &b);
-		friend bool operator!=(const track_Delay &a, const track_Delay &b);
-		::moq::buf debug() const;
-		static track_Delay default_();
-		::moq::track_Delay with_min(const ::std::optional<::moq::duration> &min_) const;
-		::moq::track_Delay with_max(const ::std::optional<::moq::duration> &max_) const;
 	};
 	class track_Position {
 		friend bool operator==(const track_Position &a, const track_Position &b);
@@ -6971,17 +8126,20 @@ namespace moq {
 		static ::moq::track_Position new_(::std::uint64_t group, ::std::uint64_t frame);
 		static ::moq::track_Position group(::std::uint64_t group);
 	};
-	struct track_Anchor_Relative {
+	struct track_Start_Oldest {
+	};
+	struct track_Start_Time {
 		::std::uint64_t _0;
 	};
-	struct track_Anchor_Oldest {
-	};
-	struct track_Anchor_Time {
-		::std::uint64_t _0;
+	struct track_Start_Live {
+		::std::optional<::moq::duration> min;
+		::std::optional<::moq::duration> max;
 	};
 	struct track_Range {
-		::moq::track_Anchor start;
-		::std::optional<::moq::track_Anchor> end;
+		::moq::track_Start start;
+		::std::optional<::std::uint64_t> end;
+		::std::int8_t priority;
+		::moq::track_Order order;
 		friend bool operator==(const track_Range &a, const track_Range &b);
 		friend bool operator!=(const track_Range &a, const track_Range &b);
 		friend bool operator<(const track_Range &a, const track_Range &b);
@@ -6989,8 +8147,10 @@ namespace moq {
 		friend bool operator>(const track_Range &a, const track_Range &b);
 		friend bool operator>=(const track_Range &a, const track_Range &b);
 		::moq::buf debug() const;
-		static ::moq::track_Range live();
-		static ::moq::track_Range oldest();
+		static track_Range default_();
+		::moq::track_Range with_priority(::std::int8_t priority_) const;
+		::moq::track_Range with_order(::moq::track_Order order_) const;
+		static ::moq::track_Range ALL();
 	};
 	class origin_Cost {
 		friend bool operator==(const origin_Cost &a, const origin_Cost &b);
@@ -7015,6 +8175,16 @@ namespace moq {
 		static origin_Priority default_();
 		static ::moq::origin_Priority new_(::std::int8_t priority);
 		::std::int8_t value() const;
+	};
+	struct InvalidPrefix_Wildcard {
+		::moq::buf _0;
+	};
+	struct InvalidPrefix_EmptySegment {
+	};
+	struct InvalidPrefix_InvalidSegment {
+		::moq::buf _0;
+	};
+	struct InvalidPrefix_TooManySegments {
 	};
 	struct SessionError_Cancel {
 	};
@@ -7053,6 +8223,8 @@ namespace moq {
 	};
 	struct StreamError_DeliveryTimeout {
 	};
+	struct StreamError_NotSupported {
+	};
 	struct StreamError_ControlTimeout {
 	};
 	struct StreamError_GoingAway {
@@ -7076,6 +8248,8 @@ namespace moq {
 	struct StreamError_GroupTooLarge {
 	};
 	struct StreamError_TimestampMismatch {
+	};
+	struct StreamError_Skip {
 	};
 	struct StreamError_Unauthorized {
 	};
@@ -7103,10 +8277,13 @@ namespace moq {
 	struct transport_memory_Error_Closed {
 	};
 	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Instance &a, const Instance &b);
+	inline ::std::weak_ordering operator<=>(const Identity &a, const Identity &b);
 	#endif
 	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Path &a, const Path &b);
+	#endif
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(const Prefix &a, const Prefix &b);
 	#endif
 	inline bool operator==(const TimeOverflow &a, const TimeOverflow &b);
 	inline bool operator==(const Timescale &a, const Timescale &b);
@@ -7126,7 +8303,6 @@ namespace moq {
 	inline ::std::partial_ordering operator<=>(const Timestamp &a, const Timestamp &b);
 	#endif
 	inline bool operator==(const setup_Token &a, const setup_Token &b);
-	inline bool operator==(const session_Limits &a, const session_Limits &b);
 	inline bool operator==(const stats_Content &a, const stats_Content &b);
 	inline bool operator==(const stats_Traffic &a, const stats_Traffic &b);
 	inline bool operator==(const stats_Presence &a, const stats_Presence &b);
@@ -7157,7 +8333,6 @@ namespace moq {
 	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const group_Info &a, const group_Info &b);
 	#endif
-	inline bool operator==(const track_Delay &a, const track_Delay &b);
 	inline bool operator==(const track_Position &a, const track_Position &b);
 	inline bool operator<(const track_Position &a, const track_Position &b);
 	inline bool operator<=(const track_Position &a, const track_Position &b);
@@ -7166,16 +8341,17 @@ namespace moq {
 	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const track_Position &a, const track_Position &b);
 	#endif
-	inline bool operator==(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
-	inline bool operator!=(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
-	inline bool operator<(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
-	inline bool operator<=(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
-	inline bool operator>(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
-	inline bool operator>=(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
+	inline bool operator==(const ::moq::track_Start &a, const ::moq::track_Start &b);
+	inline bool operator!=(const ::moq::track_Start &a, const ::moq::track_Start &b);
+	inline bool operator<(const ::moq::track_Start &a, const ::moq::track_Start &b);
+	inline bool operator<=(const ::moq::track_Start &a, const ::moq::track_Start &b);
+	inline bool operator>(const ::moq::track_Start &a, const ::moq::track_Start &b);
+	inline bool operator>=(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const ::moq::track_Anchor &a, const ::moq::track_Anchor &b);
+	inline ::std::weak_ordering operator<=>(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	#endif
-	inline ::moq::buf track_Anchor_debug(const ::moq::track_Anchor &self);
+	inline ::moq::buf track_Start_debug(const ::moq::track_Start &self);
+	inline ::moq::track_Start track_Start_LATEST();
 	inline bool operator==(const track_Range &a, const track_Range &b);
 	inline bool operator<(const track_Range &a, const track_Range &b);
 	inline bool operator<=(const track_Range &a, const track_Range &b);
@@ -7202,6 +8378,10 @@ namespace moq {
 	#endif
 	inline ::moq::buf EncodeError_to_string(::moq::EncodeError self);
 	inline ::moq::buf EncodeError_debug(::moq::EncodeError self);
+	inline bool operator==(const ::moq::InvalidPrefix &a, const ::moq::InvalidPrefix &b);
+	inline bool operator!=(const ::moq::InvalidPrefix &a, const ::moq::InvalidPrefix &b);
+	inline ::moq::buf InvalidPrefix_to_string(const ::moq::InvalidPrefix &self);
+	inline ::moq::buf InvalidPrefix_debug(const ::moq::InvalidPrefix &self);
 	inline bool operator==(const ::moq::SessionError &a, const ::moq::SessionError &b);
 	inline bool operator!=(const ::moq::SessionError &a, const ::moq::SessionError &b);
 	inline ::moq::buf SessionError_to_string(const ::moq::SessionError &self);
@@ -7281,6 +8461,10 @@ namespace moq {
 	inline bool operator!=(const ::moq::transport_LimitsError &a, const ::moq::transport_LimitsError &b);
 	inline ::moq::buf transport_LimitsError_to_string(const ::moq::transport_LimitsError &self);
 	inline ::moq::buf transport_LimitsError_debug(const ::moq::transport_LimitsError &self);
+	inline bool operator==(::moq::transport_Liveness a, ::moq::transport_Liveness b);
+	inline bool operator!=(::moq::transport_Liveness a, ::moq::transport_Liveness b);
+	inline ::moq::buf transport_Liveness_debug(::moq::transport_Liveness self);
+	inline transport_Liveness transport_Liveness_default();
 	inline bool operator==(::moq::transport_CloseKind a, ::moq::transport_CloseKind b);
 	inline bool operator!=(::moq::transport_CloseKind a, ::moq::transport_CloseKind b);
 	inline ::moq::buf transport_CloseKind_debug(::moq::transport_CloseKind self);
@@ -7294,6 +8478,13 @@ namespace moq {
 	inline track_Compression track_Compression_default();
 	inline bool operator==(::moq::track_Order a, ::moq::track_Order b);
 	inline bool operator!=(::moq::track_Order a, ::moq::track_Order b);
+	inline bool operator<(::moq::track_Order a, ::moq::track_Order b);
+	inline bool operator<=(::moq::track_Order a, ::moq::track_Order b);
+	inline bool operator>(::moq::track_Order a, ::moq::track_Order b);
+	inline bool operator>=(::moq::track_Order a, ::moq::track_Order b);
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(::moq::track_Order a, ::moq::track_Order b);
+	#endif
 	inline ::moq::buf track_Order_debug(::moq::track_Order self);
 	inline track_Order track_Order_default();
 	inline bool operator==(::moq::origin_Link a, ::moq::origin_Link b);
@@ -7305,27 +8496,34 @@ namespace moq {
 	inline ::moq::buf origin_RouteKind_debug(::moq::origin_RouteKind self);
 	inline ::moq::buf transport_memory_Error_to_string(const ::moq::transport_memory_Error &self);
 	inline ::moq::buf transport_memory_Error_debug(const ::moq::transport_memory_Error &self);
-	inline bool operator==(::moq::transport_poll_Acked a, ::moq::transport_poll_Acked b);
-	inline bool operator!=(::moq::transport_poll_Acked a, ::moq::transport_poll_Acked b);
-	inline ::moq::buf transport_poll_Acked_debug(::moq::transport_poll_Acked self);
 	inline ::moq::buf IMPLEMENTATION();
 	inline ::std::vector<::moq::buf> ALPNS();
+	inline ::moq::buf path_escape(::moq::input content);
+	inline ::moq::buf path_unescape(::moq::input segment);
 	inline ::moq::duration server_DEFAULT_TIMEOUT();
-	inline ::moq::time_run_Driver_future time_run_Driver(::moq::Driver driver);
-	inline ::moq::time_run_origin_Driver_future time_run_origin_Driver(::moq::origin_Driver driver);
 	inline ::moq::result<::std::uint64_t, ::moq::DecodeError> varint_decode_quic(::moq::buf &r);
 	inline ::moq::result<void, ::moq::EncodeError> varint_encode_quic(::std::uint64_t value, ::moq::buf &w);
 	inline ::moq::duration cache_DEFAULT_EXPIRY();
 	inline ::std::tuple<::moq::transport_memory_Session, ::moq::transport_memory_Session> transport_memory_pair(::moq::transport_memory_Config config);
 }
 namespace std {
-	template <> struct hash<::moq::Instance> {
-		size_t operator()(const ::moq::Instance &value) const noexcept;
+	template <> struct hash<::moq::Identity> {
+		size_t operator()(const ::moq::Identity &value) const noexcept;
 	};
 }
 namespace std {
 	template <> struct hash<::moq::Path> {
 		size_t operator()(const ::moq::Path &value) const noexcept;
+	};
+}
+namespace std {
+	template <> struct hash<::moq::Prefix> {
+		size_t operator()(const ::moq::Prefix &value) const noexcept;
+	};
+}
+namespace std {
+	template <> struct hash<::moq::Prefixes> {
+		size_t operator()(const ::moq::Prefixes &value) const noexcept;
 	};
 }
 namespace std {
@@ -7347,218 +8545,6 @@ namespace std {
 	template <> struct hash<::moq::track_Refresh> {
 		size_t operator()(const ::moq::track_Refresh &value) const noexcept;
 	};
-}
-#endif
-
-// pattern.hpp
-#ifndef MOQ_HPP_CRATE4
-#define MOQ_HPP_CRATE4
-#include "rt.hpp"
-namespace moq {
-	enum class IntersectionError {
-		too_many_patterns = 0,
-	};
-	inline constexpr ::std::size_t Pattern_MAX_SEGMENTS = MOQ_PATTERN_MAX_SEGMENTS;
-	inline constexpr ::std::size_t Pattern_MAX_INTERSECTIONS = MOQ_PATTERN_MAX_INTERSECTIONS;
-	class RUST2_FFI_CONSUMABLE Pattern {
-		RUST2_FFI_UNCONSUMED Pattern(Pattern &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Pattern &operator=(Pattern &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED Pattern(const Pattern &other) = default;
-		Pattern &operator=(const Pattern &other) = default;
-		friend bool operator==(const Pattern &a, const Pattern &b);
-		friend bool operator!=(const Pattern &a, const Pattern &b);
-		friend bool operator<(const Pattern &a, const Pattern &b);
-		friend bool operator<=(const Pattern &a, const Pattern &b);
-		friend bool operator>(const Pattern &a, const Pattern &b);
-		friend bool operator>=(const Pattern &a, const Pattern &b);
-		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static Pattern default_();
-		static ::moq::result<::moq::Pattern, ::moq::InvalidPattern> new_(const ::std::vector<::moq::Segment> &segments);
-		static ::moq::Pattern all();
-		static ::moq::result<::moq::Pattern, ::moq::InvalidPattern> literal(::moq::input path);
-		static ::moq::result<::moq::Pattern, ::moq::InvalidPattern> subtree(::moq::input path);
-		RUST2_FFI_CALLABLE ::moq::buf as_str() const;
-		RUST2_FFI_CALLABLE ::std::vector<::moq::Segment> segments() const;
-		RUST2_FFI_CALLABLE ::moq::buf head() const;
-		RUST2_FFI_CALLABLE bool is_literal() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> as_prefix() const;
-		RUST2_FFI_CALLABLE bool has_globstar() const;
-		RUST2_FFI_CALLABLE bool matches(::moq::input path) const;
-		RUST2_FFI_CALLABLE bool contains(const ::moq::Pattern &other) const;
-		RUST2_FFI_CALLABLE bool overlaps(const ::moq::Pattern &other) const;
-		RUST2_FFI_CALLABLE ::moq::Specificity specificity() const;
-		RUST2_FFI_CALLABLE ::moq::Patterns rebase(::moq::input root) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Patterns, ::moq::IntersectionError> intersect(const ::moq::Pattern &other) const;
-		RUST2_FFI_CALLABLE ::std::optional<::std::vector<::moq::Pattern>> captures(const ::moq::Pattern &matched) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Pattern, ::moq::InvalidPattern> rooted(::moq::input root) const;
-	};
-	class RUST2_FFI_CONSUMABLE Patterns {
-		RUST2_FFI_UNCONSUMED Patterns(Patterns &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Patterns &operator=(Patterns &&other) noexcept = default;
-		RUST2_FFI_CALLABLE Patterns clone() const;
-		friend bool operator==(const Patterns &a, const Patterns &b);
-		friend bool operator!=(const Patterns &a, const Patterns &b);
-		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static Patterns default_();
-		static ::moq::Patterns new_();
-		RUST2_FFI_CALLABLE bool insert(::moq::Pattern pattern);
-		RUST2_FFI_CALLABLE bool matches(::moq::input path) const;
-		RUST2_FFI_CALLABLE bool contains(const ::moq::Pattern &pattern) const;
-		RUST2_FFI_CALLABLE bool covers(const ::moq::Patterns &other) const;
-		RUST2_FFI_CALLABLE bool overlaps(const ::moq::Pattern &pattern) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Patterns, ::moq::IntersectionError> intersect(const ::moq::Patterns &other) const;
-		RUST2_FFI_CALLABLE ::moq::Patterns rebase(::moq::input root) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Patterns, ::moq::InvalidPattern> rooted(::moq::input root) const;
-		RUST2_FFI_CALLABLE ::std::vector<::moq::Pattern> iter() const;
-		RUST2_FFI_CALLABLE ::std::size_t len() const;
-		RUST2_FFI_CALLABLE bool is_empty() const;
-	};
-	class RUST2_FFI_CONSUMABLE Specificity {
-		RUST2_FFI_UNCONSUMED Specificity(Specificity &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Specificity &operator=(Specificity &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED Specificity(const Specificity &other) = default;
-		Specificity &operator=(const Specificity &other) = default;
-		friend bool operator==(const Specificity &a, const Specificity &b);
-		friend bool operator!=(const Specificity &a, const Specificity &b);
-		friend bool operator<(const Specificity &a, const Specificity &b);
-		friend bool operator<=(const Specificity &a, const Specificity &b);
-		friend bool operator>(const Specificity &a, const Specificity &b);
-		friend bool operator>=(const Specificity &a, const Specificity &b);
-		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-	};
-	struct InvalidPattern_EmptySegment {
-	};
-	struct InvalidPattern_InvalidSegment {
-		::moq::buf _0;
-	};
-	struct InvalidPattern_MultipleGlobstars {
-	};
-	struct InvalidPattern_TooManySegments {
-	};
-	struct Segment_Literal {
-		::moq::buf _0;
-	};
-	struct Segment_Wildcard {
-	};
-	struct Segment_Partial {
-		::moq::buf prefix;
-		::moq::buf suffix;
-	};
-	struct Segment_Globstar {
-	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Pattern &a, const Pattern &b);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Specificity &a, const Specificity &b);
-	#endif
-	inline bool operator==(const ::moq::InvalidPattern &a, const ::moq::InvalidPattern &b);
-	inline bool operator!=(const ::moq::InvalidPattern &a, const ::moq::InvalidPattern &b);
-	inline ::moq::buf InvalidPattern_to_string(const ::moq::InvalidPattern &self);
-	inline ::moq::buf InvalidPattern_debug(const ::moq::InvalidPattern &self);
-	inline bool operator==(::moq::IntersectionError a, ::moq::IntersectionError b);
-	inline bool operator!=(::moq::IntersectionError a, ::moq::IntersectionError b);
-	inline ::moq::buf IntersectionError_to_string(::moq::IntersectionError self);
-	inline ::moq::buf IntersectionError_debug(::moq::IntersectionError self);
-	inline bool operator==(const ::moq::Segment &a, const ::moq::Segment &b);
-	inline bool operator!=(const ::moq::Segment &a, const ::moq::Segment &b);
-	inline ::moq::buf Segment_to_string(const ::moq::Segment &self);
-	inline ::moq::buf Segment_debug(const ::moq::Segment &self);
-	inline ::moq::buf escape(::moq::input content);
-	inline ::moq::buf unescape(::moq::input segment);
-}
-namespace std {
-	template <> struct hash<::moq::Pattern> {
-		size_t operator()(const ::moq::Pattern &value) const noexcept;
-	};
-}
-namespace std {
-	template <> struct hash<::moq::Patterns> {
-		size_t operator()(const ::moq::Patterns &value) const noexcept;
-	};
-}
-namespace std {
-	template <> struct hash<::moq::Specificity> {
-		size_t operator()(const ::moq::Specificity &value) const noexcept;
-	};
-}
-#endif
-
-// qmux.hpp
-#ifndef MOQ_HPP_CRATE15
-#define MOQ_HPP_CRATE15
-#include "rt.hpp"
-#include "kio.hpp"
-#include "net.hpp"
-#include "quic.hpp"
-#include "rustlspkitypes.hpp"
-namespace moq {
-	class RUST2_FFI_CONSUMABLE qmux_Session {
-		RUST2_FFI_UNCONSUMED qmux_Session(qmux_Session &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		qmux_Session &operator=(qmux_Session &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED qmux_Session(const qmux_Session &other) = default;
-		qmux_Session &operator=(const qmux_Session &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> protocol() const;
-		RUST2_FFI_CALLABLE ::moq::moq_quic_connection_mux_Version version() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> set_limits(const ::moq::moq_quic_Limits &limits) const;
-		RUST2_FFI_CALLABLE ::std::optional<::std::vector<::moq::rustls_pki_types_CertificateDer>> peer_certificates() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> server_name() const;
-	};
-}
-#endif
-
-// quic.hpp
-#ifndef MOQ_HPP_CRATE14
-#define MOQ_HPP_CRATE14
-#include "rt.hpp"
-namespace moq {
-	enum class moq_quic_connection_mux_Version {
-		q_mux00 = 0,
-		q_mux01 = 1,
-		q_mux02 = 2,
-	};
-	class RUST2_FFI_CONSUMABLE moq_quic_Limits {
-		RUST2_FFI_UNCONSUMED moq_quic_Limits(moq_quic_Limits &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		moq_quic_Limits &operator=(moq_quic_Limits &&other) noexcept = default;
-		RUST2_FFI_CALLABLE moq_quic_Limits clone() const;
-		friend bool operator==(const moq_quic_Limits &a, const moq_quic_Limits &b);
-		friend bool operator!=(const moq_quic_Limits &a, const moq_quic_Limits &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static moq_quic_Limits default_();
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> max_streams_get() const;
-		RUST2_FFI_CALLABLE void max_streams_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> receive_window_get() const;
-		RUST2_FFI_CALLABLE void receive_window_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> stream_receive_window_get() const;
-		RUST2_FFI_CALLABLE void stream_receive_window_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> send_window_get() const;
-		RUST2_FFI_CALLABLE void send_window_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_quic_Rate> receive_rate_get() const;
-		RUST2_FFI_CALLABLE void receive_rate_set(const ::std::optional<::moq::moq_quic_Rate> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_quic_Rate> send_rate_get() const;
-		RUST2_FFI_CALLABLE void send_rate_set(const ::std::optional<::moq::moq_quic_Rate> &value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> validate() const;
-	};
-	struct moq_quic_Rate_Unlimited {
-	};
-	struct moq_quic_Rate_BytesPerSecond {
-		::std::uint64_t _0;
-	};
-	inline bool operator==(const ::moq::moq_quic_Rate &a, const ::moq::moq_quic_Rate &b);
-	inline bool operator!=(const ::moq::moq_quic_Rate &a, const ::moq::moq_quic_Rate &b);
-	inline ::moq::buf moq_quic_Rate_debug(const ::moq::moq_quic_Rate &self);
-	inline bool operator==(::moq::moq_quic_connection_mux_Version a, ::moq::moq_quic_connection_mux_Version b);
-	inline bool operator!=(::moq::moq_quic_connection_mux_Version a, ::moq::moq_quic_connection_mux_Version b);
-	inline ::moq::buf moq_quic_connection_mux_Version_debug(::moq::moq_quic_connection_mux_Version self);
-	inline ::std::vector<::moq::moq_quic_connection_mux_Version> moq_quic_connection_mux_Version_ALL();
-	inline bool moq_quic_connection_mux_Version_uses_records(::moq::moq_quic_connection_mux_Version self);
-	inline ::moq::buf moq_quic_connection_mux_Version_alpn(::moq::moq_quic_connection_mux_Version self);
-	inline ::moq::buf moq_quic_connection_mux_Version_prefix(::moq::moq_quic_connection_mux_Version self);
 }
 #endif
 
@@ -7765,11 +8751,9 @@ namespace moq {
 	using range_u64 = ::moq_range_u64;
 	enum class EncodeError;
 	enum class Retry;
-	enum class IntersectionError;
 	enum class clock_MissedTickBehavior;
 	enum class tokio_ConnectError;
 	enum class tokio_Restart;
-	enum class tokio_Status;
 	enum class tokio_Transport;
 	enum class path_Error;
 	enum class setup_Role;
@@ -7784,22 +8768,27 @@ namespace moq {
 	enum class stats_RouteRefusal;
 	enum class stats_Withdrawal;
 	enum class transport_Address;
+	enum class transport_Liveness;
 	enum class transport_CloseKind;
 	enum class broadcast_Kind;
 	enum class track_Compression;
 	enum class track_Order;
 	enum class origin_Link;
 	enum class origin_RouteKind;
+	enum class hang_health_Verdict;
+	enum class hang_health_Role;
+	enum class hang_health_Reset;
+	enum class hang_health_Input;
 	enum class hang_catalog_AudioCodecKind;
 	enum class hang_catalog_VideoCodecKind;
 	enum class hang_catalog_ColorRange;
+	enum class hang_catalog_Orientation;
 	enum class mux_catalog_CatalogFormat;
 	enum class mux_container_Kind;
 	enum class mux_import_AudioFormat;
 	enum class mux_import_ContainerFormat;
 	enum class mux_import_Kind;
 	enum class mux_import_VideoFormat;
-	enum class transport_poll_Acked;
 	enum class mux_codec_flac_Error;
 	enum class mux_codec_mp3_Error;
 	enum class mux_codec_vp8_Error;
@@ -7810,9 +8799,8 @@ namespace moq {
 	enum class moq_tokio_accept_Failure;
 	enum class moq_tokio_Redirect;
 	enum class rustls_client_Tls12Resumption;
-	enum class moq_quic_connection_mux_Version;
-	enum class moq_sock_demux_Discard;
-	enum class moq_sock_udp_EcnCodepoint;
+	enum class kuic_sock_demux_Discard;
+	enum class kuic_sock_udp_EcnCodepoint;
 	enum class Level;
 	class TimeOverflow;
 	class Timescale;
@@ -7821,7 +8809,6 @@ namespace moq {
 	class clock_Elapsed;
 	class clock_Wall;
 	struct setup_Token;
-	class session_Limits;
 	class stats_Content;
 	class stats_Traffic;
 	class stats_Presence;
@@ -7838,12 +8825,14 @@ namespace moq {
 	class bandwidth_Rate;
 	struct datagram_Datagram;
 	struct frame_Info;
+	struct frame_Frame;
 	struct group_Info;
-	struct track_Delay;
 	class track_Position;
 	struct track_Range;
 	class origin_Cost;
 	class origin_Priority;
+	struct hang_health_Limits_f64;
+	struct hang_health_Limits_duration;
 	struct hang_catalog_AAC;
 	class hang_catalog_Clock;
 	class hang_catalog_Priorities;
@@ -7858,15 +8847,18 @@ namespace moq {
 	struct hang_container_Frame;
 	struct mux_container_Frame;
 	struct mux_container_TimestampRewind;
+	struct mux_container_Delay;
 	struct mux_container_Playout;
 	struct mux_codec_flac_Config;
 	struct mux_codec_h264_Sps;
-	struct mux_codec_h265_VideoSignal;
 	struct mux_codec_mp3_Config;
 	class mux_codec_opus_Mapping;
+	struct mux_container_cts_Wire;
 	struct mux_container_fmp4_Fragment;
 	struct mux_container_legacy_Wire;
 	struct mux_container_loc_Wire;
+	struct mux_container_mp4_Chapter;
+	struct mux_container_raw_Wire;
 	struct mux_container_ts_Descriptor;
 	struct rustls_client_TicketRequest;
 	struct rustls_crypto_hpke_HpkePublicKey;
@@ -7876,17 +8868,16 @@ namespace moq {
 	class WaiterList;
 	class DecodeError;
 	class Driver;
-	class Instance;
+	class Identity;
 	class Path;
-	class Pattern;
-	class Patterns;
+	class Prefix;
+	class Prefixes;
 	class Server;
 	class Session;
 	class Client;
 	class Error;
 	class Version;
 	class Versions;
-	class Specificity;
 	class clock_Clock;
 	class clock_Deadline;
 	class clock_Deadlines;
@@ -7910,6 +8901,7 @@ namespace moq {
 	class tokio_Duration;
 	class tokio_Backoff;
 	class tokio_Client;
+	class tokio_Connecting;
 	class tokio_Connection;
 	class tokio_Error;
 	class tokio_Log;
@@ -7929,14 +8921,16 @@ namespace moq {
 	class reconnect_Backoff;
 	class reconnect_Handover;
 	class reconnect_Config;
+	class reconnect_Dial_Error;
+	class reconnect_Dials_Error;
 	class server_Handshake;
-	class server_Admission;
-	class server_Admitted;
 	class session_Stats;
+	class session_Limits;
 	class stats_Tier;
 	class stats_Snapshot;
 	class stats_Report;
 	class stats_TrafficEntry;
+	class stats_Announced;
 	class stats_SessionEntry;
 	class stats_Config;
 	class stats_Registry;
@@ -7975,13 +8969,15 @@ namespace moq {
 	class datagram_Consumer;
 	class datagram_Info;
 	class frame_Producer;
-	class frame_Frame;
 	class frame_Consumer;
 	class group_Producer;
 	class group_Finished;
 	class group_Demand;
 	class group_Consumer;
 	class group_Fetch;
+	class meta_Subscriber;
+	class meta_Group;
+	class meta_Consumer;
 	class track_Finished;
 	class track_Requests;
 	class track_Demand;
@@ -7996,7 +8992,7 @@ namespace moq {
 	class track_Consumer;
 	class track_Control;
 	class track_Subscription;
-	class track_Fill;
+	class track_FillGroups;
 	class origin_Following;
 	class origin_Claim;
 	class origin_Config;
@@ -8013,11 +9009,24 @@ namespace moq {
 	class announce_Event;
 	class announce_Announce;
 	class hang_stats_Snapshot;
+	class hang_stats_Snapshot_string;
 	class hang_stats_Rendition;
 	class hang_stats_Transport;
 	class hang_echo_Snapshot;
+	class hang_echo_Snapshot_string;
 	class hang_echo_Rendition;
 	class hang_echo_Arrival;
+	class hang_health_Observer;
+	class hang_health_Report_echo_Snapshot_string;
+	class hang_health_Report_stats_Snapshot_string;
+	class hang_health_Thresholds;
+	class hang_health_TransportThresholds;
+	class hang_health_PublisherThresholds;
+	class hang_health_ViewerThresholds;
+	class hang_health_Evidence;
+	class hang_health_Connection;
+	class hang_health_Rendition;
+	class hang_catalog_Extra;
 	class hang_catalog_Skipped;
 	class hang_catalog_Consumer;
 	class hang_catalog_Audio;
@@ -8058,20 +9067,32 @@ namespace moq {
 	class mux_catalog_Reserved_Extra;
 	class mux_catalog_Reserved_Ext;
 	class mux_catalog_VideoHint;
-	class mux_container_Consumer_Container;
+	class mux_container_Read;
+	class mux_container_Consumer_hang_Wire;
+	class mux_container_Consumer_cts_Wire;
 	class mux_container_Consumer_fmp4_Wire;
 	class mux_container_Consumer_legacy_Wire;
 	class mux_container_Consumer_loc_Wire;
-	class mux_container_GroupConsumer_Container;
+	class mux_container_Consumer_raw_Wire;
+	class mux_container_GroupConsumer_hang_Wire;
+	class mux_container_GroupConsumer_cts_Wire;
 	class mux_container_GroupConsumer_fmp4_Wire;
 	class mux_container_GroupConsumer_legacy_Wire;
 	class mux_container_GroupConsumer_loc_Wire;
-	class mux_container_Finished_Container_AudioConfig;
-	class mux_container_Finished_Container_BinaryConfig;
-	class mux_container_Finished_Container_JsonConfig;
-	class mux_container_Finished_Container_TextConfig;
-	class mux_container_Finished_Container_VideoConfig;
-	class mux_container_Finished_Container;
+	class mux_container_GroupConsumer_raw_Wire;
+	class mux_container_Join;
+	class mux_container_Finished_hang_Wire_AudioConfig;
+	class mux_container_Finished_hang_Wire_BinaryConfig;
+	class mux_container_Finished_hang_Wire_JsonConfig;
+	class mux_container_Finished_hang_Wire_TextConfig;
+	class mux_container_Finished_hang_Wire_VideoConfig;
+	class mux_container_Finished_hang_Wire;
+	class mux_container_Finished_cts_Wire_AudioConfig;
+	class mux_container_Finished_cts_Wire_BinaryConfig;
+	class mux_container_Finished_cts_Wire_JsonConfig;
+	class mux_container_Finished_cts_Wire_TextConfig;
+	class mux_container_Finished_cts_Wire_VideoConfig;
+	class mux_container_Finished_cts_Wire;
 	class mux_container_Finished_fmp4_Wire_AudioConfig;
 	class mux_container_Finished_fmp4_Wire_BinaryConfig;
 	class mux_container_Finished_fmp4_Wire_JsonConfig;
@@ -8090,18 +9111,30 @@ namespace moq {
 	class mux_container_Finished_loc_Wire_TextConfig;
 	class mux_container_Finished_loc_Wire_VideoConfig;
 	class mux_container_Finished_loc_Wire;
+	class mux_container_Finished_raw_Wire_AudioConfig;
+	class mux_container_Finished_raw_Wire_BinaryConfig;
+	class mux_container_Finished_raw_Wire_JsonConfig;
+	class mux_container_Finished_raw_Wire_TextConfig;
+	class mux_container_Finished_raw_Wire_VideoConfig;
+	class mux_container_Finished_raw_Wire;
 	class mux_container_Guard_unit;
 	class mux_container_Guard_AudioConfig;
 	class mux_container_Guard_BinaryConfig;
 	class mux_container_Guard_JsonConfig;
 	class mux_container_Guard_TextConfig;
 	class mux_container_Guard_VideoConfig;
-	class mux_container_Producer_Container_AudioConfig;
-	class mux_container_Producer_Container_BinaryConfig;
-	class mux_container_Producer_Container_JsonConfig;
-	class mux_container_Producer_Container_TextConfig;
-	class mux_container_Producer_Container_VideoConfig;
-	class mux_container_Producer_Container;
+	class mux_container_Producer_hang_Wire_AudioConfig;
+	class mux_container_Producer_hang_Wire_BinaryConfig;
+	class mux_container_Producer_hang_Wire_JsonConfig;
+	class mux_container_Producer_hang_Wire_TextConfig;
+	class mux_container_Producer_hang_Wire_VideoConfig;
+	class mux_container_Producer_hang_Wire;
+	class mux_container_Producer_cts_Wire_AudioConfig;
+	class mux_container_Producer_cts_Wire_BinaryConfig;
+	class mux_container_Producer_cts_Wire_JsonConfig;
+	class mux_container_Producer_cts_Wire_TextConfig;
+	class mux_container_Producer_cts_Wire_VideoConfig;
+	class mux_container_Producer_cts_Wire;
 	class mux_container_Producer_fmp4_Wire_AudioConfig;
 	class mux_container_Producer_fmp4_Wire_BinaryConfig;
 	class mux_container_Producer_fmp4_Wire_JsonConfig;
@@ -8120,12 +9153,20 @@ namespace moq {
 	class mux_container_Producer_loc_Wire_TextConfig;
 	class mux_container_Producer_loc_Wire_VideoConfig;
 	class mux_container_Producer_loc_Wire;
-	class mux_follow_Instances;
-	class mux_import_Container;
-	class mux_import_Container_Extra;
-	class mux_import_Container_Ext;
+	class mux_container_Producer_raw_Wire_AudioConfig;
+	class mux_container_Producer_raw_Wire_BinaryConfig;
+	class mux_container_Producer_raw_Wire_JsonConfig;
+	class mux_container_Producer_raw_Wire_TextConfig;
+	class mux_container_Producer_raw_Wire_VideoConfig;
+	class mux_container_Producer_raw_Wire;
+	class mux_follow_Identities;
+	class mux_import_Demuxer;
+	class mux_import_Demuxer_Extra;
+	class mux_import_Demuxer_Ext;
 	class mux_import_AudioInit;
 	class mux_import_ContainerInit;
+	class mux_import_ContainerInit_Extra;
+	class mux_import_ContainerInit_Ext;
 	class mux_import_VideoInit;
 	class mux_import_Track;
 	class mux_import_TrackStream;
@@ -8166,8 +9207,7 @@ namespace moq {
 	class mux_catalog_hang_Consumer;
 	class mux_catalog_hang_Consumer_Extra;
 	class mux_catalog_hang_Consumer_Ext;
-	class mux_catalog_hang_Container;
-	class mux_catalog_hang_Extra;
+	class mux_catalog_hang_Wire;
 	class mux_catalog_msf_Consumer;
 	class mux_catalog_msf_Consumer_Extra;
 	class mux_catalog_msf_Consumer_Ext;
@@ -8186,7 +9226,6 @@ namespace moq {
 	class mux_codec_h265_Hvc1;
 	class mux_codec_h265_Error;
 	class mux_codec_h265_Hvcc;
-	class mux_codec_h265_Sps;
 	class mux_codec_h265_Import;
 	class mux_codec_h265_Split;
 	class mux_codec_mp3_Import;
@@ -8209,7 +9248,6 @@ namespace moq {
 	class mux_container_fmp4_Finished_Extra;
 	class mux_container_fmp4_Finished_Ext;
 	class mux_container_fmp4_Muxer;
-	class mux_container_legacy_Audio;
 	class mux_container_mkv_Import;
 	class mux_container_mkv_Import_Extra;
 	class mux_container_mkv_Import_Ext;
@@ -8226,12 +9264,9 @@ namespace moq {
 	class mux_container_ts_Track;
 	class mux_container_ts_Verbatim;
 	class mux_container_ts_Error;
-	class mux_container_ts_Export_Consumer_Extra;
-	class mux_container_ts_Export_Consumer_Ext;
 	class mux_container_ts_Export_Consumer;
 	class mux_container_ts_Follower;
-	class mux_container_ts_Follower_Extra;
-	class mux_container_ts_Follower_Ext;
+	class mux_container_ts_Follower_Release;
 	class mux_container_ts_Passthrough;
 	class mux_container_ts_Passthrough_unit;
 	class mux_container_ts_Passthrough_Extra;
@@ -8264,8 +9299,11 @@ namespace moq {
 	class moq_tokio_Addrs;
 	class moq_tokio_cli_Deprecated;
 	class moq_tokio_cli_Bound;
+	class moq_tokio_Hold;
 	class moq_tokio_tcp_TlsAcceptor;
 	class moq_tokio_accept_Health;
+	class moq_json_Timed_Catalog_Extra;
+	class moq_json_Timed_Catalog_Ext;
 	class moq_json_Timed_Catalog;
 	class moq_json_Timed_Json;
 	class rustls_ClientConfig;
@@ -8282,11 +9320,12 @@ namespace moq {
 	class moq_tokio_listen_LoadBalancer;
 	class moq_tokio_listen_Reset;
 	class moq_tokio_quic_Resolved;
+	class kuic_sock_admission_Admission;
 	class moq_tokio_websocket_Listener;
 	class moq_tokio_quic_demux_Demux;
 	class moq_tokio_server_Streams;
 	class moq_tokio_server_QuicLimits;
-	class moq_quic_Limits;
+	class kuic_Limits;
 	class moq_tokio_connect_Addr;
 	class rustls_pki_types_TrustAnchor;
 	class moq_tokio_connection_Phase;
@@ -8297,13 +9336,13 @@ namespace moq {
 	class rustls_DistinguishedName;
 	class moq_tokio_websocket_Resolved;
 	class moq_tokio_unix_Allow;
+	class kuic_sock_admission_Admitted;
 	class moq_tokio_websocket_Error;
-	class qmux_Session;
-	class moq_sock_demux_Counters;
+	class kuic_sock_demux_Counters;
 	class moq_tokio_quic_demux_WebRtc;
 	class rustls_pki_types_Der;
 	class moq_tokio_quic_demux_Datagram;
-	class moq_sock_demux_Pin;
+	class kuic_sock_demux_Pin;
 	class Url;
 	class Json;
 	class Instant;
@@ -8317,11 +9356,11 @@ namespace moq {
 	class rustls_CompressionCache;
 	class rustls_CryptoProvider;
 	class transport_Metrics;
-	struct InvalidPattern_EmptySegment;
-	struct InvalidPattern_InvalidSegment;
-	struct InvalidPattern_MultipleGlobstars;
-	struct InvalidPattern_TooManySegments;
-	using InvalidPattern = ::std::variant<InvalidPattern_EmptySegment, InvalidPattern_InvalidSegment, InvalidPattern_MultipleGlobstars, InvalidPattern_TooManySegments>;
+	struct InvalidPrefix_Wildcard;
+	struct InvalidPrefix_EmptySegment;
+	struct InvalidPrefix_InvalidSegment;
+	struct InvalidPrefix_TooManySegments;
+	using InvalidPrefix = ::std::variant<InvalidPrefix_Wildcard, InvalidPrefix_EmptySegment, InvalidPrefix_InvalidSegment, InvalidPrefix_TooManySegments>;
 	struct SessionError_Cancel;
 	struct SessionError_Internal;
 	struct SessionError_Unauthorized;
@@ -8340,6 +9379,7 @@ namespace moq {
 	struct StreamError_Internal;
 	struct StreamError_Cancel;
 	struct StreamError_DeliveryTimeout;
+	struct StreamError_NotSupported;
 	struct StreamError_ControlTimeout;
 	struct StreamError_GoingAway;
 	struct StreamError_TooFarBehind;
@@ -8352,22 +9392,18 @@ namespace moq {
 	struct StreamError_FrameTooLarge;
 	struct StreamError_GroupTooLarge;
 	struct StreamError_TimestampMismatch;
+	struct StreamError_Skip;
 	struct StreamError_Unauthorized;
 	struct StreamError_App;
 	struct StreamError_Unknown;
-	using StreamError = ::std::variant<StreamError_Session, StreamError_Internal, StreamError_Cancel, StreamError_DeliveryTimeout, StreamError_ControlTimeout, StreamError_GoingAway, StreamError_TooFarBehind, StreamError_MalformedTrack, StreamError_NotFound, StreamError_Unroutable, StreamError_Old, StreamError_Evicted, StreamError_WrongSize, StreamError_FrameTooLarge, StreamError_GroupTooLarge, StreamError_TimestampMismatch, StreamError_Unauthorized, StreamError_App, StreamError_Unknown>;
-	struct Segment_Literal;
-	struct Segment_Wildcard;
-	struct Segment_Partial;
-	struct Segment_Globstar;
-	using Segment = ::std::variant<Segment_Literal, Segment_Wildcard, Segment_Partial, Segment_Globstar>;
+	using StreamError = ::std::variant<StreamError_Session, StreamError_Internal, StreamError_Cancel, StreamError_DeliveryTimeout, StreamError_NotSupported, StreamError_ControlTimeout, StreamError_GoingAway, StreamError_TooFarBehind, StreamError_MalformedTrack, StreamError_NotFound, StreamError_Unroutable, StreamError_Old, StreamError_Evicted, StreamError_WrongSize, StreamError_FrameTooLarge, StreamError_GroupTooLarge, StreamError_TimestampMismatch, StreamError_Skip, StreamError_Unauthorized, StreamError_App, StreamError_Unknown>;
 	struct transport_LimitsError_Unsupported;
 	struct transport_LimitsError_Refused;
 	using transport_LimitsError = ::std::variant<transport_LimitsError_Unsupported, transport_LimitsError_Refused>;
-	struct track_Anchor_Relative;
-	struct track_Anchor_Oldest;
-	struct track_Anchor_Time;
-	using track_Anchor = ::std::variant<track_Anchor_Relative, track_Anchor_Oldest, track_Anchor_Time>;
+	struct track_Start_Oldest;
+	struct track_Start_Time;
+	struct track_Start_Live;
+	using track_Start = ::std::variant<track_Start_Oldest, track_Start_Time, track_Start_Live>;
 	struct hang_catalog_AudioCodec_AAC;
 	struct hang_catalog_AudioCodec_Opus;
 	struct hang_catalog_AudioCodec_Pcm;
@@ -8406,10 +9442,6 @@ namespace moq {
 	struct hang_catalog_Stereo_TopBottom;
 	struct hang_catalog_Stereo_Unknown;
 	using hang_catalog_Stereo = ::std::variant<hang_catalog_Stereo_Mono, hang_catalog_Stereo_LeftRight, hang_catalog_Stereo_TopBottom, hang_catalog_Stereo_Unknown>;
-	struct mux_container_Read_Frame;
-	struct mux_container_Read_Gap;
-	struct mux_container_Read_End;
-	using mux_container_Read = ::std::variant<mux_container_Read_Frame, mux_container_Read_Gap, mux_container_Read_End>;
 	struct mux_container_ReorderError_Depth;
 	struct mux_container_ReorderError_Deepened;
 	struct mux_container_ReorderError_Reordered;
@@ -8454,6 +9486,26 @@ namespace moq {
 	struct mux_catalog_msf_Error_MissingInitMoov;
 	struct mux_catalog_msf_Error_MissingAudioSampleEntry;
 	using mux_catalog_msf_Error = ::std::variant<mux_catalog_msf_Error_UnresolvableNamespace, mux_catalog_msf_Error_InvalidUtf8, mux_catalog_msf_Error_ParseFrame, mux_catalog_msf_Error_MissingCmafInit, mux_catalog_msf_Error_MalformedInitData, mux_catalog_msf_Error_MissingVideoCodec, mux_catalog_msf_Error_MissingAudioCodec, mux_catalog_msf_Error_UnsupportedPackaging, mux_catalog_msf_Error_MissingTextCodec, mux_catalog_msf_Error_InvalidVideoCodec, mux_catalog_msf_Error_InvalidAudioCodec, mux_catalog_msf_Error_MissingAudioParams, mux_catalog_msf_Error_UnsupportedDerivationPackaging, mux_catalog_msf_Error_MalformedAac, mux_catalog_msf_Error_MalformedOpus, mux_catalog_msf_Error_MalformedFlac, mux_catalog_msf_Error_OpusTrailingBytes, mux_catalog_msf_Error_UnsupportedDerivationCodec, mux_catalog_msf_Error_MalformedInitSegment, mux_catalog_msf_Error_MissingInitMoov, mux_catalog_msf_Error_MissingAudioSampleEntry>;
+	struct mux_codec_legacy_Error_Ac3HeaderTooShort;
+	struct mux_codec_legacy_Error_Ac3MissingSyncWord;
+	struct mux_codec_legacy_Error_Ac3InvalidFrameSizeCode;
+	struct mux_codec_legacy_Error_Ac3UnsupportedBsid;
+	struct mux_codec_legacy_Error_Ac3ReservedSampleRate;
+	struct mux_codec_legacy_Error_Eac3HeaderTooShort;
+	struct mux_codec_legacy_Error_Eac3MissingSyncWord;
+	struct mux_codec_legacy_Error_Eac3NotEac3Bsid;
+	struct mux_codec_legacy_Error_Eac3ReservedStreamType;
+	struct mux_codec_legacy_Error_Eac3DependentSubstream;
+	struct mux_codec_legacy_Error_Eac3AdditionalSubstream;
+	struct mux_codec_legacy_Error_Eac3FrameShorterThanHeader;
+	struct mux_codec_legacy_Error_Eac3ReservedSampleRate;
+	struct mux_codec_legacy_Error_Mp2HeaderTooShort;
+	struct mux_codec_legacy_Error_Mp2MissingSync;
+	struct mux_codec_legacy_Error_Mp2ReservedVersion;
+	struct mux_codec_legacy_Error_Mp2NotLayerII;
+	struct mux_codec_legacy_Error_Mp2ReservedSampleRate;
+	struct mux_codec_legacy_Error_Mp2InvalidBitrate;
+	using mux_codec_legacy_Error = ::std::variant<mux_codec_legacy_Error_Ac3HeaderTooShort, mux_codec_legacy_Error_Ac3MissingSyncWord, mux_codec_legacy_Error_Ac3InvalidFrameSizeCode, mux_codec_legacy_Error_Ac3UnsupportedBsid, mux_codec_legacy_Error_Ac3ReservedSampleRate, mux_codec_legacy_Error_Eac3HeaderTooShort, mux_codec_legacy_Error_Eac3MissingSyncWord, mux_codec_legacy_Error_Eac3NotEac3Bsid, mux_codec_legacy_Error_Eac3ReservedStreamType, mux_codec_legacy_Error_Eac3DependentSubstream, mux_codec_legacy_Error_Eac3AdditionalSubstream, mux_codec_legacy_Error_Eac3FrameShorterThanHeader, mux_codec_legacy_Error_Eac3ReservedSampleRate, mux_codec_legacy_Error_Mp2HeaderTooShort, mux_codec_legacy_Error_Mp2MissingSync, mux_codec_legacy_Error_Mp2ReservedVersion, mux_codec_legacy_Error_Mp2NotLayerII, mux_codec_legacy_Error_Mp2ReservedSampleRate, mux_codec_legacy_Error_Mp2InvalidBitrate>;
 	struct mux_codec_opus_Error_HeadTooShort;
 	struct mux_codec_opus_Error_InvalidSignature;
 	struct mux_codec_opus_Error_UnsupportedVersion;
@@ -8479,9 +9531,9 @@ namespace moq {
 	struct mux_codec_aac_adts_Error_ChannelConfig;
 	struct mux_codec_aac_adts_Error_TooLarge;
 	using mux_codec_aac_adts_Error = ::std::variant<mux_codec_aac_adts_Error_Truncated, mux_codec_aac_adts_Error_Syncword, mux_codec_aac_adts_Error_SampleRate, mux_codec_aac_adts_Error_FrameLength, mux_codec_aac_adts_Error_PacketLength, mux_codec_aac_adts_Error_ObjectType, mux_codec_aac_adts_Error_Rate, mux_codec_aac_adts_Error_ChannelConfig, mux_codec_aac_adts_Error_TooLarge>;
-	struct moq_quic_Rate_Unlimited;
-	struct moq_quic_Rate_BytesPerSecond;
-	using moq_quic_Rate = ::std::variant<moq_quic_Rate_Unlimited, moq_quic_Rate_BytesPerSecond>;
+	struct kuic_Rate_Unlimited;
+	struct kuic_Rate_BytesPerSecond;
+	using kuic_Rate = ::std::variant<kuic_Rate_Unlimited, kuic_Rate_BytesPerSecond>;
 	struct moq_tokio_connect_Error_EmptyAddresses;
 	struct moq_tokio_connect_Error_UnsupportedScheme;
 	struct moq_tokio_connect_Error_MissingHost;
@@ -8498,15 +9550,14 @@ namespace moq {
 	struct rustls_ProtocolVersion_Unknown;
 	using rustls_ProtocolVersion = ::std::variant<rustls_ProtocolVersion_SSLv2, rustls_ProtocolVersion_SSLv3, rustls_ProtocolVersion_TLSv1_0, rustls_ProtocolVersion_TLSv1_1, rustls_ProtocolVersion_TLSv1_2, rustls_ProtocolVersion_TLSv1_3, rustls_ProtocolVersion_DTLSv1_0, rustls_ProtocolVersion_DTLSv1_2, rustls_ProtocolVersion_DTLSv1_3, rustls_ProtocolVersion_Unknown>;
 	using Waiter_poll_future_future = ::moq::future<detail::Waiter_poll_future_future_op>;
-	using Server_accept_memory_Session_future = ::moq::future<detail::Server_accept_memory_Session_future_op>;
-	using Server_accept_qmux_Session_future = ::moq::future<detail::Server_accept_qmux_Session_future_op>;
-	using Server_handshake_memory_Session_future = ::moq::future<detail::Server_handshake_memory_Session_future_op>;
-	using Server_handshake_qmux_Session_future = ::moq::future<detail::Server_handshake_qmux_Session_future_op>;
+	using Server_accept_Session_future = ::moq::future<detail::Server_accept_Session_future_op>;
+	using Server_handshake_Session_future = ::moq::future<detail::Server_handshake_Session_future_op>;
 	using Session_peer_implementation_future = ::moq::future<detail::Session_peer_implementation_future_op>;
 	using Session_close_future = ::moq::future<detail::Session_close_future_op>;
 	using Session_closed_future = ::moq::future<detail::Session_closed_future_op>;
-	using Client_connect_memory_Session_future = ::moq::future<detail::Client_connect_memory_Session_future_op>;
-	using Client_connect_qmux_Session_future = ::moq::future<detail::Client_connect_qmux_Session_future_op>;
+	using Session_idle_future = ::moq::future<detail::Session_idle_future_op>;
+	using Session_liveness_changed_future = ::moq::future<detail::Session_liveness_changed_future_op>;
+	using Client_connect_Session_future = ::moq::future<detail::Client_connect_Session_future_op>;
 	using clock_Deadline_poll_future = ::moq::future<detail::clock_Deadline_poll_future_op>;
 	using clock_Interval_tick_future = ::moq::future<detail::clock_Interval_tick_future_op>;
 	using coop_Budget_poll_yield_future = ::moq::future<detail::coop_Budget_poll_yield_future_op>;
@@ -8518,9 +9569,10 @@ namespace moq {
 	using mux_Source_resolve_future = ::moq::future<detail::mux_Source_resolve_future_op>;
 	using mux_Source_subscribe_track_future = ::moq::future<detail::mux_Source_subscribe_track_future_op>;
 	using tokio_Client_close_future = ::moq::future<detail::tokio_Client_close_future_op>;
+	using tokio_Connecting_poll_established_future = ::moq::future<detail::tokio_Connecting_poll_established_future_op>;
+	using tokio_Connecting_close_future = ::moq::future<detail::tokio_Connecting_close_future_op>;
 	using tokio_Connection_close_future = ::moq::future<detail::tokio_Connection_close_future_op>;
-	using tokio_Connection_established_future = ::moq::future<detail::tokio_Connection_established_future_op>;
-	using tokio_Connection_status_future = ::moq::future<detail::tokio_Connection_status_future_op>;
+	using tokio_Connection_drain_future = ::moq::future<detail::tokio_Connection_drain_future_op>;
 	using tokio_Connection_closed_future = ::moq::future<detail::tokio_Connection_closed_future_op>;
 	using tokio_Server_serve_publish_future = ::moq::future<detail::tokio_Server_serve_publish_future_op>;
 	using tokio_Server_bind_future = ::moq::future<detail::tokio_Server_bind_future_op>;
@@ -8533,9 +9585,9 @@ namespace moq {
 	using auth_Credential_answered_future = ::moq::future<detail::auth_Credential_answered_future_op>;
 	using auth_Tokens_answered_future = ::moq::future<detail::auth_Tokens_answered_future_op>;
 	using goaway_Consumer_poll_future = ::moq::future<detail::goaway_Consumer_poll_future_op>;
+	using reconnect_Dials_Error_next_future = ::moq::future<detail::reconnect_Dials_Error_next_future_op>;
 	using server_Handshake_expired_future = ::moq::future<detail::server_Handshake_expired_future_op>;
 	using server_Handshake_ok_future = ::moq::future<detail::server_Handshake_ok_future_op>;
-	using server_Admission_close_future = ::moq::future<detail::server_Admission_close_future_op>;
 	using bandwidth_Limit_changed_future = ::moq::future<detail::bandwidth_Limit_changed_future_op>;
 	using bandwidth_Demand_wanted_changed_future = ::moq::future<detail::bandwidth_Demand_wanted_changed_future_op>;
 	using bandwidth_Consumer_changed_future = ::moq::future<detail::bandwidth_Consumer_changed_future_op>;
@@ -8559,17 +9611,22 @@ namespace moq {
 	using group_Consumer_next_frame_future = ::moq::future<detail::group_Consumer_next_frame_future_op>;
 	using group_Consumer_read_frame_future = ::moq::future<detail::group_Consumer_read_frame_future_op>;
 	using group_Consumer_finished_future = ::moq::future<detail::group_Consumer_finished_future_op>;
+	using meta_Subscriber_recv_group_future = ::moq::future<detail::meta_Subscriber_recv_group_future_op>;
+	using meta_Subscriber_finished_future = ::moq::future<detail::meta_Subscriber_finished_future_op>;
+	using meta_Group_next_header_future = ::moq::future<detail::meta_Group_next_header_future_op>;
+	using meta_Consumer_subscribe_future = ::moq::future<detail::meta_Consumer_subscribe_future_op>;
 	using track_Finished_closed_future = ::moq::future<detail::track_Finished_closed_future_op>;
 	using track_Requests_requested_fill_future = ::moq::future<detail::track_Requests_requested_fill_future_op>;
 	using track_Demand_wanted_changed_future = ::moq::future<detail::track_Demand_wanted_changed_future_op>;
 	using track_Demand_refresh_future = ::moq::future<detail::track_Demand_refresh_future_op>;
 	using track_Demand_closed_future = ::moq::future<detail::track_Demand_closed_future_op>;
 	using track_Subscriber_recv_group_future = ::moq::future<detail::track_Subscriber_recv_group_future_op>;
-	using track_Subscriber_start_future = ::moq::future<detail::track_Subscriber_start_future_op>;
 	using track_Subscriber_finished_future = ::moq::future<detail::track_Subscriber_finished_future_op>;
 	using track_Subscriber_largest_future = ::moq::future<detail::track_Subscriber_largest_future_op>;
+	using track_Subscriber_newest_group_future = ::moq::future<detail::track_Subscriber_newest_group_future_op>;
 	using track_Subscriber_refresh_future = ::moq::future<detail::track_Subscriber_refresh_future_op>;
 	using track_Ordered_next_group_future = ::moq::future<detail::track_Ordered_next_group_future_op>;
+	using track_Ordered_next_item_future = ::moq::future<detail::track_Ordered_next_item_future_op>;
 	using track_Ordered_refresh_future = ::moq::future<detail::track_Ordered_refresh_future_op>;
 	using track_Ordered_finished_future = ::moq::future<detail::track_Ordered_finished_future_op>;
 	using track_Ordered_largest_future = ::moq::future<detail::track_Ordered_largest_future_op>;
@@ -8581,31 +9638,45 @@ namespace moq {
 	using track_Consumer_info_future = ::moq::future<detail::track_Consumer_info_future_op>;
 	using track_Consumer_largest_future = ::moq::future<detail::track_Consumer_largest_future_op>;
 	using track_Control_refresh_future = ::moq::future<detail::track_Control_refresh_future_op>;
+	using track_FillGroups_unwanted_future = ::moq::future<detail::track_FillGroups_unwanted_future_op>;
+	using track_FillGroups_wanted_changed_future = ::moq::future<detail::track_FillGroups_wanted_changed_future_op>;
 	using origin_Following_available_future = ::moq::future<detail::origin_Following_available_future_op>;
 	using origin_Claim_requested_future = ::moq::future<detail::origin_Claim_requested_future_op>;
 	using origin_Consumer_request_future = ::moq::future<detail::origin_Consumer_request_future_op>;
+	using origin_Request_unwanted_future = ::moq::future<detail::origin_Request_unwanted_future_op>;
 	using origin_Routes_next_future = ::moq::future<detail::origin_Routes_next_future_op>;
 	using origin_Routes_poll_synced_future = ::moq::future<detail::origin_Routes_poll_synced_future_op>;
 	using announce_Consumer_next_future = ::moq::future<detail::announce_Consumer_next_future_op>;
 	using announce_Consumer_poll_synced_future = ::moq::future<detail::announce_Consumer_poll_synced_future_op>;
+	using hang_catalog_Consumer_poll_info_future = ::moq::future<detail::hang_catalog_Consumer_poll_info_future_op>;
 	using hang_catalog_Consumer_poll_next_future = ::moq::future<detail::hang_catalog_Consumer_poll_next_future_op>;
 	using mux_catalog_Consumer_new_future = ::moq::future<detail::mux_catalog_Consumer_new_future_op>;
 	using mux_catalog_Consumer_Extra_new_future = ::moq::future<detail::mux_catalog_Consumer_Extra_new_future_op>;
 	using mux_catalog_Consumer_Ext_new_future = ::moq::future<detail::mux_catalog_Consumer_Ext_new_future_op>;
-	using mux_container_Consumer_Container_read_future = ::moq::future<detail::mux_container_Consumer_Container_read_future_op>;
+	using mux_container_Consumer_hang_Wire_read_future = ::moq::future<detail::mux_container_Consumer_hang_Wire_read_future_op>;
+	using mux_container_Consumer_cts_Wire_read_future = ::moq::future<detail::mux_container_Consumer_cts_Wire_read_future_op>;
 	using mux_container_Consumer_fmp4_Wire_read_future = ::moq::future<detail::mux_container_Consumer_fmp4_Wire_read_future_op>;
 	using mux_container_Consumer_legacy_Wire_read_future = ::moq::future<detail::mux_container_Consumer_legacy_Wire_read_future_op>;
 	using mux_container_Consumer_loc_Wire_read_future = ::moq::future<detail::mux_container_Consumer_loc_Wire_read_future_op>;
-	using mux_container_GroupConsumer_Container_read_future = ::moq::future<detail::mux_container_GroupConsumer_Container_read_future_op>;
+	using mux_container_Consumer_raw_Wire_read_future = ::moq::future<detail::mux_container_Consumer_raw_Wire_read_future_op>;
+	using mux_container_GroupConsumer_hang_Wire_read_future = ::moq::future<detail::mux_container_GroupConsumer_hang_Wire_read_future_op>;
+	using mux_container_GroupConsumer_cts_Wire_read_future = ::moq::future<detail::mux_container_GroupConsumer_cts_Wire_read_future_op>;
 	using mux_container_GroupConsumer_fmp4_Wire_read_future = ::moq::future<detail::mux_container_GroupConsumer_fmp4_Wire_read_future_op>;
 	using mux_container_GroupConsumer_legacy_Wire_read_future = ::moq::future<detail::mux_container_GroupConsumer_legacy_Wire_read_future_op>;
 	using mux_container_GroupConsumer_loc_Wire_read_future = ::moq::future<detail::mux_container_GroupConsumer_loc_Wire_read_future_op>;
-	using mux_container_Producer_Container_AudioConfig_closed_future = ::moq::future<detail::mux_container_Producer_Container_AudioConfig_closed_future_op>;
-	using mux_container_Producer_Container_BinaryConfig_closed_future = ::moq::future<detail::mux_container_Producer_Container_BinaryConfig_closed_future_op>;
-	using mux_container_Producer_Container_JsonConfig_closed_future = ::moq::future<detail::mux_container_Producer_Container_JsonConfig_closed_future_op>;
-	using mux_container_Producer_Container_TextConfig_closed_future = ::moq::future<detail::mux_container_Producer_Container_TextConfig_closed_future_op>;
-	using mux_container_Producer_Container_VideoConfig_closed_future = ::moq::future<detail::mux_container_Producer_Container_VideoConfig_closed_future_op>;
-	using mux_container_Producer_Container_closed_future = ::moq::future<detail::mux_container_Producer_Container_closed_future_op>;
+	using mux_container_GroupConsumer_raw_Wire_read_future = ::moq::future<detail::mux_container_GroupConsumer_raw_Wire_read_future_op>;
+	using mux_container_Producer_hang_Wire_AudioConfig_closed_future = ::moq::future<detail::mux_container_Producer_hang_Wire_AudioConfig_closed_future_op>;
+	using mux_container_Producer_hang_Wire_BinaryConfig_closed_future = ::moq::future<detail::mux_container_Producer_hang_Wire_BinaryConfig_closed_future_op>;
+	using mux_container_Producer_hang_Wire_JsonConfig_closed_future = ::moq::future<detail::mux_container_Producer_hang_Wire_JsonConfig_closed_future_op>;
+	using mux_container_Producer_hang_Wire_TextConfig_closed_future = ::moq::future<detail::mux_container_Producer_hang_Wire_TextConfig_closed_future_op>;
+	using mux_container_Producer_hang_Wire_VideoConfig_closed_future = ::moq::future<detail::mux_container_Producer_hang_Wire_VideoConfig_closed_future_op>;
+	using mux_container_Producer_hang_Wire_closed_future = ::moq::future<detail::mux_container_Producer_hang_Wire_closed_future_op>;
+	using mux_container_Producer_cts_Wire_AudioConfig_closed_future = ::moq::future<detail::mux_container_Producer_cts_Wire_AudioConfig_closed_future_op>;
+	using mux_container_Producer_cts_Wire_BinaryConfig_closed_future = ::moq::future<detail::mux_container_Producer_cts_Wire_BinaryConfig_closed_future_op>;
+	using mux_container_Producer_cts_Wire_JsonConfig_closed_future = ::moq::future<detail::mux_container_Producer_cts_Wire_JsonConfig_closed_future_op>;
+	using mux_container_Producer_cts_Wire_TextConfig_closed_future = ::moq::future<detail::mux_container_Producer_cts_Wire_TextConfig_closed_future_op>;
+	using mux_container_Producer_cts_Wire_VideoConfig_closed_future = ::moq::future<detail::mux_container_Producer_cts_Wire_VideoConfig_closed_future_op>;
+	using mux_container_Producer_cts_Wire_closed_future = ::moq::future<detail::mux_container_Producer_cts_Wire_closed_future_op>;
 	using mux_container_Producer_fmp4_Wire_AudioConfig_closed_future = ::moq::future<detail::mux_container_Producer_fmp4_Wire_AudioConfig_closed_future_op>;
 	using mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future = ::moq::future<detail::mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future_op>;
 	using mux_container_Producer_fmp4_Wire_JsonConfig_closed_future = ::moq::future<detail::mux_container_Producer_fmp4_Wire_JsonConfig_closed_future_op>;
@@ -8624,7 +9695,13 @@ namespace moq {
 	using mux_container_Producer_loc_Wire_TextConfig_closed_future = ::moq::future<detail::mux_container_Producer_loc_Wire_TextConfig_closed_future_op>;
 	using mux_container_Producer_loc_Wire_VideoConfig_closed_future = ::moq::future<detail::mux_container_Producer_loc_Wire_VideoConfig_closed_future_op>;
 	using mux_container_Producer_loc_Wire_closed_future = ::moq::future<detail::mux_container_Producer_loc_Wire_closed_future_op>;
-	using mux_follow_Instances_next_future = ::moq::future<detail::mux_follow_Instances_next_future_op>;
+	using mux_container_Producer_raw_Wire_AudioConfig_closed_future = ::moq::future<detail::mux_container_Producer_raw_Wire_AudioConfig_closed_future_op>;
+	using mux_container_Producer_raw_Wire_BinaryConfig_closed_future = ::moq::future<detail::mux_container_Producer_raw_Wire_BinaryConfig_closed_future_op>;
+	using mux_container_Producer_raw_Wire_JsonConfig_closed_future = ::moq::future<detail::mux_container_Producer_raw_Wire_JsonConfig_closed_future_op>;
+	using mux_container_Producer_raw_Wire_TextConfig_closed_future = ::moq::future<detail::mux_container_Producer_raw_Wire_TextConfig_closed_future_op>;
+	using mux_container_Producer_raw_Wire_VideoConfig_closed_future = ::moq::future<detail::mux_container_Producer_raw_Wire_VideoConfig_closed_future_op>;
+	using mux_container_Producer_raw_Wire_closed_future = ::moq::future<detail::mux_container_Producer_raw_Wire_closed_future_op>;
+	using mux_follow_Identities_next_future = ::moq::future<detail::mux_follow_Identities_next_future_op>;
 	using mux_json_Snapshot_Json_refresh_future = ::moq::future<detail::mux_json_Snapshot_Json_refresh_future_op>;
 	using mux_json_Consumer_Json_from_track_future = ::moq::future<detail::mux_json_Consumer_Json_from_track_future_op>;
 	using mux_json_Consumer_Json_next_future = ::moq::future<detail::mux_json_Consumer_Json_next_future_op>;
@@ -8638,40 +9715,37 @@ namespace moq {
 	using tokio_server_Listener_accept_future = ::moq::future<detail::tokio_server_Listener_accept_future_op>;
 	using tokio_server_Listener_close_future = ::moq::future<detail::tokio_server_Listener_close_future_op>;
 	using tokio_server_Listener_close_streams_future = ::moq::future<detail::tokio_server_Listener_close_streams_future_op>;
-	using tokio_server_Request_reject_future = ::moq::future<detail::tokio_server_Request_reject_future_op>;
 	using tokio_server_Request_expired_future = ::moq::future<detail::tokio_server_Request_expired_future_op>;
 	using tokio_server_Request_ok_future = ::moq::future<detail::tokio_server_Request_ok_future_op>;
+	using mux_catalog_hang_Consumer_info_future = ::moq::future<detail::mux_catalog_hang_Consumer_info_future_op>;
 	using mux_catalog_hang_Consumer_next_future = ::moq::future<detail::mux_catalog_hang_Consumer_next_future_op>;
+	using mux_catalog_hang_Consumer_Extra_info_future = ::moq::future<detail::mux_catalog_hang_Consumer_Extra_info_future_op>;
 	using mux_catalog_hang_Consumer_Extra_next_future = ::moq::future<detail::mux_catalog_hang_Consumer_Extra_next_future_op>;
+	using mux_catalog_hang_Consumer_Ext_info_future = ::moq::future<detail::mux_catalog_hang_Consumer_Ext_info_future_op>;
 	using mux_catalog_hang_Consumer_Ext_next_future = ::moq::future<detail::mux_catalog_hang_Consumer_Ext_next_future_op>;
 	using mux_catalog_msf_Consumer_next_future = ::moq::future<detail::mux_catalog_msf_Consumer_next_future_op>;
 	using mux_catalog_msf_Consumer_Extra_next_future = ::moq::future<detail::mux_catalog_msf_Consumer_Extra_next_future_op>;
 	using mux_catalog_msf_Consumer_Ext_next_future = ::moq::future<detail::mux_catalog_msf_Consumer_Ext_next_future_op>;
 	using mux_container_fmp4_Muxer_read_future = ::moq::future<detail::mux_container_fmp4_Muxer_read_future_op>;
-	using mux_container_ts_Export_Consumer_Extra_next_future = ::moq::future<detail::mux_container_ts_Export_Consumer_Extra_next_future_op>;
-	using mux_container_ts_Export_Consumer_Ext_next_future = ::moq::future<detail::mux_container_ts_Export_Consumer_Ext_next_future_op>;
 	using mux_container_ts_Export_Consumer_next_future = ::moq::future<detail::mux_container_ts_Export_Consumer_next_future_op>;
 	using mux_container_ts_Follower_next_future = ::moq::future<detail::mux_container_ts_Follower_next_future_op>;
-	using mux_container_ts_Follower_Extra_next_future = ::moq::future<detail::mux_container_ts_Follower_Extra_next_future_op>;
-	using mux_container_ts_Follower_Ext_next_future = ::moq::future<detail::mux_container_ts_Follower_Ext_next_future_op>;
+	using mux_container_ts_Follower_Release_next_future = ::moq::future<detail::mux_container_ts_Follower_Release_next_future_op>;
 	using mux_container_ts_Release_new_future = ::moq::future<detail::mux_container_ts_Release_new_future_op>;
 	using mux_container_ts_Release_next_future = ::moq::future<detail::mux_container_ts_Release_next_future_op>;
+	using kuic_sock_admission_Admission_close_future = ::moq::future<detail::kuic_sock_admission_Admission_close_future_op>;
 	using moq_tokio_websocket_Listener_bind_future = ::moq::future<detail::moq_tokio_websocket_Listener_bind_future_op>;
-	using moq_tokio_websocket_Listener_accept_future = ::moq::future<detail::moq_tokio_websocket_Listener_accept_future_op>;
 	using moq_tokio_quic_demux_WebRtc_recv_future = ::moq::future<detail::moq_tokio_quic_demux_WebRtc_recv_future_op>;
 	using clock_drive_future = ::moq::future<detail::clock_drive_future_op>;
 	using clock_sleep_future = ::moq::future<detail::clock_sleep_future_op>;
 	using clock_sleep_until_future = ::moq::future<detail::clock_sleep_until_future_op>;
 	using clock_timeout_future = ::moq::future<detail::clock_timeout_future_op>;
 	using clock_timeout_at_future = ::moq::future<detail::clock_timeout_at_future_op>;
-	using time_run_Driver_future = ::moq::future<detail::time_run_Driver_future_op>;
-	using time_run_origin_Driver_future = ::moq::future<detail::time_run_origin_Driver_future_op>;
 }
 #endif
 
 // rustls.hpp
-#ifndef MOQ_HPP_CRATE13
-#define MOQ_HPP_CRATE13
+#ifndef MOQ_HPP_CRATE12
+#define MOQ_HPP_CRATE12
 #include "rt.hpp"
 #include "rustlspkitypes.hpp"
 namespace moq {
@@ -8847,8 +9921,8 @@ namespace moq {
 #endif
 
 // rustlspkitypes.hpp
-#ifndef MOQ_HPP_CRATE12
-#define MOQ_HPP_CRATE12
+#ifndef MOQ_HPP_CRATE11
+#define MOQ_HPP_CRATE11
 #include "rt.hpp"
 namespace moq {
 	class RUST2_FFI_CONSUMABLE rustls_pki_types_CertificateDer {
@@ -8909,8 +9983,8 @@ namespace std {
 #endif
 
 // serdejson.hpp
-#ifndef MOQ_HPP_CRATE7
-#define MOQ_HPP_CRATE7
+#ifndef MOQ_HPP_CRATE6
+#define MOQ_HPP_CRATE6
 #include "rt.hpp"
 namespace moq {
 	class RUST2_FFI_CONSUMABLE Json {
@@ -8919,49 +9993,6 @@ namespace moq {
 		static ::moq::result<::moq::Json, ::moq::buf> parse(::moq::input input_);
 		RUST2_FFI_CALLABLE ::moq::buf to_text() const;
 	};
-}
-#endif
-
-// sock.hpp
-#ifndef MOQ_HPP_CRATE11
-#define MOQ_HPP_CRATE11
-#include "rt.hpp"
-namespace moq {
-	enum class moq_sock_demux_Discard {
-		stun = 0,
-		unknown = 1,
-		unclaimed = 2,
-		overflow = 3,
-	};
-	enum class moq_sock_udp_EcnCodepoint {
-		ect0 = 2,
-		ect1 = 1,
-		ce = 3,
-	};
-	class RUST2_FFI_CONSUMABLE moq_sock_demux_Counters {
-		RUST2_FFI_UNCONSUMED moq_sock_demux_Counters(moq_sock_demux_Counters &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		moq_sock_demux_Counters &operator=(moq_sock_demux_Counters &&other) noexcept = default;
-		RUST2_FFI_UNCONSUMED moq_sock_demux_Counters(const moq_sock_demux_Counters &other) = default;
-		moq_sock_demux_Counters &operator=(const moq_sock_demux_Counters &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static moq_sock_demux_Counters default_();
-		RUST2_FFI_CALLABLE void discard(::moq::moq_sock_demux_Discard reason) const;
-		RUST2_FFI_CALLABLE ::std::uint64_t get(::moq::moq_sock_demux_Discard reason) const;
-	};
-	class RUST2_FFI_CONSUMABLE moq_sock_demux_Pin {
-		RUST2_FFI_UNCONSUMED moq_sock_demux_Pin(moq_sock_demux_Pin &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		moq_sock_demux_Pin &operator=(moq_sock_demux_Pin &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-	};
-	inline bool operator==(::moq::moq_sock_demux_Discard a, ::moq::moq_sock_demux_Discard b);
-	inline bool operator!=(::moq::moq_sock_demux_Discard a, ::moq::moq_sock_demux_Discard b);
-	inline ::moq::buf moq_sock_demux_Discard_debug(::moq::moq_sock_demux_Discard self);
-	inline ::std::vector<::moq::moq_sock_demux_Discard> moq_sock_demux_Discard_ALL();
-	inline ::moq::buf moq_sock_demux_Discard_as_str(::moq::moq_sock_demux_Discard self);
-	inline bool operator==(::moq::moq_sock_udp_EcnCodepoint a, ::moq::moq_sock_udp_EcnCodepoint b);
-	inline bool operator!=(::moq::moq_sock_udp_EcnCodepoint a, ::moq::moq_sock_udp_EcnCodepoint b);
-	inline ::moq::buf moq_sock_udp_EcnCodepoint_debug(::moq::moq_sock_udp_EcnCodepoint self);
-	inline ::std::optional<::moq::moq_sock_udp_EcnCodepoint> moq_sock_udp_EcnCodepoint_from_bits(::std::uint8_t x);
 }
 #endif
 
@@ -8996,15 +10027,14 @@ namespace std {
 #endif
 
 // tokio.hpp
-#ifndef MOQ_HPP_CRATE16
-#define MOQ_HPP_CRATE16
+#ifndef MOQ_HPP_CRATE14
+#define MOQ_HPP_CRATE14
 #include "rt.hpp"
 #include "core.hpp"
 #include "kio.hpp"
+#include "kuic.hpp"
+#include "kuicsock.hpp"
 #include "net.hpp"
-#include "quic.hpp"
-#include "sock.hpp"
-#include "qmux.hpp"
 #include "rustls.hpp"
 #include "rustlspkitypes.hpp"
 #include "tracingcore.hpp"
@@ -9013,11 +10043,6 @@ namespace moq {
 	enum class tokio_ConnectError {
 		unauthorized = 0,
 		forbidden = 1,
-	};
-	enum class tokio_Status {
-		connected = 0,
-		disconnected = 1,
-		migrating = 2,
 	};
 	enum class tokio_Transport {
 		quic = 0,
@@ -9088,24 +10113,42 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_subscriber(::moq::origin_Producer subscribe) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_stats(::moq::stats_Session stats) &&;
-		RUST2_FFI_CONSUMES ::moq::tokio_Client with_cost(::std::uint64_t cost) &&;
+		RUST2_FFI_CONSUMES ::moq::tokio_Client with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_peer_node(::std::uint64_t node) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_token(const ::moq::setup_Token &token) &&;
+		RUST2_FFI_CONSUMES ::moq::tokio_Client with_tokens(::std::vector<::moq::auth_Token> tokens) &&;
+		RUST2_FFI_CONSUMES ::moq::tokio_Client with_dials(::moq::reconnect_Dials_Error dials) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_reconnect(bool reconnect) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_restart(::moq::tokio_Restart restart) &&;
-		RUST2_FFI_CALLABLE ::moq::tokio_Connection connect(::moq::moq_tokio_Addrs addrs) const;
+		RUST2_FFI_CALLABLE ::moq::tokio_Connecting connect(::moq::moq_tokio_Addrs addrs) const;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client_close_future close() &&;
-		RUST2_FFI_CONSUMES ::std::optional<::moq::tokio_Connection> publish(::moq::origin_Consumer origin) &&;
-		RUST2_FFI_CONSUMES ::std::optional<::moq::tokio_Connection> consume(::moq::origin_Producer origin) &&;
+		RUST2_FFI_CONSUMES ::std::optional<::moq::tokio_Connecting> publish(::moq::origin_Consumer origin) &&;
+		RUST2_FFI_CONSUMES ::std::optional<::moq::tokio_Connecting> consume(::moq::origin_Producer origin) &&;
+	};
+	class RUST2_FFI_CONSUMABLE tokio_Connecting {
+		RUST2_FFI_UNCONSUMED tokio_Connecting(tokio_Connecting &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		tokio_Connecting &operator=(tokio_Connecting &&other) noexcept = default;
+		RUST2_FFI_CALLABLE tokio_Connecting clone() const;
+		RUST2_FFI_CALLABLE ::moq::tokio_Connecting_poll_established_future poll_established() const;
+		RUST2_FFI_CALLABLE void abort(::moq::Error err) const;
+		RUST2_FFI_CALLABLE ::moq::tokio_Connecting_close_future close() const;
+		RUST2_FFI_CALLABLE ::moq::tokio_connection_Monitor monitor() const;
+		RUST2_FFI_CALLABLE ::moq::bandwidth_Allocator allocator() const;
+		RUST2_FFI_CALLABLE ::moq::bandwidth_Consumer send_bandwidth() const;
+		RUST2_FFI_CALLABLE ::moq::bandwidth_Consumer recv_bandwidth() const;
+		RUST2_FFI_CALLABLE ::moq::bandwidth_Viewers viewers() const;
+		RUST2_FFI_CALLABLE ::moq::auth_Tokens tokens() const;
+		RUST2_FFI_CALLABLE ::moq::auth_Handle auth() const;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_Connection {
 		RUST2_FFI_UNCONSUMED tokio_Connection(tokio_Connection &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_Connection &operator=(tokio_Connection &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_Connection clone() const;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE void abort(::moq::Error err) const;
 		RUST2_FFI_CONSUMES ::moq::tokio_Connection_close_future close() &&;
-		RUST2_FFI_CONSUMES ::moq::tokio_Connection_established_future established() &&;
-		RUST2_FFI_CALLABLE ::moq::tokio_Connection_status_future status();
+		RUST2_FFI_CALLABLE ::moq::moq_tokio_Hold hold() const;
+		RUST2_FFI_CONSUMES ::moq::tokio_Connection_drain_future drain(::moq::duration timeout) &&;
 		RUST2_FFI_CALLABLE bool connected() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t connects() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Version> version() const;
@@ -9153,8 +10196,25 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::vector<::moq::moq_tokio_accept_Health> accept_health() const;
 		RUST2_FFI_CONSUMES ::moq::tokio_Server_bind_future bind() &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Server_listen_future listen() &&;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::socket_addr, ::moq::tokio_Error> local_addr() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> local_addr() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> websocket_local_addr() const;
+	};
+	class RUST2_FFI_CONSUMABLE reconnect_Dial_Error {
+		RUST2_FFI_UNCONSUMED reconnect_Dial_Error(reconnect_Dial_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		reconnect_Dial_Error &operator=(reconnect_Dial_Error &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::Url url() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Error> failure() const;
+		RUST2_FFI_CONSUMES void present(::std::vector<::moq::auth_Token> tokens) &&;
+		RUST2_FFI_CONSUMES void fail(::moq::tokio_Error err) &&;
+	};
+	class RUST2_FFI_CONSUMABLE reconnect_Dials_Error {
+		RUST2_FFI_UNCONSUMED reconnect_Dials_Error(reconnect_Dials_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		reconnect_Dials_Error &operator=(reconnect_Dials_Error &&other) noexcept = default;
+		RUST2_FFI_CALLABLE reconnect_Dials_Error clone() const;
+		static reconnect_Dials_Error default_();
+		static ::moq::reconnect_Dials_Error new_();
+		RUST2_FFI_CALLABLE ::moq::reconnect_Dials_Error_next_future next() const;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_tls_Error {
 		RUST2_FFI_UNCONSUMED tokio_tls_Error(tokio_tls_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -9210,6 +10270,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE void generate_set(const ::moq::items<::moq::view> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_tls_Identity> identity_get() const;
 		RUST2_FFI_CALLABLE void identity_set(::std::optional<::moq::tokio_tls_Identity> value);
+		RUST2_FFI_CALLABLE bool require_get() const;
+		RUST2_FFI_CALLABLE void require_set(bool value);
 		RUST2_FFI_CALLABLE ::std::vector<::moq::buf> root_get() const;
 		RUST2_FFI_CALLABLE void root_set(const ::moq::items<::moq::view> &value);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::tokio_tls_Serve, ::moq::tokio_tls_Error> load() const;
@@ -9283,8 +10345,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE void race_set(const ::moq::tokio_Duration *value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> resolution_delay_get() const;
 		RUST2_FFI_CALLABLE void resolution_delay_set(const ::moq::tokio_Duration *value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> timeout_get() const;
-		RUST2_FFI_CALLABLE void timeout_set(const ::moq::tokio_Duration *value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_cli_Bound> timeout_get() const;
+		RUST2_FFI_CALLABLE void timeout_set(const ::moq::moq_tokio_cli_Bound *value);
 		RUST2_FFI_CALLABLE ::std::vector<::moq::Version> version_get() const;
 		RUST2_FFI_CALLABLE void version_set(const ::std::vector<::moq::Version> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> implementation_get() const;
@@ -9331,8 +10393,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE void version_set(const ::std::vector<::moq::Version> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> implementation_get() const;
 		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> timeout_get() const;
-		RUST2_FFI_CALLABLE void timeout_set(const ::moq::tokio_Duration *value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_cli_Bound> timeout_get() const;
+		RUST2_FFI_CALLABLE void timeout_set(const ::moq::moq_tokio_cli_Bound *value);
 		RUST2_FFI_CALLABLE ::moq::tokio_tls_Listen tls_get() const;
 		RUST2_FFI_CALLABLE void tls_set(::moq::tokio_tls_Listen value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr_v4> preferred_v4_get() const;
@@ -9344,12 +10406,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_listen_Reset reset_get() const;
 		RUST2_FFI_CALLABLE void reset_set(::moq::moq_tokio_listen_Reset value);
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_cli_Deprecated deprecated() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> resolved_timeout() const;
+		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::duration>, ::moq::tokio_Error> resolved_timeout() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::moq_tokio_listen_Resolved, ::moq::tokio_Error> resolve() const;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::tokio_Server, ::moq::tokio_Error> init(::moq::tokio_quic_Config quic) &&;
 		RUST2_FFI_CONSUMES ::moq::result<::moq::tokio_Server, ::moq::tokio_Error> init_streams() &&;
 		RUST2_FFI_CALLABLE ::moq::Versions versions() const;
-		RUST2_FFI_CALLABLE ::moq::Server server() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Server, ::moq::tokio_Error> server() const;
 		RUST2_FFI_CALLABLE bool has_explicit_bind() const;
 		RUST2_FFI_CALLABLE bool serves_quic() const;
 	};
@@ -9363,10 +10425,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE void max_streams_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<bool> gso_get() const;
 		RUST2_FFI_CALLABLE void gso_set(const ::std::optional<bool> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> idle_timeout_get() const;
-		RUST2_FFI_CALLABLE void idle_timeout_set(const ::moq::tokio_Duration *value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> keep_alive_get() const;
-		RUST2_FFI_CALLABLE void keep_alive_set(const ::moq::tokio_Duration *value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_cli_Bound> idle_timeout_get() const;
+		RUST2_FFI_CALLABLE void idle_timeout_set(const ::moq::moq_tokio_cli_Bound *value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> ping_interval_get() const;
+		RUST2_FFI_CALLABLE void ping_interval_set(const ::moq::tokio_Duration *value);
 		RUST2_FFI_CALLABLE ::std::optional<bool> mtu_discovery_get() const;
 		RUST2_FFI_CALLABLE void mtu_discovery_set(const ::std::optional<bool> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_quic_CongestionControl> congestion_control_get() const;
@@ -9391,8 +10453,8 @@ namespace moq {
 		static tokio_server_Config default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_tls_Serve> tls_get() const;
 		RUST2_FFI_CALLABLE void tls_set(::std::optional<::moq::tokio_tls_Serve> value);
-		RUST2_FFI_CALLABLE ::moq::server_Admission admission_get() const;
-		RUST2_FFI_CALLABLE void admission_set(::moq::server_Admission value);
+		RUST2_FFI_CALLABLE ::moq::kuic_sock_admission_Admission admission_get() const;
+		RUST2_FFI_CALLABLE void admission_set(::moq::kuic_sock_admission_Admission value);
 		RUST2_FFI_CALLABLE ::moq::tokio_listen_Config listen_get() const;
 		RUST2_FFI_CALLABLE void listen_set(::moq::tokio_listen_Config value);
 		RUST2_FFI_CALLABLE ::moq::tokio_quic_Config quic_get() const;
@@ -9418,7 +10480,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::tokio_server_Listener_accept_future accept();
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Listener_close_future close() &&;
 		RUST2_FFI_CALLABLE ::moq::tokio_server_Listener_close_streams_future close_streams();
-		RUST2_FFI_CALLABLE ::moq::result<::moq::socket_addr, ::moq::tokio_Error> local_addr() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> local_addr() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> websocket_local_addr() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> tcp_local_addr() const;
 		RUST2_FFI_CALLABLE ::moq::tokio_tls_Certificates certificates() const;
@@ -9427,7 +10489,7 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE tokio_server_Request {
 		RUST2_FFI_UNCONSUMED tokio_server_Request(tokio_server_Request &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_server_Request &operator=(tokio_server_Request &&other) noexcept = default;
-		RUST2_FFI_CONSUMES ::moq::tokio_server_Request_reject_future reject(const ::moq::SessionError &code) &&;
+		RUST2_FFI_CONSUMES void reject(const ::moq::SessionError &code) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_publisher_Producer(const ::moq::origin_Producer &publish) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_publisher_Consumer(const ::moq::origin_Consumer &publish) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_subscriber(::moq::origin_Producer subscribe) &&;
@@ -9435,7 +10497,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_stats(::moq::stats_Session stats) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_server_QuicLimits> quic_limits() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::tokio_server_Request, ::moq::buf> with_quic_limits(const ::moq::moq_quic_Limits &limits) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::tokio_server_Request, ::moq::buf> with_quic_limits(const ::moq::kuic_Limits &limits) &&;
 		RUST2_FFI_CALLABLE ::moq::tokio_server_Request_expired_future expired();
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request_ok_future ok() &&;
 		RUST2_FFI_CALLABLE ::moq::tokio_Transport transport() const;
@@ -9493,6 +10555,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static ::moq::moq_tokio_cli_Bound NONE();
+	};
+	class RUST2_FFI_CONSUMABLE moq_tokio_Hold {
+		RUST2_FFI_UNCONSUMED moq_tokio_Hold(moq_tokio_Hold &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		moq_tokio_Hold &operator=(moq_tokio_Hold &&other) noexcept = default;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_tcp_TlsAcceptor {
 		RUST2_FFI_UNCONSUMED moq_tokio_tcp_TlsAcceptor(moq_tokio_tcp_TlsAcceptor &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -9653,8 +10719,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE void gso_set(const ::std::optional<bool> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> idle_timeout_get() const;
 		RUST2_FFI_CALLABLE void idle_timeout_set(const ::std::optional<::moq::duration> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> keep_alive_get() const;
-		RUST2_FFI_CALLABLE void keep_alive_set(const ::std::optional<::moq::duration> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> ping_interval_get() const;
+		RUST2_FFI_CALLABLE void ping_interval_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE bool mtu_discovery_get() const;
 		RUST2_FFI_CALLABLE void mtu_discovery_set(bool value);
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_quic_CongestionControl congestion_control_get() const;
@@ -9669,8 +10735,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void qlog_set(::std::optional<::moq::input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> keylog_get() const;
 		RUST2_FFI_CALLABLE void keylog_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::moq::duration keep_alive_interval() const;
-		RUST2_FFI_CALLABLE ::moq::moq_quic_Limits limits() const;
+		RUST2_FFI_CALLABLE ::moq::kuic_Limits limits() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_websocket_Listener {
 		RUST2_FFI_UNCONSUMED moq_tokio_websocket_Listener(moq_tokio_websocket_Listener &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -9680,7 +10745,6 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::moq_tokio_websocket_Listener with_quic(const ::moq::moq_tokio_quic_Resolved &quic) &&;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::socket_addr, ::moq::moq_tokio_websocket_Error> local_addr() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_accept_Health accept_health() const;
-		RUST2_FFI_CALLABLE ::moq::moq_tokio_websocket_Listener_accept_future accept() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_quic_demux_Demux {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_demux_Demux(moq_tokio_quic_demux_Demux &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -9688,7 +10752,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE moq_tokio_quic_demux_Demux clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static moq_tokio_quic_demux_Demux default_();
-		RUST2_FFI_CALLABLE ::moq::moq_sock_demux_Counters counters() const;
+		RUST2_FFI_CALLABLE ::moq::kuic_sock_demux_Counters counters() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_quic_demux_WebRtc webrtc() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_server_Streams {
@@ -9702,7 +10766,7 @@ namespace moq {
 		moq_tokio_server_QuicLimits &operator=(moq_tokio_server_QuicLimits &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_server_QuicLimits clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> set(const ::moq::moq_quic_Limits &limits) const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> set(const ::moq::kuic_Limits &limits) const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_connect_Addr {
 		RUST2_FFI_UNCONSUMED moq_tokio_connect_Addr(moq_tokio_connect_Addr &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -9781,7 +10845,7 @@ namespace moq {
 		moq_tokio_quic_demux_WebRtc &operator=(moq_tokio_quic_demux_WebRtc &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_quic_demux_WebRtc_recv_future recv() const;
-		RUST2_FFI_CALLABLE ::moq::moq_sock_demux_Pin pin(::moq::socket_addr remote) const;
+		RUST2_FFI_CALLABLE ::moq::kuic_sock_demux_Pin pin(::moq::socket_addr remote) const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_quic_demux_Datagram {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_demux_Datagram(moq_tokio_quic_demux_Datagram &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -9817,9 +10881,6 @@ namespace moq {
 	inline ::moq::buf tokio_ConnectError_to_string(::moq::tokio_ConnectError self);
 	inline ::moq::buf tokio_ConnectError_debug(::moq::tokio_ConnectError self);
 	inline bool tokio_ConnectError_is_auth(::moq::tokio_ConnectError self);
-	inline bool operator==(::moq::tokio_Status a, ::moq::tokio_Status b);
-	inline bool operator!=(::moq::tokio_Status a, ::moq::tokio_Status b);
-	inline ::moq::buf tokio_Status_debug(::moq::tokio_Status self);
 	inline bool operator==(::moq::tokio_Transport a, ::moq::tokio_Transport b);
 	inline bool operator!=(::moq::tokio_Transport a, ::moq::tokio_Transport b);
 	inline ::moq::buf tokio_Transport_to_string(::moq::tokio_Transport self);
@@ -9870,8 +10931,8 @@ namespace std {
 #endif
 
 // tracingcore.hpp
-#ifndef MOQ_HPP_CRATE5
-#define MOQ_HPP_CRATE5
+#ifndef MOQ_HPP_CRATE4
+#define MOQ_HPP_CRATE4
 #include "rt.hpp"
 namespace moq {
 	enum class Level {
