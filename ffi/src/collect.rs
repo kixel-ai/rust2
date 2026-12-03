@@ -4242,15 +4242,15 @@ impl<'tcx> Collector<'tcx> {
 		// the error.
 		let ret = |ty: Ty<'tcx>| {
 			if let Some(item) = iterator {
-				if item.is_unit() {
-					return Err(why("iterator with unit items", ty.to_string()));
-				}
 				// Every handle from next may outlive the iterator. The borrow of a string
 				// crosses as its contents, but an item object can keep its own lifetimes.
 				if !self.lifetimes(item).0.is_empty() {
 					return Err(why("iterator item that carries a borrow", item.to_string()));
 				}
-				return self.ret(item).map(|item| Type::Option(Box::new(item)));
+				let option = tcx
+					.get_diagnostic_item(sym::Option)
+					.expect("Iterator::next returns Option");
+				return self.ret(Ty::new_adt(tcx, tcx.adt_def(option), tcx.mk_args(&[item.into()])));
 			}
 			let ty = collect.unwrap_or(ty);
 			self.lending

@@ -1694,3 +1694,8 @@ impl Ledger {
 		self.seed
 	}
 }
+
+/// An empty item must be distinguishable from an exhausted iterator.
+pub fn optional_items() -> impl Iterator<Item = Option<u8>> {
+	std::iter::repeat(None)
+}

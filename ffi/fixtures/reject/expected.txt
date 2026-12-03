@@ -164,6 +164,8 @@ fixtures/reject/src/lib.rs:167:1: rust2-ffi: cannot export instance `Cell<tls::h
 	help: instantiate it at types that map, such as integers, `String`, or an exported type; `&str`, `Cow`, and other borrows do not
 fixtures/reject/src/lib.rs:1681:2: rust2-ffi: cannot export field `Ledger::dial`: unaligned interior-mutable field `Dial`
 	help: hold the field behind an `Arc<T>` or a `Box<T>`, or take `repr(packed)` off the struct, since copying out an atomic or `Cell` unaligned would race a write through `&self`
+fixtures/reject/src/lib.rs:1699:1: rust2-ffi: cannot export fn `optional_items`: nested Option `std::option::Option<std::option::Option<u8>>`
+	help: use one `Option`, or wrap the inner one in an enum, since C has one `None` per option
 fixtures/reject/src/lib.rs:16:1: rust2-ffi: cannot export fn `generic`: generic parameter `std::marker::Copy`
 	help: bound it by a trait the exporter maps, such as `Into<String>`, `AsRef<str>`, `Fn(..)`, or `IntoIterator`, or one of the crate's own traits, or take a concrete type
 fixtures/reject/src/lib.rs:170:1: rust2-ffi: cannot export fn `sealed`: refused type `reject::Cell<tls::held::Cert>`

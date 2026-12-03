@@ -103,6 +103,13 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		}
 		"nested Option" => "use one `Option`, or wrap the inner one in an enum, since C has one `None` per option",
 		"Result outside a return" => "return the `Result`, instead of taking or holding it",
+		"Iterator impl unavailable for the declared return" => {
+			"return a type that implements `Iterator` for the lifetimes and bounds declared in the signature"
+		}
+		"iterator item that carries a borrow" => "yield an owned item that can outlive the iterator",
+		"iterator borrowing a value written back" | "iterator borrowing a call-only argument" => {
+			"take an owned value, or borrow an object handle the iterator can keep alive"
+		}
 		"unit outside a return" => "leave `()` out of fields, collections, and options, or use a `bool`",
 		"unit error" => {
 			"return a `bool` for `Result<(), ()>` or an `Option<T>` for `Result<T, ()>`, or give the error a value, such as a `String` or an error type of yours"
