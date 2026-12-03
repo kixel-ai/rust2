@@ -2994,6 +2994,12 @@ pub mod refused {
 		fixture_dep::Sub::sub(a, b)
 	}
 
+	/// A closure `Option::map` takes as an `FnOnce`, whose environment arrives by value, writing
+	/// through the `&mut` it captures, which nothing would write back.
+	pub fn map_into(o: Option<u8>, t: &mut u8) {
+		o.map(|x| *t += x);
+	}
+
 	/// An entry's handle taken out of an `Option`, which holds no lens for it.
 	pub fn fill(o: Option<std::collections::btree_map::VacantEntry<'_, u8, u8>>) {
 		o.unwrap().insert(1);

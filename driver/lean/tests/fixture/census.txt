@@ -81,13 +81,14 @@ src/lib.rs:2966:5: 2966:15: `str::find` of a `&str` pattern has no Lean model
 src/lib.rs:2970:5: 2970:12: indexing a `str` by `std::ops::RangeInclusive<usize>` is not supported
 src/lib.rs:2974:5: 2974:14: `slice::get` by `std::ops::Range<usize>` is not supported
 src/lib.rs:2980:17: 2980:29: an `Option` holding a mutable reference through `zip` or `flatten` is not supported
-src/lib.rs:2999:5: 2999:13: a map entry's handle not taken by a match on `entry` is not supported
-src/lib.rs:3008:3: 3008:11: returning `std::iter::Cloned<std::slice::Iter<'_, u8>>` where the callee declares `std::iter::Cloned<std::slice::Iter<'_, T>>`, whose items differ in whether they are lazy, is not supported
+src/lib.rs:3000:13: 3000:20: this mutable reference is not supported
+src/lib.rs:3005:5: 3005:13: a map entry's handle not taken by a match on `entry` is not supported
+src/lib.rs:3014:3: 3014:11: returning `std::iter::Cloned<std::slice::Iter<'_, u8>>` where the callee declares `std::iter::Cloned<std::slice::Iter<'_, T>>`, whose items differ in whether they are lazy, is not supported
 dep/src/lib.rs:18:42: 18:63: `core::num::<impl u64>::wrapping_sub` has no Lean model
 moq-net/src/lib.rs:11:10: 11:16: reading moq-net's `Path` representation is not supported: its model holds the string alone
 moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, which this `Path` lacks
 
-26 of 119 reached functions translated; 88 refusals
+26 of 120 reached functions translated; 89 refusals
    10  _ has no Lean model
     4  _ of _ may not match a Lean order
     4  filling a _ from an iterator over a wide integer range is not supported, since Rust reserves its length first
@@ -148,6 +149,7 @@ moq-net/src/lib.rs:15:3: 15:47: `Path::head`'s model reads `Path::head_len`, whi
     1  recursive type _ is not supported
     1  summing into _ is not supported
     1  the _ of _ has no Lean model
+    1  this mutable reference is not supported
 
 translated refused::Guard::drop
 refused    refused::drop_unused
@@ -265,6 +267,7 @@ refused    moq_net::path::Path::head
 refused    refused::path_head (calls moq_net::path::Path::head)
 refused    fixture_dep::Instant::sub
 refused    refused::elapsed (calls fixture_dep::Instant::sub)
+refused    refused::map_into
 refused    refused::fill
 translated refused::items
 refused    refused::cloned_opaque
