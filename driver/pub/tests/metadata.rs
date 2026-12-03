@@ -1,6 +1,6 @@
-//! A crate the driver compiles incrementally writes the metadata a compile from an empty
-//! incremental directory writes, after edits that keep every item's line and column, which
-//! rustc alone answers with the last session's metadata.
+//! A crate the driver compiles incrementally, plainly or with its job, writes the metadata a
+//! compile from an empty incremental directory writes, after edits that keep every item's
+//! line and column, which rustc alone answers with the last session's metadata.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,12 +20,20 @@ fn warm_metadata_names_current_sources() {
 	let _ = std::fs::remove_dir_all(&dir);
 	std::fs::create_dir_all(dir.join("src")).unwrap();
 	std::fs::write(dir.join("src/lib.rs"), "pub mod m;\n").unwrap();
-	let driver = |args: &[&str]| {
+	// The collect job runs for a local package's crate, as the CLI would name it.
+	std::fs::create_dir_all(dir.join("facts")).unwrap();
+	std::fs::write(dir.join("local.json"), serde_json::to_vec(&[&dir]).unwrap()).unwrap();
+	let driver = |job: bool| {
 		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-pub"));
-		cmd.arg("rustc").args(args);
+		cmd.arg("rustc");
+		if job {
+			cmd.env("RUST2_PUB_FACTS", dir.join("facts"))
+				.env("RUST2_PUB_LOCAL", dir.join("local.json"))
+				.env("CARGO_MANIFEST_DIR", &dir);
+		}
 		cmd
 	};
-	let sysroot = driver(&["--print", "sysroot"]).output().unwrap();
+	let sysroot = driver(false).arg("--print").arg("sysroot").output().unwrap();
 	assert!(sysroot.status.success());
 	let rustc = Path::new(String::from_utf8(sysroot.stdout).unwrap().trim()).join("bin/rustc");
 
@@ -54,9 +62,14 @@ fn warm_metadata_names_current_sources() {
 	for (at, edit) in EDITS.iter().enumerate() {
 		std::fs::write(dir.join("src/m.rs"), edit).unwrap();
 		let fresh = format!("fresh-{at}");
-		let clean = compile(&mut driver(&[]), &fresh, "clean.rmeta");
-		assert_eq!(compile(&mut driver(&[]), "warm", "warm.rmeta"), clean, "edit {at}");
+		let clean = compile(&mut driver(false), &fresh, "clean.rmeta");
 		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();
+		assert_eq!(
+			compile(&mut driver(false), "warm", "warm.rmeta"),
+			clean,
+			"plain, edit {at}"
+		);
+		assert_eq!(compile(&mut driver(true), "job", "job.rmeta"), clean, "job, edit {at}");
 		let clean = compile(&mut Command::new(&rustc), &fresh, "clean.rmeta");
 		reused |= compile(&mut Command::new(&rustc), "plain", "plain.rmeta") != clean;
 		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();
