@@ -1820,6 +1820,18 @@ final class RoutePartsIterator extends _Object {
 	String? next();
 	List<String> collect();
 }
+final class OwnedWordsIterator extends _Object {
+	String? next();
+	List<String> collect();
+}
+final class CounterItemsIterator extends _Object {
+	Counter? next();
+	List<Counter> collect();
+}
+final class DebugItemsIterator extends _Object {
+	Counter? next();
+	List<Counter> collect();
+}
 final class NumberedIterator extends _Object {
 	Counter? next();
 	List<Counter> collect();
@@ -2199,6 +2211,9 @@ List<String> get greetings;
 typed.Uint32List get primes;
 RoutePartsIterator routeParts(String route);
 NamedSteps namedSteps();
+OwnedWordsIterator ownedWords(List<String> words);
+CounterItemsIterator counterItems(Counter counter);
+DebugItemsIterator debugItems();
 NumberedIterator numbered(List<String> names);
 (SocketAddrV4, SocketAddrV6) nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 (Ipv4Addr, Ipv6Addr) nextIps(Ipv4Addr v4, Ipv6Addr v6);

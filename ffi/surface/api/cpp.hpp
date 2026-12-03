@@ -802,6 +802,24 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::optional<::api::buf> next();
 		RUST2_FFI_CONSUMES ::std::vector<::api::buf> collect() &&;
 	};
+	class RUST2_FFI_CONSUMABLE owned_words_iterator {
+		RUST2_FFI_UNCONSUMED owned_words_iterator(owned_words_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		owned_words_iterator &operator=(owned_words_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::buf> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::buf> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE counter_items_iterator {
+		RUST2_FFI_UNCONSUMED counter_items_iterator(counter_items_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		counter_items_iterator &operator=(counter_items_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Counter> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::Counter> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE debug_items_iterator {
+		RUST2_FFI_UNCONSUMED debug_items_iterator(debug_items_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		debug_items_iterator &operator=(debug_items_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Counter> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::Counter> collect() &&;
+	};
 	class RUST2_FFI_CONSUMABLE numbered_iterator {
 		RUST2_FFI_UNCONSUMED numbered_iterator(numbered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		numbered_iterator &operator=(numbered_iterator &&other) noexcept = default;
@@ -2093,6 +2111,9 @@ namespace api {
 	inline ::std::vector<::std::uint32_t> PRIMES();
 	inline ::api::route_parts_iterator route_parts(::api::input route);
 	inline ::api::NamedSteps named_steps();
+	inline ::api::owned_words_iterator owned_words(const ::api::items<::api::view> &words);
+	inline ::api::counter_items_iterator counter_items(const ::api::Counter &counter);
+	inline ::api::debug_items_iterator debug_items();
 	inline ::api::numbered_iterator numbered(const ::api::items<::api::view> &names);
 	inline ::std::tuple<::api::socket_addr_v4, ::api::socket_addr_v6> nexts(::api::socket_addr_v4 v4, ::api::socket_addr_v6 v6);
 	inline ::std::tuple<::api::ipv4_addr, ::api::ipv6_addr> next_ips(::api::ipv4_addr v4, ::api::ipv6_addr v6);
@@ -2671,6 +2692,9 @@ namespace api {
 	class widen_iterator;
 	class sections_iterator;
 	class route_parts_iterator;
+	class owned_words_iterator;
+	class counter_items_iterator;
+	class debug_items_iterator;
 	class numbered_iterator;
 	class Board_ranked_iterator;
 	class Trail_iter_iterator;

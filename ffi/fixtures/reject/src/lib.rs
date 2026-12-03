@@ -600,12 +600,12 @@ pub fn call(caller: impl Into<Caller>) -> String {
 	caller.into().0.0
 }
 
-/// A range is a value, not an iterator to collect: one that maps to no range is refused.
+/// A range of characters that can be read one at a time.
 pub fn alphabet() -> std::ops::Range<char> {
 	'a'..'z'
 }
 
-/// A range with no end, which collecting would never finish.
+/// An iterator over an unbounded range.
 pub fn naturals() -> std::ops::RangeFrom<u64> {
 	0..
 }
@@ -1713,4 +1713,22 @@ pub fn borrowed_items(text: &String) -> impl Iterator<Item = Text<'_>> {
 /// An exclusive item cannot cross as a clone of the referent.
 pub fn mutable_items() -> impl Iterator<Item = &'static mut u8> {
 	std::iter::once(Box::leak(Box::new(0)))
+}
+
+/// The error has no iterator handle to keep its loan alive.
+pub fn borrowed_iterator_error(text: &str) -> Result<std::vec::IntoIter<u8>, Text<'_>> {
+	Err(Text(text))
+}
+
+#[doc(hidden)]
+pub trait StaticText {}
+
+impl StaticText for &'static str {}
+
+/// The binding cannot make a captured call borrow satisfy a static-only trait bound.
+pub fn static_iterator<'a>(text: &'a str) -> impl Iterator<Item = usize> + use<'a>
+where
+	&'a str: StaticText,
+{
+	std::iter::once_with(move || text.len())
 }

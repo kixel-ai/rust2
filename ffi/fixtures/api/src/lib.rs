@@ -4829,8 +4829,8 @@ pub fn route_parts(mut route: &str) -> impl Iterator<Item = &str> {
 }
 
 /// A named iterator with an inherent method and independently owned items.
-pub struct NamedSteps {
-	remaining: std::array::IntoIter<&'static str, 3>,
+pub struct NamedSteps<'a> {
+	remaining: std::array::IntoIter<&'a str, 3>,
 }
 
 /// A guard that keeps a string valid for the lifetime it names.
@@ -4843,25 +4843,40 @@ impl IteratorGuard<'_> {
 }
 
 /// An iterator over three labels.
-pub fn named_steps() -> NamedSteps {
+pub fn named_steps() -> NamedSteps<'static> {
 	NamedSteps {
 		remaining: ["first", "second", "third"].into_iter(),
 	}
 }
 
-impl NamedSteps {
+impl NamedSteps<'_> {
 	/// How many labels are still available.
 	pub fn remaining(&self) -> usize {
 		self.remaining.len()
 	}
 }
 
-impl Iterator for NamedSteps {
-	type Item = IteratorGuard<'static>;
+impl<'a> Iterator for NamedSteps<'a> {
+	type Item = IteratorGuard<'a>;
 
 	fn next(&mut self) -> Option<Self::Item> {
 		self.remaining.next().map(IteratorGuard)
 	}
+}
+
+/// Owns the text before creating the iterator that crosses the binding.
+pub fn owned_words<'a>(words: impl Iterator<Item = &'a str>) -> std::vec::IntoIter<String> {
+	words.map(str::to_owned).collect::<Vec<_>>().into_iter()
+}
+
+/// Yields a counter borrowed from the source. Each binding can clone the item.
+pub fn counter_items(counter: &Counter) -> Box<dyn Iterator<Item = &Counter> + '_> {
+	Box::new(std::iter::once(counter))
+}
+
+/// Yields an opaque item whose concrete type is an exported object.
+pub fn debug_items() -> impl Iterator<Item = impl fmt::Debug> {
+	std::iter::once(Counter::default())
 }
 
 /// A counter for each name, counting from its index, last first.

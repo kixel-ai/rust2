@@ -1041,7 +1041,7 @@ impl<'tcx> Collector<'tcx> {
 		let erasable = args.iter().all(|arg| matches!(arg.kind(), GenericArgKind::Lifetime(_)));
 		// Asked of a signature's type, whose lifetimes may be bound by it.
 		let ty = ty::fold_regions(self.tcx, ty, |_, _| self.tcx.lifetimes.re_erased);
-		// An iterator crosses as the array of its items instead, and a future as a future.
+		// Iterators and futures have dedicated return mappings.
 		let iterator = implements(self.tcx, ty, did, sym::Iterator);
 		let future = (self.tcx.lang_items().future_trait()).is_some_and(|tr| {
 			let (infcx, env) = (self.tcx.infer_ctxt()).build_with_typing_env(TypingEnv::fully_monomorphized());
@@ -2679,21 +2679,32 @@ impl<'tcx> Collector<'tcx> {
 							chains.push((index, self_ty, self.member_names(self_ty), chain));
 						}
 						let shared = traits.clone && self.clone_shares(self_ty, def_id);
-						let identity = ty::GenericArgs::identity_for_item(tcx, def_id);
-						let args_with_regions = tcx.mk_args_from_iter(
-							site.args.iter().enumerate().map(
-								|(i, arg)| {
-									if arg.as_region().is_some() { identity[i] } else { arg }
-								},
-							),
-						);
+						let args_with_regions = tcx.mk_args_from_iter(site.args.iter().map(|arg| match arg.kind() {
+							GenericArgKind::Lifetime(_) => tcx.lifetimes.re_static.into(),
+							_ => arg,
+						}));
 						let declared = tcx.type_of(def_id).instantiate(tcx, args_with_regions).skip_norm_wip();
 						let env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
+						let analyzed = TypingEnv::post_analysis(tcx, def_id);
 						if let Some(item) = self.iterator_item(declared, env)
-							&& let Ok(next) = self.iterator_next(item)
+							&& let Ok(next) = self.iterator_next(item, analyzed)
 						{
 							let (names, fields) = self.member_names(self_ty);
-							named_iterators.push((index, names, fields, next));
+							let tied = site.args.iter().any(|arg| arg.as_region().is_some()) && {
+								let identity = ty::GenericArgs::identity_for_item(tcx, def_id);
+								let args = tcx.mk_args_from_iter(
+									site.args
+										.iter()
+										.enumerate()
+										.map(|(i, arg)| if arg.as_region().is_some() { identity[i] } else { arg }),
+								);
+								let generic = tcx.type_of(def_id).instantiate(tcx, args).skip_norm_wip();
+								self.iterator_item(generic, env)
+									.and_then(|item| self.iterator_next(item, analyzed).ok())
+									.as_ref()
+									!= Some(&next)
+							};
+							named_iterators.push((index, names, fields, next, tied));
 						}
 						let object = &mut self.api.objects[index];
 						object.args = args;
@@ -2719,9 +2730,11 @@ impl<'tcx> Collector<'tcx> {
 		for (object, self_ty, names, chain) in chains {
 			self.forward(object, self_ty, names, chain, &records);
 		}
-		for (index, names, fields, next) in named_iterators {
+		for (index, names, fields, next, tied) in named_iterators {
 			let object = &mut self.api.objects[index];
-			for method in Self::iterator_methods(object, &next, false) {
+			for mut method in Self::iterator_methods(object, &next, false) {
+				// The static item must never escape a handle still holding an exclusive source loan.
+				method.ties = tied && method.access == Access::IteratorNext;
 				let name = method.name();
 				if !names.iter().chain(&fields).any(|member| member == name)
 					&& !object.methods.iter().any(|existing| existing.name() == name)
@@ -2737,63 +2750,78 @@ impl<'tcx> Collector<'tcx> {
 	fn iterators(&mut self) {
 		let api = &mut self.api;
 		let mut objects = Vec::new();
-		let mut by_path = rustc_data_structures::fx::FxHashMap::default();
 		let first = api.objects.len();
+		let local_lenders = crate::abi::lender_affinity(api, |object| !object.sync);
+		let local = |ty: &Type| matches!(ty, Type::Object(i) if local_lenders[*i]);
+		let local_factory = |factory: &Function, owner: Option<usize>| {
+			let held = factory.iterator_borrows.as_ref().expect("an iterator factory");
+			if held.contains(&0) && factory.receiver == Some(Receiver::Ref) && owner.is_some_and(|i| local_lenders[i]) {
+				return true;
+			}
+			let positions = (0..).filter(|at| !factory.units.contains(at));
+			factory.params.iter().zip(positions).any(|(param, at)| {
+				if !held.contains(&(at + usize::from(factory.receiver.is_some()))) {
+					return false;
+				}
+				let ty = match &param.ty {
+					Type::Option(inner) => inner,
+					ty => ty,
+				};
+				matches!(ty, Type::Ref(Mutability::Not, inner) if local(inner))
+			})
+		};
 		let functions = api
 			.functions
 			.iter_mut()
-			.map(|f| (None, &[][..], f))
+			.map(|f| (None, None, &[][..], f))
 			.chain(
 				api.records
 					.iter_mut()
-					.flat_map(|r| r.methods.iter_mut().map(|m| (Some(&r.home), &r.args[..], m))),
+					.flat_map(|r| r.methods.iter_mut().map(|m| (None, Some(&r.home), &r.args[..], m))),
 			)
 			.chain(
 				api.enums
 					.iter_mut()
-					.flat_map(|e| e.methods.iter_mut().map(|m| (Some(&e.home), &e.args[..], m))),
+					.flat_map(|e| e.methods.iter_mut().map(|m| (None, Some(&e.home), &e.args[..], m))),
 			)
-			.chain(
-				api.objects
-					.iter_mut()
-					.flat_map(|o| o.methods.iter_mut().map(|m| (Some(&o.home), &o.args[..], m))),
-			);
-		for (home, owner_args, factory) in functions.filter(|(_, _, f)| f.iterator_borrows.is_some()) {
+			.chain(api.objects.iter_mut().enumerate().flat_map(|(i, o)| {
+				let home = &o.home;
+				let args = &o.args[..];
+				o.methods.iter_mut().map(move |m| (Some(i), Some(home), args, m))
+			}));
+		for (owner, home, owner_args, factory) in functions.filter(|(_, _, _, f)| f.iterator_borrows.is_some()) {
 			let home = home.unwrap_or(&factory.home);
-			let index = *by_path.entry(factory.shown.clone()).or_insert_with(|| {
-				let mut path = factory.path.clone();
-				path.last_mut().expect("a factory has a name").push_str("_iterator");
-				let mut shown = factory.shown.clone();
-				let name = shown.last_mut().expect("a factory has a name");
-				name.insert_str(name.find('<').unwrap_or(name.len()), "_iterator");
-				let mut args = owner_args.to_vec();
-				args.extend(factory.instance.iter().flat_map(|i| i.named.iter()).cloned());
-				let index = first + objects.len();
-				let mut object = Object {
-					path,
-					shown,
-					home: home.clone(),
-					args,
-					span: factory.span,
-					on: factory.on,
-					docs: "A returned Rust iterator. Closing it drops the iterator and ends its borrows.".into(),
-					deprecated: None,
-					sync: false,
-					send: factory.send,
-					copy: false,
-					shared: false,
-					lifetimes: 0,
-					methods: Vec::new(),
-					traits: Traits::default(),
-					variants: Vec::new(),
-					foreign: false,
-					opaque: None,
-				};
-				object.methods = Self::iterator_methods(&object, &factory.ok, true).into();
-				objects.push(object);
-				index
-			});
-			factory.ok = Type::Object(index);
+			let mut path = factory.path.clone();
+			path.last_mut().expect("a factory has a name").push_str("_iterator");
+			let mut shown = factory.shown.clone();
+			let name = shown.last_mut().expect("a factory has a name");
+			name.insert_str(name.find('<').unwrap_or(name.len()), "_iterator");
+			let mut args = owner_args.to_vec();
+			args.extend(factory.instance.iter().flat_map(|i| i.named.iter()).cloned());
+			let mut object = Object {
+				path,
+				shown,
+				home: home.clone(),
+				args,
+				span: factory.span,
+				on: factory.on,
+				docs: "A returned Rust iterator. Closing it drops the iterator and ends its borrows.".into(),
+				deprecated: None,
+				sync: false,
+				// A shared guard may hold a local loan on an earlier handle in its lender chain.
+				send: factory.send && !local_factory(factory, owner),
+				copy: false,
+				shared: false,
+				lifetimes: 0,
+				methods: Vec::new(),
+				traits: Traits::default(),
+				variants: Vec::new(),
+				foreign: false,
+				opaque: None,
+			};
+			object.methods = Self::iterator_methods(&object, &factory.ok, true).into();
+			factory.ok = Type::Object(first + objects.len());
+			objects.push(object);
 		}
 		api.objects.extend(objects);
 	}
@@ -3838,7 +3866,7 @@ impl<'tcx> Collector<'tcx> {
 			};
 			self.lifetime_generic(ok) && self.lend_bounds_hold(def_id, args, region)
 		});
-		let (statics, lifetimes, interned) = self.borrows(def_id, unbound, exclusive);
+		let (statics, mut lifetimes, interned) = self.borrows(def_id, unbound, exclusive, false);
 		let lifetime_position = errs.len();
 		// Whether what it returns borrows: any lifetime in it that is not `'static`.
 		let borrows = unbound.output().walk().any(|arg| match arg.kind() {
@@ -4210,8 +4238,9 @@ impl<'tcx> Collector<'tcx> {
 			_ => ty,
 		};
 		let ok_ty = success(output);
-		let iterator = !future && !callback && self.is_iterator(ok_ty, env);
 		let declared = success(declared_output);
+		let declared_env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
+		let iterator = !future && !callback && self.is_iterator(declared, declared_env);
 		let named_iterator = iterator
 			&& matches!(declared.kind(), ty::Adt(..))
 			&& declared.walk().filter_map(|arg| arg.as_region()).all(|r| r.is_static())
@@ -4228,15 +4257,20 @@ impl<'tcx> Collector<'tcx> {
 				}
 				i += 1;
 			}
-			let held: Vec<_> = unbound
-				.inputs()
-				.iter()
-				.enumerate()
-				.filter_map(|(i, input)| {
-					(!interned.contains(&i) && self.lifetimes(*input).1.iter().any(|r| regions.contains(r)))
-						.then_some(i)
-				})
-				.collect();
+			let mut held = Vec::new();
+			for (i, &input) in unbound.inputs().iter().enumerate() {
+				if interned.contains(&i) {
+					continue;
+				}
+				let loans = self.lifetimes(input).1;
+				let mut retained = loans.into_iter().filter(|r| regions.contains(r)).peekable();
+				if retained.peek().is_some() {
+					held.push(i);
+					if !retained.all(|region| self.lend_bounds_hold(def_id, args, region)) {
+						errs.push(why("iterator borrow with a lifetime-specific bound", input.to_string()));
+					}
+				}
+			}
 			send = self.is_send(ok_ty, env)
 				&& held.iter().all(|&i| {
 					let input = normalize(sig.inputs()[i]);
@@ -4248,15 +4282,14 @@ impl<'tcx> Collector<'tcx> {
 				});
 			held
 		});
-		drop(
-			errs.splice(
-				lifetime_position..lifetime_position,
-				lifetimes
-					.into_iter()
-					.filter(|why| !iterator || why.construct != "returned object that borrows"),
-			),
-		);
 		if let Some(held) = &iterator_borrows {
+			// Only the success iterator keeps the guards. An error still uses the normal rules.
+			if lifetimes
+				.iter()
+				.any(|why| why.construct == "returned object that borrows")
+			{
+				lifetimes = self.borrows(def_id, unbound, None, true).1;
+			}
 			if held.contains(&0)
 				&& first != 0
 				&& receiver == Some(Receiver::Mut)
@@ -4265,13 +4298,6 @@ impl<'tcx> Collector<'tcx> {
 					ty::Adt(adt, args) if matches!(self.decl(adt.did(), *args), Some(Decl::Object(_))))
 				}) {
 				errs.push(why("iterator borrowing a value written back", ok_ty.to_string()));
-			}
-			if task.is_some()
-				|| params
-					.iter()
-					.any(|p| matches!(p.ty, Type::List(Collection::IterRef, _) | Type::Jni(_)))
-			{
-				errs.push(why("iterator borrowing a call-only argument", ok_ty.to_string()));
 			}
 			let positions = (0..).filter(|at| !units.contains(at));
 			for (place, param) in positions.zip(&params) {
@@ -4285,25 +4311,18 @@ impl<'tcx> Collector<'tcx> {
 				}
 			}
 		}
+		drop(errs.splice(lifetime_position..lifetime_position, lifetimes));
 		// Only the returned value itself, a bare `&Object`, is lent: not one inside it, nor
 		// the error.
 		let ret = |ty: Ty<'tcx>| {
-			if iterator {
-				let item = self
-					.iterator_item(
-						declared,
-						TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis()),
+			if iterator_borrows.is_some() {
+				let item = self.iterator_item(declared, declared_env).ok_or_else(|| {
+					why(
+						"Iterator impl unavailable for the declared return",
+						declared.to_string(),
 					)
-					.ok_or_else(|| {
-						why(
-							"Iterator impl unavailable for the declared return",
-							declared.to_string(),
-						)
-					})?;
-				let next = self.iterator_next(item)?;
-				if !named_iterator {
-					return Ok(next);
-				}
+				})?;
+				return self.iterator_next(item, env);
 			}
 			self.lending
 				.set(lendable && !future && matches!(ty.kind(), ty::Ref(_, _, ty::Mutability::Not)));
@@ -4384,7 +4403,7 @@ impl<'tcx> Collector<'tcx> {
 					}));
 					continue;
 				}
-				let hidden = normalize(ty);
+				let hidden = normalize(if iterator { self.hidden_type(ty) } else { ty });
 				if !matches!(hidden.kind(), ty::Adt(adt, args)
 					if matches!(self.decl(adt.did(), *args), Some(Decl::Object(_) | Decl::Value(_))))
 				{
@@ -4392,7 +4411,7 @@ impl<'tcx> Collector<'tcx> {
 				}
 			}
 		}
-		let lends = ok.as_ref().is_ok_and(lent) && !self.is_clone(ok_ty.peel_refs());
+		let lends = iterator_borrows.is_none() && ok.as_ref().is_ok_and(lent) && !self.is_clone(ok_ty.peel_refs());
 		let lends_mut = exclusive.is_some() && !future && !iterator && matches!(ok, Ok(Type::Object(_)));
 		// The borrow `borrows` let through is the lend's, or nothing may hold it.
 		if exclusive.is_some() && !iterator && !lends_mut && ok.is_ok() {
@@ -4878,7 +4897,7 @@ impl<'tcx> Collector<'tcx> {
 	fn sources(&self, def_id: DefId, target: Ty<'tcx>, outlives: bool) -> Result<Vec<(Ty<'tcx>, bool, DefId)>, Why> {
 		let tcx = self.tcx;
 		let sig = tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip();
-		let (statics, ..) = self.borrows(def_id, sig.skip_binder(), None);
+		let (statics, ..) = self.borrows(def_id, sig.skip_binder(), None, false);
 		// Each target, with whether what converts into it must outlive the call, and how
 		// many conversions it is from the parameter.
 		let root = target;
@@ -5530,23 +5549,42 @@ impl<'tcx> Collector<'tcx> {
 	}
 
 	/// Check the item before erasing regions for binding type lookup.
-	fn iterator_next(&self, item: Ty<'tcx>) -> Result<Type, Why> {
-		if item
-			.walk()
-			.filter_map(|arg| arg.as_type())
-			.any(|part| matches!(part.kind(), ty::Ref(_, _, ty::Mutability::Mut)))
-		{
+	fn iterator_next(&self, item: Ty<'tcx>, env: TypingEnv<'tcx>) -> Result<Type, Why> {
+		let tcx = self.tcx;
+		let hidden = self.hidden_type(item);
+		let normalized = tcx
+			.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(hidden))
+			.unwrap_or_else(|_| tcx.erase_and_anonymize_regions(hidden));
+		if [item, normalized].into_iter().any(|ty| {
+			ty.walk()
+				.filter_map(|arg| arg.as_type())
+				.any(|part| matches!(part.kind(), ty::Ref(_, _, ty::Mutability::Mut)))
+		}) {
 			return Err(why("iterator item that is a mutable reference", item.to_string()));
 		}
 		if self.lifetimes(item).0.iter().any(|r| !r.is_static()) {
 			return Err(why("iterator item that carries a borrow", item.to_string()));
 		}
-		let tcx = self.tcx;
 		let option = tcx
 			.get_diagnostic_item(sym::Option)
 			.expect("Iterator::next returns Option");
-		let item = tcx.erase_and_anonymize_regions(item);
-		self.ret(Ty::new_adt(tcx, tcx.adt_def(option), tcx.mk_args(&[item.into()])))
+		self.ret(Ty::new_adt(tcx, tcx.adt_def(option), tcx.mk_args(&[normalized.into()])))
+	}
+
+	/// Reveal an opaque type with the regions of this use intact.
+	fn hidden_type(&self, mut ty: Ty<'tcx>) -> Ty<'tcx> {
+		while let ty::Alias(
+			_,
+			ty::AliasTy {
+				kind: ty::AliasTyKind::Opaque { def_id },
+				args,
+				..
+			},
+		) = ty.kind()
+		{
+			ty = self.tcx.type_of(*def_id).instantiate(self.tcx, args).skip_norm_wip();
+		}
+		ty
 	}
 
 	/// What `ty` resolves to when awaited, if it is a future.
@@ -5728,6 +5766,7 @@ impl<'tcx> Collector<'tcx> {
 		def_id: DefId,
 		sig: ty::FnSig<'tcx>,
 		exclusive: Option<ty::Region<'tcx>>,
+		iterator_holds_success: bool,
 	) -> (Vec<ty::Region<'tcx>>, Vec<Why>, Vec<usize>) {
 		let tcx = self.tcx;
 		let outlives = self.outlives(def_id);
@@ -5792,8 +5831,16 @@ impl<'tcx> Collector<'tcx> {
 						rustc_span::sym::Display,
 					) =>
 			{
-				args.type_at(0)
+				if iterator_holds_success {
+					tcx.types.unit
+				} else {
+					args.type_at(0)
+				}
 			}
+			ty::Adt(adt, args) if iterator_holds_success && tcx.is_diagnostic_item(sym::Result, adt.did()) => {
+				args.type_at(1)
+			}
+			_ if iterator_holds_success => tcx.types.unit,
 			_ => sig.output(),
 		};
 		let returned = statics.len();
@@ -5923,19 +5970,7 @@ impl<'tcx> Collector<'tcx> {
 							.is_some_and(|tr| tcx.is_lang_item(tr.def_id(), LangItem::Future))
 					});
 					if !future {
-						// Revealed through each `impl Trait` it returns in turn, as `function` reveals it.
-						let mut hidden = tcx.type_of(*def_id).instantiate(tcx, args).skip_norm_wip();
-						while let ty::Alias(
-							_,
-							ty::AliasTy {
-								kind: ty::AliasTyKind::Opaque { def_id },
-								args,
-								..
-							},
-						) = hidden.kind()
-						{
-							hidden = tcx.type_of(*def_id).instantiate(tcx, args).skip_norm_wip();
-						}
+						let hidden = self.hidden_type(ty);
 						// One whose hidden type is an object crosses as its handle, which the glue
 						// keeps as the opaque type itself, and one whose hidden type is a value as
 						// its bytes, so each holds every lifetime it captures, even one its hidden

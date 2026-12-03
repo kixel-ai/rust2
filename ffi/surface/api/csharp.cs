@@ -2217,6 +2217,18 @@ namespace Api {
 		public Str? Next();
 		public Str[] Collect();
 	}
+	public sealed unsafe partial class OwnedWordsIterator : RustObject {
+		public Str? Next();
+		public Str[] Collect();
+	}
+	public sealed unsafe partial class CounterItemsIterator : RustObject {
+		public Counter? Next();
+		public Counter[] Collect();
+	}
+	public sealed unsafe partial class DebugItemsIterator : RustObject {
+		public Counter? Next();
+		public Counter[] Collect();
+	}
 	public sealed unsafe partial class NumberedIterator : RustObject {
 		public Counter? Next();
 		public Counter[] Collect();
@@ -2608,6 +2620,9 @@ namespace Api {
 		public static uint[] PRIMES { get; }
 		public static RoutePartsIterator RouteParts(Str route);
 		public static NamedSteps NamedSteps();
+		public static OwnedWordsIterator OwnedWords(Str[] words);
+		public static CounterItemsIterator CounterItems(Counter counter);
+		public static DebugItemsIterator DebugItems();
 		public static NumberedIterator Numbered(Str[] names);
 		public static (SocketAddrV4, SocketAddrV6) Nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 		public static (Ipv4Addr, Ipv6Addr) NextIps(Ipv4Addr v4, Ipv6Addr v6);

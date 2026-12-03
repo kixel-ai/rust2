@@ -996,6 +996,8 @@ fn main() {
 	println!("route collect first {:?}", route.next());
 	let rest = route.collect::<Vec<_>>();
 	println!("route collected {rest:?}");
+	let words = api::owned_words(["one", "two"].into_iter()).collect::<Vec<_>>();
+	println!("owned words {words:?}");
 	let mut named = api::named_steps();
 	println!("named remaining {}", named.remaining());
 	let guard = named.next().unwrap();

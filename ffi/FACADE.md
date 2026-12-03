@@ -49,11 +49,13 @@ A facade exports what its `pub` items and their signatures name, by fixed rules:
   shape of a library's type.
 - A trait is a callback interface C can implement; a closure parameter is a C function.
 - `async fn` and `Future` returns are futures every language awaits in its own way.
+- Returned iterators expose `next()` and a consuming `collect()`. Closing the handle drops
+  the iterator and ends its source borrows.
 - A generic type exports at the instances the facade's signatures and impls name.
 
-What does not map is, in short: a borrow that outlives the call, a type of another crate no
-rule names, an iterator, a `&mut` of a slice, a `Result` with a `()` error, an `unsafe fn`,
-and a generic with no bound the exporter maps.
+The exporter refuses a borrow with no handle to keep it alive, a type of another crate no
+rule names, a mutable iterator item, a `&mut` of a slice, a `Result` with a `()` error, an
+`unsafe fn`, and a generic with no bound the exporter maps.
 
 ## What refuses, and what to change
 
@@ -75,7 +77,6 @@ The common ones, from refusals in the crates.io top 300:
 
 | Construct | Seen in | Change |
 | --- | --- | --- |
-| foreign type | `url`'s `path_segments` returns `Split` | Collect it into a `Vec`, or use `BTreeMap` for `HashMap`. |
 | unit error | `url`'s `set_port` returns `Result<(), ()>` | Return a `bool`, an `Option<T>`, or an error with a value. |
 | borrowed return that is not Clone | `walkdir`'s `file_name` returns `&OsStr` | Return an owned `OsString`, or a `String`. |
 | returned borrow of a value written back | `uuid`'s `encode_lower` returns `&mut str` of a buffer it was given | Return an owned `String`. |

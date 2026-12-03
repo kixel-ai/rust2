@@ -1614,6 +1614,18 @@ public struct RoutePartsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
 	@inlinable public consuming func collect() throws -> [Swift.String]
 }
+public struct OwnedWordsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.String?
+	@inlinable public consuming func collect() throws -> [Swift.String]
+}
+public struct CounterItemsIterator: ~Copyable {
+	@inlinable public mutating func next() throws -> Counter?
+	@inlinable public consuming func collect() throws -> UniqueArray<Counter>
+}
+public struct DebugItemsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Counter?
+	@inlinable public consuming func collect() throws -> UniqueArray<Counter>
+}
 public struct NumberedIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Counter?
 	@inlinable public consuming func collect() throws -> UniqueArray<Counter>
@@ -1993,6 +2005,9 @@ public let WORD: Swift.UInt
 @inlinable public var PRIMES: [Swift.UInt32] { get }
 @inlinable public func routeParts(_ route: Swift.String) -> RoutePartsIterator
 @inlinable public func namedSteps() -> NamedSteps
+@inlinable public func ownedWords(_ words: [Swift.String]) -> OwnedWordsIterator
+@inlinable public func counterItems(_ counter: borrowing Counter) throws -> CounterItemsIterator
+@inlinable public func debugItems() -> DebugItemsIterator
 @inlinable public func numbered(_ names: [Swift.String]) -> NumberedIterator
 @inlinable public func nexts(_ v4: SocketAddrV4, _ v6: SocketAddrV6) -> (SocketAddrV4, SocketAddrV6)
 @inlinable public func nextIps(_ v4: Ipv4Addr, _ v6: Ipv6Addr) -> (Ipv4Addr, Ipv6Addr)

@@ -1613,6 +1613,21 @@ class RoutePartsIterator internal constructor(raw: Long, lent: Boolean = false) 
 	fun next(): kotlin.String?
 	fun collect(): kotlin.collections.List<kotlin.String>
 }
+class OwnedWordsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.String?
+	fun collect(): kotlin.collections.List<kotlin.String>
+}
+class CounterItemsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): api.Counter?
+	fun collect(): kotlin.collections.List<api.Counter>
+}
+class DebugItemsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): api.Counter?
+	fun collect(): kotlin.collections.List<api.Counter>
+}
 class NumberedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): api.Counter?
@@ -2101,6 +2116,9 @@ val GREETINGS: kotlin.collections.List<kotlin.String>
 val PRIMES: kotlin.UIntArray
 fun routeParts(route: kotlin.String): api.RoutePartsIterator
 fun namedSteps(): api.NamedSteps
+fun ownedWords(words: kotlin.collections.List<kotlin.String>): api.OwnedWordsIterator
+fun counterItems(counter: api.Counter): api.CounterItemsIterator
+fun debugItems(): api.DebugItemsIterator
 fun numbered(names: kotlin.collections.List<kotlin.String>): api.NumberedIterator
 @kotlin.jvm.JvmName("nexts-kotlin") fun nexts(v4: api.SocketAddrV4, v6: api.SocketAddrV6): kotlin.Pair<api.SocketAddrV4, api.SocketAddrV6>
 @kotlin.jvm.JvmName("nextIps-kotlin") fun nextIps(v4: api.Ipv4Addr, v6: api.Ipv6Addr): kotlin.Pair<api.Ipv4Addr, api.Ipv6Addr>

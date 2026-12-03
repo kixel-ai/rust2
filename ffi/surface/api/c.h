@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x473c445dc669b23cULL)
+#define API_CONTRACT ((uint64_t)0xc3cb7204e8932000ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -190,6 +190,9 @@ typedef struct api_tls_Codec api_tls_Codec;
 typedef struct api_widen_iterator api_widen_iterator;
 typedef struct api_sections_iterator api_sections_iterator;
 typedef struct api_route_parts_iterator api_route_parts_iterator;
+typedef struct api_owned_words_iterator api_owned_words_iterator;
+typedef struct api_counter_items_iterator api_counter_items_iterator;
+typedef struct api_debug_items_iterator api_debug_items_iterator;
 typedef struct api_numbered_iterator api_numbered_iterator;
 typedef struct api_Board_ranked_iterator api_Board_ranked_iterator;
 typedef struct api_Trail_iter_iterator api_Trail_iter_iterator;
@@ -2438,6 +2441,18 @@ void api_route_parts_iterator_free(api_route_parts_iterator *self);
 void api_route_parts_iterator_drop(api_route_parts_iterator *self, api_status *status);
 API_MUST_USE api_buf api_route_parts_iterator_next(api_route_parts_iterator *self, api_status *status);
 API_MUST_USE api_vec_string api_route_parts_iterator_collect(api_route_parts_iterator *self, api_status *status);
+void api_owned_words_iterator_free(api_owned_words_iterator *self);
+void api_owned_words_iterator_drop(api_owned_words_iterator *self, api_status *status);
+API_MUST_USE api_buf api_owned_words_iterator_next(api_owned_words_iterator *self, api_status *status);
+API_MUST_USE api_vec_string api_owned_words_iterator_collect(api_owned_words_iterator *self, api_status *status);
+void api_counter_items_iterator_free(api_counter_items_iterator *self);
+void api_counter_items_iterator_drop(api_counter_items_iterator *self, api_status *status);
+API_MUST_USE api_Counter *api_counter_items_iterator_next(api_counter_items_iterator *self, api_status *status);
+API_MUST_USE api_vec_Counter api_counter_items_iterator_collect(api_counter_items_iterator *self, api_status *status);
+void api_debug_items_iterator_free(api_debug_items_iterator *self);
+void api_debug_items_iterator_drop(api_debug_items_iterator *self, api_status *status);
+API_MUST_USE api_Counter *api_debug_items_iterator_next(api_debug_items_iterator *self, api_status *status);
+API_MUST_USE api_vec_Counter api_debug_items_iterator_collect(api_debug_items_iterator *self, api_status *status);
 void api_numbered_iterator_free(api_numbered_iterator *self);
 void api_numbered_iterator_drop(api_numbered_iterator *self, api_status *status);
 API_MUST_USE api_Counter *api_numbered_iterator_next(api_numbered_iterator *self, api_status *status);
@@ -2822,6 +2837,10 @@ API_MUST_USE api_vec_string api_GREETINGS(void);
 API_MUST_USE api_vec_u32 api_PRIMES(void);
 API_MUST_USE api_route_parts_iterator *api_route_parts(api_buf route);
 API_MUST_USE api_NamedSteps *api_named_steps(void);
+API_MUST_USE api_owned_words_iterator *api_owned_words(api_vec_string words);
+API_MUST_USE api_counter_items_iterator *api_counter_items(const api_Counter *counter, api_status *status);
+API_MUST_USE api_counter_items_iterator *api_counter_items_homed(const api_Counter *counter, api_status *status);
+API_MUST_USE api_debug_items_iterator *api_debug_items(void);
 API_MUST_USE api_numbered_iterator *api_numbered(api_vec_string names);
 void api_nexts(api_socket_addr_v4 v4, api_socket_addr_v6 v6, api_socket_addr_v4 *out0, api_socket_addr_v6 *out1);
 void api_next_ips(api_ipv4_addr v4, api_ipv6_addr v6, api_ipv4_addr *out0, api_ipv6_addr *out1);

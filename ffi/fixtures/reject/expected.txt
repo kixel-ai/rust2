@@ -176,6 +176,10 @@ fixtures/reject/src/lib.rs:170:1: rust2-ffi: cannot export fn `sealed`: refused 
 	help: fix the refusal of the type it names first, or use a type that exports
 fixtures/reject/src/lib.rs:1714:1: rust2-ffi: cannot export fn `mutable_items`: iterator item that is a mutable reference `&'static mut u8`
 	help: yield an owned item instead of a mutable reference
+fixtures/reject/src/lib.rs:1719:1: rust2-ffi: cannot export fn `borrowed_iterator_error`: returned object that borrows `std::result::Result<std::vec::IntoIter<u8>, Text<'_>>`
+	help: return an owned object that borrows nothing, or a guard of a `&mut self` method borrowing the receiver alone
+fixtures/reject/src/lib.rs:1729:1: rust2-ffi: cannot export fn `static_iterator`: iterator borrow with a lifetime-specific bound `&'a str`
+	help: make the bound hold for an ordinary borrow, or give the iterator an owned value
 fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 fixtures/reject/src/lib.rs:204:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`

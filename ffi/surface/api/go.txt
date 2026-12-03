@@ -957,11 +957,25 @@ func (self *Counter) PlusLater(ctx context.Context, other_ *Counter) (uint64, er
 func (self *Counter) Rename(name string) error
 func (self *Counter) Split(at uint64) (*Counter, *Counter, error)
 func (self *Counter) Sub(n uint64) (uint64, error)
+type CounterItemsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func CounterItems(counter *Counter) (*CounterItemsIterator, error)
+func (self *CounterItemsIterator) Close() error
+func (self *CounterItemsIterator) Collect() ([]*Counter, error)
+func (self *CounterItemsIterator) Next() (*Counter, error)
 type Cursor struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *Cursor) At() (uint64, error)
 func (self *Cursor) Close() error
+type DebugItemsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func DebugItems() *DebugItemsIterator
+func (self *DebugItemsIterator) Close() error
+func (self *DebugItemsIterator) Collect() ([]*Counter, error)
+func (self *DebugItemsIterator) Next() (*Counter, error)
 type Deprecated struct {
 	On bool
 	Lower uint32
@@ -1538,6 +1552,13 @@ type OuterInnerU8 struct {
 func NewOuterInnerU8(value uint8) *OuterInnerU8
 func (self *OuterInnerU8) Close() error
 func (self *OuterInnerU8) Get() (uint8, error)
+type OwnedWordsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func OwnedWords(words []string) (*OwnedWordsIterator, error)
+func (self *OwnedWordsIterator) Close() error
+func (self *OwnedWordsIterator) Collect() ([]string, error)
+func (self *OwnedWordsIterator) Next() (*string, error)
 type Packaged struct {
 	Api uint32
 }

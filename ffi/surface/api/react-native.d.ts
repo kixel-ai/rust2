@@ -545,10 +545,24 @@ export declare function seededWrapU32(name: string, from: WrapU32): Counter;
 export declare function seededPolarPoint(name: string, from: PolarPoint): Counter;
 export { default$ as default, new$ as new };
 
+// CounterItemsIterator.ts
+import * as rt from "./rt.ts";
+import type { Counter } from "./Counter.ts";
+export type CounterItemsIterator = rt.Handle<"CounterItemsIterator">;
+export declare function next(self: CounterItemsIterator): Counter | undefined;
+export declare function collect(self: CounterItemsIterator): Counter[];
+
 // Cursor.ts
 import * as rt from "./rt.ts";
 export type Cursor = rt.Handle<"Cursor">;
 export declare function at(self: Cursor): rt.u64;
+
+// DebugItemsIterator.ts
+import * as rt from "./rt.ts";
+import type { Counter } from "./Counter.ts";
+export type DebugItemsIterator = rt.Handle<"DebugItemsIterator">;
+export declare function next(self: DebugItemsIterator): Counter | undefined;
+export declare function collect(self: DebugItemsIterator): Counter[];
 
 // Deprecated.ts
 export type Deprecated = {
@@ -1226,6 +1240,12 @@ export type OuterInnerU8 = rt.Handle<"OuterInnerU8">;
 export declare function new$(value: number): OuterInnerU8;
 export declare function get(self: OuterInnerU8): number;
 export { new$ as new };
+
+// OwnedWordsIterator.ts
+import * as rt from "./rt.ts";
+export type OwnedWordsIterator = rt.Handle<"OwnedWordsIterator">;
+export declare function next(self: OwnedWordsIterator): string | undefined;
+export declare function collect(self: OwnedWordsIterator): string[];
 
 // Packaged.ts
 import type { Point } from "./Point.ts";
@@ -2125,7 +2145,9 @@ import type { ClashTone } from "./ClashTone.ts";
 import type { ClashUnderscored } from "./ClashUnderscored.ts";
 import type { Clocked } from "./Clocked.ts";
 import type { Counter } from "./Counter.ts";
+import type { CounterItemsIterator } from "./CounterItemsIterator.ts";
 import type { Cursor } from "./Cursor.ts";
+import type { DebugItemsIterator } from "./DebugItemsIterator.ts";
 import type { Dial } from "./Dial.ts";
 import type { Draft } from "./Draft.ts";
 import type { Error_ } from "./Error_.ts";
@@ -2155,6 +2177,7 @@ import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { NumberedIterator } from "./NumberedIterator.ts";
 import type { OptIn } from "./OptIn.ts";
+import type { OwnedWordsIterator } from "./OwnedWordsIterator.ts";
 import type { Packet } from "./Packet.ts";
 import type { PairNonZeroU16 } from "./PairNonZeroU16.ts";
 import type { PairSizeU8 } from "./PairSizeU8.ts";
@@ -2494,6 +2517,9 @@ export declare function GREETINGS(): string[];
 export declare function PRIMES(): Uint32Array;
 export declare function routeParts(route: string): RoutePartsIterator;
 export declare function namedSteps(): NamedSteps;
+export declare function ownedWords(words: string[]): OwnedWordsIterator;
+export declare function counterItems(counter: Counter): CounterItemsIterator;
+export declare function debugItems(): DebugItemsIterator;
 export declare function numbered(names: string[]): NumberedIterator;
 export declare function nexts(v4: rt.SocketAddrV4, v6: rt.SocketAddrV6): [rt.SocketAddrV4, rt.SocketAddrV6];
 export declare function nextIps(v4: rt.Ipv4Addr, v6: rt.Ipv6Addr): [rt.Ipv4Addr, rt.Ipv6Addr];

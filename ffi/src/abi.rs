@@ -21,7 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use rustc_span::Span;
 
 use crate::ir::{
-	Access, Api, Closure, Dyn, Family, Function, Home, Int, Jni, Literal, Mutability, On, Order, Param, Receiver, Type,
+	Access, Api, Closure, Dyn, Family, Function, Home, Int, Jni, Literal, Mutability, Object, On, Order, Param,
+	Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -368,11 +369,9 @@ fn held(api: &Api) -> Vec<bool> {
 	held
 }
 
-/// Whether a handle of each object may be lent from one that is not `Send`, directly or
-/// through a chain of lent handles: a shared borrow of it borrows that owner on its thread,
-/// which first drains what other threads queued to drop there, so it runs user code.
-fn affine(api: &Api) -> Vec<bool> {
-	let mut affine: Vec<bool> = api.objects.iter().map(|o| !o.send).collect();
+/// Which handles require a local borrow, directly or through a chain of lenders.
+pub(crate) fn lender_affinity(api: &Api, local: impl Fn(&Object) -> bool) -> Vec<bool> {
+	let mut affine: Vec<bool> = api.objects.iter().map(local).collect();
 	loop {
 		let mut grew = false;
 		for (i, object) in api.objects.iter().enumerate() {
@@ -520,7 +519,7 @@ impl<'a> Abi<'a> {
 			arrays: BTreeMap::new(),
 			checked: checked(api),
 			held: held(api),
-			affine: affine(api),
+			affine: lender_affinity(api, |object| !object.send),
 			chained: chained(api),
 			claims: Vec::new(),
 			renames: HashMap::new(),
