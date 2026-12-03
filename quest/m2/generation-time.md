@@ -12,14 +12,18 @@ aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
   `moq-net` and its dependents in the glue build. Before the linker change,
   export took 26.13 s and the build took 28.85 s after a body edit. After a
   signature edit they took 23.04 s and 38.15 s. Measure both stages separately.
-  [Stage timings](/bench/generation/README.md#the-static-c-caller)
+  A body edit changes moq-net's metadata, which recompiles every dependent in both
+  stages. [Stage timings](/bench/generation/README.md#the-static-c-caller) ·
+  [What an edit recompiles](/bench/generation/README.md#what-an-edit-recompiles-and-the-translators-own-build)
 - **Release C.** Building the glue archive with fat LTO took 284.41 s of the
   306.50 s body-edit route on Linux. Focus on the glue build and measure through
   the working C caller with the consumer's release profile.
   [Stage timings](/bench/generation/README.md#the-static-c-caller)
 - **TypeScript.** Lowering took 2.74 s after the body edit and 2.93 s after the
-  signature edit, the largest stage inside the rustc callback. Profile lowering
-  on both edits and measure the full route through the TypeScript caller.
+  signature edit, the largest stage inside the rustc callback, measured on the
+  unoptimized rust2-ts `just ts run` builds. A release build cut the translation's
+  CPU time by about a fifth. Profile lowering on both edits with the translator
+  consumers run and measure the full route through the TypeScript caller.
   [Callback timings](/bench/generation/README.md#typescript-after-write-reuse)
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
