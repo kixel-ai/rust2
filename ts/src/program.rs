@@ -718,18 +718,36 @@ fn generated(path: &Path) -> bool {
 /// generated module that names it, as only a translated module does.
 fn generated_map(map: &Path) -> bool {
 	let module = map.with_extension("");
-	let Some(name) = map.file_name() else {
-		return false;
-	};
 	regular(map)
 		&& generated(&module)
 		&& std::fs::read_to_string(&module).is_ok_and(|text| {
-			// Where file names ignore case, the module found may be spelled as an earlier
-			// run named it, as may the map it names.
 			text.strip_suffix('\n')
 				.and_then(|text| text.rsplit_once("\n//# sourceMappingURL="))
-				.is_some_and(|(_, named)| named.to_lowercase() == name.to_string_lossy().to_lowercase())
+				.is_some_and(|(_, named)| same_file(map, named))
 		})
+}
+
+/// Whether the file `named` in `map`'s directory is `map` itself, as the file system
+/// looks names up. Where names ignore case, a case-only rename finds the earlier
+/// module, which names the earlier map in a spelling only the file system knows is the
+/// same.
+#[cfg(unix)]
+fn same_file(map: &Path, named: &str) -> bool {
+	use std::os::unix::fs::MetadataExt;
+	if Path::new(named).file_name().is_none_or(|name| name != named) {
+		return false;
+	}
+	match (std::fs::symlink_metadata(map), std::fs::symlink_metadata(map.with_file_name(named))) {
+		(Ok(map), Ok(named)) => (map.dev(), map.ino()) == (named.dev(), named.ino()),
+		_ => false,
+	}
+}
+
+/// Without a file identity to compare, only the exact name, so a case-only rename where
+/// names ignore case refuses the earlier map, loudly.
+#[cfg(not(unix))]
+fn same_file(map: &Path, named: &str) -> bool {
+	map.file_name().is_some_and(|name| name == named)
 }
 
 /// Check that writing `file` within `out` replaces only what an earlier run wrote, and
@@ -813,19 +831,47 @@ pub(crate) fn write_file(path: &Path, text: &str) -> Result<(), String> {
 mod tests {
 	use super::*;
 
-	/// Where file names ignore case, a case-only rename finds the earlier module, whose
-	/// trailer names the earlier map in another case, beyond ASCII too.
+	/// A new directory of this test's own.
+	fn scratch() -> PathBuf {
+		for n in 0.. {
+			let dir = std::env::temp_dir().join(format!("rust2-ts-{}-{n}", std::process::id()));
+			match std::fs::create_dir(&dir) {
+				Ok(()) => return dir,
+				Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+				Err(err) => panic!("creating {}: {err}", dir.display()),
+			}
+		}
+		unreachable!()
+	}
+
+	/// After a case-only rename where names ignore case, the module found names the
+	/// earlier map, in a spelling only the file system equates with the new one: beyond
+	/// ASCII, and where Unicode lowercasing differs from the file system's folding (`σ`
+	/// and `ς`). A host whose directories don't ignore case stands a hard link in for
+	/// the equated names.
 	#[test]
-	fn map_named_in_another_case() {
-		let dir = std::env::temp_dir().join(format!("rust2-ts-map-{}", std::process::id()));
-		std::fs::create_dir_all(&dir).unwrap();
-		let (module, map) = (dir.join("lib.CafÉ.ts"), dir.join("lib.CafÉ.ts.map"));
-		std::fs::write(&map, "{}").unwrap();
-		let trailer = |named: &str| format!("{HEADER}\n//# sourceMappingURL={named}\n");
-		std::fs::write(&module, trailer("lib.Café.ts.map")).unwrap();
-		assert!(generated_map(&map));
-		std::fs::write(&module, trailer("lib.Cafe.ts.map")).unwrap();
-		assert!(!generated_map(&map));
-		std::fs::remove_dir_all(&dir).unwrap();
+	#[cfg(unix)]
+	fn map_named_as_the_file_system_equates() {
+		for (new, old) in [("lib.CafÉ", "lib.Café"), ("lib.Τύπος", "lib.Τύποσ")] {
+			let dir = scratch();
+			let (module, map) = (dir.join(format!("{new}.ts")), dir.join(format!("{new}.ts.map")));
+			let named = dir.join(format!("{old}.ts.map"));
+			let trailer = |named: &str| format!("{HEADER}\n//# sourceMappingURL={named}\n");
+			std::fs::write(&map, "{}").unwrap();
+			if !named.exists() {
+				std::fs::hard_link(&map, &named).unwrap();
+			}
+			std::fs::write(&module, trailer(&format!("{old}.ts.map"))).unwrap();
+			assert!(generated_map(&map), "{old} as {new}");
+
+			// Another file, a link to the map, or none at all isn't the map.
+			std::fs::write(dir.join("other.ts.map"), "{}").unwrap();
+			std::os::unix::fs::symlink(&map, dir.join("link.ts.map")).unwrap();
+			for other in ["other.ts.map", "link.ts.map", "missing.ts.map", "../x/other.ts.map"] {
+				std::fs::write(&module, trailer(other)).unwrap();
+				assert!(!generated_map(&map), "{other} as {new}");
+			}
+			std::fs::remove_dir_all(&dir).unwrap();
+		}
 	}
 }
