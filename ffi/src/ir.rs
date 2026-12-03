@@ -578,6 +578,9 @@ pub(crate) struct Function {
 	/// borrow, given back once the value drops. A baseline written before it has none.
 	#[serde(default)]
 	pub(crate) lends_mut: bool,
+	/// Whether the exclusive receiver loan is carried by a named iterator.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub(crate) iterator_lend: bool,
 	/// For a method of a type its receiver's type derefs to, how many `Deref`s reach it from
 	/// the receiver's handle, each a `DerefMut` for `&mut self`, as Rust's auto-deref does.
 	#[serde(default)]
@@ -1072,6 +1075,7 @@ impl Function {
 			iterator_borrows: None,
 			lends: false,
 			lends_mut: false,
+			iterator_lend: false,
 			leaf: false,
 			derefs: 0,
 			ties: false,

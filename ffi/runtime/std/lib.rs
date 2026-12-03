@@ -1254,13 +1254,18 @@ pub struct Object<T> {
 	/// Whether `loan` started out holding a borrow, so moving the value out fails but into a
 	/// call that ends the value with the borrow: never changes.
 	held: bool,
+	/// Whether this handle or one of its sources is scoped to a callback.
+	callback_lent: bool,
 }
 
 /// An exclusive borrow of another handle's value, which a value Rust returned borrowing it
 /// holds: given back once the last value sharing it drops, as clones of a borrowing value
 /// share their borrow in Rust.
 #[derive(Clone)]
-pub struct Loan(#[expect(dead_code, reason = "held for its drop")] Arc<dyn Send + Sync>);
+pub struct Loan {
+	_borrow: Arc<dyn Send + Sync>,
+	callback_lent: bool,
+}
 
 impl<T: Send + 'static> ExclusiveArc<T> {
 	/// The value, borrowed for as long as the loan it becomes lives.
@@ -1275,7 +1280,10 @@ impl<T: Send + 'static> ExclusiveArc<T> {
 
 	/// This borrow, held by the value a call returned borrowing it.
 	pub fn loan(self) -> Loan {
-		Loan(Arc::new(self))
+		Loan {
+			callback_lent: self.object.callback_lent,
+			_borrow: Arc::new(self),
+		}
 	}
 }
 
@@ -1350,6 +1358,7 @@ pub struct Lender {
 	handle: Arc<dyn Lends>,
 	epoch: usize,
 	local: bool,
+	callback_lent: bool,
 }
 
 /// A handle another is lent from.
@@ -1457,6 +1466,7 @@ impl<T> Object<T> {
 			owner,
 			loan: UnsafeCell::new(None),
 			held: false,
+			callback_lent: false,
 		}))
 		.cast()
 	}
@@ -1485,6 +1495,7 @@ impl<T> Object<T> {
 			lender: None,
 			owner,
 			held: loan.is_some(),
+			callback_lent: loan.as_ref().is_some_and(|loan| loan.callback_lent),
 			loan: UnsafeCell::new(loan),
 		}))
 		.cast()
@@ -1505,6 +1516,7 @@ impl<T> Object<T> {
 			lent: std::ptr::from_ref(value).cast_mut(),
 			value: UnsafeCell::new(MaybeUninit::uninit()),
 			epoch: AtomicUsize::new(0),
+			callback_lent: lender.callback_lent,
 			lender: Some(lender),
 			owner,
 			loan: UnsafeCell::new(None),
@@ -1547,6 +1559,7 @@ impl<T> Object<T> {
 		let object = unsafe { Self::arc(handle, what) };
 		let epoch = object.epoch.load(Ordering::Acquire);
 		Lender {
+			callback_lent: object.callback_lent,
 			handle: object,
 			epoch,
 			local,
@@ -1744,6 +1757,20 @@ impl<T> Object<T> {
 		Ok(Exclusive { object, changed: false })
 	}
 
+	/// Check that an iterator can keep a borrow of this handle after its factory returns.
+	///
+	/// # Safety
+	/// `handle` is a live handle of this type.
+	pub unsafe fn retainable(handle: *const c_void, what: &str) -> Result<(), Status> {
+		// SAFETY: the caller's contract.
+		let object = unsafe { Self::get(handle, what) };
+		object.own()?;
+		if object.callback_lent {
+			return Err(Status::Borrowed);
+		}
+		Ok(())
+	}
+
 	/// Borrow the value shared for as long as a future runs, keeping the handle alive.
 	///
 	/// # Safety
@@ -1829,6 +1856,7 @@ impl<T> Object<T> {
 			owner,
 			loan: UnsafeCell::new(None),
 			held: false,
+			callback_lent: true,
 		});
 		// A second count, which a free by C would take, so the handle outlives it.
 		let spare = Arc::clone(&object);

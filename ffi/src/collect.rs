@@ -2188,6 +2188,7 @@ impl<'tcx> Collector<'tcx> {
 					iterator_borrows: None,
 					lends: false,
 					lends_mut: false,
+					iterator_lend: false,
 					derefs: 0,
 					leaf: false,
 					ties: false,
@@ -2936,6 +2937,7 @@ impl<'tcx> Collector<'tcx> {
 				iterator_borrows: None,
 				lends: false,
 				lends_mut: false,
+				iterator_lend: false,
 				derefs: 0,
 				leaf: false,
 				ties: false,
@@ -3350,6 +3352,7 @@ impl<'tcx> Collector<'tcx> {
 						iterator_borrows: None,
 						lends: false,
 						lends_mut: false,
+						iterator_lend: false,
 						derefs: 0,
 						leaf: copied,
 						ties,
@@ -4340,8 +4343,8 @@ impl<'tcx> Collector<'tcx> {
 				.iter()
 				.all(|&r| r.is_static() || Some(r) == carried)
 		};
-		let iterator = !future && !callback && self.is_iterator(declared, declared_env) && !mapped_return();
-		let iterator_borrows = iterator.then(|| {
+		let iterator = !future && !callback && self.is_iterator(declared, declared_env);
+		let iterator_borrows = (iterator && !mapped_return()).then(|| {
 			let mut regions: Vec<_> = signature.walk().filter_map(|arg| arg.as_region()).collect();
 			let mut i = 0;
 			while let Some(&region) = regions.get(i) {
@@ -4583,6 +4586,7 @@ impl<'tcx> Collector<'tcx> {
 				iterator_borrows,
 				lends,
 				lends_mut,
+				iterator_lend: lends_mut && (iterator || self.is_iterator(ok_ty, env)),
 				derefs: 0,
 				leaf,
 				ties,
@@ -6390,6 +6394,7 @@ impl<'tcx> Collector<'tcx> {
 				iterator_borrows: None,
 				lends: false,
 				lends_mut: false,
+				iterator_lend: false,
 				derefs: 0,
 				leaf: false,
 				ties: false,

@@ -181,6 +181,11 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a const parameter of a function | an instance of the function at each value an instance of a generic type the signature passes it to has there, where each generic type the signature then names is an instance |
 | a const argument | a `bool` or an integer below 128 bits; any other is refused |
 
+A returned iterator that would keep a borrow of an object lent to a callback fails at
+acquisition with the binding's borrow error (`<PREFIX>_STATUS_BORROWED` in C). This also
+applies to handles derived from the callback loan. An independently owned source can
+still lend an iterator inside the callback.
+
 A generic type infers the instances it exports at, with no config: the one at its
 defaults, if each type and const parameter has one, as `frame::Buffer` at `N = 8`; the
 one each inherent impl is of, such as `impl Pair<u32>`; each choice, for each parameter,

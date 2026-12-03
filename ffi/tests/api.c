@@ -1039,6 +1039,35 @@ static bool move_lent_status(void *data, api_Counter *counter) {
 	return *status == API_STATUS_LENT && api_Counter_get(counter, NULL) == 0;
 }
 
+/* Only the steps lent by Rust are scoped to this callback. */
+static bool iterator_in_callback(void *data, api_Steps *lent) {
+	api_Steps *owned = data;
+	api_status status = 0;
+	api_Steps_filtered_iterator *filtered = api_Steps_filtered(lent, &status);
+	if (filtered != NULL) {
+		api_Steps_filtered_iterator_free(filtered);
+		return false;
+	}
+	if (status != API_STATUS_BORROWED || api_Steps_pulls(lent, NULL) != 0) {
+		return false;
+	}
+	status = 0;
+	api_StepCursor *cursor = api_Steps_cursor(lent, &status);
+	if (cursor != NULL) {
+		api_StepCursor_free(cursor);
+		return false;
+	}
+	if (status != API_STATUS_BORROWED || api_Steps_trace(lent, NULL) != 0) {
+		return false;
+	}
+	filtered = api_Steps_filtered(owned, NULL);
+	api_option_u32 first = api_Steps_filtered_iterator_next(filtered, NULL);
+	api_Steps_filtered_iterator_free(filtered);
+	cursor = api_Steps_cursor(owned, NULL);
+	api_StepCursor_free(cursor);
+	return first.some && first.value == 1 && api_Steps_pulls(owned, NULL) == 1 && api_Steps_trace(owned, NULL) == 9;
+}
+
 /* Each check a call fails writes its status through a non-null one, and changes nothing. */
 /* What a second thread does with the main thread's local and future: each use fails as
  * not Send, and each free queues the drop back to the main thread. */
@@ -1863,6 +1892,12 @@ static int statuses(void) {
 		failed = 1;
 	}
 	api_Registry_free(registry);
+	api_Steps *owned = api_Steps_default();
+	if (!api_Steps_with_lent(iterator_in_callback, owned)) {
+		fprintf(stderr, "a callback iterator did not distinguish a retained loan from a scoped one\n");
+		failed = 1;
+	}
+	api_Steps_free(owned);
 	return failed;
 }
 

@@ -3221,7 +3221,13 @@ impl Gen<'_> {
 		} else {
 			format!("rt::Object::<{ty}>::{borrow}")
 		};
-		(binding, self.checked(&format!("unsafe {{ {acquire}({c}, w) }}")))
+		let acquire = match for_ {
+			BorrowFor::Iterator => {
+				format!("rt::Object::<{ty}>::retainable({c}, w).and_then(|()| {acquire}({c}, w))")
+			}
+			_ => format!("{acquire}({c}, w)"),
+		};
+		(binding, self.checked(&format!("unsafe {{ {acquire} }}")))
 	}
 
 	/// The out pointers a call's value is written through: one per element of a tuple.
@@ -3354,7 +3360,11 @@ impl Gen<'_> {
 						// The receiver's exclusive borrow, kept alive past the call by the
 						// handle it returns, as Rust keeps it while that value lives.
 						Receiver::Mut if function.lends_mut => {
-							let (_, borrow) = self.borrow(*i, Mutability::Mut, "this", BorrowFor::Future);
+							let for_ = match function.iterator_lend {
+								true => BorrowFor::Iterator,
+								false => BorrowFor::Future,
+							};
+							let (_, borrow) = self.borrow(*i, Mutability::Mut, "this", for_);
 							let pass = match self.abi.api.objects[*i].send {
 								true => "a_self",
 								false => "&mut **a_self",

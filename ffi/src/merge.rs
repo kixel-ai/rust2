@@ -1231,6 +1231,7 @@ mod tests {
 			iterator_borrows: None,
 			lends: false,
 			lends_mut: false,
+			iterator_lend: false,
 			derefs: 0,
 			leaf: true,
 			ties: false,

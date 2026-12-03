@@ -4801,6 +4801,11 @@ pub struct Steps {
 }
 
 impl Steps {
+	/// Lend fresh steps for the duration of a callback.
+	pub fn with_lent(visit: impl FnOnce(&mut Self) -> bool) -> bool {
+		visit(&mut Self::default())
+	}
+
 	/// The number of times the filter checked an item.
 	pub fn pulls(&self) -> u32 {
 		self.pulls.load(std::sync::atomic::Ordering::Relaxed)
