@@ -672,7 +672,8 @@ language's spelling, runtime, and tests.
 ## C++
 
 `<prefix>.hpp` is header-only C++ over the C header, for C++17, 20, and 23, with
-exceptions and RTTI on or off: it throws nothing and reads no type information. It
+exceptions and RTTI on or off: it throws nothing of its own, only rethrowing an exception a
+C++ input future raised, and reads no type information. It
 includes a header per crate whose items the facade exports, `<prefix>/<crate>.hpp`, which
 a translation unit may include alone to pay only for that crate and those it names: moq's
 `#include "moq/net.hpp"` parses in under half the memory of `moq.hpp`. A crate's header is

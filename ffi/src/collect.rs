@@ -4211,14 +4211,11 @@ impl<'tcx> Collector<'tcx> {
 			found
 		};
 		let returns_payload = ok.as_ref().is_some_and(|ok| *ok == Type::Payload);
-		if (returns_payload && !future)
+		if (returns_payload && !(future && params.iter().any(|p| p.ty == Type::PayloadFuture)))
 			|| ok.as_ref().is_some_and(|ok| !returns_payload && nested(ok))
 			|| err.as_ref().is_some_and(nested)
 		{
-			errs.push(why(
-				"foreign future's payload but as a future's output",
-				output.to_string(),
-			));
+			errs.push(why("Box<dyn Any> but as a foreign future's output", output.to_string()));
 		}
 		// What interning costs, which the caller cannot see from the parameter's type.
 		let mut docs = self.docs(def_id);
@@ -4543,7 +4540,7 @@ impl<'tcx> Collector<'tcx> {
 				// A future the foreign side implements, which Rust polls until done: of a
 				// payload Rust passes through where the bounds leave its output free, and the
 				// future is no poll's pinned loan.
-				if !self.lends_pinned(def_id, param) {
+				if !self.lends_pinned(def_id, param) && self.passes_output(def_id, param) {
 					candidates.extend(self.payload_future().map(|ty| (ty, None)));
 				}
 				candidates.extend(self.foreign_future().map(|ty| (ty, None)));
@@ -5322,6 +5319,25 @@ impl<'tcx> Collector<'tcx> {
 		let tcx = self.tcx;
 		expected
 			.is_some_and(|expected| tcx.erase_and_anonymize_regions(expected) == tcx.erase_and_anonymize_regions(ty))
+	}
+
+	/// Whether the future `def_id` returns produces what its future parameter `param`
+	/// produces, bare or as its `Result`'s value, as `timeout` does: only then is `param` a
+	/// future of a payload, which Rust hands back.
+	fn passes_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let env = TypingEnv::post_analysis(tcx, def_id);
+		let ret = tcx
+			.instantiate_bound_regions_with_erased(tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip())
+			.output();
+		let Some(output) = self.future_output(ret, env) else {
+			return false;
+		};
+		let ok = match output.kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+			_ => output,
+		};
+		matches!(ok.kind(), ty::Alias(..)) && ok.walk().any(|arg| arg.as_type() == Some(param))
 	}
 
 	/// Whether `def_id` takes its type parameter `param` only lent pinned, as `Pin<&mut F>`,
@@ -6596,7 +6612,7 @@ impl<'tcx> Collector<'tcx> {
 				} else if self.same(self.payload(), ty) {
 					match pos {
 						Pos::Return => Type::Payload,
-						_ => return Err(why("foreign future's payload but as a future's output", ty.to_string())),
+						_ => return Err(why("Box<dyn Any> but as a foreign future's output", ty.to_string())),
 					}
 				} else if adt.is_box() {
 					let inner = args.type_at(0);

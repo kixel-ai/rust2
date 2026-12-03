@@ -1135,11 +1135,13 @@ impl Gen<'_> {
 					call.args.push(a);
 				}
 				// A promise of nothing, as the empty payload's future.
-				(Type::PayloadFuture, c) => {
+				// Made in the call itself, once every argument converted: the frame frees only the
+				// future it staged.
+				(Type::PayloadFuture, _) => {
 					let of = abi.rt("payload_future_of");
 					call.gives
-						.push(format!("{} = ::{of}(f.future({v}));", self.decl(c, &a)));
-					call.args.push(a);
+						.push(format!("{} = f.future({v});", self.decl(&Ty::ForeignFuture, &a)));
+					call.args.push(format!("::{of}({a})"));
 				}
 				(ty, c) => {
 					call.lines.push(format!("{}{{}};", self.decl(c, &a)));

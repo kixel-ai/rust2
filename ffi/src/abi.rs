@@ -1802,9 +1802,6 @@ impl<'a> Abi<'a> {
 			"ipv6_addr",
 			"waker",
 			"foreign_future",
-			"payload",
-			"payload_future",
-			"payload_future_of",
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",
@@ -1834,6 +1831,12 @@ impl<'a> Abi<'a> {
 			"atomic_cas",
 		] {
 			self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
+		}
+		// The payload's, which C declares only for an export that takes a payload future.
+		if api.payloads() {
+			for runtime in ["payload", "payload_future", "payload_future_of"] {
+				self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
+			}
 		}
 		// C++'s namespace, which shares the global scope with C's declarations.
 		let namespace = crate::cpp::namespace(&self.prefix);

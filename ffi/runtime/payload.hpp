@@ -30,11 +30,16 @@ using polled_t = decltype(::std::declval<F &>().poll(::std::declval<const waker 
 template <class F>
 using payload_t = typename ready_output<polled_t<F>>::type;
 
-// Whether a poll of `F` may throw, whose exception then reaches its payload.
+// Whether `T` moves without throwing, as `void` does.
+template <class T>
+inline constexpr bool moves_nothrow = ::std::is_void_v<T> || ::std::is_nothrow_move_constructible_v<T>;
+
+// Whether a poll of `F`, or the move of its output into the payload, may throw, whose
+// exception then reaches its payload.
 template <class F>
 inline constexpr bool payload_throws =
 #if defined(__cpp_exceptions)
-    !noexcept(::std::declval<F &>().poll(::std::declval<const waker &>()));
+    !noexcept(::std::declval<F &>().poll(::std::declval<const waker &>())) || !moves_nothrow<payload_t<F>>;
 #else
     false;
 #endif
@@ -72,11 +77,11 @@ c_payload_future payload_future(F *f) noexcept {
 			if (!polled) {
 				return false;
 			}
-			auto *k = new kept<T>();
+			::std::unique_ptr<kept<T>> k(new kept<T>());
 			if constexpr (!::std::is_void_v<T>) {
 				k->value.emplace(::std::move(*polled));
 			}
-			*out = c_payload{k, &kept<T>::release};
+			*out = c_payload{k.release(), &kept<T>::release};
 			return true;
 		}
 		static bool poll(void *data, c_waker w, c_payload *out) noexcept {
@@ -103,12 +108,13 @@ c_payload_future payload_future(F *f) noexcept {
 }
 
 // The payload Rust handed back, which C++ owns again, passed to `k` as the output it holds:
-// none for `void`. One holding an exception rethrows it instead, and one of another type
-// aborts.
+// none for `void`. One holding an exception rethrows it instead. Every input of a call is of
+// `T`, as its `static_assert` requires, so the payload is a `kept<T>`: its `release` is no
+// type tag, since each module linking the header has its own.
 template <class T, class K>
 decltype(auto) unpack(c_payload payload, K k) {
-	if (payload.free != &kept<T>::release) {
-		fail("a payload Rust handed back is of another type");
+	if (!payload.data) {
+		fail("a payload Rust handed back is empty");
 	}
 	::std::unique_ptr<kept<T>> held(static_cast<kept<T> *>(payload.data));
 #if defined(__cpp_exceptions)

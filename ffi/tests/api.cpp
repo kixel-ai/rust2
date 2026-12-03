@@ -1464,6 +1464,19 @@ int payloads() {
 		                     }, [](std::exception_ptr) { check(false, "nothing raises nothing"); });
 		q.drain();
 	}
+	// An infallible future whose output is its input's, of a value and of nothing.
+	{
+		api::task task = api::awaited(counted<std::uint32_t>("awaited", 2, 9))
+		                     .then(q.executor(), [](std::uint32_t got) { std::printf("awaited ok %u\n", static_cast<unsigned>(got)); },
+		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+	{
+		api::task task = api::awaited(counted_unit("awaited unit", 2))
+		                     .then(q.executor(), []() { std::printf("awaited unit ok\n"); },
+		                           [](std::exception_ptr) { check(false, "nothing raises nothing"); });
+		q.drain();
+	}
 #if defined(__cpp_exceptions)
 	// An input that throws: its exception reaches the error callback, never the value's,
 	// whose `result` holds only Rust's own errors.

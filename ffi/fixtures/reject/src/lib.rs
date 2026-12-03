@@ -1565,14 +1565,16 @@ pub fn park<F: Future>(future: F) -> Parked<F> {
 	Parked(future)
 }
 
-/// Refused: its input's output crosses only as what the future it returns produces whole.
-pub async fn counted_output<F: Future>(future: F) -> (F::Output, u32) {
-	(future.await, 1)
+/// Refused: a boxed `Any` of its own, which no foreign future produced, as a foreign
+/// future's payload would be.
+pub async fn boxed_any() -> Box<dyn std::any::Any + Send + Sync> {
+	Box::new(1u8)
 }
 
-/// Refused: its input's output crosses only as a future's output, never as a parameter.
-pub fn replaced<F: Future>(_future: F, output: F::Output) -> Option<F::Output> {
-	Some(output)
+/// Refused as `boxed_any` is, though it takes a future of `()`.
+pub async fn boxed_after<F: Future<Output = ()>>(future: F) -> Box<dyn std::any::Any + Send + Sync> {
+	future.await;
+	Box::new(1u8)
 }
 
 /// Refused at the instance `bits` names, as any union is, as zerovec's `NichedOptionULE`.

@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x1a294f460590d536ULL)
+#define MOQ_CONTRACT ((uint64_t)0xb40bf45c764d7976ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)1)
@@ -100,7 +100,7 @@ typedef struct moq_payload_future {
 	void (*free)(void *data);
 	void *data;
 } moq_payload_future;
-moq_payload_future moq_payload_future_of(moq_foreign_future future);
+MOQ_MUST_USE moq_payload_future moq_payload_future_of(moq_foreign_future future);
 typedef struct moq_foreign_reader {
 	bool (*read)(void *data, uint8_t *buf, size_t len, size_t *n, moq_buf *err);
 	bool (*seek)(void *data, int whence, int64_t offset, uint64_t *position, moq_buf *err);

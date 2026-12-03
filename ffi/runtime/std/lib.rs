@@ -2461,7 +2461,9 @@ impl<T> Drop for ExclusiveArc<T> {
 	}
 }
 
-/// A future C implements, of nothing.
+/// A future C implements, of `()`: Rust polls it with a waker of its own each time, from
+/// any thread, until `poll` returns true, and calls `free` once it drops the future, done
+/// or not. `free` may be null.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ForeignFuture {

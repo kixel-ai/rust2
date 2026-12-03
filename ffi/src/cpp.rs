@@ -2275,6 +2275,12 @@ impl<'a> Header<'a> {
 		let (declared, ok, err) = self.outs(function, &outs, &output);
 		let ok = match (&function.err, &function.ok) {
 			(None, Type::Unit) => "out.emplace();".to_string(),
+			// A payload of `void` emplaces nothing, which no argument expression can pass.
+			(None, Type::Payload) => format!(
+				"{}::unpack<{}>(c_out_, [&](auto &&...v_) {{ out.emplace(::std::forward<decltype(v_)>(v_)...); }});",
+				self.d(),
+				self.payload
+			),
 			_ => format!("out.emplace({ok});"),
 		};
 		let mut args = vec!["f".to_string(), "w".to_string()];

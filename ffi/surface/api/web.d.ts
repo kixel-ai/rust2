@@ -2221,6 +2221,7 @@ export declare function p_Tally_bump_later(f: number, w$: number): [boolean, num
 export declare function p_Waiter_poll_future(f: number, w$: number): [boolean, void];
 export declare function p_after(f: number, w$: number): [boolean, number];
 export declare function p_after_counter(f: number, w$: number): [boolean, rt.u64];
+export declare function p_awaited(f: number, w$: number): [boolean, void];
 export declare function p_byte_len(f: number, w$: number): [boolean, number];
 export declare function p_corner_later(f: number, w$: number): [boolean, [number, number]];
 export declare function p_counted(f: number, w$: number): [boolean, rt.Result<number, Error_>];
@@ -2906,6 +2907,7 @@ export declare function seekTo(file: rt.Reader, at: rt.u64): rt.Result<rt.u64, I
 export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
+export declare function awaited(future: Promise<unknown>): rt.Call<void>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): rt.Result<Stamp, Stamp>;

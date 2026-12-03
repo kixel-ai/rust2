@@ -214,7 +214,8 @@ impl Header<'_> {
 			poll = self.signature(&Sig::foreign_poll(Ty::Payload)),
 		));
 			self.line(format!(
-			"/** A payload future that polls future and produces an empty payload, whose data and free\n * are null: what passes a future of nothing to a function generic over its output. */\n{p}_payload_future {p}_payload_future_of({p}_foreign_future future);\n"
+			"/** A payload future that polls future and produces an empty payload, whose data and free\n * are null: what passes a future of nothing to a function generic over its output. */\n{upper}_MUST_USE {p}_payload_future {p}_payload_future_of({p}_foreign_future future);\n",
+				upper = p.to_uppercase()
 		));
 		}
 		self.line(format!(

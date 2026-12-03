@@ -1843,6 +1843,7 @@ namespace api {
 	inline ::api::halved_future halved(::std::uint32_t n);
 	inline ::api::yielded_future yielded(::std::uint32_t value);
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
+	template <class F0> inline ::api::awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited(F0 future_);
 	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
 	template <class F0> inline ::api::within_at_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within_at(const ::api::Stamp &now, const ::api::Stamp &deadline, F0 future_);
 	inline ::api::result<::api::Stamp, ::api::Stamp> past(const ::api::Stamp &at, const ::api::Stamp &deadline);
@@ -2418,7 +2419,7 @@ namespace api {
 		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
 		future &operator=(future &&other) noexcept;
 		~future();
-		poll_t<output> poll(const waker &w);
+		poll_t<output> poll(const waker &w) noexcept(!detail::op_throws<Op>::value);
 		output get() &&;
 		template <class Exec, class F> task then(Exec exec, F f) &&;
 		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
@@ -2720,6 +2721,7 @@ namespace api {
 	using halved_future = ::api::future<detail::halved_future_op>;
 	using yielded_future = ::api::future<detail::yielded_future_op>;
 	using after_future = ::api::future<detail::after_future_op>;
+	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using within_at_future = ::api::future<detail::within_at_future_op<T, Throws>>;
 	using counted_future = ::api::future<detail::counted_future_op>;

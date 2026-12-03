@@ -1825,6 +1825,11 @@ pub async fn after(first: impl Future<Output = ()> + Send, value: u32) -> u32 {
 	value * 2
 }
 
+/// What `future` produces, awaited: an infallible `async fn` whose output is its input's.
+pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+	future.await
+}
+
 /// Runs `future` until it pends more than `polls` times, which fails with `Overflow`: a
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.

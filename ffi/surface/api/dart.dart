@@ -1997,6 +1997,7 @@ U64 seekTo(SeekableReader file, U64 at);
 Cancelable<int?> halved(int n);
 Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
+Cancelable<void> awaited(Future<void> future);
 Cancelable<void> within(int polls, Future<void> future);
 Cancelable<void> withinAt(Stamp now, Stamp deadline, Future<void> future);
 Stamp past(Stamp at, Stamp deadline);

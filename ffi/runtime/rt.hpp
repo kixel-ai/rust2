@@ -1,7 +1,8 @@
 // The runtime every C++ binding shares: handles, bytes, results, wakers, futures, and
 // readers over the C ABI. rust2-ffi copies it into each header, inside the export's
-// namespace, after `detail` names the export's C types. It throws nothing and reads no
-// type information, so it builds with exceptions and RTTI off.
+// namespace, after `detail` names the export's C types. It throws nothing of its own, only
+// rethrowing what a C++ input future raised, and reads no type information, so it builds
+// with exceptions and RTTI off.
 
 // Clang's checks of ownership, which a caller enables with `-Wconsumed -Wdangling`, and
 // from Clang 23 `-Wlifetime-safety`: an object is used after a move, or a view outlives
@@ -917,8 +918,9 @@ public:
 
 	// Poll once: the output when ready, else nothing, and `w` is woken when it is worth
 	// polling again. Polling after it is ready aborts. Ready with an exception its input
-	// raised, it rethrows that.
-	poll_t<output> poll(const waker &w) {
+	// raised, it rethrows that; any other poll throws nothing, so a future of the binding's
+	// passed on as another call's input keeps that call's two-argument `then`.
+	poll_t<output> poll(const waker &w) noexcept(!detail::op_throws<Op>::value) {
 		detail::slot<output> out;
 		poll_into(w, out);
 		return out.release();
