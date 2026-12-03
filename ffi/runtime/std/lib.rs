@@ -335,7 +335,7 @@ impl Owned {
 /// The number of `rust2-std`'s ABI: the layout of every type it shares between libraries and of
 /// [`Vtable`], and their contracts. Each library returns it from `<prefix>_std_abi`, which a
 /// binding checks once as it loads; a change to either bumps it.
-pub const ABI: u32 = 1;
+pub const ABI: u32 = 2;
 
 /// What every owner of a returned [`Buf`] points at first: the functions of the library
 /// that made it, through which any other library in the process frees, shares, or reads
