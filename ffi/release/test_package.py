@@ -1444,8 +1444,10 @@ class Sdist(unittest.TestCase):
     def test_archive_and_its_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            # A path may hold any line break but LF, which ends each record of rust2/executables.
             files = {"PKG-INFO": (b"Metadata-Version: 2.4\nName: moq-ffi\nVersion: 0.4.12rc1\n\n", False),
-                     "sources/kio/configure": (b"#!/bin/sh\n", True), "binding/Cargo.toml": (b"[package]\n", False)}
+                     "sources/kio/configure": (b"#!/bin/sh\n", True), "binding/Cargo.toml": (b"[package]\n", False),
+                     "sources/kio/odd\u2028\x85name.sh": (b"#!/bin/sh\n", True)}
             path = backend.write_sdist(root, "moq-ffi", "0.4.12rc1", files, 1700000000)
             self.assertEqual(path.name, "moq_ffi-0.4.12rc1.tar.gz")
             with tarfile.open(path) as tar:
@@ -1454,13 +1456,16 @@ class Sdist(unittest.TestCase):
                                  [f"moq_ffi-0.4.12rc1/{n}" for n in sorted([*files, "rust2/executables"])])
                 self.assertEqual({m.name.split("/", 1)[1]: (m.mode, m.mtime) for m in members},
                                  {"PKG-INFO": (0o644, 1700000000), "binding/Cargo.toml": (0o644, 1700000000),
-                                  "rust2/executables": (0o644, 1700000000), "sources/kio/configure": (0o755, 1700000000)})
-                self.assertEqual(tar.extractfile("moq_ffi-0.4.12rc1/rust2/executables").read(), b"sources/kio/configure\n")
+                                  "rust2/executables": (0o644, 1700000000), "sources/kio/configure": (0o755, 1700000000),
+                                  "sources/kio/odd\u2028\x85name.sh": (0o755, 1700000000)})
+                self.assertEqual(tar.extractfile("moq_ffi-0.4.12rc1/rust2/executables").read(),
+                                 "sources/kio/configure\nsources/kio/odd\u2028\x85name.sh\n".encode())
                 tar.extractall(root / "tree", filter="data")
             tree = root / "tree" / "moq_ffi-0.4.12rc1"
             # Modes the other way round, as a Windows extraction can leave them: the rebuild
             # reads the list instead.
             (tree / "sources" / "kio" / "configure").chmod(0o644)
+            (tree / "sources" / "kio" / "odd\u2028\x85name.sh").chmod(0o644)
             (tree / "PKG-INFO").chmod(0o755)
             # What a build wrote is no source.
             (tree / "binding" / "target" / "release").mkdir(parents=True)

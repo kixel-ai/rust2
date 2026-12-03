@@ -299,7 +299,11 @@ def build_sdist(sdist_directory, config_settings=None):
     names = ["PKG-INFO", "pyproject.toml", "rust-toolchain.toml", *meta.get_all("License-File", [])]
     paths = [root / name for name in names if (root / name).is_file()]
     paths += [p for top in ("rust2", "binding", "sources") for p in sorted((root / top).rglob("*")) if p.is_file()]
-    executable = set((root / EXECUTABLES).read_text(encoding="utf-8").splitlines())
+    # LF alone ends a record, as write_sdist writes it: a path may hold any other line break, such as U+2028.
+    records = (root / EXECUTABLES).read_bytes().decode("utf-8").split("\n")
+    if records.pop() != "":
+        raise SystemExit(f"{EXECUTABLES} does not end its last path with a newline")
+    executable = set(records)
     files = {}
     for path in paths:
         rel = path.relative_to(root)
