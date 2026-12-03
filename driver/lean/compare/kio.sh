@@ -28,6 +28,9 @@ timed() {
 }
 
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
+# Build the clone beside it, as fixture.sh does: an mbx `target` link inside the clone can dangle
+# after reclamation, unrepaired since rust2-lean resolves the clone's path and this script doesn't.
+export CARGO_TARGET_DIR=$work/target
 rm -rf "$work/out"
 # prove.sh's roots, and the relay's step for the differential test.
 timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$kio/lab/pure-machine/Cargo.toml" \

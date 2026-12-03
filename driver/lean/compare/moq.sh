@@ -38,6 +38,9 @@ timed() {
 }
 
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
+# Build the clone beside it, as fixture.sh does: an mbx `target` link inside the clone can dangle
+# after reclamation, unrepaired since rust2-lean resolves the clone's path and this script doesn't.
+export CARGO_TARGET_DIR=$work/target
 rm -rf "$work/out"
 # The functions the route algebra's proof binds (moq-net's route/tests/algebra.rs),
 # `debounce`, the reader's time arithmetic, `Path`'s model and the methods that read it, which
