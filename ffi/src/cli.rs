@@ -383,8 +383,9 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 
 /// Refuse a second rust2-std, and a runtime whose `bytes` is not the glue's, as when the facade's
 /// resolution holds a `bytes` from crates.io beside its own from elsewhere, since a buffer the runtime makes
-/// must hold the facade's `Bytes`; or one older than the runtime's oldest, 1.9, whose
-/// `Bytes::from_owner` takes a buffer another library owns, which the facade's lockfile pins.
+/// must hold the facade's `Bytes`; or one older than 1.10.1, the first whose
+/// `Bytes::from_owner` takes a buffer another library owns without leaking it when it becomes a
+/// `Vec`, which the facade's lockfile pins.
 fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
 	// One library holds one runtime: a facade depending on another rust2-std than the glue
 	// would link two.
@@ -428,10 +429,10 @@ fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
 		.version
 		.split(['.', '-', '+'])
 		.map(|p| p.parse::<u64>().unwrap_or(0));
-	match (parts.next(), parts.next()) {
-		(Some(1), Some(minor)) if minor >= 9 => Ok(()),
+	match (parts.next(), parts.next(), parts.next()) {
+		(Some(1), Some(minor), patch) if minor > 10 || (minor == 10 && patch >= Some(1)) => Ok(()),
 		_ => Err(format!(
-			"the facade builds with bytes {}, and the export's runtime needs bytes 1.9 or later: update it in the facade's Cargo.lock",
+			"the facade builds with bytes {}, and the export's runtime needs bytes 1.10.1 or later: update it in the facade's Cargo.lock",
 			bytes.version
 		)),
 	}
@@ -1356,7 +1357,7 @@ mod tests {
 		let package = |id: &str, name: &str, source: Option<&str>, manifest: PathBuf| Package {
 			id: id.into(),
 			name: name.into(),
-			version: "1.10.0".into(),
+			version: "1.10.1".into(),
 			source: source.map(Into::into),
 			manifest_path: manifest,
 			targets: Vec::new(),

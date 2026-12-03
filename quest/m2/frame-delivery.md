@@ -26,7 +26,7 @@ the shape the coordinator picked under afk:
 - ✅ The batch write borrows a slice or an iterator of frames (rejected:
   `write_batch(Vec<(Timestamp, Bytes)>)`).
 - ✅ Kept from the earlier pick: a short read that returns once one frame is ready; each
-  frame carries its `Timestamp`, payload, and `arrived` instant; and the
+  frame carries its `Timestamp`, payload, and `created` instant; and the
   whole batch is checked before any frame publishes, so a frame the track refuses, such as a
   mismatched timestamp, fails the call with the group unchanged, and only what fails the
   group frame at a time too (too large for the cache, or held differently by another copy)
@@ -45,10 +45,13 @@ Decided the same day by the maintainer
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260737043)): the batch
 carries moq's own `Frame`, not tuples, and if `Frame` crossing as a handle costs the
 measured gain, the exporter fixes that (rejected: `(Timestamp, Bytes, Instant)` and
-`(Timestamp, Bytes)` tuples). It does today: `Frame`'s private `arrived` makes it neither a
-record, whose fields are all `pub`, nor an opaque value, which is `Copy`, so it is an
-object, a handle a frame; [a struct with private fields by
-value](/quest/m2/private-field-value.md) closes that gap. The API:
+`(Timestamp, Bytes)` tuples). At the pin `1aa86d5e6` it does: `Frame`'s private `arrived`
+makes it neither a record, whose fields are all `pub`, nor an opaque value, which is `Copy`,
+so it is an object, a handle a frame. moq has since renamed it `created` and made it `pub`
+([moq-dev/moq#9967](https://github.com/moq-dev/moq/pull/9967),
+[moq-dev/moq#10034](https://github.com/moq-dev/moq/pull/10034);
+[maintainer](https://github.com/kixel-ai/rust2/pull/1133#issuecomment-7287067908)), so
+[refreshing the pin](/quest/m2/ffi-moq-pin.md) makes `Frame` a record. The API:
 
 ```rust
 impl group::Consumer {
@@ -66,10 +69,11 @@ runs, so the `Vec` keeps what it held); with `max > 0` a clean end of the group 
 reading until an empty `Vec` never sees a frame twice; with `max == 0` it returns at once,
 empty.
 
-`write_batch` stamps each frame's `arrived` with the clock as it enters the group, as
+`write_batch` stamps each frame's `created` with the clock as it enters the group, as
 `write_frame` stamps the frame it makes, whatever the caller's `Frame` held.
 
-Once moq has them at the pin and rust2-ffi exports the `&mut Vec` and `Frame` by value:
+Once moq has them at the pin, with `Frame` a record there, and rust2-ffi exports the
+`&mut Vec`:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
   `read_batch` and the binding's read of the reused `Vec`'s frames together, at 100 B,
