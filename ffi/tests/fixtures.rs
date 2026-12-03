@@ -5673,6 +5673,8 @@ fn unreached_types() {
 	assert!(glue.contains("fn pkg_copied("), "{glue}");
 	// So does one returning another's, whose hidden type is revealed in full.
 	assert!(glue.contains("fn pkg_copied_again("), "{glue}");
+	// The custom iterator keeps the receiver borrowed and exposes one step at a time.
+	assert!(glue.contains("fn pkg_Buffer_drain_iterator_next("), "{glue}");
 	// A conversion target only an `impl Into` names is reached, and taken.
 	assert!(
 		glue.contains("rt::Object::<::conv_reached::Value>::reserve(p0, takes, w)"),
@@ -5742,10 +5744,10 @@ fn unreached_types() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let report = std::fs::read_to_string(census.join("unreached_types.md")).unwrap();
-	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, and `conv::Value` export; `Sealed`
-	// alone is refused as unreached, though an alias names it. `net`'s error in `Failure` is
-	// never reached, so a handle holds it by value, and `Failure`, which holds it, is an object.
-	assert!(report.contains("| Types | 6 | 0 |"), "{report}");
+	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, its iterator handle, and
+	// `conv::Value` export. An alias names `Sealed` without making its definition reachable.
+	// A handle holds `net`'s error by value, and `Failure`, which holds it, is an object.
+	assert!(report.contains("| Types | 7 | 0 |"), "{report}");
 	assert!(
 		report.contains("- `Failure`: object in a value `net::Fault`"),
 		"{report}"
@@ -5759,13 +5761,7 @@ fn unreached_types() {
 		assert!(report.contains(refused), "{report}");
 	}
 	assert!(!report.contains("`closed`"), "{report}");
-	// `impl Iterator + '_` lends a borrow of the receiver, so `drain` is refused and `Drain`
-	// left out with it, rather than glue that does not build; so is `wrap`, whose hidden
-	// `Option` holds a borrowing `Held`.
-	assert!(
-		report.contains("- `Buffer::drain`: type C never holds `net::Drain`"),
-		"{report}"
-	);
+	// `wrap`'s hidden `Option` still holds a borrowing `Held`.
 	assert!(report.contains("- `wrap`: type C never holds `Held`"), "{report}");
 	// So is `best`, whose `impl Into<Counter> + '_` hides another `impl Trait` hiding a
 	// `Counter`, an object its handle would hold the receiver's borrow for.
