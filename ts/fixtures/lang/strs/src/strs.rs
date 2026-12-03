@@ -1023,6 +1023,33 @@ pub fn gets(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	}
 }
 
+/// `str::split_at_checked` at byte offsets `data` picks, on a `&str` and a `String`'s deref,
+/// of the text or of none: up to two past the end, or `usize::MAX` for 0xff. Both halves are
+/// put, or 0xfe if it gave none, as it does for an offset past the end or inside a char.
+pub fn split_ats(kind: u8, data: &[u8], out: &mut Vec<u8>) {
+	let text = match kind & 1 {
+		0 => GOTTEN,
+		_ => "",
+	};
+	let a = match data.first() {
+		Some(0xff) => usize::MAX,
+		Some(&b) => usize::from(b) % (text.len() + 3),
+		None => 0,
+	};
+	let string = text.to_string();
+	let found = match kind / 2 % 2 {
+		0 => text.split_at_checked(a),
+		_ => string.split_at_checked(a),
+	};
+	match found {
+		Some((head, tail)) => {
+			put(out, head);
+			put(out, tail);
+		}
+		None => out.push(0xfe),
+	}
+}
+
 /// Chars `str`'s Unicode methods treat apart: a capital sigma, twice as likely, and its
 /// final form; cased chars, title case and past the BMP among them; case-ignorable ones,
 /// one cased too and one past the BMP; chars neither; those whose case maps to more than

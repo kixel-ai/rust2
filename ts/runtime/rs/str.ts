@@ -169,6 +169,12 @@ export function strGetMut(p: Place<string>, start: number, end?: number): Place<
 	return pos && new StrPart(p, pos);
 }
 
+/** `str::split_at_checked`: the halves, or `undefined` past the end or inside a char. */
+export function strSplitAtChecked(s: string, mid: number): [string, string] | undefined {
+	const pos = unitsChecked(s, 0, mid);
+	return pos && [s.slice(0, pos[1]), s.slice(pos[1])];
+}
+
 /** `str::split_at_mut`. */
 export function strSplitAtMut(p: Place<string>, mid: number, at?: Location): [Place<string>, Place<string>] {
 	const [, pos] = units(p.v, 0, mid, at);
