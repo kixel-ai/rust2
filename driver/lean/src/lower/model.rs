@@ -1772,6 +1772,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			);
 		};
 		self.cx.ty(ty, span)?;
+		self.closure_laziness(did, cargs, span)?;
 		let stateful = self.cx.stateful.contains(&did);
 		if stateful && takes != Takes::State {
 			return refuse(span, "a closure that changes what it captures is not supported");

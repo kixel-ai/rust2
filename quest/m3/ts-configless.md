@@ -36,6 +36,8 @@ change AGENTS.md calls a gap, and moq writes no twins
 ([the model epic](/quest/m2/ts-model/README.md)); only `ts/fixtures/crates/dep` and
 `ts/fixtures/encoder` use it.
 
+Decided with the maintainer on 2026-12-03 (`/quest-plan` in `rust2`): making `--config` optional for pure-Rust crates (defaulting `package`, `pub` roots, and `Display`/`Debug` when no `ts.toml` is given) moved to [m2/ts-release/cli-ergonomics](/quest/m2/ts-release/cli-ergonomics.md) as part of prebuilt `rust2-ts` ergonomics. Removing `ts.toml` completely, retiring `[bind]`, and dropping `--cfg rust2_ts` stay here behind the WASM gate.
+
 Public API: the command line, and what a translation exports.
 
 ## Required

@@ -295,6 +295,28 @@ pub mod cases {
 			super::dup_generic(&original).get(&1).map(|fresh| fresh.0)
 		}
 
+		/// A default body that clones `Self`, which a call through the bound reaches by the
+		/// class's field, taking none of the default body's clones.
+		pub trait Dup: Clone {
+			fn dup(&self) -> Self {
+				self.clone()
+			}
+		}
+
+		impl Dup for Fresh {
+			fn dup(&self) -> Self {
+				Fresh(self.0 ^ 1)
+			}
+		}
+
+		fn dup_of<X: Dup>(x: &X) -> X {
+			x.dup()
+		}
+
+		pub fn bound_dup(x: u8) -> u8 {
+			dup_of(&Fresh(x)).0
+		}
+
 		#[derive(Copy, PartialEq, Eq, PartialOrd, Ord)]
 		pub struct Zeroed(pub u8);
 
@@ -336,6 +358,16 @@ pub mod cases {
 		/// Lazy iterators flattened out of lazy items, whose distinct panics show their order.
 		pub fn flat_lazy(v: &[u8], w: &[u8]) -> usize {
 			v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| b / c)).count()
+		}
+
+		/// A closure a generic helper returns, whose Lean type is what it captures.
+		pub(crate) fn maker<'a, T: Clone>(v: &'a [T]) -> Option<impl Fn() -> std::iter::Cloned<std::slice::Iter<'a, T>>> {
+			Some(move || v.iter().cloned())
+		}
+
+		/// Whether `maker` made its closure, whose cloned items the caller never makes.
+		pub fn made(v: &[u8]) -> bool {
+			maker(v).is_some()
 		}
 
 		pub fn extend_set(z: &Zeroed) -> Option<Zeroed> {
@@ -852,6 +884,11 @@ pub mod cases {
 				(self.nested[&k][&j], self.seeds[&j].0)
 			}
 
+			/// An `Entry` passed by reference, whose value type is not its key's.
+			pub fn seed_vacant(&mut self, k: u8) -> bool {
+				vacant(&self.seeds.entry(k))
+			}
+
 			/// Arguments that may panic, which Rust evaluates whether or not the key is there.
 			pub fn eager(&mut self, k: u8, f: Option<u16>, named: bool) -> (u16, u8) {
 				let s = self.seed::<3, 2>(k, f);
@@ -952,6 +989,10 @@ pub mod cases {
 				});
 				((log, seed), (was, primed.map(|p| p.0)))
 			}
+		}
+
+		fn vacant(e: &Entry<'_, u8, Seeded>) -> bool {
+			matches!(e, Entry::Vacant(_))
 		}
 
 		/// A `Default` written by hand that only a `mem::take` passed by name makes, after
@@ -2961,6 +3002,38 @@ pub mod refused {
 	/// A dependency's function, refused at its span in the dependency.
 	pub fn elapsed(a: kio::clock::instant::Instant, b: kio::clock::instant::Instant) -> std::time::Duration {
 		fixture_dep::Sub::sub(a, b)
+	}
+
+	/// A closure `Option::map` takes as an `FnOnce`, whose environment arrives by value, writing
+	/// through the `&mut` it captures, which nothing would write back.
+	pub fn map_into(o: Option<u8>, t: &mut u8) {
+		o.map(|x| *t += x);
+	}
+
+	/// An entry's handle taken out of an `Option`, which holds no lens for it.
+	pub fn fill(o: Option<std::collections::btree_map::VacantEntry<'_, u8, u8>>) {
+		o.unwrap().insert(1);
+	}
+
+	fn items<T: Clone>(v: &[T]) -> impl Iterator<Item = T> + '_ {
+		v.iter().cloned()
+	}
+
+	/// As `cloned_back`, through an `impl Iterator`.
+	pub fn cloned_opaque(v: &[u8]) -> Vec<u8> {
+		items(v).collect()
+	}
+
+	/// The items of `maker`'s closure, called here, which it makes lazy for a `T` that may clone
+	/// with effects, and the caller's `u8` would make at once.
+	pub fn made_items(v: &[u8]) -> Vec<u8> {
+		let f = crate::cases::cloning::maker(v).unwrap();
+		f().collect()
+	}
+
+	/// `maker`'s closure called by `bool::then`'s model rather than directly.
+	pub fn made_then(v: &[u8], b: bool) -> Option<std::iter::Cloned<std::slice::Iter<'_, u8>>> {
+		b.then(crate::cases::cloning::maker(v).unwrap())
 	}
 }
 

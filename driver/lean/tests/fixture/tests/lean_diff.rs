@@ -488,7 +488,9 @@ fn case(rng: &mut Rng) -> W {
 			let mut b = rng.book();
 			let k = rng.key();
 			w.put(&b).put(k);
+			let mut c = b.clone();
 			outcome(&mut w, || (b.moved_key(k), b));
+			outcome(&mut w, || (c.seed_vacant(k), c));
 		}
 		23 => {
 			let mut b = rng.book();
@@ -897,6 +899,7 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || cases::cloning::lazy_clone(x, u8::MAX));
 			outcome(&mut w, || cases::cloning::flat_clone(x));
 			outcome(&mut w, || cases::cloning::map_clone(x));
+			outcome(&mut w, || cases::cloning::bound_dup(x));
 		}
 		57 => {
 			use cases::cloning::{self, Fresh, Zeroed};
@@ -918,6 +921,7 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || scans::scan_counted(&v));
 			outcome(&mut w, || scans::scan_looped(&v));
 			outcome(&mut w, || cloning::flat_lazy(&v, &s));
+			outcome(&mut w, || cloning::made(&v));
 		}
 		58 => {
 			// Bounds from few keys, out of order often, against collections empty half the time.

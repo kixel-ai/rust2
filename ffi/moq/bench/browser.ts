@@ -8,6 +8,7 @@
 
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { launch } from "./launch.ts";
 
 const [browser, wasmPath, outArg] = process.argv.slice(2);
 if (!browser || !wasmPath || !outArg) throw new Error("usage: browser.ts <chromium|firefox> <module.wasm> <out-dir>");
@@ -61,32 +62,7 @@ const server = Bun.serve({
 	},
 });
 
-const profile = join(out, "profile");
-await mkdir(profile, { recursive: true });
-const command = (() => {
-	switch (browser) {
-		// No sandbox: the page is our own, and CI runners refuse the user namespaces it needs.
-		case "chromium":
-			return ["chromium", "--headless", "--no-sandbox", "--no-first-run", `--user-data-dir=${profile}`, server.url.href];
-		case "firefox":
-			return ["firefox", "--headless", "--no-remote", "--profile", profile, server.url.href];
-		default:
-			throw new Error(`no browser ${browser}`);
-	}
-})();
-// A first run's pages and checks stay out of the way of the one the command opens.
-await Bun.write(
-	join(profile, "user.js"),
-	[
-		'user_pref("browser.shell.checkDefaultBrowser", false);',
-		'user_pref("browser.startup.homepage_override.mstone", "ignore");',
-		'user_pref("datareporting.policy.dataSubmissionEnabled", false);',
-		'user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);',
-		'user_pref("app.update.disabledForTesting", true);',
-	].join("\n"),
-);
-const log = join(out, `${browser}.log`);
-const proc = Bun.spawn(command, { stdout: "ignore", stderr: Bun.file(log) });
+const { proc, log } = await launch(browser, server.url.href, out);
 proc.exited.then(async (code) => reject(new Error(`${browser} exited with ${code}:\n${await Bun.file(log).text()}`)));
 
 try {
