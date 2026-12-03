@@ -37,26 +37,26 @@ def info(root, **overrides):
 
 
 def export(root, floor="311"):
-    """The parts of an export a wheel and a digest read."""
+    """The parts of an export a wheel and a digest read, as bytes the exporter writes on every host."""
     (root / "python").mkdir(parents=True)
     (root / "swift").mkdir()
     (root / "include").mkdir()
-    (root / "python/moq.py").write_text("PENDING = 0\n")
-    (root / "include/moq.h").write_text("int moq_contract(void);\n")
-    (root / "swift/moq.swift").write_text("import MoqFFI\n")
-    (root / "Cargo.toml").write_text(f'[features]\npython = ["pyo3-ffi/abi3-py{floor}"]\n'
-                                     'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n')
+    (root / "python/moq.py").write_bytes(b"PENDING = 0\n")
+    (root / "include/moq.h").write_bytes(b"int moq_contract(void);\n")
+    (root / "swift/moq.swift").write_bytes(b"import MoqFFI\n")
+    (root / "Cargo.toml").write_bytes(f'[features]\npython = ["pyo3-ffi/abi3-py{floor}"]\n'
+                                      'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n'.encode())
     (root / "go/rt").mkdir(parents=True)
-    (root / "go/go.mod").write_text("module moq.dev/moq-ffi\n\ngo 1.24\n")
+    (root / "go/go.mod").write_bytes(b"module moq.dev/moq-ffi\n\ngo 1.24\n")
     lines = ""
     for platform in package.GO_TARGETS.values():
         os_name, arch = platform.split("_")
         except_os = {"linux": ",!android", "darwin": ",!ios"}.get(os_name, "")
         lines += f"#cgo {os_name}{except_os},{arch} LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc\n"
-    (root / "go/rt/rt.go").write_text(f"package rt\n\n/*\n{lines}*/\nimport \"C\"\n")
+    (root / "go/rt/rt.go").write_bytes(f"package rt\n\n/*\n{lines}*/\nimport \"C\"\n".encode())
     (root / "kotlin").mkdir()
-    (root / "kotlin/moq.kt").write_text("package moq\n")
-    (root / "kotlin/moq.pro").write_text("-keep class moq._Native { *; }\n")
+    (root / "kotlin/moq.kt").write_bytes(b"package moq\n")
+    (root / "kotlin/moq.pro").write_bytes(b"-keep class moq._Native { *; }\n")
     return root
 
 
@@ -480,9 +480,11 @@ class Reproducible(unittest.TestCase):
             flags = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
             # Cargo splits on whitespace alone, so a Windows path keeps its backslash.
             self.assertEqual(flags[:3], ["-C", "target-cpu=native", "-Lnative=C:\\deps"])
-            self.assertIn(f"--remap-path-prefix={tmp}/export=/export", flags)
+            # rustc and cc see the host's own spelling of each directory.
+            nested = Path(tmp) / "export"
+            self.assertIn(f"--remap-path-prefix={nested}=/export", flags)
             # The deeper directory comes last, as rustc prefers the last match.
-            self.assertLess(flags.index(f"--remap-path-prefix={tmp}=/source"), flags.index(f"--remap-path-prefix={tmp}/export=/export"))
+            self.assertLess(flags.index(f"--remap-path-prefix={tmp}=/source"), flags.index(f"--remap-path-prefix={nested}=/export"))
             self.assertEqual(env["SOURCE_DATE_EPOCH"], "1700000000")
             self.assertIn(f"-ffile-prefix-map={tmp}=/source", env["CFLAGS"])
             self.assertIn(f"-ffile-prefix-map={tmp}=/source", env["CXXFLAGS"])
@@ -591,14 +593,14 @@ class Reproducible(unittest.TestCase):
             roots = [Path(tmp) / "a", Path(tmp) / "b"]
             for root in roots:
                 (root / "static/aarch64-apple-ios").mkdir(parents=True)
-                (root / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"same")
+                (root / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"!<arch>\n")
                 (root / "wheels").mkdir()
             first = self.wheel(roots[0])
             second = self.wheel(roots[1])
             for root, wheel in zip(roots, (first, second)):
                 wheel.replace(root / "wheels" / wheel.name)
             package.same(roots[0], roots[1])
-            (roots[1] / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"other")
+            (roots[1] / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"!<arch>\nother\n")
             with self.assertRaisesRegex(SystemExit, "static/aarch64-apple-ios/libmoq.a"):
                 package.same(roots[0], roots[1])
 
@@ -649,7 +651,7 @@ class Sbom(unittest.TestCase):
             subprocess.run([*git, "init", "-q"], check=True)
             subprocess.run([*git, "add", "."], check=True)
             subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
-            manifest = crate.read_text().replace("[build-dependencies]", f'forked = {{ package = "dep", git = "file://{fork}" }}\n[build-dependencies]')
+            manifest = crate.read_text().replace("[build-dependencies]", f'forked = {{ package = "dep", git = "{fork.as_uri()}" }}\n[build-dependencies]')
             crate.write_text(manifest)
             # A local repository, which cargo fetches without a network.
             subprocess.run(["cargo", "generate-lockfile", "--manifest-path", crate], check=True, capture_output=True)
@@ -739,10 +741,10 @@ class Digest(unittest.TestCase):
             (second / "python/moq.py").write_bytes(b"PENDING = 0\r\n")
             self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
             (second / "python/moq.py").write_bytes(b"PENDING = 0\n")
-            (second / "go/rt/rt.go").write_text("package rt\n")
+            (second / "go/rt/rt.go").write_bytes(b"package rt\n")
             self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
-            (second / "go/rt/rt.go").write_text((first / "go/rt/rt.go").read_text())
-            (second / "kotlin/moq.pro").write_text("")
+            (second / "go/rt/rt.go").write_bytes((first / "go/rt/rt.go").read_bytes())
+            (second / "kotlin/moq.pro").write_bytes(b"")
             self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
 
 
