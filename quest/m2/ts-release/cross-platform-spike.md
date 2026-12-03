@@ -13,18 +13,17 @@ Resolves the cross-platform and `crabx` pipeline unknowns for [prebuilt rust2-ts
 - **Fix Windows path handling in `rust2-ts`:**
   - Normalize path separators in `ts/src/check.rs` (`real_dir`, `../<file>` in generated `tsconfig.json`, and matching `tsc`'s forward-slash diagnostics against `written` keys on Windows) and `ts/src/browser.rs` (`--remap-path-prefix`).
   - Verify `ts/src/cli.rs`, `ts/src/driver.rs`, and the `rust2-driver` launcher handle Windows `.exe` sibling lookup, `PATH` DLL loading for `librustc_driver.dll`, and path canonicalization (`\\?\` prefix handling).
-- **Rule out unsupported `crabx` targets via `compile_error!`:**
-  - `crabx` builds all 8 targets (`x86_64`/`aarch64` × `linux-gnu`, `linux-musl`, `apple-darwin`, `pc-windows-msvc`). `musl` cannot link `librustc_driver` dynamically (`crabx`'s pipeline rejects any musl binary with a dynamic interpreter), and cross-compiling `rustc_private` fails where `rustc-dev` for that target is unavailable.
-  - Add clean target-gated `compile_error!` guards (gating out everything dependent on `rustc_private` on ruled-out targets so `crabx`'s `rules_out` classifier recognizes the skip cleanly without secondary compiler errors) for `target_env = "musl"` and any non-shipped targets (`x86_64-apple-darwin`, `aarch64-pc-windows-msvc` if unsupported).
-- **Verify `crabx` build compatibility empirically:**
-  - Exercise `crabx-dry-run.yml` (and local/CI checks across Linux, macOS, Windows) to verify:
+- **Rule out genuinely unsupported targets without breaking native builds:**
+  - `crabx` builds all 8 targets (`x86_64`/`aarch64` × `linux-gnu`, `linux-musl`, `apple-darwin`, `pc-windows-msvc`). `musl` cannot link `librustc_driver` dynamically (`crabx`'s pipeline rejects any musl binary with a dynamic interpreter), so add a target-gated `compile_error!` inside `ts/` (never in shared `rust2-driver`, so other tools are unaffected) for `target_env = "musl"`, gating out all `rustc_private`-dependent code on musl so `crabx`'s `rules_out` classifier recognizes the skip cleanly without secondary errors.
+  - Do NOT add a source-level `compile_error!` for `x86_64-apple-darwin` (which `flake.nix` builds natively) or other buildable targets merely omitted from the prebuilt archive matrix. Instead, verify in `crabx-dry-run.yml` whether `x86_64-apple-darwin` and `aarch64-pc-windows-msvc` cross-build cleanly or require target selection in `crabx`'s pipeline; if `crabx` needs pipeline-level target selection so omitted targets do not break native source builds, file a concrete issue in `kixel-ai/crabx` and add it to [publish](/quest/m2/ts-release/publish.md)'s `## Waiting`.
+- **Stage publishable manifests and verify `crabx` build compatibility empirically:**
+  - `crabx-dry-run.yml` skips any crate with `publish = false`, so running a dry run before staging publishable manifests can pass on an unrelated binary without ever building `rust2-ts`. On the spike/candidate commit (withholding actual crates.io upload), set `publish = true` and `version = "0.1.0"` on `rust2-driver` and `rust2-ts` (with `rust2-driver = { version = "0.1.0", path = "../driver" }`, and no out-of-package `build` script), and verify `cargo package --locked --list` for both crates (licenses, README, description, repository, keywords, categories, no fixture bloat).
+  - Exercise `crabx-dry-run.yml` on those staged publishable manifests and require it to specifically produce `rust2-ts` archives across the four target platforms, verifying:
     1. `cargo-zigbuild` (`x86_64/aarch64-unknown-linux-gnu.2.28`) links `librustc_driver` dynamically without broken symbol versions or build-host rpaths;
     2. `cargo-auditable` succeeds on `rustc_private` binaries;
     3. `THIRD-PARTY-NOTICES.txt` generation and multi-binary `.tgz` archiving (`rust2-ts` + `rust2-ts-driver`) succeed cleanly;
-    4. Unpacking the produced archive on a clean non-Nix runner (with only `rustup` + pinned nightly installed) runs `rust2-ts --version` and translates a real fixture crate on Linux, macOS, and Windows.
+    4. Unpacking the produced archive on a clean non-Nix runner (with only `rustup` + pinned nightly installed) executes BOTH `rust2-ts` and `rust2-ts-driver` via `rust2-ts --version` and a real smoke translation on Linux (`x86_64` and `aarch64`), macOS (`arm64`), and Windows (`x86_64`).
   - If any `crabx` pipeline defect is found, file a concrete reproduction issue in `kixel-ai/crabx` and add it as a `## Waiting` entry on [publish](/quest/m2/ts-release/publish.md).
-- **Prepare crates.io package metadata:**
-  - Verify `cargo package --locked --list` for both `rust2-driver` and `rust2-ts` (licenses, README, description, repository, keywords, categories, no fixture bloat). Keep `version = "0.1.0"` ready (or `publish = true` gated on [publish](/quest/m2/ts-release/publish.md)).
   - Add a non-Nix macOS and Windows smoke translation check to `.github/workflows/nightly.yml` (matching how `ffi-api` already exercises macOS/Windows without Nix).
 
 ## Hosts
