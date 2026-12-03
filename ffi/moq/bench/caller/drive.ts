@@ -67,10 +67,9 @@ export function drive<D extends Driver>(driver: D, poll: Poll<D>): Promise<Error
 	});
 }
 
-/** An origin at hop `node`, its driver polled until the origin's last owner goes. */
-export function origin(node: number): [OriginProducer.OriginProducer, Promise<Error_.Error_>] {
+/** An origin with its driver polled until the origin's last owner goes. */
+export function origin(): [OriginProducer.OriginProducer, Promise<Error_.Error_>] {
 	using config = OriginConfig.default$();
-	OriginConfig.nodeSet(config, node);
 	const [producer, driver] = OriginProducer.new$(config);
 	return [producer, drive(driver, OriginDriver.poll)];
 }

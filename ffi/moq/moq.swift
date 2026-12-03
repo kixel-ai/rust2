@@ -1,6 +1,6 @@
 // moq.c's script through the generated Swift: a broadcast's track, published and
 // subscribed to in one process, with every read an async func, and an origin, with
-// moq-pattern, kio, moq-tokio, hang, and moq-mux exported into the same library,
+// moq-net, kio, moq-tokio, hang, and moq-mux exported into the same library,
 // and the catalog lent to Swift for a call.
 //
 // The local reads need no runtime: each read that must wait resumes on an executor the
@@ -159,14 +159,14 @@ func origin(_ waiter: borrowing Waiter, _ wakes: Cell<Int>, _ before: inout Int)
 	var driver = pair._1
 	expect(try origin.root().asStr() == "", "an origin's root is empty")
 
-	// Scoped beneath a root to patterns, which moq-pattern's own export builds.
-	var patterns = Patterns.new()
-	expect(try patterns.insert(Pattern.subtree("alice")), "a pattern inserts")
-	let scoped = try origin.scope("room", patterns)
+	// Scoped beneath a root to a set of path prefixes.
+	var prefixes = Prefixes.new()
+	expect(try prefixes.insert(Prefix.all().rooted("alice")), "a prefix inserts")
+	let scoped = try origin.scope("room", prefixes)
 	expect(try scoped.root().asStr() == "room", "a scope has its root")
 	expect(try scoped.absolute("alice").asStr() == "room/alice", "a scope's paths are absolute")
 	let allowed = try scoped.allowed()
-	expect(try allowed.matches("alice/cam"), "a scope allows its patterns")
+	expect(try allowed.matches("alice/cam"), "a scope allows its prefixes")
 	expect(try !allowed.matches("bob"), "a scope allows nothing else")
 	let consumer = try scoped.consume()
 	expect(try consumer.absolute("bob").asStr() == "room/bob", "a scope's consumer shares its root")
@@ -205,16 +205,10 @@ func script() throws {
 	let q = Queue()
 
 	let broadcast = try BroadcastInfo.new().produce()
-	let track = try broadcast.createTrack("video", nil)
+	let track = try broadcast.createTrack("video", nil)!
 	expect(try track.name() == "video", "a track has its name")
 
-	// A second track of the same name is an error, printed as Rust prints it.
-	do {
-		_ = try broadcast.createTrack("video", nil)
-		expect(false, "a duplicate track is an error")
-	} catch let e as Moq.Error {
-		expect(try e.description == "duplicate", "a duplicate track's error is Rust's")
-	}
+	expect(try broadcast.createTrack("video", nil) == nil, "a duplicate track returns None")
 
 	let subscriber = Held(try block { try await track.consume().subscribe(nil) })
 
@@ -228,7 +222,7 @@ func script() throws {
 	q.drain()
 	expect(group.isEmpty, "a receive waits for a group")
 	// The track is untimed, so its group's start is a bare key.
-	var writer = try track.appendGroup(Timestamp.unscaled(0))
+	var firstFrame = try track.appendFrame(FrameInfo(size: 5, timestamp: Timestamp.unscaled(0)))
 	expect(q.size == 1, "a group's arrival wakes the receive")
 	q.drain()
 	let first = Held(group.take()!)
@@ -243,14 +237,14 @@ func script() throws {
 	}
 	q.drain()
 	expect(frame.isEmpty, "a read waits for a frame")
-	try Bytes("hello".utf8).withSpan { try writer.writeFrame(Timestamp.unscaled(0), $0) }
+	try Bytes("hello".utf8).withSpan { try firstFrame.write($0) }
+	var writer = try firstFrame.finish()
 	expect(q.size == 1, "a frame's arrival wakes the read")
 	q.drain()
 	let hello = frame.take()!
-	expect(text(try hello.payloadGet) == "hello", "a frame has its payload")
-	expect(try hello.timestampGet.scale() == nil, "an untimed frame's timestamp has no scale")
-	// When it arrived: kio's clock's `Instant`, from kio's own export.
-	expect(try clockNow().checkedDurationSince(hello.arrived()) != nil, "a frame arrived before now")
+	expect(text(hello.payload) == "hello", "a frame has its payload")
+	expect(hello.timestamp.scale() == nil, "an untimed frame's timestamp has no scale")
+	expect(clockNow().checkedDurationSince(hello.created) != nil, "a frame was created before now")
 
 	// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
 	// untimed, so a timed frame is refused.
@@ -262,7 +256,7 @@ func script() throws {
 	expect(second < at && at > second, "1 s is before 1500 ms")
 	expect(!(key < at) && !(key >= at), "an unscaled key is unordered against a time")
 	do {
-		try Bytes("late".utf8).withSpan { try writer.writeFrame(at, $0) }
+		try Bytes("late".utf8).withSpan { try writer.writeFrame(FrameFrame.new(at, $0)) }
 		expect(false, "a timed frame on an untimed track is an error")
 	} catch let e as Moq.Error {
 		expect(try e.description == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
@@ -271,11 +265,11 @@ func script() throws {
 
 	// The last frame, bytes that are not UTF-8, then the group's end, which reads as nil.
 	let world = Bytes(Data([0xff]) + Data("world".utf8))
-	try world.withSpan { try writer.writeFrame(Timestamp.unscaled(0), $0) }
+	try world.withSpan { try writer.writeFrame(FrameFrame.new(key, $0)) }
 	_ = try writer.finish()
 	try block {
 		let last = try await first.value.readFrame()
-		expect(try last?.payloadGet == world, "the last frame reads")
+		expect(last?.payload == world, "the last frame reads")
 		expect(try await first.value.readFrame() == nil, "a finished group reads nil")
 	}
 
@@ -312,35 +306,37 @@ func script() throws {
 	}
 
 	// A subscription's ranges, from any iterable of them: an array.
-	let groups = TrackRange(start: .time(2), end: .time(6))
-	let ranged = try TrackSubscription.default().withRanges([TrackRange.live(), groups]).rangesGet
+	let groups = TrackRange(start: .time(2), end: 6, priority: 0, order: .ascending)
+	let liveRange = TrackRange.default()
+	let ranged = try TrackSubscription.default().withRanges([liveRange, groups]).rangesGet
 	expect(
-		ranged.count == 2 && ranged[0] == TrackRange.live() && ranged[1] == groups,
+		ranged.count == 2 && ranged[0] == liveRange && ranged[1] == groups,
 		"a subscription keeps its ranges"
 	)
 	expect(ranged[1].start == .time(2), "a range starts at its first")
-	expect(ranged[1].end.map { $0 == .time(6) } == true, "a range ends at its last")
+	expect(ranged[1].end == 6, "a range ends at its last")
 
 	// A catalog at moq-mux's untyped extension, from the config Swift builds, whose generic
 	// `is_claimed` is named by the last segment of its argument, and whose `mutate` lends
 	// the catalog to Swift.
 	var publisher = try BroadcastInfo.new().produce()
-	let extra = try MuxCatalogConfig.default().withCatalogExtra(HangCatalogExtra.default())
+	let extra = try MuxCatalogConfig.default().withCatalogExtra(HangCatalog_Extra.default())
 	var catalog = try MuxCatalogProducerExtra.new(&publisher, extra)
 	expect(try !catalog.isClaimedBinaryConfig("state"), "an unclaimed name is not claimed")
 	let read = Cell(0)
-	try catalog.mutate { lent in
+	let countAt = try catalog.nextTimestamp()
+	try catalog.mutate({ lent in
 		if try! lent.toJson().hasPrefix("{") {
 			read.value += 1
 		}
-	}
+	}, countAt)
 	expect(read.value == 1, "mutate lends the catalog once")
 
 	// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
 	// a JSON document, and a section Swift parses from text, set in the lent catalog and
 	// read back as text.
-	let status = try catalog.jsonSnapshotConfig(
-		try publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI)), MuxJsonConfig.default(), MuxJsonOptions.default())
+	var status = try catalog.jsonSnapshotConfig(
+		try publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI))!, MuxJsonConfig.default(), MuxJsonOptions.default())
 	expect(try status.name() == "status", "a JSON snapshot has its track's name")
 	expect(try catalog.isClaimedJsonConfig("status"), "the JSON snapshot claims its name")
 	// A value Swift parses is published as the track's latest, which a subscriber reads
@@ -351,20 +347,22 @@ func script() throws {
 	try block {
 		var group = try await latest.value.recvGroup()
 		let frame = try await group?.readFrame()
-		expect(text(try frame?.payloadGet) == #"{"on":true}"#, "a subscriber reads the latest value")
+		expect(text(frame?.payload) == #"{"on":true}"#, "a subscriber reads the latest value")
 	}
-	try catalog.mutate { lent in
+	let setAt = try catalog.nextTimestamp()
+	try catalog.mutate({ lent in
 		var sections = try! lent.extGet()
 		try! sections.set("app", Json.parse(#"{"v": [1, true]}"#))
 		try! lent.extSet(sections)
-	}
+	}, setAt)
 	let app = Cell<String?>(nil)
-	try catalog.mutate { lent in
+	let readAt = try catalog.nextTimestamp()
+	try catalog.mutate({ lent in
 		expect(try! lent.toJson().contains("\"status\""), "the catalog lists the JSON track")
 		app.value = try! lent.extGet().get("app")?.toText()
-	}
+	}, readAt)
 	expect(app.value == #"{"v":[1,true]}"#, "the catalog reads its section back as text")
-	// Malformed text fails to parse, and a reserved section is moq-mux's error.
+	// Malformed text fails to parse, and a reserved section is hang's error.
 	do {
 		_ = try Json.parse(#"{"v":"#)
 		expect(false, "malformed JSON fails to parse")
@@ -372,11 +370,11 @@ func script() throws {
 		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	}
 	do {
-		var hang = MuxCatalogHangExtra.default()
+		var hang = HangCatalog_Extra_.default()
 		try hang.set("json", Json.parse("1"))
 		expect(false, "a reserved section is an error")
-	} catch let e as MuxError {
-		expect("\(e)" == "reserved catalog section: json", "a reserved section is moq-mux's error")
+	} catch let e as HangError {
+		expect("\(e)" == "reserved catalog section: json", "a reserved section is hang's error")
 	}
 
 	// moq-tokio's terminal connect errors, which moq-net's `Error` shares no names with.
@@ -432,10 +430,8 @@ func script() throws {
 	try block {
 		let served = tokioOriginSpawn()
 		let live = try served.route("live", OriginRouteOptions.default())
-		let liveTrack = try live.broadcast().createTrack("video", nil)
-		var liveGroup = try liveTrack.appendGroup(Timestamp.unscaled(0))
-		try Bytes("hello".utf8).withSpan { try liveGroup.writeFrame(Timestamp.unscaled(0), $0) }
-		_ = try liveGroup.finish()
+		var liveTrack = try live.broadcast().createTrack("video", nil)!
+		try Bytes("hello".utf8).withSpan { try liveTrack.writeFrame(FrameFrame.new(Timestamp.unscaled(0), $0)) }
 
 		var serverConfig = TokioServerConfig.default()
 		var listen = try serverConfig.listenGet()
@@ -445,7 +441,7 @@ func script() throws {
 		try listen.tlsSet(tls)
 		try serverConfig.listenSet(listen)
 		let server = try serverConfig.init_()
-		let local = try server.localAddr()
+		let local = try server.localAddr()!
 		expect(local.port != 0, "a server bound to port 0 reads back the port it got")
 		// Serving consumes the server, which the task takes.
 		let owned = Slot<TokioServer>()
@@ -464,12 +460,12 @@ func script() throws {
 		let remote = try received.consume()
 		let connection = try client.clone().withReconnect(false).consume(received)
 		expect(connection != nil, "a client with a URL dials it")
-		let established = try await connection!.established()
+		let established = try await connection!.pollEstablished()
 
 		var subscriber = try await remote.request("live", nil).track("video").subscribe(nil)
 		var group = try await subscriber.recvGroup()
 		let frame = try await group?.readFrame()
-		expect(text(try frame?.payloadGet) == "hello", "a session reads the frame the server serves")
+		expect(text(frame?.payload) == "hello", "a session reads the frame the server serves")
 
 		try await established.close()
 		try await client.close()

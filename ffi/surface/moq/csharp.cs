@@ -365,7 +365,7 @@ namespace Moq {
 		public int CompareTo(ClockWall other);
 		public string Debug();
 		public static ClockWall UNIX_EPOCH { get; }
-		public static ClockWall MOQ_EPOCH { get; }
+		public static ClockWall FromUnixSecs(ulong secs);
 		public static ClockWall Now();
 		public Duration? CheckedDurationSince(ClockWall earlier);
 		public Duration SaturatingDurationSince(ClockWall earlier);
@@ -383,16 +383,6 @@ namespace Moq {
 		public static bool operator ==(SetupToken a, SetupToken b);
 		public static bool operator !=(SetupToken a, SetupToken b);
 		public string Debug();
-	}
-	public unsafe partial struct SessionLimits : IEquatable<SessionLimits> {
-		public bool Equals(SessionLimits other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(SessionLimits a, SessionLimits b);
-		public static bool operator !=(SessionLimits a, SessionLimits b);
-		public string Debug();
-		public static SessionLimits Default();
-		public nuint Announces { get; set; }
 	}
 	public unsafe partial struct StatsContent : IEquatable<StatsContent> {
 		public bool Equals(StatsContent other);
@@ -452,8 +442,15 @@ namespace Moq {
 		public ulong SubscriptionsPeak { get; set; }
 		public ulong WireTx { get; set; }
 		public ulong WireRx { get; set; }
-		public ulong RoutesRefused { get; set; }
+		public ulong WireLost { get; set; }
+		public ulong CreditStalls { get; set; }
+		public ulong CreditStalledUs { get; set; }
+		public ulong CreditHeldReadersUs { get; set; }
+		public ulong CreditHeldEvictedUs { get; set; }
+		public ulong CwndBlockedUs { get; set; }
+		public ulong PacingBlockedUs { get; set; }
 		public StatsRoutes Routes { get; set; }
+		public void RebaseWire(StatsPresence start);
 		public void Add(StatsPresence other);
 		public ulong Active();
 	}
@@ -528,12 +525,11 @@ namespace Moq {
 		public ulong Malformed { get; set; }
 		public ulong Role { get; set; }
 		public ulong Unasked { get; set; }
-		public ulong Regressed { get; set; }
 		public ulong Other { get; set; }
 		public ulong Count(StatsRouteClose kind);
 		public ulong Total();
 		public void Add(StatsRouteCloses other);
-		public bool Regressed_(StatsRouteCloses previous);
+		public bool Regressed(StatsRouteCloses previous);
 	}
 	public unsafe partial struct StatsRouteRefusals : IEquatable<StatsRouteRefusals> {
 		public bool Equals(StatsRouteRefusals other);
@@ -638,22 +634,30 @@ namespace Moq {
 		public BandwidthRate AbsDiff(BandwidthRate other);
 	}
 	public unsafe partial struct DatagramDatagram : IEquatable<DatagramDatagram> {
-		public ulong Sequence;
 		public Timestamp Timestamp;
 		public Bytes Payload;
-		public DatagramDatagram(ulong sequence, Timestamp timestamp, Bytes payload);
+		public DatagramDatagram(Timestamp timestamp, Bytes payload);
 		public bool Equals(DatagramDatagram other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
 		public static bool operator ==(DatagramDatagram a, DatagramDatagram b);
 		public static bool operator !=(DatagramDatagram a, DatagramDatagram b);
 		public string Debug();
+		public static DatagramDatagram New(Timestamp timestamp, ReadOnlySpan<byte> payload);
 	}
 	public unsafe partial struct FrameInfo {
 		public ulong Size;
 		public Timestamp Timestamp;
 		public FrameInfo(ulong size, Timestamp timestamp);
 		public string Debug();
+	}
+	public unsafe partial struct FrameFrame {
+		public Timestamp Timestamp;
+		public Bytes Payload;
+		public ClockInstant Created;
+		public FrameFrame(Timestamp timestamp, Bytes payload, ClockInstant created);
+		public string Debug();
+		public static FrameFrame New(Timestamp timestamp, ReadOnlySpan<byte> payload);
 	}
 	public unsafe partial struct GroupInfo : IEquatable<GroupInfo>, IComparable<GroupInfo> {
 		public ulong Start;
@@ -670,20 +674,6 @@ namespace Moq {
 		public static bool operator >=(GroupInfo a, GroupInfo b);
 		public int CompareTo(GroupInfo other);
 		public string Debug();
-	}
-	public unsafe partial struct TrackDelay : IEquatable<TrackDelay> {
-		public Duration? Min;
-		public Duration? Max;
-		public TrackDelay(Duration? min, Duration? max);
-		public bool Equals(TrackDelay other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(TrackDelay a, TrackDelay b);
-		public static bool operator !=(TrackDelay a, TrackDelay b);
-		public string Debug();
-		public static TrackDelay Default();
-		public TrackDelay WithMin(Duration? min);
-		public TrackDelay WithMax(Duration? max);
 	}
 	public unsafe partial struct TrackPosition : IEquatable<TrackPosition>, IComparable<TrackPosition> {
 		public bool Equals(TrackPosition other);
@@ -705,9 +695,11 @@ namespace Moq {
 		public static TrackPosition Group_(ulong group);
 	}
 	public unsafe partial struct TrackRange : IEquatable<TrackRange>, IComparable<TrackRange> {
-		public TrackAnchor Start;
-		public TrackAnchor? End;
-		public TrackRange(TrackAnchor start, TrackAnchor? end);
+		public TrackStart Start;
+		public ulong? End;
+		public sbyte Priority;
+		public TrackOrder Order;
+		public TrackRange(TrackStart start, ulong? end, sbyte priority, TrackOrder order);
 		public bool Equals(TrackRange other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
@@ -720,8 +712,10 @@ namespace Moq {
 		public static bool operator >=(TrackRange a, TrackRange b);
 		public int CompareTo(TrackRange other);
 		public string Debug();
-		public static TrackRange Live();
-		public static TrackRange Oldest();
+		public static TrackRange Default();
+		public TrackRange WithPriority(sbyte priority);
+		public TrackRange WithOrder(TrackOrder order);
+		public static TrackRange ALL { get; }
 	}
 	public unsafe partial struct OriginCost : IEquatable<OriginCost>, IComparable<OriginCost> {
 		public bool Equals(OriginCost other);
@@ -757,6 +751,28 @@ namespace Moq {
 		public static OriginPriority New(sbyte priority);
 		public sbyte Value();
 	}
+	public unsafe partial struct HangHealthLimitsF64 : IEquatable<HangHealthLimitsF64> {
+		public double Degraded;
+		public double Unhealthy;
+		public HangHealthLimitsF64(double degraded, double unhealthy);
+		public bool Equals(HangHealthLimitsF64 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthLimitsF64 a, HangHealthLimitsF64 b);
+		public static bool operator !=(HangHealthLimitsF64 a, HangHealthLimitsF64 b);
+		public string Debug();
+	}
+	public unsafe partial struct HangHealthLimitsDuration : IEquatable<HangHealthLimitsDuration> {
+		public Duration Degraded;
+		public Duration Unhealthy;
+		public HangHealthLimitsDuration(Duration degraded, Duration unhealthy);
+		public bool Equals(HangHealthLimitsDuration other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthLimitsDuration a, HangHealthLimitsDuration b);
+		public static bool operator !=(HangHealthLimitsDuration a, HangHealthLimitsDuration b);
+		public string Debug();
+	}
 	public unsafe partial struct HangCatalogAac : IEquatable<HangCatalogAac> {
 		public byte Profile;
 		public HangCatalogAac(byte profile);
@@ -775,8 +791,8 @@ namespace Moq {
 		public static bool operator ==(HangCatalogClock a, HangCatalogClock b);
 		public static bool operator !=(HangCatalogClock a, HangCatalogClock b);
 		public string Debug();
-		public Timestamp Wall { get; set; }
 		public static HangCatalogClock New(Timestamp wall);
+		public Timestamp Wall();
 		public ClockWall WallClock(Timestamp pts);
 	}
 	public unsafe partial struct HangCatalogPriorities : IEquatable<HangCatalogPriorities> {
@@ -924,10 +940,11 @@ namespace Moq {
 	}
 	public unsafe partial struct MuxContainerFrame {
 		public Timestamp Timestamp;
+		public Timestamp? Decode;
 		public Timestamp? Duration;
 		public Bytes Payload;
 		public bool Keyframe;
-		public MuxContainerFrame(Timestamp timestamp, Timestamp? duration, Bytes payload, bool keyframe);
+		public MuxContainerFrame(Timestamp timestamp, Timestamp? decode, Timestamp? duration, Bytes payload, bool keyframe);
 		public string Debug();
 	}
 	public unsafe partial struct MuxContainerTimestampRewind : IEquatable<MuxContainerTimestampRewind> {
@@ -942,10 +959,26 @@ namespace Moq {
 		public override string ToString();
 		public string Debug();
 	}
+	public unsafe partial struct MuxContainerDelay : IEquatable<MuxContainerDelay> {
+		public Duration? Min;
+		public Duration? Max;
+		public MuxContainerDelay(Duration? min, Duration? max);
+		public bool Equals(MuxContainerDelay other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(MuxContainerDelay a, MuxContainerDelay b);
+		public static bool operator !=(MuxContainerDelay a, MuxContainerDelay b);
+		public string Debug();
+		public static MuxContainerDelay Default();
+		public MuxContainerDelay WithMin(Duration? min);
+		public MuxContainerDelay WithMax(Duration? max);
+		public TrackSubscription Subscription(TrackSubscription subscription);
+		public TrackSubscription Update(TrackSubscription current, TrackSubscription subscription);
+	}
 	public unsafe partial struct MuxContainerPlayout : IEquatable<MuxContainerPlayout> {
-		public TrackDelay Delay;
+		public MuxContainerDelay Delay;
 		public Duration Warmup;
-		public MuxContainerPlayout(TrackDelay delay, Duration warmup);
+		public MuxContainerPlayout(MuxContainerDelay delay, Duration warmup);
 		public bool Equals(MuxContainerPlayout other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
@@ -953,12 +986,14 @@ namespace Moq {
 		public static bool operator !=(MuxContainerPlayout a, MuxContainerPlayout b);
 		public string Debug();
 		public static MuxContainerPlayout Default();
-		public static MuxContainerPlayout New(TrackDelay delay, Duration warmup);
+		public static MuxContainerPlayout New(MuxContainerDelay delay, Duration warmup);
 		public TrackSubscription Subscription(TrackSubscription subscription);
-		public MuxContainerConsumerContainer ConsumerContainer(TrackSubscriber track, MuxCatalogHangContainer format);
+		public MuxContainerConsumerHangWire ConsumerHangWire(TrackSubscriber track, MuxCatalogHangWire format);
+		public MuxContainerConsumerCtsWire ConsumerCtsWire(TrackSubscriber track, MuxContainerCtsWire format);
 		public MuxContainerConsumerFmp4Wire ConsumerFmp4Wire(TrackSubscriber track, MuxContainerFmp4Wire format);
 		public MuxContainerConsumerLegacyWire ConsumerLegacyWire(TrackSubscriber track, MuxContainerLegacyWire format);
 		public MuxContainerConsumerLocWire ConsumerLocWire(TrackSubscriber track, MuxContainerLocWire format);
+		public MuxContainerConsumerRawWire ConsumerRawWire(TrackSubscriber track, MuxContainerRawWire format);
 	}
 	public unsafe partial struct MuxCodecFlacConfig : IEquatable<MuxCodecFlacConfig> {
 		public ushort MinBlockSize;
@@ -992,19 +1027,6 @@ namespace Moq {
 		public string Debug();
 		public static MuxCodecH264Sps Parse(ReadOnlySpan<byte> nal);
 	}
-	public unsafe partial struct MuxCodecH265VideoSignal : IEquatable<MuxCodecH265VideoSignal> {
-		public byte Primaries;
-		public byte Transfer;
-		public byte Matrix;
-		public bool FullRange;
-		public MuxCodecH265VideoSignal(byte primaries, byte transfer, byte matrix, bool fullRange);
-		public bool Equals(MuxCodecH265VideoSignal other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(MuxCodecH265VideoSignal a, MuxCodecH265VideoSignal b);
-		public static bool operator !=(MuxCodecH265VideoSignal a, MuxCodecH265VideoSignal b);
-		public string Debug();
-	}
 	public unsafe partial struct MuxCodecMp3Config {
 		public uint SampleRate;
 		public uint ChannelCount;
@@ -1023,6 +1045,10 @@ namespace Moq {
 		public byte Coupled();
 		public Bytes Table();
 	}
+	public unsafe partial struct MuxContainerCtsWire {
+		public MuxContainerKind _0;
+		public MuxContainerCtsWire(MuxContainerKind _0);
+	}
 	public unsafe partial struct MuxContainerFmp4Fragment {
 		public Bytes Data;
 		public bool Independent;
@@ -1037,6 +1063,21 @@ namespace Moq {
 	public unsafe partial struct MuxContainerLocWire {
 		public MuxContainerKind _0;
 		public MuxContainerLocWire(MuxContainerKind _0);
+	}
+	public unsafe partial struct MuxContainerMp4Chapter : IEquatable<MuxContainerMp4Chapter> {
+		public Timestamp Time;
+		public Str Title;
+		public MuxContainerMp4Chapter(Timestamp time, Str title);
+		public bool Equals(MuxContainerMp4Chapter other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(MuxContainerMp4Chapter a, MuxContainerMp4Chapter b);
+		public static bool operator !=(MuxContainerMp4Chapter a, MuxContainerMp4Chapter b);
+		public string Debug();
+	}
+	public unsafe partial struct MuxContainerRawWire {
+		public MuxContainerKind _0;
+		public MuxContainerRawWire(MuxContainerKind _0);
 	}
 	public unsafe partial struct MuxContainerTsDescriptor : IEquatable<MuxContainerTsDescriptor> {
 		public byte Tag;
@@ -1093,22 +1134,24 @@ namespace Moq {
 		public static string Display(this EncodeError self);
 		public static string Debug(this EncodeError self);
 	}
-	public abstract unsafe partial class InvalidPattern : IEquatable<InvalidPattern> {
-		public sealed class EmptySegment : InvalidPattern {
+	public abstract unsafe partial class InvalidPrefix : IEquatable<InvalidPrefix> {
+		public sealed class Wildcard : InvalidPrefix {
+			public Str _0;
+			public Wildcard(Str _0);
 		}
-		public sealed class InvalidSegment : InvalidPattern {
+		public sealed class EmptySegment : InvalidPrefix {
+		}
+		public sealed class InvalidSegment : InvalidPrefix {
 			public Str _0;
 			public InvalidSegment(Str _0);
 		}
-		public sealed class MultipleGlobstars : InvalidPattern {
+		public sealed class TooManySegments : InvalidPrefix {
 		}
-		public sealed class TooManySegments : InvalidPattern {
-		}
-		public bool Equals(InvalidPattern? other);
+		public bool Equals(InvalidPrefix? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(InvalidPattern? a, InvalidPattern? b);
-		public static bool operator !=(InvalidPattern? a, InvalidPattern? b);
+		public static bool operator ==(InvalidPrefix? a, InvalidPrefix? b);
+		public static bool operator !=(InvalidPrefix? a, InvalidPrefix? b);
 		public override string ToString();
 		public string Debug();
 	}
@@ -1164,6 +1207,8 @@ namespace Moq {
 		}
 		public sealed class DeliveryTimeout : StreamError {
 		}
+		public sealed class NotSupported : StreamError {
+		}
 		public sealed class ControlTimeout : StreamError {
 		}
 		public sealed class GoingAway : StreamError {
@@ -1187,6 +1232,8 @@ namespace Moq {
 		public sealed class GroupTooLarge : StreamError {
 		}
 		public sealed class TimestampMismatch : StreamError {
+		}
+		public sealed class Skip : StreamError {
 		}
 		public sealed class Unauthorized : StreamError {
 		}
@@ -1216,35 +1263,6 @@ namespace Moq {
 	public static unsafe partial class RetryExtensions {
 		public static string Debug(this Retry self);
 	}
-	public enum IntersectionError {
-		TooManyPatterns = 0,
-	}
-	public static unsafe partial class IntersectionErrorExtensions {
-		public static string Display(this IntersectionError self);
-		public static string Debug(this IntersectionError self);
-	}
-	public abstract unsafe partial class Segment : IEquatable<Segment> {
-		public sealed class Literal : Segment {
-			public Str _0;
-			public Literal(Str _0);
-		}
-		public sealed class Wildcard : Segment {
-		}
-		public sealed class Partial : Segment {
-			public Str Prefix;
-			public Str Suffix;
-			public Partial(Str prefix, Str suffix);
-		}
-		public sealed class Globstar : Segment {
-		}
-		public bool Equals(Segment? other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(Segment? a, Segment? b);
-		public static bool operator !=(Segment? a, Segment? b);
-		public override string ToString();
-		public string Debug();
-	}
 	public enum ClockMissedTickBehavior {
 		Burst = 0,
 		Delay = 1,
@@ -1271,14 +1289,6 @@ namespace Moq {
 		public static string Debug(this TokioRestart self);
 		public static TokioRestart Default();
 	}
-	public enum TokioStatus {
-		Connected = 0,
-		Disconnected = 1,
-		Migrating = 2,
-	}
-	public static unsafe partial class TokioStatusExtensions {
-		public static string Debug(this TokioStatus self);
-	}
 	public enum TokioTransport {
 		Quic = 0,
 		WebSocket = 1,
@@ -1296,6 +1306,7 @@ namespace Moq {
 		TooLong = 0,
 		EmptySegment = 1,
 		InvalidEscape = 2,
+		TooDeep = 3,
 	}
 	public static unsafe partial class PathErrorExtensions {
 		public static string Display(this PathError self);
@@ -1388,8 +1399,7 @@ namespace Moq {
 		Malformed = 2,
 		Role = 3,
 		Unasked = 4,
-		Regressed = 5,
-		Other = 6,
+		Other = 5,
 	}
 	public static unsafe partial class StatsRouteCloseExtensions {
 		public static string Debug(this StatsRouteClose self);
@@ -1437,6 +1447,14 @@ namespace Moq {
 		public override string ToString();
 		public string Debug();
 	}
+	public enum TransportLiveness {
+		Live = 0,
+		Stale = 1,
+	}
+	public static unsafe partial class TransportLivenessExtensions {
+		public static string Debug(this TransportLiveness self);
+		public static TransportLiveness Default();
+	}
 	public enum TransportCloseKind {
 		Transport = 0,
 		IdleTimeout = 1,
@@ -1462,37 +1480,41 @@ namespace Moq {
 		public static string Debug(this TrackCompression self);
 		public static TrackCompression Default();
 	}
-	public abstract unsafe partial class TrackAnchor : IEquatable<TrackAnchor>, IComparable<TrackAnchor> {
-		public sealed class Relative : TrackAnchor {
-			public ulong _0;
-			public Relative(ulong _0);
-		}
-		public sealed class Oldest : TrackAnchor {
-		}
-		public sealed class Time : TrackAnchor {
-			public ulong _0;
-			public Time(ulong _0);
-		}
-		public bool Equals(TrackAnchor? other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(TrackAnchor? a, TrackAnchor? b);
-		public static bool operator !=(TrackAnchor? a, TrackAnchor? b);
-		public int? PartialCompareTo(TrackAnchor other);
-		public static bool operator <(TrackAnchor a, TrackAnchor b);
-		public static bool operator <=(TrackAnchor a, TrackAnchor b);
-		public static bool operator >(TrackAnchor a, TrackAnchor b);
-		public static bool operator >=(TrackAnchor a, TrackAnchor b);
-		public int CompareTo(TrackAnchor? other);
-		public string Debug();
-	}
 	public enum TrackOrder {
 		Ascending = 0,
 		Descending = 1,
 	}
 	public static unsafe partial class TrackOrderExtensions {
+		public static int? PartialCmp(this TrackOrder self, TrackOrder other);
+		public static int Cmp(this TrackOrder self, TrackOrder other);
 		public static string Debug(this TrackOrder self);
 		public static TrackOrder Default();
+	}
+	public abstract unsafe partial class TrackStart : IEquatable<TrackStart>, IComparable<TrackStart> {
+		public sealed class Oldest : TrackStart {
+		}
+		public sealed class Time : TrackStart {
+			public ulong _0;
+			public Time(ulong _0);
+		}
+		public sealed class Live : TrackStart {
+			public Duration? Min;
+			public Duration? Max;
+			public Live(Duration? min, Duration? max);
+		}
+		public bool Equals(TrackStart? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(TrackStart? a, TrackStart? b);
+		public static bool operator !=(TrackStart? a, TrackStart? b);
+		public int? PartialCompareTo(TrackStart other);
+		public static bool operator <(TrackStart a, TrackStart b);
+		public static bool operator <=(TrackStart a, TrackStart b);
+		public static bool operator >(TrackStart a, TrackStart b);
+		public static bool operator >=(TrackStart a, TrackStart b);
+		public int CompareTo(TrackStart? other);
+		public string Debug();
+		public static TrackStart LATEST { get; }
 	}
 	public enum OriginLink {
 		Local = 0,
@@ -1512,6 +1534,44 @@ namespace Moq {
 	}
 	public static unsafe partial class OriginRouteKindExtensions {
 		public static string Debug(this OriginRouteKind self);
+	}
+	public enum HangHealthVerdict {
+		Unknown = 0,
+		Healthy = 1,
+		Degraded = 2,
+		Unhealthy = 3,
+	}
+	public static unsafe partial class HangHealthVerdictExtensions {
+		public static int? PartialCmp(this HangHealthVerdict self, HangHealthVerdict other);
+		public static int Cmp(this HangHealthVerdict self, HangHealthVerdict other);
+		public static string Debug(this HangHealthVerdict self);
+		public static HangHealthVerdict Default();
+	}
+	public enum HangHealthRole {
+		Publisher = 0,
+		Viewer = 1,
+	}
+	public static unsafe partial class HangHealthRoleExtensions {
+		public static string Debug(this HangHealthRole self);
+	}
+	public enum HangHealthReset {
+		Decrease = 0,
+		Replaced = 1,
+	}
+	public static unsafe partial class HangHealthResetExtensions {
+		public static string Debug(this HangHealthReset self);
+	}
+	public enum HangHealthInput {
+		Rtt = 0,
+		Loss = 1,
+		Headroom = 2,
+		Skipped = 3,
+		Late = 4,
+		Errors = 5,
+		Stalled = 6,
+	}
+	public static unsafe partial class HangHealthInputExtensions {
+		public static string Debug(this HangHealthInput self);
 	}
 	public abstract unsafe partial class HangCatalogAudioCodec : IEquatable<HangCatalogAudioCodec> {
 		public sealed class Aac : HangCatalogAudioCodec {
@@ -1697,6 +1757,14 @@ namespace Moq {
 		public override string ToString();
 		public string Debug();
 	}
+	public enum HangCatalogOrientation {
+		Landscape = 0,
+		Portrait = 1,
+	}
+	public static unsafe partial class HangCatalogOrientationExtensions {
+		public static string Debug(this HangCatalogOrientation self);
+		public static HangCatalogOrientation? Of(uint width, uint height);
+	}
 	public enum MuxCatalogCatalogFormat {
 		Hang = 0,
 		Msf = 1,
@@ -1715,24 +1783,6 @@ namespace Moq {
 	}
 	public static unsafe partial class MuxContainerKindExtensions {
 		public static string Debug(this MuxContainerKind self);
-	}
-	public abstract unsafe partial class MuxContainerRead {
-		public sealed class Frame : MuxContainerRead {
-			public ulong Group;
-			public MuxContainerFrame Frame_;
-			public Frame(ulong group, MuxContainerFrame frame);
-		}
-		public sealed class Gap : MuxContainerRead {
-			public Timestamp Timestamp;
-			public Timestamp Duration;
-			public Gap(Timestamp timestamp, Timestamp duration);
-		}
-		public sealed class End : MuxContainerRead {
-			public ulong Group;
-			public Timestamp End_;
-			public End(ulong group, Timestamp end);
-		}
-		public string Debug();
 	}
 	public abstract unsafe partial class MuxContainerReorderError : IEquatable<MuxContainerReorderError> {
 		public sealed class Depth : MuxContainerReorderError {
@@ -1773,6 +1823,7 @@ namespace Moq {
 	public static unsafe partial class MuxImportAudioFormatExtensions {
 		public static string Display(this MuxImportAudioFormat self);
 		public static string Debug(this MuxImportAudioFormat self);
+		public static Str TrackSuffix(this MuxImportAudioFormat self);
 	}
 	public enum MuxImportContainerFormat {
 		Fmp4 = 0,
@@ -1817,9 +1868,9 @@ namespace Moq {
 	}
 	public enum MuxImportVideoFormat {
 		Avc1 = 0,
-		Avc3 = 1,
+		H264 = 1,
 		Hvc1 = 2,
-		Hev1 = 3,
+		H265 = 3,
 		Av01 = 4,
 		Vp8 = 5,
 		Vp9 = 6,
@@ -1827,6 +1878,7 @@ namespace Moq {
 	public static unsafe partial class MuxImportVideoFormatExtensions {
 		public static string Display(this MuxImportVideoFormat self);
 		public static string Debug(this MuxImportVideoFormat self);
+		public static Str TrackSuffix(this MuxImportVideoFormat self);
 	}
 	public abstract unsafe partial class MuxRateTarget : IEquatable<MuxRateTarget> {
 		public sealed class Enabled : MuxRateTarget {
@@ -1879,14 +1931,6 @@ namespace Moq {
 		}
 		public override string ToString();
 		public string Debug();
-	}
-	public enum TransportPollAcked {
-		Delivered = 0,
-		Unsupported = 1,
-		Sent = 2,
-	}
-	public static unsafe partial class TransportPollAckedExtensions {
-		public static string Debug(this TransportPollAcked self);
 	}
 	public abstract unsafe partial class MuxCatalogMsfError {
 		public sealed class UnresolvableNamespace : MuxCatalogMsfError {
@@ -1985,6 +2029,56 @@ namespace Moq {
 	public static unsafe partial class MuxCodecFlacErrorExtensions {
 		public static string Display(this MuxCodecFlacError self);
 		public static string Debug(this MuxCodecFlacError self);
+	}
+	public abstract unsafe partial class MuxCodecLegacyError {
+		public sealed class Ac3HeaderTooShort : MuxCodecLegacyError {
+		}
+		public sealed class Ac3MissingSyncWord : MuxCodecLegacyError {
+		}
+		public sealed class Ac3InvalidFrameSizeCode : MuxCodecLegacyError {
+		}
+		public sealed class Ac3UnsupportedBsid : MuxCodecLegacyError {
+			public byte _0;
+			public Ac3UnsupportedBsid(byte _0);
+		}
+		public sealed class Ac3ReservedSampleRate : MuxCodecLegacyError {
+		}
+		public sealed class Eac3HeaderTooShort : MuxCodecLegacyError {
+		}
+		public sealed class Eac3MissingSyncWord : MuxCodecLegacyError {
+		}
+		public sealed class Eac3NotEac3Bsid : MuxCodecLegacyError {
+			public byte _0;
+			public Eac3NotEac3Bsid(byte _0);
+		}
+		public sealed class Eac3ReservedStreamType : MuxCodecLegacyError {
+		}
+		public sealed class Eac3DependentSubstream : MuxCodecLegacyError {
+		}
+		public sealed class Eac3AdditionalSubstream : MuxCodecLegacyError {
+			public byte _0;
+			public Eac3AdditionalSubstream(byte _0);
+		}
+		public sealed class Eac3FrameShorterThanHeader : MuxCodecLegacyError {
+			public nuint _0;
+			public Eac3FrameShorterThanHeader(nuint _0);
+		}
+		public sealed class Eac3ReservedSampleRate : MuxCodecLegacyError {
+		}
+		public sealed class Mp2HeaderTooShort : MuxCodecLegacyError {
+		}
+		public sealed class Mp2MissingSync : MuxCodecLegacyError {
+		}
+		public sealed class Mp2ReservedVersion : MuxCodecLegacyError {
+		}
+		public sealed class Mp2NotLayerIi : MuxCodecLegacyError {
+		}
+		public sealed class Mp2ReservedSampleRate : MuxCodecLegacyError {
+		}
+		public sealed class Mp2InvalidBitrate : MuxCodecLegacyError {
+		}
+		public override string ToString();
+		public string Debug();
 	}
 	public enum MuxCodecMp3Error {
 		HeaderTooShort = 0,
@@ -2160,18 +2254,18 @@ namespace Moq {
 		public static string Debug(this MoqTokioRedirect self);
 		public static MoqTokioRedirect Default();
 	}
-	public abstract unsafe partial class MoqQuicRate : IEquatable<MoqQuicRate> {
-		public sealed class Unlimited : MoqQuicRate {
+	public abstract unsafe partial class KuicRate : IEquatable<KuicRate> {
+		public sealed class Unlimited : KuicRate {
 		}
-		public sealed class BytesPerSecond : MoqQuicRate {
+		public sealed class BytesPerSecond : KuicRate {
 			public NonZeroU64 _0;
 			public BytesPerSecond(NonZeroU64 _0);
 		}
-		public bool Equals(MoqQuicRate? other);
+		public bool Equals(KuicRate? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(MoqQuicRate? a, MoqQuicRate? b);
-		public static bool operator !=(MoqQuicRate? a, MoqQuicRate? b);
+		public static bool operator ==(KuicRate? a, KuicRate? b);
+		public static bool operator !=(KuicRate? a, KuicRate? b);
 		public string Debug();
 	}
 	public abstract unsafe partial class MoqTokioConnectError : IEquatable<MoqTokioConnectError> {
@@ -2231,37 +2325,25 @@ namespace Moq {
 	public static unsafe partial class RustlsClientTls12ResumptionExtensions {
 		public static string Debug(this RustlsClientTls12Resumption self);
 	}
-	public enum MoqQuicConnectionMuxVersion {
-		QMux00 = 0,
-		QMux01 = 1,
-		QMux02 = 2,
-	}
-	public static unsafe partial class MoqQuicConnectionMuxVersionExtensions {
-		public static string Debug(this MoqQuicConnectionMuxVersion self);
-		public static MoqQuicConnectionMuxVersion[] ALL { get; }
-		public static bool UsesRecords(this MoqQuicConnectionMuxVersion self);
-		public static Str Alpn(this MoqQuicConnectionMuxVersion self);
-		public static Str Prefix(this MoqQuicConnectionMuxVersion self);
-	}
-	public enum MoqSockDemuxDiscard {
+	public enum KuicSockDemuxDiscard {
 		Stun = 0,
 		Unknown = 1,
 		Unclaimed = 2,
 		Overflow = 3,
 	}
-	public static unsafe partial class MoqSockDemuxDiscardExtensions {
-		public static string Debug(this MoqSockDemuxDiscard self);
-		public static MoqSockDemuxDiscard[] ALL { get; }
-		public static Str AsStr(this MoqSockDemuxDiscard self);
+	public static unsafe partial class KuicSockDemuxDiscardExtensions {
+		public static string Debug(this KuicSockDemuxDiscard self);
+		public static KuicSockDemuxDiscard[] ALL { get; }
+		public static Str AsStr(this KuicSockDemuxDiscard self);
 	}
-	public enum MoqSockUdpEcnCodepoint {
+	public enum KuicSockUdpEcnCodepoint {
 		Ect0 = 2,
 		Ect1 = 1,
 		Ce = 3,
 	}
-	public static unsafe partial class MoqSockUdpEcnCodepointExtensions {
-		public static string Debug(this MoqSockUdpEcnCodepoint self);
-		public static MoqSockUdpEcnCodepoint? FromBits(byte x);
+	public static unsafe partial class KuicSockUdpEcnCodepointExtensions {
+		public static string Debug(this KuicSockUdpEcnCodepoint self);
+		public static KuicSockUdpEcnCodepoint? FromBits(byte x);
 	}
 	public enum Level {
 		Error = 0,
@@ -2286,6 +2368,7 @@ namespace Moq {
 		public Waiter Clone();
 		public static Waiter New(Action waker);
 		public static Waiter Noop();
+		public bool IsNoop();
 		public void Register(WaiterList list);
 		public Waker Waker();
 		public Waker Context();
@@ -2310,22 +2393,22 @@ namespace Moq {
 		public string Debug();
 		public ClockInstant? Poll(ClockInstant now, Waiter waiter);
 	}
-	public sealed unsafe partial class Instance : RustObject, IEquatable<Instance>, IComparable<Instance> {
-		public Instance Clone();
-		public bool Equals(Instance? other);
+	public sealed unsafe partial class Identity : RustObject, IEquatable<Identity>, IComparable<Identity> {
+		public Identity Clone();
+		public bool Equals(Identity? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(Instance? a, Instance? b);
-		public static bool operator !=(Instance? a, Instance? b);
-		public int? PartialCompareTo(Instance other);
-		public static bool operator <(Instance a, Instance b);
-		public static bool operator <=(Instance a, Instance b);
-		public static bool operator >(Instance a, Instance b);
-		public static bool operator >=(Instance a, Instance b);
-		public int CompareTo(Instance? other);
+		public static bool operator ==(Identity? a, Identity? b);
+		public static bool operator !=(Identity? a, Identity? b);
+		public int? PartialCompareTo(Identity other);
+		public static bool operator <(Identity a, Identity b);
+		public static bool operator <=(Identity a, Identity b);
+		public static bool operator >(Identity a, Identity b);
+		public static bool operator >=(Identity a, Identity b);
+		public int CompareTo(Identity? other);
 		public override string ToString();
 		public string Debug();
-		public static Instance Random();
+		public static Identity Random();
 		public Str AsStr();
 		public bool IsMinted();
 	}
@@ -2359,60 +2442,49 @@ namespace Moq {
 		public Path? TryResolve(PathRelative rel);
 		public PathRelative? Relative(Path @base);
 	}
-	public sealed unsafe partial class Pattern : RustObject, IEquatable<Pattern>, IComparable<Pattern> {
-		public Pattern Clone();
-		public bool Equals(Pattern? other);
+	public sealed unsafe partial class Prefix : RustObject, IEquatable<Prefix>, IComparable<Prefix> {
+		public Prefix Clone();
+		public bool Equals(Prefix? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(Pattern? a, Pattern? b);
-		public static bool operator !=(Pattern? a, Pattern? b);
-		public int? PartialCompareTo(Pattern other);
-		public static bool operator <(Pattern a, Pattern b);
-		public static bool operator <=(Pattern a, Pattern b);
-		public static bool operator >(Pattern a, Pattern b);
-		public static bool operator >=(Pattern a, Pattern b);
-		public int CompareTo(Pattern? other);
+		public static bool operator ==(Prefix? a, Prefix? b);
+		public static bool operator !=(Prefix? a, Prefix? b);
+		public int? PartialCompareTo(Prefix other);
+		public static bool operator <(Prefix a, Prefix b);
+		public static bool operator <=(Prefix a, Prefix b);
+		public static bool operator >(Prefix a, Prefix b);
+		public static bool operator >=(Prefix a, Prefix b);
+		public int CompareTo(Prefix? other);
 		public override string ToString();
 		public string Debug();
-		public static Pattern Default();
-		public static Pattern New(Segment[] segments);
-		public static Pattern All();
-		public static Pattern Literal(Str path);
-		public static Pattern Subtree(Str path);
+		public static Prefix Default();
+		public static Prefix All();
 		public Str AsStr();
-		public Segment[] Segments();
-		public Str Head();
-		public bool IsLiteral();
-		public Str? AsPrefix();
-		public bool HasGlobstar();
+		public bool IsEmpty();
 		public bool Matches(Str path);
-		public bool Contains(Pattern other);
-		public bool Overlaps(Pattern other);
-		public Specificity Specificity();
-		public Patterns Rebase(Str root);
-		public Patterns Intersect(Pattern other);
-		public Pattern[]? Captures(Pattern matched);
-		public Pattern Rooted(Str root);
+		public bool Overlaps(Str path);
+		public Prefix Rooted(Str root);
+		public Prefix? Rebase(Str root);
 	}
-	public sealed unsafe partial class Patterns : RustObject, IEquatable<Patterns> {
-		public Patterns Clone();
-		public bool Equals(Patterns? other);
+	public sealed unsafe partial class Prefixes : RustObject, IEquatable<Prefixes> {
+		public Prefixes Clone();
+		public bool Equals(Prefixes? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(Patterns? a, Patterns? b);
-		public static bool operator !=(Patterns? a, Patterns? b);
+		public static bool operator ==(Prefixes? a, Prefixes? b);
+		public static bool operator !=(Prefixes? a, Prefixes? b);
 		public string Debug();
-		public static Patterns Default();
-		public static Patterns New();
-		public bool Insert(Pattern pattern);
+		public static Prefixes Default();
+		public static Prefixes New();
+		public static Prefixes All();
+		public bool Insert(Prefix prefix);
 		public bool Matches(Str path);
-		public bool Contains(Pattern pattern);
-		public bool Covers(Patterns other);
-		public bool Overlaps(Pattern pattern);
-		public Patterns Intersect(Patterns other);
-		public Patterns Rebase(Str root);
-		public Patterns Rooted(Str root);
-		public Pattern[] Iter();
+		public bool Covers(Prefixes other);
+		public bool Overlaps(Str path);
+		public Prefixes Intersect(Prefixes other);
+		public Prefixes Rebase(Str root);
+		public Prefixes Rooted(Str root);
+		public Prefix[] Iter();
 		public nuint Len();
 		public bool IsEmpty();
 	}
@@ -2431,10 +2503,9 @@ namespace Moq {
 		public Server WithTimeout(Duration? timeout);
 		public ClockInstant? Deadline(ClockInstant arrived);
 		public Server WithReceiveWindow(NonZeroU64 window);
-		public ValueTask<(Session, Driver)> AcceptMemorySession(ClockInstant now, TransportMemorySession session, CancellationToken cancellationToken = default);
-		public ValueTask<(Session, Driver)> AcceptQmuxSession(ClockInstant now, QmuxSession session, CancellationToken cancellationToken = default);
-		public ValueTask<ServerHandshake> HandshakeMemorySession(ClockInstant now, TransportMemorySession session, CancellationToken cancellationToken = default);
-		public ValueTask<ServerHandshake> HandshakeQmuxSession(ClockInstant now, QmuxSession session, CancellationToken cancellationToken = default);
+		public Server WithCost(OriginCost cost);
+		public ValueTask<(Session, Driver)> AcceptSession(ClockInstant now, TransportMemorySession session, CancellationToken cancellationToken = default);
+		public ValueTask<ServerHandshake> HandshakeSession(ClockInstant now, TransportMemorySession session, CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class Session : RustObject, IEquatable<Session> {
 		public Session Clone();
@@ -2456,6 +2527,9 @@ namespace Moq {
 		public ValueTask<Error> Closed(CancellationToken cancellationToken = default);
 		public void Goaway(GoawayGoaway goaway);
 		public GoawayConsumer Draining();
+		public ValueTask Idle(CancellationToken cancellationToken = default);
+		public TransportLiveness? Liveness();
+		public ValueTask<TransportLiveness?> LivenessChanged(TransportLiveness last, CancellationToken cancellationToken = default);
 		public AuthHandle Auth();
 	}
 	public sealed unsafe partial class Client : RustObject {
@@ -2477,8 +2551,7 @@ namespace Moq {
 		public Client WithImplementation(Str implementation);
 		public Client WithCost(OriginCost cost);
 		public Client WithPeerNode(NonZeroU64 node);
-		public ValueTask<(Session, Driver)> ConnectMemorySession(ClockInstant now, TransportMemorySession session, CancellationToken cancellationToken = default);
-		public ValueTask<(Session, Driver)> ConnectQmuxSession(ClockInstant now, QmuxSession session, CancellationToken cancellationToken = default);
+		public ValueTask<(Session, Driver)> ConnectSession(ClockInstant now, TransportMemorySession session, CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class Error : RustObject {
 		public Error Clone();
@@ -2509,27 +2582,11 @@ namespace Moq {
 		public Versions Clone();
 		public string Debug();
 		public static Versions Default();
-		public static Versions All();
 		public Str[] Alpns();
 		public Versions? Filter(Versions other);
 		public Version? Select(Version version);
 		public bool Contains(Version version);
 		public Version[] Iter();
-	}
-	public sealed unsafe partial class Specificity : RustObject, IEquatable<Specificity>, IComparable<Specificity> {
-		public Specificity Clone();
-		public bool Equals(Specificity? other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(Specificity? a, Specificity? b);
-		public static bool operator !=(Specificity? a, Specificity? b);
-		public int? PartialCompareTo(Specificity other);
-		public static bool operator <(Specificity a, Specificity b);
-		public static bool operator <=(Specificity a, Specificity b);
-		public static bool operator >(Specificity a, Specificity b);
-		public static bool operator >=(Specificity a, Specificity b);
-		public int CompareTo(Specificity? other);
-		public string Debug();
 	}
 	public sealed unsafe partial class ClockClock : RustObject, IEquatable<ClockClock> {
 		public ClockClock Clone();
@@ -2542,6 +2599,7 @@ namespace Moq {
 		public static ClockClock Current();
 		public ClockInstant Now();
 		public ClockWall Wall();
+		public Duration Suspended();
 	}
 	public sealed unsafe partial class ClockDeadline : RustObject {
 		public string Debug();
@@ -2571,8 +2629,11 @@ namespace Moq {
 		public static ClockManual New();
 		public ClockInstant Now();
 		public ClockWall Wall();
+		public Duration Suspended();
 		public void Advance(Duration duration);
 		public void StepWall(ClockWall wall);
+		public void SetDrift(int ppm);
+		public void Suspend(Duration duration);
 	}
 	public sealed unsafe partial class ClockRng : RustObject {
 	}
@@ -2625,15 +2686,15 @@ namespace Moq {
 		public Bytes ToVec();
 		public void ToWriter(ReadOnlySpan<byte> writer);
 	}
-	public sealed unsafe partial class HangCatalogExtra : RustObject, IEquatable<HangCatalogExtra> {
-		public HangCatalogExtra Clone();
-		public bool Equals(HangCatalogExtra? other);
+	public sealed unsafe partial class HangCatalog_Extra : RustObject, IEquatable<HangCatalog_Extra> {
+		public HangCatalog_Extra Clone();
+		public bool Equals(HangCatalog_Extra? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(HangCatalogExtra? a, HangCatalogExtra? b);
-		public static bool operator !=(HangCatalogExtra? a, HangCatalogExtra? b);
+		public static bool operator ==(HangCatalog_Extra? a, HangCatalog_Extra? b);
+		public static bool operator !=(HangCatalog_Extra? a, HangCatalog_Extra? b);
 		public string Debug();
-		public static HangCatalogExtra Default();
+		public static HangCatalog_Extra Default();
 		public HangCatalogVideo Video { get; set; }
 		public HangCatalogAudio Audio { get; set; }
 		public HangCatalogTimeline Sync { get; set; }
@@ -2643,12 +2704,12 @@ namespace Moq {
 		public HangCatalogStats? Stats { get; set; }
 		public HangCatalogEcho? Echo { get; set; }
 		public (Str, HangCatalogInclude)[] Include { get; set; }
-		public MuxCatalogHangExtra Ext { get; set; }
+		public HangCatalog_Extra_ Ext { get; set; }
 		public HangCatalogSkipped Skipped { get; set; }
 		public void CheckRenditions();
 		public HangCatalog WithoutExt();
-		public static HangCatalogExtra FromSlice(ReadOnlySpan<byte> v);
-		public static HangCatalogExtra FromReader(ReadOnlySpan<byte> reader);
+		public static HangCatalog_Extra FromSlice(ReadOnlySpan<byte> v);
+		public static HangCatalog_Extra FromReader(ReadOnlySpan<byte> reader);
 		public Str ToJson();
 		public Bytes ToVec();
 		public void ToWriter(ReadOnlySpan<byte> writer);
@@ -2741,10 +2802,10 @@ namespace Moq {
 		public ValueTask<MuxCatalogConsumerExt> CatalogExt(MuxCatalogCatalogFormat format, CancellationToken cancellationToken = default);
 		public ValueTask<MuxCatalogConsumer> CatalogUnit(MuxCatalogCatalogFormat format, CancellationToken cancellationToken = default);
 		public Path? ResolveReference(PathRelative? rel);
-		public ValueTask<BroadcastConsumer> Resolve(PathRelative? rel, Instance? instance, CancellationToken cancellationToken = default);
-		public MuxBinding Bind(PathRelative? rel, Instance? instance);
-		public ValueTask<TrackSubscriber> SubscribeTrack(PathRelative? rel, Instance? instance, Str name, CancellationToken cancellationToken = default);
-		public MuxFollowInstances Follow(PathRelative? rel, Instance? instance);
+		public ValueTask<BroadcastConsumer> Resolve(PathRelative? rel, CancellationToken cancellationToken = default);
+		public MuxBinding Bind(PathRelative? rel);
+		public ValueTask<TrackSubscriber> SubscribeTrack(PathRelative? rel, Str name, CancellationToken cancellationToken = default);
+		public MuxFollowIdentities Follow(PathRelative? rel);
 	}
 	public sealed unsafe partial class MuxError : RustObject {
 		public MuxError Clone();
@@ -2789,22 +2850,38 @@ namespace Moq {
 		public TokioClient WithSubscriber(OriginProducer subscribe);
 		public TokioClient WithLimits(SessionLimits limits);
 		public TokioClient WithStats(StatsSession stats);
-		public TokioClient WithCost(ulong cost);
+		public TokioClient WithCost(OriginCost cost);
 		public TokioClient WithPeerNode(NonZeroU64 node);
 		public TokioClient WithToken(SetupToken token);
+		public TokioClient WithTokens(AuthToken[] tokens);
+		public TokioClient WithDials(ReconnectDialsError dials);
 		public TokioClient WithReconnect(bool reconnect);
 		public TokioClient WithRestart(TokioRestart restart);
-		public TokioConnection Connect(MoqTokioAddrs addrs);
+		public TokioConnecting Connect(MoqTokioAddrs addrs);
 		public ValueTask Close(CancellationToken cancellationToken = default);
-		public TokioConnection? Publish(OriginConsumer origin);
-		public TokioConnection? Consume(OriginProducer origin);
+		public TokioConnecting? Publish(OriginConsumer origin);
+		public TokioConnecting? Consume(OriginProducer origin);
+	}
+	public sealed unsafe partial class TokioConnecting : RustObject {
+		public TokioConnecting Clone();
+		public ValueTask<TokioConnection> PollEstablished(CancellationToken cancellationToken = default);
+		public void Abort(Error err);
+		public ValueTask Close(CancellationToken cancellationToken = default);
+		public TokioConnectionMonitor Monitor();
+		public BandwidthAllocator Allocator();
+		public BandwidthConsumer SendBandwidth();
+		public BandwidthConsumer RecvBandwidth();
+		public BandwidthViewers Viewers();
+		public AuthTokens Tokens();
+		public AuthHandle Auth();
 	}
 	public sealed unsafe partial class TokioConnection : RustObject {
 		public TokioConnection Clone();
+		public string Debug();
 		public void Abort(Error err);
 		public ValueTask Close(CancellationToken cancellationToken = default);
-		public ValueTask<TokioConnection> Established(CancellationToken cancellationToken = default);
-		public ValueTask<TokioStatus> Status(CancellationToken cancellationToken = default);
+		public MoqTokioHold Hold();
+		public ValueTask Drain(Duration timeout, CancellationToken cancellationToken = default);
 		public bool Connected();
 		public ulong Connects();
 		public Version? Version();
@@ -2844,7 +2921,7 @@ namespace Moq {
 		public MoqTokioAcceptHealth[] AcceptHealth();
 		public ValueTask<TokioServerListener> Bind(CancellationToken cancellationToken = default);
 		public ValueTask<TokioServerListener> Listen(CancellationToken cancellationToken = default);
-		public SocketAddr LocalAddr();
+		public SocketAddr? LocalAddr();
 		public SocketAddr? WebsocketLocalAddr();
 	}
 	public sealed unsafe partial class AuthWatch : RustObject {
@@ -2875,9 +2952,9 @@ namespace Moq {
 		public static bool operator !=(AuthGrant? a, AuthGrant? b);
 		public string Debug();
 		public static AuthGrant Default();
-		public Patterns Publish { get; set; }
-		public Patterns Subscribe { get; set; }
-		public ClockInstant? Expires { get; set; }
+		public Prefixes Publish { get; set; }
+		public Prefixes Subscribe { get; set; }
+		public ClockWall? Expires { get; set; }
 		public static AuthGrant All();
 	}
 	public sealed unsafe partial class AuthHandle : RustObject {
@@ -2996,6 +3073,20 @@ namespace Moq {
 		public bool Once { get; set; }
 		public bool Pinned { get; set; }
 	}
+	public sealed unsafe partial class ReconnectDialError : RustObject {
+		public string Debug();
+		public Url Url();
+		public TokioError? Failure();
+		public void Present(AuthToken[] tokens);
+		public void Fail(TokioError err);
+	}
+	public sealed unsafe partial class ReconnectDialsError : RustObject, IAsyncEnumerable<ReconnectDialError> {
+		public ReconnectDialsError Clone();
+		public static ReconnectDialsError Default();
+		public static ReconnectDialsError New();
+		public ValueTask<ReconnectDialError?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<ReconnectDialError> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+	}
 	public sealed unsafe partial class ServerHandshake : RustObject {
 		public Str Path();
 		public SetupRole? Role();
@@ -3010,21 +3101,11 @@ namespace Moq {
 		public ServerHandshake WithPeerNode(NonZeroU64 node);
 		public ServerHandshake WithStats(StatsSession stats);
 		public ServerHandshake WithLimits(SessionLimits limits);
+		public ServerHandshake WithCost(OriginCost cost);
 		public ServerHandshake WithReceiveWindow(NonZeroU64 window);
 		public ValueTask Expired(CancellationToken cancellationToken = default);
 		public ValueTask<(Session, Driver)> Ok(CancellationToken cancellationToken = default);
 		public void Close(Error err);
-	}
-	public sealed unsafe partial class ServerAdmission : RustObject {
-		public ServerAdmission Clone();
-		public string Debug();
-		public static ServerAdmission Default();
-		public ServerAdmitted? Enter();
-		public void Drain();
-		public ValueTask<ClockInstant> Close(CancellationToken cancellationToken = default);
-	}
-	public sealed unsafe partial class ServerAdmitted : RustObject {
-		public string Debug();
 	}
 	public sealed unsafe partial class SessionStats : RustObject, IEquatable<SessionStats> {
 		public SessionStats Clone();
@@ -3044,7 +3125,22 @@ namespace Moq {
 		public ulong? PacketsReceived { get; set; }
 		public ulong? PacketsLost { get; set; }
 		public ulong? StreamsEvicted { get; set; }
+		public ulong? CreditStalls { get; set; }
+		public Duration? CreditStalled { get; set; }
+		public Duration? Age { get; set; }
 		public ulong? DatagramsUnrouted { get; set; }
+	}
+	public sealed unsafe partial class SessionLimits : RustObject, IEquatable<SessionLimits> {
+		public SessionLimits Clone();
+		public bool Equals(SessionLimits? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(SessionLimits? a, SessionLimits? b);
+		public static bool operator !=(SessionLimits? a, SessionLimits? b);
+		public string Debug();
+		public static SessionLimits Default();
+		public nuint Announces { get; set; }
+		public ulong? LiveEdges { get; set; }
 	}
 	public sealed unsafe partial class StatsTier : RustObject, IEquatable<StatsTier> {
 		public StatsTier Clone();
@@ -3088,12 +3184,26 @@ namespace Moq {
 		public StatsTier Tier { get; set; }
 		public StatsTraffic Publisher { get; set; }
 		public StatsTraffic Subscriber { get; set; }
+		public StatsAnnounced Announced { get; set; }
 		public bool Closed { get; set; }
+	}
+	public sealed unsafe partial class StatsAnnounced : RustObject, IEquatable<StatsAnnounced> {
+		public StatsAnnounced Clone();
+		public bool Equals(StatsAnnounced? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(StatsAnnounced? a, StatsAnnounced? b);
+		public static bool operator !=(StatsAnnounced? a, StatsAnnounced? b);
+		public string Debug();
+		public static StatsAnnounced Default();
+		public ClockWall? Publisher { get; set; }
+		public ClockWall? Subscriber { get; set; }
 	}
 	public sealed unsafe partial class StatsSessionEntry : RustObject {
 		public StatsSessionEntry Clone();
 		public string Debug();
 		public StatsTier Tier { get; set; }
+		public Path Root { get; set; }
 		public Path Label { get; set; }
 		public StatsPresence Presence { get; set; }
 		public bool Closed { get; set; }
@@ -3102,9 +3212,11 @@ namespace Moq {
 		public StatsConfig Clone();
 		public string Debug();
 		public static StatsConfig Default();
-		public Patterns Exclude { get; set; }
+		public Prefixes Exclude { get; set; }
+		public Prefixes ExcludeRooted { get; set; }
 		public static StatsConfig New();
-		public StatsConfig WithExclude(Pattern pattern);
+		public StatsConfig WithExclude(Prefix prefix);
+		public StatsConfig WithExcludeRooted(Prefix prefix);
 	}
 	public sealed unsafe partial class StatsRegistry : RustObject {
 		public StatsRegistry Clone();
@@ -3121,7 +3233,7 @@ namespace Moq {
 		public static StatsHandle Default();
 		public void Refuse(StatsRefusal refusal);
 		public StatsSession Session(StatsSessionInfo session);
-		public StatsSession Request(Path label);
+		public StatsSession Request(StatsSessionInfo request);
 	}
 	public sealed unsafe partial class StatsRefusal : RustObject {
 		public StatsRefusal Clone();
@@ -3134,7 +3246,9 @@ namespace Moq {
 		public StatsSessionInfo Clone();
 		public string Debug();
 		public Path Label { get; set; }
+		public Path Root { get; set; }
 		public static StatsSessionInfo New(Path label);
+		public StatsSessionInfo WithRoot(Path root);
 	}
 	public sealed unsafe partial class StatsWire : RustObject {
 		public static StatsWire Default();
@@ -3160,6 +3274,17 @@ namespace Moq {
 		public ulong ReceivedBytes();
 		public void SetSentBytes(ulong total);
 		public void SetReceivedBytes(ulong total);
+		public ulong LostBytes();
+		public void SetLostBytes(ulong total);
+		public Duration CwndBlocked();
+		public Duration PacingBlocked();
+		public void SetCongestionBlocked(Duration cwnd, Duration pacing);
+		public ulong CreditStalls();
+		public Duration CreditStalled();
+		public void SetCreditStalls(ulong stalls, Duration stalled);
+		public Duration CreditHeldReaders();
+		public Duration CreditHeldEvicted();
+		public void SetCreditHeld(Duration readers, Duration evicted);
 	}
 	public sealed unsafe partial class TransportProbe : RustObject {
 		public TransportProbe Clone();
@@ -3253,6 +3378,7 @@ namespace Moq {
 		public BroadcastTracks Tracks();
 		public BroadcastInfo Info();
 		public TrackConsumer Track(Str name);
+		public MetaConsumer Meta(Str name);
 		public DatagramConsumer Datagrams(Str name);
 		public bool IsClosed_();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
@@ -3270,7 +3396,7 @@ namespace Moq {
 		public CachePool Pool { get; set; }
 		public Duration? CacheDuration { get; set; }
 		public Path Path { get; set; }
-		public Instance? Instance { get; set; }
+		public Identity? Identity { get; set; }
 		public static BroadcastInfo New();
 		public BroadcastProducer Produce();
 	}
@@ -3279,10 +3405,10 @@ namespace Moq {
 		public static BroadcastProducer New(BroadcastInfo info);
 		public BroadcastInfo Info();
 		public BroadcastDemand Demand();
-		public TrackProducer CreateTrack(Str name, TrackInfo? info);
-		public DatagramProducer CreateDatagrams(Str name, DatagramInfo info);
-		public TrackRequest ReserveTrack(Str name);
-		public TrackRequest ReserveUnlistedTrack(Str name);
+		public TrackProducer? CreateTrack(Str name, TrackInfo? info);
+		public DatagramProducer? CreateDatagrams(Str name, DatagramInfo info);
+		public TrackRequest? ReserveTrack(Str name);
+		public TrackRequest? ReserveUnlistedTrack(Str name);
 		public TrackProducer UniqueTrack(Str suffix, TrackInfo? info);
 		public Str UniqueName(Str suffix);
 		public BroadcastRequests Requests();
@@ -3335,6 +3461,7 @@ namespace Moq {
 		public static CachePool Unbounded();
 		public ulong? Capacity();
 		public ulong Used();
+		public ulong Pinned();
 		public void Resize(ulong? capacity);
 		public Duration? Expiry();
 		public ClockInstant? Poll(ClockInstant now, Waiter waiter);
@@ -3349,8 +3476,7 @@ namespace Moq {
 		public DatagramProducer Clone();
 		public Str Name();
 		public DatagramInfo Info();
-		public ulong Append(Timestamp timestamp, ReadOnlySpan<byte> payload);
-		public void Insert(DatagramDatagram datagram);
+		public void Write(DatagramDatagram datagram);
 		public DatagramConsumer Consume();
 		public void Finish();
 		public void Abort(Error err);
@@ -3391,17 +3517,9 @@ namespace Moq {
 		public nuint Remaining();
 		public void Write(ReadOnlySpan<byte> chunk);
 		public GroupProducer Finish();
-		public void Abort(Error err);
+		public void Abort();
 		public ulong Size { get; }
 		public Timestamp Timestamp { get; }
-	}
-	public sealed unsafe partial class FrameFrame : RustObject {
-		public FrameFrame Clone();
-		public string Debug();
-		public Timestamp Timestamp { get; set; }
-		public Bytes Payload { get; set; }
-		public static FrameFrame New(Timestamp timestamp, ReadOnlySpan<byte> payload);
-		public ClockInstant Arrived();
 	}
 	public sealed unsafe partial class FrameConsumer : RustObject {
 		public FrameConsumer Clone();
@@ -3412,21 +3530,21 @@ namespace Moq {
 	}
 	public sealed unsafe partial class GroupProducer : RustObject {
 		public Timescale? Timescale();
-		public void StartAt(ulong index);
-		public void WriteFrame(Timestamp timestamp, ReadOnlySpan<byte> data);
+		public void WriteFrame(FrameFrame frame);
 		public FrameProducer CreateFrame(FrameInfo frame);
 		public GroupFinished FinishAt(ulong end);
 		public GroupFinished Finish();
-		public void Abort(Error err);
+		public void Abort();
+		public void Skip();
 		public ValueTask Ready(FrameInfo frame, CancellationToken cancellationToken = default);
 		public nuint FrameCount();
+		public Timestamp? Latest();
 		public GroupConsumer Consume();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public GroupDemand Demand();
 		public ulong Start { get; }
 	}
 	public sealed unsafe partial class GroupFinished : RustObject {
-		public void Abort(Error err);
 		public nuint FrameCount();
 		public GroupConsumer Consume();
 		public ulong Start { get; }
@@ -3441,7 +3559,7 @@ namespace Moq {
 	public sealed unsafe partial class GroupConsumer : RustObject {
 		public GroupConsumer Clone();
 		public Timescale? Timescale();
-		public ClockInstant Arrived();
+		public ClockInstant Created();
 		public ulong Index();
 		public GroupConsumer WithRange(BoundsU64 frames);
 		public void SkipTo(ulong index);
@@ -3457,16 +3575,34 @@ namespace Moq {
 		public string Debug();
 		public static GroupFetch Default();
 		public sbyte Priority { get; set; }
-		public Duration? MaxDelay { get; set; }
 		public GroupFetch WithPriority(sbyte priority);
-		public GroupFetch WithMaxDelay(Duration maxDelay);
+	}
+	public sealed unsafe partial class MetaSubscriber : RustObject {
+		public TrackInfo Info();
+		public Str Name();
+		public BroadcastInfo Broadcast();
+		public TrackControl Control();
+		public ValueTask<MetaGroup?> RecvGroup(CancellationToken cancellationToken = default);
+		public ValueTask<TrackPosition> Finished(CancellationToken cancellationToken = default);
+		public void Update(TrackSubscription subscription);
+	}
+	public sealed unsafe partial class MetaGroup : RustObject {
+		public string Debug();
+		public ulong Index();
+		public ValueTask<FrameInfo?> NextHeader(CancellationToken cancellationToken = default);
+		public ulong Start { get; }
+	}
+	public sealed unsafe partial class MetaConsumer : RustObject {
+		public MetaConsumer Clone();
+		public Str Name();
+		public BroadcastInfo Broadcast();
+		public ValueTask<MetaSubscriber> Subscribe(TrackSubscription? subscription, CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class TrackFinished : RustObject {
 		public Str Name();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
 		public TrackRequests Requests();
-		public GroupProducer CreateGroup(GroupInfo group);
 		public void Abort(Error err);
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public TrackConsumer Consume();
@@ -3475,8 +3611,14 @@ namespace Moq {
 	public sealed unsafe partial class TrackRequests : RustObject {
 		public TrackRequests Clone();
 		public Str Name();
-		public ValueTask<TrackFill> RequestedFill(CancellationToken cancellationToken = default);
+		public ValueTask<TrackFillGroups> RequestedFill(CancellationToken cancellationToken = default);
 		public TrackDemand Demand();
+		public GroupProducer CreateGroup(FrameFrame frame);
+		public GroupProducer? ClaimGroup(FrameFrame frame);
+		public FrameProducer CreateFrame(FrameInfo frame);
+		public bool HasGroup(ulong start);
+		public void DropGroups(RangeU64 groups);
+		public void SkipGroups(RangeU64 groups);
 	}
 	public sealed unsafe partial class TrackDemand : RustObject {
 		public TrackDemand Clone();
@@ -3495,22 +3637,22 @@ namespace Moq {
 		public ValueTask<GroupConsumer?> RecvGroup(CancellationToken cancellationToken = default);
 		public TrackOrdered Ordered();
 		public bool IsClone(TrackSubscriber other);
-		public ValueTask<ulong?> Start(CancellationToken cancellationToken = default);
 		public ulong? Floor();
-		public ulong? NextInRange(ulong from);
 		public bool IsSkipped(RangeU64 groups);
 		public ValueTask<TrackPosition> Finished(CancellationToken cancellationToken = default);
 		public TrackSubscriber WithRange(BoundsU64 groups);
 		public TrackSubscription Subscription();
 		public void Update(TrackSubscription subscription);
 		public ValueTask<TrackPosition?> Largest(CancellationToken cancellationToken = default);
+		public ValueTask<GroupConsumer?> NewestGroup(CancellationToken cancellationToken = default);
 		public ValueTask Refresh(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class TrackOrdered : RustObject {
 		public TrackInfo Info();
 		public Str Name();
 		public BroadcastInfo Broadcast();
-		public ValueTask<TrackItem?> NextGroup(CancellationToken cancellationToken = default);
+		public ValueTask<GroupConsumer?> NextGroup(CancellationToken cancellationToken = default);
+		public ValueTask<TrackItem?> NextItem(CancellationToken cancellationToken = default);
 		public TrackControl Control();
 		public ValueTask Refresh(CancellationToken cancellationToken = default);
 		public TrackSubscription Subscription();
@@ -3521,7 +3663,6 @@ namespace Moq {
 		public bool IsClone(TrackOrdered other);
 	}
 	public sealed unsafe partial class TrackItem : RustObject {
-		public GroupConsumer? Group();
 	}
 	public sealed unsafe partial class TrackRequest : RustObject {
 		public Str Name();
@@ -3574,17 +3715,15 @@ namespace Moq {
 		public Str Name();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void WriteFrame(Timestamp timestamp, ReadOnlySpan<byte> frame);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public void WriteFrame(FrameFrame frame);
 		public TrackFinished Finish();
 		public TrackFinished Fail(Error err);
 		public void FinishAt(TrackPosition end);
-		public void StartAt(ulong? key);
-		public void SkipGroups(RangeU64 groups);
 		public TrackPosition? Finished();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
+		public void Abandon();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
 		public TrackPosition? Largest();
@@ -3627,23 +3766,32 @@ namespace Moq {
 		public static bool operator !=(TrackSubscription? a, TrackSubscription? b);
 		public string Debug();
 		public static TrackSubscription Default();
-		public sbyte Priority { get; set; }
-		public TrackDelay Delay { get; set; }
 		public TrackRange[] Ranges { get; set; }
-		public TrackOrder Order { get; set; }
-		public TrackSubscription WithPriority(sbyte priority);
-		public TrackSubscription WithDelay(TrackDelay delay);
 		public TrackSubscription WithRanges(TrackRange[] ranges);
-		public TrackSubscription WithOrder(TrackOrder order);
 	}
-	public sealed unsafe partial class TrackFill : RustObject {
+	public sealed unsafe partial class TrackFillGroups : RustObject {
+		public TrackFillGroups Clone();
+		public TrackPosition Start();
+		public ulong Floor();
+		public bool IsTimeStart();
+		public ulong FrameStart(ulong key);
+		public ulong End();
+		public sbyte Priority();
+		public TrackOrder Order();
+		public GroupProducer? Accept(ulong key, TrackInfo? info);
+		public void DropGroups(RangeU64 groups);
+		public void RefuseGroups(RangeU64 groups, Error err);
+		public bool IsWanted(ulong key);
+		public ValueTask Unwanted(ulong key, CancellationToken cancellationToken = default);
+		public ulong? Wanted();
+		public ValueTask<ulong?> WantedChanged(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class OriginFollowing : RustObject {
 		public ValueTask<BroadcastConsumer?> Available(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class OriginClaim : RustObject {
 		public OriginClaim Clone();
-		public Instance Instance();
+		public Identity Identity();
 		public void Announce();
 		public void Withdraw();
 		public bool IsAnnounced();
@@ -3666,15 +3814,15 @@ namespace Moq {
 		public OriginConfig Clone();
 		public string Debug();
 		public static OriginConfig Default();
-		public NonZeroU64 Node { get; set; }
 		public NonZeroUsize MaxHops { get; set; }
 		public CachePool Pool { get; set; }
 		public Duration? CacheDuration { get; set; }
-		public static OriginConfig New(NonZeroU64 node);
+		public bool Proxy { get; set; }
 	}
 	public sealed unsafe partial class OriginConsumer : RustObject {
 		public OriginConsumer Clone();
 		public NonZeroU64 Node();
+		public OriginConsumer Local();
 		public OriginConsumer WithHidden(bool hidden);
 		public OriginConsumer Covering();
 		public OriginConsumer Exclude(Str prefix);
@@ -3682,11 +3830,11 @@ namespace Moq {
 		public AnnounceConsumer Announced();
 		public OriginRoutes Routes();
 		public OriginConsumer Consume();
-		public OriginFollowing Follow(Str path, Instance? instance);
-		public OriginConsumer Scope(Str root, Patterns patterns);
-		public ValueTask<BroadcastConsumer> Request(Str path, Instance? instance, CancellationToken cancellationToken = default);
+		public OriginFollowing Follow(Str path, Identity? identity);
+		public OriginConsumer Scope(Str root, Prefixes prefixes);
+		public ValueTask<BroadcastConsumer> Request(Str path, Identity? identity, CancellationToken cancellationToken = default);
 		public Path Root();
-		public Patterns Allowed();
+		public Prefixes Allowed();
 		public Path Absolute(Str path);
 	}
 	public sealed unsafe partial class OriginDriver : RustObject {
@@ -3698,18 +3846,17 @@ namespace Moq {
 		public OriginProducer WithStats(StatsSession session);
 		public OriginProducer WithLink(OriginLink link);
 		public OriginProducer WithPriority(OriginPriority priority);
-		public OriginProducer WithProxy(bool proxy);
 		public OriginConfig Config();
 		public NonZeroU64 Node();
 		public bool IsOwn(NonZeroU64 id);
 		public OriginRoute Route(Str path, OriginRouteOptions options);
 		public OriginClaim Claim(Str prefix, OriginRouteOptions options);
-		public OriginProducer Scope(Str root, Patterns patterns);
+		public OriginProducer Scope(Str root, Prefixes prefixes);
 		public OriginProducer Exclude(Str prefix);
 		public OriginProducer Mount(Str at, Str target);
 		public OriginConsumer Consume();
 		public Path Root();
-		public Patterns Allowed();
+		public Prefixes Allowed();
 		public Path Absolute(Str path);
 	}
 	public sealed unsafe partial class OriginRequest : RustObject {
@@ -3718,11 +3865,12 @@ namespace Moq {
 		public void ServeProducer(BroadcastProducer broadcast);
 		public void ServeConsumer(BroadcastConsumer broadcast);
 		public void Reject(Error err);
+		public ValueTask Unwanted(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class OriginRoute : RustObject {
 		public OriginRoute Clone();
 		public BroadcastProducer Broadcast();
-		public Instance Instance();
+		public Identity Identity();
 		public void Announce();
 		public void Withdraw();
 		public bool IsAnnounced();
@@ -3737,9 +3885,10 @@ namespace Moq {
 		public static bool operator ==(OriginRouteInfo? a, OriginRouteInfo? b);
 		public static bool operator !=(OriginRouteInfo? a, OriginRouteInfo? b);
 		public string Debug();
-		public Instance Instance();
+		public Identity Identity();
 		public OriginCost Cost();
 		public bool Available();
+		public bool Draining();
 	}
 	public sealed unsafe partial class OriginRouteOptions : RustObject {
 		public OriginRouteOptions Clone();
@@ -3748,7 +3897,7 @@ namespace Moq {
 		public static OriginRouteOptions Hidden();
 		public OriginRouteOptions WithCost(OriginCost cost);
 		public OriginRouteOptions WithAuth(AuthCredential auth);
-		public OriginRouteOptions WithInstance(Instance instance, ulong epoch);
+		public OriginRouteOptions WithIdentity(Identity identity, ulong epoch);
 	}
 	public sealed unsafe partial class OriginRouteEvent : RustObject {
 		public OriginRouteEvent Clone();
@@ -3782,7 +3931,6 @@ namespace Moq {
 		public AnnounceAnnounce Clone();
 		public string Debug();
 		public Path Prefix { get; set; }
-		public Pattern[]? Captures { get; set; }
 		public OriginRouteInfo Route { get; set; }
 	}
 	public sealed unsafe partial class HangStatsSnapshot : RustObject, IEquatable<HangStatsSnapshot> {
@@ -3796,6 +3944,19 @@ namespace Moq {
 		public static HangStatsSnapshot Default();
 		public HangStatsTransport Transport { get; set; }
 		public (Str, HangStatsRendition)[] Renditions { get; set; }
+	}
+	public sealed unsafe partial class HangStatsSnapshotString : RustObject, IEquatable<HangStatsSnapshotString> {
+		public HangStatsSnapshotString Clone();
+		public bool Equals(HangStatsSnapshotString? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangStatsSnapshotString? a, HangStatsSnapshotString? b);
+		public static bool operator !=(HangStatsSnapshotString? a, HangStatsSnapshotString? b);
+		public string Debug();
+		public static HangStatsSnapshotString Default();
+		public HangStatsTransport Transport { get; set; }
+		public (Str, HangStatsRendition)[] Renditions { get; set; }
+		public Str Ext { get; set; }
 	}
 	public sealed unsafe partial class HangStatsRendition : RustObject, IEquatable<HangStatsRendition> {
 		public HangStatsRendition Clone();
@@ -3825,6 +3986,8 @@ namespace Moq {
 		public ulong? Rate { get; set; }
 		public ulong? LostBytes { get; set; }
 		public ulong? LostPackets { get; set; }
+		public ulong? SentBytes { get; set; }
+		public Duration? Uptime { get; set; }
 		public Duration? Age { get; set; }
 	}
 	public sealed unsafe partial class HangEchoSnapshot : RustObject, IEquatable<HangEchoSnapshot> {
@@ -3838,6 +4001,19 @@ namespace Moq {
 		public static HangEchoSnapshot Default();
 		public HangStatsTransport Transport { get; set; }
 		public (Str, HangEchoRendition)[] Renditions { get; set; }
+	}
+	public sealed unsafe partial class HangEchoSnapshotString : RustObject, IEquatable<HangEchoSnapshotString> {
+		public HangEchoSnapshotString Clone();
+		public bool Equals(HangEchoSnapshotString? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangEchoSnapshotString? a, HangEchoSnapshotString? b);
+		public static bool operator !=(HangEchoSnapshotString? a, HangEchoSnapshotString? b);
+		public string Debug();
+		public static HangEchoSnapshotString Default();
+		public HangStatsTransport Transport { get; set; }
+		public (Str, HangEchoRendition)[] Renditions { get; set; }
+		public Str Ext { get; set; }
 	}
 	public sealed unsafe partial class HangEchoRendition : RustObject, IEquatable<HangEchoRendition> {
 		public HangEchoRendition Clone();
@@ -3870,6 +4046,148 @@ namespace Moq {
 		public ClockWall Wall { get; set; }
 		public static HangEchoArrival New(Timestamp timestamp, ClockWall wall);
 	}
+	public sealed unsafe partial class HangHealthObserver : RustObject, IEquatable<HangHealthObserver> {
+		public HangHealthObserver Clone();
+		public bool Equals(HangHealthObserver? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthObserver? a, HangHealthObserver? b);
+		public static bool operator !=(HangHealthObserver? a, HangHealthObserver? b);
+		public string Debug();
+		public Path Path { get; set; }
+		public Identity? Identity { get; set; }
+		public static HangHealthObserver New(Path path, Identity? identity);
+	}
+	public sealed unsafe partial class HangHealthReportEchoSnapshotString : RustObject, IEquatable<HangHealthReportEchoSnapshotString> {
+		public HangHealthReportEchoSnapshotString Clone();
+		public bool Equals(HangHealthReportEchoSnapshotString? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthReportEchoSnapshotString? a, HangHealthReportEchoSnapshotString? b);
+		public static bool operator !=(HangHealthReportEchoSnapshotString? a, HangHealthReportEchoSnapshotString? b);
+		public string Debug();
+		public HangHealthObserver Observer { get; set; }
+		public HangEchoSnapshotString Snapshot { get; set; }
+		public static HangHealthReportEchoSnapshotString New(HangHealthObserver observer, HangEchoSnapshotString snapshot);
+	}
+	public sealed unsafe partial class HangHealthReportStatsSnapshotString : RustObject, IEquatable<HangHealthReportStatsSnapshotString> {
+		public HangHealthReportStatsSnapshotString Clone();
+		public bool Equals(HangHealthReportStatsSnapshotString? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthReportStatsSnapshotString? a, HangHealthReportStatsSnapshotString? b);
+		public static bool operator !=(HangHealthReportStatsSnapshotString? a, HangHealthReportStatsSnapshotString? b);
+		public string Debug();
+		public HangHealthObserver Observer { get; set; }
+		public HangStatsSnapshotString Snapshot { get; set; }
+		public static HangHealthReportStatsSnapshotString New(HangHealthObserver observer, HangStatsSnapshotString snapshot);
+	}
+	public sealed unsafe partial class HangHealthThresholds : RustObject, IEquatable<HangHealthThresholds> {
+		public HangHealthThresholds Clone();
+		public bool Equals(HangHealthThresholds? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthThresholds? a, HangHealthThresholds? b);
+		public static bool operator !=(HangHealthThresholds? a, HangHealthThresholds? b);
+		public string Debug();
+		public static HangHealthThresholds Default();
+		public Duration Stale { get; set; }
+		public HangHealthTransportThresholds Transport { get; set; }
+		public HangHealthPublisherThresholds Publisher { get; set; }
+		public HangHealthViewerThresholds Viewer { get; set; }
+	}
+	public sealed unsafe partial class HangHealthTransportThresholds : RustObject, IEquatable<HangHealthTransportThresholds> {
+		public HangHealthTransportThresholds Clone();
+		public bool Equals(HangHealthTransportThresholds? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthTransportThresholds? a, HangHealthTransportThresholds? b);
+		public static bool operator !=(HangHealthTransportThresholds? a, HangHealthTransportThresholds? b);
+		public string Debug();
+		public HangHealthLimitsDuration Rtt { get; set; }
+		public HangHealthLimitsF64 Loss { get; set; }
+		public HangHealthLimitsF64 Headroom { get; set; }
+	}
+	public sealed unsafe partial class HangHealthPublisherThresholds : RustObject, IEquatable<HangHealthPublisherThresholds> {
+		public HangHealthPublisherThresholds Clone();
+		public bool Equals(HangHealthPublisherThresholds? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthPublisherThresholds? a, HangHealthPublisherThresholds? b);
+		public static bool operator !=(HangHealthPublisherThresholds? a, HangHealthPublisherThresholds? b);
+		public string Debug();
+		public HangHealthLimitsF64 Skipped { get; set; }
+	}
+	public sealed unsafe partial class HangHealthViewerThresholds : RustObject, IEquatable<HangHealthViewerThresholds> {
+		public HangHealthViewerThresholds Clone();
+		public bool Equals(HangHealthViewerThresholds? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthViewerThresholds? a, HangHealthViewerThresholds? b);
+		public static bool operator !=(HangHealthViewerThresholds? a, HangHealthViewerThresholds? b);
+		public string Debug();
+		public HangHealthLimitsF64 Late { get; set; }
+		public HangHealthLimitsF64 Errors { get; set; }
+		public HangHealthLimitsF64 Stalled { get; set; }
+	}
+	public sealed unsafe partial class HangHealthEvidence : RustObject, IEquatable<HangHealthEvidence> {
+		public HangHealthEvidence Clone();
+		public bool Equals(HangHealthEvidence? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthEvidence? a, HangHealthEvidence? b);
+		public static bool operator !=(HangHealthEvidence? a, HangHealthEvidence? b);
+		public string Debug();
+		public HangHealthInput Input { get; set; }
+		public double? Value { get; set; }
+		public HangHealthVerdict Verdict { get; set; }
+	}
+	public sealed unsafe partial class HangHealthConnection : RustObject, IEquatable<HangHealthConnection> {
+		public HangHealthConnection Clone();
+		public bool Equals(HangHealthConnection? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthConnection? a, HangHealthConnection? b);
+		public static bool operator !=(HangHealthConnection? a, HangHealthConnection? b);
+		public string Debug();
+		public static HangHealthConnection Default();
+		public HangHealthVerdict Verdict { get; set; }
+		public HangHealthEvidence[] Evidence { get; set; }
+		public bool Stale { get; set; }
+		public ulong? LostBytes { get; set; }
+		public ulong? LostPackets { get; set; }
+	}
+	public sealed unsafe partial class HangHealthRendition : RustObject, IEquatable<HangHealthRendition> {
+		public HangHealthRendition Clone();
+		public bool Equals(HangHealthRendition? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangHealthRendition? a, HangHealthRendition? b);
+		public static bool operator !=(HangHealthRendition? a, HangHealthRendition? b);
+		public string Debug();
+		public static HangHealthRendition Default();
+		public HangHealthVerdict Verdict { get; set; }
+		public HangHealthEvidence[] Evidence { get; set; }
+		public ulong? Frames { get; set; }
+		public ulong? Bytes { get; set; }
+		public ulong? Bitrate { get; set; }
+	}
+	public sealed unsafe partial class HangCatalog_Extra_ : RustObject, IEquatable<HangCatalog_Extra_> {
+		public HangCatalog_Extra_ Clone();
+		public bool Equals(HangCatalog_Extra_? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(HangCatalog_Extra_? a, HangCatalog_Extra_? b);
+		public static bool operator !=(HangCatalog_Extra_? a, HangCatalog_Extra_? b);
+		public string Debug();
+		public static HangCatalog_Extra_ Default();
+		public Json? Get(Str name);
+		public (Str, Json)[] Iter();
+		public nuint Len();
+		public bool IsEmpty();
+		public void Set(Str name, Json value);
+		public Json? Remove(Str name);
+	}
 	public sealed unsafe partial class HangCatalogSkipped : RustObject, IEquatable<HangCatalogSkipped> {
 		public HangCatalogSkipped Clone();
 		public bool Equals(HangCatalogSkipped? other);
@@ -3890,6 +4208,7 @@ namespace Moq {
 	}
 	public sealed unsafe partial class HangCatalogConsumer : RustObject {
 		public static HangCatalogConsumer New(TrackConsumer track, Duration delay);
+		public ValueTask<TrackInfo> PollInfo(CancellationToken cancellationToken = default);
 		public ValueTask<MoqJsonTimedCatalog?> PollNext(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class HangCatalogAudio : RustObject, IEquatable<HangCatalogAudio> {
@@ -3918,7 +4237,6 @@ namespace Moq {
 		public string Debug();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public Str? Label { get; set; }
 		public HangCatalogAudioCodec Codec { get; set; }
 		public uint SampleRate { get; set; }
@@ -3958,7 +4276,6 @@ namespace Moq {
 		public string Debug();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public HangCatalogMode Mode { get; set; }
 		public Str? Mime { get; set; }
 		public ulong? Bitrate { get; set; }
@@ -3997,7 +4314,6 @@ namespace Moq {
 		public static bool operator !=(HangCatalogInclude? a, HangCatalogInclude? b);
 		public string Debug();
 		public PathRelative Broadcast { get; set; }
-		public Instance? Instance { get; set; }
 		public static HangCatalogInclude New(PathRelative broadcast);
 	}
 	public sealed unsafe partial class HangCatalogJson : RustObject, IEquatable<HangCatalogJson> {
@@ -4024,7 +4340,6 @@ namespace Moq {
 		public string Debug();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public HangCatalogMode Mode { get; set; }
 		public Str? Schema { get; set; }
 		public ulong? Bitrate { get; set; }
@@ -4068,7 +4383,6 @@ namespace Moq {
 		public string Debug();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public HangCatalogTextFormat Format { get; set; }
 		public HangCatalogTextRole Role { get; set; }
 		public Str? Lang { get; set; }
@@ -4135,6 +4449,7 @@ namespace Moq {
 		public bool IsEmpty();
 		public (Str, HangCatalogVideoConfig)[] Enabled();
 		public (Str, HangCatalogVideoConfig)[] Ranked();
+		public HangCatalogOrientation? Orientation(HangCatalogVideoConfig config);
 		public void SetProperties(HangCatalogVideoProperties properties);
 	}
 	public sealed unsafe partial class HangCatalogVideoProperties : RustObject, IEquatable<HangCatalogVideoProperties> {
@@ -4160,7 +4475,6 @@ namespace Moq {
 		public string Debug();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public Str? Label { get; set; }
 		public HangCatalogVideoCodec Codec { get; set; }
 		public Bytes? Description { get; set; }
@@ -4214,7 +4528,7 @@ namespace Moq {
 	public sealed unsafe partial class MuxCatalogConfig : RustObject {
 		public MuxCatalogConfig Clone();
 		public static MuxCatalogConfig Default();
-		public MuxCatalogConfigExtra WithCatalogExtra(HangCatalogExtra catalog);
+		public MuxCatalogConfigExtra WithCatalogExtra(HangCatalog_Extra catalog);
 		public MuxCatalogConfigExt WithCatalogExt(HangCatalogExt catalog);
 		public MuxCatalogConfig WithCatalogUnit(HangCatalog catalog);
 		public MuxCatalogConfig WithClock(MuxClock clock);
@@ -4223,7 +4537,7 @@ namespace Moq {
 	}
 	public sealed unsafe partial class MuxCatalogConfigExtra : RustObject {
 		public MuxCatalogConfigExtra Clone();
-		public MuxCatalogConfigExtra WithCatalogExtra(HangCatalogExtra catalog);
+		public MuxCatalogConfigExtra WithCatalogExtra(HangCatalog_Extra catalog);
 		public MuxCatalogConfigExt WithCatalogExt(HangCatalogExt catalog);
 		public MuxCatalogConfig WithCatalogUnit(HangCatalog catalog);
 		public MuxCatalogConfigExtra WithClock(MuxClock clock);
@@ -4232,7 +4546,7 @@ namespace Moq {
 	}
 	public sealed unsafe partial class MuxCatalogConfigExt : RustObject {
 		public MuxCatalogConfigExt Clone();
-		public MuxCatalogConfigExtra WithCatalogExtra(HangCatalogExtra catalog);
+		public MuxCatalogConfigExtra WithCatalogExtra(HangCatalog_Extra catalog);
 		public MuxCatalogConfigExt WithCatalogExt(HangCatalogExt catalog);
 		public MuxCatalogConfig WithCatalogUnit(HangCatalog catalog);
 		public MuxCatalogConfigExt WithClock(MuxClock clock);
@@ -4270,7 +4584,7 @@ namespace Moq {
 		public HangCatalogStats? Stats { get; set; }
 		public HangCatalogEcho? Echo { get; set; }
 		public (Str, HangCatalogInclude)[] Include { get; set; }
-		public MuxCatalogHangExtra Ext { get; set; }
+		public HangCatalog_Extra_ Ext { get; set; }
 		public HangCatalogSkipped Skipped { get; set; }
 		public void CheckRenditions();
 		public HangCatalog WithoutExt();
@@ -4302,29 +4616,41 @@ namespace Moq {
 		public static MuxCatalogProducer New(BroadcastProducer broadcast, MuxCatalogConfig config);
 		public TrackInfo TrackInfo(sbyte priority);
 		public Timestamp Timestamp(Timestamp? hint);
-		public void Mutate(Action<HangCatalog> f);
-		public MuxCatalogGuard Modify();
+		public void Mutate(Action<HangCatalog> f, Timestamp timestamp);
+		public MuxCatalogGuard Modify(Timestamp timestamp);
+		public Timestamp NextTimestamp();
 		public HangCatalog Snapshot();
 		public MuxClock Clock();
 		public MuxCatalogTimebase Timebase();
 		public MuxCatalogReserved Reserve();
-		public MuxContainerProducerContainerVideoConfig VideoContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireVideoConfig VideoHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig VideoCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig VideoFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLegacyWireVideoConfig VideoLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireVideoConfig VideoLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig AudioContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireVideoConfig VideoRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig AudioHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig AudioCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerFmp4WireAudioConfig AudioFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLegacyWireAudioConfig AudioLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireAudioConfig AudioLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TextContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireAudioConfig AudioRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TextHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TextCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireTextConfig TextFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLegacyWireTextConfig TextLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLocWireTextConfig TextLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
-		public MuxContainerProducerContainerJsonConfig TrackContainerJsonConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogJsonConfig? config);
-		public MuxContainerProducerContainerBinaryConfig TrackContainerBinaryConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogBinaryConfig? config);
-		public MuxContainerProducerContainerVideoConfig TrackContainerVideoConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig TrackContainerAudioConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TrackContainerTextConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireTextConfig TextRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerHangWireJsonConfig TrackHangWireJsonConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerHangWireBinaryConfig TrackHangWireBinaryConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerHangWireVideoConfig TrackHangWireVideoConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig TrackHangWireAudioConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TrackHangWireTextConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireJsonConfig TrackCtsWireJsonConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerCtsWireBinaryConfig TrackCtsWireBinaryConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig TrackCtsWireVideoConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig TrackCtsWireAudioConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TrackCtsWireTextConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireJsonConfig TrackFmp4WireJsonConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogJsonConfig? config);
 		public MuxContainerProducerFmp4WireBinaryConfig TrackFmp4WireBinaryConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogBinaryConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig TrackFmp4WireVideoConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
@@ -4340,6 +4666,11 @@ namespace Moq {
 		public MuxContainerProducerLocWireVideoConfig TrackLocWireVideoConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireAudioConfig TrackLocWireAudioConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireTextConfig TrackLocWireTextConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireJsonConfig TrackRawWireJsonConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerRawWireBinaryConfig TrackRawWireBinaryConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerRawWireVideoConfig TrackRawWireVideoConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerRawWireAudioConfig TrackRawWireAudioConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireTextConfig TrackRawWireTextConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
 		public bool IsClaimedJsonConfig(Str name);
 		public bool IsClaimedBinaryConfig(Str name);
 		public bool IsClaimedVideoConfig(Str name);
@@ -4359,29 +4690,41 @@ namespace Moq {
 		public static MuxCatalogProducerExtra New(BroadcastProducer broadcast, MuxCatalogConfigExtra config);
 		public TrackInfo TrackInfo(sbyte priority);
 		public Timestamp Timestamp(Timestamp? hint);
-		public void Mutate(Action<HangCatalogExtra> f);
-		public MuxCatalogGuardExtra Modify();
-		public HangCatalogExtra Snapshot();
+		public void Mutate(Action<HangCatalog_Extra> f, Timestamp timestamp);
+		public MuxCatalogGuardExtra Modify(Timestamp timestamp);
+		public Timestamp NextTimestamp();
+		public HangCatalog_Extra Snapshot();
 		public MuxClock Clock();
 		public MuxCatalogTimebaseExtra Timebase();
 		public MuxCatalogReservedExtra Reserve();
-		public MuxContainerProducerContainerVideoConfig VideoContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireVideoConfig VideoHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig VideoCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig VideoFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLegacyWireVideoConfig VideoLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireVideoConfig VideoLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig AudioContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireVideoConfig VideoRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig AudioHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig AudioCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerFmp4WireAudioConfig AudioFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLegacyWireAudioConfig AudioLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireAudioConfig AudioLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TextContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireAudioConfig AudioRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TextHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TextCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireTextConfig TextFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLegacyWireTextConfig TextLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLocWireTextConfig TextLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
-		public MuxContainerProducerContainerJsonConfig TrackContainerJsonConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogJsonConfig? config);
-		public MuxContainerProducerContainerBinaryConfig TrackContainerBinaryConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogBinaryConfig? config);
-		public MuxContainerProducerContainerVideoConfig TrackContainerVideoConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig TrackContainerAudioConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TrackContainerTextConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireTextConfig TextRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerHangWireJsonConfig TrackHangWireJsonConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerHangWireBinaryConfig TrackHangWireBinaryConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerHangWireVideoConfig TrackHangWireVideoConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig TrackHangWireAudioConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TrackHangWireTextConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireJsonConfig TrackCtsWireJsonConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerCtsWireBinaryConfig TrackCtsWireBinaryConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig TrackCtsWireVideoConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig TrackCtsWireAudioConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TrackCtsWireTextConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireJsonConfig TrackFmp4WireJsonConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogJsonConfig? config);
 		public MuxContainerProducerFmp4WireBinaryConfig TrackFmp4WireBinaryConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogBinaryConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig TrackFmp4WireVideoConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
@@ -4397,6 +4740,11 @@ namespace Moq {
 		public MuxContainerProducerLocWireVideoConfig TrackLocWireVideoConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireAudioConfig TrackLocWireAudioConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireTextConfig TrackLocWireTextConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireJsonConfig TrackRawWireJsonConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerRawWireBinaryConfig TrackRawWireBinaryConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerRawWireVideoConfig TrackRawWireVideoConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerRawWireAudioConfig TrackRawWireAudioConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireTextConfig TrackRawWireTextConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
 		public bool IsClaimedJsonConfig(Str name);
 		public bool IsClaimedBinaryConfig(Str name);
 		public bool IsClaimedVideoConfig(Str name);
@@ -4416,29 +4764,41 @@ namespace Moq {
 		public static MuxCatalogProducerExt New(BroadcastProducer broadcast, MuxCatalogConfigExt config);
 		public TrackInfo TrackInfo(sbyte priority);
 		public Timestamp Timestamp(Timestamp? hint);
-		public void Mutate(Action<HangCatalogExt> f);
-		public MuxCatalogGuardExt Modify();
+		public void Mutate(Action<HangCatalogExt> f, Timestamp timestamp);
+		public MuxCatalogGuardExt Modify(Timestamp timestamp);
+		public Timestamp NextTimestamp();
 		public HangCatalogExt Snapshot();
 		public MuxClock Clock();
 		public MuxCatalogTimebaseExt Timebase();
 		public MuxCatalogReservedExt Reserve();
-		public MuxContainerProducerContainerVideoConfig VideoContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireVideoConfig VideoHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig VideoCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig VideoFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLegacyWireVideoConfig VideoLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireVideoConfig VideoLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig AudioContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireVideoConfig VideoRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig AudioHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig AudioCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerFmp4WireAudioConfig AudioFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLegacyWireAudioConfig AudioLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireAudioConfig AudioLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TextContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireAudioConfig AudioRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TextHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TextCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireTextConfig TextFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLegacyWireTextConfig TextLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLocWireTextConfig TextLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
-		public MuxContainerProducerContainerJsonConfig TrackContainerJsonConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogJsonConfig? config);
-		public MuxContainerProducerContainerBinaryConfig TrackContainerBinaryConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogBinaryConfig? config);
-		public MuxContainerProducerContainerVideoConfig TrackContainerVideoConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig TrackContainerAudioConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TrackContainerTextConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireTextConfig TextRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerHangWireJsonConfig TrackHangWireJsonConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerHangWireBinaryConfig TrackHangWireBinaryConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerHangWireVideoConfig TrackHangWireVideoConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig TrackHangWireAudioConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TrackHangWireTextConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireJsonConfig TrackCtsWireJsonConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerCtsWireBinaryConfig TrackCtsWireBinaryConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig TrackCtsWireVideoConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig TrackCtsWireAudioConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TrackCtsWireTextConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireJsonConfig TrackFmp4WireJsonConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogJsonConfig? config);
 		public MuxContainerProducerFmp4WireBinaryConfig TrackFmp4WireBinaryConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogBinaryConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig TrackFmp4WireVideoConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
@@ -4454,6 +4814,11 @@ namespace Moq {
 		public MuxContainerProducerLocWireVideoConfig TrackLocWireVideoConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireAudioConfig TrackLocWireAudioConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireTextConfig TrackLocWireTextConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireJsonConfig TrackRawWireJsonConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerRawWireBinaryConfig TrackRawWireBinaryConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerRawWireVideoConfig TrackRawWireVideoConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerRawWireAudioConfig TrackRawWireAudioConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireTextConfig TrackRawWireTextConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
 		public bool IsClaimedJsonConfig(Str name);
 		public bool IsClaimedBinaryConfig(Str name);
 		public bool IsClaimedVideoConfig(Str name);
@@ -4470,40 +4835,51 @@ namespace Moq {
 	}
 	public sealed unsafe partial class MuxCatalogTimebase : RustObject {
 		public MuxCatalogTimebase Clone();
-		public MuxCatalogReserved Reserve();
 		public void Place(Timestamp pts, ClockWall wall);
+		public Timestamp Shift(Timestamp pts);
 	}
 	public sealed unsafe partial class MuxCatalogTimebaseExtra : RustObject {
 		public MuxCatalogTimebaseExtra Clone();
-		public MuxCatalogReservedExtra Reserve();
 		public void Place(Timestamp pts, ClockWall wall);
+		public Timestamp Shift(Timestamp pts);
 	}
 	public sealed unsafe partial class MuxCatalogTimebaseExt : RustObject {
 		public MuxCatalogTimebaseExt Clone();
-		public MuxCatalogReservedExt Reserve();
 		public void Place(Timestamp pts, ClockWall wall);
+		public Timestamp Shift(Timestamp pts);
 	}
 	public sealed unsafe partial class MuxCatalogReserved : RustObject {
 		public MuxCatalogReserved Clone();
 		public MuxCatalogReserved WithInterval(Duration? interval);
 		public TrackInfo TrackInfo(sbyte priority);
-		public MuxContainerProducerContainerVideoConfig VideoContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireVideoConfig VideoHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig VideoCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig VideoFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLegacyWireVideoConfig VideoLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireVideoConfig VideoLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig AudioContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireVideoConfig VideoRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig AudioHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig AudioCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerFmp4WireAudioConfig AudioFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLegacyWireAudioConfig AudioLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireAudioConfig AudioLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TextContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireAudioConfig AudioRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TextHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TextCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireTextConfig TextFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLegacyWireTextConfig TextLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLocWireTextConfig TextLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
-		public MuxContainerProducerContainerJsonConfig TrackContainerJsonConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogJsonConfig? config);
-		public MuxContainerProducerContainerBinaryConfig TrackContainerBinaryConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogBinaryConfig? config);
-		public MuxContainerProducerContainerVideoConfig TrackContainerVideoConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig TrackContainerAudioConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TrackContainerTextConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireTextConfig TextRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerHangWireJsonConfig TrackHangWireJsonConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerHangWireBinaryConfig TrackHangWireBinaryConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerHangWireVideoConfig TrackHangWireVideoConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig TrackHangWireAudioConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TrackHangWireTextConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireJsonConfig TrackCtsWireJsonConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerCtsWireBinaryConfig TrackCtsWireBinaryConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig TrackCtsWireVideoConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig TrackCtsWireAudioConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TrackCtsWireTextConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireJsonConfig TrackFmp4WireJsonConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogJsonConfig? config);
 		public MuxContainerProducerFmp4WireBinaryConfig TrackFmp4WireBinaryConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogBinaryConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig TrackFmp4WireVideoConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
@@ -4519,29 +4895,45 @@ namespace Moq {
 		public MuxContainerProducerLocWireVideoConfig TrackLocWireVideoConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireAudioConfig TrackLocWireAudioConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireTextConfig TrackLocWireTextConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireJsonConfig TrackRawWireJsonConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerRawWireBinaryConfig TrackRawWireBinaryConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerRawWireVideoConfig TrackRawWireVideoConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerRawWireAudioConfig TrackRawWireAudioConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireTextConfig TrackRawWireTextConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
 		public Timestamp Timestamp(Timestamp? hint);
 	}
 	public sealed unsafe partial class MuxCatalogReservedExtra : RustObject {
 		public MuxCatalogReservedExtra Clone();
 		public MuxCatalogReservedExtra WithInterval(Duration? interval);
 		public TrackInfo TrackInfo(sbyte priority);
-		public MuxContainerProducerContainerVideoConfig VideoContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireVideoConfig VideoHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig VideoCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig VideoFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLegacyWireVideoConfig VideoLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireVideoConfig VideoLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig AudioContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireVideoConfig VideoRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig AudioHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig AudioCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerFmp4WireAudioConfig AudioFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLegacyWireAudioConfig AudioLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireAudioConfig AudioLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TextContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireAudioConfig AudioRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TextHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TextCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireTextConfig TextFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLegacyWireTextConfig TextLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLocWireTextConfig TextLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
-		public MuxContainerProducerContainerJsonConfig TrackContainerJsonConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogJsonConfig? config);
-		public MuxContainerProducerContainerBinaryConfig TrackContainerBinaryConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogBinaryConfig? config);
-		public MuxContainerProducerContainerVideoConfig TrackContainerVideoConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig TrackContainerAudioConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TrackContainerTextConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireTextConfig TextRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerHangWireJsonConfig TrackHangWireJsonConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerHangWireBinaryConfig TrackHangWireBinaryConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerHangWireVideoConfig TrackHangWireVideoConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig TrackHangWireAudioConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TrackHangWireTextConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireJsonConfig TrackCtsWireJsonConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerCtsWireBinaryConfig TrackCtsWireBinaryConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig TrackCtsWireVideoConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig TrackCtsWireAudioConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TrackCtsWireTextConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireJsonConfig TrackFmp4WireJsonConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogJsonConfig? config);
 		public MuxContainerProducerFmp4WireBinaryConfig TrackFmp4WireBinaryConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogBinaryConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig TrackFmp4WireVideoConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
@@ -4557,29 +4949,45 @@ namespace Moq {
 		public MuxContainerProducerLocWireVideoConfig TrackLocWireVideoConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireAudioConfig TrackLocWireAudioConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireTextConfig TrackLocWireTextConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireJsonConfig TrackRawWireJsonConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerRawWireBinaryConfig TrackRawWireBinaryConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerRawWireVideoConfig TrackRawWireVideoConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerRawWireAudioConfig TrackRawWireAudioConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireTextConfig TrackRawWireTextConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
 		public Timestamp Timestamp(Timestamp? hint);
 	}
 	public sealed unsafe partial class MuxCatalogReservedExt : RustObject {
 		public MuxCatalogReservedExt Clone();
 		public MuxCatalogReservedExt WithInterval(Duration? interval);
 		public TrackInfo TrackInfo(sbyte priority);
-		public MuxContainerProducerContainerVideoConfig VideoContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireVideoConfig VideoHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig VideoCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig VideoFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLegacyWireVideoConfig VideoLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireVideoConfig VideoLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig AudioContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireVideoConfig VideoRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig AudioHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig AudioCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerFmp4WireAudioConfig AudioFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLegacyWireAudioConfig AudioLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireAudioConfig AudioLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TextContainer(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireAudioConfig AudioRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TextHangWire(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TextCtsWire(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireTextConfig TextFmp4Wire(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLegacyWireTextConfig TextLegacyWire(TrackProducer track, MuxContainerLegacyWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerLocWireTextConfig TextLocWire(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
-		public MuxContainerProducerContainerJsonConfig TrackContainerJsonConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogJsonConfig? config);
-		public MuxContainerProducerContainerBinaryConfig TrackContainerBinaryConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogBinaryConfig? config);
-		public MuxContainerProducerContainerVideoConfig TrackContainerVideoConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogVideoConfig? config);
-		public MuxContainerProducerContainerAudioConfig TrackContainerAudioConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogAudioConfig? config);
-		public MuxContainerProducerContainerTextConfig TrackContainerTextConfig(TrackProducer track, MuxCatalogHangContainer container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireTextConfig TextRawWire(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerHangWireJsonConfig TrackHangWireJsonConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerHangWireBinaryConfig TrackHangWireBinaryConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerHangWireVideoConfig TrackHangWireVideoConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerHangWireAudioConfig TrackHangWireAudioConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerHangWireTextConfig TrackHangWireTextConfig(TrackProducer track, MuxCatalogHangWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerCtsWireJsonConfig TrackCtsWireJsonConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerCtsWireBinaryConfig TrackCtsWireBinaryConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerCtsWireVideoConfig TrackCtsWireVideoConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerCtsWireAudioConfig TrackCtsWireAudioConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerCtsWireTextConfig TrackCtsWireTextConfig(TrackProducer track, MuxContainerCtsWire container, HangCatalogTextConfig? config);
 		public MuxContainerProducerFmp4WireJsonConfig TrackFmp4WireJsonConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogJsonConfig? config);
 		public MuxContainerProducerFmp4WireBinaryConfig TrackFmp4WireBinaryConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogBinaryConfig? config);
 		public MuxContainerProducerFmp4WireVideoConfig TrackFmp4WireVideoConfig(TrackProducer track, MuxContainerFmp4Wire container, HangCatalogVideoConfig? config);
@@ -4595,6 +5003,11 @@ namespace Moq {
 		public MuxContainerProducerLocWireVideoConfig TrackLocWireVideoConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogVideoConfig? config);
 		public MuxContainerProducerLocWireAudioConfig TrackLocWireAudioConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogAudioConfig? config);
 		public MuxContainerProducerLocWireTextConfig TrackLocWireTextConfig(TrackProducer track, MuxContainerLocWire container, HangCatalogTextConfig? config);
+		public MuxContainerProducerRawWireJsonConfig TrackRawWireJsonConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogJsonConfig? config);
+		public MuxContainerProducerRawWireBinaryConfig TrackRawWireBinaryConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogBinaryConfig? config);
+		public MuxContainerProducerRawWireVideoConfig TrackRawWireVideoConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogVideoConfig? config);
+		public MuxContainerProducerRawWireAudioConfig TrackRawWireAudioConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogAudioConfig? config);
+		public MuxContainerProducerRawWireTextConfig TrackRawWireTextConfig(TrackProducer track, MuxContainerRawWire container, HangCatalogTextConfig? config);
 		public Timestamp Timestamp(Timestamp? hint);
 	}
 	public sealed unsafe partial class MuxCatalogVideoHint : RustObject, IEquatable<MuxCatalogVideoHint> {
@@ -4622,14 +5035,25 @@ namespace Moq {
 		public int Preference { get; set; }
 		public void Apply(HangCatalogVideoConfig config);
 	}
-	public sealed unsafe partial class MuxContainerConsumerContainer : RustObject {
-		public static MuxContainerConsumerContainer New(TrackSubscriber track, MuxCatalogHangContainer format);
+	public sealed unsafe partial class MuxContainerRead : RustObject {
+		public MuxContainerRead Clone();
+		public string Debug();
+	}
+	public sealed unsafe partial class MuxContainerConsumerHangWire : RustObject {
+		public static MuxContainerConsumerHangWire New(TrackSubscriber track, MuxCatalogHangWire format);
 		public ClockInstant? Arrival();
 		public ClockInstant? Backlog();
 		public ValueTask<MuxContainerRead?> Read(CancellationToken cancellationToken = default);
 		public bool IsSkipped(RangeU64 groups);
-		public void SetDelay(TrackDelay delay);
-		public void SetPlayhead(MuxSyncConsumer playhead);
+		public void SetDelay(MuxContainerDelay delay);
+	}
+	public sealed unsafe partial class MuxContainerConsumerCtsWire : RustObject {
+		public static MuxContainerConsumerCtsWire New(TrackSubscriber track, MuxContainerCtsWire format);
+		public ClockInstant? Arrival();
+		public ClockInstant? Backlog();
+		public ValueTask<MuxContainerRead?> Read(CancellationToken cancellationToken = default);
+		public bool IsSkipped(RangeU64 groups);
+		public void SetDelay(MuxContainerDelay delay);
 	}
 	public sealed unsafe partial class MuxContainerConsumerFmp4Wire : RustObject {
 		public static MuxContainerConsumerFmp4Wire New(TrackSubscriber track, MuxContainerFmp4Wire format);
@@ -4637,8 +5061,7 @@ namespace Moq {
 		public ClockInstant? Backlog();
 		public ValueTask<MuxContainerRead?> Read(CancellationToken cancellationToken = default);
 		public bool IsSkipped(RangeU64 groups);
-		public void SetDelay(TrackDelay delay);
-		public void SetPlayhead(MuxSyncConsumer playhead);
+		public void SetDelay(MuxContainerDelay delay);
 	}
 	public sealed unsafe partial class MuxContainerConsumerLegacyWire : RustObject {
 		public static MuxContainerConsumerLegacyWire New(TrackSubscriber track, MuxContainerLegacyWire format);
@@ -4646,8 +5069,7 @@ namespace Moq {
 		public ClockInstant? Backlog();
 		public ValueTask<MuxContainerRead?> Read(CancellationToken cancellationToken = default);
 		public bool IsSkipped(RangeU64 groups);
-		public void SetDelay(TrackDelay delay);
-		public void SetPlayhead(MuxSyncConsumer playhead);
+		public void SetDelay(MuxContainerDelay delay);
 	}
 	public sealed unsafe partial class MuxContainerConsumerLocWire : RustObject {
 		public static MuxContainerConsumerLocWire New(TrackSubscriber track, MuxContainerLocWire format);
@@ -4655,11 +5077,23 @@ namespace Moq {
 		public ClockInstant? Backlog();
 		public ValueTask<MuxContainerRead?> Read(CancellationToken cancellationToken = default);
 		public bool IsSkipped(RangeU64 groups);
-		public void SetDelay(TrackDelay delay);
-		public void SetPlayhead(MuxSyncConsumer playhead);
+		public void SetDelay(MuxContainerDelay delay);
 	}
-	public sealed unsafe partial class MuxContainerGroupConsumerContainer : RustObject {
-		public static MuxContainerGroupConsumerContainer New(GroupConsumer group, MuxCatalogHangContainer format);
+	public sealed unsafe partial class MuxContainerConsumerRawWire : RustObject {
+		public static MuxContainerConsumerRawWire New(TrackSubscriber track, MuxContainerRawWire format);
+		public ClockInstant? Arrival();
+		public ClockInstant? Backlog();
+		public ValueTask<MuxContainerRead?> Read(CancellationToken cancellationToken = default);
+		public bool IsSkipped(RangeU64 groups);
+		public void SetDelay(MuxContainerDelay delay);
+	}
+	public sealed unsafe partial class MuxContainerGroupConsumerHangWire : RustObject {
+		public static MuxContainerGroupConsumerHangWire New(GroupConsumer group, MuxCatalogHangWire format);
+		public ulong Start();
+		public ValueTask<MuxContainerFrame?> Read(CancellationToken cancellationToken = default);
+	}
+	public sealed unsafe partial class MuxContainerGroupConsumerCtsWire : RustObject {
+		public static MuxContainerGroupConsumerCtsWire New(GroupConsumer group, MuxContainerCtsWire format);
 		public ulong Start();
 		public ValueTask<MuxContainerFrame?> Read(CancellationToken cancellationToken = default);
 	}
@@ -4678,7 +5112,23 @@ namespace Moq {
 		public ulong Start();
 		public ValueTask<MuxContainerFrame?> Read(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxContainerFinishedContainerAudioConfig : RustObject {
+	public sealed unsafe partial class MuxContainerGroupConsumerRawWire : RustObject {
+		public static MuxContainerGroupConsumerRawWire New(GroupConsumer group, MuxContainerRawWire format);
+		public ulong Start();
+		public ValueTask<MuxContainerFrame?> Read(CancellationToken cancellationToken = default);
+	}
+	public sealed unsafe partial class MuxContainerJoin : RustObject {
+		public MuxContainerJoin Clone();
+		public string Debug();
+		public static MuxContainerJoin Default();
+		public static Duration DEFAULT { get; }
+		public static MuxContainerJoin New(Duration span);
+		public Timestamp? Fill(Timestamp start, Timestamp end);
+		public bool Opens(Timestamp start);
+		public bool Full(Timestamp start, Timestamp end);
+		public void Reset();
+	}
+	public sealed unsafe partial class MuxContainerFinishedHangWireAudioConfig : RustObject {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackInfo Info();
@@ -4686,7 +5136,7 @@ namespace Moq {
 		public MuxCatalogEstimate Estimate();
 		public void Abort(Error err);
 	}
-	public sealed unsafe partial class MuxContainerFinishedContainerBinaryConfig : RustObject {
+	public sealed unsafe partial class MuxContainerFinishedHangWireBinaryConfig : RustObject {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackInfo Info();
@@ -4694,7 +5144,7 @@ namespace Moq {
 		public MuxCatalogEstimate Estimate();
 		public void Abort(Error err);
 	}
-	public sealed unsafe partial class MuxContainerFinishedContainerJsonConfig : RustObject {
+	public sealed unsafe partial class MuxContainerFinishedHangWireJsonConfig : RustObject {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackInfo Info();
@@ -4702,7 +5152,7 @@ namespace Moq {
 		public MuxCatalogEstimate Estimate();
 		public void Abort(Error err);
 	}
-	public sealed unsafe partial class MuxContainerFinishedContainerTextConfig : RustObject {
+	public sealed unsafe partial class MuxContainerFinishedHangWireTextConfig : RustObject {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackInfo Info();
@@ -4710,7 +5160,7 @@ namespace Moq {
 		public MuxCatalogEstimate Estimate();
 		public void Abort(Error err);
 	}
-	public sealed unsafe partial class MuxContainerFinishedContainerVideoConfig : RustObject {
+	public sealed unsafe partial class MuxContainerFinishedHangWireVideoConfig : RustObject {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackInfo Info();
@@ -4718,7 +5168,55 @@ namespace Moq {
 		public MuxCatalogEstimate Estimate();
 		public void Abort(Error err);
 	}
-	public sealed unsafe partial class MuxContainerFinishedContainer : RustObject {
+	public sealed unsafe partial class MuxContainerFinishedHangWire : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedCtsWireAudioConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedCtsWireBinaryConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedCtsWireJsonConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedCtsWireTextConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedCtsWireVideoConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedCtsWire : RustObject {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackInfo Info();
@@ -4870,6 +5368,54 @@ namespace Moq {
 		public MuxCatalogEstimate Estimate();
 		public void Abort(Error err);
 	}
+	public sealed unsafe partial class MuxContainerFinishedRawWireAudioConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedRawWireBinaryConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedRawWireJsonConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedRawWireTextConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedRawWireVideoConfig : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
+	public sealed unsafe partial class MuxContainerFinishedRawWire : RustObject {
+		public Str Name();
+		public TrackDemand Demand();
+		public TrackInfo Info();
+		public TrackSubscriber Consume();
+		public MuxCatalogEstimate Estimate();
+		public void Abort(Error err);
+	}
 	public sealed unsafe partial class MuxContainerGuardUnit : RustObject {
 		public void Commit();
 	}
@@ -4877,7 +5423,6 @@ namespace Moq {
 		public void Commit();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public Str? Label { get; set; }
 		public HangCatalogAudioCodec Codec { get; set; }
 		public uint SampleRate { get; set; }
@@ -4896,7 +5441,6 @@ namespace Moq {
 		public void Commit();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public HangCatalogMode Mode { get; set; }
 		public Str? Mime { get; set; }
 		public ulong? Bitrate { get; set; }
@@ -4908,7 +5452,6 @@ namespace Moq {
 		public void Commit();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public HangCatalogMode Mode { get; set; }
 		public Str? Schema { get; set; }
 		public ulong? Bitrate { get; set; }
@@ -4920,7 +5463,6 @@ namespace Moq {
 		public void Commit();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public HangCatalogTextFormat Format { get; set; }
 		public HangCatalogTextRole Role { get; set; }
 		public Str? Lang { get; set; }
@@ -4933,7 +5475,6 @@ namespace Moq {
 		public void Commit();
 		public PathRelative? Broadcast { get; set; }
 		public Str? Track { get; set; }
-		public Instance? Instance { get; set; }
 		public Str? Label { get; set; }
 		public HangCatalogVideoCodec Codec { get; set; }
 		public Bytes? Description { get; set; }
@@ -4956,7 +5497,7 @@ namespace Moq {
 		public Duration? Delay { get; set; }
 		public bool SameIdentity(HangCatalogVideoConfig other);
 	}
-	public sealed unsafe partial class MuxContainerProducerContainerAudioConfig : RustObject {
+	public sealed unsafe partial class MuxContainerProducerHangWireAudioConfig : RustObject {
 		public void Set(HangCatalogAudioConfig config);
 		public void SetBitrate(ulong bitrate);
 		public MuxContainerGuardAudioConfig Modify();
@@ -4964,29 +5505,26 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
-		public MuxContainerProducerContainerAudioConfig WithBuffer(Duration duration);
-		public MuxContainerProducerContainerAudioConfig WithBandwidth(BandwidthAllocator allocator);
+		public MuxContainerProducerHangWireAudioConfig WithBuffer(Duration duration);
+		public MuxContainerProducerHangWireAudioConfig WithBandwidth(BandwidthAllocator allocator);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
 		public TrackProducer Track();
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
-		public MuxContainerFinishedContainerAudioConfig Finish();
-		public MuxContainerFinishedContainerAudioConfig Fail(Error err);
+		public MuxContainerFinishedHangWireAudioConfig Finish();
+		public MuxContainerFinishedHangWireAudioConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -4997,7 +5535,7 @@ namespace Moq {
 		public TrackSubscription? Subscription();
 		public TrackRequests Requests();
 	}
-	public sealed unsafe partial class MuxContainerProducerContainerBinaryConfig : RustObject {
+	public sealed unsafe partial class MuxContainerProducerHangWireBinaryConfig : RustObject {
 		public void Set(HangCatalogBinaryConfig config);
 		public void SetBitrate(ulong bitrate);
 		public MuxContainerGuardBinaryConfig Modify();
@@ -5005,29 +5543,26 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
-		public MuxContainerProducerContainerBinaryConfig WithBuffer(Duration duration);
-		public MuxContainerProducerContainerBinaryConfig WithBandwidth(BandwidthAllocator allocator);
+		public MuxContainerProducerHangWireBinaryConfig WithBuffer(Duration duration);
+		public MuxContainerProducerHangWireBinaryConfig WithBandwidth(BandwidthAllocator allocator);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
 		public TrackProducer Track();
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
-		public MuxContainerFinishedContainerBinaryConfig Finish();
-		public MuxContainerFinishedContainerBinaryConfig Fail(Error err);
+		public MuxContainerFinishedHangWireBinaryConfig Finish();
+		public MuxContainerFinishedHangWireBinaryConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5038,7 +5573,7 @@ namespace Moq {
 		public TrackSubscription? Subscription();
 		public TrackRequests Requests();
 	}
-	public sealed unsafe partial class MuxContainerProducerContainerJsonConfig : RustObject {
+	public sealed unsafe partial class MuxContainerProducerHangWireJsonConfig : RustObject {
 		public void Set(HangCatalogJsonConfig config);
 		public void SetBitrate(ulong bitrate);
 		public MuxContainerGuardJsonConfig Modify();
@@ -5046,29 +5581,26 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
-		public MuxContainerProducerContainerJsonConfig WithBuffer(Duration duration);
-		public MuxContainerProducerContainerJsonConfig WithBandwidth(BandwidthAllocator allocator);
+		public MuxContainerProducerHangWireJsonConfig WithBuffer(Duration duration);
+		public MuxContainerProducerHangWireJsonConfig WithBandwidth(BandwidthAllocator allocator);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
 		public TrackProducer Track();
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
-		public MuxContainerFinishedContainerJsonConfig Finish();
-		public MuxContainerFinishedContainerJsonConfig Fail(Error err);
+		public MuxContainerFinishedHangWireJsonConfig Finish();
+		public MuxContainerFinishedHangWireJsonConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5079,7 +5611,7 @@ namespace Moq {
 		public TrackSubscription? Subscription();
 		public TrackRequests Requests();
 	}
-	public sealed unsafe partial class MuxContainerProducerContainerTextConfig : RustObject {
+	public sealed unsafe partial class MuxContainerProducerHangWireTextConfig : RustObject {
 		public void Set(HangCatalogTextConfig config);
 		public void SetBitrate(ulong bitrate);
 		public MuxContainerGuardTextConfig Modify();
@@ -5087,29 +5619,26 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
-		public MuxContainerProducerContainerTextConfig WithBuffer(Duration duration);
-		public MuxContainerProducerContainerTextConfig WithBandwidth(BandwidthAllocator allocator);
+		public MuxContainerProducerHangWireTextConfig WithBuffer(Duration duration);
+		public MuxContainerProducerHangWireTextConfig WithBandwidth(BandwidthAllocator allocator);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
 		public TrackProducer Track();
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
-		public MuxContainerFinishedContainerTextConfig Finish();
-		public MuxContainerFinishedContainerTextConfig Fail(Error err);
+		public MuxContainerFinishedHangWireTextConfig Finish();
+		public MuxContainerFinishedHangWireTextConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5120,7 +5649,7 @@ namespace Moq {
 		public TrackSubscription? Subscription();
 		public TrackRequests Requests();
 	}
-	public sealed unsafe partial class MuxContainerProducerContainerVideoConfig : RustObject {
+	public sealed unsafe partial class MuxContainerProducerHangWireVideoConfig : RustObject {
 		public void Set(HangCatalogVideoConfig config);
 		public void SetBitrate(ulong bitrate);
 		public MuxContainerGuardVideoConfig Modify();
@@ -5128,29 +5657,26 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
-		public MuxContainerProducerContainerVideoConfig WithBuffer(Duration duration);
-		public MuxContainerProducerContainerVideoConfig WithBandwidth(BandwidthAllocator allocator);
+		public MuxContainerProducerHangWireVideoConfig WithBuffer(Duration duration);
+		public MuxContainerProducerHangWireVideoConfig WithBandwidth(BandwidthAllocator allocator);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
 		public TrackProducer Track();
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
-		public MuxContainerFinishedContainerVideoConfig Finish();
-		public MuxContainerFinishedContainerVideoConfig Fail(Error err);
+		public MuxContainerFinishedHangWireVideoConfig Finish();
+		public MuxContainerFinishedHangWireVideoConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5161,8 +5687,8 @@ namespace Moq {
 		public TrackSubscription? Subscription();
 		public TrackRequests Requests();
 	}
-	public sealed unsafe partial class MuxContainerProducerContainer : RustObject {
-		public static MuxContainerProducerContainer New(TrackProducer track, MuxCatalogHangContainer container);
+	public sealed unsafe partial class MuxContainerProducerHangWire : RustObject {
+		public static MuxContainerProducerHangWire New(TrackProducer track, MuxCatalogHangWire container);
 		public void Set();
 		public void SetBitrate(ulong bitrate);
 		public MuxContainerGuardUnit Modify();
@@ -5170,29 +5696,255 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
-		public MuxContainerProducerContainer WithBuffer(Duration duration);
-		public MuxContainerProducerContainer WithBandwidth(BandwidthAllocator allocator);
+		public MuxContainerProducerHangWire WithBuffer(Duration duration);
+		public MuxContainerProducerHangWire WithBandwidth(BandwidthAllocator allocator);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
 		public TrackProducer Track();
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
-		public MuxContainerFinishedContainer Finish();
-		public MuxContainerFinishedContainer Fail(Error err);
+		public MuxContainerFinishedHangWire Finish();
+		public MuxContainerFinishedHangWire Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerCtsWireAudioConfig : RustObject {
+		public void Set(HangCatalogAudioConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardAudioConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerCtsWireAudioConfig WithBuffer(Duration duration);
+		public MuxContainerProducerCtsWireAudioConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedCtsWireAudioConfig Finish();
+		public MuxContainerFinishedCtsWireAudioConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerCtsWireBinaryConfig : RustObject {
+		public void Set(HangCatalogBinaryConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardBinaryConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerCtsWireBinaryConfig WithBuffer(Duration duration);
+		public MuxContainerProducerCtsWireBinaryConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedCtsWireBinaryConfig Finish();
+		public MuxContainerFinishedCtsWireBinaryConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerCtsWireJsonConfig : RustObject {
+		public void Set(HangCatalogJsonConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardJsonConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerCtsWireJsonConfig WithBuffer(Duration duration);
+		public MuxContainerProducerCtsWireJsonConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedCtsWireJsonConfig Finish();
+		public MuxContainerFinishedCtsWireJsonConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerCtsWireTextConfig : RustObject {
+		public void Set(HangCatalogTextConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardTextConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerCtsWireTextConfig WithBuffer(Duration duration);
+		public MuxContainerProducerCtsWireTextConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedCtsWireTextConfig Finish();
+		public MuxContainerFinishedCtsWireTextConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerCtsWireVideoConfig : RustObject {
+		public void Set(HangCatalogVideoConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardVideoConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerCtsWireVideoConfig WithBuffer(Duration duration);
+		public MuxContainerProducerCtsWireVideoConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedCtsWireVideoConfig Finish();
+		public MuxContainerFinishedCtsWireVideoConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerCtsWire : RustObject {
+		public static MuxContainerProducerCtsWire New(TrackProducer track, MuxContainerCtsWire container);
+		public void Set();
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardUnit Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerCtsWire WithBuffer(Duration duration);
+		public MuxContainerProducerCtsWire WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedCtsWire Finish();
+		public MuxContainerFinishedCtsWire Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5211,7 +5963,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerFmp4WireAudioConfig WithBuffer(Duration duration);
@@ -5222,18 +5974,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedFmp4WireAudioConfig Finish();
 		public MuxContainerFinishedFmp4WireAudioConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5252,7 +6001,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerFmp4WireBinaryConfig WithBuffer(Duration duration);
@@ -5263,18 +6012,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedFmp4WireBinaryConfig Finish();
 		public MuxContainerFinishedFmp4WireBinaryConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5293,7 +6039,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerFmp4WireJsonConfig WithBuffer(Duration duration);
@@ -5304,18 +6050,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedFmp4WireJsonConfig Finish();
 		public MuxContainerFinishedFmp4WireJsonConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5334,7 +6077,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerFmp4WireTextConfig WithBuffer(Duration duration);
@@ -5345,18 +6088,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedFmp4WireTextConfig Finish();
 		public MuxContainerFinishedFmp4WireTextConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5375,7 +6115,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerFmp4WireVideoConfig WithBuffer(Duration duration);
@@ -5386,18 +6126,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedFmp4WireVideoConfig Finish();
 		public MuxContainerFinishedFmp4WireVideoConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5417,7 +6154,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerFmp4Wire WithBuffer(Duration duration);
@@ -5428,18 +6165,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedFmp4Wire Finish();
 		public MuxContainerFinishedFmp4Wire Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5458,7 +6192,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLegacyWireAudioConfig WithBuffer(Duration duration);
@@ -5469,18 +6203,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLegacyWireAudioConfig Finish();
 		public MuxContainerFinishedLegacyWireAudioConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5499,7 +6230,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLegacyWireBinaryConfig WithBuffer(Duration duration);
@@ -5510,18 +6241,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLegacyWireBinaryConfig Finish();
 		public MuxContainerFinishedLegacyWireBinaryConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5540,7 +6268,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLegacyWireJsonConfig WithBuffer(Duration duration);
@@ -5551,18 +6279,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLegacyWireJsonConfig Finish();
 		public MuxContainerFinishedLegacyWireJsonConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5581,7 +6306,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLegacyWireTextConfig WithBuffer(Duration duration);
@@ -5592,18 +6317,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLegacyWireTextConfig Finish();
 		public MuxContainerFinishedLegacyWireTextConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5622,7 +6344,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLegacyWireVideoConfig WithBuffer(Duration duration);
@@ -5633,18 +6355,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLegacyWireVideoConfig Finish();
 		public MuxContainerFinishedLegacyWireVideoConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5664,7 +6383,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLegacyWire WithBuffer(Duration duration);
@@ -5675,18 +6394,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLegacyWire Finish();
 		public MuxContainerFinishedLegacyWire Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5705,7 +6421,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLocWireAudioConfig WithBuffer(Duration duration);
@@ -5716,18 +6432,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLocWireAudioConfig Finish();
 		public MuxContainerFinishedLocWireAudioConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5746,7 +6459,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLocWireBinaryConfig WithBuffer(Duration duration);
@@ -5757,18 +6470,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLocWireBinaryConfig Finish();
 		public MuxContainerFinishedLocWireBinaryConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5787,7 +6497,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLocWireJsonConfig WithBuffer(Duration duration);
@@ -5798,18 +6508,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLocWireJsonConfig Finish();
 		public MuxContainerFinishedLocWireJsonConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5828,7 +6535,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLocWireTextConfig WithBuffer(Duration duration);
@@ -5839,18 +6546,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLocWireTextConfig Finish();
 		public MuxContainerFinishedLocWireTextConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5869,7 +6573,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLocWireVideoConfig WithBuffer(Duration duration);
@@ -5880,18 +6584,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLocWireVideoConfig Finish();
 		public MuxContainerFinishedLocWireVideoConfig Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5911,7 +6612,7 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public MuxCatalogEstimate Estimate();
-		public void Reorder(Timestamp delay);
+		public void Reorder(Duration delay);
 		public void History(Timestamp until);
 		public bool NeedsKeyframe();
 		public MuxContainerProducerLocWire WithBuffer(Duration duration);
@@ -5922,18 +6623,15 @@ namespace Moq {
 		public Timestamp? LiveEdge();
 		public void Write(MuxContainerFrame frame);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public void Discontinuity();
 		public MuxContainerFinishedLocWire Finish();
 		public MuxContainerFinishedLocWire Fail(Error err);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public TrackSubscriber Consume();
 		public BroadcastInfo Broadcast();
 		public TrackInfo Info();
-		public GroupProducer CreateGroup(GroupInfo group);
-		public GroupProducer AppendGroup(Timestamp start);
-		public void SkipGroups(RangeU64 groups);
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
 		public TrackPosition? Finished();
 		public ValueTask Closed(CancellationToken cancellationToken = default);
 		public bool IsClosed_();
@@ -5944,33 +6642,259 @@ namespace Moq {
 		public TrackSubscription? Subscription();
 		public TrackRequests Requests();
 	}
-	public sealed unsafe partial class MuxFollowInstances : RustObject, IAsyncEnumerable<BroadcastConsumer> {
+	public sealed unsafe partial class MuxContainerProducerRawWireAudioConfig : RustObject {
+		public void Set(HangCatalogAudioConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardAudioConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerRawWireAudioConfig WithBuffer(Duration duration);
+		public MuxContainerProducerRawWireAudioConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedRawWireAudioConfig Finish();
+		public MuxContainerFinishedRawWireAudioConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerRawWireBinaryConfig : RustObject {
+		public void Set(HangCatalogBinaryConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardBinaryConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerRawWireBinaryConfig WithBuffer(Duration duration);
+		public MuxContainerProducerRawWireBinaryConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedRawWireBinaryConfig Finish();
+		public MuxContainerFinishedRawWireBinaryConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerRawWireJsonConfig : RustObject {
+		public void Set(HangCatalogJsonConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardJsonConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerRawWireJsonConfig WithBuffer(Duration duration);
+		public MuxContainerProducerRawWireJsonConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedRawWireJsonConfig Finish();
+		public MuxContainerFinishedRawWireJsonConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerRawWireTextConfig : RustObject {
+		public void Set(HangCatalogTextConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardTextConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerRawWireTextConfig WithBuffer(Duration duration);
+		public MuxContainerProducerRawWireTextConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedRawWireTextConfig Finish();
+		public MuxContainerFinishedRawWireTextConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerRawWireVideoConfig : RustObject {
+		public void Set(HangCatalogVideoConfig config);
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardVideoConfig Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerRawWireVideoConfig WithBuffer(Duration duration);
+		public MuxContainerProducerRawWireVideoConfig WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedRawWireVideoConfig Finish();
+		public MuxContainerFinishedRawWireVideoConfig Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxContainerProducerRawWire : RustObject {
+		public static MuxContainerProducerRawWire New(TrackProducer track, MuxContainerRawWire container);
+		public void Set();
+		public void SetBitrate(ulong bitrate);
+		public MuxContainerGuardUnit Modify();
+		public Timestamp Timestamp(Timestamp? hint);
+		public Str Name();
+		public TrackDemand Demand();
+		public MuxCatalogEstimate Estimate();
+		public void Reorder(Duration delay);
+		public void History(Timestamp until);
+		public bool NeedsKeyframe();
+		public MuxContainerProducerRawWire WithBuffer(Duration duration);
+		public MuxContainerProducerRawWire WithBandwidth(BandwidthAllocator allocator);
+		public void ReportSkipped(ulong frames);
+		public void ReportBitrate(BandwidthRate bitrate);
+		public TrackProducer Track();
+		public Timestamp? LiveEdge();
+		public void Write(MuxContainerFrame frame);
+		public void Cut(Timestamp? end);
+		public void Discontinuity();
+		public MuxContainerFinishedRawWire Finish();
+		public MuxContainerFinishedRawWire Fail(Error err);
+		public void Abort(Error err);
+		public TrackSubscriber Consume();
+		public BroadcastInfo Broadcast();
+		public TrackInfo Info();
+		public GroupProducer AppendGroup(FrameFrame frame);
+		public FrameProducer AppendFrame(FrameInfo frame);
+		public TrackPosition? Finished();
+		public ValueTask Closed(CancellationToken cancellationToken = default);
+		public bool IsClosed_();
+		public TrackPosition? Largest();
+		public bool IsClone(TrackProducer other);
+		public TrackAbortHandle AbortHandle();
+		public TrackSubscriber Subscribe(TrackSubscription? subscription);
+		public TrackSubscription? Subscription();
+		public TrackRequests Requests();
+	}
+	public sealed unsafe partial class MuxFollowIdentities : RustObject, IAsyncEnumerable<BroadcastConsumer> {
 		public ValueTask<BroadcastConsumer?> Next(CancellationToken cancellationToken = default);
 		public IAsyncEnumerator<BroadcastConsumer> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxImportContainer : RustObject {
-		public static MuxImportContainer New(BroadcastProducer broadcast, MuxCatalogReserved reserved, MuxImportContainerInit init);
+	public sealed unsafe partial class MuxImportDemuxer : RustObject {
+		public static MuxImportDemuxer New(BroadcastProducer broadcast, MuxCatalogReserved reserved, MuxImportContainerInit init);
 		public void Decode(ReadOnlySpan<byte> data);
 		public MuxImportContainerFinished Finish();
 		public void Abort(Error err);
 		public void Cut();
-		public void Seek(ulong start);
 	}
-	public sealed unsafe partial class MuxImportContainerExtra : RustObject {
-		public static MuxImportContainerExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved, MuxImportContainerInit init);
+	public sealed unsafe partial class MuxImportDemuxerExtra : RustObject {
+		public static MuxImportDemuxerExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved, MuxImportContainerInitExtra init);
 		public void Decode(ReadOnlySpan<byte> data);
 		public MuxImportContainerFinishedExtra Finish();
 		public void Abort(Error err);
 		public void Cut();
-		public void Seek(ulong start);
 	}
-	public sealed unsafe partial class MuxImportContainerExt : RustObject {
-		public static MuxImportContainerExt New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved, MuxImportContainerInit init);
+	public sealed unsafe partial class MuxImportDemuxerExt : RustObject {
+		public static MuxImportDemuxerExt New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved, MuxImportContainerInitExt init);
 		public void Decode(ReadOnlySpan<byte> data);
 		public MuxImportContainerFinishedExt Finish();
 		public void Abort(Error err);
 		public void Cut();
-		public void Seek(ulong start);
 	}
 	public sealed unsafe partial class MuxImportAudioInit : RustObject, IEquatable<MuxImportAudioInit> {
 		public MuxImportAudioInit Clone();
@@ -5987,17 +6911,32 @@ namespace Moq {
 		public ulong? Bitrate { get; set; }
 		public static MuxImportAudioInit New(MuxImportAudioFormat format, ReadOnlySpan<byte> data);
 	}
-	public sealed unsafe partial class MuxImportContainerInit : RustObject, IEquatable<MuxImportContainerInit> {
+	public sealed unsafe partial class MuxImportContainerInit : RustObject {
 		public MuxImportContainerInit Clone();
-		public bool Equals(MuxImportContainerInit? other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(MuxImportContainerInit? a, MuxImportContainerInit? b);
-		public static bool operator !=(MuxImportContainerInit? a, MuxImportContainerInit? b);
 		public string Debug();
 		public MuxImportContainerFormat Format { get; set; }
 		public Bytes Data { get; set; }
+		public MuxCatalogTimebase? Timebase { get; set; }
 		public static MuxImportContainerInit New(MuxImportContainerFormat format, ReadOnlySpan<byte> data);
+		public MuxImportContainerInit WithTimebase(MuxCatalogTimebase? timebase);
+	}
+	public sealed unsafe partial class MuxImportContainerInitExtra : RustObject {
+		public MuxImportContainerInitExtra Clone();
+		public string Debug();
+		public MuxImportContainerFormat Format { get; set; }
+		public Bytes Data { get; set; }
+		public MuxCatalogTimebaseExtra? Timebase { get; set; }
+		public static MuxImportContainerInitExtra New(MuxImportContainerFormat format, ReadOnlySpan<byte> data);
+		public MuxImportContainerInitExtra WithTimebase(MuxCatalogTimebaseExtra? timebase);
+	}
+	public sealed unsafe partial class MuxImportContainerInitExt : RustObject {
+		public MuxImportContainerInitExt Clone();
+		public string Debug();
+		public MuxImportContainerFormat Format { get; set; }
+		public Bytes Data { get; set; }
+		public MuxCatalogTimebaseExt? Timebase { get; set; }
+		public static MuxImportContainerInitExt New(MuxImportContainerFormat format, ReadOnlySpan<byte> data);
+		public MuxImportContainerInitExt WithTimebase(MuxCatalogTimebaseExt? timebase);
 	}
 	public sealed unsafe partial class MuxImportVideoInit : RustObject, IEquatable<MuxImportVideoInit> {
 		public MuxImportVideoInit Clone();
@@ -6024,11 +6963,9 @@ namespace Moq {
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 		public MuxImportTrackFinished Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
 		public void SetEnabled(bool enabled);
-		public void Seek(ulong start);
 		public TrackDemand Demand();
 		public Str Name();
 	}
@@ -6041,9 +6978,7 @@ namespace Moq {
 		public MuxImportTrackFinished Finish();
 		public void SetEnabled(bool enabled);
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
-		public void Seek(ulong start);
 		public TrackDemand Demand();
 		public Str Name();
 	}
@@ -6055,7 +6990,6 @@ namespace Moq {
 		public void Update(Json value, Timestamp timestamp);
 		public void Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 	}
 	public sealed unsafe partial class MuxJsonStreamJson : RustObject {
 		public Str Name();
@@ -6064,7 +6998,6 @@ namespace Moq {
 		public void Append(Json value, Timestamp timestamp);
 		public void Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 	}
 	public sealed unsafe partial class MuxJsonConsumerJson : RustObject, IAsyncEnumerable<MoqJsonTimedJson> {
 		public static ValueTask<MuxJsonConsumerJson> FromTrack(TrackConsumer track, HangCatalogJsonConfig config, CancellationToken cancellationToken = default);
@@ -6124,7 +7057,7 @@ namespace Moq {
 		public MuxSelectBroadcast Audio(MuxSelectAudio audio);
 		public bool HasVideo();
 		public bool HasAudio();
-		public void RetainExtra(HangCatalogExtra catalog);
+		public void RetainExtra(HangCatalog_Extra catalog);
 		public void RetainExt(HangCatalogExt catalog);
 		public void RetainUnit(HangCatalog catalog);
 	}
@@ -6209,6 +7142,7 @@ namespace Moq {
 		public PathBuf[] Key { get; set; }
 		public Str[] Generate { get; set; }
 		public TokioTlsIdentity? Identity { get; set; }
+		public bool Require { get; set; }
 		public PathBuf[] Root { get; set; }
 		public TokioTlsServe Load();
 		public MoqTokioCliDeprecated Deprecated();
@@ -6259,7 +7193,7 @@ namespace Moq {
 		public SocketAddr? Bind { get; set; }
 		public TokioDuration? Race { get; set; }
 		public TokioDuration? ResolutionDelay { get; set; }
-		public TokioDuration? Timeout { get; set; }
+		public MoqTokioCliBound? Timeout { get; set; }
 		public Version[] Version { get; set; }
 		public Str? Implementation { get; set; }
 		public TokioTlsConnect Tls { get; set; }
@@ -6291,7 +7225,7 @@ namespace Moq {
 		public MoqTokioUnixConfig Unix { get; set; }
 		public Version[] Version { get; set; }
 		public Str? Implementation { get; set; }
-		public TokioDuration? Timeout { get; set; }
+		public MoqTokioCliBound? Timeout { get; set; }
 		public TokioTlsListen Tls { get; set; }
 		public SocketAddrV4? PreferredV4 { get; set; }
 		public SocketAddrV6? PreferredV6 { get; set; }
@@ -6313,8 +7247,8 @@ namespace Moq {
 		public static TokioQuicConfig Default();
 		public ulong? MaxStreams { get; set; }
 		public bool? Gso { get; set; }
-		public TokioDuration? IdleTimeout { get; set; }
-		public TokioDuration? KeepAlive { get; set; }
+		public MoqTokioCliBound? IdleTimeout { get; set; }
+		public TokioDuration? PingInterval { get; set; }
 		public bool? MtuDiscovery { get; set; }
 		public MoqTokioQuicCongestionControl? CongestionControl { get; set; }
 		public ulong? ReceiveWindow { get; set; }
@@ -6329,7 +7263,7 @@ namespace Moq {
 	public sealed unsafe partial class TokioServerConfig : RustObject {
 		public static TokioServerConfig Default();
 		public TokioTlsServe? Tls { get; set; }
-		public ServerAdmission Admission { get; set; }
+		public KuicSockAdmissionAdmission Admission { get; set; }
 		public TokioListenConfig Listen { get; set; }
 		public TokioQuicConfig Quic { get; set; }
 		public MoqTokioWebsocketListener? Websocket { get; set; }
@@ -6345,14 +7279,14 @@ namespace Moq {
 		public ValueTask<TokioServerRequest> Accept(CancellationToken cancellationToken = default);
 		public ValueTask Close(CancellationToken cancellationToken = default);
 		public ValueTask CloseStreams(CancellationToken cancellationToken = default);
-		public SocketAddr LocalAddr();
+		public SocketAddr? LocalAddr();
 		public SocketAddr? WebsocketLocalAddr();
 		public SocketAddr? TcpLocalAddr();
 		public TokioTlsCertificates Certificates();
 		public MoqTokioAcceptHealth[] AcceptHealth();
 	}
 	public sealed unsafe partial class TokioServerRequest : RustObject {
-		public ValueTask Reject(SessionError code, CancellationToken cancellationToken = default);
+		public void Reject(SessionError code);
 		public TokioServerRequest WithPublisherProducer(OriginProducer publish);
 		public TokioServerRequest WithPublisherConsumer(OriginConsumer publish);
 		public TokioServerRequest WithSubscriber(OriginProducer subscribe);
@@ -6360,7 +7294,7 @@ namespace Moq {
 		public TokioServerRequest WithStats(StatsSession stats);
 		public TokioServerRequest WithLimits(SessionLimits limits);
 		public MoqTokioServerQuicLimits? QuicLimits();
-		public TokioServerRequest WithQuicLimits(MoqQuicLimits limits);
+		public TokioServerRequest WithQuicLimits(KuicLimits limits);
 		public ValueTask Expired(CancellationToken cancellationToken = default);
 		public ValueTask<Session> Ok(CancellationToken cancellationToken = default);
 		public TokioTransport Transport();
@@ -6399,54 +7333,46 @@ namespace Moq {
 		public void Close(uint code, Str reason);
 		public bool IsClosed_();
 	}
-	public sealed unsafe partial class MuxCatalogHangConsumer : RustObject, IAsyncEnumerable<HangCatalog> {
+	public sealed unsafe partial class MuxCatalogHangConsumer : RustObject, IAsyncEnumerable<MoqJsonTimedCatalog> {
 		public static MuxCatalogHangConsumer New(TrackConsumer track);
-		public ValueTask<HangCatalog?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<HangCatalog> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+		public ValueTask<TrackInfo> Info(CancellationToken cancellationToken = default);
+		public ValueTask<MoqJsonTimedCatalog?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<MoqJsonTimedCatalog> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxCatalogHangConsumerExtra : RustObject, IAsyncEnumerable<HangCatalogExtra> {
+	public sealed unsafe partial class MuxCatalogHangConsumerExtra : RustObject, IAsyncEnumerable<MoqJsonTimedCatalogExtra> {
 		public static MuxCatalogHangConsumerExtra New(TrackConsumer track);
-		public ValueTask<HangCatalogExtra?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<HangCatalogExtra> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+		public ValueTask<TrackInfo> Info(CancellationToken cancellationToken = default);
+		public ValueTask<MoqJsonTimedCatalogExtra?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<MoqJsonTimedCatalogExtra> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxCatalogHangConsumerExt : RustObject, IAsyncEnumerable<HangCatalogExt> {
+	public sealed unsafe partial class MuxCatalogHangConsumerExt : RustObject, IAsyncEnumerable<MoqJsonTimedCatalogExt> {
 		public static MuxCatalogHangConsumerExt New(TrackConsumer track);
-		public ValueTask<HangCatalogExt?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<HangCatalogExt> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+		public ValueTask<TrackInfo> Info(CancellationToken cancellationToken = default);
+		public ValueTask<MoqJsonTimedCatalogExt?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<MoqJsonTimedCatalogExt> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxCatalogHangContainer : RustObject {
-		public static MuxCatalogHangContainer New(HangCatalogContainer container, MuxContainerKind kind);
+	public sealed unsafe partial class MuxCatalogHangWire : RustObject {
+		public static MuxCatalogHangWire Legacy(MuxContainerKind kind);
+		public static MuxCatalogHangWire Cmaf(MuxContainerFmp4Wire wire);
+		public static MuxCatalogHangWire Loc(MuxContainerKind kind);
+		public static MuxCatalogHangWire Raw(MuxContainerKind kind);
+		public static MuxCatalogHangWire Cts(MuxContainerKind kind);
+		public static MuxCatalogHangWire New(HangCatalogContainer container, MuxContainerKind kind);
 	}
-	public sealed unsafe partial class MuxCatalogHangExtra : RustObject, IEquatable<MuxCatalogHangExtra> {
-		public MuxCatalogHangExtra Clone();
-		public bool Equals(MuxCatalogHangExtra? other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(MuxCatalogHangExtra? a, MuxCatalogHangExtra? b);
-		public static bool operator !=(MuxCatalogHangExtra? a, MuxCatalogHangExtra? b);
-		public string Debug();
-		public static MuxCatalogHangExtra Default();
-		public Json? Get(Str name);
-		public (Str, Json)[] Iter();
-		public nuint Len();
-		public bool IsEmpty();
-		public void Set(Str name, Json value);
-		public Json? Remove(Str name);
-	}
-	public sealed unsafe partial class MuxCatalogMsfConsumer : RustObject, IAsyncEnumerable<HangCatalog> {
+	public sealed unsafe partial class MuxCatalogMsfConsumer : RustObject, IAsyncEnumerable<MoqJsonTimedCatalog> {
 		public static MuxCatalogMsfConsumer New(TrackSubscriber track);
-		public ValueTask<HangCatalog?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<HangCatalog> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+		public ValueTask<MoqJsonTimedCatalog?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<MoqJsonTimedCatalog> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxCatalogMsfConsumerExtra : RustObject, IAsyncEnumerable<HangCatalogExtra> {
+	public sealed unsafe partial class MuxCatalogMsfConsumerExtra : RustObject, IAsyncEnumerable<MoqJsonTimedCatalogExtra> {
 		public static MuxCatalogMsfConsumerExtra New(TrackSubscriber track);
-		public ValueTask<HangCatalogExtra?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<HangCatalogExtra> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+		public ValueTask<MoqJsonTimedCatalogExtra?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<MoqJsonTimedCatalogExtra> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxCatalogMsfConsumerExt : RustObject, IAsyncEnumerable<HangCatalogExt> {
+	public sealed unsafe partial class MuxCatalogMsfConsumerExt : RustObject, IAsyncEnumerable<MoqJsonTimedCatalogExt> {
 		public static MuxCatalogMsfConsumerExt New(TrackSubscriber track);
-		public ValueTask<HangCatalogExt?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<HangCatalogExt> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+		public ValueTask<MoqJsonTimedCatalogExt?> Next(CancellationToken cancellationToken = default);
+		public IAsyncEnumerator<MoqJsonTimedCatalogExt> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class MuxCodecAacConfig : RustObject {
 		public byte Profile { get; set; }
@@ -6467,12 +7393,10 @@ namespace Moq {
 		public static MuxCodecAacImport NewUnit(TrackProducer track, MuxCatalogReserved reserved, HangCatalogAudioConfig config);
 		public Str Name();
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerAudioConfig Finish();
+		public MuxContainerFinishedHangWireAudioConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
-		public void Seek(ulong start);
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 	}
 	public sealed unsafe partial class MuxCodecAnnexbError : RustObject {
@@ -6486,13 +7410,11 @@ namespace Moq {
 		public static MuxCodecAv1Import NewUnit(TrackProducer track, MuxCatalogReserved reserved, MuxCatalogVideoHint hint);
 		public void Initialize(ReadOnlySpan<byte> buf);
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerVideoConfig Finish();
+		public MuxContainerFinishedHangWireVideoConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
 		public void SetEnabled(bool enabled);
-		public void Seek(ulong start);
 		public void Decode(MuxContainerFrame[] frames);
 	}
 	public sealed unsafe partial class MuxCodecAv1Split : RustObject {
@@ -6507,12 +7429,10 @@ namespace Moq {
 		public static MuxCodecFlacImport NewExt(TrackProducer track, MuxCatalogReservedExt reserved, HangCatalogAudioConfig config);
 		public static MuxCodecFlacImport NewUnit(TrackProducer track, MuxCatalogReserved reserved, HangCatalogAudioConfig config);
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerAudioConfig Finish();
+		public MuxContainerFinishedHangWireAudioConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
-		public void Seek(ulong start);
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 	}
 	public sealed unsafe partial class MuxCodecH264Avc1 : RustObject {
@@ -6547,16 +7467,14 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackProducer Track();
-		public MuxContainerFinishedContainerVideoConfig Finish();
+		public MuxContainerFinishedHangWireVideoConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
 		public void SetEnabled(bool enabled);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
-		public void Seek(ulong start);
-		public void ObserveReorder(Timestamp reorder);
+		public void ObserveReorder(Duration reorder);
 		public void Decode(MuxContainerFrame[] frames);
 	}
 	public sealed unsafe partial class MuxCodecH264Split : RustObject {
@@ -6586,13 +7504,6 @@ namespace Moq {
 		public Bytes[] Pps { get; set; }
 		public static MuxCodecH265Hvcc Parse(ReadOnlySpan<byte> hvcc);
 	}
-	public sealed unsafe partial class MuxCodecH265Sps : RustObject {
-		public MuxCodecH265Sps Clone();
-		public string Debug();
-		public static MuxCodecH265Sps Parse(ReadOnlySpan<byte> nal);
-		public (uint, uint) Size();
-		public MuxCodecH265VideoSignal? VideoSignal();
-	}
 	public sealed unsafe partial class MuxCodecH265Import : RustObject {
 		public static MuxCodecH265Import NewExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
 		public static MuxCodecH265Import NewExt(TrackProducer track, MuxCatalogReservedExt reserved, MuxCatalogVideoHint hint);
@@ -6601,16 +7512,14 @@ namespace Moq {
 		public Str Name();
 		public TrackDemand Demand();
 		public TrackProducer Track();
-		public MuxContainerFinishedContainerVideoConfig Finish();
+		public MuxContainerFinishedHangWireVideoConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
 		public void SetEnabled(bool enabled);
 		public void ReportSkipped(ulong frames);
 		public void ReportBitrate(BandwidthRate bitrate);
-		public void Seek(ulong start);
-		public void ObserveReorder(Timestamp reorder);
+		public void ObserveReorder(Duration reorder);
 		public void Decode(MuxContainerFrame[] frames);
 	}
 	public sealed unsafe partial class MuxCodecH265Split : RustObject {
@@ -6625,12 +7534,10 @@ namespace Moq {
 		public static MuxCodecMp3Import NewExt(TrackProducer track, MuxCatalogReservedExt reserved, HangCatalogAudioConfig config);
 		public static MuxCodecMp3Import NewUnit(TrackProducer track, MuxCatalogReserved reserved, HangCatalogAudioConfig config);
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerAudioConfig Finish();
+		public MuxContainerFinishedHangWireAudioConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
-		public void Seek(ulong start);
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 	}
 	public sealed unsafe partial class MuxCodecOpusConfig : RustObject, IEquatable<MuxCodecOpusConfig> {
@@ -6657,12 +7564,10 @@ namespace Moq {
 		public static MuxCodecOpusImport NewUnit(TrackProducer track, MuxCatalogReserved reserved, HangCatalogAudioConfig config);
 		public Str Name();
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerAudioConfig Finish();
+		public MuxContainerFinishedHangWireAudioConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
-		public void Seek(ulong start);
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 	}
 	public sealed unsafe partial class MuxCodecVp8Import : RustObject {
@@ -6672,13 +7577,11 @@ namespace Moq {
 		public void Initialize(ReadOnlySpan<byte> buf);
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerVideoConfig Finish();
+		public MuxContainerFinishedHangWireVideoConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
 		public void SetEnabled(bool enabled);
-		public void Seek(ulong start);
 	}
 	public sealed unsafe partial class MuxCodecVp9Import : RustObject {
 		public static MuxCodecVp9Import NewExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
@@ -6687,35 +7590,33 @@ namespace Moq {
 		public void Initialize(ReadOnlySpan<byte> buf);
 		public void Decode(ReadOnlySpan<byte> frame, Timestamp? pts);
 		public TrackDemand Demand();
-		public MuxContainerFinishedContainerVideoConfig Finish();
+		public MuxContainerFinishedHangWireVideoConfig Finish();
 		public void Abort(Error err);
-		public void AbortUnwanted(Error err);
 		public void Cut(Timestamp? end);
 		public void Discontinuity();
 		public void SetEnabled(bool enabled);
-		public void Seek(ulong start);
 	}
 	public sealed unsafe partial class MuxContainerFlvImport : RustObject {
 		public static MuxContainerFlvImport New(BroadcastProducer broadcast, MuxCatalogReserved reserved);
+		public MuxContainerFlvImport WithTimebase(MuxCatalogTimebase timebase);
 		public MuxContainerFlvImport WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong start);
 		public MuxContainerFlvFinished Finish();
 		public void Abort(Error err);
 	}
 	public sealed unsafe partial class MuxContainerFlvImportExtra : RustObject {
 		public static MuxContainerFlvImportExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
+		public MuxContainerFlvImportExtra WithTimebase(MuxCatalogTimebaseExtra timebase);
 		public MuxContainerFlvImportExtra WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong start);
 		public MuxContainerFlvFinishedExtra Finish();
 		public void Abort(Error err);
 	}
 	public sealed unsafe partial class MuxContainerFlvImportExt : RustObject {
 		public static MuxContainerFlvImportExt New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
+		public MuxContainerFlvImportExt WithTimebase(MuxCatalogTimebaseExt timebase);
 		public MuxContainerFlvImportExt WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong start);
 		public MuxContainerFlvFinishedExt Finish();
 		public void Abort(Error err);
 	}
@@ -6739,36 +7640,36 @@ namespace Moq {
 	public sealed unsafe partial class MuxContainerFmp4Import : RustObject {
 		public static MuxContainerFmp4Import New(BroadcastProducer broadcast, MuxCatalogReserved reserved);
 		public void Cut();
+		public MuxContainerFmp4Import WithTimebase(MuxCatalogTimebase timebase);
 		public MuxContainerFmp4Import WithSelect(MuxSelectBroadcast select);
 		public MuxContainerFmp4Import WithCmaf(bool cmaf);
 		public void Decode(ReadOnlySpan<byte> data);
 		public MuxContainerFmp4Finished Finish();
 		public void Abort(Error err);
-		public void Seek(ulong start);
 		public void Rejoin();
 		public void Discontinuity();
 	}
 	public sealed unsafe partial class MuxContainerFmp4ImportExtra : RustObject {
 		public static MuxContainerFmp4ImportExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
 		public void Cut();
+		public MuxContainerFmp4ImportExtra WithTimebase(MuxCatalogTimebaseExtra timebase);
 		public MuxContainerFmp4ImportExtra WithSelect(MuxSelectBroadcast select);
 		public MuxContainerFmp4ImportExtra WithCmaf(bool cmaf);
 		public void Decode(ReadOnlySpan<byte> data);
 		public MuxContainerFmp4FinishedExtra Finish();
 		public void Abort(Error err);
-		public void Seek(ulong start);
 		public void Rejoin();
 		public void Discontinuity();
 	}
 	public sealed unsafe partial class MuxContainerFmp4ImportExt : RustObject {
 		public static MuxContainerFmp4ImportExt New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
 		public void Cut();
+		public MuxContainerFmp4ImportExt WithTimebase(MuxCatalogTimebaseExt timebase);
 		public MuxContainerFmp4ImportExt WithSelect(MuxSelectBroadcast select);
 		public MuxContainerFmp4ImportExt WithCmaf(bool cmaf);
 		public void Decode(ReadOnlySpan<byte> data);
 		public MuxContainerFmp4FinishedExt Finish();
 		public void Abort(Error err);
-		public void Seek(ulong start);
 		public void Rejoin();
 		public void Discontinuity();
 	}
@@ -6791,38 +7692,27 @@ namespace Moq {
 		public Bytes? Init();
 		public Bytes Fragment(uint sequence, MuxContainerFrame[] frames, Timestamp? end);
 	}
-	public sealed unsafe partial class MuxContainerLegacyAudio : RustObject, IEquatable<MuxContainerLegacyAudio> {
-		public MuxContainerLegacyAudio Clone();
-		public bool Equals(MuxContainerLegacyAudio? other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(MuxContainerLegacyAudio? a, MuxContainerLegacyAudio? b);
-		public static bool operator !=(MuxContainerLegacyAudio? a, MuxContainerLegacyAudio? b);
-		public string Debug();
-		public static MuxContainerLegacyAudio? New(HangCatalogAudioConfig config);
-		public Timestamp? Duration(ReadOnlySpan<byte> payload);
-	}
 	public sealed unsafe partial class MuxContainerMkvImport : RustObject {
 		public static MuxContainerMkvImport New(BroadcastProducer broadcast, MuxCatalogReserved reserved);
+		public MuxContainerMkvImport WithTimebase(MuxCatalogTimebase timebase);
 		public MuxContainerMkvImport WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong start);
 		public MuxContainerMkvFinished Finish();
 		public void Abort(Error err);
 	}
 	public sealed unsafe partial class MuxContainerMkvImportExtra : RustObject {
 		public static MuxContainerMkvImportExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
+		public MuxContainerMkvImportExtra WithTimebase(MuxCatalogTimebaseExtra timebase);
 		public MuxContainerMkvImportExtra WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong start);
 		public MuxContainerMkvFinishedExtra Finish();
 		public void Abort(Error err);
 	}
 	public sealed unsafe partial class MuxContainerMkvImportExt : RustObject {
 		public static MuxContainerMkvImportExt New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
+		public MuxContainerMkvImportExt WithTimebase(MuxCatalogTimebaseExt timebase);
 		public MuxContainerMkvImportExt WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong start);
 		public MuxContainerMkvFinishedExt Finish();
 		public void Abort(Error err);
 	}
@@ -6877,6 +7767,7 @@ namespace Moq {
 		public static bool operator !=(MuxContainerTsPassthroughTrack? a, MuxContainerTsPassthroughTrack? b);
 		public string Debug();
 		public Str Track { get; set; }
+		public ushort? PcrPid { get; set; }
 		public bool RandomAccess { get; set; }
 		public static MuxContainerTsPassthroughTrack New(Str track);
 	}
@@ -6950,24 +7841,6 @@ namespace Moq {
 		public override string ToString();
 		public string Debug();
 	}
-	public sealed unsafe partial class MuxContainerTsExportConsumerExtra : RustObject, IAsyncEnumerable<MuxContainerFrame> {
-		public static MuxContainerTsExportConsumerExtra New(MuxSource source, MuxCatalogConsumerExtra catalog, Duration delay);
-		public MuxContainerTsExportConsumerExtra WithMuxRate(ulong muxRate);
-		public ValueTask<MuxContainerFrame?> Next(CancellationToken cancellationToken = default);
-		public MuxContainerTsStatsExport Stats();
-		public ulong Discontinuity();
-		public MuxContainerTsExportConsumerExtra Follow(BroadcastConsumer broadcast, MuxCatalogConsumerExtra catalog);
-		public IAsyncEnumerator<MuxContainerFrame> GetAsyncEnumerator(CancellationToken cancellationToken = default);
-	}
-	public sealed unsafe partial class MuxContainerTsExportConsumerExt : RustObject, IAsyncEnumerable<MuxContainerFrame> {
-		public static MuxContainerTsExportConsumerExt New(MuxSource source, MuxCatalogConsumerExt catalog, Duration delay);
-		public MuxContainerTsExportConsumerExt WithMuxRate(ulong muxRate);
-		public ValueTask<MuxContainerFrame?> Next(CancellationToken cancellationToken = default);
-		public MuxContainerTsStatsExport Stats();
-		public ulong Discontinuity();
-		public MuxContainerTsExportConsumerExt Follow(BroadcastConsumer broadcast, MuxCatalogConsumerExt catalog);
-		public IAsyncEnumerator<MuxContainerFrame> GetAsyncEnumerator(CancellationToken cancellationToken = default);
-	}
 	public sealed unsafe partial class MuxContainerTsExportConsumer : RustObject, IAsyncEnumerable<MuxContainerFrame> {
 		public static MuxContainerTsExportConsumer New(MuxSource source, MuxCatalogConsumer catalog, Duration delay);
 		public MuxContainerTsExportConsumer WithMuxRate(ulong muxRate);
@@ -6985,24 +7858,17 @@ namespace Moq {
 		public ValueTask<MuxContainerFrame?> Next(CancellationToken cancellationToken = default);
 		public IAsyncEnumerator<MuxContainerFrame> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
-	public sealed unsafe partial class MuxContainerTsFollowerExtra : RustObject, IAsyncEnumerable<MuxContainerFrame> {
-		public static MuxContainerTsFollowerExtra New(MuxContainerTsExportConsumerExtra export);
-		public MuxContainerTsFollowerExtra WithFollow(Duration follow);
-		public MuxContainerTsFollowerExtra WithStitch(bool stitch);
-		public MuxContainerTsExportConsumerExtra Export();
-		public ValueTask<MuxContainerFrame?> Next(CancellationToken cancellationToken = default);
-		public IAsyncEnumerator<MuxContainerFrame> GetAsyncEnumerator(CancellationToken cancellationToken = default);
-	}
-	public sealed unsafe partial class MuxContainerTsFollowerExt : RustObject, IAsyncEnumerable<MuxContainerFrame> {
-		public static MuxContainerTsFollowerExt New(MuxContainerTsExportConsumerExt export);
-		public MuxContainerTsFollowerExt WithFollow(Duration follow);
-		public MuxContainerTsFollowerExt WithStitch(bool stitch);
-		public MuxContainerTsExportConsumerExt Export();
+	public sealed unsafe partial class MuxContainerTsFollowerRelease : RustObject, IAsyncEnumerable<MuxContainerFrame> {
+		public static MuxContainerTsFollowerRelease New(MuxContainerTsRelease export);
+		public MuxContainerTsFollowerRelease WithFollow(Duration follow);
+		public MuxContainerTsFollowerRelease WithStitch(bool stitch);
+		public MuxContainerTsRelease Export();
 		public ValueTask<MuxContainerFrame?> Next(CancellationToken cancellationToken = default);
 		public IAsyncEnumerator<MuxContainerFrame> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class MuxContainerTsPassthrough : RustObject {
 		public static MuxContainerTsPassthrough New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
+		public MuxContainerTsPassthrough WithTimebase(MuxCatalogTimebaseExt timebase);
 		public MuxContainerTsPassthrough WithPcrPid(ushort pid);
 		public Str Track();
 		public void Decode(ReadOnlySpan<byte> data);
@@ -7011,6 +7877,7 @@ namespace Moq {
 	}
 	public sealed unsafe partial class MuxContainerTsPassthroughUnit : RustObject {
 		public static MuxContainerTsPassthroughUnit New(BroadcastProducer broadcast, MuxCatalogReserved reserved);
+		public MuxContainerTsPassthroughUnit WithTimebase(MuxCatalogTimebase timebase);
 		public MuxContainerTsPassthroughUnit WithPcrPid(ushort pid);
 		public Str Track();
 		public void Decode(ReadOnlySpan<byte> data);
@@ -7019,6 +7886,7 @@ namespace Moq {
 	}
 	public sealed unsafe partial class MuxContainerTsPassthroughExtra : RustObject {
 		public static MuxContainerTsPassthroughExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
+		public MuxContainerTsPassthroughExtra WithTimebase(MuxCatalogTimebaseExtra timebase);
 		public MuxContainerTsPassthroughExtra WithPcrPid(ushort pid);
 		public Str Track();
 		public void Decode(ReadOnlySpan<byte> data);
@@ -7042,11 +7910,11 @@ namespace Moq {
 		public IAsyncEnumerator<MuxContainerFrame> GetAsyncEnumerator(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class MuxContainerTsRepublish : RustObject {
-		public static MuxContainerTsRepublish New(OriginProducer origin, Path name, Instance instance, MuxCatalogConfig config);
+		public static MuxContainerTsRepublish New(OriginProducer origin, Path name, Identity identity, MuxCatalogConfig config);
 		public MuxContainerTsRepublish WithProgram(ushort program);
 		public BroadcastProducer Broadcast();
 		public MuxCatalogProducerExt Catalog();
-		public Instance Instance();
+		public Identity Identity();
 		public MuxContainerTsRepublished? Decode(ReadOnlySpan<byte> data);
 		public MuxContainerTsStatsSnapshot Stats();
 		public MuxContainerTsRepublishFinished Finish();
@@ -7060,30 +7928,30 @@ namespace Moq {
 	}
 	public sealed unsafe partial class MuxContainerTsImport : RustObject {
 		public static MuxContainerTsImport New(BroadcastProducer broadcast, MuxCatalogReserved reserved);
+		public MuxContainerTsImport WithTimebase(MuxCatalogTimebase timebase);
 		public MuxContainerTsImport WithProgram(ushort program);
 		public MuxContainerTsImport WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong sequence);
 		public MuxContainerTsFinished Finish();
 		public MuxContainerTsStatsSnapshot Stats();
 		public void Abort(Error err);
 	}
 	public sealed unsafe partial class MuxContainerTsImportExtra : RustObject {
 		public static MuxContainerTsImportExtra New(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
+		public MuxContainerTsImportExtra WithTimebase(MuxCatalogTimebaseExtra timebase);
 		public MuxContainerTsImportExtra WithProgram(ushort program);
 		public MuxContainerTsImportExtra WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong sequence);
 		public MuxContainerTsFinishedExtra Finish();
 		public MuxContainerTsStatsSnapshot Stats();
 		public void Abort(Error err);
 	}
 	public sealed unsafe partial class MuxContainerTsImportExt : RustObject {
 		public static MuxContainerTsImportExt New(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
+		public MuxContainerTsImportExt WithTimebase(MuxCatalogTimebaseExt timebase);
 		public MuxContainerTsImportExt WithProgram(ushort program);
 		public MuxContainerTsImportExt WithContainer(HangCatalogContainer container);
 		public void Decode(ReadOnlySpan<byte> data);
-		public void Seek(ulong sequence);
 		public MuxContainerTsFinishedExt Finish();
 		public MuxContainerTsStatsSnapshot Stats();
 		public void Abort(Error err);
@@ -7273,6 +8141,8 @@ namespace Moq {
 		public string Debug();
 		public static MoqTokioCliBound NONE { get; }
 	}
+	public sealed unsafe partial class MoqTokioHold : RustObject {
+	}
 	public sealed unsafe partial class MoqTokioTcpTlsAcceptor : RustObject {
 		public MoqTokioTcpTlsAcceptor Clone();
 		public RustlsServerConfig Config();
@@ -7287,6 +8157,30 @@ namespace Moq {
 		public Duration? Failed(IoError err);
 		public ulong Failures(MoqTokioAcceptFailure failure);
 		public Duration? Stalled();
+	}
+	public sealed unsafe partial class MoqJsonTimedCatalogExtra : RustObject, IEquatable<MoqJsonTimedCatalogExtra> {
+		public MoqJsonTimedCatalogExtra Clone();
+		public bool Equals(MoqJsonTimedCatalogExtra? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(MoqJsonTimedCatalogExtra? a, MoqJsonTimedCatalogExtra? b);
+		public static bool operator !=(MoqJsonTimedCatalogExtra? a, MoqJsonTimedCatalogExtra? b);
+		public string Debug();
+		public HangCatalog_Extra Value { get; set; }
+		public Timestamp At { get; set; }
+		public static MoqJsonTimedCatalogExtra New(HangCatalog_Extra value, Timestamp at);
+	}
+	public sealed unsafe partial class MoqJsonTimedCatalogExt : RustObject, IEquatable<MoqJsonTimedCatalogExt> {
+		public MoqJsonTimedCatalogExt Clone();
+		public bool Equals(MoqJsonTimedCatalogExt? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(MoqJsonTimedCatalogExt? a, MoqJsonTimedCatalogExt? b);
+		public static bool operator !=(MoqJsonTimedCatalogExt? a, MoqJsonTimedCatalogExt? b);
+		public string Debug();
+		public HangCatalogExt Value { get; set; }
+		public Timestamp At { get; set; }
+		public static MoqJsonTimedCatalogExt New(HangCatalogExt value, Timestamp at);
 	}
 	public sealed unsafe partial class MoqJsonTimedCatalog : RustObject, IEquatable<MoqJsonTimedCatalog> {
 		public MoqJsonTimedCatalog Clone();
@@ -7439,7 +8333,7 @@ namespace Moq {
 		public ulong MaxStreams { get; set; }
 		public bool? Gso { get; set; }
 		public Duration? IdleTimeout { get; set; }
-		public Duration? KeepAlive { get; set; }
+		public Duration? PingInterval { get; set; }
 		public bool MtuDiscovery { get; set; }
 		public MoqTokioQuicCongestionControl CongestionControl { get; set; }
 		public ulong ReceiveWindow { get; set; }
@@ -7447,8 +8341,15 @@ namespace Moq {
 		public ulong SendWindow { get; set; }
 		public PathBuf? Qlog { get; set; }
 		public PathBuf? Keylog { get; set; }
-		public Duration KeepAliveInterval();
-		public MoqQuicLimits Limits();
+		public KuicLimits Limits();
+	}
+	public sealed unsafe partial class KuicSockAdmissionAdmission : RustObject {
+		public KuicSockAdmissionAdmission Clone();
+		public string Debug();
+		public static KuicSockAdmissionAdmission Default();
+		public KuicSockAdmissionAdmitted? Enter();
+		public void Drain();
+		public ValueTask<ClockInstant> Close(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class MoqTokioWebsocketListener : RustObject {
 		public static ValueTask<MoqTokioWebsocketListener> Bind(SocketAddr addr, CancellationToken cancellationToken = default);
@@ -7456,13 +8357,12 @@ namespace Moq {
 		public MoqTokioWebsocketListener WithQuic(MoqTokioQuicResolved quic);
 		public SocketAddr LocalAddr();
 		public MoqTokioAcceptHealth AcceptHealth();
-		public ValueTask<QmuxSession> Accept(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class MoqTokioQuicDemuxDemux : RustObject {
 		public MoqTokioQuicDemuxDemux Clone();
 		public string Debug();
 		public static MoqTokioQuicDemuxDemux Default();
-		public MoqSockDemuxCounters Counters();
+		public KuicSockDemuxCounters Counters();
 		public MoqTokioQuicDemuxWebRtc Webrtc();
 	}
 	public sealed unsafe partial class MoqTokioServerStreams : RustObject {
@@ -7472,23 +8372,24 @@ namespace Moq {
 	public sealed unsafe partial class MoqTokioServerQuicLimits : RustObject {
 		public MoqTokioServerQuicLimits Clone();
 		public string Debug();
-		public void Set(MoqQuicLimits limits);
+		public void Set(KuicLimits limits);
 	}
-	public sealed unsafe partial class MoqQuicLimits : RustObject, IEquatable<MoqQuicLimits> {
-		public MoqQuicLimits Clone();
-		public bool Equals(MoqQuicLimits? other);
+	public sealed unsafe partial class KuicLimits : RustObject, IEquatable<KuicLimits> {
+		public KuicLimits Clone();
+		public bool Equals(KuicLimits? other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
-		public static bool operator ==(MoqQuicLimits? a, MoqQuicLimits? b);
-		public static bool operator !=(MoqQuicLimits? a, MoqQuicLimits? b);
+		public static bool operator ==(KuicLimits? a, KuicLimits? b);
+		public static bool operator !=(KuicLimits? a, KuicLimits? b);
 		public string Debug();
-		public static MoqQuicLimits Default();
+		public static KuicLimits Default();
 		public NonZeroU64? MaxStreams { get; set; }
 		public NonZeroU64? ReceiveWindow { get; set; }
 		public NonZeroU64? StreamReceiveWindow { get; set; }
 		public NonZeroU64? SendWindow { get; set; }
-		public MoqQuicRate? ReceiveRate { get; set; }
-		public MoqQuicRate? SendRate { get; set; }
+		public KuicRate? ReceiveRate { get; set; }
+		public KuicRate? SendRate { get; set; }
+		public Duration? PingInterval { get; set; }
 		public void Validate();
 	}
 	public sealed unsafe partial class MoqTokioConnectAddr : RustObject, IEquatable<MoqTokioConnectAddr> {
@@ -7569,30 +8470,24 @@ namespace Moq {
 		public uint[] Gid { get; set; }
 		public int[] Pid { get; set; }
 	}
+	public sealed unsafe partial class KuicSockAdmissionAdmitted : RustObject {
+		public string Debug();
+	}
 	public sealed unsafe partial class MoqTokioWebsocketError : RustObject {
 		public override string ToString();
 		public string Debug();
 	}
-	public sealed unsafe partial class QmuxSession : RustObject {
-		public QmuxSession Clone();
+	public sealed unsafe partial class KuicSockDemuxCounters : RustObject {
+		public KuicSockDemuxCounters Clone();
 		public string Debug();
-		public Str? Protocol();
-		public MoqQuicConnectionMuxVersion Version();
-		public void SetLimits(MoqQuicLimits limits);
-		public RustlsPkiTypesCertificateDer[]? PeerCertificates();
-		public Str? ServerName();
-	}
-	public sealed unsafe partial class MoqSockDemuxCounters : RustObject {
-		public MoqSockDemuxCounters Clone();
-		public string Debug();
-		public static MoqSockDemuxCounters Default();
-		public void Discard(MoqSockDemuxDiscard reason);
-		public ulong Get(MoqSockDemuxDiscard reason);
+		public static KuicSockDemuxCounters Default();
+		public void Discard(KuicSockDemuxDiscard reason);
+		public ulong Get(KuicSockDemuxDiscard reason);
 	}
 	public sealed unsafe partial class MoqTokioQuicDemuxWebRtc : RustObject {
 		public string Debug();
 		public ValueTask<MoqTokioQuicDemuxDatagram?> Recv(CancellationToken cancellationToken = default);
-		public MoqSockDemuxPin Pin(SocketAddr remote);
+		public KuicSockDemuxPin Pin(SocketAddr remote);
 	}
 	public sealed unsafe partial class RustlsPkiTypesDer : RustObject, IEquatable<RustlsPkiTypesDer> {
 		public RustlsPkiTypesDer Clone();
@@ -7611,7 +8506,7 @@ namespace Moq {
 		public IpAddr? Local { get; set; }
 		public Bytes Data { get; set; }
 	}
-	public sealed unsafe partial class MoqSockDemuxPin : RustObject {
+	public sealed unsafe partial class KuicSockDemuxPin : RustObject {
 		public string Debug();
 	}
 	public sealed unsafe partial class Url : RustObject, IEquatable<Url>, IComparable<Url> {
@@ -7700,13 +8595,9 @@ namespace Moq {
 		public HangError Error { get; }
 		public HangErrorException(HangError error);
 	}
-	public sealed class IntersectionErrorException : RustException {
-		public IntersectionError Error { get; }
-		public IntersectionErrorException(IntersectionError error);
-	}
-	public sealed class InvalidPatternException : RustException {
-		public InvalidPattern Error { get; }
-		public InvalidPatternException(InvalidPattern error);
+	public sealed class InvalidPrefixException : RustException {
+		public InvalidPrefix Error { get; }
+		public InvalidPrefixException(InvalidPrefix error);
 	}
 	public sealed class IoErrorException : RustException {
 		public IoError Error { get; }
@@ -7728,165 +8619,33 @@ namespace Moq {
 		public MuxCodecAacError Error { get; }
 		public MuxCodecAacErrorException(MuxCodecAacError error);
 	}
-	public sealed class MuxCodecAacImportException : RustException {
-		public MuxCodecAacImport Error { get; }
-		public MuxCodecAacImportException(MuxCodecAacImport error);
-	}
 	public sealed class MuxCodecAnnexbErrorException : RustException {
 		public MuxCodecAnnexbError Error { get; }
 		public MuxCodecAnnexbErrorException(MuxCodecAnnexbError error);
-	}
-	public sealed class MuxCodecAv1ImportException : RustException {
-		public MuxCodecAv1Import Error { get; }
-		public MuxCodecAv1ImportException(MuxCodecAv1Import error);
 	}
 	public sealed class MuxCodecFlacErrorException : RustException {
 		public MuxCodecFlacError Error { get; }
 		public MuxCodecFlacErrorException(MuxCodecFlacError error);
 	}
-	public sealed class MuxCodecFlacImportException : RustException {
-		public MuxCodecFlacImport Error { get; }
-		public MuxCodecFlacImportException(MuxCodecFlacImport error);
-	}
 	public sealed class MuxCodecH264ErrorException : RustException {
 		public MuxCodecH264Error Error { get; }
 		public MuxCodecH264ErrorException(MuxCodecH264Error error);
-	}
-	public sealed class MuxCodecH264ImportException : RustException {
-		public MuxCodecH264Import Error { get; }
-		public MuxCodecH264ImportException(MuxCodecH264Import error);
 	}
 	public sealed class MuxCodecH265ErrorException : RustException {
 		public MuxCodecH265Error Error { get; }
 		public MuxCodecH265ErrorException(MuxCodecH265Error error);
 	}
-	public sealed class MuxCodecH265ImportException : RustException {
-		public MuxCodecH265Import Error { get; }
-		public MuxCodecH265ImportException(MuxCodecH265Import error);
-	}
 	public sealed class MuxCodecMp3ErrorException : RustException {
 		public MuxCodecMp3Error Error { get; }
 		public MuxCodecMp3ErrorException(MuxCodecMp3Error error);
-	}
-	public sealed class MuxCodecMp3ImportException : RustException {
-		public MuxCodecMp3Import Error { get; }
-		public MuxCodecMp3ImportException(MuxCodecMp3Import error);
 	}
 	public sealed class MuxCodecOpusErrorException : RustException {
 		public MuxCodecOpusError Error { get; }
 		public MuxCodecOpusErrorException(MuxCodecOpusError error);
 	}
-	public sealed class MuxCodecOpusImportException : RustException {
-		public MuxCodecOpusImport Error { get; }
-		public MuxCodecOpusImportException(MuxCodecOpusImport error);
-	}
-	public sealed class MuxCodecVp8ImportException : RustException {
-		public MuxCodecVp8Import Error { get; }
-		public MuxCodecVp8ImportException(MuxCodecVp8Import error);
-	}
-	public sealed class MuxCodecVp9ImportException : RustException {
-		public MuxCodecVp9Import Error { get; }
-		public MuxCodecVp9ImportException(MuxCodecVp9Import error);
-	}
 	public sealed class MuxContainerFmp4ErrorException : RustException {
 		public MuxContainerFmp4Error Error { get; }
 		public MuxContainerFmp4ErrorException(MuxContainerFmp4Error error);
-	}
-	public sealed class MuxContainerProducerContainerAudioConfigException : RustException {
-		public MuxContainerProducerContainerAudioConfig Error { get; }
-		public MuxContainerProducerContainerAudioConfigException(MuxContainerProducerContainerAudioConfig error);
-	}
-	public sealed class MuxContainerProducerContainerBinaryConfigException : RustException {
-		public MuxContainerProducerContainerBinaryConfig Error { get; }
-		public MuxContainerProducerContainerBinaryConfigException(MuxContainerProducerContainerBinaryConfig error);
-	}
-	public sealed class MuxContainerProducerContainerException : RustException {
-		public MuxContainerProducerContainer Error { get; }
-		public MuxContainerProducerContainerException(MuxContainerProducerContainer error);
-	}
-	public sealed class MuxContainerProducerContainerJsonConfigException : RustException {
-		public MuxContainerProducerContainerJsonConfig Error { get; }
-		public MuxContainerProducerContainerJsonConfigException(MuxContainerProducerContainerJsonConfig error);
-	}
-	public sealed class MuxContainerProducerContainerTextConfigException : RustException {
-		public MuxContainerProducerContainerTextConfig Error { get; }
-		public MuxContainerProducerContainerTextConfigException(MuxContainerProducerContainerTextConfig error);
-	}
-	public sealed class MuxContainerProducerContainerVideoConfigException : RustException {
-		public MuxContainerProducerContainerVideoConfig Error { get; }
-		public MuxContainerProducerContainerVideoConfigException(MuxContainerProducerContainerVideoConfig error);
-	}
-	public sealed class MuxContainerProducerFmp4WireAudioConfigException : RustException {
-		public MuxContainerProducerFmp4WireAudioConfig Error { get; }
-		public MuxContainerProducerFmp4WireAudioConfigException(MuxContainerProducerFmp4WireAudioConfig error);
-	}
-	public sealed class MuxContainerProducerFmp4WireBinaryConfigException : RustException {
-		public MuxContainerProducerFmp4WireBinaryConfig Error { get; }
-		public MuxContainerProducerFmp4WireBinaryConfigException(MuxContainerProducerFmp4WireBinaryConfig error);
-	}
-	public sealed class MuxContainerProducerFmp4WireException : RustException {
-		public MuxContainerProducerFmp4Wire Error { get; }
-		public MuxContainerProducerFmp4WireException(MuxContainerProducerFmp4Wire error);
-	}
-	public sealed class MuxContainerProducerFmp4WireJsonConfigException : RustException {
-		public MuxContainerProducerFmp4WireJsonConfig Error { get; }
-		public MuxContainerProducerFmp4WireJsonConfigException(MuxContainerProducerFmp4WireJsonConfig error);
-	}
-	public sealed class MuxContainerProducerFmp4WireTextConfigException : RustException {
-		public MuxContainerProducerFmp4WireTextConfig Error { get; }
-		public MuxContainerProducerFmp4WireTextConfigException(MuxContainerProducerFmp4WireTextConfig error);
-	}
-	public sealed class MuxContainerProducerFmp4WireVideoConfigException : RustException {
-		public MuxContainerProducerFmp4WireVideoConfig Error { get; }
-		public MuxContainerProducerFmp4WireVideoConfigException(MuxContainerProducerFmp4WireVideoConfig error);
-	}
-	public sealed class MuxContainerProducerLegacyWireAudioConfigException : RustException {
-		public MuxContainerProducerLegacyWireAudioConfig Error { get; }
-		public MuxContainerProducerLegacyWireAudioConfigException(MuxContainerProducerLegacyWireAudioConfig error);
-	}
-	public sealed class MuxContainerProducerLegacyWireBinaryConfigException : RustException {
-		public MuxContainerProducerLegacyWireBinaryConfig Error { get; }
-		public MuxContainerProducerLegacyWireBinaryConfigException(MuxContainerProducerLegacyWireBinaryConfig error);
-	}
-	public sealed class MuxContainerProducerLegacyWireException : RustException {
-		public MuxContainerProducerLegacyWire Error { get; }
-		public MuxContainerProducerLegacyWireException(MuxContainerProducerLegacyWire error);
-	}
-	public sealed class MuxContainerProducerLegacyWireJsonConfigException : RustException {
-		public MuxContainerProducerLegacyWireJsonConfig Error { get; }
-		public MuxContainerProducerLegacyWireJsonConfigException(MuxContainerProducerLegacyWireJsonConfig error);
-	}
-	public sealed class MuxContainerProducerLegacyWireTextConfigException : RustException {
-		public MuxContainerProducerLegacyWireTextConfig Error { get; }
-		public MuxContainerProducerLegacyWireTextConfigException(MuxContainerProducerLegacyWireTextConfig error);
-	}
-	public sealed class MuxContainerProducerLegacyWireVideoConfigException : RustException {
-		public MuxContainerProducerLegacyWireVideoConfig Error { get; }
-		public MuxContainerProducerLegacyWireVideoConfigException(MuxContainerProducerLegacyWireVideoConfig error);
-	}
-	public sealed class MuxContainerProducerLocWireAudioConfigException : RustException {
-		public MuxContainerProducerLocWireAudioConfig Error { get; }
-		public MuxContainerProducerLocWireAudioConfigException(MuxContainerProducerLocWireAudioConfig error);
-	}
-	public sealed class MuxContainerProducerLocWireBinaryConfigException : RustException {
-		public MuxContainerProducerLocWireBinaryConfig Error { get; }
-		public MuxContainerProducerLocWireBinaryConfigException(MuxContainerProducerLocWireBinaryConfig error);
-	}
-	public sealed class MuxContainerProducerLocWireException : RustException {
-		public MuxContainerProducerLocWire Error { get; }
-		public MuxContainerProducerLocWireException(MuxContainerProducerLocWire error);
-	}
-	public sealed class MuxContainerProducerLocWireJsonConfigException : RustException {
-		public MuxContainerProducerLocWireJsonConfig Error { get; }
-		public MuxContainerProducerLocWireJsonConfigException(MuxContainerProducerLocWireJsonConfig error);
-	}
-	public sealed class MuxContainerProducerLocWireTextConfigException : RustException {
-		public MuxContainerProducerLocWireTextConfig Error { get; }
-		public MuxContainerProducerLocWireTextConfigException(MuxContainerProducerLocWireTextConfig error);
-	}
-	public sealed class MuxContainerProducerLocWireVideoConfigException : RustException {
-		public MuxContainerProducerLocWireVideoConfig Error { get; }
-		public MuxContainerProducerLocWireVideoConfigException(MuxContainerProducerLocWireVideoConfig error);
 	}
 	public sealed class MuxContainerTsErrorException : RustException {
 		public MuxContainerTsError Error { get; }
@@ -7895,22 +8654,6 @@ namespace Moq {
 	public sealed class MuxErrorException : RustException {
 		public MuxError Error { get; }
 		public MuxErrorException(MuxError error);
-	}
-	public sealed class MuxImportTrackException : RustException {
-		public MuxImportTrack Error { get; }
-		public MuxImportTrackException(MuxImportTrack error);
-	}
-	public sealed class MuxImportTrackStreamException : RustException {
-		public MuxImportTrackStream Error { get; }
-		public MuxImportTrackStreamException(MuxImportTrackStream error);
-	}
-	public sealed class MuxJsonSnapshotJsonException : RustException {
-		public MuxJsonSnapshotJson Error { get; }
-		public MuxJsonSnapshotJsonException(MuxJsonSnapshotJson error);
-	}
-	public sealed class MuxJsonStreamJsonException : RustException {
-		public MuxJsonStreamJson Error { get; }
-		public MuxJsonStreamJsonException(MuxJsonStreamJson error);
 	}
 	public sealed class PathErrorException : RustException {
 		public PathError Error { get; }
@@ -7932,23 +8675,15 @@ namespace Moq {
 		public TokioTlsError Error { get; }
 		public TokioTlsErrorException(TokioTlsError error);
 	}
-	public sealed class TrackProducerException : RustException {
-		public TrackProducer Error { get; }
-		public TrackProducerException(TrackProducer error);
-	}
 	public static unsafe partial class Lib {
 		public const nuint PATH_MAX_PARTS = 32U;
 		public const nuint PATH_MAX_BYTES = 4096U;
-		public const nuint PATTERN_MAX_SEGMENTS = 32U;
-		public const nuint PATTERN_MAX_INTERSECTIONS = 1024U;
 		public const ulong SETUP_TOKEN_OUT_OF_BAND = 0U;
 		public const ulong TRANSPORT_MIN_RECEIVE_WINDOW = 1048576U;
 		public const ulong TRANSPORT_SETUP_RECEIVE_WINDOW = 131102U;
 		public const ulong HANG_CATALOG_MAX_SAFE_INTEGER = 9007199254740991U;
 		public static Str IMPLEMENTATION { get; }
 		public static Str[] ALPNS { get; }
-		public static Str Escape(Str content);
-		public static Str Unescape(Str segment);
 		public static ClockInstant ClockNow();
 		public static ClockWall ClockWall();
 		public static (ClockInstant, ClockWall) ClockOrigin();
@@ -7962,9 +8697,9 @@ namespace Moq {
 		public static ValueTask ClockSleepUntil(ClockInstant at, CancellationToken cancellationToken = default);
 		public static ValueTask ClockTimeout(Duration duration, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static ValueTask ClockTimeoutAt(ClockInstant deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static Str PathEscape(Str content);
+		public static Str PathUnescape(Str segment);
 		public static Duration server_DEFAULT_TIMEOUT { get; }
-		public static ValueTask<Error> TimeRunDriver(Driver driver, CancellationToken cancellationToken = default);
-		public static ValueTask<Error> TimeRunOriginDriver(OriginDriver driver, CancellationToken cancellationToken = default);
 		public static ulong VarintDecodeQuic(ref Bytes r);
 		public static void VarintEncodeQuic(ulong value, ref Bytes w);
 		public static Duration cache_DEFAULT_EXPIRY { get; }
@@ -7994,6 +8729,6 @@ namespace Moq {
 		public static Duration mux_codec_opus_WARMUP { get; }
 		public static uint? MuxCodecOpusPacketSamples(ReadOnlySpan<byte> packet);
 		public static HangCatalogAudioConfig MuxCodecOpusConfig(ReadOnlySpan<byte> init);
-		public static MuxContainerMp4Finish? MuxContainerMp4Repair(ISeekableReader file);
+		public static MuxContainerMp4Finish? MuxContainerMp4Repair(ISeekableReader file, MuxContainerMp4Chapter[] chapters);
 	}
 }
