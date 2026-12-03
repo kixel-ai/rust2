@@ -378,6 +378,12 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+in the generated glue crate. Add `--release` for its release profile. On native Linux,
+pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
+to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
+in the [generation benchmark](../bench/generation/README.md).
+
 - **Handles** are `Arc`s, and a call borrows the value as Rust's receiver or parameter
   does, checked at run time: shared for `&T`, exclusive for `&mut T`, and moved out for
   `T`, after which the handle is only freed. A `Copy` object, one whose bytes its value
@@ -2202,7 +2208,9 @@ awaited, or one made on a home. `protocol_profiles` checks that each flag keeps 
 scripts to it. The gate runs 500 scripts of 100 steps through the C ABI, failing unless
 they meet every status and make every kind of handle, and 40 to 500 through each binding;
 `just ffi protocol`, run nightly, runs 20,000 of 400 steps through the C ABI and 1,000 to
-5,000 through each binding.
+5,000 through each binding. The C and Go nightly batches draw from disjoint seed ranges
+that advance every six hours UTC. Their output gives the range and a command that uses
+`RUST2_PROTOCOL_SEED` to rerun a single 400-step script against the same driver.
 `tests/borrow.rs` and `tests/hold.rs` model the borrow check and the bindings' hold counts
 under loom, and `tests/future.rs` and `tests/thread.rs` model the runtime's futures and
 threads, each mounting the runtime's own source over loom's primitives. The futures' model
@@ -2265,8 +2273,10 @@ loop, polling the origin's driver from it on each wake and at its deadline's `se
 and awaiting each read, whose wakes from moq-tokio's threads post to that loop.
 
 The C++ builds take `CXX`, or `c++`, with every warning an error and `-Wshadow`, which
-stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`
-from a developer environment, at `/W4` with `/permissive-`, and `/std:c++latest` for 23.
+stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`,
+at `/W4` with `/permissive-`, and `/std:c++latest` for 23. From a regular Windows Git Bash
+session, the C++ checks discover the installed x64 MSVC tools and Windows SDK. They use
+the active toolchain when run from a developer prompt.
 They link what rustc prints a program linking the library needs. Nightly runs
 `just ffi test cpp` and `just ffi moq-cpp` with Clang on Linux and macOS and with MSVC on
 Windows.

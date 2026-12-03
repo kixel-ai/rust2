@@ -41,11 +41,11 @@ Guidance:
   `cancel-in-progress: false`, as quest's guidance asks, so a run longer than 6 h coalesces
   rather than being cancelled.
 - The Report job's `needs` gains the batch job and the Valgrind call. It comments on or
-  opens the nightly issue ([#766](https://github.com/kixel-ai/rust2/issues/766)'s title,
-  "The nightly fails") when any needed job failed, and closes it only when every needed job
-  succeeded. Today it closes on "nothing failed", so a batch step that fails to read the run
-  history would skip every suite and close the issue on a run that tested nothing. A run the
-  batch step cancelled because `main` is unchanged reports nothing.
+  opens the nightly issue (found by its exact title, "The nightly fails") when any needed
+  job failed, and closes it only when every needed job succeeded. Today it closes on
+  "nothing failed", so a batch step that fails to read the run history would skip every
+  suite and close the issue on a run that tested nothing. A run the batch step cancelled
+  because `main` is unchanged reports nothing.
 - Only the batch job gets `actions: write`; every test job keeps read-only permissions.
 
 Validate on the real surface: a second scheduled run with `main` unchanged cancels itself,

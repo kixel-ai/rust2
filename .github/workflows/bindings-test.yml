@@ -5,6 +5,11 @@ name: Binding packages test
 # Read-only: nothing here publishes.
 on:
   workflow_call:
+    inputs:
+      size-limit-percent:
+        description: Fail when a package passes this percentage of its registry's cap
+        default: 100
+        type: number
 
 permissions:
   contents: read
@@ -35,6 +40,7 @@ jobs:
     needs: transcripts
     uses: ./.github/workflows/bindings.yml
     with:
+      size-limit-percent: ${{ inputs.size-limit-percent }}
       manifest-path: ffi/fixtures/api/Cargo.toml
       features: doubled
       example: transcript
@@ -62,6 +68,7 @@ jobs:
     name: moq stand-in
     uses: ./.github/workflows/bindings.yml
     with:
+      size-limit-percent: ${{ inputs.size-limit-percent }}
       manifest-path: ffi/.work/moq-ffi/Cargo.toml
       python-check: ffi/moq/moq.py
       swift-check: ffi/moq/moq.swift

@@ -8,8 +8,9 @@ grouped into milestones ordered by priority.
 ## Plan
 
 m0 holds urgent fixes and what every run pays for. m1 is the work with a consumer
-waiting on it now: the exporter moq switches its bindings to, and
-[removing CodSpeed](/quest/m1/codspeed/README.md) from moq, rind, and here. m2 is research with a named
+waiting on it now: the exporter moq switches its bindings to,
+[removing CodSpeed](/quest/m1/codspeed/README.md) from moq, rind, and here, and
+[rust2-release](/quest/m1/release/README.md), the fast Rust workspace releaser replacing `release-plz`. m2 is research with a named
 consumer: rust2-wasm, moq's browser route, the TypeScript translator, and an experiment
 that has to beat it. m3 holds work that waits on evidence or has no consumer yet:
 upstream's build-speed levers, which the [build-speed benchmark](/bench/build/README.md)
@@ -36,11 +37,13 @@ model checker for pure state machines, moved out of kio's unreleased `model` fea
 Decided with the maintainer on 2026-11-28 for the 100× performance work:
 
 - ✅ Cover all four workflows: [warm Rust edits](/quest/m2/warm-edit.md),
-  [test verdicts](/quest/m0/test-verdict.md), [generating usable output](/quest/m2/generation-time.md),
+  [test verdicts](https://github.com/kixel-ai/rust2/pull/1238), [generating usable output](/quest/m2/generation-time.md),
   and [generated-code runtime](/quest/m2/frame-delivery.md). Each has a different
   consumer-visible result and its own baseline (rejected: picking just one or dropping the work).
-- The test verdict joins m0 because every developer pays for checks. The other
-  three join m2 as experiments with moq as their first consumer.
+- On a shared Linux host the six FFI fixture tests changed in the last test-verdict
+  round took 1.1 s warm, down from 6.7 s. A warm driver edit still spent 182 s
+  in TypeScript's tests. The other three workflows are m2 experiments with moq
+  as their first consumer.
 - ✅ Aim for 100× on each. Ship worthwhile smaller gains and record the measured
   remaining limit, since a common edit falling from 10 s to 0.5 s is worth delivering
   (rejected: holding every quest open until it reaches 100×).

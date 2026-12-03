@@ -2,12 +2,12 @@ name: Release @NAME@ bindings
 
 # Written by rust2's `ffi/release/package.py init`; yours to edit. rust2's builder, pinned
 # below, exports @NAME@'s pub API, builds its Python wheels and sdist, Swift package, C
-# archives, Go module, Android library, pub.dev package, web package, and React Native package,
+# archives, Go modules, Android library, pub.dev package, web package, and React Native package,
 # and checks them in clean consumers, all read-only. The jobs after it publish only a tag's build, once `attest`
 # has signed it:
 #
 # - Attestations: a build provenance attestation and an SBOM attestation for every wheel, the
-#   sdist, the XCFramework, the Go module's .zip and .mod, each C archive, each Dart library,
+#   sdist, the XCFramework, each Go module's .zip and .mod, each C archive, each Dart library,
 #   the jar, the AAR, their POM and Gradle metadata, the AAR's native debug symbols, and the npm tarballs, from this
 #   repository's GitHub, checked with `gh attestation verify`.
 # - PyPI: the project @NAME@'s wheels and sdist, through the trusted publisher this
@@ -33,8 +33,8 @@ name: Release @NAME@ bindings
 #   `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`, the `publish` environment's
 #   secrets, as Central has no trusted publishing.
 #
-# The Go module @GO_MODULE@ is the build's @NAME@-go artifact, its .info, .mod, .zip, and list laid
-# out as a GOPROXY serves them; no job here publishes it. Serve it from a module proxy: on a
+# Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ and its
+# per-target archive modules, each with its own .info, .mod, .zip, and list. On a
 # host you control, a go-import tag of type `mod` names it, but Go resolves a github.com path
 # by git alone, so its consumers set GOPROXY to the proxy. A git mirror holds no library
 # over GitHub's 100 MiB.
@@ -62,6 +62,7 @@ jobs:
     uses: kixel-ai/rust2/.github/workflows/bindings.yml@@RUST2@
     with:
       manifest-path: @MANIFEST@
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       go-module: @GO_MODULE@
 @WEB@
 @MAVEN@
@@ -74,15 +75,6 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     steps:
-      - name: Tag names the crate's version
-        env:
-          TAG: ${{ github.ref_name }}
-          WANT: ${{ needs.build.outputs.tag }}
-        run: |
-          if [[ "$TAG" != "$WANT" ]]; then
-            echo "::error::$TAG is not the crate's version, $WANT: bump Cargo.toml before tagging."
-            exit 1
-          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.build.outputs.web == 'true'
         with:

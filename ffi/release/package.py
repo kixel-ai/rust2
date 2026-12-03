@@ -1626,7 +1626,7 @@ def api_items(api):
     """Each item of an export's api.json by how a changelog names it, with what it declares.
 
     Types are named, not indexed, so an item added elsewhere changes no other; docs and
-    source spans are no part of the API.
+    source spans and internal proofs are left out.
     """
     api = api["api"]
     targets = api["targets"]
@@ -1648,7 +1648,10 @@ def api_items(api):
                     return {key: [name("callbacks", inner[0]), *resolve(inner[1:])]}
                 if key == "Made" and isinstance(inner, dict) and isinstance(inner.get("object"), int):
                     return {key: {**resolve(inner), "object": name("objects", inner["object"])}}
-            return {k: resolve(v) for k, v in value.items() if k not in ("docs", "span", "methods")}
+                if key == "Field":
+                    return {key: {k: resolve(v) for k, v in inner.items() if k not in ("read", "unfrozen", "copy")}}
+            return {k: resolve(v) for k, v in value.items()
+                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes")}
         if isinstance(value, list):
             return [resolve(v) for v in value]
         return value
@@ -1660,6 +1663,9 @@ def api_items(api):
     for kind, label in KINDS.items():
         for i, item in enumerate(api[kind]):
             key = f"{accessor(item) if kind == 'functions' else label} `{name(kind, i)}`"
+            # Only word-sized opaque values use this proof to choose a public binding type.
+            if kind == "records" and (opaque := item.get("opaque")) and opaque["size"] > 8:
+                item = {**item, "opaque": {k: v for k, v in opaque.items() if k != "dense"}}
             items[key] = resolve(item)
             for method in item.get("methods", []) if kind != "functions" else []:
                 path = "::".join(method.get("shown") or method["path"])
@@ -1675,12 +1681,55 @@ def accessor(function):
     return "fn"
 
 
+def binding_renames(old, new):
+    """Describe new spellings for names with the same language and export key."""
+    def code(spelling):
+        # A Swift identifier can include its own backticks.
+        return f"`` {spelling} ``" if "`" in spelling else f"`{spelling}`"
+
+    def member(part):
+        kind, _, name = part.partition(" ")
+        return f"{kind} {code(name)}" if kind in ("as", "field", "variant", "member") else part
+
+    before, after = old.get("names", {}), new.get("names", {})
+    for language, previous in before.items():
+        current = after.get(language, {})
+        shared = previous.keys() & current.keys()
+        # The unsuffixed exception key aliases one of its native classes. Skip it
+        # if the old class name survives or its specific key reports the rename.
+        exception_aliases = {
+            (key.split(" / as ", 1)[0], names[key])
+            for names, keys in ((previous, shared), (current, current))
+            for key in keys
+            if key.startswith("error ") and " / as " in key
+        }
+        for key in shared:
+            old_name, new_name = previous[key], current[key]
+            if old_name == new_name or (key, old_name) in exception_aliases:
+                continue
+            owner, _, suffix = key.partition(" / ")
+            kind, _, path = owner.partition(" ")
+            if not path:
+                continue  # The C prefix is binding-wide metadata.
+            item = f"exception class for {code(path)}" if kind == "error" else f"{kind} {code(path)}"
+            if suffix == "omitted ":
+                suffix = "overload with all Rust parameters"
+            elif suffix.startswith("omitted "):
+                suffix = f"overload omitting Rust parameter indices {suffix.removeprefix('omitted ')} (zero-based)"
+            elif suffix:
+                suffix = " / ".join(member(part) for part in suffix.split(" / "))
+            if suffix:
+                item += f" / {suffix}"
+            yield f"{language} {item} from {code(old_name)} to {code(new_name)}"
+
+
 def changes(old, new, since):
     """A Markdown changelog of `new`'s API against `old`'s, both an export's api.json."""
     before, after = api_items(old), api_items(new)
     sections = [
         ("Removed", [k for k in before if k not in after]),
         ("Changed", [k for k in before if k in after and before[k] != after[k]]),
+        ("Renamed", list(binding_renames(old, new))),
         ("Added", [k for k in after if k not in before]),
     ]
     lost = [t for t in old["api"]["targets"] if t not in new["api"]["targets"]]
@@ -2062,14 +2111,17 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     return target_dir / target / "release" / f"lib{lib}.a", notes[0].strip()
 
 
+GO_LINK = re.compile(r"^#cgo (?P<tags>\S+) LDFLAGS: \$\{SRCDIR\}/(?P<archive>\S+\.a)(?P<libs>[^\n]*)$", re.M)
+
+
 def go_links(export, lib, target):
     """The system libraries the export's Go links beside `target`'s library, from its #cgo line."""
     platform = GO_TARGETS[target]
     rt = (Path(export) / "go" / "rt" / "rt.go").read_text(encoding="utf-8")
-    match = re.search(rf"^#cgo \S+ LDFLAGS: \$\{{SRCDIR\}}/lib{lib}_{platform}\.a(.*)$", rt, re.M)
-    if match is None:
-        raise SystemExit(f"the export's Go links no library for {target}")
-    return match.group(1).strip()
+    flags = [m["libs"].strip() for m in GO_LINK.finditer(rt) if m["archive"] == f"lib{lib}_{platform}.a"]
+    if len(flags) != 1:
+        raise SystemExit(f"the export's Go must link exactly one library for {target}")
+    return flags[0]
 
 
 def llvm_tool(manifest, name):
@@ -2260,38 +2312,15 @@ def escape(module):
     return re.sub(r"[A-Z]", lambda m: "!" + m.group(0).lower(), module)
 
 
-def go_files(info, export, libs):
-    """The module's files by path: the export's Go, each library its runtime links from the
-    directory `libs` beside it, and the license files, at the root where
-    pkg.go.dev looks for them."""
-    root = Path(export) / "go"
-    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
-    # Exactly the libraries the runtime's #cgo lines name.
-    want = set(re.findall(r"^#cgo \S+ LDFLAGS: \$\{SRCDIR\}/(\S+\.a)", files["rt/rt.go"].decode(), re.M))
-    if want != {f"lib{info['lib']}_{platform}.a" for platform in GO_TARGETS.values()}:
-        raise SystemExit(f"the export's Go links {sorted(want)}, not each of {sorted(GO_TARGETS)}")
-    found = {p.name for p in Path(libs).iterdir()}
-    if found != want:
-        raise SystemExit(f"the Go module links {sorted(want)}, given {sorted(found)}")
-    for name in sorted(want):
-        files[f"rt/{name}"] = (Path(libs) / name).read_bytes()
-    for path in licenses(info):
-        files[path.name] = path.read_bytes()
+def write_go_module(module, version, files, out, epoch):
+    """Write a module's .info, .mod, .zip and version list under its GOPROXY path."""
+    if len(files["go.mod"]) > GO_MOD_MAX:
+        raise SystemExit(f"{module}'s go.mod is {len(files['go.mod'])} bytes, over Go's {GO_MOD_MAX}")
     # Two files a case-insensitive file system would make one, which the go command refuses.
     folded = {}
     for name in files:
         if folded.setdefault(name.lower(), name) != name:
             raise SystemExit(f"the Go module holds both {folded[name.lower()]} and {name}")
-    return files
-
-
-def go_module(info, export, libs, out):
-    """The module's .info, .mod, and .zip, laid out as a GOPROXY serves them, under `out`, and the zip's path."""
-    module, version = go_module_path(export), go_version(info["version"])
-    check_major(module, version)
-    files = go_files(info, export, libs)
-    if len(files["go.mod"]) > GO_MOD_MAX:
-        raise SystemExit(f"go.mod is {len(files['go.mod'])} bytes, over Go's {GO_MOD_MAX}")
     versions = Path(out) / escape(module) / "@v"
     versions.mkdir(parents=True)
     (versions / f"{version}.info").write_text(json.dumps({"Version": version}) + "\n", encoding="utf-8")
@@ -2301,8 +2330,45 @@ def go_module(info, export, libs, out):
     (versions / "list").write_text(version + "\n", encoding="utf-8")
     archive = versions / f"{version}.zip"
     # Stamped as every other ZIP here, so the zip is a function of its files and the commit.
-    write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], info["epoch"])
+    write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], epoch)
     return archive
+
+
+def go_modules(info, export, libs, out):
+    """Write the binding module and each platform's archive module to a GOPROXY tree."""
+    module, version = go_module_path(export), go_version(info["version"])
+    check_major(module, version)
+    major = re.search(r"/v[0-9]+$", module)
+    base, suffix = (module[:major.start()], major[0]) if major else (module, "")
+    root = Path(export) / "go"
+    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+    notices = {p.name: p.read_bytes() for p in licenses(info)}
+    rt = files["rt/rt.go"].decode()
+    matches = list(GO_LINK.finditer(rt))
+    links = {m["archive"]: m for m in matches}
+    platforms = {f"lib{info['lib']}_{platform}.a": platform for platform in GO_TARGETS.values()}
+    if links.keys() != platforms.keys() or len(matches) != len(platforms):
+        raise SystemExit(f"the export's Go must link each of {sorted(platforms)} exactly once, got {sorted(m['archive'] for m in matches)}")
+    libs = Path(libs)
+    found = {p.name for p in libs.iterdir()}
+    if found != links.keys():
+        raise SystemExit(f"the Go module links {sorted(links)}, given {sorted(found)}")
+
+    files["rt/rt.go"] = GO_LINK.sub("", rt).encode()
+    requires, archives = [], []
+    for archive, platform in sorted(platforms.items()):
+        link = links[archive]
+        native = f"{base}/internal/{platform}{suffix}"
+        requires.append(f"\t{native} {version}\n")
+        constraint = " && ".join(link["tags"].split(","))
+        files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
+        source = f'package archive\n\n// #cgo LDFLAGS: ${{SRCDIR}}/{archive}{link["libs"]}\nimport "C"\n'
+        native_files = {**notices, "go.mod": f"module {native}\n\ngo 1.24\n".encode(), "archive.go": source.encode(),
+                        archive: (libs / archive).read_bytes()}
+        archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
+    # Each archive module is a direct dependency, released at the binding's version.
+    files["go.mod"] = files["go.mod"].rstrip() + ("\n\nrequire (\n" + "".join(requires) + ")\n").encode()
+    return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 
 
 def zip_root(name):
@@ -2317,14 +2383,21 @@ def consume_go(proxy, check, native):
     """Build and run a check program, or else an import of the runtime, against the module
     unpacked from its zip, in a new module of its own: no checkout, Rust, or CGO_LDFLAGS.
     The check's directory is the program's package, `check.go` beside the files it reads."""
-    zips = list(Path(proxy).rglob("*.zip"))
-    if len(zips) != 1:
-        raise SystemExit(f"expected one module zip in {proxy}, found {zips}")
-    with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(zips[0]) as z:
+    with tempfile.TemporaryDirectory() as work:
         work = Path(work)
-        module, version = zip_root(z.namelist()[0])
-        prefix = f"{module}@{version}"
-        z.extractall(work / "mod")
+        bindings, modules = [], {}
+        for archive in sorted(Path(proxy).rglob("*.zip")):
+            with zipfile.ZipFile(archive) as z:
+                name, version = zip_root(z.namelist()[0])
+                if name in modules:
+                    raise SystemExit(f"{proxy} holds multiple zips for {name}")
+                modules[name] = version
+                if f"{name}@{version}/rt/rt.go" in z.namelist():
+                    bindings.append(name)
+                z.extractall(work / "mod")
+        if len(bindings) != 1:
+            raise SystemExit(f"expected one Go binding module in {proxy}, found {bindings}")
+        module = bindings[0]
         consumer = work / "consumer"
         consumer.mkdir()
         if check:
@@ -2333,11 +2406,13 @@ def consume_go(proxy, check, native):
         else:
             (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n', encoding="utf-8")
         # After the check's files, which hold no module of their own.
-        (consumer / "go.mod").write_text(
-            f"module consumer\n\ngo 1.24\n\nrequire {module} {version}\n\nreplace {module} => ../mod/{prefix}\n",
-            encoding="utf-8")
+        # Exports such as the api fixture use a bare module path, which Go accepts only locally.
+        replacements = "".join(f"replace {name} => ../mod/{name}@{version}\n" for name, version in modules.items())
+        (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {modules[module]}\n\n{replacements}",
+                                         encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CGO_") or k == "CGO_ENABLED"}
-        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
+        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOMODCACHE=str(work / "cache"), GONOPROXY="none",
+                   GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
         run("go", "vet", f"{module}/...", ".", cwd=consumer, env=env)
         exe = consumer / ("check.exe" if sys.platform == "win32" else "check")
         run("go", "build", "-o", exe, ".", cwd=consumer, env=env)
@@ -2883,6 +2958,42 @@ def package_name(info, scope):
     return name
 
 
+def wasm_without_names(path):
+    """Remove the Wasm custom name section without rewriting any other bytes."""
+    data = memoryview(path.read_bytes())
+    if data[:8] != b"\0asm\1\0\0\0":
+        raise SystemExit(f"{path}: invalid WebAssembly header at byte 0")
+
+    def u32(start, end):
+        value = 0
+        for shift, offset in enumerate(range(start, min(start + 5, end))):
+            byte = data[offset]
+            if shift == 4 and byte > 0x0f:
+                break
+            value |= (byte & 0x7f) << (7 * shift)
+            if byte < 0x80:
+                return value, offset + 1
+        raise SystemExit(f"{path}: invalid WebAssembly u32 at byte {start}")
+
+    stripped = bytearray(data[:8])
+    start = 8
+    while start < len(data):
+        size, payload = u32(start + 1, len(data))
+        end = payload + size
+        if end > len(data):
+            raise SystemExit(f"{path}: truncated WebAssembly section at byte {start}")
+        if data[start] == 0:
+            length, name = u32(payload, end)
+            if name + length > end:
+                raise SystemExit(f"{path}: truncated WebAssembly custom section name at byte {name}")
+            if data[name:name + length] == b"name":
+                start = end
+                continue
+        stripped.extend(data[start:end])
+        start = end
+    return stripped
+
+
 def web_package(info, web_dir, wasm, scope, out):
     """The npm package, the JavaScript and declarations, and the JSR package, the TypeScript,
     each with the module beside them where `load` finds it and the license files."""
@@ -2891,6 +3002,7 @@ def web_package(info, web_dir, wasm, scope, out):
     manifest = json.loads((web_dir / "package.json").read_text(encoding="utf-8"))
     if manifest["version"] != info["version"]:
         raise SystemExit(f"the export's package.json is {manifest['version']}, not the crate's {info['version']}")
+    jsr_wasm = wasm_without_names(wasm)
     npm, jsr = out / "npm", out / "jsr"
     # A tarball of an earlier build, which `consume-web` would find beside this one.
     for tarball in out.glob("*.tgz") if out.exists() else []:
@@ -2907,9 +3019,11 @@ def web_package(info, web_dir, wasm, scope, out):
         if part.exists():
             shutil.rmtree(part)
         part.mkdir(parents=True)
-        shutil.copy(wasm, part / f"{lib}.wasm")
         for path in files:
             shutil.copy(path, part / (jsr_names[path] if part == jsr else path.name))
+    # The npm copy in the same artifact retains the function names for symbolized debugging.
+    shutil.copy(wasm, npm / f"{lib}.wasm")
+    (jsr / f"{lib}.wasm").write_bytes(jsr_wasm)
     modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
@@ -3851,8 +3965,8 @@ def web(args):
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
-    report_sizes("Web npm package", [out / packed], "npm")
-    report_sizes("Web JSR package", [out / "jsr"], "jsr")
+    report_sizes("Web npm package", [out / packed], "npm", args.size_limit_percent)
+    report_sizes("Web JSR package", [out / "jsr"], "jsr", args.size_limit_percent)
     shutil.rmtree(export_dir)
     if args.example:
         if args.example not in info["examples"]:
@@ -3883,10 +3997,13 @@ def check_program(check, name, binding="web"):
     return text
 
 
-def consume_web(dist, check, native):
+def consume_web(dist, check, native, chrome):
     """Install the npm tarball into a new project, as an app would, and run the check, or else
-    a load, on Node, Deno, and Bun, and bundled by Vite and by webpack; and check the JSR
-    package as publishing it would."""
+    a load, on Node, Deno, and Bun and in Vite and webpack's bundles over HTTP. Run the
+    check against the JSR package in Deno and validate the package as publishing it would."""
+    executable = shutil.which(chrome)
+    if not executable:
+        raise SystemExit(f"Chrome executable {chrome!r} not found; pass --chrome with its path")
     dist = Path(dist).resolve()
     tarballs = list(dist.glob("*.tgz"))
     if len(tarballs) != 1:
@@ -3908,37 +4025,58 @@ def consume_web(dist, check, native):
             (clean / "check.ts").write_text(
                 f"import * as binding from {json.dumps(name)};\n\nawait binding.load();\n", encoding="utf-8")
         manifest = {"type": "module", "private": True, "dependencies": {name: f"file:{tarballs[0]}"},
-                    "devDependencies": BUNDLERS}
+                    "devDependencies": {**BUNDLERS, "playwright-core": "1.65.2"}}
         (clean / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=clean, capture_output=True)
-        # The bundles target the browser, whose `document` Vite's preload polyfill reads;
-        # each runs on Node from where the bundler wrote it, a relative base reaching its module.
-        (clean / "index.html").write_text('<!doctype html><script type="module" src="./check.ts"></script>\n', encoding="utf-8")
+        # The default load and the optional check each get a fresh page and binding instance.
+        (clean / "browser.js").write_text(f'''import {{ load }} from {json.dumps(name)};
+try {{
+    if ("process" in globalThis) throw new Error("the browser page has a process shim");
+    if (new URLSearchParams(location.search).has("check")) await import("./check.ts");
+    else await load();
+    globalThis.rust2ConsumerResult = {{ error: null }};
+}} catch (error) {{
+    globalThis.rust2ConsumerResult = {{ error: error?.stack ?? String(error) }};
+}}
+''', encoding="utf-8")
+        html = '<!doctype html><meta charset="utf-8"><script type="module" src="./{}"></script>\n'
+        (clean / "index.html").write_text(html.format("browser.js"), encoding="utf-8")
+        # Even a small binding must load its Wasm as an HTTP asset.
         (clean / "vite.config.js").write_text(
-            'export default { base: "./", build: { target: "es2024", modulePreload: { polyfill: false } } };\n', encoding="utf-8")
+            'export default { base: "./", build: { target: "es2024", assetsInlineLimit: 0 } };\n', encoding="utf-8")
         # webpack reads the check's TypeScript through Node's own type stripping, as Node runs it.
         (clean / "strip-types.cjs").write_text(
             'module.exports = (source) => require("node:module").stripTypeScriptTypes(source);\n', encoding="utf-8")
         (clean / "webpack.config.js").write_text(
-            'export default { mode: "production", entry: "./check.ts", target: ["web", "es2024"],'
-            r' module: { rules: [{ test: /\.ts$/, exclude: /node_modules/, loader: new URL("./strip-types.cjs", import.meta.url).pathname }] },'
+            'import { fileURLToPath } from "node:url";\n'
+            'export default { mode: "production", entry: "./browser.js", target: ["web", "es2024"],'
+            r' module: { rules: [{ test: /\.ts$/, exclude: /node_modules/, loader: fileURLToPath(new URL("./strip-types.cjs", import.meta.url)) }] },'
             ' experiments: { outputModule: true },'
-            ' output: { module: true, path: new URL("./webpack", import.meta.url).pathname, filename: "check.js" } };\n',
+            ' output: { module: true, path: fileURLToPath(new URL("./webpack", import.meta.url)), filename: "browser.js" } };\n',
             encoding="utf-8")
         run("npx", "--no-install", "vite", "build", "--logLevel", "warn", cwd=clean, capture_output=True)
         run("npx", "--no-install", "webpack", "--no-stats", cwd=clean, capture_output=True)
-        bundled = list((clean / "dist" / "assets").glob("*.js"))
-        if len(bundled) != 1:
-            raise SystemExit(f"Vite wrote {len(bundled)} scripts")
+        (clean / "webpack" / "index.html").write_text(html.format("browser.js"), encoding="utf-8")
+        browser_script = clean / "web-consumer.mjs"
+        shutil.copyfile(Path(__file__).with_name(browser_script.name), browser_script)
+        browser = run("node", browser_script, Path(executable).absolute(), *(["--check"] if check else []),
+                      cwd=clean, capture_output=True)
+        if expected is not None:
+            for consumer, transcript in json.loads(browser.stdout).items():
+                compare(expected, transcript.encode("utf-8"), f"{consumer}'s installed package")
+        jsr = dist / "jsr"
+        config = json.loads((jsr / "jsr.json").read_text(encoding="utf-8"))
+        imports = {config["name"] + export[1:]: (jsr / path).as_uri() for export, path in config["exports"].items()}
+        (clean / "import-map.json").write_text(json.dumps({"imports": imports}), encoding="utf-8")
+        deno = ["deno", "run", "--allow-read", "--allow-env"]
         consumers = {
             "Node": ["node", "check.ts"],
-            "Deno": ["deno", "run", "--allow-read", "--allow-env", "check.ts"],
+            "Deno": [*deno, "check.ts"],
+            "Deno (JSR)": [*deno, "--import-map", "import-map.json", "check.ts"],
             "Bun": ["bun", "check.ts"],
-            "Vite": ["node", bundled[0]],
-            "webpack": ["node", "webpack/check.js"],
         }
         # JSR's own checks of the TypeScript package, its types against Deno's included.
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=dist / "jsr", capture_output=True,
+        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,
@@ -4461,21 +4599,30 @@ def unpacked(path):
     return path.stat().st_size
 
 
-def size_report(title, paths, registry=None):
+def size_report(title, paths, registry=None, limit_percent=100):
     """A Markdown table of each package in `paths`, a file or a directory counted whole, packed
     and unpacked, with their total, and each native library they hold, raw and compressed;
-    and those over `registry`'s limit."""
+    and those over `limit_percent` percent of the registry cap."""
     limit = SIZE_LIMITS[registry] if registry else None
     packages, libraries = [], []
     for path in map(Path, paths):
         if path.is_dir():
             files = sorted(p for p in path.rglob("*") if p.is_file())
             size = sum(p.stat().st_size for p in files)
-            packages.append((path.name, size, size))
+            name = path.name
+            if registry == "jsr" and (path / "jsr.json").is_file():
+                manifest = json.loads((path / "jsr.json").read_text(encoding="utf-8"))
+                name = f"{manifest['name']}@{manifest['version']}"
+            packages.append((name, size, size))
             for p in files:
                 libraries += bundled_libraries(p, f"{path.name}/{p.relative_to(path).as_posix()}")
         elif path.is_file():
-            packages.append((path.name, path.stat().st_size, unpacked(path)))
+            name = path.name
+            if registry == "go" and path.suffix == ".zip":
+                with zipfile.ZipFile(path) as z:
+                    module, version = zip_root(z.namelist()[0])
+                name = f"{module}@{version}"
+            packages.append((name, path.stat().st_size, unpacked(path)))
             libraries += bundled_libraries(path, path.name)
         else:
             raise SystemExit(f"{path} is no package to report the size of")
@@ -4485,29 +4632,42 @@ def size_report(title, paths, registry=None):
     if limit:
         lines += [f"Each against {registry}'s limit of {mib(limit)}"
                   f"{', packed and unpacked' if registry in UNPACKED_LIMITS else ''}.", ""]
-    lines += ["| Package | Size | Unpacked |", "| --- | ---: | ---: |",
-              *(f"| `{n}` | {mib(s)} | {mib(u)} |" for n, s, u in packages)]
+    share_header = " Share of cap |" if limit else ""
+    share_align = " ---: |" if limit else ""
+    lines += [f"| Package | Size | Unpacked |{share_header}", f"| --- | ---: | ---: |{share_align}"]
+    over = []
+    for name, packed, raw in packages:
+        used = max(packed, raw) if registry in UNPACKED_LIMITS else packed
+        share = f"{used / limit:.2%}" if limit else ""
+        lines.append(f"| `{name}` | {mib(packed)} | {mib(raw)} |" + (f" {share} |" if limit else ""))
+        if limit and used * 100 > limit * limit_percent:
+            measure = " unpacked" if used > packed else ""
+            over.append(f"{name} is {used} bytes{measure}, {share} of {registry}'s {mib(limit)} cap, "
+                        f"over the {limit_percent}% threshold of {limit * limit_percent // 100} bytes")
     if len(packages) > 1:
-        lines.append(f"| **Total** | **{mib(sum(p[1] for p in packages))}** | **{mib(sum(p[2] for p in packages))}** |")
+        lines.append(f"| **Total** | **{mib(sum(p[1] for p in packages))}** | **{mib(sum(p[2] for p in packages))}** |"
+                     + (" |" if limit else ""))
     if libraries:
         lines += ["", "| Native library | Raw | Compressed |", "| --- | ---: | ---: |",
                   *(f"| `{n}` | {mib(raw)} | {mib(packed)} |" for n, raw, packed in libraries)]
-    over = []
-    for n, s, u in packages if limit else []:
-        if s > limit:
-            over.append(f"{n} is {s} bytes, over {registry}'s {limit}")
-        if registry in UNPACKED_LIMITS and u > limit:
-            over.append(f"{n}'s files are {u} bytes unpacked, over {registry}'s {limit}")
     return "\n".join(lines) + "\n", over
 
 
-def report_sizes(title, paths, registry=None):
-    """Print `size_report`'s table, then fail if a package is over `registry`'s limit, so a
+def report_sizes(title, paths, registry=None, limit_percent=100):
+    """Print `size_report`'s table, then fail if a package is over the threshold, so a
     run's summary shows what is."""
-    report, over = size_report(title, paths, registry)
+    report, over = size_report(title, paths, registry, limit_percent)
     print(report, flush=True)
     if over:
         raise SystemExit("\n".join(over))
+
+
+def size_limit_percent(value):
+    """The percentage of the registry cap that a package may use."""
+    percent = int(value)
+    if not 1 <= percent <= 100:
+        raise argparse.ArgumentTypeError("the size limit percentage must be between 1 and 100")
+    return percent
 
 
 def main():
@@ -4515,6 +4675,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("facts", help="print the package's Cargo facts as GitHub outputs")
     p.add_argument("--manifest-path", required=True)
+    p.add_argument("--tag", default="", help="require this release tag to name the package and its Cargo version")
     for name, helptext in (("api", "stage each target's API on this host"),
                            ("export", "export the binding of every staged target"),
                            ("build", "build this host's wheels, C archives, and Apple, Go, Dart, and Kotlin libraries")):
@@ -4556,6 +4717,7 @@ def main():
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-web", help="run a check program, or a load, on the installed npm package")
     p.add_argument("--dist", required=True, help="what `web` wrote")
+    p.add_argument("--chrome", default="google-chrome", help="path or command name of the installed Chrome")
     p.add_argument("--check")
     p.add_argument("--native")
     p = sub.add_parser("react-native", help="write React Native's npm package around its libraries, and pack it")
@@ -4590,7 +4752,7 @@ def main():
     p = sub.add_parser("privacy-check", help="fail unless a manifest declares each required-reason API a linked binary imports")
     p.add_argument("--manifest", required=True, help="the PrivacyInfo.xcprivacy the app bundles")
     p.add_argument("binary")
-    p = sub.add_parser("go", help="write the Go module as a GOPROXY serves it")
+    p = sub.add_parser("go", help="write the Go binding and archive modules as a GOPROXY serves them")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
     p.add_argument("--libs", required=True, help="a directory of every Go target's library, as build names them")
@@ -4653,6 +4815,9 @@ def main():
     p.add_argument("--title", required=True)
     p.add_argument("--registry", choices=sorted(SIZE_LIMITS), help="the registry or host whose limit on each package to check")
     p.add_argument("paths", nargs="+", help="each package, a file or a directory counted whole")
+    for command in ("sizes", "go", "web"):
+        sub.choices[command].add_argument("--size-limit-percent", type=size_limit_percent, default=100, metavar="PERCENT",
+                                          help="fail past this percentage of each registry's package cap (default: 100)")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -4670,9 +4835,11 @@ def main():
 
     if args.command == "facts":
         info = facts(args.manifest_path)
+        tag = f"{info['name']}-v{info['version']}"
+        if args.tag and args.tag != tag:
+            raise SystemExit(f"release tag {args.tag!r} does not match {tag!r}: check Cargo.toml before tagging")
         lines = [f"{key}={info[key]}" for key in ("name", "version", "lib")]
-        lines += [f"module={pascal(info['lib'])}", f"tag={info['name']}-v{info['version']}",
-                  f"examples={json.dumps(info['examples'])}"]
+        lines += [f"module={pascal(info['lib'])}", f"tag={tag}", f"examples={json.dumps(info['examples'])}"]
         print("\n".join(lines))
     elif args.command == "api":
         stage_api(args)
@@ -4695,7 +4862,7 @@ def main():
     elif args.command == "web":
         web(args)
     elif args.command == "consume-web":
-        consume_web(args.dist, args.check, args.native)
+        consume_web(args.dist, args.check, args.native, args.chrome)
     elif args.command == "react-native":
         pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
@@ -4714,7 +4881,8 @@ def main():
     elif args.command == "swift-local":
         local_manifest(args.state, args.package, args.framework)
     elif args.command == "go":
-        report_sizes("Go module", [go_module(facts(args.manifest_path), args.export, args.libs, args.out)], "go")
+        report_sizes("Go modules", go_modules(facts(args.manifest_path), args.export, args.libs, args.out), "go",
+                     args.size_limit_percent)
     elif args.command == "consume-go":
         consume_go(args.proxy, args.check, args.native)
     elif args.command == "maven":
@@ -4740,7 +4908,7 @@ def main():
     elif args.command == "init":
         init(args)
     elif args.command == "sizes":
-        report_sizes(args.title, args.paths, args.registry)
+        report_sizes(args.title, args.paths, args.registry, args.size_limit_percent)
 
 
 if __name__ == "__main__":
