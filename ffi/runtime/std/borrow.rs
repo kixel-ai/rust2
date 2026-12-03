@@ -92,11 +92,14 @@ impl Borrow {
 	/// [`Self::unshare`] takes it.
 	#[inline(always)]
 	pub fn share(&self, table: Option<&Table<'_>>, column: impl FnOnce() -> usize) -> Result<bool, Status> {
-		if let Some(table) = table
-			&& self.bias.load(Relaxed)
-			&& self.list(table, column())
-		{
-			return Ok(true);
+		#[allow(
+			clippy::collapsible_if,
+			reason = "a let-chain needs 1.88, past the crate's `rust-version`"
+		)]
+		if let Some(table) = table {
+			if self.bias.load(Relaxed) && self.list(table, column()) {
+				return Ok(true);
+			}
 		}
 		let state = self.state.load(Relaxed);
 		if state >= REVOKING {
