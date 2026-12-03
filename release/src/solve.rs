@@ -85,9 +85,33 @@ fn required(published: &Version, level: Level) -> Version {
 	}
 }
 
-/// Each crate's next version for the current levels, lifting a group's breaking members to one minor.
+fn line(v: &Version) -> (u64, u64) {
+	(v.major, v.minor)
+}
+
+/// Whether a group's members are all `0.0.x`, which share no minor: each bump breaks alone.
+fn tiny(inputs: &[Input], group: &str) -> bool {
+	inputs
+		.iter()
+		.filter(|m| m.group.as_deref() == Some(group))
+		.all(|m| line(&m.current) == (0, 0))
+}
+
+/// The highest `MAJOR.MINOR` any member of `group` reaches in `next`.
+fn group_line(inputs: &[Input], next: &[Version], group: &str) -> (u64, u64) {
+	inputs
+		.iter()
+		.zip(next)
+		.filter(|(m, _)| m.group.as_deref() == Some(group))
+		.map(|(_, v)| line(v))
+		.max()
+		.expect("a group has members")
+}
+
+/// Each crate's next version for the current levels, moving a group's breaking members up to
+/// the highest line any member reaches.
 fn versions(inputs: &[Input], levels: &[Level]) -> Vec<Version> {
-	let mut next: Vec<Version> = inputs
+	let own: Vec<Version> = inputs
 		.iter()
 		.zip(levels)
 		.map(|(input, &level)| match &input.published {
@@ -95,45 +119,15 @@ fn versions(inputs: &[Input], levels: &[Level]) -> Vec<Version> {
 			Some(published) => input.current.clone().max(required(published, level)),
 		})
 		.collect();
-	let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+	let mut next = own.clone();
 	for (i, input) in inputs.iter().enumerate() {
-		if let Some(group) = &input.group {
-			groups.entry(group).or_default().push(i);
-		}
-	}
-	for members in groups.values() {
-		if !members.iter().any(|&i| levels[i] == Level::Breaking) {
+		let Some(group) = &input.group else { continue };
+		if levels[i] < Level::Breaking || tiny(inputs, group) {
 			continue;
 		}
-		// A 0.0.x group shares no minor to lift: each breaking member's own patch bump breaks.
-		let shared = members
-			.iter()
-			.map(|&i| &inputs[i])
-			.all(|m| m.current.major == 0 && m.current.minor == 0);
-		if shared {
-			continue;
-		}
-		let line = |v: &Version| (v.major, v.minor);
-		let target = members
-			.iter()
-			.map(|&i| {
-				let current = line(&inputs[i].current);
-				inputs[i]
-					.published
-					.as_ref()
-					.map_or(current, |p| current.max(line(&breaking_from(p))))
-			})
-			.max()
-			.expect("a group has members");
-		// Only breaking members move here; the solver raises the rest to breaking first.
-		for &i in members.iter().filter(|&&i| levels[i] == Level::Breaking) {
-			let input = &inputs[i];
-			let prebumped = input.published.as_ref().is_none_or(|p| input.current > *p);
-			next[i] = if line(&input.current) == target && prebumped {
-				input.current.clone()
-			} else {
-				Version::new(target.0, target.1, 0)
-			};
+		let target = group_line(inputs, &own, group);
+		if line(&own[i]) < target {
+			next[i] = Version::new(target.0, target.1, 0);
 		}
 	}
 	next
@@ -219,13 +213,18 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 					}
 				}
 			}
-			// A first release joins its group's new line too.
+			// A member below the group's line breaks to join it, a first release included; in a
+			// 0.0.x group, any member's bump breaks every member.
 			if let Some(group) = &input.group {
-				let lifted = inputs
-					.iter()
-					.zip(&levels)
-					.any(|(m, &l)| m.group.as_ref() == Some(group) && l == Level::Breaking);
-				if lifted && levels[i] < Level::Breaking {
+				let behind = if tiny(inputs, group) {
+					inputs
+						.iter()
+						.zip(&levels)
+						.any(|(m, &l)| m.group.as_ref() == Some(group) && l == Level::Breaking)
+				} else {
+					line(&next[i]) < group_line(inputs, &next, group)
+				};
+				if behind && levels[i] < Level::Breaking {
 					moved |= raise(
 						&mut levels,
 						&mut reasons,
@@ -549,16 +548,25 @@ mod tests {
 
 	#[test]
 	fn hand_bumps_are_kept_and_gate() {
-		// kuic was bumped to 0.2.0 by hand and never published: keep it, and lift its sibling.
+		// The kuic group was bumped to 0.2.0 by hand and never published: keep it.
 		let mut quic = grouped(lib("kuic", "0.2.0"), "kuic");
 		quic.published = Some(v("0.1.4"));
 		quic.changed = true;
+		let mut gest = grouped(lib("kongest", "0.2.0"), "kuic");
+		gest.published = Some(v("0.1.9"));
 		let mut patched = lib("patched", "1.4.2");
 		patched.published = Some(v("1.4.1"));
-		let inputs = vec![quic, grouped(lib("kongest", "0.1.9"), "kuic"), patched];
+		let inputs = vec![quic, gest, patched];
 		expect(
 			&inputs,
 			&[("kuic", "0.2.0"), ("kongest", "0.2.0"), ("patched", "1.4.2")],
+		);
+		// A member catching up to a line its sibling already published moves alone.
+		let mut behind = grouped(lib("kongest", "0.2.0"), "kuic");
+		behind.published = Some(v("0.1.9"));
+		expect(
+			&[grouped(lib("kuic", "0.2.0"), "kuic"), behind],
+			&[("kuic", "0.2.0"), ("kongest", "0.2.0")],
 		);
 		// A breaking floor above a hand-bumped patch still wins.
 		let mut floor = lib("floor", "1.4.2");
@@ -613,6 +621,10 @@ mod tests {
 				input.group = Some("g".into());
 				// Groups share the manifest's MAJOR.MINOR, as configuration validation enforces.
 				input.current = Version::new(major, minor, input.current.patch.max(published.patch));
+				// Some members still catch up from the previous line.
+				if minor > 0 && input.published.is_some() && rng.below(4) == 0 {
+					input.published = Some(Version::new(major, minor - 1, published.patch));
+				}
 			}
 			input.artifact = rng.below(3) == 0;
 			input.changed = rng.below(3) == 0;
@@ -668,14 +680,14 @@ mod tests {
 					assert!(moved(input), "{inputs:#?}");
 				}
 			}
-			// A group with a breaking member moves every member past its compatible range, onto one line.
+			// A group's members always share one line; in a 0.0.x group, one break moves every member.
 			let members: Vec<_> = inputs.iter().zip(&outputs).filter(|(i, _)| i.group.is_some()).collect();
+			let lines: BTreeSet<_> = members.iter().map(|(_, o)| line(&o.next)).collect();
+			assert!(lines.len() <= 1, "{inputs:#?}");
 			let breaks = members
 				.iter()
 				.any(|(i, o)| i.published.as_ref().is_some_and(|p| incompatible(p, &o.next)));
-			if breaks {
-				let lines: BTreeSet<_> = members.iter().map(|(_, o)| (o.next.major, o.next.minor)).collect();
-				assert_eq!(lines.len(), 1, "{inputs:#?}");
+			if breaks && lines.contains(&(0, 0)) {
 				for (input, output) in &members {
 					if let Some(published) = &input.published {
 						assert!(incompatible(published, &output.next), "{inputs:#?}");

@@ -15,7 +15,7 @@ use crate::workspace::Workspace;
 /// The release plan, as `plan --json` prints it.
 #[derive(Debug, Serialize)]
 pub struct Plan {
-	/// Some crate's next version is SemVer-incompatible with its latest published one,
+	/// Some crate's next version is a minor, major, or SemVer-incompatible jump over its latest published one,
 	/// so the release needs a gated Release PR rather than a direct patch push.
 	pub requires_gate: bool,
 	pub crates: Vec<CratePlan>,
@@ -75,8 +75,8 @@ fn kind(published: Option<&Version>, next: &Version) -> Kind {
 	}
 }
 
-/// A crate's latest published entry, every entry, and its changes since the latest.
-type Found = (Option<index::Entry>, Vec<index::Entry>, Changes);
+/// A crate's published entries, and its changes since the latest.
+type Found = (Vec<index::Entry>, Changes);
 
 /// Plan the workspace at `manifest` against `index`.
 pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
@@ -106,8 +106,8 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 					let entries = index
 						.versions(&krate.name)
 						.with_context(|| format!("looking up {} in the index", krate.name))?;
-					let Some(latest) = index::latest(&entries).cloned() else {
-						return Ok((None, entries, Changes::default()));
+					let Some(latest) = index::latest(&entries) else {
+						return Ok((entries, Changes::default()));
 					};
 					let nested: Vec<&Path> = workspace
 						.crates
@@ -116,9 +116,9 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 						.map(|c| c.dir.as_path())
 						.collect();
 					let changes = repo
-						.changes(krate, &nested, &latest.vers, &latest)
+						.changes(krate, &nested, latest)
 						.with_context(|| format!("detecting changes in {}", krate.name))?;
-					Ok((Some(latest), entries, changes))
+					Ok((entries, changes))
 				})
 			})
 			.collect();
@@ -131,8 +131,8 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	let mut inputs = Vec::new();
 	let mut details = Vec::new();
 	for (krate, found) in crates.iter().zip(found) {
-		let (latest, entries, changes) = found?;
-		let published = latest.map(|e| e.vers);
+		let (entries, changes) = found?;
+		let published = index::latest(&entries).map(|e| e.vers.clone());
 		if let Some(p) = &published
 			&& krate.version < *p
 		{
@@ -159,9 +159,18 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	let mut plans = Vec::new();
 	for ((input, output), (entries, changes)) in inputs.into_iter().zip(outputs).zip(details) {
 		let published = input.published.as_ref();
-		if published != Some(&output.next) && entries.iter().any(|e| e.vers == output.next) {
+		if published != Some(&output.next)
+			&& let Some(taken) = entries.iter().find(|e| e.vers == output.next)
+		{
+			// The stable line is planned; a prerelease already published, or a yanked version,
+			// cannot publish again.
+			let state = if taken.yanked {
+				"yanked"
+			} else {
+				"a prerelease no plan covers"
+			};
 			bail!(
-				"{} {} is already on crates.io, yanked; bump its manifest past it",
+				"{} {} is already on crates.io ({state}); bump its manifest past it",
 				input.name,
 				output.next
 			);
@@ -192,7 +201,9 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		});
 	}
 	Ok(Plan {
-		requires_gate: plans.iter().any(|p| p.breaking),
+		requires_gate: plans
+			.iter()
+			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major)),
 		crates: plans,
 	})
 }
@@ -241,7 +252,7 @@ impl Plan {
 			writeln!(out, "{}", line.join("  ").trim_end()).unwrap();
 		}
 		let verdict = if self.requires_gate {
-			"gated: a SemVer-incompatible bump needs a Release PR"
+			"gated: a minor, major, or incompatible bump needs a Release PR"
 		} else {
 			"ungated: patch-only"
 		};

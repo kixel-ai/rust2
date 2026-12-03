@@ -59,6 +59,8 @@ impl Repo<'_> {
 		let output = Command::new("git")
 			.arg("-C")
 			.arg(self.root)
+			// Paths print raw, not quoted and escaped, so a non-ASCII one still matches its crate.
+			.args(["-c", "core.quotePath=false"])
 			.args(args)
 			.output()
 			.context("running git")?;
@@ -69,6 +71,21 @@ impl Repo<'_> {
 			String::from_utf8_lossy(&output.stderr)
 		);
 		String::from_utf8(output.stdout).context("git printed non-UTF-8")
+	}
+
+	/// A file at `rev`, or none if it did not exist there.
+	fn show(&self, rev: &str, path: &str) -> Result<Option<String>> {
+		let spec = format!("{rev}:{path}");
+		let exists = Command::new("git")
+			.arg("-C")
+			.arg(self.root)
+			.args(["cat-file", "-e", &spec])
+			.status()
+			.context("running git")?;
+		if !exists.success() {
+			return Ok(None);
+		}
+		self.git(&["show", &spec]).map(Some)
 	}
 
 	/// The commit `<crate>-v<version>` tags.
@@ -90,7 +107,17 @@ impl Repo<'_> {
 	/// The files `cargo package` would ship, relative to the crate.
 	fn packaged(&self, name: &str) -> Result<BTreeSet<String>> {
 		let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-			.args(["package", "--list", "--quiet", "-p", name, "--manifest-path"])
+			// A plan reads the working tree, which may be dirty, and must not rewrite the lockfile.
+			.args([
+				"package",
+				"--list",
+				"--quiet",
+				"--allow-dirty",
+				"--locked",
+				"-p",
+				name,
+				"--manifest-path",
+			])
 			.arg(self.workspace.join("Cargo.toml"))
 			.output()
 			.context("running cargo package --list")?;
@@ -102,9 +129,9 @@ impl Repo<'_> {
 		Ok(String::from_utf8(output.stdout)?.lines().map(str::to_string).collect())
 	}
 
-	/// Detect what changed in `krate` since `published`, as `entry` records it.
-	pub fn changes(&self, krate: &Crate, nested: &[&Path], published: &Version, entry: &Entry) -> Result<Changes> {
-		let base = self.tag(&krate.name, published)?;
+	/// Detect what changed in `krate` since the version `entry` records.
+	pub fn changes(&self, krate: &Crate, nested: &[&Path], entry: &Entry) -> Result<Changes> {
+		let base = self.tag(&krate.name, &entry.vers)?;
 		let dir = relative(self.root, &krate.dir)?;
 		let spec = if dir.is_empty() { ".".to_string() } else { dir.clone() };
 		let ours = |path: &str| -> Option<String> {
@@ -114,10 +141,9 @@ impl Repo<'_> {
 				path.strip_prefix(&dir)?.strip_prefix('/')?
 			};
 			let nested = nested.iter().any(|n| krate.dir.join(inner).starts_with(n));
-			(!nested).then(|| inner.to_string())
+			(!inner.is_empty() && !nested).then(|| inner.to_string())
 		};
 
-		let packaged = self.packaged(&krate.name)?;
 		let mut touched: BTreeSet<String> = BTreeSet::new();
 		for line in self
 			.git(&["diff", "--name-only", "--no-renames", &base, "--", &spec])?
@@ -131,32 +157,47 @@ impl Repo<'_> {
 		{
 			touched.insert(line.to_string());
 		}
+		let touched: Vec<String> = touched.iter().filter_map(|path| ours(path)).collect();
 		let mut changes = Changes::default();
-		for path in &touched {
-			let Some(inner) = ours(path) else { continue };
-			// A deleted file was packaged at the baseline unless it was never code.
-			let shipped = packaged.contains(&inner) || !self.root.join(path).exists();
-			if inner != "Cargo.toml" && code(&inner) && shipped {
-				changes.files.push(inner);
+		// Listing the package costs a cargo run, so only a crate with a touched file pays it.
+		if touched.iter().any(|inner| inner != "Cargo.toml" && code(inner)) {
+			let packaged = self.packaged(&krate.name)?;
+			for inner in &touched {
+				// A deleted file was packaged at the baseline unless it was never code.
+				let shipped = packaged.contains(inner) || !krate.dir.join(inner).exists();
+				if inner != "Cargo.toml" && code(inner) && shipped {
+					changes.files.push(inner.clone());
+				}
 			}
 		}
 
 		changes.manifest = manifest_changes(krate, entry);
+		// The manifest's other build settings, with what it inherits from the workspace resolved,
+		// so an edition change in `[workspace.package]` counts too.
 		let manifest = if dir.is_empty() {
 			"Cargo.toml".to_string()
 		} else {
 			format!("{dir}/Cargo.toml")
 		};
-		if touched.contains(&manifest) {
-			let before = self.git(&["show", &format!("{base}:{manifest}")])?;
-			let after = std::fs::read_to_string(krate.dir.join("Cargo.toml"))?;
-			if targets(&before).with_context(|| format!("parsing {manifest} at {base}"))?
-				!= targets(&after).with_context(|| format!("parsing {manifest}"))?
-			{
-				changes.manifest.push("targets or package settings".into());
+		let root_dir = relative(self.root, self.workspace)?;
+		let root = if root_dir.is_empty() {
+			"Cargo.toml".to_string()
+		} else {
+			format!("{root_dir}/Cargo.toml")
+		};
+		match (self.show(&base, &manifest)?, self.show(&base, &root)?) {
+			(Some(before), Some(before_root)) => {
+				let after = std::fs::read_to_string(krate.dir.join("Cargo.toml"))?;
+				let after_root = std::fs::read_to_string(self.workspace.join("Cargo.toml"))?;
+				let before = targets(&before, &before_root).with_context(|| format!("parsing {manifest} at {base}"))?;
+				if before != targets(&after, &after_root).with_context(|| format!("parsing {manifest}"))? {
+					changes.manifest.push("targets or package settings".into());
+				}
 			}
+			_ => changes.manifest.push(format!("manifest moved since {}", entry.vers)),
 		}
 
+		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let log = self.git(&[
 			"log",
 			"--no-renames",
@@ -172,7 +213,15 @@ impl Repo<'_> {
 			let (Some(sha), Some(subject), Some(body), Some(files)) = (sha, subject, body, files) else {
 				anyhow::bail!("unexpected git log record: {record:?}");
 			};
-			let touches_code = files.lines().filter_map(&ours).any(|inner| code(&inner));
+			let files: Vec<String> = files.lines().filter_map(&ours).collect();
+			// A commit touching only a nested member belongs to that member.
+			if files.is_empty() {
+				continue;
+			}
+			// A breaking marker counts only where the commit's change still ships.
+			let touches_code = files.iter().any(|inner| {
+				shipped.contains(inner.as_str()) || (inner == "Cargo.toml" && !changes.manifest.is_empty())
+			});
 			changes.commits.push(Commit {
 				sha: sha.to_string(),
 				subject: subject.to_string(),
@@ -360,8 +409,13 @@ pub fn manifest_changes(krate: &Crate, entry: &Entry) -> Vec<String> {
 
 /// The manifest fields that change what a crate builds, beyond the dependencies and
 /// features the index records: its edition, targets, links, and build script.
-fn targets(manifest: &str) -> Result<toml::Table> {
+fn targets(manifest: &str, root: &str) -> Result<toml::Table> {
 	let mut table: toml::Table = manifest.parse()?;
+	let root: toml::Table = root.parse()?;
+	let inherited = root
+		.get("workspace")
+		.and_then(|w| w.get("package"))
+		.and_then(toml::Value::as_table);
 	for key in [
 		"dependencies",
 		"dev-dependencies",
@@ -399,6 +453,12 @@ fn targets(manifest: &str) -> Result<toml::Table> {
 			"metadata",
 		] {
 			package.remove(key);
+		}
+		for (key, value) in package.iter_mut() {
+			let inherits = value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+			if inherits && let Some(from) = inherited.and_then(|i| i.get(key.as_str())) {
+				*value = from.clone();
+			}
 		}
 	}
 	Ok(table)
@@ -485,8 +545,19 @@ mod tests {
 	fn target_settings_ignore_metadata() {
 		let before = "[package]\nname = \"a\"\nversion = \"0.1.0\"\ndescription = \"x\"\n[dependencies]\nb = \"1\"\n";
 		let bumped = "[package]\nname = \"a\"\nversion = \"0.1.1\"\ndescription = \"y\"\nkeywords = [\"k\"]\n[dependencies]\nb = \"1.1\"\n";
-		assert_eq!(targets(before).unwrap(), targets(bumped).unwrap());
+		assert_eq!(targets(before, "").unwrap(), targets(bumped, "").unwrap());
 		let cdylib = format!("{before}[lib]\ncrate-type = [\"cdylib\"]\n");
-		assert_ne!(targets(before).unwrap(), targets(&cdylib).unwrap());
+		assert_ne!(targets(before, "").unwrap(), targets(&cdylib, "").unwrap());
+		// An inherited edition compares as the workspace's value.
+		let inherits = "[package]\nname = \"a\"\nedition.workspace = true\n";
+		let root = |edition: &str| format!("[workspace.package]\nedition = \"{edition}\"\n");
+		assert_eq!(
+			targets(inherits, &root("2024")).unwrap(),
+			targets("[package]\nname = \"a\"\nedition = \"2024\"\n", "").unwrap()
+		);
+		assert_ne!(
+			targets(inherits, &root("2021")).unwrap(),
+			targets(inherits, &root("2024")).unwrap()
+		);
 	}
 }

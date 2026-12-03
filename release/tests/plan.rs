@@ -33,6 +33,9 @@ impl Fixture {
 			write(&repo.join(name).join("src/lib.rs"), "pub fn f() {}\n");
 			write(&repo.join(name).join("README.md"), "docs\n");
 		}
+		if root.contains("[package]") {
+			write(&repo.join("src/lib.rs"), "pub fn f() {}\n");
+		}
 		let fixture = Fixture {
 			_dir: dir,
 			root: repo,
@@ -436,4 +439,72 @@ fn refuses_bad_config_and_missing_tags() {
 			.unwrap_err()
 			.contains("beta 0.1.0 is on crates.io but tag beta-v0.1.0 is missing")
 	);
+}
+
+#[test]
+fn plans_a_dirty_working_tree() {
+	let fixture = chain();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 3; }\n");
+	fixture.edit("alpha/src/new.rs", "pub fn g() {}\n");
+	let plan = fixture.plan();
+	assert_eq!(krate(&plan, "alpha")["next"], "0.1.1");
+	assert_eq!(
+		krate(&plan, "alpha")["changed_files"],
+		json!(["src/lib.rs", "src/new.rs"])
+	);
+}
+
+#[test]
+fn root_crate_ignores_its_nested_members() {
+	let fixture = Fixture::new(
+		"\n[package]\nname = \"kio\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"root\"\ninclude = [\"/src\"]\n",
+		&[("macros", "0.1.0", "")],
+	);
+	fixture.publish();
+	fixture.edit("macros/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("feat(macros)!: rename f", "");
+	fixture.edit("ci.yml", "on: push\n");
+	fixture.commit("ci!: drop the old runner", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("kio", "0.1.0", "none"), ("macros", "0.2.0", "minor")]);
+	// The macros-only commit belongs to macros alone; ci.yml is not packaged code.
+	let commits = &krate(&plan, "kio")["commits"];
+	assert_eq!(commits.as_array().unwrap().len(), 1, "{plan:#}");
+	assert_eq!(commits[0]["breaking"], false);
+}
+
+#[test]
+fn inherited_edition_change_is_a_change() {
+	let fixture = Fixture::new("[workspace.package]\nedition = \"2021\"\n", &[("alpha", "0.1.0", "")]);
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("edition = \"2024\"", "edition.workspace = true"),
+	);
+	fixture.lock();
+	fixture.commit("chore: inherit the edition", "");
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("2021", "2024"));
+	fixture.commit("chore: edition 2024", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(
+		krate(&plan, "alpha")["manifest_changes"],
+		json!(["targets or package settings"])
+	);
+}
+
+#[test]
+fn compatible_minor_still_gates() {
+	let fixture = Fixture::new("", &[("stable", "1.2.0", "")]);
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("stable/Cargo.toml")).unwrap();
+	fixture.edit("stable/Cargo.toml", &manifest.replace("1.2.0", "1.3.0"));
+	fixture.lock();
+	fixture.commit("feat(stable): add a method", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("stable", "1.3.0", "minor")]);
+	assert_eq!(krate(&plan, "stable")["breaking"], false);
+	assert_eq!(plan["requires_gate"], true);
 }
