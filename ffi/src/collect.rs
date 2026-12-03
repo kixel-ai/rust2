@@ -4224,11 +4224,8 @@ impl<'tcx> Collector<'tcx> {
 			{
 				errs.push(why("iterator borrowing a call-only argument", ok_ty.to_string()));
 			}
-			for (n, param) in params.iter().enumerate() {
-				let place = (0..)
-					.filter(|at| !units.contains(at))
-					.nth(n)
-					.expect("a parameter has a position");
+			let positions = (0..).filter(|at| !units.contains(at));
+			for (place, param) in positions.zip(&params) {
 				let borrowed = match &param.ty {
 					Type::Option(inner) => matches!(**inner, Type::Ref(..)),
 					Type::Ref(_, inner) => **inner != Type::Reader,
