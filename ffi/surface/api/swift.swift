@@ -947,7 +947,7 @@ public enum Level: Sendable, CustomStringConvertible, Hashable, Comparable {
 public struct Board: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ counters: consuming UniqueArray<TupleStringCounter>) throws -> Board
 	@inlinable public consuming func intoCounters() throws -> UniqueArray<TupleStringCounter>
-	@inlinable public func ranked() throws -> UniqueArray<TupleStringCounter>
+	@inlinable public func ranked() throws -> BoardRankedIterator
 	@inlinable public func best() throws -> Counter
 }
 public struct Tab: ~Copyable, @unchecked Sendable {
@@ -1187,11 +1187,19 @@ public struct Trail: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ points: [Point], _ names: [Swift.String]) -> Trail
 	@inlinable public func points() throws -> [Point]
 	@inlinable public func labels() throws -> [Label]
-	@inlinable public func iter() throws -> [Point]
-	@inlinable public func names() throws -> [Swift.String]
-	@inlinable public func beyond(_ x: Swift.Int32) throws -> [Point]
-	@inlinable public func bytes() throws -> Bytes
+	@inlinable public func iter() throws -> TrailIterIterator
+	@inlinable public func names() throws -> TrailNamesIterator
+	@inlinable public func beyond(_ x: Swift.Int32) throws -> TrailBeyondIterator
+	@inlinable public func bytes() throws -> TrailBytesIterator
 	@inlinable public mutating func drain() throws -> TrailDrainIterator
+}
+public struct NamedSteps: ~Copyable, @unchecked Sendable {
+	@inlinable public func remaining() throws -> Swift.UInt
+	@inlinable public mutating func next() throws -> IteratorGuard?
+	@inlinable public consuming func collect() throws -> UniqueArray<IteratorGuard>
+}
+public struct IteratorGuard: ~Copyable, @unchecked Sendable {
+	@inlinable public func label() -> Swift.String
 }
 public struct Worker: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ id: Swift.UInt32) throws -> Worker
@@ -1594,20 +1602,53 @@ public struct TlsResolver: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TlsResolver
 }
 public struct TlsCodec: ~Copyable, @unchecked Sendable {}
+public struct WidenIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt64?
+	@inlinable public consuming func collect() throws -> [Swift.UInt64]
+}
 public struct SectionsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringJson?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringJson>
 }
 public struct RoutePartsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
+	@inlinable public consuming func collect() throws -> [Swift.String]
+}
+public struct NumberedIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Counter?
+	@inlinable public consuming func collect() throws -> UniqueArray<Counter>
+}
+public struct BoardRankedIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringCounter?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringCounter>
+}
+public struct TrailIterIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Point?
+	@inlinable public consuming func collect() throws -> [Point]
+}
+public struct TrailNamesIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.String?
+	@inlinable public consuming func collect() throws -> [Swift.String]
+}
+public struct TrailBeyondIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Point?
+	@inlinable public consuming func collect() throws -> [Point]
+}
+public struct TrailBytesIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt8?
+	@inlinable public consuming func collect() throws -> Bytes
 }
 public struct TrailDrainIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Label?
+	@inlinable public consuming func collect() throws -> [Label]
 }
 public struct StepsFilteredIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }
 public struct StepsCursorIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }
 public struct Spawned: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ task: @escaping @Sendable () -> Swift.UInt32) throws -> Spawned
@@ -1770,7 +1811,7 @@ public let WORD: Swift.UInt
 @inlinable public func capacities22(_ a: borrowing Batch2, _ b: borrowing Batch2) throws -> Swift.UInt
 @inlinable nonisolated(nonsending) public func fill4(_ batch: inout Batch, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
 @inlinable nonisolated(nonsending) public func fill2(_ batch: inout Batch2, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
-@inlinable public func widen(_ range: RangeU64, _ by: Swift.UInt64) -> RangeU64
+@inlinable public func widen(_ range: RangeU64, _ by: Swift.UInt64) -> WidenIterator
 @inlinable public func count(_ range: BoundsU64) -> Swift.UInt
 @inlinable public func end(_ limit: Swift.UInt64) -> BoundU64
 @inlinable public func ends(_ limit: Swift.UInt64) -> (BoundU64, BoundU64)
@@ -1951,7 +1992,8 @@ public let WORD: Swift.UInt
 @inlinable public var GREETINGS: [Swift.String] { get }
 @inlinable public var PRIMES: [Swift.UInt32] { get }
 @inlinable public func routeParts(_ route: Swift.String) -> RoutePartsIterator
-@inlinable public func numbered(_ names: [Swift.String]) -> UniqueArray<Counter>
+@inlinable public func namedSteps() -> NamedSteps
+@inlinable public func numbered(_ names: [Swift.String]) -> NumberedIterator
 @inlinable public func nexts(_ v4: SocketAddrV4, _ v6: SocketAddrV6) -> (SocketAddrV4, SocketAddrV6)
 @inlinable public func nextIps(_ v4: Ipv4Addr, _ v6: Ipv6Addr) -> (Ipv4Addr, Ipv6Addr)
 @inlinable public func flip(_ ip: IpAddr) -> IpAddr

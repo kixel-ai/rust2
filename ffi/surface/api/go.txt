@@ -293,7 +293,6 @@ func Watch(gauge *Gauge, watch func(*Gauge) uint64) (uint64, error)
 func WeighAllCounter(items []*Counter) (uint64, error)
 func WeighPoint(from Point) uint32
 func Wexitstatus(status int32) int32
-func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
 func Within(ctx context.Context, polls uint32, future func(context.Context)) error
@@ -365,7 +364,13 @@ func NewBoard(counters []p_rt.Tuple2[string, *Counter]) (*Board, error)
 func (self *Board) Best() (*Counter, error)
 func (self *Board) Close() error
 func (self *Board) IntoCounters() ([]p_rt.Tuple2[string, *Counter], error)
-func (self *Board) Ranked() ([]p_rt.Tuple2[string, *Counter], error)
+func (self *Board) Ranked() (*BoardRankedIterator, error)
+type BoardRankedIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *BoardRankedIterator) Close() error
+func (self *BoardRankedIterator) Collect() ([]p_rt.Tuple2[string, *Counter], error)
+func (self *BoardRankedIterator) Next() (*p_rt.Tuple2[string, *Counter], error)
 type Booth struct {
 	Mark *Mark
 }
@@ -932,7 +937,6 @@ func CounterSeededSize(name string, from p_dep.Size) (*Counter, error)
 func CounterSeededWrapU32(name string, from WrapU32) (*Counter, error)
 func Counters(names []string) ([]*Counter, error)
 func NewCounter(name string, start uint64) (*Counter, error)
-func Numbered(names []string) ([]*Counter, error)
 func Only(counter *Counter) (*Counter, error)
 func ReturnMoved(counter *Counter, fail bool) (*Counter, error)
 func (self *Counter) Add(n uint64) (uint64, error)
@@ -1192,6 +1196,11 @@ type InnerU8 struct {
 }
 func (self InnerU8) Equal(other InnerU8) bool
 func (self InnerU8) GoString() string
+type IteratorGuard struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *IteratorGuard) Close() error
+func (self *IteratorGuard) Label() (string, error)
 type Journal struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1454,6 +1463,14 @@ func (self *Name) GoString() string
 func (self *Name) Join(other_ *Name) (*Name, error)
 func (self *Name) Rename(text string) error
 func (self *Name) Shares(other_ *Name) (bool, error)
+type NamedSteps struct {
+	Handle_ *p_rt.Handle_
+}
+func NewNamedSteps() *NamedSteps
+func (self *NamedSteps) Close() error
+func (self *NamedSteps) Collect() ([]*IteratorGuard, error)
+func (self *NamedSteps) Next() (*IteratorGuard, error)
+func (self *NamedSteps) Remaining() (uint, error)
 type Node struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1486,6 +1503,13 @@ type Note struct {
 func NoteDefault() Note
 func (self Note) Equal(other Note) (bool, error)
 func (self Note) GoString() string
+type NumberedIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func Numbered(names []string) (*NumberedIterator, error)
+func (self *NumberedIterator) Close() error
+func (self *NumberedIterator) Collect() ([]*Counter, error)
+func (self *NumberedIterator) Next() (*Counter, error)
 type Numbers struct {
 	U16s []uint16
 	U32s []uint32
@@ -1822,6 +1846,7 @@ type RoutePartsIterator struct {
 }
 func RouteParts(route string) (*RoutePartsIterator, error)
 func (self *RoutePartsIterator) Close() error
+func (self *RoutePartsIterator) Collect() ([]string, error)
 func (self *RoutePartsIterator) Next() (*string, error)
 type Scan interface {
 	Scan(payload []byte, rest *[]byte) uint64
@@ -1851,6 +1876,7 @@ type SectionsIterator struct {
 }
 func Sections(entries []p_rt.Tuple2[string, *p_serdejson.Json]) (*SectionsIterator, error)
 func (self *SectionsIterator) Close() error
+func (self *SectionsIterator) Collect() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
 func (self *SectionsIterator) Next() (*p_rt.Tuple2[string, *p_serdejson.Json], error)
 type Sensor interface {
 	Read() uint32
@@ -2014,11 +2040,13 @@ type StepsCursorIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *StepsCursorIterator) Close() error
+func (self *StepsCursorIterator) Collect() ([]uint32, error)
 func (self *StepsCursorIterator) Next() (*uint32, error)
 type StepsFilteredIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *StepsFilteredIterator) Close() error
+func (self *StepsFilteredIterator) Collect() ([]uint32, error)
 func (self *StepsFilteredIterator) Next() (*uint32, error)
 type Stretch interface {
 	Stretch() uint
@@ -2088,19 +2116,44 @@ type Trail struct {
 	Handle_ *p_rt.Handle_
 }
 func NewTrail(points []Point, names []string) (*Trail, error)
-func (self *Trail) Beyond(x int32) ([]Point, error)
-func (self *Trail) Bytes() (p_rt.Bytes, error)
+func (self *Trail) Beyond(x int32) (*TrailBeyondIterator, error)
+func (self *Trail) Bytes() (*TrailBytesIterator, error)
 func (self *Trail) Close() error
 func (self *Trail) Drain() (*TrailDrainIterator, error)
-func (self *Trail) Iter() ([]Point, error)
+func (self *Trail) Iter() (*TrailIterIterator, error)
 func (self *Trail) Labels() ([]Label, error)
-func (self *Trail) Names() ([]string, error)
+func (self *Trail) Names() (*TrailNamesIterator, error)
 func (self *Trail) Points() ([]Point, error)
+type TrailBeyondIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *TrailBeyondIterator) Close() error
+func (self *TrailBeyondIterator) Collect() ([]Point, error)
+func (self *TrailBeyondIterator) Next() (*Point, error)
+type TrailBytesIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *TrailBytesIterator) Close() error
+func (self *TrailBytesIterator) Collect() (p_rt.Bytes, error)
+func (self *TrailBytesIterator) Next() (*uint8, error)
 type TrailDrainIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *TrailDrainIterator) Close() error
+func (self *TrailDrainIterator) Collect() ([]Label, error)
 func (self *TrailDrainIterator) Next() (*Label, error)
+type TrailIterIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *TrailIterIterator) Close() error
+func (self *TrailIterIterator) Collect() ([]Point, error)
+func (self *TrailIterIterator) Next() (*Point, error)
+type TrailNamesIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *TrailNamesIterator) Close() error
+func (self *TrailNamesIterator) Collect() ([]string, error)
+func (self *TrailNamesIterator) Next() (*string, error)
 type Turner interface {
 	By() uint64
 	Once() uint64
@@ -2156,6 +2209,13 @@ func NewWide(seed uint64) Wide
 func (self Wide) Equal(other Wide) bool
 func (self Wide) GoString() string
 func (self Wide) Sum() uint64
+type WidenIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func Widen(range_ p_rt.RangeU64, by uint64) *WidenIterator
+func (self *WidenIterator) Close() error
+func (self *WidenIterator) Collect() ([]uint64, error)
+func (self *WidenIterator) Next() (*uint64, error)
 type Window struct {
 	Range p_rt.RangeU64
 	End   p_rt.BoundU64

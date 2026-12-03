@@ -566,9 +566,6 @@ pub(crate) struct Function {
 	/// future was.
 	#[serde(default = "yes")]
 	pub(crate) send: bool,
-	/// Whether it returns another crate's iterator, whose items the export collects into
-	/// the array it returns.
-	pub(crate) collect: bool,
 	/// Argument positions whose borrows the returned iterator keeps, including the receiver.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub(crate) iterator_borrows: Option<Vec<usize>>,
@@ -647,8 +644,14 @@ pub(crate) enum Access {
 	Parse,
 	/// It writes its receiver as text, with `Display`: a foreign type exported as an object.
 	Text,
-	/// It advances a returned iterator once.
+	/// It advances an erased iterator once.
 	Next,
+	/// It takes the rest of an erased iterator.
+	Collect,
+	/// It calls the named receiver's implementation of `Iterator::next`.
+	IteratorNext,
+	/// It takes the rest of a named iterator.
+	IteratorCollect,
 }
 
 /// How a getter reads a field in Rust, which the field's struct decides: a `repr(packed)`
@@ -1066,7 +1069,6 @@ impl Function {
 			holds: false,
 			task: None,
 			send: true,
-			collect: false,
 			iterator_borrows: None,
 			lends: false,
 			lends_mut: false,

@@ -4726,7 +4726,7 @@ impl Trail {
 		&self.labels
 	}
 
-	/// Its points one by one, as moq's `Hops::iter` returns them: an array of copies.
+	/// Its points one by one, as moq's `Hops::iter` returns them.
 	pub fn iter(&self) -> std::slice::Iter<'_, Point> {
 		self.points.iter()
 	}
@@ -4745,7 +4745,7 @@ impl Trail {
 		self.points.iter().filter(move |p| p.x > x)
 	}
 
-	/// The bytes of its route, which cross as a buffer.
+	/// The bytes of its route.
 	pub fn bytes(&self) -> std::str::Bytes<'_> {
 		self.route.bytes()
 	}
@@ -4806,7 +4806,7 @@ impl Iterator for StepCursor<'_> {
 	fn next(&mut self) -> Option<Self::Item> {
 		self.at = self.at.wrapping_add(1);
 		self.steps.trace = self.steps.trace.wrapping_mul(10).wrapping_add(self.at);
-		(self.at != 2).then_some(self.at)
+		matches!(self.at, 1 | 3 | 4).then_some(self.at)
 	}
 }
 
@@ -4826,6 +4826,42 @@ pub fn route_parts(mut route: &str) -> impl Iterator<Item = &str> {
 		route = rest;
 		Some(part)
 	})
+}
+
+/// A named iterator with an inherent method and independently owned items.
+pub struct NamedSteps {
+	remaining: std::array::IntoIter<&'static str, 3>,
+}
+
+/// A guard that keeps a string valid for the lifetime it names.
+pub struct IteratorGuard<'a>(&'a str);
+
+impl IteratorGuard<'_> {
+	pub fn label(&self) -> &str {
+		self.0
+	}
+}
+
+/// An iterator over three labels.
+pub fn named_steps() -> NamedSteps {
+	NamedSteps {
+		remaining: ["first", "second", "third"].into_iter(),
+	}
+}
+
+impl NamedSteps {
+	/// How many labels are still available.
+	pub fn remaining(&self) -> usize {
+		self.remaining.len()
+	}
+}
+
+impl Iterator for NamedSteps {
+	type Item = IteratorGuard<'static>;
+
+	fn next(&mut self) -> Option<Self::Item> {
+		self.remaining.next().map(IteratorGuard)
+	}
 }
 
 /// A counter for each name, counting from its index, last first.

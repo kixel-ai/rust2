@@ -1660,7 +1660,7 @@ class Patterns internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	@kotlin.jvm.Throws(IntersectionErrorException::class) fun intersect(other: moq.Patterns): moq.Patterns
 	fun rebase(root: kotlin.String): moq.Patterns
 	@kotlin.jvm.Throws(InvalidPatternException::class) fun rooted(root: kotlin.String): moq.Patterns
-	fun iter(): kotlin.collections.List<moq.Pattern>
+	fun iter(): moq.PatternsIterIterator
 	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
 	fun isEmpty(): kotlin.Boolean
 	companion object {
@@ -1772,7 +1772,7 @@ class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun filter(other: moq.Versions): moq.Versions?
 	fun select(version: moq.Version): moq.Version?
 	fun contains(version: moq.Version): kotlin.Boolean
-	fun iter(): kotlin.collections.List<moq.Version>
+	fun iter(): moq.VersionsIterIterator
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Versions
 		@kotlin.jvm.JvmStatic fun all(): moq.Versions
@@ -8150,30 +8150,47 @@ class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false
 class PartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.String?
+	fun collect(): kotlin.collections.List<kotlin.String>
 }
 class PathPartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.String?
+	fun collect(): kotlin.collections.List<kotlin.String>
+}
+class PatternsIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): moq.Pattern?
+	fun collect(): kotlin.collections.List<moq.Pattern>
+}
+class VersionsIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): moq.Version?
+	fun collect(): kotlin.collections.List<moq.Version>
 }
 class HangCatalogAudioEnabledIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>>
 }
 class HangCatalogAudioRankedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>>
 }
 class HangCatalogVideoEnabledIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>>
 }
 class HangCatalogVideoRankedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>>
 }
 class MuxCatalogHangExtraIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, moq.Json>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.Json>>
 }
 interface TransportMetrics {}
 class ClockElapsedException(@get:kotlin.jvm.JvmName("getError-kotlin") val error: moq.ClockElapsed) : Exception() {

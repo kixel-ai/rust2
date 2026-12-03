@@ -62,7 +62,7 @@ namespace api {
 		Board &operator=(Board &&other) noexcept = default;
 		static ::api::Board new_(::api::taken<::std::tuple<::api::view, ::api::Counter>> counters);
 		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::api::buf, ::api::Counter>> into_counters() &&;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::api::buf, ::api::Counter>> ranked() const;
+		RUST2_FFI_CALLABLE ::api::Board_ranked_iterator ranked() const;
 		RUST2_FFI_CALLABLE ::api::Counter best() const;
 	};
 	class RUST2_FFI_CONSUMABLE Tab {
@@ -338,11 +338,23 @@ namespace api {
 		static ::api::Trail new_(const ::std::vector<::api::Point> &points, const ::api::items<::api::view> &names);
 		RUST2_FFI_CALLABLE ::std::vector<::api::Point> points() const;
 		RUST2_FFI_CALLABLE ::std::vector<::api::Label> labels() const;
-		RUST2_FFI_CALLABLE ::std::vector<::api::Point> iter() const;
-		RUST2_FFI_CALLABLE ::std::vector<::api::buf> names() const;
-		RUST2_FFI_CALLABLE ::std::vector<::api::Point> beyond(::std::int32_t x) const;
-		RUST2_FFI_CALLABLE ::api::buf bytes() const;
+		RUST2_FFI_CALLABLE ::api::Trail_iter_iterator iter() const;
+		RUST2_FFI_CALLABLE ::api::Trail_names_iterator names() const;
+		RUST2_FFI_CALLABLE ::api::Trail_beyond_iterator beyond(::std::int32_t x) const;
+		RUST2_FFI_CALLABLE ::api::Trail_bytes_iterator bytes() const;
 		RUST2_FFI_CALLABLE ::api::Trail_drain_iterator drain();
+	};
+	class RUST2_FFI_CONSUMABLE NamedSteps {
+		RUST2_FFI_UNCONSUMED NamedSteps(NamedSteps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		NamedSteps &operator=(NamedSteps &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::size_t remaining() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::IteratorGuard> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::IteratorGuard> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE IteratorGuard {
+		RUST2_FFI_UNCONSUMED IteratorGuard(IteratorGuard &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		IteratorGuard &operator=(IteratorGuard &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf label() const;
 	};
 	class RUST2_FFI_CONSUMABLE Worker {
 		RUST2_FFI_UNCONSUMED Worker(Worker &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -772,30 +784,77 @@ namespace api {
 		static ::api::clash_Notch_ new_(::std::uint32_t count);
 		RUST2_FFI_CALLABLE ::std::uint32_t count() const;
 	};
+	class RUST2_FFI_CONSUMABLE widen_iterator {
+		RUST2_FFI_UNCONSUMED widen_iterator(widen_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		widen_iterator &operator=(widen_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint64_t> collect() &&;
+	};
 	class RUST2_FFI_CONSUMABLE sections_iterator {
 		RUST2_FFI_UNCONSUMED sections_iterator(sections_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		sections_iterator &operator=(sections_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::api::buf, ::api::Json>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::api::buf, ::api::Json>> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE route_parts_iterator {
 		RUST2_FFI_UNCONSUMED route_parts_iterator(route_parts_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		route_parts_iterator &operator=(route_parts_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::api::buf> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::buf> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE numbered_iterator {
+		RUST2_FFI_UNCONSUMED numbered_iterator(numbered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		numbered_iterator &operator=(numbered_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Counter> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::Counter> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Board_ranked_iterator {
+		RUST2_FFI_UNCONSUMED Board_ranked_iterator(Board_ranked_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Board_ranked_iterator &operator=(Board_ranked_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::api::buf, ::api::Counter>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::api::buf, ::api::Counter>> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Trail_iter_iterator {
+		RUST2_FFI_UNCONSUMED Trail_iter_iterator(Trail_iter_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Trail_iter_iterator &operator=(Trail_iter_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Point> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::Point> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Trail_names_iterator {
+		RUST2_FFI_UNCONSUMED Trail_names_iterator(Trail_names_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Trail_names_iterator &operator=(Trail_names_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::buf> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::buf> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Trail_beyond_iterator {
+		RUST2_FFI_UNCONSUMED Trail_beyond_iterator(Trail_beyond_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Trail_beyond_iterator &operator=(Trail_beyond_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Point> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::Point> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Trail_bytes_iterator {
+		RUST2_FFI_UNCONSUMED Trail_bytes_iterator(Trail_bytes_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Trail_bytes_iterator &operator=(Trail_bytes_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint8_t> next();
+		RUST2_FFI_CONSUMES ::api::buf collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE Trail_drain_iterator {
 		RUST2_FFI_UNCONSUMED Trail_drain_iterator(Trail_drain_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Trail_drain_iterator &operator=(Trail_drain_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::api::Label> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::Label> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE Steps_filtered_iterator {
 		RUST2_FFI_UNCONSUMED Steps_filtered_iterator(Steps_filtered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Steps_filtered_iterator &operator=(Steps_filtered_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE Steps_cursor_iterator {
 		RUST2_FFI_UNCONSUMED Steps_cursor_iterator(Steps_cursor_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Steps_cursor_iterator &operator=(Steps_cursor_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE Spawned {
 		RUST2_FFI_UNCONSUMED Spawned(Spawned &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1855,7 +1914,7 @@ namespace api {
 	inline ::std::size_t capacities_2_2(const ::api::Batch_2 &a_2, const ::api::Batch_2 &b_);
 	inline ::api::fill_4_future fill_4(::api::Batch &batch, ::std::uint32_t v);
 	inline ::api::fill_2_future fill_2(::api::Batch_2 &batch, ::std::uint32_t v);
-	inline ::api::range_u64 widen(const ::api::range_u64 &range, ::std::uint64_t by);
+	inline ::api::widen_iterator widen(const ::api::range_u64 &range, ::std::uint64_t by);
 	inline ::std::size_t count(const ::api::bounds_u64 &range);
 	inline ::api::bound_u64 end(::std::uint64_t limit);
 	inline ::std::tuple<::api::bound_u64, ::api::bound_u64> ends(::std::uint64_t limit);
@@ -2033,7 +2092,8 @@ namespace api {
 	inline ::std::vector<::api::buf> GREETINGS();
 	inline ::std::vector<::std::uint32_t> PRIMES();
 	inline ::api::route_parts_iterator route_parts(::api::input route);
-	inline ::std::vector<::api::Counter> numbered(const ::api::items<::api::view> &names);
+	inline ::api::NamedSteps named_steps();
+	inline ::api::numbered_iterator numbered(const ::api::items<::api::view> &names);
 	inline ::std::tuple<::api::socket_addr_v4, ::api::socket_addr_v6> nexts(::api::socket_addr_v4 v4, ::api::socket_addr_v6 v6);
 	inline ::std::tuple<::api::ipv4_addr, ::api::ipv6_addr> next_ips(::api::ipv4_addr v4, ::api::ipv6_addr v6);
 	inline ::api::ip_addr flip(::api::ip_addr ip);
@@ -2557,6 +2617,8 @@ namespace api {
 	class Verbosity;
 	class Site;
 	class Trail;
+	class NamedSteps;
+	class IteratorGuard;
 	class Worker;
 	class Handle;
 	class Holder;
@@ -2606,8 +2668,15 @@ namespace api {
 	class tls_Cert;
 	class tls_Resolver;
 	class tls_Codec;
+	class widen_iterator;
 	class sections_iterator;
 	class route_parts_iterator;
+	class numbered_iterator;
+	class Board_ranked_iterator;
+	class Trail_iter_iterator;
+	class Trail_names_iterator;
+	class Trail_beyond_iterator;
+	class Trail_bytes_iterator;
 	class Trail_drain_iterator;
 	class Steps_filtered_iterator;
 	class Steps_cursor_iterator;

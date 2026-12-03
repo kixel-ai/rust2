@@ -773,7 +773,7 @@ enum class Level(internal val value: Int) {
 class Board internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun intoCounters(): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Counter>>
-	fun ranked(): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Counter>>
+	fun ranked(): api.BoardRankedIterator
 	fun best(): api.Counter
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(counters: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Counter>>): api.Board
@@ -1073,14 +1073,24 @@ class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun close()
 	fun points(): kotlin.collections.List<api.Point>
 	fun labels(): kotlin.collections.List<api.Label>
-	fun iter(): kotlin.collections.List<api.Point>
-	fun names(): kotlin.collections.List<kotlin.String>
-	fun beyond(x: kotlin.Int): kotlin.collections.List<api.Point>
-	fun bytes(): api.Bytes
+	fun iter(): api.TrailIterIterator
+	fun names(): api.TrailNamesIterator
+	fun beyond(x: kotlin.Int): api.TrailBeyondIterator
+	fun bytes(): api.TrailBytesIterator
 	fun drain(): api.TrailDrainIterator
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(points: kotlin.collections.List<api.Point>, names: kotlin.collections.List<kotlin.String>): api.Trail
 	}
+}
+class NamedSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("remaining") fun remaining(): kotlin.ULong
+	fun next(): api.IteratorGuard?
+	fun collect(): kotlin.collections.List<api.IteratorGuard>
+}
+class IteratorGuard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun label(): kotlin.String
 }
 class Worker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -1588,25 +1598,65 @@ class TlsResolver internal constructor(raw: Long, lent: Boolean = false) : AutoC
 class TlsCodec internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 }
+class WidenIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.ULong?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.ULongArray
+}
 class SectionsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, api.Json>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>
 }
 class RoutePartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.String?
+	fun collect(): kotlin.collections.List<kotlin.String>
+}
+class NumberedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): api.Counter?
+	fun collect(): kotlin.collections.List<api.Counter>
+}
+class BoardRankedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, api.Counter>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Counter>>
+}
+class TrailIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): api.Point?
+	fun collect(): kotlin.collections.List<api.Point>
+}
+class TrailNamesIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.String?
+	fun collect(): kotlin.collections.List<kotlin.String>
+}
+class TrailBeyondIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): api.Point?
+	fun collect(): kotlin.collections.List<api.Point>
+}
+class TrailBytesIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UByte?
+	fun collect(): api.Bytes
 }
 class TrailDrainIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): api.Label?
+	fun collect(): kotlin.collections.List<api.Label>
 }
 class StepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
 }
 class StepsCursorIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
 }
 class Spawned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -1872,7 +1922,7 @@ fun capacities24(a: api.Batch2, b: api.Batch): kotlin.ULong
 fun capacities22(a: api.Batch2, b: api.Batch2): kotlin.ULong
 @kotlin.jvm.JvmName("fill4") suspend fun fill4(batch: api.Batch, v: kotlin.UInt): kotlin.UIntArray
 @kotlin.jvm.JvmName("fill2") suspend fun fill2(batch: api.Batch2, v: kotlin.UInt): kotlin.UIntArray
-@kotlin.jvm.JvmName("widen") fun widen(range: api.RangeU64, by: kotlin.ULong): api.RangeU64
+@kotlin.jvm.JvmName("widen") fun widen(range: api.RangeU64, by: kotlin.ULong): api.WidenIterator
 fun count(range: api.BoundsU64): kotlin.ULong
 @kotlin.jvm.JvmName("end") fun end(limit: kotlin.ULong): api.BoundU64
 @kotlin.jvm.JvmName("ends") fun ends(limit: kotlin.ULong): kotlin.Pair<api.BoundU64, api.BoundU64>
@@ -2050,7 +2100,8 @@ fun spell(filter: api.Level?): kotlin.String
 val GREETINGS: kotlin.collections.List<kotlin.String>
 val PRIMES: kotlin.UIntArray
 fun routeParts(route: kotlin.String): api.RoutePartsIterator
-fun numbered(names: kotlin.collections.List<kotlin.String>): kotlin.collections.List<api.Counter>
+fun namedSteps(): api.NamedSteps
+fun numbered(names: kotlin.collections.List<kotlin.String>): api.NumberedIterator
 @kotlin.jvm.JvmName("nexts-kotlin") fun nexts(v4: api.SocketAddrV4, v6: api.SocketAddrV6): kotlin.Pair<api.SocketAddrV4, api.SocketAddrV6>
 @kotlin.jvm.JvmName("nextIps-kotlin") fun nextIps(v4: api.Ipv4Addr, v6: api.Ipv6Addr): kotlin.Pair<api.Ipv4Addr, api.Ipv6Addr>
 fun flip(ip: api.IpAddr): api.IpAddr

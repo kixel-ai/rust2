@@ -1228,7 +1228,6 @@ mod tests {
 			holds: false,
 			task: None,
 			send: true,
-			collect: false,
 			iterator_borrows: None,
 			lends: false,
 			lends_mut: false,

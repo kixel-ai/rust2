@@ -1184,7 +1184,7 @@ enum Level implements Comparable<Level> {
 final class Board extends _Object {
 	factory Board(List<(String, Counter)> counters);
 	List<(String, Counter)> intoCounters();
-	List<(String, Counter)> ranked();
+	BoardRankedIterator ranked();
 	Counter best();
 }
 final class Tab extends _Object {
@@ -1394,11 +1394,19 @@ final class Trail extends _Object {
 	factory Trail(List<Point> points, List<String> names);
 	List<Point> points();
 	List<Label> labels();
-	List<Point> iter();
-	List<String> names();
-	List<Point> beyond(int x);
-	typed.Uint8List bytes();
+	TrailIterIterator iter();
+	TrailNamesIterator names();
+	TrailBeyondIterator beyond(int x);
+	TrailBytesIterator bytes();
 	TrailDrainIterator drain();
+}
+final class NamedSteps extends _Object {
+	U64 remaining();
+	IteratorGuard? next();
+	List<IteratorGuard> collect();
+}
+final class IteratorGuard extends _Object {
+	String label();
 }
 final class Worker extends _Object {
 	factory Worker(int id);
@@ -1800,20 +1808,53 @@ final class TlsResolver extends _Object {
 }
 final class TlsCodec extends _Object {
 }
+final class WidenIterator extends _Object {
+	U64? next();
+	List<U64> collect();
+}
 final class SectionsIterator extends _Object {
 	(String, Json)? next();
+	List<(String, Json)> collect();
 }
 final class RoutePartsIterator extends _Object {
 	String? next();
+	List<String> collect();
+}
+final class NumberedIterator extends _Object {
+	Counter? next();
+	List<Counter> collect();
+}
+final class BoardRankedIterator extends _Object {
+	(String, Counter)? next();
+	List<(String, Counter)> collect();
+}
+final class TrailIterIterator extends _Object {
+	Point? next();
+	List<Point> collect();
+}
+final class TrailNamesIterator extends _Object {
+	String? next();
+	List<String> collect();
+}
+final class TrailBeyondIterator extends _Object {
+	Point? next();
+	List<Point> collect();
+}
+final class TrailBytesIterator extends _Object {
+	int? next();
+	typed.Uint8List collect();
 }
 final class TrailDrainIterator extends _Object {
 	Label? next();
+	List<Label> collect();
 }
 final class StepsFilteredIterator extends _Object {
 	int? next();
+	typed.Uint32List collect();
 }
 final class StepsCursorIterator extends _Object {
 	int? next();
+	typed.Uint32List collect();
 }
 final class Spawned extends _Object {
 	factory Spawned(int Function() task);
@@ -1979,7 +2020,7 @@ U64 capacities24(Batch2 a, Batch b);
 U64 capacities22(Batch2 a, Batch2 b);
 Cancelable<typed.Uint32List> fill4(Batch batch, int v);
 Cancelable<typed.Uint32List> fill2(Batch2 batch, int v);
-RangeU64 widen(RangeU64 range, U64 by);
+WidenIterator widen(RangeU64 range, U64 by);
 U64 count(BoundsU64 range);
 BoundU64 end(U64 limit);
 (BoundU64, BoundU64) ends(U64 limit);
@@ -2157,7 +2198,8 @@ String spell(Level? filter);
 List<String> get greetings;
 typed.Uint32List get primes;
 RoutePartsIterator routeParts(String route);
-List<Counter> numbered(List<String> names);
+NamedSteps namedSteps();
+NumberedIterator numbered(List<String> names);
 (SocketAddrV4, SocketAddrV6) nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 (Ipv4Addr, Ipv6Addr) nextIps(Ipv4Addr v4, Ipv6Addr v6);
 IpAddr flip(IpAddr ip);

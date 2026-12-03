@@ -589,21 +589,25 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED hang_catalog_Audio_enabled_iterator(hang_catalog_Audio_enabled_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_catalog_Audio_enabled_iterator &operator=(hang_catalog_Audio_enabled_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Audio_ranked_iterator {
 		RUST2_FFI_UNCONSUMED hang_catalog_Audio_ranked_iterator(hang_catalog_Audio_ranked_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_catalog_Audio_ranked_iterator &operator=(hang_catalog_Audio_ranked_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Video_enabled_iterator {
 		RUST2_FFI_UNCONSUMED hang_catalog_Video_enabled_iterator(hang_catalog_Video_enabled_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_catalog_Video_enabled_iterator &operator=(hang_catalog_Video_enabled_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Video_ranked_iterator {
 		RUST2_FFI_UNCONSUMED hang_catalog_Video_ranked_iterator(hang_catalog_Video_ranked_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		hang_catalog_Video_ranked_iterator &operator=(hang_catalog_Video_ranked_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> collect() &&;
 	};
 	struct hang_catalog_AAC {
 		::std::uint8_t profile;
@@ -4719,6 +4723,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_catalog_hang_Extra_iter_iterator(mux_catalog_hang_Extra_iter_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_hang_Extra_iter_iterator &operator=(mux_catalog_hang_Extra_iter_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::moq::buf, ::moq::Json>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::moq::buf, ::moq::Json>> collect() &&;
 	};
 	struct mux_container_Frame {
 		::moq::Timestamp timestamp;
@@ -5392,7 +5397,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Versions> filter(const ::moq::Versions &other) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Version> select(const ::moq::Version &version) const;
 		RUST2_FFI_CALLABLE bool contains(const ::moq::Version &version) const;
-		RUST2_FFI_CALLABLE ::std::vector<::moq::Version> iter() const;
+		RUST2_FFI_CALLABLE ::moq::Versions_iter_iterator iter() const;
 	};
 	class RUST2_FFI_CONSUMABLE auth_Watch {
 		RUST2_FFI_UNCONSUMED auth_Watch(auth_Watch &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6595,6 +6600,13 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED Path_parts_iterator(Path_parts_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Path_parts_iterator &operator=(Path_parts_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> next();
+		RUST2_FFI_CONSUMES ::std::vector<::moq::buf> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Versions_iter_iterator {
+		RUST2_FFI_UNCONSUMED Versions_iter_iterator(Versions_iter_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Versions_iter_iterator &operator=(Versions_iter_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Version> next();
+		RUST2_FFI_CONSUMES ::std::vector<::moq::Version> collect() &&;
 	};
 	class transport_Metrics {
 		virtual ~transport_Metrics() = default;
@@ -7409,7 +7421,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Patterns, ::moq::IntersectionError> intersect(const ::moq::Patterns &other) const;
 		RUST2_FFI_CALLABLE ::moq::Patterns rebase(::moq::input root) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Patterns, ::moq::InvalidPattern> rooted(::moq::input root) const;
-		RUST2_FFI_CALLABLE ::std::vector<::moq::Pattern> iter() const;
+		RUST2_FFI_CALLABLE ::moq::Patterns_iter_iterator iter() const;
 		RUST2_FFI_CALLABLE ::std::size_t len() const;
 		RUST2_FFI_CALLABLE bool is_empty() const;
 	};
@@ -7431,6 +7443,13 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED parts_iterator(parts_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		parts_iterator &operator=(parts_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> next();
+		RUST2_FFI_CONSUMES ::std::vector<::moq::buf> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Patterns_iter_iterator {
+		RUST2_FFI_UNCONSUMED Patterns_iter_iterator(Patterns_iter_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Patterns_iter_iterator &operator=(Patterns_iter_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Pattern> next();
+		RUST2_FFI_CONSUMES ::std::vector<::moq::Pattern> collect() &&;
 	};
 	struct InvalidPattern_EmptySegment {
 	};
@@ -8319,6 +8338,8 @@ namespace moq {
 	class rustls_CryptoProvider;
 	class parts_iterator;
 	class Path_parts_iterator;
+	class Patterns_iter_iterator;
+	class Versions_iter_iterator;
 	class hang_catalog_Audio_enabled_iterator;
 	class hang_catalog_Audio_ranked_iterator;
 	class hang_catalog_Video_enabled_iterator;

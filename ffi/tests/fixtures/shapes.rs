@@ -97,7 +97,7 @@ const COVERED: &[(&str, &str)] = &[
 	("Object", "Object, and Json and Url, which the export maps to objects"),
 	("Callback", "none: a foreign trait implementation holds no value"),
 	("Closure", "the positions lent_N, peek_N, and made_N"),
-	("Range", "Range"),
+	("Range", "Range inside a record"),
 	("Bound", "Bound"),
 	(
 		"Bounds",
@@ -298,6 +298,7 @@ fn gate() -> Vec<Shape> {
 	let object = || Shape::Object(Box::new(Shape::U128));
 	shapes.push(Shape::Record(vec![object(), Shape::Record(vec![Shape::Int("u8")])]));
 	shapes.push(Shape::Set(Box::new(Shape::Int("u64"))));
+	shapes.push(Shape::Box(Box::new(Shape::Range("u32"))));
 	shapes
 }
 
@@ -971,7 +972,16 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 	let mut types = Vec::new();
 	let mut lents = Vec::new();
 	for (n, shape) in shapes.iter().enumerate() {
-		let (ty, make) = emit.shape(shape);
+		// A returned range is an iterator even through a Box. Round-trip its endpoints as a field.
+		let mut returned = shape;
+		while let Shape::Box(inner) = returned {
+			returned = inner;
+		}
+		let (ty, make) = if matches!(returned, Shape::Range(_)) {
+			emit.shape(&Shape::Record(vec![shape.clone()]))
+		} else {
+			emit.shape(shape)
+		};
 		let lent = borrowed(shape, &ty);
 		for item in ITEMS {
 			let _ = writeln!(functions, "{}", item.source(n, &ty, &lent, &make));

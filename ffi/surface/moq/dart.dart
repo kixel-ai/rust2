@@ -2238,7 +2238,7 @@ final class Patterns extends _Object {
 	Patterns intersect(Patterns other);
 	Patterns rebase(String root);
 	Patterns rooted(String root);
-	List<Pattern> iter();
+	PatternsIterIterator iter();
 	U64 len();
 	bool isEmpty();
 }
@@ -2334,7 +2334,7 @@ final class Versions extends _Object {
 	Versions? filter(Versions other);
 	Version? select(Version version);
 	bool contains(Version version);
-	List<Version> iter();
+	VersionsIterIterator iter();
 }
 final class Specificity extends _Object implements Comparable<Specificity> {
 	String debug();
@@ -7826,24 +7826,39 @@ final class RustlsCryptoProvider extends _Object {
 }
 final class PartsIterator extends _Object {
 	String? next();
+	List<String> collect();
 }
 final class PathPartsIterator extends _Object {
 	String? next();
+	List<String> collect();
+}
+final class PatternsIterIterator extends _Object {
+	Pattern? next();
+	List<Pattern> collect();
+}
+final class VersionsIterIterator extends _Object {
+	Version? next();
+	List<Version> collect();
 }
 final class HangCatalogAudioEnabledIterator extends _Object {
 	(String, HangCatalogAudioConfig)? next();
+	List<(String, HangCatalogAudioConfig)> collect();
 }
 final class HangCatalogAudioRankedIterator extends _Object {
 	(String, HangCatalogAudioConfig)? next();
+	List<(String, HangCatalogAudioConfig)> collect();
 }
 final class HangCatalogVideoEnabledIterator extends _Object {
 	(String, HangCatalogVideoConfig)? next();
+	List<(String, HangCatalogVideoConfig)> collect();
 }
 final class HangCatalogVideoRankedIterator extends _Object {
 	(String, HangCatalogVideoConfig)? next();
+	List<(String, HangCatalogVideoConfig)> collect();
 }
 final class MuxCatalogHangExtraIterIterator extends _Object {
 	(String, Json)? next();
+	List<(String, Json)> collect();
 }
 abstract class TransportMetrics {
 	void close();

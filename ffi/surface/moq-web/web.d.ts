@@ -1074,6 +1074,7 @@ import * as rt from "./rt.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 export type HangCatalogAudioEnabledIterator = rt.Handle<"HangCatalogAudioEnabledIterator">;
 export declare function next(self: HangCatalogAudioEnabledIterator): [string, HangCatalogAudioConfig] | undefined;
+export declare function collect(self: HangCatalogAudioEnabledIterator): ([string, HangCatalogAudioConfig])[];
 
 // HangCatalogAudioLayout.ts
 export type HangCatalogAudioLayout = {
@@ -1091,6 +1092,7 @@ import * as rt from "./rt.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 export type HangCatalogAudioRankedIterator = rt.Handle<"HangCatalogAudioRankedIterator">;
 export declare function next(self: HangCatalogAudioRankedIterator): [string, HangCatalogAudioConfig] | undefined;
+export declare function collect(self: HangCatalogAudioRankedIterator): ([string, HangCatalogAudioConfig])[];
 
 // HangCatalogAv1.ts
 export type HangCatalogAv1 = {
@@ -1774,6 +1776,7 @@ import * as rt from "./rt.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 export type HangCatalogVideoEnabledIterator = rt.Handle<"HangCatalogVideoEnabledIterator">;
 export declare function next(self: HangCatalogVideoEnabledIterator): [string, HangCatalogVideoConfig] | undefined;
+export declare function collect(self: HangCatalogVideoEnabledIterator): ([string, HangCatalogVideoConfig])[];
 
 // HangCatalogVideoProperties.ts
 import * as rt from "./rt.ts";
@@ -1796,6 +1799,7 @@ import * as rt from "./rt.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 export type HangCatalogVideoRankedIterator = rt.Handle<"HangCatalogVideoRankedIterator">;
 export declare function next(self: HangCatalogVideoRankedIterator): [string, HangCatalogVideoConfig] | undefined;
+export declare function collect(self: HangCatalogVideoRankedIterator): ([string, HangCatalogVideoConfig])[];
 
 // HangCatalogVp9.ts
 export type HangCatalogVp9 = {
@@ -2351,6 +2355,7 @@ import * as rt from "./rt.ts";
 import type { Json } from "./Json.ts";
 export type MuxCatalogHangExtraIterIterator = rt.Handle<"MuxCatalogHangExtraIterIterator">;
 export declare function next(self: MuxCatalogHangExtraIterIterator): [string, Json] | undefined;
+export declare function collect(self: MuxCatalogHangExtraIterIterator): ([string, Json])[];
 
 // MuxCatalogMsfConsumer.ts
 import * as rt from "./rt.ts";
@@ -7820,6 +7825,7 @@ export { default$ as default, new$ as new };
 import * as rt from "./rt.ts";
 export type PartsIterator = rt.Handle<"PartsIterator">;
 export declare function next(self: PartsIterator): string | undefined;
+export declare function collect(self: PartsIterator): string[];
 
 // Path.ts
 import * as rt from "./rt.ts";
@@ -7860,6 +7866,7 @@ export declare function debug(self: PathError): string;
 import * as rt from "./rt.ts";
 export type PathPartsIterator = rt.Handle<"PathPartsIterator">;
 export declare function next(self: PathPartsIterator): string | undefined;
+export declare function collect(self: PathPartsIterator): string[];
 
 // PathRelative.ts
 import * as rt from "./rt.ts";
@@ -7919,6 +7926,7 @@ import * as rt from "./rt.ts";
 import type { IntersectionError } from "./IntersectionError.ts";
 import type { InvalidPattern } from "./InvalidPattern.ts";
 import type { Pattern } from "./Pattern.ts";
+import type { PatternsIterIterator } from "./PatternsIterIterator.ts";
 export type Patterns = rt.Handle<"Patterns">;
 export declare function debug(self: Patterns): string;
 export declare function clone(self: Patterns): Patterns;
@@ -7934,10 +7942,17 @@ export declare function overlaps(self: Patterns, pattern: Pattern): boolean;
 export declare function intersect(self: Patterns, other: Patterns): rt.Result<Patterns, IntersectionError>;
 export declare function rebase(self: Patterns, root: string): Patterns;
 export declare function rooted(self: Patterns, root: string): rt.Result<Patterns, InvalidPattern>;
-export declare function iter(self: Patterns): Pattern[];
+export declare function iter(self: Patterns): PatternsIterIterator;
 export declare function len(self: Patterns): number;
 export declare function isEmpty(self: Patterns): boolean;
 export { default$ as default, new$ as new };
+
+// PatternsIterIterator.ts
+import * as rt from "./rt.ts";
+import type { Pattern } from "./Pattern.ts";
+export type PatternsIterIterator = rt.Handle<"PatternsIterIterator">;
+export declare function next(self: PatternsIterIterator): Pattern | undefined;
+export declare function collect(self: PatternsIterIterator): Pattern[];
 
 // ReconnectBackoff.ts
 import * as rt from "./rt.ts";
@@ -9374,6 +9389,7 @@ export declare function isLite(self: Version): boolean;
 // Versions.ts
 import * as rt from "./rt.ts";
 import type { Version } from "./Version.ts";
+import type { VersionsIterIterator } from "./VersionsIterIterator.ts";
 export type Versions = rt.Handle<"Versions">;
 export declare function debug(self: Versions): string;
 export declare function clone(self: Versions): Versions;
@@ -9383,8 +9399,15 @@ export declare function alpns(self: Versions): string[];
 export declare function filter(self: Versions, other: Versions): Versions | undefined;
 export declare function select(self: Versions, version: Version): Version | undefined;
 export declare function contains(self: Versions, version: Version): boolean;
-export declare function iter(self: Versions): Version[];
+export declare function iter(self: Versions): VersionsIterIterator;
 export { default$ as default };
+
+// VersionsIterIterator.ts
+import * as rt from "./rt.ts";
+import type { Version } from "./Version.ts";
+export type VersionsIterIterator = rt.Handle<"VersionsIterIterator">;
+export declare function next(self: VersionsIterIterator): Version | undefined;
+export declare function collect(self: VersionsIterIterator): Version[];
 
 // Waiter.ts
 import * as rt from "./rt.ts";
@@ -9678,12 +9701,14 @@ export declare const k_Path: rt.Kind;
 export declare const k_Path_parts_iterator: rt.Kind;
 export declare const k_Pattern: rt.Kind;
 export declare const k_Patterns: rt.Kind;
+export declare const k_Patterns_iter_iterator: rt.Kind;
 export declare const k_Server: rt.Kind;
 export declare const k_Session: rt.Kind;
 export declare const k_Specificity: rt.Kind;
 export declare const k_Url: rt.Kind;
 export declare const k_Version: rt.Kind;
 export declare const k_Versions: rt.Kind;
+export declare const k_Versions_iter_iterator: rt.Kind;
 export declare const k_Waiter: rt.Kind;
 export declare const k_WaiterList: rt.Kind;
 export declare const k_announce_Announce: rt.Kind;
@@ -10343,12 +10368,15 @@ export declare function r_vec_tuple_stats_Tier_stats_Message_stats_Totals(p: num
 export declare function r_vec_tuple_stats_Tier_stats_Presence(p: number, o: boolean): ([StatsTier, StatsPresence])[];
 export declare function r_vec_tuple_stats_Tier_stats_Role_stats_Traffic(p: number, o: boolean): ([StatsTier, StatsRole, StatsTraffic])[];
 export declare function r_vec_tuple_string_Json(p: number, o: boolean): ([string, Json])[];
+export declare function r_vec_tuple_string_Json_2(p: number, o: boolean): ([string, Json])[];
 export declare function r_vec_tuple_string_hang_catalog_AudioConfig(p: number, o: boolean): ([string, HangCatalogAudioConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_AudioConfig_2(p: number, o: boolean): ([string, HangCatalogAudioConfig])[];
 export declare function r_vec_tuple_string_hang_catalog_BinaryConfig(p: number, o: boolean): ([string, HangCatalogBinaryConfig])[];
 export declare function r_vec_tuple_string_hang_catalog_Include(p: number, o: boolean): ([string, HangCatalogInclude])[];
 export declare function r_vec_tuple_string_hang_catalog_JsonConfig(p: number, o: boolean): ([string, HangCatalogJsonConfig])[];
 export declare function r_vec_tuple_string_hang_catalog_TextConfig(p: number, o: boolean): ([string, HangCatalogTextConfig])[];
 export declare function r_vec_tuple_string_hang_catalog_VideoConfig(p: number, o: boolean): ([string, HangCatalogVideoConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_VideoConfig_2(p: number, o: boolean): ([string, HangCatalogVideoConfig])[];
 export declare function r_vec_tuple_string_hang_echo_Rendition(p: number, o: boolean): ([string, HangEchoRendition])[];
 export declare function r_vec_tuple_string_hang_stats_Rendition(p: number, o: boolean): ([string, HangStatsRendition])[];
 export declare function r_vec_tuple_string_mux_container_ts_Track(p: number, o: boolean): ([string, MuxContainerTsTrack])[];

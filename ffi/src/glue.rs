@@ -1345,8 +1345,11 @@ enum BorrowFor {
 	Iterator,
 }
 
-fn iterator_next(object: &Object) -> Option<&Function> {
-	object.methods.first().filter(|method| method.access == Access::Next)
+fn iterator_operations(object: &Object) -> Option<(&Function, &Function)> {
+	match object.methods.as_slice() {
+		[next, collect] if next.access == Access::Next && collect.access == Access::Collect => Some((next, collect)),
+		_ => None,
+	}
 }
 
 struct Gen<'a> {
@@ -1682,10 +1685,11 @@ impl Gen<'_> {
 				Held::Value => "rt::Owned".to_string(),
 			},
 			Type::Object(i) if api.objects[*i].foreign => foreign_path(&api.objects[*i].path),
-			Type::Object(i) if let Some(next) = iterator_next(&api.objects[*i]) => {
-				let output = rs(&self.abi.ty(&next.ok));
+			Type::Object(i) if let Some((next, collect)) = iterator_operations(&api.objects[*i]) => {
+				let next = rs(&self.abi.ty(&next.ok));
+				let collect = rs(&self.abi.ty(&collect.ok));
 				let send = if api.objects[*i].send { " + Send" } else { "" };
-				format!("::std::boxed::Box<dyn FnMut() -> {output}{send}>")
+				format!("::std::boxed::Box<dyn iter::Returned<{next}, {collect}>{send}>")
 			}
 			Type::Object(i) => generic(&api.objects[*i].path, api.objects[*i].lifetimes, &api.objects[*i].args),
 			// A negative argument is an expression, which Rust takes only in braces.
@@ -2026,11 +2030,17 @@ impl Gen<'_> {
 				Held::Arc => format!("rt::Object::new(rt::Opaque::new({e}))"),
 				Held::Value => format!("rt::Object::new(rt::Owned::new({e}))"),
 			},
-			Type::Object(i) if let Some(next) = iterator_next(&self.abi.api.objects[*i]) => {
-				let step = self.lower(&next.ok, "::std::iter::Iterator::next(&mut iterator)");
+			Type::Object(i) if let Some((next, collect)) = iterator_operations(&self.abi.api.objects[*i]) => {
+				let step = self.lower(&next.ok, "::std::iter::Iterator::next(iterator)");
+				let drain = self.lower(
+					&collect.ok,
+					"::std::iter::Iterator::collect::<::std::vec::Vec<_>>(iterator)",
+				);
 				let alias = self.rust(ty);
-				let object = self.new_object(*i, "next");
-				format!("{{ let mut iterator = {e}; let next: {alias} = Box::new(move || {step}); {object} }}")
+				let object = self.new_object(*i, "iterator");
+				format!(
+					"{{ let iterator: {alias} = Box::new(iter::returning({e}, |iterator| {step}, |iter::Holding(iterator, _guards)| {drain})); {object} }}"
+				)
 			}
 			Type::Object(i) if self.holding.get() => {
 				let holding = match self.abi.api.objects[*i].send {
@@ -2112,7 +2122,7 @@ impl Gen<'_> {
 		self.line("#![allow(unused_mut, reason = \"a borrow is declared alike for every method\")]");
 		self.line("#![allow(unreachable_code, reason = \"a call returning an uninhabited type never returns\")]\n");
 		self.line("use rust2_std as rt;\n");
-		if api.objects.iter().any(|object| iterator_next(object).is_some()) {
+		if api.objects.iter().any(|object| iterator_operations(object).is_some()) {
 			self.line(format!(
 				"#[allow(dead_code, reason = \"each binding uses only the iterator guards it needs\")]\nmod iter {{\n{}}}\n",
 				include_str!("iterator_glue.rs")
@@ -3227,7 +3237,7 @@ impl Gen<'_> {
 	/// function or a tuple, write it through its out pointers or `err`, and return whether
 	/// it succeeded.
 	fn finish(&self, function: &Function, ok: &Type, ret: (&str, &str, &str)) -> String {
-		if function.access == Access::Next {
+		if matches!(function.access, Access::Next | Access::Collect) {
 			return "result".into();
 		}
 		let (ok_value, ready, error) = ret;
@@ -3681,7 +3691,10 @@ impl Gen<'_> {
 				args[0]
 			),
 			Access::Text => format!("::std::string::ToString::to_string({})", args[0]),
-			Access::Next => format!("({})()", args[0]),
+			Access::Next => format!("({}).next()", args[0]),
+			Access::Collect => format!("({}).collect()", args[0]),
+			Access::IteratorNext => format!("::std::iter::Iterator::next({})", args[0]),
+			Access::IteratorCollect => format!("::std::iter::Iterator::collect::<::std::vec::Vec<_>>({})", args[0]),
 		};
 		if function.lends {
 			let Some((_, Type::Object(i))) = &owner else {
@@ -3857,10 +3870,8 @@ impl Gen<'_> {
 			(Some(Type::String), _) => format!("({call}).map_err(|e| ::std::string::ToString::to_string(&e))"),
 			_ => call,
 		};
-		let call = if function.collect {
-			map_success(call, "::std::iter::Iterator::collect::<::std::vec::Vec<_>>(value)")
-		} else if iterator_held {
-			let holders = if function.err.is_some() {
+		let call = if function.iterator_borrows.is_some() {
+			let holders = if iterator_held && function.err.is_some() {
 				"iterator_holders.take().expect(\"the iterator is made once\")".to_string()
 			} else {
 				format!("({held})")

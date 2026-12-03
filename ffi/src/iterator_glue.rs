@@ -15,6 +15,30 @@ impl<I: Iterator, H> Iterator for Holding<I, H> {
 	}
 }
 
+/// A returned iterator's Rust type is hidden behind its binding operations.
+pub(super) trait Returned<N, C> {
+	fn next(&mut self) -> N;
+	fn collect(self: Box<Self>) -> C;
+}
+
+pub(super) fn returning<I, N, C>(source: I, next: fn(&mut I) -> N, collect: fn(I) -> C) -> impl Returned<N, C> {
+	struct Operations<I, N, C> {
+		source: I,
+		next: fn(&mut I) -> N,
+		collect: fn(I) -> C,
+	}
+	impl<I, N, C> Returned<N, C> for Operations<I, N, C> {
+		fn next(&mut self) -> N {
+			(self.next)(&mut self.source)
+		}
+
+		fn collect(self: Box<Self>) -> C {
+			(self.collect)(self.source)
+		}
+	}
+	Operations { source, next, collect }
+}
+
 /// A shared borrow of a thread-local value, with an owning reference to its handle.
 pub(super) struct Local<T: 'static> {
 	borrow: rt::Local<'static, T>,

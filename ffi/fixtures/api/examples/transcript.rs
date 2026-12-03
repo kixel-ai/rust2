@@ -139,10 +139,11 @@ fn main() {
 	]);
 	// The counters a board returns build another, each handle moved back in.
 	let board = api::Board::new(board.into_counters());
+	let ranked = board.ranked().collect::<Vec<_>>();
 	println!(
 		"ranked {}",
-		board
-			.ranked()
+		ranked
+			.iter()
 			.map(|(name, counter)| format!("{name} {} {}", counter.name(), counter.get()))
 			.collect::<Vec<_>>()
 			.join(", ")
@@ -283,8 +284,10 @@ fn main() {
 		api::capacities(&batch, &batch2),
 		api::capacities(&batch2, &batch2)
 	);
-	let wide = api::widen(2..5, 1);
-	println!("widen {} {}", wide.start, wide.end);
+	let mut wide = api::widen(2..5, 1);
+	println!("widen {:?}", wide.next());
+	let rest = wide.collect::<Vec<_>>();
+	println!("widen rest {rest:?}");
 	println!(
 		"count {} {} {} {} {}",
 		api::count(2..5),
@@ -932,7 +935,7 @@ fn main() {
 		&["a".to_string(), "b".to_string()],
 	);
 	println!("trail {:?} {:?}", trail.points(), trail.labels());
-	// Pure iterators cross as arrays.
+	// A caller can collect a returned iterator in one call.
 	let mut trail = trail;
 	println!(
 		"iterated {:?} {:?} {:?}",
@@ -944,18 +947,20 @@ fn main() {
 	println!("drained first {:?}", labels.next());
 	drop(labels);
 	println!("after drain {:?}", trail.labels());
-	// A filter whose predicate can run early.
+	let beyond = trail.beyond(1).collect::<Vec<_>>();
 	println!(
 		"beyond {}",
-		trail
-			.beyond(1)
+		beyond
+			.iter()
 			.map(|p| format!("{} {}", p.x, p.y))
 			.collect::<Vec<_>>()
 			.join(", ")
 	);
+	let numbered = api::numbered(vec!["p".to_string(), "q".to_string()]).collect::<Vec<_>>();
 	println!(
 		"numbered {}",
-		api::numbered(vec!["p".to_string(), "q".to_string()])
+		numbered
+			.iter()
 			.map(|c| format!("{} {}", c.name(), c.get()))
 			.collect::<Vec<_>>()
 			.join(", ")
@@ -977,11 +982,34 @@ fn main() {
 	println!("cursor live {}", api::dropped() == before_cursor);
 	drop(cursor);
 	println!("cursor dropped {} {}", steps.trace(), api::dropped() > before_cursor);
+	let mut cursor = steps.cursor();
+	println!("cursor collect first {:?}", cursor.next());
+	println!("cursor collect gap {:?}", cursor.next());
+	let remainder = cursor.collect::<Vec<_>>();
+	println!("cursor collected {remainder:?} {}", steps.trace());
 	let mut route = api::route_parts("one/two");
 	println!("route first {:?}", route.next());
 	println!("route second {:?}", route.next());
 	println!("route end {:?}", route.next());
 	drop(route);
+	let mut route = api::route_parts("one/two/three");
+	println!("route collect first {:?}", route.next());
+	let rest = route.collect::<Vec<_>>();
+	println!("route collected {rest:?}");
+	let mut named = api::named_steps();
+	println!("named remaining {}", named.remaining());
+	let guard = named.next().unwrap();
+	println!("named remaining {}", named.remaining());
+	let guards = named.collect::<Vec<_>>();
+	println!("named first {}", guard.label());
+	println!(
+		"named collected {}",
+		guards
+			.iter()
+			.map(|guard| format!("{}", guard.label()))
+			.collect::<Vec<_>>()
+			.join(", ")
+	);
 	let (v4, v6) = api::nexts("127.0.0.1:8080".parse().unwrap(), "[::1%3]:443".parse().unwrap());
 	println!("nexts {} {}", socket_hex(v4.into()), socket_hex(v6.into()));
 	// IP addresses of each family, printed as their bytes in hex, so their length shows their

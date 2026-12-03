@@ -191,6 +191,9 @@ pub(crate) enum Access {
 	Parse,
 	Text,
 	Next,
+	Collect,
+	IteratorNext,
+	IteratorCollect,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]

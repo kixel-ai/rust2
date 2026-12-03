@@ -72,13 +72,21 @@ export { new$ as new };
 
 // Board.ts
 import * as rt from "./rt.ts";
+import type { BoardRankedIterator } from "./BoardRankedIterator.ts";
 import type { Counter } from "./Counter.ts";
 export type Board = rt.Handle<"Board">;
 export declare function new$(counters: ([string, Counter])[]): Board;
 export declare function intoCounters(self: Board): ([string, Counter])[];
-export declare function ranked(self: Board): ([string, Counter])[];
+export declare function ranked(self: Board): BoardRankedIterator;
 export declare function best(self: Board): Counter;
 export { new$ as new };
+
+// BoardRankedIterator.ts
+import * as rt from "./rt.ts";
+import type { Counter } from "./Counter.ts";
+export type BoardRankedIterator = rt.Handle<"BoardRankedIterator">;
+export declare function next(self: BoardRankedIterator): [string, Counter] | undefined;
+export declare function collect(self: BoardRankedIterator): ([string, Counter])[];
 
 // BoxedU16.ts
 export type BoxedU16 = {
@@ -800,6 +808,11 @@ export declare function hash(self: Instant): rt.u64;
 export declare function partialCmp(a: Instant, b: Instant): number | undefined;
 export declare function cmp(a: Instant, b: Instant): number;
 
+// IteratorGuard.ts
+import * as rt from "./rt.ts";
+export type IteratorGuard = rt.Handle<"IteratorGuard">;
+export declare function label(self: IteratorGuard): string;
+
 // Journal.ts
 import * as rt from "./rt.ts";
 import type { Log } from "./Log.ts";
@@ -1128,6 +1141,14 @@ export declare function borrowed(text: string): Name;
 export declare function shares(self: Name, other: Name): boolean;
 export declare function rename(self: Name, text: string): void;
 
+// NamedSteps.ts
+import * as rt from "./rt.ts";
+import type { IteratorGuard } from "./IteratorGuard.ts";
+export type NamedSteps = rt.Handle<"NamedSteps">;
+export declare function remaining(self: NamedSteps): rt.u64;
+export declare function next(self: NamedSteps): IteratorGuard | undefined;
+export declare function collect(self: NamedSteps): IteratorGuard[];
+
 // Node.ts
 import * as rt from "./rt.ts";
 export type Node = rt.Handle<"Node">;
@@ -1165,6 +1186,13 @@ export declare function debug(self: Note): string;
 export declare function eq(a: Note, b: Note): boolean;
 export declare function default$(): Note;
 export { default$ as default };
+
+// NumberedIterator.ts
+import * as rt from "./rt.ts";
+import type { Counter } from "./Counter.ts";
+export type NumberedIterator = rt.Handle<"NumberedIterator">;
+export declare function next(self: NumberedIterator): Counter | undefined;
+export declare function collect(self: NumberedIterator): Counter[];
 
 // Numbers.ts
 export type Numbers = {
@@ -1548,6 +1576,7 @@ export declare function eq(a: RightU8, b: RightU8): boolean;
 import * as rt from "./rt.ts";
 export type RoutePartsIterator = rt.Handle<"RoutePartsIterator">;
 export declare function next(self: RoutePartsIterator): string | undefined;
+export declare function collect(self: RoutePartsIterator): string[];
 
 // Scan.ts
 import * as rt from "./rt.ts";
@@ -1585,6 +1614,7 @@ import * as rt from "./rt.ts";
 import type { Json } from "./Json.ts";
 export type SectionsIterator = rt.Handle<"SectionsIterator">;
 export declare function next(self: SectionsIterator): [string, Json] | undefined;
+export declare function collect(self: SectionsIterator): ([string, Json])[];
 
 // Sensor.ts
 export interface Sensor {
@@ -1782,11 +1812,13 @@ export { default$ as default };
 import * as rt from "./rt.ts";
 export type StepsCursorIterator = rt.Handle<"StepsCursorIterator">;
 export declare function next(self: StepsCursorIterator): number | undefined;
+export declare function collect(self: StepsCursorIterator): Uint32Array;
 
 // StepsFilteredIterator.ts
 import * as rt from "./rt.ts";
 export type StepsFilteredIterator = rt.Handle<"StepsFilteredIterator">;
 export declare function next(self: StepsFilteredIterator): number | undefined;
+export declare function collect(self: StepsFilteredIterator): Uint32Array;
 
 // Stretch.ts
 import * as rt from "./rt.ts";
@@ -1893,23 +1925,54 @@ export { new$ as new };
 import * as rt from "./rt.ts";
 import type { Label } from "./Label.ts";
 import type { Point } from "./Point.ts";
+import type { TrailBeyondIterator } from "./TrailBeyondIterator.ts";
+import type { TrailBytesIterator } from "./TrailBytesIterator.ts";
 import type { TrailDrainIterator } from "./TrailDrainIterator.ts";
+import type { TrailIterIterator } from "./TrailIterIterator.ts";
+import type { TrailNamesIterator } from "./TrailNamesIterator.ts";
 export type Trail = rt.Handle<"Trail">;
 export declare function new$(points: Point[], names: string[]): Trail;
 export declare function points(self: Trail): Point[];
 export declare function labels(self: Trail): Label[];
-export declare function iter(self: Trail): Point[];
-export declare function names(self: Trail): string[];
-export declare function beyond(self: Trail, x: number): Point[];
-export declare function bytes(self: Trail): rt.Bytes;
+export declare function iter(self: Trail): TrailIterIterator;
+export declare function names(self: Trail): TrailNamesIterator;
+export declare function beyond(self: Trail, x: number): TrailBeyondIterator;
+export declare function bytes(self: Trail): TrailBytesIterator;
 export declare function drain(self: Trail): TrailDrainIterator;
 export { new$ as new };
+
+// TrailBeyondIterator.ts
+import * as rt from "./rt.ts";
+import type { Point } from "./Point.ts";
+export type TrailBeyondIterator = rt.Handle<"TrailBeyondIterator">;
+export declare function next(self: TrailBeyondIterator): Point | undefined;
+export declare function collect(self: TrailBeyondIterator): Point[];
+
+// TrailBytesIterator.ts
+import * as rt from "./rt.ts";
+export type TrailBytesIterator = rt.Handle<"TrailBytesIterator">;
+export declare function next(self: TrailBytesIterator): number | undefined;
+export declare function collect(self: TrailBytesIterator): rt.Bytes;
 
 // TrailDrainIterator.ts
 import * as rt from "./rt.ts";
 import type { Label } from "./Label.ts";
 export type TrailDrainIterator = rt.Handle<"TrailDrainIterator">;
 export declare function next(self: TrailDrainIterator): Label | undefined;
+export declare function collect(self: TrailDrainIterator): Label[];
+
+// TrailIterIterator.ts
+import * as rt from "./rt.ts";
+import type { Point } from "./Point.ts";
+export type TrailIterIterator = rt.Handle<"TrailIterIterator">;
+export declare function next(self: TrailIterIterator): Point | undefined;
+export declare function collect(self: TrailIterIterator): Point[];
+
+// TrailNamesIterator.ts
+import * as rt from "./rt.ts";
+export type TrailNamesIterator = rt.Handle<"TrailNamesIterator">;
+export declare function next(self: TrailNamesIterator): string | undefined;
+export declare function collect(self: TrailNamesIterator): string[];
 
 // Turner.ts
 import * as rt from "./rt.ts";
@@ -1989,6 +2052,12 @@ export declare function eq(a: Wide, b: Wide): boolean;
 export declare function new$(seed: rt.u64): Wide;
 export declare function sum(self: Wide): rt.u64;
 export { new$ as new };
+
+// WidenIterator.ts
+import * as rt from "./rt.ts";
+export type WidenIterator = rt.Handle<"WidenIterator">;
+export declare function next(self: WidenIterator): rt.u64 | undefined;
+export declare function collect(self: WidenIterator): BigUint64Array;
 
 // Window.ts
 import * as rt from "./rt.ts";
@@ -2081,8 +2150,10 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
+import type { NamedSteps } from "./NamedSteps.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
+import type { NumberedIterator } from "./NumberedIterator.ts";
 import type { OptIn } from "./OptIn.ts";
 import type { Packet } from "./Packet.ts";
 import type { PairNonZeroU16 } from "./PairNonZeroU16.ts";
@@ -2123,6 +2194,7 @@ import type { Turner } from "./Turner.ts";
 import type { Undo } from "./Undo.ts";
 import type { Url } from "./Url.ts";
 import type { Waiter } from "./Waiter.ts";
+import type { WidenIterator } from "./WidenIterator.ts";
 import type { WrapU32 } from "./WrapU32.ts";
 export declare function load(): Promise<void>;
 export declare const LIMIT: rt.u64;
@@ -2181,10 +2253,7 @@ export declare function fill2(batch: Batch2, v: number): rt.Call<Uint32Array>;
 export declare function widen(range: {
     start: rt.u64;
     end: rt.u64;
-}, by: rt.u64): {
-    start: rt.u64;
-    end: rt.u64;
-};
+}, by: rt.u64): WidenIterator;
 export declare function count(range: {
     start: {
         readonly tag: "Included";
@@ -2424,7 +2493,8 @@ export declare function spell(filter: Level | undefined): string;
 export declare function GREETINGS(): string[];
 export declare function PRIMES(): Uint32Array;
 export declare function routeParts(route: string): RoutePartsIterator;
-export declare function numbered(names: string[]): Counter[];
+export declare function namedSteps(): NamedSteps;
+export declare function numbered(names: string[]): NumberedIterator;
 export declare function nexts(v4: rt.SocketAddrV4, v6: rt.SocketAddrV6): [rt.SocketAddrV4, rt.SocketAddrV6];
 export declare function nextIps(v4: rt.Ipv4Addr, v6: rt.Ipv6Addr): [rt.Ipv4Addr, rt.Ipv6Addr];
 export declare function flip(ip: rt.IpAddr): rt.IpAddr;

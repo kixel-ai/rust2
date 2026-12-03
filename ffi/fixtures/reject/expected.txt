@@ -168,8 +168,14 @@ fixtures/reject/src/lib.rs:1699:1: rust2-ffi: cannot export fn `optional_items`:
 	help: use one `Option`, or wrap the inner one in an enum, since C has one `None` per option
 fixtures/reject/src/lib.rs:16:1: rust2-ffi: cannot export fn `generic`: generic parameter `std::marker::Copy`
 	help: bound it by a trait the exporter maps, such as `Into<String>`, `AsRef<str>`, `Fn(..)`, or `IntoIterator`, or one of the crate's own traits, or take a concrete type
+fixtures/reject/src/lib.rs:1704:1: rust2-ffi: cannot export fn `unit_items`: unit outside a return
+	help: leave `()` out of fields, collections, and options, or use a `bool`
+fixtures/reject/src/lib.rs:1709:1: rust2-ffi: cannot export fn `borrowed_items`: iterator item that carries a borrow `Text<'_>`
+	help: yield an owned item that can outlive the iterator
 fixtures/reject/src/lib.rs:170:1: rust2-ffi: cannot export fn `sealed`: refused type `reject::Cell<tls::held::Cert>`
 	help: fix the refusal of the type it names first, or use a type that exports
+fixtures/reject/src/lib.rs:1714:1: rust2-ffi: cannot export fn `mutable_items`: iterator item that is a mutable reference `&'static mut u8`
+	help: yield an owned item instead of a mutable reference
 fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 fixtures/reject/src/lib.rs:204:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`
@@ -274,8 +280,6 @@ fixtures/reject/src/lib.rs:567:1: rust2-ffi: cannot export fn `grows`: growing c
 fixtures/reject/src/lib.rs:599:1: rust2-ffi: cannot export fn `call`: ambiguous conversion `std::vec::Vec<u8>`
 	fixtures/reject/src/lib.rs:575:1: note: `std::string::String` converts too, which C passes alike
 	help: convert from one of the sources, as `&str` and `String` are one value, not both a `String` and a `Vec<u8>`, which C passes alike
-fixtures/reject/src/lib.rs:604:1: rust2-ffi: cannot export fn `alphabet`: Range `char`
-	help: use `Range` or `Bound` of an integer of 64 bits or fewer
 fixtures/reject/src/lib.rs:614:1: rust2-ffi: cannot export fn `opaques`: borrowed return that is not Clone `Opaque`
 	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
 fixtures/reject/src/lib.rs:624:1: rust2-ffi: cannot export fn `eventually`: foreign type `std::vec::IntoIter`
@@ -283,7 +287,7 @@ fixtures/reject/src/lib.rs:624:1: rust2-ffi: cannot export fn `eventually`: fore
 fixtures/reject/src/lib.rs:650:1: rust2-ffi: cannot export fn `tallied`: unmet bound `u32: std::convert::From<C>`
 	help: implement the bound for the type, or loosen it; an instance exports only where every bound holds
 fixtures/reject/src/lib.rs:655:1: rust2-ffi: cannot export fn `drain`: trait object `dyn Source`
-	fixtures/reject/src/lib.rs:629:1: note: C cannot implement `Source`: callback signature `items`
+	fixtures/reject/src/lib.rs:629:1: note: C cannot implement `Source`: foreign type `std::vec::IntoIter`
 	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
 fixtures/reject/src/lib.rs:660:1: rust2-ffi: cannot export fn `summed_forever`: 'static borrow `&'static [u32]`
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept

@@ -1699,3 +1699,18 @@ impl Ledger {
 pub fn optional_items() -> impl Iterator<Item = Option<u8>> {
 	std::iter::repeat(None)
 }
+
+/// A unit would use the same return shape as exhaustion.
+pub fn unit_items() -> impl Iterator<Item = ()> {
+	std::iter::once(())
+}
+
+/// A yielded handle cannot keep the source alive on its own.
+pub fn borrowed_items(text: &String) -> impl Iterator<Item = Text<'_>> {
+	std::iter::once(Text(text))
+}
+
+/// An exclusive item cannot cross as a clone of the referent.
+pub fn mutable_items() -> impl Iterator<Item = &'static mut u8> {
+	std::iter::once(Box::leak(Box::new(0)))
+}

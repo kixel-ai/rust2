@@ -1812,7 +1812,7 @@ public struct Patterns: ~Copyable, @unchecked Sendable {
 	@inlinable public func intersect(_ other: borrowing Patterns) throws -> Patterns
 	@inlinable public func rebase(_ root: Swift.String) throws -> Patterns
 	@inlinable public func rooted(_ root: Swift.String) throws -> Patterns
-	@inlinable public func iter() throws -> UniqueArray<Pattern>
+	@inlinable public func iter() throws -> PatternsIterIterator
 	@inlinable public func len() throws -> Swift.UInt
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
@@ -1907,7 +1907,7 @@ public struct Versions: ~Copyable, @unchecked Sendable {
 	@inlinable public func filter(_ other: borrowing Versions) throws -> Versions?
 	@inlinable public func select(_ version: Version) throws -> Version?
 	@inlinable public func contains(_ version: Version) throws -> Swift.Bool
-	@inlinable public func iter() throws -> [Version]
+	@inlinable public func iter() throws -> VersionsIterIterator
 }
 public final class Specificity: @unchecked Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7392,24 +7392,39 @@ public struct RustlsCryptoProvider: ~Copyable, @unchecked Sendable {
 }
 public struct PartsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
+	@inlinable public consuming func collect() throws -> [Swift.String]
 }
 public struct PathPartsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
+	@inlinable public consuming func collect() throws -> [Swift.String]
+}
+public struct PatternsIterIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Pattern?
+	@inlinable public consuming func collect() throws -> UniqueArray<Pattern>
+}
+public struct VersionsIterIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Version?
+	@inlinable public consuming func collect() throws -> [Version]
 }
 public struct HangCatalogAudioEnabledIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringHangCatalogAudioConfig?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
 }
 public struct HangCatalogAudioRankedIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringHangCatalogAudioConfig?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
 }
 public struct HangCatalogVideoEnabledIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringHangCatalogVideoConfig?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
 }
 public struct HangCatalogVideoRankedIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringHangCatalogVideoConfig?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
 }
 public struct MuxCatalogHangExtraIterIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringJson?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringJson>
 }
 public protocol TransportMetrics: Sendable {}
 public struct StringError: Swift.Error, CustomStringConvertible {

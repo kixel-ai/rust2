@@ -190,6 +190,7 @@ type CatalogAudioEnabledIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *CatalogAudioEnabledIterator) Close() error
+func (self *CatalogAudioEnabledIterator) Collect() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
 func (self *CatalogAudioEnabledIterator) Next() (*p_rt.Tuple2[string, *CatalogAudioConfig], error)
 type CatalogAudioLayout interface {
 	String() string
@@ -211,6 +212,7 @@ type CatalogAudioRankedIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *CatalogAudioRankedIterator) Close() error
+func (self *CatalogAudioRankedIterator) Collect() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
 func (self *CatalogAudioRankedIterator) Next() (*p_rt.Tuple2[string, *CatalogAudioConfig], error)
 type CatalogAv1 struct {
 	Profile uint8
@@ -774,6 +776,7 @@ type CatalogVideoEnabledIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *CatalogVideoEnabledIterator) Close() error
+func (self *CatalogVideoEnabledIterator) Collect() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
 func (self *CatalogVideoEnabledIterator) Next() (*p_rt.Tuple2[string, *CatalogVideoConfig], error)
 type CatalogVideoProperties struct {
 	Handle_ *p_rt.Handle_
@@ -793,6 +796,7 @@ type CatalogVideoRankedIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *CatalogVideoRankedIterator) Close() error
+func (self *CatalogVideoRankedIterator) Collect() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
 func (self *CatalogVideoRankedIterator) Next() (*p_rt.Tuple2[string, *CatalogVideoConfig], error)
 type CatalogVp9 struct {
 	Profile uint8
@@ -1383,6 +1387,7 @@ type CatalogHangExtraIterIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *CatalogHangExtraIterIterator) Close() error
+func (self *CatalogHangExtraIterIterator) Collect() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
 func (self *CatalogHangExtraIterIterator) Next() (*p_rt.Tuple2[string, *p_serdejson.Json], error)
 type CatalogMsfConsumer struct {
 	Handle_ *p_rt.Handle_
@@ -6148,6 +6153,7 @@ type PathPartsIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *PathPartsIterator) Close() error
+func (self *PathPartsIterator) Collect() ([]string, error)
 func (self *PathPartsIterator) Next() (*string, error)
 type PathRelative struct {
 	Handle_ *p_rt.Handle_
@@ -7537,8 +7543,14 @@ func (self *Versions) Close() error
 func (self *Versions) Contains(version *Version) (bool, error)
 func (self *Versions) Filter(other_ *Versions) (*Versions, error)
 func (self *Versions) GoString() string
-func (self *Versions) Iter() ([]*Version, error)
+func (self *Versions) Iter() (*VersionsIterIterator, error)
 func (self *Versions) Select(version *Version) (*Version, error)
+type VersionsIterIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *VersionsIterIterator) Close() error
+func (self *VersionsIterIterator) Collect() ([]*Version, error)
+func (self *VersionsIterIterator) Next() (*Version, error)
 
 package pattern // import "moq/pattern"
 
@@ -7595,6 +7607,7 @@ type PartsIterator struct {
 }
 func Parts(path string) (*PartsIterator, error)
 func (self *PartsIterator) Close() error
+func (self *PartsIterator) Collect() ([]string, error)
 func (self *PartsIterator) Next() (*string, error)
 type Pattern struct {
 	Handle_ *p_rt.Handle_
@@ -7639,12 +7652,18 @@ func (self *Patterns) GoString() string
 func (self *Patterns) Insert(pattern *Pattern) (bool, error)
 func (self *Patterns) Intersect(other_ *Patterns) (*Patterns, error)
 func (self *Patterns) IsEmpty() (bool, error)
-func (self *Patterns) Iter() ([]*Pattern, error)
+func (self *Patterns) Iter() (*PatternsIterIterator, error)
 func (self *Patterns) Len() (uint, error)
 func (self *Patterns) Matches(path string) (bool, error)
 func (self *Patterns) Overlaps(pattern *Pattern) (bool, error)
 func (self *Patterns) Rebase(root string) (*Patterns, error)
 func (self *Patterns) Rooted(root string) (*Patterns, error)
+type PatternsIterIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *PatternsIterIterator) Close() error
+func (self *PatternsIterIterator) Collect() ([]*Pattern, error)
+func (self *PatternsIterIterator) Next() (*Pattern, error)
 type Segment interface {
 	String() string
 	GoString() string

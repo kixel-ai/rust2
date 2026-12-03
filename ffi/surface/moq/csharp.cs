@@ -2397,7 +2397,7 @@ namespace Moq {
 		public Patterns Intersect(Patterns other);
 		public Patterns Rebase(Str root);
 		public Patterns Rooted(Str root);
-		public Pattern[] Iter();
+		public PatternsIterIterator Iter();
 		public nuint Len();
 		public bool IsEmpty();
 	}
@@ -2499,7 +2499,7 @@ namespace Moq {
 		public Versions? Filter(Versions other);
 		public Version? Select(Version version);
 		public bool Contains(Version version);
-		public Version[] Iter();
+		public VersionsIterIterator Iter();
 	}
 	public sealed unsafe partial class Specificity : RustObject, IEquatable<Specificity>, IComparable<Specificity> {
 		public Specificity Clone();
@@ -7658,24 +7658,39 @@ namespace Moq {
 	}
 	public sealed unsafe partial class PartsIterator : RustObject {
 		public Str? Next();
+		public Str[] Collect();
 	}
 	public sealed unsafe partial class PathPartsIterator : RustObject {
 		public Str? Next();
+		public Str[] Collect();
+	}
+	public sealed unsafe partial class PatternsIterIterator : RustObject {
+		public Pattern? Next();
+		public Pattern[] Collect();
+	}
+	public sealed unsafe partial class VersionsIterIterator : RustObject {
+		public Version? Next();
+		public Version[] Collect();
 	}
 	public sealed unsafe partial class HangCatalogAudioEnabledIterator : RustObject {
 		public (Str, HangCatalogAudioConfig)? Next();
+		public (Str, HangCatalogAudioConfig)[] Collect();
 	}
 	public sealed unsafe partial class HangCatalogAudioRankedIterator : RustObject {
 		public (Str, HangCatalogAudioConfig)? Next();
+		public (Str, HangCatalogAudioConfig)[] Collect();
 	}
 	public sealed unsafe partial class HangCatalogVideoEnabledIterator : RustObject {
 		public (Str, HangCatalogVideoConfig)? Next();
+		public (Str, HangCatalogVideoConfig)[] Collect();
 	}
 	public sealed unsafe partial class HangCatalogVideoRankedIterator : RustObject {
 		public (Str, HangCatalogVideoConfig)? Next();
+		public (Str, HangCatalogVideoConfig)[] Collect();
 	}
 	public sealed unsafe partial class MuxCatalogHangExtraIterIterator : RustObject {
 		public (Str, Json)? Next();
+		public (Str, Json)[] Collect();
 	}
 	public interface TransportMetrics {
 	}

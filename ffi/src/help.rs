@@ -107,6 +107,7 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 			"return a type that implements `Iterator` for the lifetimes and bounds declared in the signature"
 		}
 		"iterator item that carries a borrow" => "yield an owned item that can outlive the iterator",
+		"iterator item that is a mutable reference" => "yield an owned item instead of a mutable reference",
 		"iterator borrowing a value written back" | "iterator borrowing a call-only argument" => {
 			"take an owned value, or borrow an object handle the iterator can keep alive"
 		}

@@ -1423,7 +1423,7 @@ static int statuses(void) {
 	}
 	api_Channel_free(channel);
 
-	/* A cursor holds an exclusive borrow through both next and close. */
+	/* A cursor holds an exclusive borrow until close or collect. */
 	{
 		api_Steps *steps = api_Steps_default();
 		api_Steps_cursor_iterator *cursor = api_Steps_cursor(steps, NULL);
@@ -1451,6 +1451,17 @@ static int statuses(void) {
 			fprintf(stderr, "closing the cursor did not release its receiver after drop\n");
 			failed = 1;
 		}
+		api_Steps_cursor_iterator_free(cursor);
+		cursor = api_Steps_cursor(steps, NULL);
+		api_vec_u32 rest = api_Steps_cursor_iterator_collect(cursor, NULL);
+		status = 0;
+		(void)api_Steps_cursor_iterator_next(cursor, &status);
+		if (status != API_STATUS_MOVED || api_Steps_trace(steps, NULL) != 19129 ||
+		    rest.len != 1 || rest.ptr[0] != 1) {
+			fprintf(stderr, "collecting the cursor did not consume it and release its receiver after drop\n");
+			failed = 1;
+		}
+		api_vec_u32_free(rest);
 		api_Steps_cursor_iterator_free(cursor);
 		api_Steps_free(steps);
 	}

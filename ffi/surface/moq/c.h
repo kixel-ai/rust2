@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x44fc30e4f988e7c5ULL)
+#define MOQ_CONTRACT ((uint64_t)0x130d7309613aa934ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)1)
@@ -547,6 +547,8 @@ typedef struct moq_rustls_CompressionCache moq_rustls_CompressionCache;
 typedef struct moq_rustls_CryptoProvider moq_rustls_CryptoProvider;
 typedef struct moq_parts_iterator moq_parts_iterator;
 typedef struct moq_Path_parts_iterator moq_Path_parts_iterator;
+typedef struct moq_Patterns_iter_iterator moq_Patterns_iter_iterator;
+typedef struct moq_Versions_iter_iterator moq_Versions_iter_iterator;
 typedef struct moq_hang_catalog_Audio_enabled_iterator moq_hang_catalog_Audio_enabled_iterator;
 typedef struct moq_hang_catalog_Audio_ranked_iterator moq_hang_catalog_Audio_ranked_iterator;
 typedef struct moq_hang_catalog_Video_enabled_iterator moq_hang_catalog_Video_enabled_iterator;
@@ -3226,7 +3228,7 @@ bool moq_Patterns_overlaps(const moq_Patterns *self, const moq_Pattern *pattern,
 MOQ_MUST_USE bool moq_Patterns_intersect(const moq_Patterns *self, const moq_Patterns *other, moq_Patterns **out, moq_IntersectionError *err, moq_status *status);
 MOQ_MUST_USE moq_Patterns *moq_Patterns_rebase(const moq_Patterns *self, moq_buf root, moq_status *status);
 MOQ_MUST_USE bool moq_Patterns_rooted(const moq_Patterns *self, moq_buf root, moq_Patterns **out, moq_InvalidPattern *err, moq_status *status);
-MOQ_MUST_USE moq_vec_Pattern moq_Patterns_iter(const moq_Patterns *self, moq_status *status);
+MOQ_MUST_USE moq_Patterns_iter_iterator *moq_Patterns_iter(const moq_Patterns *self, moq_status *status);
 size_t moq_Patterns_len(const moq_Patterns *self, moq_status *status);
 bool moq_Patterns_is_empty(const moq_Patterns *self, moq_status *status);
 void moq_Server_free(moq_Server *self);
@@ -3359,7 +3361,7 @@ MOQ_MUST_USE moq_vec_string moq_Versions_alpns(const moq_Versions *self, moq_sta
 MOQ_MUST_USE moq_Versions *moq_Versions_filter(const moq_Versions *self, const moq_Versions *other, moq_status *status);
 MOQ_MUST_USE moq_Version *moq_Versions_select(const moq_Versions *self, const moq_Version *version, moq_status *status);
 bool moq_Versions_contains(const moq_Versions *self, const moq_Version *version, moq_status *status);
-MOQ_MUST_USE moq_vec_Version moq_Versions_iter(const moq_Versions *self, moq_status *status);
+MOQ_MUST_USE moq_Versions_iter_iterator *moq_Versions_iter(const moq_Versions *self, moq_status *status);
 void moq_Specificity_free(moq_Specificity *self);
 bool moq_Specificity_borrowed(const moq_Specificity *self);
 MOQ_MUST_USE moq_Specificity *moq_Specificity_clone(const moq_Specificity *self);
@@ -9365,24 +9367,39 @@ MOQ_MUST_USE moq_rustls_CryptoProvider *moq_rustls_CryptoProvider_clone(const mo
 void moq_parts_iterator_free(moq_parts_iterator *self);
 void moq_parts_iterator_drop(moq_parts_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_buf moq_parts_iterator_next(moq_parts_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_string moq_parts_iterator_collect(moq_parts_iterator *self, moq_status *status);
 void moq_Path_parts_iterator_free(moq_Path_parts_iterator *self);
 void moq_Path_parts_iterator_drop(moq_Path_parts_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_buf moq_Path_parts_iterator_next(moq_Path_parts_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_string moq_Path_parts_iterator_collect(moq_Path_parts_iterator *self, moq_status *status);
+void moq_Patterns_iter_iterator_free(moq_Patterns_iter_iterator *self);
+void moq_Patterns_iter_iterator_drop(moq_Patterns_iter_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_Pattern *moq_Patterns_iter_iterator_next(moq_Patterns_iter_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_Pattern moq_Patterns_iter_iterator_collect(moq_Patterns_iter_iterator *self, moq_status *status);
+void moq_Versions_iter_iterator_free(moq_Versions_iter_iterator *self);
+void moq_Versions_iter_iterator_drop(moq_Versions_iter_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_Version *moq_Versions_iter_iterator_next(moq_Versions_iter_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_Version moq_Versions_iter_iterator_collect(moq_Versions_iter_iterator *self, moq_status *status);
 void moq_hang_catalog_Audio_enabled_iterator_free(moq_hang_catalog_Audio_enabled_iterator *self);
 void moq_hang_catalog_Audio_enabled_iterator_drop(moq_hang_catalog_Audio_enabled_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_option_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_enabled_iterator_next(moq_hang_catalog_Audio_enabled_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_enabled_iterator_collect(moq_hang_catalog_Audio_enabled_iterator *self, moq_status *status);
 void moq_hang_catalog_Audio_ranked_iterator_free(moq_hang_catalog_Audio_ranked_iterator *self);
 void moq_hang_catalog_Audio_ranked_iterator_drop(moq_hang_catalog_Audio_ranked_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_option_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_ranked_iterator_next(moq_hang_catalog_Audio_ranked_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_ranked_iterator_collect(moq_hang_catalog_Audio_ranked_iterator *self, moq_status *status);
 void moq_hang_catalog_Video_enabled_iterator_free(moq_hang_catalog_Video_enabled_iterator *self);
 void moq_hang_catalog_Video_enabled_iterator_drop(moq_hang_catalog_Video_enabled_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_option_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_enabled_iterator_next(moq_hang_catalog_Video_enabled_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_enabled_iterator_collect(moq_hang_catalog_Video_enabled_iterator *self, moq_status *status);
 void moq_hang_catalog_Video_ranked_iterator_free(moq_hang_catalog_Video_ranked_iterator *self);
 void moq_hang_catalog_Video_ranked_iterator_drop(moq_hang_catalog_Video_ranked_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_option_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_ranked_iterator_next(moq_hang_catalog_Video_ranked_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_ranked_iterator_collect(moq_hang_catalog_Video_ranked_iterator *self, moq_status *status);
 void moq_mux_catalog_hang_Extra_iter_iterator_free(moq_mux_catalog_hang_Extra_iter_iterator *self);
 void moq_mux_catalog_hang_Extra_iter_iterator_drop(moq_mux_catalog_hang_Extra_iter_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_option_tuple_string_Json moq_mux_catalog_hang_Extra_iter_iterator_next(moq_mux_catalog_hang_Extra_iter_iterator *self, moq_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_Json moq_mux_catalog_hang_Extra_iter_iterator_collect(moq_mux_catalog_hang_Extra_iter_iterator *self, moq_status *status);
 MOQ_MUST_USE moq_buf moq_IMPLEMENTATION(void);
 MOQ_MUST_USE moq_vec_string moq_ALPNS(void);
 MOQ_MUST_USE moq_buf moq_escape(moq_buf content);

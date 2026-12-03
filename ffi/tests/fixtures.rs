@@ -5669,10 +5669,9 @@ fn unreached_types() {
 		.arg(&out)
 		.env("CARGO_TARGET_DIR", package.join("build")));
 	let glue = std::fs::read_to_string(out.join("src/lib.rs")).unwrap();
-	// An `impl Iterator + '_` collected at the call holds no borrow past it.
-	assert!(glue.contains("fn pkg_copied("), "{glue}");
-	// So does one returning another's, whose hidden type is revealed in full.
-	assert!(glue.contains("fn pkg_copied_again("), "{glue}");
+	// Each opaque iterator keeps its input alive, including one returned through another opaque type.
+	assert!(glue.contains("fn pkg_copied_iterator_collect("), "{glue}");
+	assert!(glue.contains("fn pkg_copied_again_iterator_collect("), "{glue}");
 	// The custom iterator keeps the receiver borrowed and exposes one step at a time.
 	assert!(glue.contains("fn pkg_Buffer_drain_iterator_next("), "{glue}");
 	// A conversion target only an `impl Into` names is reached, and taken.
@@ -5744,10 +5743,10 @@ fn unreached_types() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let report = std::fs::read_to_string(census.join("unreached_types.md")).unwrap();
-	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, its iterator handle, and
-	// `conv::Value` export. An alias names `Sealed` without making its definition reachable.
+	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, its three returned iterator handles,
+	// and `conv::Value` export. An alias names `Sealed` without reaching its definition.
 	// A handle holds `net`'s error by value, and `Failure`, which holds it, is an object.
-	assert!(report.contains("| Types | 7 | 0 |"), "{report}");
+	assert!(report.contains("| Types | 9 | 0 |"), "{report}");
 	assert!(
 		report.contains("- `Failure`: object in a value `net::Fault`"),
 		"{report}"

@@ -833,7 +833,7 @@ impl Scope<'_> {
 				return self.check(&m.receiver, ty);
 			}
 			// `[..].into_iter().map(..).collect()`, as a map's or a set's items are built.
-			syn::Expr::MethodCall(m) if m.method == "collect" => return self.collected(m, ty),
+			syn::Expr::MethodCall(m) if m.method == "collect" && !self.api_method(m) => return self.collected(m, ty),
 			syn::Expr::Call(call) => {
 				let func = &*call.func;
 				let one = call.args.len() == 1;
@@ -1759,6 +1759,12 @@ impl Scope<'_> {
 		};
 		// The API's own method of the name first, then the standard library's.
 		let api = self.methods_named(&rty, &name);
+		if let [id] = &api[..]
+			&& matches!(self.t.function(*id).access, Access::Collect | Access::IteratorCollect)
+		{
+			// In native Rust the turbofish picks Vec. The binding's collect always returns it.
+			return self.apply(m, *id, Some(receiver), &args, whole);
+		}
 		if api.is_empty() {
 			match (name.as_str(), rty.base()) {
 				("unwrap" | "expect", Type::Option(inner) | Type::Result(inner, _)) => {
@@ -1904,7 +1910,10 @@ impl Scope<'_> {
 			.filter(|(_, f)| {
 				f.path.last().map(String::as_str) == Some(name)
 					&& f.receiver.is_some()
-					&& matches!(f.access, Access::Call | Access::Next)
+					&& matches!(
+						f.access,
+						Access::Call | Access::Next | Access::Collect | Access::IteratorNext | Access::IteratorCollect
+					)
 			})
 			.map(|(index, _)| FnId { owner, index })
 			.collect()

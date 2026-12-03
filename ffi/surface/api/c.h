@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xbc0291d026719570ULL)
+#define API_CONTRACT ((uint64_t)0x473c445dc669b23cULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -136,6 +136,8 @@ typedef struct api_Der api_Der;
 typedef struct api_Verbosity api_Verbosity;
 typedef struct api_Site api_Site;
 typedef struct api_Trail api_Trail;
+typedef struct api_NamedSteps api_NamedSteps;
+typedef struct api_IteratorGuard api_IteratorGuard;
 typedef struct api_Worker api_Worker;
 typedef struct api_Handle api_Handle;
 typedef struct api_Holder api_Holder;
@@ -185,8 +187,15 @@ typedef struct api_tls_Config api_tls_Config;
 typedef struct api_tls_Cert api_tls_Cert;
 typedef struct api_tls_Resolver api_tls_Resolver;
 typedef struct api_tls_Codec api_tls_Codec;
+typedef struct api_widen_iterator api_widen_iterator;
 typedef struct api_sections_iterator api_sections_iterator;
 typedef struct api_route_parts_iterator api_route_parts_iterator;
+typedef struct api_numbered_iterator api_numbered_iterator;
+typedef struct api_Board_ranked_iterator api_Board_ranked_iterator;
+typedef struct api_Trail_iter_iterator api_Trail_iter_iterator;
+typedef struct api_Trail_names_iterator api_Trail_names_iterator;
+typedef struct api_Trail_beyond_iterator api_Trail_beyond_iterator;
+typedef struct api_Trail_bytes_iterator api_Trail_bytes_iterator;
 typedef struct api_Trail_drain_iterator api_Trail_drain_iterator;
 typedef struct api_Steps_filtered_iterator api_Steps_filtered_iterator;
 typedef struct api_Steps_cursor_iterator api_Steps_cursor_iterator;
@@ -244,6 +253,12 @@ typedef struct api_vec_Counter {
 	void *owner;
 } api_vec_Counter;
 void api_vec_Counter_free(api_vec_Counter vec);
+typedef struct api_vec_IteratorGuard {
+	api_IteratorGuard *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_IteratorGuard;
+void api_vec_IteratorGuard_free(api_vec_IteratorGuard vec);
 typedef struct api_Point {
 	int32_t x;
 	int32_t y;
@@ -575,6 +590,10 @@ typedef struct api_option_tuple_string {
 	bool some;
 	api_tuple_string value;
 } api_option_tuple_string;
+typedef struct api_option_tuple_string_Counter {
+	bool some;
+	api_tuple_string_Counter value;
+} api_option_tuple_string_Counter;
 typedef struct api_option_tuple_string_Json {
 	bool some;
 	api_tuple_string_Json value;
@@ -637,6 +656,10 @@ typedef struct api_option_u64 {
 	bool some;
 	uint64_t value;
 } api_option_u64;
+typedef struct api_option_u8 {
+	bool some;
+	uint8_t value;
+} api_option_u8;
 typedef struct api_Seat {
 	api_Mark *mark;
 	uint32_t row;
@@ -1736,7 +1759,7 @@ void api_Board_free(api_Board *self);
 void api_Board_drop(api_Board *self, api_status *status);
 API_MUST_USE api_Board *api_Board_new(api_vec_tuple_string_Counter counters, api_status *status);
 API_MUST_USE api_vec_tuple_string_Counter api_Board_into_counters(api_Board *self, api_status *status);
-API_MUST_USE api_vec_tuple_string_Counter api_Board_ranked(const api_Board *self, api_status *status);
+API_MUST_USE api_Board_ranked_iterator *api_Board_ranked(const api_Board *self, api_status *status);
 API_MUST_USE api_Counter *api_Board_best(const api_Board *self, api_status *status);
 void api_Tab_free(api_Tab *self);
 void api_Tab_drop(api_Tab *self, api_status *status);
@@ -1970,11 +1993,18 @@ void api_Trail_drop(api_Trail *self, api_status *status);
 API_MUST_USE api_Trail *api_Trail_new(api_vec_Point points, api_vec_string names);
 API_MUST_USE api_vec_Point api_Trail_points(const api_Trail *self, api_status *status);
 API_MUST_USE api_vec_Label api_Trail_labels(const api_Trail *self, api_status *status);
-API_MUST_USE api_vec_Point api_Trail_iter(const api_Trail *self, api_status *status);
-API_MUST_USE api_vec_string api_Trail_names(const api_Trail *self, api_status *status);
-API_MUST_USE api_vec_Point api_Trail_beyond(const api_Trail *self, int32_t x, api_status *status);
-API_MUST_USE api_buf api_Trail_bytes(const api_Trail *self, api_status *status);
+API_MUST_USE api_Trail_iter_iterator *api_Trail_iter(const api_Trail *self, api_status *status);
+API_MUST_USE api_Trail_names_iterator *api_Trail_names(const api_Trail *self, api_status *status);
+API_MUST_USE api_Trail_beyond_iterator *api_Trail_beyond(const api_Trail *self, int32_t x, api_status *status);
+API_MUST_USE api_Trail_bytes_iterator *api_Trail_bytes(const api_Trail *self, api_status *status);
 API_MUST_USE api_Trail_drain_iterator *api_Trail_drain(api_Trail *self, api_status *status);
+void api_NamedSteps_free(api_NamedSteps *self);
+void api_NamedSteps_drop(api_NamedSteps *self, api_status *status);
+size_t api_NamedSteps_remaining(const api_NamedSteps *self, api_status *status);
+API_MUST_USE api_IteratorGuard *api_NamedSteps_next(api_NamedSteps *self, api_status *status);
+API_MUST_USE api_vec_IteratorGuard api_NamedSteps_collect(api_NamedSteps *self, api_status *status);
+void api_IteratorGuard_free(api_IteratorGuard *self);
+API_MUST_USE api_buf api_IteratorGuard_label(const api_IteratorGuard *self);
 void api_Worker_free(api_Worker *self);
 API_MUST_USE api_Worker *api_Worker_new(uint32_t id);
 uint32_t api_Worker_id(const api_Worker *self);
@@ -2396,21 +2426,54 @@ bool api_tls_Resolver_borrowed(const api_tls_Resolver *self);
 API_MUST_USE api_tls_Resolver *api_tls_Resolver_clone(const api_tls_Resolver *self, api_status *status);
 void api_tls_Codec_free(api_tls_Codec *self);
 void api_tls_Codec_drop(api_tls_Codec *self, api_status *status);
+void api_widen_iterator_free(api_widen_iterator *self);
+void api_widen_iterator_drop(api_widen_iterator *self, api_status *status);
+api_option_u64 api_widen_iterator_next(api_widen_iterator *self, api_status *status);
+API_MUST_USE api_vec_u64 api_widen_iterator_collect(api_widen_iterator *self, api_status *status);
 void api_sections_iterator_free(api_sections_iterator *self);
 void api_sections_iterator_drop(api_sections_iterator *self, api_status *status);
 API_MUST_USE api_option_tuple_string_Json api_sections_iterator_next(api_sections_iterator *self, api_status *status);
+API_MUST_USE api_vec_tuple_string_Json api_sections_iterator_collect(api_sections_iterator *self, api_status *status);
 void api_route_parts_iterator_free(api_route_parts_iterator *self);
 void api_route_parts_iterator_drop(api_route_parts_iterator *self, api_status *status);
 API_MUST_USE api_buf api_route_parts_iterator_next(api_route_parts_iterator *self, api_status *status);
+API_MUST_USE api_vec_string api_route_parts_iterator_collect(api_route_parts_iterator *self, api_status *status);
+void api_numbered_iterator_free(api_numbered_iterator *self);
+void api_numbered_iterator_drop(api_numbered_iterator *self, api_status *status);
+API_MUST_USE api_Counter *api_numbered_iterator_next(api_numbered_iterator *self, api_status *status);
+API_MUST_USE api_vec_Counter api_numbered_iterator_collect(api_numbered_iterator *self, api_status *status);
+void api_Board_ranked_iterator_free(api_Board_ranked_iterator *self);
+void api_Board_ranked_iterator_drop(api_Board_ranked_iterator *self, api_status *status);
+API_MUST_USE api_option_tuple_string_Counter api_Board_ranked_iterator_next(api_Board_ranked_iterator *self, api_status *status);
+API_MUST_USE api_vec_tuple_string_Counter api_Board_ranked_iterator_collect(api_Board_ranked_iterator *self, api_status *status);
+void api_Trail_iter_iterator_free(api_Trail_iter_iterator *self);
+void api_Trail_iter_iterator_drop(api_Trail_iter_iterator *self, api_status *status);
+api_option_Point api_Trail_iter_iterator_next(api_Trail_iter_iterator *self, api_status *status);
+API_MUST_USE api_vec_Point api_Trail_iter_iterator_collect(api_Trail_iter_iterator *self, api_status *status);
+void api_Trail_names_iterator_free(api_Trail_names_iterator *self);
+void api_Trail_names_iterator_drop(api_Trail_names_iterator *self, api_status *status);
+API_MUST_USE api_buf api_Trail_names_iterator_next(api_Trail_names_iterator *self, api_status *status);
+API_MUST_USE api_vec_string api_Trail_names_iterator_collect(api_Trail_names_iterator *self, api_status *status);
+void api_Trail_beyond_iterator_free(api_Trail_beyond_iterator *self);
+void api_Trail_beyond_iterator_drop(api_Trail_beyond_iterator *self, api_status *status);
+api_option_Point api_Trail_beyond_iterator_next(api_Trail_beyond_iterator *self, api_status *status);
+API_MUST_USE api_vec_Point api_Trail_beyond_iterator_collect(api_Trail_beyond_iterator *self, api_status *status);
+void api_Trail_bytes_iterator_free(api_Trail_bytes_iterator *self);
+void api_Trail_bytes_iterator_drop(api_Trail_bytes_iterator *self, api_status *status);
+api_option_u8 api_Trail_bytes_iterator_next(api_Trail_bytes_iterator *self, api_status *status);
+API_MUST_USE api_buf api_Trail_bytes_iterator_collect(api_Trail_bytes_iterator *self, api_status *status);
 void api_Trail_drain_iterator_free(api_Trail_drain_iterator *self);
 void api_Trail_drain_iterator_drop(api_Trail_drain_iterator *self, api_status *status);
 API_MUST_USE api_option_Label api_Trail_drain_iterator_next(api_Trail_drain_iterator *self, api_status *status);
+API_MUST_USE api_vec_Label api_Trail_drain_iterator_collect(api_Trail_drain_iterator *self, api_status *status);
 void api_Steps_filtered_iterator_free(api_Steps_filtered_iterator *self);
 void api_Steps_filtered_iterator_drop(api_Steps_filtered_iterator *self, api_status *status);
 api_option_u32 api_Steps_filtered_iterator_next(api_Steps_filtered_iterator *self, api_status *status);
+API_MUST_USE api_vec_u32 api_Steps_filtered_iterator_collect(api_Steps_filtered_iterator *self, api_status *status);
 void api_Steps_cursor_iterator_free(api_Steps_cursor_iterator *self);
 void api_Steps_cursor_iterator_drop(api_Steps_cursor_iterator *self, api_status *status);
 api_option_u32 api_Steps_cursor_iterator_next(api_Steps_cursor_iterator *self, api_status *status);
+API_MUST_USE api_vec_u32 api_Steps_cursor_iterator_collect(api_Steps_cursor_iterator *self, api_status *status);
 void api_Spawned_free(api_Spawned *self);
 void api_Spawned_drop(api_Spawned *self, api_status *status);
 API_MUST_USE api_Spawned *api_Spawned_new(uint32_t (*task)(void *data), void *task_data, void (*task_free)(void *data));
@@ -2515,7 +2578,7 @@ API_MUST_USE api_fill_2_future *api_fill_2(api_Batch_2 *batch, uint32_t v, api_s
 API_MUST_USE api_poll api_fill_2_start(api_Batch_2 *batch, uint32_t v, api_vec_u32 *out, api_fill_2_future **future, api_status *status);
 API_MUST_USE api_poll api_fill_2_poll(api_fill_2_future *future, api_waker waker, api_vec_u32 *out);
 void api_fill_2_future_free(api_fill_2_future *future);
-api_range_u64 api_widen(api_range_u64 range, uint64_t by);
+API_MUST_USE api_widen_iterator *api_widen(api_range_u64 range, uint64_t by);
 size_t api_count(api_bounds_u64 range);
 api_bound_u64 api_end(uint64_t limit);
 void api_ends(uint64_t limit, api_bound_u64 *out0, api_bound_u64 *out1);
@@ -2758,7 +2821,8 @@ API_MUST_USE api_buf api_spell(api_option_Level filter);
 API_MUST_USE api_vec_string api_GREETINGS(void);
 API_MUST_USE api_vec_u32 api_PRIMES(void);
 API_MUST_USE api_route_parts_iterator *api_route_parts(api_buf route);
-API_MUST_USE api_vec_Counter api_numbered(api_vec_string names);
+API_MUST_USE api_NamedSteps *api_named_steps(void);
+API_MUST_USE api_numbered_iterator *api_numbered(api_vec_string names);
 void api_nexts(api_socket_addr_v4 v4, api_socket_addr_v6 v6, api_socket_addr_v4 *out0, api_socket_addr_v6 *out1);
 void api_next_ips(api_ipv4_addr v4, api_ipv6_addr v6, api_ipv4_addr *out0, api_ipv6_addr *out1);
 api_ip_addr api_flip(api_ip_addr ip);

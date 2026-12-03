@@ -1570,7 +1570,7 @@ namespace Api {
 	public sealed unsafe partial class Board : RustObject {
 		public static Board New((Str, Counter)[] counters);
 		public (Str, Counter)[] IntoCounters();
-		public (Str, Counter)[] Ranked();
+		public BoardRankedIterator Ranked();
 		public Counter Best();
 	}
 	public sealed unsafe partial class Tab : RustObject {
@@ -1765,11 +1765,19 @@ namespace Api {
 		public static Trail New(Point[] points, Str[] names);
 		public Point[] Points();
 		public Label[] Labels();
-		public Point[] Iter();
-		public Str[] Names();
-		public Point[] Beyond(int x);
-		public Bytes Bytes();
+		public TrailIterIterator Iter();
+		public TrailNamesIterator Names();
+		public TrailBeyondIterator Beyond(int x);
+		public TrailBytesIterator Bytes();
 		public TrailDrainIterator Drain();
+	}
+	public sealed unsafe partial class NamedSteps : RustObject {
+		public nuint Remaining();
+		public IteratorGuard? Next();
+		public IteratorGuard[] Collect();
+	}
+	public sealed unsafe partial class IteratorGuard : RustObject {
+		public Str Label();
 	}
 	public sealed unsafe partial class Worker : RustObject {
 		public static Worker New(uint id);
@@ -2197,20 +2205,53 @@ namespace Api {
 	}
 	public sealed unsafe partial class TlsCodec : RustObject {
 	}
+	public sealed unsafe partial class WidenIterator : RustObject {
+		public ulong? Next();
+		public ulong[] Collect();
+	}
 	public sealed unsafe partial class SectionsIterator : RustObject {
 		public (Str, Json)? Next();
+		public (Str, Json)[] Collect();
 	}
 	public sealed unsafe partial class RoutePartsIterator : RustObject {
 		public Str? Next();
+		public Str[] Collect();
+	}
+	public sealed unsafe partial class NumberedIterator : RustObject {
+		public Counter? Next();
+		public Counter[] Collect();
+	}
+	public sealed unsafe partial class BoardRankedIterator : RustObject {
+		public (Str, Counter)? Next();
+		public (Str, Counter)[] Collect();
+	}
+	public sealed unsafe partial class TrailIterIterator : RustObject {
+		public Point? Next();
+		public Point[] Collect();
+	}
+	public sealed unsafe partial class TrailNamesIterator : RustObject {
+		public Str? Next();
+		public Str[] Collect();
+	}
+	public sealed unsafe partial class TrailBeyondIterator : RustObject {
+		public Point? Next();
+		public Point[] Collect();
+	}
+	public sealed unsafe partial class TrailBytesIterator : RustObject {
+		public byte? Next();
+		public Bytes Collect();
 	}
 	public sealed unsafe partial class TrailDrainIterator : RustObject {
 		public Label? Next();
+		public Label[] Collect();
 	}
 	public sealed unsafe partial class StepsFilteredIterator : RustObject {
 		public uint? Next();
+		public uint[] Collect();
 	}
 	public sealed unsafe partial class StepsCursorIterator : RustObject {
 		public uint? Next();
+		public uint[] Collect();
 	}
 	public sealed unsafe partial class Spawned : RustObject {
 		public static Spawned New(Func<uint> task);
@@ -2388,7 +2429,7 @@ namespace Api {
 		public static nuint Capacities22(Batch2 a, Batch2 b);
 		public static ValueTask<uint[]> Fill4(Batch batch, uint v, CancellationToken cancellationToken = default);
 		public static ValueTask<uint[]> Fill2(Batch2 batch, uint v, CancellationToken cancellationToken = default);
-		public static RangeU64 Widen(RangeU64 range, ulong by);
+		public static WidenIterator Widen(RangeU64 range, ulong by);
 		public static nuint Count(BoundsU64 range);
 		public static BoundU64 End(ulong limit);
 		public static (BoundU64, BoundU64) Ends(ulong limit);
@@ -2566,7 +2607,8 @@ namespace Api {
 		public static Str[] GREETINGS { get; }
 		public static uint[] PRIMES { get; }
 		public static RoutePartsIterator RouteParts(Str route);
-		public static Counter[] Numbered(Str[] names);
+		public static NamedSteps NamedSteps();
+		public static NumberedIterator Numbered(Str[] names);
 		public static (SocketAddrV4, SocketAddrV6) Nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 		public static (Ipv4Addr, Ipv6Addr) NextIps(Ipv4Addr v4, Ipv6Addr v6);
 		public static IpAddr Flip(IpAddr ip);
