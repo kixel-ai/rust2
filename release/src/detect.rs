@@ -196,30 +196,41 @@ impl Repo<'_> {
 		}
 
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
-		let log = self.git(&[
+		// The root manifest's history too, for settings and dependencies the crate inherits.
+		let inherits = root != manifest && !changes.manifest.is_empty();
+		let mut specs = vec![spec.as_str()];
+		if inherits {
+			specs.push(root.as_str());
+		}
+		let range = format!("{base}..HEAD");
+		let mut args = vec![
 			"log",
 			"--no-renames",
 			"--format=%x1e%H%x1f%s%x1f%b%x1f",
 			"--name-only",
-			&format!("{base}..HEAD"),
+			&range,
 			"--",
-			&spec,
-		])?;
+		];
+		args.extend(specs);
+		let log = self.git(&args)?;
 		for record in log.split('\x1e').skip(1) {
 			let mut fields = record.splitn(4, '\x1f');
 			let (sha, subject, body, files) = (fields.next(), fields.next(), fields.next(), fields.next());
 			let (Some(sha), Some(subject), Some(body), Some(files)) = (sha, subject, body, files) else {
 				anyhow::bail!("unexpected git log record: {record:?}");
 			};
+			let inherited = inherits && files.lines().any(|path| path == root);
 			let files: Vec<String> = files.lines().filter_map(&ours).collect();
-			// A commit touching only a nested member belongs to that member.
-			if files.is_empty() {
+			// A commit touching only a nested member, or a root manifest this crate's changes
+			// do not come from, belongs elsewhere.
+			if files.is_empty() && !inherited {
 				continue;
 			}
 			// A breaking marker counts only where the commit's change still ships.
-			let touches_code = files.iter().any(|inner| {
-				shipped.contains(inner.as_str()) || (inner == "Cargo.toml" && !changes.manifest.is_empty())
-			});
+			let touches_code = inherited
+				|| files.iter().any(|inner| {
+					shipped.contains(inner.as_str()) || (inner == "Cargo.toml" && !changes.manifest.is_empty())
+				});
 			changes.commits.push(Commit {
 				sha: sha.to_string(),
 				subject: subject.to_string(),
@@ -364,27 +375,29 @@ pub fn manifest_changes(krate: &Crate, entry: &Entry) -> Vec<String> {
 	changes.sort();
 	changes.dedup();
 
-	// Cargo lists an implicit `name = ["dep:name"]` feature for each optional dependency
-	// that the index leaves out.
-	let optional: BTreeSet<&str> = krate
-		.deps
-		.iter()
-		.filter(|d| d.optional)
-		.map(|d| d.rename.as_deref().unwrap_or(&d.package))
-		.collect();
-	let features = |map: &mut dyn Iterator<Item = (&String, &Vec<String>)>| -> BTreeMap<String, Vec<String>> {
-		map.filter(|(name, values)| {
-			!(optional.contains(name.as_str()) && values.len() == 1 && values[0] == format!("dep:{name}"))
-		})
-		.map(|(name, values)| {
+	let sorted = |map: &mut dyn Iterator<Item = (&String, &Vec<String>)>| -> BTreeMap<String, Vec<String>> {
+		map.map(|(name, values)| {
 			let mut values = values.clone();
 			values.sort();
 			(name.clone(), values)
 		})
 		.collect()
 	};
-	let now = features(&mut krate.features.iter());
-	let was = features(&mut entry.features.iter().chain(&entry.features2));
+	let now = sorted(&mut krate.features.iter());
+	let mut was = sorted(&mut entry.features.iter().chain(&entry.features2));
+	// Cargo metadata lists the implicit `name = ["dep:name"]` feature of each optional
+	// dependency no feature names with `dep:`, which the index leaves out: add it back there.
+	let explicit: BTreeSet<String> = was
+		.values()
+		.flatten()
+		.filter_map(|v| v.strip_prefix("dep:"))
+		.map(str::to_string)
+		.collect();
+	for dep in entry.deps.iter().filter(|d| d.optional) {
+		if !explicit.contains(&dep.name) && !was.contains_key(&dep.name) {
+			was.insert(dep.name.clone(), vec![format!("dep:{}", dep.name)]);
+		}
+	}
 	for name in now.keys().chain(was.keys()).collect::<BTreeSet<_>>() {
 		if now.get(name) != was.get(name) {
 			changes.push(format!("feature {name}"));
@@ -393,8 +406,8 @@ pub fn manifest_changes(krate: &Crate, entry: &Entry) -> Vec<String> {
 	changes
 }
 
-/// The manifest fields that change what a crate builds, beyond the dependencies and
-/// features the index records: its edition, targets, links, and build script.
+/// The manifest fields that change what a crate builds or ships, beyond the dependencies and
+/// features the index records: its edition, targets, links, build script, and file set.
 fn targets(manifest: &str, root: &str) -> Result<toml::Table> {
 	let mut table: toml::Table = manifest.parse()?;
 	let root: toml::Table = root.parse()?;
@@ -433,8 +446,6 @@ fn targets(manifest: &str, root: &str) -> Result<toml::Table> {
 			"authors",
 			"license",
 			"license-file",
-			"include",
-			"exclude",
 			"publish",
 			"metadata",
 		] {
@@ -495,6 +506,54 @@ mod tests {
 			"docs: mention BREAKING CHANGE: in prose",
 			"see BREAKING CHANGE: below"
 		));
+	}
+
+	#[test]
+	fn explicit_feature_named_after_its_dependency_counts() {
+		let dep = |optional| Dep {
+			package: "futures".into(),
+			rename: None,
+			req: "^0.3".into(),
+			kind: "normal".into(),
+			optional,
+			default_features: true,
+			features: Vec::new(),
+			target: None,
+			path: false,
+		};
+		let features = |pairs: &[(&str, &[&str])]| -> BTreeMap<String, Vec<String>> {
+			pairs
+				.iter()
+				.map(|(k, v)| (k.to_string(), v.iter().map(|s| s.to_string()).collect()))
+				.collect()
+		};
+		let krate = |map| Crate {
+			name: "moq-net".into(),
+			version: Version::new(0, 3, 0),
+			dir: "/w".into(),
+			publish: true,
+			artifact: false,
+			deps: vec![dep(true)],
+			features: map,
+		};
+		let entry: Entry = serde_json::from_value(serde_json::json!({
+			"vers": "0.3.0",
+			"deps": [{"name": "futures", "req": "^0.3", "optional": true, "kind": "normal", "target": null}],
+			"features": {}, "features2": {"async": ["dep:futures"]},
+		}))
+		.unwrap();
+		// Unchanged: only the explicit `async` names the dependency.
+		assert!(manifest_changes(&krate(features(&[("async", &["dep:futures"])])), &entry).is_empty());
+		// A new explicit `futures` feature beside it is a change.
+		let added = krate(features(&[("async", &["dep:futures"]), ("futures", &["dep:futures"])]));
+		assert_eq!(manifest_changes(&added, &entry), ["feature futures"]);
+		// An optional dependency no feature names keeps Cargo's implicit feature on both sides.
+		let bare: Entry = serde_json::from_value(serde_json::json!({
+			"vers": "0.3.0",
+			"deps": [{"name": "futures", "req": "^0.3", "optional": true, "kind": "normal", "target": null}],
+		}))
+		.unwrap();
+		assert!(manifest_changes(&krate(features(&[("futures", &["dep:futures"])])), &bare).is_empty());
 	}
 
 	#[test]

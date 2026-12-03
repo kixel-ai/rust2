@@ -19,12 +19,13 @@ rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
   (`README*`, `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`, `benches/`, `examples/`, `Cargo.lock`,
   and `.rust2-release.json`; or a published manifest field changed: a normal or build dependency or
   a feature, against the index entry (so a `[workspace.dependencies]` edit counts), or the edition,
-  targets, `links`, or build script, against the tagged `Cargo.toml` with `[workspace.package]`
-  inheritance resolved. The working tree counts, uncommitted and untracked files included. A
+  targets, `links`, build script, or `include`/`exclude`, against the tagged `Cargo.toml` with
+  `[workspace.package]` inheritance resolved. The working tree counts, uncommitted and untracked files included. A
   change is a patch.
 - **Breaking floor**: a commit since the tag that touches the crate's code with a conventional
   `type!:` subject or a `BREAKING CHANGE:` footer moves it past its compatible range: a minor on
-  `0.x`, a major from `1.0`, when a file it touched still differs from the tag. On `0.0.x` every
+  `0.x`, a major from `1.0`, when a file it touched still differs from the tag. A root manifest
+  commit counts for a crate whose published manifest fields changed. On `0.0.x` every
   bump is breaking, as Cargo's caret is.
 - **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.
@@ -86,4 +87,5 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 publishes as is). `requirement_updates` lists `{dependency, req, version}`. Each commit's `pr` is
 the pull request its subject names as `(#N)`. Planning stays offline and credential-free, so it
 never reads a pull request: the step that writes release notes or `MIGRATE.md` fetches each
-`pr`'s description for its `## Impact` section.
+`pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
+is null, as for a direct push or a cherry-pick.

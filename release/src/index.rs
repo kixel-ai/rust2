@@ -89,8 +89,9 @@ impl Index {
 						.body_mut()
 						.read_to_string()
 						.with_context(|| format!("reading {url}"))?,
-					// crates.io answers 403 or 404 for a name it has never seen.
-					403 | 404 | 410 | 451 => return Ok(Vec::new()),
+					// The statuses Cargo reads as a name never published; any other, a 403 from a
+					// mirror's access policy included, is an error rather than a first release.
+					404 | 410 | 451 => return Ok(Vec::new()),
 					status => bail!("fetching {url}: HTTP {status}"),
 				}
 			}

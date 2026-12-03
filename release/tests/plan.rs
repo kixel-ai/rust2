@@ -506,3 +506,46 @@ fn compatible_minor_still_gates() {
 	assert_eq!(krate(&plan, "stable")["breaking"], false);
 	assert_eq!(plan["requires_gate"], true);
 }
+
+#[test]
+fn include_change_ships_a_file() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "include = [\"/src\"]\n")]);
+	fixture.edit("alpha/assets/table.bin", "data\n");
+	fixture.commit("chore: add an unshipped asset", "");
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("[\"/src\"]", "[\"/src\", \"/assets\"]"),
+	);
+	fixture.commit("feat(alpha): ship the table", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(
+		krate(&plan, "alpha")["manifest_changes"],
+		json!(["targets or package settings"])
+	);
+}
+
+#[test]
+fn breaking_root_manifest_commit_floors_inheriting_crates() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.85\"\n",
+		&[
+			("alpha", "0.1.0", "rust-version.workspace = true\n"),
+			("beta", "0.1.0", ""),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.85", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.0", "none")]);
+	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(
+		krate(&plan, "alpha")["commits"][0]["subject"],
+		"chore(msrv)!: require Rust 1.90"
+	);
+	assert_eq!(krate(&plan, "beta")["commits"], json!([]));
+}
