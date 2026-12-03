@@ -621,8 +621,8 @@ glue depends on the version the exporter ships, so on any release of that ABI at
 which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
-The runtime's `bytes` is the glue's, at least 1.9, whose `Bytes::from_owner` takes a buffer
-another library owns: a facade's `bytes` from a path or git patches crates.io's in the glue's
+The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
+another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 

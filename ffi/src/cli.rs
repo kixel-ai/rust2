@@ -383,8 +383,9 @@ fn lock(checked: &Checked, out: &Path, picks: &Picks<'_>) -> Result<(), String> 
 
 /// Refuse a second rust2-std, and a runtime whose `bytes` is not the glue's, as when the facade's
 /// resolution holds a `bytes` from crates.io beside its own from elsewhere, since a buffer the runtime makes
-/// must hold the facade's `Bytes`; or one older than the runtime's oldest, 1.9, whose
-/// `Bytes::from_owner` takes a buffer another library owns, which the facade's lockfile pins.
+/// must hold the facade's `Bytes`; or one older than 1.10.1, the first whose
+/// `Bytes::from_owner` takes a buffer another library owns without leaking it when it becomes a
+/// `Vec`, which the facade's lockfile pins.
 fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
 	// One library holds one runtime: a facade depending on another rust2-std than the glue
 	// would link two.
@@ -424,16 +425,24 @@ fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
 			bytes.version
 		));
 	}
-	let mut parts = bytes
-		.version
-		.split(['.', '-', '+'])
-		.map(|p| p.parse::<u64>().unwrap_or(0));
-	match (parts.next(), parts.next()) {
-		(Some(1), Some(minor)) if minor >= 9 => Ok(()),
-		_ => Err(format!(
-			"the facade builds with bytes {}, and the export's runtime needs bytes 1.9 or later: update it in the facade's Cargo.lock",
+	match frees_foreign_vecs(&bytes.version) {
+		true => Ok(()),
+		false => Err(format!(
+			"the facade builds with bytes {}, and the export's runtime needs bytes 1.10.1 or later: update it in the facade's Cargo.lock",
 			bytes.version
 		)),
+	}
+}
+
+/// Whether `bytes` at `version` is 1.10.1 or later, the first whose `Vec::from` of a
+/// `Bytes::from_owner` frees the owner; a pre-release of 1.10.1 sorts before it.
+fn frees_foreign_vecs(version: &str) -> bool {
+	let version = version.split_once('+').map_or(version, |(v, _)| v);
+	let (release, pre) = version.split_once('-').map_or((version, false), |(r, _)| (r, true));
+	let parts: Vec<u64> = release.split('.').map_while(|p| p.parse().ok()).collect();
+	match parts[..] {
+		[1, minor, patch] => (minor, patch) > (10, 1) || ((minor, patch) == (10, 1) && !pre),
+		_ => false,
 	}
 }
 
@@ -1356,7 +1365,7 @@ mod tests {
 		let package = |id: &str, name: &str, source: Option<&str>, manifest: PathBuf| Package {
 			id: id.into(),
 			name: name.into(),
-			version: "1.10.0".into(),
+			version: "1.10.1".into(),
 			source: source.map(Into::into),
 			manifest_path: manifest,
 			targets: Vec::new(),
@@ -1394,6 +1403,21 @@ mod tests {
 		let result = runtime(&generated, &out);
 		std::fs::remove_dir_all(&out).unwrap();
 		assert_eq!(result, Ok(()));
+	}
+
+	#[test]
+	fn requires_bytes_that_frees_a_foreign_vec() {
+		for (version, want) in [
+			("1.9.0", false),
+			("1.10.0", false),
+			("1.10.1-rc.1", false),
+			("1.10.1", true),
+			("1.10.1+build", true),
+			("1.11.0", true),
+			("2.0.0", false),
+		] {
+			assert_eq!(frees_foreign_vecs(version), want, "{version}");
+		}
 	}
 
 	#[test]

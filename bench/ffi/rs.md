@@ -121,10 +121,10 @@ before the JIT warms, so its rows count more than its wall time suggests.
    atomic read-modify-writes, which cost more cycles.
 2. **Reading every element is a native list's best case.** A `get(i)` per element is a
    handle call per element, 10 to 280 ns, so it never iterates. Copying the whole vector
-   out in one `to_vec()` matches a returned list from N=100 up, within the noise, but at
-   N=10 the handle's own creation and free make it 1.5 to 5 times slower, 40 to 900 ns
-   per handle, which a returned list never pays. So a handle only for reading costs more
-   than it saves.
+   out in one `to_vec()` comes within 40% of a returned list in every binding only at
+   N=10,000; at N=100 it costs up to 2.4 times as much (C, Dart), and at N=10 the handle's own creation and free make it
+   1.5 to 5.6 times slower in every binding but Chromium, 40 to 1,050 ns per handle, which a
+   returned list never pays. So a handle only for reading costs more than it saves.
 3. **Keeping a value in Rust between Rust calls saves its rebuilds.** A `BTreeMap` copied
    through a language costs 2 to 50 times Rust's own work, since each crossing rebuilds the
    tree, and as a handle it costs Rust's own, 5 to 12 ns an entry in every binding. A
@@ -140,8 +140,9 @@ before the JIT warms, so its rows count more than its wall time suggests.
    a `Uint8List`, into the call's arena, and into Rust's `Bytes`.
 4. **A reused batch saves Rust's allocation, not the language's work.** Each frame's payload
    and timestamp still become the language's own values, so a handle read frame by frame,
-   two calls a frame, is the slowest in every native binding, and its bulk `to_vec()` costs
-   what the owned return does, within 10 to 30%. The handle is what lets `read_batch` take
+   two calls a frame, is the slowest in every native binding but Swift, where it is the
+   fastest (100 against the owned return's 113 ns), and in every native binding its bulk
+   `to_vec()` costs 9 to 47% more than the owned return. The handle is what lets `read_batch` take
    its `&mut Vec` in a future at all, and keeps a cancelled read's partial changes in Rust as
    moq's API wants ([kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)), but
    it moves no batch faster. On the wasm engines and Node-API the per-frame row costs less

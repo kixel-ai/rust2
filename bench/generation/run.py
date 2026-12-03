@@ -356,7 +356,9 @@ def bench(run, route, rounds, check):
                 paths = Path(prefix) / "src"
                 edited = paths / "clock/instant.rs"
             else:
-                repo, prefix, paths, edited = tree, "", "rs", route.edited
+                # Only moq-net, which every other edit patches, so an in-tree kio keeps its
+                # last dependency edit and no later scenario rebuilds it.
+                repo, prefix, paths, edited = tree, "", "rs/moq-net", route.edited
             run.sh("git", "-C", repo, "checkout", "--quiet", "--", paths)
             if edit:
                 run.sh("git", "-C", repo, "apply", f"--directory={prefix}", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")
