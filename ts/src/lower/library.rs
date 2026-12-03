@@ -2927,6 +2927,7 @@ fn mapping<'tcx>(
 		("str", "chars") => Expr::rs("strChars", args),
 		("str", "bytes") => Expr::rs("strBytes", args),
 		("str", "is_char_boundary") => Expr::rs("strIsCharBoundary", args),
+		("str", "split_at_checked") => Expr::rs("strSplitAtChecked", args),
 		// Searches by a pattern.
 		("str", "split" | "rsplit" | "split_terminator" | "rsplit_terminator" | "split_inclusive")
 		| ("str", "matches" | "rmatches" | "match_indices" | "rmatch_indices" | "split_once" | "rsplit_once")
