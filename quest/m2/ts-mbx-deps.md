@@ -18,7 +18,7 @@ Decided 2026-12-02 (maintainer, /quest-import):
 
 ## Waiting
 
-- jdx/mr-boxington: a release whose rustc adapter models `-Zub-checks=<bool>` and `-Zmir-enable-passes=<list>` in the action key, as asked in [#1075](https://github.com/jdx/mr-boxington/discussions/1075). Check with the repro there (`RUSTC_BOOTSTRAP=1 RUSTFLAGS='-Zub-checks=no' mbx explain build` reports no `unknown-flag`), then bump the dev shell's mbx and resume at step 2.
+- jdx/mr-boxington: a release containing [jdx/mr-boxington#1076](https://github.com/jdx/mr-boxington/pull/1076), which models `-Zub-checks=<bool>` and keys `-Zmir-enable-passes=<list>` verbatim, as asked in [#1075](https://github.com/jdx/mr-boxington/discussions/1075). Check that the release notes list it and that `RUSTC_BOOTSTRAP=1 RUSTFLAGS='-Zub-checks=no -Zmir-enable-passes=-RemoveStorageMarkers' mbx explain build` on the repro reports no `unknown-flag` with the dev shell's rustc (upstream tested only a 1.101 beta), then bump the dev shell's mbx and resume at step 2.
 
 ## Closes
 
