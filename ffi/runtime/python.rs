@@ -1512,7 +1512,8 @@ pub fn addr_v6_out(addr: rt::SocketAddrV6) -> R<Obj> {
 }
 
 pub fn addr_out(addr: rt::SocketAddr) -> R<Obj> {
-	socket_out(addr.lift())
+	// SAFETY: Rust handed it over, as `lower` writes it, with the member its `v6` names.
+	socket_out(unsafe { addr.lift() })
 }
 
 /// A socket address as Python's `socket` module writes one.
@@ -1581,7 +1582,8 @@ fn address_in(obj: *mut PyObject, family: Family) -> R<std::net::IpAddr> {
 }
 
 pub fn ip_out(ip: rt::IpAddr) -> R<Obj> {
-	address_out(ip.lift())
+	// SAFETY: Rust handed it over, as `lower` writes it, with the member its `v6` names.
+	address_out(unsafe { ip.lift() })
 }
 
 pub fn ipv4_out(ip: rt::Ipv4Addr) -> R<Obj> {

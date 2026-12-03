@@ -81,7 +81,7 @@ export function drop$Result_cell_Ref_dyn_dyns_Shape_cell_BorrowError(_1: rs.Resu
 	}
 }
 
-export function drop$Result_sync_Arc_u32_sync_Arc_dyn_Any_marker_Sync_marker_Send(_1: rs.Result<rs.Arc<rs.u32>, rs.Arc<Any.Any>>): void {
+export function drop$Result_sync_Arc_u32_sync_Arc_dyn_Any_marker_Send_marker_Sync(_1: rs.Result<rs.Arc<rs.u32>, rs.Arc<Any.Any>>): void {
 	if (_1.ok) {
 		_1.value[Symbol.dispose]();
 	} else {
@@ -111,7 +111,7 @@ export function drop$Result_tuple2_usize_u32_Rc_dyn_Any(_1: rs.Result<[rs.usize,
 	}
 }
 
-export function drop$Result_tuple2_usize_u8_sync_Arc_dyn_Any_marker_Sync_marker_Send(_1: rs.Result<[rs.usize, rs.u8], rs.Arc<Any.Any>>): void {
+export function drop$Result_tuple2_usize_u8_sync_Arc_dyn_Any_marker_Send_marker_Sync(_1: rs.Result<[rs.usize, rs.u8], rs.Arc<Any.Any>>): void {
 	if (!_1.ok) {
 		_1.error[Symbol.dispose]();
 	}

@@ -1,0 +1,54 @@
+# Scheduled CI on main passes every run
+
+## Goal
+
+Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.yml`)
+passes on every run, so a red run means a new break. Each red job is fixed at its root
+cause or deliberately removed: there is no quarantine list. Non-goals: making the suites
+faster or cheaper, and the schedule itself.
+
+## Plan
+
+Decided 2026-11-30 by the maintainer, in a cross-repository CI planning session in
+kixel-ai/dotfiles: every red scheduled workflow or job is fixed or deliberately removed.
+rust2's releases don't wait on a green nightly (maintainer,
+[2026-12-01](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7316684003)), so a red
+job here blocks no publish. The epic works on the schedules as they are today and needs
+nothing from [nightly-batch](/quest/m0/nightly-batch.md), which is paused.
+
+Measured 2026-11-23 to 2026-11-30 on scheduled runs of `main`: Nightly passed 0 of 7 (97%
+red over 30 days, about 526 job-minutes a run) and Valgrind 1 of 6. Triaged from the
+scheduled run at `cac9761c`
+([46494457546](https://github.com/kixel-ai/rust2/actions/runs/46494457546)), the dispatch at
+`c34b2116` ([46549831559](https://github.com/kixel-ai/rust2/actions/runs/46549831559)), and
+each job's pass/fail history over the 40 runs since 2026-10-23. Each child quest owns one
+root cause:
+
+| Job | Since | Cause | Quest |
+|---|---|---|---|
+| Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | fixed by [#1165](https://github.com/kixel-ai/rust2/pull/1165) |
+| Shapes in every language | 2026-11-20 | the C, C++, Go, and Swift drivers each called every shape from one function, whose compile ran the runner out of memory | fixed by [#1164](https://github.com/kixel-ai/rust2/pull/1164) |
+| Dispatch coverage (ffi) | 2026-12-01 | rust2-ffi's cold build lists `ffi/release/`, outside its dispatch scope | [ffi's cold build scope](/quest/m0/nightly-green/coverage-ffi-release.md) |
+
+Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
+manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the
+bench shell built Firefox from source after [#1066](https://github.com/kixel-ai/rust2/pull/1066)
+moved nixpkgs, failing Benchmark, Web binding in browsers, and Bench the bindings; and on
+2026-11-27 and 2026-11-28 rust2-ffi's warnings on Windows failed Stage moq's API (Windows)
+and MSVC. A recurrence of any of them gets its own quest here.
+
+Agents' dispatches of `check.yml` on `quest/*` branches failed 62% of the time over 30 days,
+but they share no cause with these: the failures sampled are the branches' own work in
+progress (most of them `api::WORD` missing on React Native's 32-bit targets on 2026-11-24,
+which [#993](https://github.com/kixel-ai/rust2/pull/993) fixed), and no agent has dispatched it since
+the merge queue became the only CI build on 2026-11-28
+([#1078](https://github.com/kixel-ai/rust2/pull/1078)).
+
+Each quest reproduces its failure before fixing it, with the job's own command on a host of
+its platform, and validates the fix the same way, since pull requests run no CI. The epic
+finishes when scheduled runs on `main` pass every job of both suites: one Nightly run and
+one Valgrind run, each passing. Nightly's Report job closes
+[#766](https://github.com/kixel-ai/rust2/issues/766), "The nightly fails", on a Nightly pass
+alone, so check Valgrind's run separately. If [nightly-batch](/quest/m0/nightly-batch.md)
+resumes and lands first, Valgrind's own schedule is gone and it is one Nightly run whose
+Valgrind call passed too.

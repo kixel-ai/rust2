@@ -297,7 +297,7 @@ fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig) {
 		.collect();
 	let _ = write!(
 		out,
-		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\t// SAFETY: Rust calls it as the header's C function, with `data` JavaScript's token: each handle is live, each pointer null or a place of its type, and each raw value an initialized C value. Each value `out.invoke` takes `out` made, and the import's result is one it returned.\n\truntime::call(\"{name}\", |out| unsafe {{\n\t\t{}\n\t}})\n}}\n\n",
-		lines.join("\n\t\t")
+		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\t// SAFETY: Rust calls it as the header's C function, with `data` JavaScript's token: each handle is live, each pointer null or a place of its type, and each raw value an initialized C value. Each value `out.invoke` takes `out` made, and the import's result is one it returned. The closure captures only those arguments and returns a C value, each of which JavaScript's thread may use while this one waits, and this thread may use and drop once returned.\n\tunsafe {{\n\t\truntime::call(\"{name}\", |out| {{\n\t\t\t{}\n\t\t}})\n\t}}\n}}\n\n",
+		lines.join("\n\t\t\t")
 	);
 }

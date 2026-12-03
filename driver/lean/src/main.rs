@@ -25,8 +25,8 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
 	let args: Vec<String> = std::env::args().collect();
-	if rust2_driver::rustc::wrapped(&args) {
-		return job::run(args);
+	if let Some(invocation) = rust2_driver::rustc::Invocation::detect(&args) {
+		return job::run(invocation, args);
 	}
 	cli::run(&args[1..])
 }

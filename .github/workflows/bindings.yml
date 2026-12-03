@@ -12,6 +12,10 @@ on:
         description: The Cargo.toml of the package whose pub API the bindings export
         required: true
         type: string
+      tag:
+        description: The release tag to match against the package name and Cargo version, if supplied
+        default: ''
+        type: string
       features:
         description: Cargo features the export and every build turn on, space-separated
         default: ''
@@ -179,7 +183,9 @@ jobs:
         run: just ffi standin
       - id: facts
         working-directory: source
-        run: python3 -I ../rust2/ffi/release/package.py facts --manifest-path "$MANIFEST" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ inputs.tag }}
+        run: python3 -I ../rust2/ffi/release/package.py facts --manifest-path "$MANIFEST" --tag="$TAG" >> "$GITHUB_OUTPUT"
       # The APIs of the release the changelog follows and of the newest one Cargo treats as
       # compatible with this version, which the export must not break.
       - id: previous
@@ -962,7 +968,9 @@ jobs:
           if-no-files-found: error
 
   # A new npm project depending on only the packed tarball, as an app's would, run on
-  # Node, Deno, and Bun and bundled by Vite and webpack; and JSR's checks of its package.
+  # Node, Deno, and Bun and bundled by Vite and webpack for Chrome over HTTP; and JSR's checks.
+  # A supplied web-check runs in all four environments. Chrome has no Node process global.
+  # Print each transcript line as one formatted string passed to console.log.
   web-consumer:
     needs: [facts, web]
     runs-on: ubuntu-24.04
@@ -991,7 +999,7 @@ jobs:
           args=()
           if [[ -d web/check ]]; then args+=(--check web/check); fi
           if [[ -f web/native.txt ]]; then args+=(--native web/native.txt); fi
-          python3 -I rust2/ffi/release/package.py consume-web --dist web "${args[@]}"
+          python3 -I rust2/ffi/release/package.py consume-web --dist web --chrome "$(command -v google-chrome)" "${args[@]}"
 
   # The module as a GOPROXY serves it: the export's packages, and each Go target's library
   # beside the runtime that links it.

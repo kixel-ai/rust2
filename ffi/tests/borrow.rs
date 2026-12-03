@@ -32,6 +32,8 @@ enum Status {
 #[path = "../runtime/std/borrow.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod borrow;
+#[path = "loom/verdict.rs"]
+mod verdict;
 
 use borrow::{Borrow, EXCLUSIVE, TAKEN, Table};
 
@@ -106,6 +108,9 @@ fn model(f: impl Fn() + Sync + Send + 'static) {
 /// and a writer refused saw a reader in the table, so some read happened.
 #[test]
 fn biased_readers_and_writer() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(|| {
 		let handle = Handle::new(2, 1, true);
 		let readers: Vec<_> = (0..2)
@@ -136,6 +141,9 @@ fn biased_readers_and_writer() {
 /// races no read, whichever path each read took.
 #[test]
 fn bias_taken_mid_run() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(|| {
 		let handle = Handle::new(2, 1, false);
 		let other = handle.clone();
@@ -159,6 +167,9 @@ fn bias_taken_mid_run() {
 /// refused: two writes in turn against one long read.
 #[test]
 fn refused_writer_keeps_bias() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(|| {
 		let handle = Handle::new(2, 1, true);
 		let other = handle.clone();
@@ -183,6 +194,9 @@ fn refused_writer_keeps_bias() {
 /// to the count, and a close refused found one of them.
 #[test]
 fn shared_column_and_close() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
 	model(|| {
 		let handle = Handle::new(1, 1, true);
 		let other = handle.clone();

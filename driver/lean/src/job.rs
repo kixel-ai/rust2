@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rust2_driver::rustc::Invocation;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::TyCtxt;
@@ -21,9 +22,9 @@ pub(crate) mod env {
 	pub const CENSUS: &str = "RUST2_LEAN_CENSUS";
 }
 
-/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first.
-pub(crate) fn run(args: Vec<String>) -> ExitCode {
-	rust2_driver::rustc::run("rust2-lean", args, |args, added| {
+/// Run as rustc, with `args` as cargo passed them.
+pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
+	invocation.run("rust2-lean", args, |args, added| {
 		let Ok(package) = std::env::var(env::PACKAGE) else {
 			return Ok(None);
 		};

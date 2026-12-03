@@ -16,6 +16,11 @@ concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
+# Thread cases and protocol scripts, whose outcome depends on how threads are scheduled,
+# rerun here rather than replay a pass, so each day samples scheduling afresh.
+env:
+  RUST2_FRESH: "1"
+
 jobs:
   bindings:
     name: Binding packages
@@ -254,9 +259,9 @@ jobs:
           path: ffi/target/census
 
       # The C++ header again with Clang, at each standard and with exceptions and RTTI on
-      # and off. C stays GCC's, so the export the steps above built stays fresh.
+      # and off. Reuse the GCC-built archive from the Export step.
       - name: Clang
-        run: nix develop .#clang --command bash -c 'export CC=gcc; just ffi test cpp && just ffi moq-cpp'
+        run: nix develop .#clang --command bash -c 'export CC=gcc; just ffi test cpp && just ffi moq-cpp-run'
 
   # Every sampled type shape round-tripped in every language: the fixed set, then shapes
   # drawn from the day's seed, which a failure names to reproduce it. The gate runs a
@@ -402,13 +407,18 @@ jobs:
           PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
 
       - name: Export
-        run: just ffi moq-cpp
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Both checks use the same export and static library.
+            just ffi::moq-cpp '' ffi::moq-swift
+          else
+            just ffi moq-cpp
+          fi
 
-      # The Swift through the checks the merge gate runs with nixpkgs' Swift on Linux, then
-      # moq's session, reusing the builds above.
+      # The Swift fixture checks the merge gate runs with nixpkgs' Swift on Linux.
       - name: Swift
         if: runner.os == 'macOS'
-        run: just ffi test swift && just ffi moq-swift
+        run: just ffi test swift
 
   # The Kotlin on ART under CheckJNI, shrunk by R8 as an app shrinks it, and the library's
   # abort messages and 16 KB alignment. x86_64, as moq's Android build:
@@ -637,45 +647,6 @@ jobs:
         with:
           name: census
           path: ts/target/census
-
-  # Every driver on the newest nightly rust-overlay names, so the next bump's breaks are
-  # known before it starts. It fails no merge and opens no issue: the report waits on
-  # every job but this one. Each module runs after another's failure.
-  canary:
-    name: Newest nightly
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    continue-on-error: true
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: Toolchain
-        id: toolchain
-        run: |
-          channel=$(sh/canary.sh)
-          echo "Canary on \`$channel\`" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Driver
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: nix develop --command bash -c 'just driver check && just driver test'
-
-      - name: Export
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: nix develop --command bash -c 'just ffi check && just ffi test'
-
-      - name: Go
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: nix develop --command bash -c 'just go check && just go test'
-
-      - name: TypeScript
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: nix develop --command bash -c 'just ts check && just ts moq && just ts test'
 
   # A scheduled run's failure opens one issue, or comments on the one still open, and a
   # pass closes it, so a suite only this workflow runs cannot fail unseen. Only the

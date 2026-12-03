@@ -24,7 +24,7 @@ pub(crate) fn header(abi: &Abi<'_>, packages: &str) -> (String, u64, BTreeMap<St
 	};
 	h.write();
 	h.name_items();
-	h.out = crate::doc::links(&h.out, abi.api, |l| match l.text {
+	h.out = crate::doc::links(&h.out, abi, |l| match l.text {
 		Some(_) => None,
 		None => Some(link(abi, l.target)),
 	});

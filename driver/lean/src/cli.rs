@@ -138,7 +138,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		env: &vars,
 		target_dir: None,
 		dir: None,
-		wrap: Wrap::All,
+		wrap: Wrap::Workspace,
 	}
 	.run()
 }

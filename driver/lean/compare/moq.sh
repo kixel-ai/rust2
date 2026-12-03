@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Translate moq-net's route algebra, `Path`, and kio's `Instant` with rust2-lean, fail if the
-# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check it with Lean, then replay
-# native Rust's outcomes on it (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
+# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check the DeadHop.lean
+# proof, then replay native Rust's outcomes (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
 # bounds, then every algebra call behind the route proof's checked-in vectors
 # (moq_vectors.rs).
 #
@@ -41,7 +41,7 @@ cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --pa
 rm -rf "$work/out"
 # The functions the route algebra's proof binds (moq-net's route/tests/algebra.rs),
 # `debounce`, the reader's time arithmetic, `Path`'s model and the methods that read it, which
-# reach moq-pattern's segment walk, and the clock arithmetic of kio's `Instant`, which
+# reach moq-pattern's segment walk, the lookups by prefix, and the clock arithmetic of kio's `Instant`, which
 # translates from kio's own source.
 instant=kio::clock::instant::Instant
 timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
@@ -56,6 +56,8 @@ timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$ne
 	--start-from 'crate::path::Path::head' \
 	--start-from 'crate::path::Path::has_prefix' \
 	--start-from 'crate::path::Path::is_empty' \
+	--start-from 'crate::route::prefix::below' \
+	--start-from 'crate::route::prefix::within_set' \
 	--start-from "$instant::checked_add" \
 	--start-from "$instant::checked_sub" \
 	--start-from "$instant::saturating_add" \
@@ -71,6 +73,17 @@ for module in MoqNet MoqPattern Kio; do
 		diff -u "$here/$module.lean" "$work/out/$module.lean"
 	fi
 done
+
+# Check the proof before building the native Rust tests.
+(
+	cd "$work/out"
+	cp "$here/DeadHop.lean" .
+	export LEAN_PATH=.
+	for module in Rust Kio MoqPattern MoqNet; do
+		timed lean -o "$module.olean" "$module.lean"
+	done
+	timed lean -DwarningAsError=true DeadHop.lean
+)
 
 # Native Rust's outcomes, from tests in moq-net's route::tests, since what they call is
 # crate-private; the test profile keeps the overflow checks the translation keeps.
@@ -95,9 +108,5 @@ unhook
 cd "$work/out"
 cp "$here/MoqDiff.lean" .
 export LEAN_PATH=.
-timed lean -o Rust.olean Rust.lean
-timed lean -o Kio.olean Kio.lean
-timed lean -o MoqPattern.olean MoqPattern.lean
-timed lean -o MoqNet.olean MoqNet.lean
 timed lean --run MoqDiff.lean cases.txt
 timed lean --run MoqDiff.lean vectors.txt

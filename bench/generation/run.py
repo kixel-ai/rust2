@@ -24,7 +24,16 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "bench/generation"
 WORK = ROOT / ".work/generation"
 OUT = ROOT / "target/generation"
+# Both FFI exports, timed and verifying, build against the checkout's rust2-std, which crates.io
+# may not hold yet.
+STD = {"RUST2_STD": str(ROOT / "ffi/runtime/std")}
 MOQ = "https://github.com/moq-dev/moq"
+# What the glue's `libmoq.a` links against, as `--print=native-static-libs` names it.
+NATIVE = (
+    ["-framework", "Security", "-framework", "CoreFoundation", "-framework", "SystemConfiguration", "-framework", "CoreServices", "-liconv", "-lc", "-lm"]
+    if sys.platform == "darwin"
+    else ["-lpthread", "-ldl", "-lm"]
+)
 
 
 def pin(path, pattern):
@@ -36,7 +45,7 @@ def pin(path, pattern):
 
 
 def load():
-    return float(Path("/proc/loadavg").read_text().split()[0])
+    return os.getloadavg()[0]
 
 
 class Run:
@@ -145,11 +154,11 @@ class Ffi:
     def generate(self, tree, consumer):
         r = self.run
         r.stage("standin", "just", "ffi", "standin", tree)
-        r.stage("export", "just", "ffi", "run", *self.translate(tree, self.out))
+        r.stage("export", "just", "ffi", "run", *self.translate(tree, self.out), env=STD)
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "build", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")
         exe = self.out / "consumer"
-        r.stage("link", "cc", "-std=c11", "-Wall", "-Werror", "-I", self.out / "export/include", HERE / f"consumers/{consumer}.c", self.lib(), "-lpthread", "-ldl", "-lm", "-o", exe)
+        r.stage("link", "cc", "-std=c11", "-Wall", "-Werror", "-I", self.out / "export/include", HERE / f"consumers/{consumer}.c", self.lib(), *NATIVE, "-o", exe)
         return r.stage("run", exe, capture=True).stdout.strip()
 
     def translate(self, tree, out):
@@ -282,8 +291,7 @@ def verify(run, route, tree, verifier):
     # The translator the timed run's recipe built, so the empty target directory empties only
     # the analyzed crate's build; its library path holds the nightly's rustc_driver.
     sysroot = run.sh("rustc", "--print", "sysroot", capture=True).stdout.strip()
-    # The checkout's rust2-std, as ffi/justfile gives the timed export.
-    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib", "RUST2_STD": str(ROOT / "ffi/runtime/std")}
+    env = {"CARGO_TARGET_DIR": str(target), "LD_LIBRARY_PATH": f"{sysroot}/lib", **STD}
     exe, cwd = verifier
     run.sh(exe, *route.translate(tree, out), cwd=cwd, env=env, capture=True)
     if route.generated(route.out) != route.generated(out):

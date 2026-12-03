@@ -82,10 +82,55 @@ class Check(unittest.TestCase):
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
 
-    def test_a_version_past_0_is_refused(self):
-        self.write("1.0.0")
-        with self.assertRaisesRegex(SystemExit, r"not 0\.<ABI>\.<patch>"):
-            std.check()
+    def test_changed_contents_need_a_version_past_the_bases(self):
+        # The base's version, which its publish may not have reached crates.io with yet.
+        base = self.write("0.1.1")
+        std.at = lambda ref: base if ref == "main" else None
+        self.write("0.1.1", lib=b"// changed\n")
+        with self.assertRaisesRegex(SystemExit, r"changes since main \(lib\.rs\) under its version there"):
+            std.check("main")
+        self.write("0.1.2", lib=b"// changed\n")
+        self.assertEqual(std.check("main"), "new")
+
+    def test_changed_abi_needs_a_minor_version_past_the_bases(self):
+        # crates.io holds no 0.2.x yet, as while the base's 0.2.0 publishes.
+        base = self.write("0.2.0", abi=b"abi 2\n")
+        std.at = lambda ref: base if ref == "main" else None
+        self.write("0.2.1", abi=b"abi 2\nchanged\n")
+        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 0\.2\.0's at main.*bump ABI"):
+            std.check("main")
+        self.write("0.3.0", abi=b"abi 3\n")
+        self.assertEqual(std.check("main"), "new")
+
+    def test_version_is_canonical_with_u64_components(self):
+        for version in ("1.0.0", "0.1", "0.1.0.0", "0.01.0", "0.1.00", "0.-1.0", "0.1.+1",
+                        "0.1.0-pre", "0.1.0+build", "0.١.0", f"0.{2**64}.0", f"0.1.{2**64}"):
+            with self.subTest(version=version):
+                self.write(version)
+                with self.assertRaisesRegex(SystemExit, r"not 0\.<ABI>\.<patch>"):
+                    std.check()
+        self.write(f"0.{2**64 - 1}.{2**64 - 1}")
+        self.assertEqual(std.check(), "new")
+
+    def test_version_must_not_regress_from_base(self):
+        base = self.write("0.10.10")
+        std.at = lambda ref: base
+        for version in ("0.9.20", "0.10.2"):
+            with self.subTest(version=version):
+                self.write(version)
+                with self.assertRaisesRegex(SystemExit, "older than 0.10.10 at main"):
+                    std.check("main")
+
+    def test_version_must_not_regress_from_newest_on_abi_line(self):
+        for version in ("0.1.10", "0.1.2", "0.2.0"):
+            self.crates[version] = crate(version, self.write(version))
+        for version in ("0.1.2", "0.1.9"):
+            with self.subTest(version=version):
+                self.write(version)
+                with self.assertRaisesRegex(SystemExit, "older than 0.1.10 on crates.io"):
+                    std.check()
+        self.write("0.1.11")
+        self.assertEqual(std.check(), "new")
 
 
 if __name__ == "__main__":

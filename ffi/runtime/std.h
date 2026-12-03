@@ -115,9 +115,10 @@ enum {
 };
 
 /** Wakes a future's poller: wake may be called from any thread, any number of times, until
- * drop releases data. A poll passing the same wake and data again reuses the waker. Either
- * function may be null. One Rust returns is the caller's, to drop once or pass back into
- * Rust. */
+ * drop releases data. A poll given a waker whose wake, drop, and data all match the waker its
+ * future holds from an earlier poll reuses that one; it takes over any other, even when it
+ * refuses to poll, so C never passes that one again. Either function may be null. One Rust
+ * returns is the caller's, to drop once or pass back into Rust. */
 typedef struct std_waker {
 	void (*wake)(void *data);
 	void (*drop)(void *data);

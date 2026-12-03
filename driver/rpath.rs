@@ -1,9 +1,7 @@
-//! The build script of each binary that links rustc_driver: rust2-ffi, rust2-lean, and
-//! rust2-pub. On macOS it links them with an rpath to the sysroot's libraries, where
-//! rustc_driver loads from, so they run however they start. A `DYLD_LIBRARY_PATH` would not
-//! do: macOS drops `DYLD_*` variables across a SIP-protected shell, such as the one cargo
-//! starts a rustc wrapper through. Linux's loader keeps `LD_LIBRARY_PATH`, which the
-//! recipes set.
+//! The build script of each binary that links rustc_driver: rust2-ffi, rust2-lean,
+//! rust2-pub, and rust2-ts. On Linux and macOS it embeds the sysroot's library directory
+//! so the binaries can run directly. macOS also drops `DYLD_*` variables across a
+//! SIP-protected shell, such as the one Cargo uses to start a rustc wrapper.
 
 use std::process::Command;
 
@@ -11,7 +9,7 @@ fn main() {
 	// Cargo reruns this when its source changes and rebuilds it under a new rustc; the
 	// sysroot it links depends on nothing else.
 	println!("cargo::rerun-if-env-changed=RUSTC");
-	if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+	if !matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("linux" | "macos")) {
 		return;
 	}
 	let rustc = std::env::var_os("RUSTC").expect("cargo sets RUSTC for build scripts");

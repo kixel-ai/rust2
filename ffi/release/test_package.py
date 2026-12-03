@@ -78,6 +78,31 @@ class Versions(unittest.TestCase):
                 package.pep440(version)
 
 
+    def test_facts_validates_the_release_tag_before_printing_outputs(self):
+        for version, tag, accepted in [
+            ("0.4.12", "moq-ffi-v0.4.12", True),
+            ("0.4.12", "", True),
+            ("0.4.12-rc.1", "moq-ffi-v0.4.12-rc.1", True),
+            ("0.4.12-rc.1", "moq-ffi-v0.4.12", False),
+            ("0.4.12", "another-v0.4.12", False),
+        ]:
+            with self.subTest(tag=tag, version=version), mock.patch.dict(os.environ), \
+                    mock.patch.object(package, "facts", return_value=info("/src", version=version)), \
+                    mock.patch.object(package.sys, "argv", ["package.py", "facts", "--manifest-path", "Cargo.toml",
+                                                           f"--tag={tag}"]), \
+                    mock.patch.object(package.sys, "stdout", io.StringIO()) as stdout:
+                expected = f"moq-ffi-v{version}"
+                if accepted:
+                    package.main()
+                    self.assertIn(f"tag={expected}\n", stdout.getvalue())
+                else:
+                    with self.assertRaises(SystemExit) as error:
+                        package.main()
+                    self.assertIn(tag, str(error.exception))
+                    self.assertIn(expected, str(error.exception))
+                    self.assertEqual(stdout.getvalue(), "")
+
+
 class Baseline(unittest.TestCase):
     def test_breaking_is_the_leftmost_nonzero_part(self):
         for old, new, ok in [
@@ -114,6 +139,90 @@ def function(name, ret):
 
 
 class Changes(unittest.TestCase):
+    def test_binding_renames_only_compare_shared_keys(self):
+        old = api([], [function("open", None), function("close", None)])
+        new = api([], [function("open", None), function("seek", None)])
+        old["names"] = {"Python": {"fn moq::open": "open", "fn moq::close": "close"},
+                        "Go": {"fn moq::open": "Open", "fn moq::close": "Close"}, "C": {"prefix": "moq"}}
+        new["names"] = {"Python": {"fn moq::open": "open_track", "fn moq::seek": "seek"},
+                        "Go": {"fn moq::open": "Open", "fn moq::seek": "Seek"}, "C": {"prefix": "moq2"}}
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Removed\n\n- fn `moq::close`\n"
+                         "\n### Renamed\n\n- Python fn `moq::open` from `open` to `open_track`\n"
+                         "\n### Added\n\n- fn `moq::seek`\n")
+        del old["names"]
+        self.assertNotIn("### Renamed", package.changes(old, new, "0.4.11"))
+
+    def test_exception_and_overload_names(self):
+        old = api([], [function("open", None)])
+        new = api([], [function("open", None)])
+        old["names"] = {
+            "Kotlin": {"error vec_u16": "ListError", "error vec_u16 / as List<UShort>": "ListError",
+                       "error vec_u16 / as UShortArray": "ArrayError"},
+            "Swift": {"fn moq::open / omitted ": "open", "fn moq::open / omitted 0,2": "open"},
+        }
+        new["names"] = {
+            "Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as List<UShort>": "ListError",
+                       "error vec_u16 / as UShortArray": "WordArrayError"},
+            "Swift": {"fn moq::open / omitted ": "openTrack", "fn moq::open / omitted 0,2": "`open`"},
+        }
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Renamed\n\n"
+                         "- Kotlin exception class for `vec_u16` / as `UShortArray` from `ArrayError` to `WordArrayError`\n"
+                         "- Swift fn `moq::open` / overload omitting Rust parameter indices 0,2 (zero-based)"
+                         " from `open` to `` `open` ``\n"
+                         "- Swift fn `moq::open` / overload with all Rust parameters from `open` to `openTrack`\n")
+
+    def test_exception_aliases_do_not_repeat_a_rename(self):
+        old = api([], [])
+        new = api([], [])
+        old["names"] = {"Kotlin": {"error vec_u16": "ArrayError", "error vec_u16 / as UShortArray": "ArrayError"}}
+        new["names"] = {"Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as UShortArray": "WordArrayError"}}
+        text = package.changes(old, new, "0.4.11")
+        self.assertEqual(text.count("from `ArrayError` to `WordArrayError`"), 1)
+        self.assertIn("/ as `UShortArray`", text)
+        # A native type can be respelled even as its exception class changes.
+        new["names"]["Kotlin"]["error vec_u16 / as List<UShort>"] = new["names"]["Kotlin"].pop(
+            "error vec_u16 / as UShortArray")
+        rename = "exception class for `vec_u16` from `ArrayError` to `WordArrayError`"
+        self.assertIn(rename, package.changes(old, new, "0.4.11"))
+        del old["names"]["Kotlin"]["error vec_u16 / as UShortArray"]
+        self.assertIn(rename, package.changes(old, new, "0.4.11"))
+
+    def test_member_names_render_as_code(self):
+        old = api([], [])
+        new = api([], [])
+        key = "type moq::State / variant Open / field _track_"
+        old["names"] = {"Python": {key: "_track_"}}
+        new["names"] = {"Python": {key: "track"}}
+        self.assertIn("Python type `moq::State` / variant `Open` / field `_track_` from `_track_` to `track`",
+                      package.changes(old, new, "0.4.11"))
+
+    def test_proof_metadata_is_not_an_api_change(self):
+        def snapshot(proven):
+            accessor = {"Field": {"set": False, "through": True}}
+            if proven:
+                accessor["Field"].update(read="Copy", unfrozen=True, copy=True)
+            getter = {**function("seq", "U64"), "path": ["moq", "Track", "seq"], "shown": ["moq", "Track", "seq"],
+                      "access": accessor}
+            open_track = function("open", {"Record": 0})
+            if proven:
+                getter["leaf"] = open_track["leaf"] = True
+            track = {**record("Track"), "methods": [getter], "traits": {"eq": True, "hash": True},
+                     "opaque": {"size": 16, "align": 8, "dense": proven, "lifetimes": 0, "foreign": False}}
+            if proven:
+                track["traits"].update(leaf_eq=True, leaf_hash=True, leaf_sized=True)
+                track["sizes"] = {"x86_64-unknown-linux-gnu": 16}
+            return api([track], [open_track])
+
+        old, new = snapshot(False), snapshot(True)
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\nNone.\n")
+        # The opaque layout and the field access are still public.
+        new["api"]["records"][0]["opaque"]["size"] = 24
+        new["api"]["records"][0]["methods"][0]["access"]["Field"].pop("through")
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Changed\n\n- get `moq::Track::seq`\n- struct `moq::Track`\n")
+
     def test_types_are_named_not_indexed(self):
         # A record added before `Track` moves its index, which changes nothing that names it.
         old = api([record("Track")], [function("open", {"Record": 0}), function("close", None)])
@@ -1385,14 +1494,57 @@ class Backend(unittest.TestCase):
             self.assertEqual(backend.dynamic_crt("aarch64-unknown-linux-musl", env), [])
             self.assertEqual(env[name], want)
 
-    def test_refuses_an_emulated_python(self):
-        with mock.patch.object(backend.platform, "machine", return_value="x86_64"), \
-                mock.patch.object(backend.os, "name", "posix"):
-            backend.check_arch("x86_64-apple-darwin")
-            with self.assertRaises(SystemExit):
-                backend.check_arch("aarch64-apple-darwin")
-            # An architecture apart from these two is no emulation to catch.
-            backend.check_arch("riscv64gc-unknown-linux-gnu")
+    def test_foreign_sdist_targets_stop_before_cargo(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "PKG-INFO").write_text("Name: auditcheck\nVersion: 0.1.0\n")
+        (root / "binding").mkdir()
+        (root / "binding/Cargo.toml").write_text('[lib]\nname = "auditcheck"\n'
+                                                '[features]\npython = ["pyo3-ffi/abi3-py310"]\n')
+        for system, platform_tag, machine, width, host, native, foreign in [
+            ("linux", "linux-x86_64", "x86_64", 8, "x86_64-pc-linux-gnu", "x86_64-unknown-linux-gnu",
+             ["x86_64-pc-windows-msvc", "x86_64-linux-android", "wasm32-wasip1", "x86_64-unknown-linux-musl",
+              "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu", "x86_64-unknown-linux-gnux32"]),
+            ("linux", "linux-x86_64", "x86_64", 4, "i686-pc-linux-gnu", "i686-unknown-linux-gnu",
+             ["x86_64-unknown-linux-gnu"]),
+            ("linux", "linux-aarch64", "aarch64", 8, "aarch64-alpine-linux-musl", "aarch64-unknown-linux-musl",
+             ["aarch64-unknown-linux-gnu", "aarch64-linux-android"]),
+            ("linux", "linux-aarch64", "aarch64", 4, "arm-linux-gnueabihf", "armv7-unknown-linux-gnueabihf",
+             ["aarch64-unknown-linux-gnu"]),
+            ("darwin", "macosx-10.15-universal2", "x86_64", 8, None, "x86_64-apple-darwin",
+             ["aarch64-apple-darwin", "x86_64-apple-ios", "x86_64-apple-ios-macabi"]),
+            ("win32", "win-arm64", "ARM64", 8, None, "aarch64-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
+            ("win32", "win32", "AMD64", 4, None, "i686-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
+            ("win32", "mingw_x86_64_ucrt_gnu", "AMD64", 8, None, "x86_64-pc-windows-gnu",
+             ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
+            ("win32", "mingw_x86_64_clang", "AMD64", 8, None, "x86_64-pc-windows-gnullvm",
+             ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
+            ("win32", "mingw_aarch64_ucrt_llvm", "ARM64", 8, None, "aarch64-pc-windows-gnullvm",
+             ["aarch64-pc-windows-msvc", "x86_64-pc-windows-gnu"]),
+            ("win32", "mingw_i686", "AMD64", 4, None, "i686-pc-windows-gnu", ["x86_64-pc-windows-gnu"]),
+        ]:
+            (root / "pyproject.toml").write_text(package.pyproject([native, *foreign]))
+            with self.subTest(platform=platform_tag, width=width), \
+                    mock.patch.object(Path, "cwd", return_value=root), \
+                    mock.patch.object(backend.sys, "platform", system), \
+                    mock.patch.object(backend.platform, "machine", return_value=machine), \
+                    mock.patch.object(backend.struct, "calcsize", return_value=width), \
+                    mock.patch.object(backend.sysconfig, "get_platform", return_value=platform_tag), \
+                    mock.patch.object(backend.sysconfig, "get_config_var", side_effect={"HOST_GNU_TYPE": host}.get), \
+                    mock.patch.object(backend.subprocess, "run",
+                                      return_value=subprocess.CompletedProcess([], 20)) as run:
+                for target in foreign:
+                    with self.subTest(target=target), mock.patch.dict(os.environ, CARGO_BUILD_TARGET=target,
+                                                                    clear=True):
+                        with self.assertRaisesRegex(SystemExit, fr"{target} .*this Python"):
+                            backend.build_wheel(root)
+                        self.assertEqual(run.call_count, 0)
+                with mock.patch.dict(os.environ, CARGO_BUILD_TARGET=native, clear=True):
+                    with self.assertRaisesRegex(SystemExit, "cargo failed with status 20"):
+                        backend.build_wheel(root)
+                run.assert_called_once()
+                command = run.call_args.args[0]
+                self.assertEqual(command[:2], ["cargo", "rustc"])
+                self.assertEqual(command[command.index("--target") + 1], native)
 
 
 class Template(unittest.TestCase):
@@ -1404,6 +1556,7 @@ class Template(unittest.TestCase):
         self.assertIn("owner: moq-dev\n", text)
         self.assertIn("repositories: moq-swift-ffi\n", text)
         self.assertIn("go-module: moq.dev/moq-ffi\n", text)
+        self.assertIn("tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}\n", text)
         self.assertIn("name: moq-ffi-pub\n", text)
         self.assertIn('"$XCFRAMEWORK" release/api.json dist/c/* dist/dart/*', text)
         self.assertNotRegex(text, r"@[A-Z_]+@")

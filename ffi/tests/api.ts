@@ -2,10 +2,10 @@
 // native Rust does on wasm32-wasip1, through the TypeScript tests/fixtures/transcript
 // writes from it, transcript.ts, which calls the functions exported here that
 // transcript.rs defines. It runs on Node, Deno, or Bun, from beside the binding's `web`
-// directory, or in a browser, through tests/browser.ts's `process`. RUST2_WASM is the path
-// of the module, built with the crate's `web` feature; without it, the script loads the
-// module its package holds, as `load` does by default. tests/fixtures.rs compares the
-// transcripts.
+// directory, or in a browser. tests/browser.ts provides `process` to pass arguments and
+// RUST2_WASM to its cases. RUST2_WASM names the module built with the crate's `web` feature.
+// The release's browser check runs the transcript and `load` takes the module its package
+// holds by default. tests/fixtures.rs compares the transcripts.
 //
 // With an argument, it instead checks the futures' semantics, what disposing and the
 // garbage collector free, what a closed object refuses, how returned bytes cross, what a
@@ -159,6 +159,7 @@ const close = (handle: Disposable) => handle[Symbol.dispose]();
 
 function check(ok: boolean, what: string): void {
 	if (!ok) {
+		if (typeof process === "undefined") throw new Error(`failed: ${what}`);
 		process.stderr.write(`failed: ${what}\n`);
 		process.exit(1);
 	}
@@ -1625,8 +1626,9 @@ export async function broken(which: string): Promise<void> {
 async function main(): Promise<void> {
 	// Without RUST2_WASM, the module beside the binding, as its package holds it, which
 	// `load` takes by default.
-	const path = process.env["RUST2_WASM"];
-	const module = path === undefined ? undefined : await WebAssembly.compile(process.getBuiltinModule("node:fs").readFileSync(path));
+	const host = typeof process === "undefined" ? undefined : process;
+	const path = host?.env["RUST2_WASM"];
+	const module = host && path !== undefined ? await WebAssembly.compile(host.getBuiltinModule("node:fs").readFileSync(path)) : undefined;
 	// A load that fails leaves the next free to succeed, and a load while one runs is refused.
 	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, stdAbi: 0, target: 0, imports: g.imports };
 	const message = (p: Promise<void>) => p.then(() => "", (e: unknown) => (e instanceof Error ? e.message : String(e)));
@@ -1636,7 +1638,7 @@ async function main(): Promise<void> {
 	const first = api.load(module);
 	check((await message(api.load(module))) === "index.ts: the module is loaded already", "a load meanwhile");
 	await first;
-	const which = process.argv[2];
+	const which = host?.argv[2];
 	switch (which) {
 		case undefined:
 			return script();

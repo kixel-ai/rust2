@@ -13,14 +13,9 @@ clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver
 # Clippy enforced from the compile itself, which the exporter and the tests share.
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
 
-# Where rustc_driver, which rust2-ffi links, loads from: the sysroot's libraries, which
-# `cargo run` would put on this variable.
-dylib_path := if os() == "macos" { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }
-rustc_driver_dirs := "$(rustc --print sysroot)/lib:$(rustc --print target-libdir)"
-
-# Every export a recipe runs builds its glue with this checkout's runtime, which crates.io may
-# not hold yet, in place of the published rust2-std.
-export RUST2_STD := source_directory() / "runtime" / "std"
+# Every export a recipe runs but `run` builds its glue with the caller's RUST2_STD or this
+# checkout's runtime, which crates.io may not hold yet, in place of the published rust2-std.
+export RUST2_STD := env("RUST2_STD", source_directory() / "runtime" / "std")
 
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
 # binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
@@ -30,12 +25,12 @@ exporter_env := "env " + clippy + " cargo"
 # would hold the target's lock until the export ends, stalling every other cargo here, such
 # as `just ci`'s tests beside its exports. A failed build fails the recipe at the assignment,
 # which every recipe running it runs under errexit.
-# The shell, not macOS's /usr/bin/env, which drops DYLD_* variables, sets the library path.
+# The embedded rpath locates rustc_driver when the recipe runs the exporter directly.
 # It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
 # its checks would compile every crate with no cache. Windows keeps
 # `cargo run`, whose rustc_driver DLL loads through PATH: the nightly's Windows jobs run
 # exporter recipes, but not `just ci`'s lanes.
-exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + dylib_path + "=\"" + rustc_driver_dirs + "${" + dylib_path + ":+:$" + dylib_path + "}\" \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
+exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
@@ -45,6 +40,12 @@ nextest := clippy + " cargo nextest run --locked"
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
 moq_rev := "1aa86d5e6d091848cb1848c702a911099706b1a4"
+
+# Deny a future hard error while the moq pin can still move, and ask rustc which native
+# libraries downstream linkers need.
+moq_rustflags := "-D recursion_depth_exceeding_limit --print=native-static-libs"
+moq_target := "target/export/moq/target"
+moq_static_target := moq_target / "static"
 
 # swift-collections 1.7.5, whose `UniqueArray` the generated Swift imports.
 swift_collections_rev := "f96b909e1a9e469620bc5037c1e24e00153f376f"
@@ -65,7 +66,8 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo fmt --all --check
+    cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
+    cargo fmt --check
     cargo shear
     cargo sort --workspace --check --no-format
 
@@ -137,11 +139,12 @@ fix:
 macros:
     src/macros.sh
 
-# Run the exporter: `just ffi run --manifest-path <Cargo.toml> --out <dir>`.
+# Run the exporter: `just ffi run --manifest-path <Cargo.toml> --out <dir>`. Its export depends
+# on the published rust2-std, which builds from any checkout, unless the caller sets RUST2_STD.
 run *args:
-    {{ exporter }} {{ args }}
+    {{ if env("RUST2_STD", "") == "" { "unset RUST2_STD; " } else { "" } }}{{ exporter }} {{ args }}
 
-# Write surface/, each binding's API as its language renders it, from the api fixture's export and moq's stand-in's at the pinned moq revision: --check fails where a committed file differs instead. The files are x86_64 Linux's exports, whose targets they name.
+# Write surface/, each binding's API as its language renders it, from the api fixture's export and moq's stand-in's at the pinned moq revision: --check fails where a committed file differs instead, but for the api fixture's, which its test `api_surface` checks. The files are x86_64 Linux's exports, whose targets they name.
 surface *flags: (moq-write "") (standin "" "web")
     #!/usr/bin/env bash
     set -euo pipefail
@@ -154,10 +157,9 @@ surface *flags: (moq-write "") (standin "" "web")
         echo "target/export/moq merged the APIs staged in target/moq-api: delete them for the host's export" >&2
         exit 1
     fi
-    # The api fixture as its tests export it, with wasm32 for the web binding.
-    {{ exporter }} --manifest-path fixtures/api/Cargo.toml --out target/surface/api --target x86_64-unknown-linux-gnu --target wasm32-wasip1 -- --profile dev --features doubled
+    # The api fixture's, from the export its tests make, which its test checks: written here.
+    if [ "{{ flags }}" != --check ]; then UPDATE_EXPECT=1 {{ nextest }} api_surface; fi
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/surface/moq-web
-    python3 -I surface/surface.py {{ flags }} target/surface/api surface/api
     python3 -I surface/surface.py {{ flags }} target/export/moq surface/moq
     # Its other bindings are moq's on wasm32, which no one ships.
     python3 -I surface/surface.py {{ flags }} target/surface/moq-web surface/moq-web web.d.ts
@@ -169,48 +171,100 @@ census checkout="": (standin checkout)
 # Measure the binding benchmark (bench/ffi/README.md) from the pinned moq revision or a checkout, in the bench shell: nix develop .#bench. Its tables go to target/bench/report.md.
 bench checkout="": mbx-shim mir-sysroot (bench-build checkout) rn-bench bench-run
 
-# Build the binding benchmark's programs: Rust's floor, C, C++, Kotlin, Python, Swift, Go, Dart, and C# through the export, TypeScript through the wasm32 stand-in's and through the Node binding's addon, and C through moq's hand-written rs/libmoq. React Native's, which builds Hermes, is rn-bench's, which `bench` runs after it, so `count`'s build of this builds no Hermes.
-bench-build checkout="": (moq-export checkout) (moq-web checkout) ts-program node-bench hooks
+# Build the binding benchmark's programs except React Native's, which rn-bench builds. Count narrows this to the programs it runs.
+bench-build checkout="":
     #!/usr/bin/env bash
     set -euo pipefail
     [ -n "${LIBCLANG_PATH:-}" ] || { echo "LIBCLANG_PATH is unset: run this in the bench shell, nix develop .#bench" >&2; exit 1; }
-    src="{{ checkout }}"
-    [ -n "$src" ] || src=.work/moq
+    checkout={{ quote(checkout) }}
+    just={{ quote(just_executable()) }}
+    read -r -a langs <<< "${RUST2_COUNT_LANGS-{{ bench_langs }}}"
+    needs() {
+        local lang
+        for lang; do
+            if [[ " ${langs[*]} " == *" $lang "* ]]; then return 0; fi
+        done
+        return 1
+    }
+    features=()
+    if needs python; then features+=(python); fi
+    if needs c cpp swift go dart csharp; then features+=(dart); fi
+    if needs kotlin; then features+=(kotlin); fi
+    if needs ts-addon; then features+=(node); fi
+    if [ -n "${features[*]-}" ]; then
+        "$just" moq-export "$checkout" "${features[*]}"
+    elif needs rust; then
+        "$just" standin "$checkout"
+    elif needs moq-c && [ -z "$checkout" ]; then
+        "$just" moq-pin
+    fi
+    if needs ts-node ts-chromium ts-firefox; then
+        "$just" moq-web "$checkout"
+        "$just" ts-program
+    fi
+    if needs ts-addon; then "$just" node-bench; fi
+    artifacts=()
+    if needs c cpp moq-c swift go; then artifacts+=(static); fi
+    if needs kotlin python dart csharp; then artifacts+=(shared); fi
+    if needs ts-node; then artifacts+=(addon); fi
+    if [ -n "${artifacts[*]-}" ]; then "$just" hooks "${artifacts[@]}"; fi
+    # Only the timing benchmark measures the installed exporter's release build.
+    if [ -z "${RUST2_COUNT_LANGS+x}" ]; then cargo build --locked --quiet --release; fi
+    src=${checkout:-.work/moq}
     out=target/export/moq
     hooks=$PWD/target/hooks
-    # The exporter bench-run times, built as a consumer installs it.
-    cargo build --locked --quiet --release
+    for lang in "${langs[@]}"; do
+        case "$lang" in
+            rust) "$just" bench-rust ;;
+            c)
+                cc -O2 -std=c11 -Wall -Wextra -Werror -I "$out/include" -I "$hooks" moq/bench/export.c "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export
+                ;;
+            cpp)
+                c++ -O2 -std=c++17 -Wall -Wextra -Werror -I "$out/include" -I "$hooks" moq/bench/export.cpp "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export-cpp
+                ;;
+            moq-c)
+                # libmoq's header is written to its build script's output directory.
+                moqc=$(cd "$src" && cargo build --locked --quiet --release --package libmoq --message-format=json \
+                    | jq -r 'select(.reason == "build-script-executed" and (.package_id | contains("libmoq#"))) | .out_dir')
+                cc -O2 -std=c11 -Wall -Wextra -Werror -I "$moqc/include" -I "$hooks" moq/bench/moq-c.c "$src/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-moq-c
+                ;;
+            go)
+                "$just" go-module bench-go moq/bench/export.go
+                # Set the include path without overriding cgo's default -O2 -g.
+                (cd target/bench-go && CGO_CPPFLAGS="-I$hooks" CGO_LDFLAGS="$hooks/libhooks.a" GOFLAGS=-buildvcs=false go build -o bench .)
+                ;;
+            dart) "$just" dart-program bench-dart moq/bench/export.dart ;;
+            csharp) "$just" csharp exe target/bench-csharp/bench.dll "$out/csharp/moq.cs" moq/bench/export.cs ;;
+            kotlin)
+                rm -rf target/bench-kt
+                # moq's Kotlin outgrows the 512 MiB heap kotlinc's launcher defaults to.
+                JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/bench/export.kt -d target/bench-kt
+                ;;
+            swift)
+                "$just" swift-module -O
+                swiftc -O -warnings-as-errors $("$just" swift-target 15) -I target/swift -I target/swift-collections/build -I "$out/swift" -I "$hooks" moq/bench/export.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export-swift
+                ;;
+        esac
+    done
+
+[private]
+bench-rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
     # The floor: the stand-in's API called from Rust, resolved as the export is, its cases
     # counted through swole's harness at this checkout's own flake.lock pin, so a compare's
     # base builds with its own harness while both sides count under the shell's one runner.
+    # prefetch, unlike `flake metadata`, realizes the source, which a fresh runner lacks.
     rm -rf target/bench-rust
     mkdir -p target/bench-rust
     root=$(dirname "$PWD")
     swole=$(jq -r '.nodes[.nodes.root.inputs.swole].locked | "github:\(.owner)/\(.repo)/\(.rev)?narHash=\(.narHash | @uri)"' "$root/flake.lock")
-    swole=$(nix flake metadata --json "$swole" | jq -r .path)/crates/swole
+    swole=$(nix flake prefetch --json "$swole" | jq -r .storePath)/crates/swole
     printf '[package]\nname = "bench"\nversion = "0.0.0"\nedition = "2024"\npublish = false\n\n[[bin]]\nname = "bench"\npath = "%s"\n\n[dependencies]\nlibc = "0.2"\nmoq = { package = "moq-ffi", path = "%s" }\nswole = { path = "%s" }\n\n[workspace]\n' "$PWD/moq/bench/export.rs" "$PWD/.work/moq-ffi" "$swole" > target/bench-rust/Cargo.toml
     cp .work/moq-ffi/Cargo.lock target/bench-rust/Cargo.lock
     # The program's own flag, so moq builds as bench-run's export does: its path relative to
     # the repository, as the harness names a benchmark by.
     cargo rustc --quiet --release --manifest-path target/bench-rust/Cargo.toml -- "--remap-path-prefix=$root/="
-    # libmoq's header is written to its build script's output directory.
-    moqc=$(cd "$src" && cargo build --locked --quiet --release --package libmoq --message-format=json \
-        | jq -r 'select(.reason == "build-script-executed" and (.package_id | contains("libmoq#"))) | .out_dir')
-    cc -O2 -std=c11 -Wall -Wextra -Werror -I "$out/include" -I "$hooks" moq/bench/export.c "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export
-    cc -O2 -std=c11 -Wall -Wextra -Werror -I "$moqc/include" -I "$hooks" moq/bench/moq-c.c "$src/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-moq-c
-    c++ -O2 -std=c++17 -Wall -Wextra -Werror -I "$out/include" -I "$hooks" moq/bench/export.cpp "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export-cpp
-    {{ quote(just_executable()) }} go-module bench-go moq/bench/export.go
-    # The include path goes in CGO_CPPFLAGS, so cgo keeps its default -O2 -g in CGO_CFLAGS;
-    # the runtime's #cgo line links moq.
-    export CGO_CPPFLAGS="-I$hooks" CGO_LDFLAGS="$hooks/libhooks.a" GOFLAGS=-buildvcs=false
-    (cd target/bench-go && go build -o bench .)
-    {{ quote(just_executable()) }} dart-program bench-dart moq/bench/export.dart
-    {{ quote(just_executable()) }} csharp exe target/bench-csharp/bench.dll "$out/csharp/moq.cs" moq/bench/export.cs
-    rm -rf target/bench-kt
-    # moq's Kotlin outgrows the 512 MiB heap kotlinc's launcher defaults to.
-    JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/bench/export.kt -d target/bench-kt
-    {{ quote(just_executable()) }} swift-module -O
-    swiftc -O -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -I target/swift -I target/swift-collections/build -I "$out/swift" -I "$hooks" moq/bench/export.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export-swift
 
 # Measure the binding benchmark's Kotlin rows (bench/ffi/README.md) on HotSpot here and, shrunk by R8 as an app is, on ART on the Android device adb reaches, from the pinned moq revision or a checkout, in the Android shell (nix develop .#android) with ANDROID_HOME and ANDROID_NDK_HOME set. Its tables go to target/bench-android/report.md.
 bench-android rounds="3" checkout="":
@@ -281,23 +335,36 @@ bench-android rounds="3" checkout="":
     } > "$dir/report.md"
     cat "$dir/report.md"
 
-# Build moq/bench/hooks.c over the bench shell's Valgrind into target/hooks: a static library the compiled programs link, a shared one with the JNI functions that Kotlin, Python, and Dart load, the addon Node loads, and a module map Swift imports it by.
+# Build the selected Callgrind hook libraries and the headers their callers import.
 [private]
-hooks:
+[positional-arguments]
+hooks +artifacts:
     #!/usr/bin/env bash
     set -euo pipefail
     [ -n "${RUST2_VALGRIND_INCLUDE:-}" ] || { echo "RUST2_VALGRIND_INCLUDE is unset: run this in the bench shell, nix develop .#bench" >&2; exit 1; }
     dir=target/hooks
-    rm -rf "$dir"
     mkdir -p "$dir"
     flags=(-O2 -fPIC -std=c11 -Wall -Wextra -Werror -isystem "$RUST2_VALGRIND_INCLUDE")
-    cc "${flags[@]}" -c moq/bench/hooks.c -o "$dir/hooks.o"
-    ar rcs "$dir/libhooks.a" "$dir/hooks.o"
-    cc "${flags[@]}" -shared -DHOOKS_JNI -isystem "${JAVA_HOME:?}/include" -isystem "$JAVA_HOME/include/linux" moq/bench/hooks.c -o "$dir/libhooks.so"
-    node=$(dirname "$(dirname "$(realpath "$(command -v node)")")")/include/node
-    cc "${flags[@]}" -shared -isystem "$node" -I moq/bench moq/bench/hooks-node.c "$dir/hooks.o" -o "$dir/hooks.node"
-    cp moq/bench/hooks.h "$dir/"
-    printf 'module Hooks {\n    header "hooks.h"\n    export *\n}\n' > "$dir/module.modulemap"
+    case " $* " in
+        *" static "* | *" addon "*) cc "${flags[@]}" -c moq/bench/hooks.c -o "$dir/hooks.o" ;;
+    esac
+    for artifact; do
+        case "$artifact" in
+            static)
+                ar rcs "$dir/libhooks.a" "$dir/hooks.o"
+                cp moq/bench/hooks.h "$dir/"
+                printf 'module Hooks {\n    header "hooks.h"\n    export *\n}\n' > "$dir/module.modulemap"
+                ;;
+            shared)
+                cc "${flags[@]}" -shared -DHOOKS_JNI -isystem "${JAVA_HOME:?}/include" -isystem "$JAVA_HOME/include/linux" moq/bench/hooks.c -o "$dir/libhooks.so"
+                ;;
+            addon)
+                node=$(dirname "$(dirname "$(realpath "$(command -v node)")")")/include/node
+                cc "${flags[@]}" -shared -isystem "$node" -I moq/bench moq/bench/hooks-node.c "$dir/hooks.o" -o "$dir/hooks.node"
+                ;;
+            *) echo "hooks: unknown artifact $artifact" >&2; exit 1 ;;
+        esac
+    done
 
 # Fail unless cargo builds through mbx's Cargo shim, which bench-run times the warm export through, before anything builds: run `mbx setup` once, and the dev shell finds it.
 [private]
@@ -367,17 +434,17 @@ bench-run rounds="3": mbx-shim mir-sysroot
     }
     build() {
         wipe
-        local ffi=(env "{{ dylib_path }}={{ rustc_driver_dirs }}" target/release/rust2-ffi)
+        local ffi=target/release/rust2-ffi
         local native=(--manifest-path .work/moq-ffi/Cargo.toml --out "$scratch/moq")
         local web=(--manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out "$scratch/moq-web")
         # Each export writes into an emptied output too, as the cold one does.
         for step in export:uncached -:mbx-native export-warm:mbx-native; do
             rm -rf "$scratch/moq"
-            measure "${step%:*}" "${step#*:}" "${ffi[@]}" "${native[@]}"
+            measure "${step%:*}" "${step#*:}" "$ffi" "${native[@]}"
         done
         for step in web:uncached -:mbx-web web-warm:mbx-web; do
             rm -rf "$scratch/moq-web"
-            measure "${step%:*}" "${step#*:}" "${ffi[@]}" "${web[@]}"
+            measure "${step%:*}" "${step#*:}" "$ffi" "${web[@]}"
         done
         measure check uncached cargo check --quiet --release --lib --manifest-path .work/moq-ffi/Cargo.toml
         measure generated uncached cargo build --locked --quiet --release --manifest-path "$scratch/moq/Cargo.toml" --features kotlin,dart,node
@@ -393,7 +460,7 @@ bench-run rounds="3": mbx-shim mir-sysroot
     python3 -I ../bench/ffi/report.py "$raw" "$builds" "$out" target/export/moq-web target/bench-ts/export.ts > target/bench/report.md
     cat target/bench/report.md
 
-# Count each case of count_langs' programs in instructions with swole, from the bench shell, building them first: `just ffi count run --out metrics.json` for Kixel Quest's metrics.json, `just ffi count compare main` for each case's change from a commit; a path it takes is relative to ffi/. The Valgrind workflow's run.
+# Count the selected benchmarks with swole in the bench shell, building their programs first. Use run --out metrics.json or compare <base>; paths are relative to ffi/.
 [positional-arguments]
 count *args:
     #!/usr/bin/env bash
@@ -413,12 +480,45 @@ count *args:
             --build | --build=* | --program | --program=*) echo "count: $arg is this recipe's own" >&2; exit 1 ;;
         esac
     done
+    args=("$@")
+    shift
+    if [ "${args[0]}" = compare ] && [ "$#" -gt 0 ]; then shift; fi
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --benchmarks | --jobs | --out)
+                [ "$#" -ge 2 ] || { echo "count: $1 takes a value" >&2; exit 1; }
+                if [ "$1" = --benchmarks ]; then benchmarks=$2; fi
+                shift
+                ;;
+        esac
+        shift
+    done
+    langs="{{ count_langs }}"
+    if [ -n "${benchmarks+x}" ]; then
+        # The second field in each metric name is its language. Swole still checks
+        # the case names and handles --allow-missing after the programs run.
+        langs=$(python3 -I - "$benchmarks" $langs <<'PY'
+    import sys
+
+    with open(sys.argv[1], encoding="utf-8", newline="\n") as benchmarks:
+        names = {name for line in benchmarks if (name := line.strip())}
+    wanted = {fields[1] for name in names if len(fields := name.split("::", 2)) == 3}
+    langs = [lang for lang in sys.argv[2:] if ("ts" if lang == "ts-node" else lang) in wanted]
+    if not langs:
+        if names:
+            sys.exit("count: no benchmark is named " + ", ".join(sorted(names)))
+        sys.exit("count: no benchmark ran")
+    print(" ".join(langs))
+    PY
+    )
+    fi
     just=$(printf %q {{ quote(just_executable()) }})
     programs=()
-    for lang in {{ count_langs }}; do
+    for lang in $langs; do
         programs+=(--program "$just bench-program $lang")
     done
-    swole "$@" --build "$just bench-build" "${programs[@]}"
+    # Older compare bases ignore the selection and still run their own bench-build.
+    swole "${args[@]}" --build "RUST2_COUNT_LANGS=$(printf %q "$langs") $just bench-build" "${programs[@]}"
 
 # Run what bench-build or rn-bench built for one of bench_langs.
 [private]
@@ -454,11 +554,12 @@ bench-program lang:
     esac
 
 # Export moq's crates' C ABI, build it, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.dart, moq/moq.cs, and moq/moq.ts against it, the last on Hermes and through Node's addon, and compile its C# for Unity, from the pinned moq revision or a checkout.
-moq checkout="": (moq-cpp checkout)
+moq checkout="": (moq-export checkout)
     #!/usr/bin/env bash
     set -euo pipefail
+    {{ quote(just_executable()) }} moq-cpp-run
     out=target/export/moq
-    read -ra native < target/moq-native
+    read -ra native < "$out/target/moq-native"
     cc -std=c11 -pedantic -Wall -Wextra -Werror -I "$out/include" moq/moq.c "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-test
     target/moq-test
     # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds alone.
@@ -511,34 +612,42 @@ moq-node-run:
     deno run --allow-read --allow-ffi target/moq-node/main.ts
     bun target/moq-node/main.ts
 
-# Export and build moq's crates' C ABI as `just ffi moq` does, and run only moq/moq.cpp against it, built by $CXX or the platform's compiler: MSVC's on Windows, from a developer environment.
-moq-cpp checkout="": (moq-export checkout)
+# Export moq's crates' C ABI, build its static library in release, and run moq/moq.cpp against it with $CXX or the platform's compiler: MSVC's on Windows, from a developer environment.
+moq-cpp checkout="": (moq-static checkout)
+    {{ quote(just_executable()) }} moq-cpp-run {{ moq_static_target }}
+
+# Run moq/moq.cpp against the built export.
+[private]
+moq-cpp-run build=moq_target:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    read -ra native < target/moq-native
+    build={{ quote(build) }}
+    read -ra native < "$build/moq-native"
     # The C++ header at OBS's standard, without exceptions or RTTI.
     if [ "{{ os_family() }}" = windows ]; then
         # Git Bash would read a flag that starts with a slash, such as rustc's /defaultlib, as a path.
-        MSYS2_ARG_CONV_EXCL='*' cl -nologo -std:c++17 -permissive- -W4 -WX -MD -EHs-c- -D_HAS_EXCEPTIONS=0 -GR- -I "$out/include" moq/moq.cpp -Fotarget/moq-cpp-test.obj -Fetarget/moq-cpp-test.exe -link "$out/target/release/moq.lib" "${native[@]}"
+        MSYS2_ARG_CONV_EXCL='*' cl -nologo -std:c++17 -permissive- -W4 -WX -MD -EHs-c- -D_HAS_EXCEPTIONS=0 -GR- -I "$out/include" moq/moq.cpp -Fotarget/moq-cpp-test.obj -Fetarget/moq-cpp-test.exe -link "$build/release/moq.lib" "${native[@]}"
     else
         # -Wshadow stands in for MSVC's warnings that a name hides another.
-        "${CXX:-c++}" -std=c++17 -fno-exceptions -fno-rtti -pedantic -Wall -Wextra -Wshadow -Werror -I "$out/include" moq/moq.cpp "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-cpp-test
+        "${CXX:-c++}" -std=c++17 -fno-exceptions -fno-rtti -pedantic -Wall -Wextra -Wshadow -Werror -I "$out/include" moq/moq.cpp "$build/release/libmoq.a" "${native[@]}" -o target/moq-cpp-test
     fi
     target/moq-cpp-test
 
-# Export and build moq's crates' C ABI as `just ffi moq` does, and run only moq/moq.swift against it, through Swift on PATH: Apple's on macOS.
-moq-swift checkout="": (moq-export checkout) moq-swift-run
+# Export moq's crates' C ABI, build its static library in release, and run moq/moq.swift against it with Swift on PATH: Apple's on macOS.
+moq-swift checkout="": (moq-static checkout)
+    {{ quote(just_executable()) }} moq-swift-run {{ moq_static_target }}
 
 # Build the exported Swift as the module Moq, and run moq/moq.swift against it.
 [private]
-moq-swift-run:
+moq-swift-run build=moq_target:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    read -ra native < target/moq-native
+    build={{ quote(build) }}
+    read -ra native < "$build/moq-native"
     {{ quote(just_executable()) }} swift-module
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -parse-as-library -I target/swift -I target/swift-collections/build -I "$out/swift" moq/moq.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$out/target/release/libmoq.a" "${native[@]}" -o target/moq-swift-test
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -parse-as-library -I target/swift -I target/swift-collections/build -I "$out/swift" moq/moq.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$build/release/libmoq.a" "${native[@]}" -o target/moq-swift-test
     target/moq-swift-test
 
 # Build target/export/moq's Swift as the module Moq in target/swift, at Swift 6's language mode. Its deployment target is the oldest its `Swift.Duration` allows.
@@ -709,7 +818,7 @@ rn-program dir script:
         macos) hermesvm=libhermesvm.dylib ;;
         *) hermesvm=libhermesvm.so ;;
     esac
-    read -ra native < target/moq-native
+    read -ra native < "$out/target/moq-native"
     c++ -std=c++17 -O2 -Wall -Wextra -Werror -DRUST2_PREFIX_NS=rust2_moq -DRUST2_GLOBAL='"__rust2_moq"' -DRUST2_HEADER='"moq_jsi.h"' \
         -I "$out/include" -I "$dir/react-native/cpp" -isystem "$hermes/API" -isystem "$hermes/API/jsi" -isystem "$hermes/public" \
         -isystem "$hermes/include" -isystem "$hermes/build/lib/config" "$dir/react-native/cpp/moq_jsi.cpp" tests/rn_host.cpp \
@@ -779,10 +888,9 @@ moq-c checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # The lint moq-export denies, and the native libraries; only the static library, which
-    # the C program links, with the glue of every language but Python's, whose symbols
-    # would leave the link undefined.
-    export RUSTFLAGS="-D recursion_depth_exceeding_limit --print=native-static-libs"
+    # Exercise the optional Kotlin and Dart glue in the C gate's static build. Python's
+    # symbols would leave the C link undefined.
+    export RUSTFLAGS="{{ moq_rustflags }}"
     cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,dart 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native
@@ -869,15 +977,26 @@ moq-web checkout="": (standin checkout "web")
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/export/moq-web
     cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml --target wasm32-wasip1 --features web
 
-# Export moq's crates' C ABI into target/export/moq and build it, with the libraries a program linking it needs besides in target/moq-native.
+# Build the static library for C++ and Swift in a separate target directory so switching
+# between the standalone checks and the full export keeps both builds fresh.
 [private]
-moq-export checkout="": (moq-write checkout)
+moq-static checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # A later nightly makes this future-compat lint a hard error; fail on it in moq's crates
-    # and the glue now, while the pin can still move. rustc prints the native libraries.
-    export RUSTFLAGS="-D recursion_depth_exceeding_limit --print=native-static-libs"
+    build={{ quote(moq_static_target) }}
+    mkdir -p "$build"
+    export RUSTFLAGS="{{ moq_rustflags }}"
+    cargo rustc --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$build" --lib --crate-type staticlib 2>&1 | tee "$build/moq-build.log"
+    sed -n 's/^note: native-static-libs: //p' "$build/moq-build.log" > "$build/moq-native"
+
+# Export moq into target/export/moq and build the selected variants, recording native linker flags for C.
+[private]
+moq-export checkout="" features="python dart kotlin node": (moq-write checkout)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=target/export/moq
+    export RUSTFLAGS="{{ moq_rustflags }}"
     # The CPython extension's symbols would leave the C programs' links undefined, so it
     # builds apart, before the library they link, and moves beside the Python.
     case "{{ os() }}" in
@@ -885,23 +1004,31 @@ moq-export checkout="": (moq-write checkout)
         macos) lib=libmoq.dylib ;;
         *) lib=libmoq.so ;;
     esac
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features python
-    # Cargo links the output to its build of the same features, which a rerun's last move
-    # left here, and mv refuses to move a file onto itself.
-    rm -f "$out/python/$lib"
-    mv "$out/target/release/$lib" "$out/python/$lib"
-    # The library the C programs link, and the shared one Dart and C# load.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee target/moq-build.log
-    sed -n 's/^note: native-static-libs: //p' target/moq-build.log > target/moq-native
-    # Kotlin's and Node's, each as a release builds it, with its feature alone, so it exports no
-    # C function and the bench times what ships. Each in a target directory of its own, as
-    # cargo keeps one fingerprint of a package across its features, and a rerun would build
-    # the glue crate again for each switch. The Node-API addon resolves Node's functions as it
-    # registers, so it links no Node, and sits beside the Node binding, where its `load` looks
-    # by default.
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/kotlin" --features kotlin
-    cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/node" --features node
-    cp "$out/target/node/release/$lib" "$out/node/moq.node"
+    read -r -a features <<< {{ quote(features) }}
+    for feature in "${features[@]}"; do
+        case "$feature" in
+            python)
+                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features python
+                # Cargo may link this output to the prior build's moved copy.
+                rm -f "$out/python/$lib"
+                mv "$out/target/release/$lib" "$out/python/$lib"
+                ;;
+            dart)
+                # The library C links, and the shared one Dart and C# load.
+                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee "$out/target/moq-build.log"
+                sed -n 's/^note: native-static-libs: //p' "$out/target/moq-build.log" > "$out/target/moq-native"
+                ;;
+            kotlin | node)
+                # Build each as it ships, without C exports, and with its own target
+                # directory so switching features leaves Cargo's fingerprints warm.
+                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/$feature" --features "$feature"
+                if [ "$feature" = node ]; then
+                    cp "$out/target/node/release/$lib" "$out/node/moq.node"
+                fi
+                ;;
+            *) echo "moq-export: unknown feature $feature" >&2; exit 1 ;;
+        esac
+    done
 
 # Write .work/moq-ffi, a facade re-exporting what moq-ffi ships from moq's crates, from the pinned moq revision or a checkout: the export follows its re-exports, as it will moq-ffi's remainder's. With `web`, .work/moq-ffi-web, the same without moq-tokio, which builds for no wasm32 target.
 [private]

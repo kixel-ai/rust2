@@ -1,16 +1,33 @@
+import Std.Tactic.Do
+
 /-!
 # Rust
 
-What every rust2-lean translation imports: Rust's panics and loops as a monad, and the
-integer operations whose overflow Rust checks. Core Lean only, so a translation builds
+What every rust2-lean translation imports: Rust's panics and loops as a monad, the
+integer operations whose overflow Rust checks, and `rust_spec`, which proves a function
+returns by stepping through its binds. Lean's own `Std` only, so a translation builds
 without Mathlib or any other package.
 -/
 
 namespace Rust
 
+open Std.Do
+
 /-- A Rust computation: a value, a panic with its message, or (`none`) a loop that never
 ends. Loops are `partial_fixpoint` definitions in it. -/
 abbrev M := ExceptT String Option
+
+/-- `m` returns a value that satisfies `p`: it neither panics nor loops forever. -/
+def Spec {α : Type} (m : M α) (p : α → Prop) : Prop := ∃ v, m = pure v ∧ p v
+
+/-- A Hoare triple on `m`, which `rust_spec` proves, is a `Spec` where its precondition
+holds: `⇓` rules out a panic and a loop that never ends. -/
+theorem Spec.of_triple {α : Type} {m : M α} {P : Prop} {p : α → Prop}
+    (h : ⦃⌜P⌝⦄ m ⦃⇓ v => ⌜p v⌝⦄) (hp : P) : Spec m p := by
+  rcases m with _ | _ | v
+  · exact (h hp).elim
+  · exact (h hp).elim
+  · exact ⟨v, rfl, h hp⟩
 
 /-- The Rust `Clone` operation chosen for a type, including any panic it can raise. -/
 class Clone (α : Type) where
@@ -73,17 +90,26 @@ which holds nothing. -/
 def tryFrom {α : Type} (β : Type) [Scalar α] [Scalar β] (a : α) : Except Unit β :=
   if Scalar.lo β ≤ val a ∧ val a ≤ Scalar.hi β then .ok (Scalar.ofInt (val a)) else .error ()
 
-theorem add_ok {α : Type} [Scalar α] (a b : α) (lo : Scalar.lo α ≤ val a + val b)
-    (hi : val a + val b ≤ Scalar.hi α) : a +? b = pure (a + b) := by
-  simp [add, lo, hi]
+/-- `a +? b` returns `a + b` where the sum is in range. -/
+@[spec] theorem add_spec {α : Type} [Scalar α] (a b : α) :
+    ⦃⌜Scalar.lo α ≤ val a + val b ∧ val a + val b ≤ Scalar.hi α⌝⦄ (a +? b) ⦃⇓ r => ⌜r = a + b⌝⦄ := by
+  intro (h : _ ∧ _)
+  simp only [add, h, and_self, ↓reduceIte]
+  exact (rfl : a + b = a + b)
 
-theorem sub_ok {α : Type} [Scalar α] (a b : α) (lo : Scalar.lo α ≤ val a - val b)
-    (hi : val a - val b ≤ Scalar.hi α) : a -? b = pure (a - b) := by
-  simp [sub, lo, hi]
+/-- `a -? b` returns `a - b` where the difference is in range. -/
+@[spec] theorem sub_spec {α : Type} [Scalar α] (a b : α) :
+    ⦃⌜Scalar.lo α ≤ val a - val b ∧ val a - val b ≤ Scalar.hi α⌝⦄ (a -? b) ⦃⇓ r => ⌜r = a - b⌝⦄ := by
+  intro (h : _ ∧ _)
+  simp only [sub, h, and_self, ↓reduceIte]
+  exact (rfl : a - b = a - b)
 
-theorem mul_ok {α : Type} [Scalar α] (a b : α) (lo : Scalar.lo α ≤ val a * val b)
-    (hi : val a * val b ≤ Scalar.hi α) : a *? b = pure (a * b) := by
-  simp [mul, lo, hi]
+/-- `a *? b` returns `a * b` where the product is in range. -/
+@[spec] theorem mul_spec {α : Type} [Scalar α] (a b : α) :
+    ⦃⌜Scalar.lo α ≤ val a * val b ∧ val a * val b ≤ Scalar.hi α⌝⦄ (a *? b) ⦃⇓ r => ⌜r = a * b⌝⦄ := by
+  intro (h : _ ∧ _)
+  simp only [mul, h, and_self, ↓reduceIte]
+  exact (rfl : a * b = a * b)
 
 macro "unsigned_scalar" t:ident bits:num : command =>
   `(instance : Scalar $t where
@@ -598,6 +624,50 @@ def findChar (c : Char) : List Char → Nat → Option Nat
 /-- `str::find` of a character: the byte index it first starts at. -/
 def strFind (s : String) (c : Char) : Option UInt64 := (findChar c s.toList 0).map (·.toUInt64)
 
+/-- What a `Display` impl's `fmt`, a `fmt::Arguments`, or one of its arguments writes: from
+the text a `Formatter` holds, whether it failed, and the text after. The `Formatter` is the
+text alone, since a placeholder with options is refused. -/
+abbrev Fmt := String → M (Except Unit Unit × String)
+
+namespace Fmt
+
+/-- Writing `s`, as `Display` of a `str` with no options and `Formatter::write_str` do. -/
+def str (s : String) : Fmt := fun out => pure (.ok (), out ++ s)
+
+/-- A piece of a `fmt::Arguments` template: text, or a placeholder for the next argument. -/
+inductive Piece where
+  | lit (s : String)
+  | arg
+
+/-- `fmt::Arguments::new`: its pieces in order, each placeholder writing the next argument,
+stopping at the first that fails, as `fmt::write`. The translation passes as many arguments
+as placeholders. -/
+def new : List Piece → List Fmt → Fmt
+  | [], _, out => pure (.ok (), out)
+  | .lit s :: ps, args, out => new ps args (out ++ s)
+  | .arg :: ps, a :: args, out => do
+    let (r, out) ← a out
+    match r with
+    | .error e => pure (.error e, out)
+    | .ok () => new ps args out
+  | .arg :: _, [], out => pure (.ok (), out)
+
+end Fmt
+
+/-- `alloc::fmt::format`, which panics where a `Display` impl failed, since the `String` it
+writes to never does. -/
+def format (a : Fmt) : M String := do
+  let (r, s) ← a ""
+  match r with
+  | .ok () => pure s
+  | .error () =>
+    throw "a formatting trait implementation returned an error when the underlying stream did not: Error"
+
+/-- A `panic!`'s message: what its arguments write, which only `std`'s `Display` impls do, so
+nothing fails. -/
+def panicMessage (a : Fmt) : M String := do
+  pure (← a "").2
+
 /-- `Iterator::next` on a `Range`, as its bounds: the range after, and the item. -/
 def rangeNext {α : Type} [Scalar α] (r : α × α) : (α × α) × Option α :=
   if val r.1 < val r.2 then ((r.1 + Scalar.ofInt 1, r.2), some r.1) else (r, none)
@@ -611,6 +681,23 @@ reaches that item, as Rust's laziness has it. -/
 def windows {α : Type} (s : Array α) (n : UInt64) : M (List (Array α)) :=
   if n = 0 then throw "window size must be non-zero"
   else pure ((List.range (s.size + 1 - n.toNat)).map fun i => s.extract i (i + n.toNat))
+
+/-- A nonzero window size returns one slice at each start where the whole window fits. -/
+@[spec] theorem windows_spec {α : Type} (s : Array α) (n : UInt64) (h : n ≠ 0)
+    (Q : PostCond (List (Array α)) _) :
+    ⦃Q.1 ((List.range (s.size + 1 - n.toNat)).map fun i => s.extract i (i + n.toNat))⦄
+    windows s n ⦃Q⦄ := by
+  simp only [windows, h, ↓reduceIte]
+  exact Std.Do.Spec.pure
+
+/-- Each returned window has the requested size. -/
+theorem window_size {α : Type} {s : Array α} {n : Nat} (hn : 0 < n)
+    {w : Array α} (hw : w ∈ (List.range (s.size + 1 - n)).map (fun i => s.extract i (i + n))) :
+    w.size = n := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
+  have := List.mem_range.mp hi
+  rw [Array.size_extract]
+  omega
 
 /-- `Iterator::enumerate`. -/
 def enumerate {α : Type} (l : List α) : List (UInt64 × α) :=
@@ -654,6 +741,20 @@ def lazyStep {α β : Type} (f : α → M (List β)) (l : List (Lazy α)) : List
 def lazyMap {α β : Type} (f : α → M β) : List (Lazy α) → List (Lazy β) :=
   lazyStep fun a => do pure [← f a]
 
+/-- Mapping ready items with a returning action yields the same thunks as mapping the values. -/
+@[spec] theorem lazyMap_ready {α β : Type} (f : α → M β) (g : α → β) (xs : List α)
+    (h : ∀ x ∈ xs, Spec (f x) (· = g x)) :
+    lazyMap f (lazy xs) = lazy (xs.map g) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨_, hx, rfl⟩ := h x (by simp)
+    rw [show lazyMap f (lazy (x :: xs)) = _ :: lazyMap f (lazy xs) from rfl]
+    rw [ih (by simpa using fun y hy => h y (List.mem_cons_of_mem x hy))]
+    change (fun _ => flatMapM (fun a => do pure [← f a]) [x]) :: _ = _
+    simp [flatMapM, flatMapM.go, hx, lazy]
+    rfl
+
 /-- `Iterator::filter`. -/
 def lazyFilter {α : Type} (p : α → M Bool) : List (Lazy α) → List (Lazy α) :=
   lazyStep fun a => do pure (if ← p a then [a] else [])
@@ -674,6 +775,18 @@ def lazyRev {α : Type} (l : List (Lazy α)) : List (Lazy α) :=
 def lazyAny {α : Type} (g : α → M Bool) : List (Lazy α) → M Bool
   | [] => pure false
   | t :: r => do if ← (← t ()).anyM g then pure true else lazyAny g r
+
+/-- A pure predicate over ready items returns the ordinary existential test on their values. -/
+@[spec] theorem lazyAny_spec {α : Type} (g : α → Bool) (xs : List α) (Q : PostCond Bool _) :
+    ⦃Q.1 (xs.any g)⦄ lazyAny (pure ∘ g) (lazy xs) ⦃Q⦄ := by
+  have run : lazyAny (pure ∘ g) (lazy xs) = pure (xs.any g) := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      change lazyAny (pure ∘ g) (ready x :: lazy xs) = pure ((x :: xs).any g)
+      cases hx : g x <;> simp [lazyAny, ready, List.anyM, hx, ih]
+  rw [run]
+  exact Std.Do.Spec.pure
 
 /-- `Iterator::all`, making items only until one fails. -/
 def lazyAll {α : Type} (g : α → M Bool) : List (Lazy α) → M Bool
@@ -1160,6 +1273,18 @@ def len {κ ν : Type} (m : BTreeMap κ ν) : UInt64 :=
 /-- `BTreeMap::keys`. -/
 def keys {κ ν : Type} (m : BTreeMap κ ν) : List κ := m.entries.map (·.1)
 
+/-- Map membership checks the ordering of the keys. -/
+@[spec] theorem containsKey_spec {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) :
+    m.containsKey k = m.keys.any (fun key => compare key k == .eq) := by
+  simp only [containsKey, keys, List.any_map, Function.comp_def]
+
+/-- Extending the keys of a map preserves successful membership tests. -/
+theorem containsKey_mono {κ ν : Type} [Ord κ] {m n : BTreeMap κ ν}
+    (h : m.keys ⊆ n.keys) {k : κ} (hk : m.containsKey k) : n.containsKey k := by
+  simp only [containsKey_spec, List.any_eq_true] at hk ⊢
+  obtain ⟨key, hkey, heq⟩ := hk
+  exact ⟨key, h hkey, heq⟩
+
 /-- `BTreeMap::values`. -/
 def values {κ ν : Type} (m : BTreeMap κ ν) : List ν := m.entries.map (·.2)
 
@@ -1361,6 +1486,43 @@ instance : Scalar Int128 where
     show (a.toBitVec * b.toBitVec).toInt = _
     simp only [Int128.toInt] at *
     rw [BitVec.toInt_mul, Int.bmod_eq_of_le] <;> omega
+
+/-- Closes a goal that follows from its hypotheses by linear arithmetic on the values of
+unsigned integers up to `UInt64` (not `UInt128`), after unfolding `@[simp]` definitions, a range check's bounds, a panic's
+postcondition, and membership in a pushed `Array`. -/
+macro "rust_arith" : tactic => `(tactic| (
+  simp_all +zetaDelta [Scalar.val, Scalar.lo, Scalar.hi, ExceptConds.false, Array.mem_push,
+    or_imp, and_imp, forall_and, forall_eq, forall_eq', Prod.ext_iff,
+    UInt8.le_iff_toNat_le, UInt8.lt_iff_toNat_lt, UInt8.toNat_add, UInt8.toNat_sub,
+    UInt8.toNat_mul, UInt8.toNat_toUInt16, UInt8.toNat_toUInt32, UInt8.toNat_toUInt64,
+    UInt16.le_iff_toNat_le, UInt16.lt_iff_toNat_lt, UInt16.toNat_add, UInt16.toNat_sub,
+    UInt16.toNat_mul, UInt16.toNat_toUInt32, UInt16.toNat_toUInt64,
+    UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, UInt32.toNat_add, UInt32.toNat_sub,
+    UInt32.toNat_mul, UInt32.toNat_toUInt64,
+    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, UInt64.toNat_add, UInt64.toNat_sub,
+    UInt64.toNat_mul] <;>
+  -- As a `BitVec`'s, so `omega` knows each value's bound.
+  simp only [← UInt8.toNat_toBitVec, ← UInt16.toNat_toBitVec, ← UInt32.toNat_toBitVec,
+    ← UInt64.toNat_toBitVec] at * <;>
+  omega))
+
+/-- Proves a triple on a function by stepping through its `Rust.M` binds, `if`s, and
+`match`es, as Aeneas's `step*` does: unfolds the definitions it is given, takes each call's
+`@[spec]` triple or one it is given (a loop's own theorem, for its recursive call), and closes
+what each step leaves with `rust_arith`, returning the goals it cannot. -/
+syntax "rust_spec" (" [" withoutPosition((Lean.Parser.Tactic.simpStar <|>
+  Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),*,?) "]")? : tactic
+
+-- `mvcgen` is deprecated for `Std.WP`'s experimental `vcgen`, which loses a recursive call's
+-- arguments, so a loop's `decreasing_by` cannot see them. Switch to `vcgen` once it keeps
+-- them. `mvcgen`'s `trivial` pass fails on a range check `rust_arith` closes, so it is off.
+macro_rules
+  | `(tactic| rust_spec $[[$args,*]]?) => do
+    let args := args.getD {}
+    `(tactic| ((
+      set_option linter.deprecated.syntax false in
+      set_option mvcgen.warning false in
+      mvcgen -trivial [$args,*]) <;> try rust_arith))
 
 end Rust
 

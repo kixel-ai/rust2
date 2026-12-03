@@ -1,8 +1,8 @@
 diff --git a/rs/moq-net/src/coding/varint.rs b/rs/moq-net/src/coding/varint.rs
-index 8a1e1f6fcb..e7d37ecb5a 100644
+index 3966df2bd..2ff750416 100644
 --- a/rs/moq-net/src/coding/varint.rs
 +++ b/rs/moq-net/src/coding/varint.rs
-@@ -273,8 +273,8 @@ pub fn encode_quic<W: bytes::BufMut>(value: u64, w: &mut W) -> Result<(), Encode
+@@ -277,8 +277,8 @@ pub fn encode_quic<W: bytes::BufMut>(value: u64, w: &mut W) -> Result<(), Encode
  ///
  /// Small magnitudes stay small (-1 -> 1, 1 -> 2, -2 -> 3, ...), and all of `i64` fits.
  #[cfg_attr(not(feature = "async"), allow(dead_code, reason = "async-only"))]
@@ -13,16 +13,116 @@ index 8a1e1f6fcb..e7d37ecb5a 100644
  }
  
  /// The inverse of [`zigzag`].
-diff --git a/rs/moq-net/src/lite/publisher.rs b/rs/moq-net/src/lite/publisher.rs
-index 6d3d12fb21..10ed238aa9 100644
---- a/rs/moq-net/src/lite/publisher.rs
-+++ b/rs/moq-net/src/lite/publisher.rs
-@@ -4056,7 +4056,7 @@ fn buffer_zigzag_delta<W: crate::transport::poll::SendStream>(
- 	let delta: i64 = (curr as i128 - *prev as i128)
- 		.try_into()
- 		.map_err(|_| Error::BoundsExceeded(crate::coding::BoundsExceeded))?;
--	writer.buffer_varint(crate::coding::varint::zigzag(delta))?;
-+	writer.buffer_varint(crate::coding::varint::zigzag(delta, 63))?;
- 	*prev = curr;
- 	Ok(())
- }
+@@ -401,7 +401,7 @@ mod tests {
+ 	#[test]
+ 	fn zigzag_roundtrip_small() {
+ 		for n in [-3i64, -2, -1, 0, 1, 2, 3, 100, -100] {
+-			assert_eq!(unzigzag(zigzag(n)), n, "roundtrip failed for {}", n);
++			assert_eq!(unzigzag(zigzag(n, 63)), n, "roundtrip failed for {}", n);
+ 		}
+ 	}
+ 
+@@ -417,19 +417,19 @@ mod tests {
+ 		let mid = (1i64 << 30) + 17;
+ 
+ 		for n in [i64::MAX, i64::MIN, (1i64 << 61) - 1, -(1i64 << 61), mid, -mid] {
+-			assert_eq!(unzigzag(zigzag(n)), n);
++			assert_eq!(unzigzag(zigzag(n, 63)), n);
+ 		}
+ 
+-		assert_eq!(zigzag(i64::MIN), u64::MAX);
+-		assert!(zigzag(1i64 << 61) > MAX_QUIC);
+-		assert_eq!(zigzag(-(1i64 << 61)), MAX_QUIC);
++		assert_eq!(zigzag(i64::MIN, 63), u64::MAX);
++		assert!(zigzag(1i64 << 61, 63) > MAX_QUIC);
++		assert_eq!(zigzag(-(1i64 << 61), 63), MAX_QUIC);
+ 	}
+ 
+ 	#[test]
+ 	fn zigzag_quic_varint_roundtrip() {
+ 		// Encode a zigzag value through the QUIC varint wire format.
+ 		for n in [-5000i64, 0, 100, -1, 1_000_000, -1_000_000] {
+-			let bytes = encode(zigzag(n), Form::Quic).unwrap();
++			let bytes = encode(zigzag(n, 63), Form::Quic).unwrap();
+ 			let (decoded, _) = read(&bytes, Form::Quic).unwrap();
+ 			assert_eq!(unzigzag(decoded), n);
+ 		}
+diff --git a/rs/moq-net/src/fuzz.rs b/rs/moq-net/src/fuzz.rs
+index d47627155..5e927655a 100644
+--- a/rs/moq-net/src/fuzz.rs
++++ b/rs/moq-net/src/fuzz.rs
+@@ -1215,7 +1215,7 @@ impl LiteSample {
+ 				for (delta, size) in self.frames() {
+ 					let wire = match version.has_group_end() {
+ 						true => delta as u64,
+-						false => varint::zigzag(delta),
++						false => varint::zigzag(delta, 63),
+ 					};
+ 					if version.has_length_first() {
+ 						w.varint(size + 1).unwrap();
+@@ -1398,7 +1398,7 @@ pub fn varint(data: &[u8]) -> bool {
+ 
+ 	// Zigzag is a bijection on top of the wire value, so it must round-trip.
+ 	let signed = varint::unzigzag(value);
+-	assert_eq!(varint::zigzag(signed), value, "zigzag is not its own inverse");
++	assert_eq!(varint::zigzag(signed, 63), value, "zigzag is not its own inverse");
+ 
+ 	let mut encoded = Vec::new();
+ 	Encoder::new(&mut encoded, version.into())
+diff --git a/rs/moq-net/src/lite/group.rs b/rs/moq-net/src/lite/group.rs
+index c26005ed3..8bde7c613 100644
+--- a/rs/moq-net/src/lite/group.rs
++++ b/rs/moq-net/src/lite/group.rs
+@@ -72,7 +72,7 @@ impl Clock {
+ 				let signed = (timestamp as i128 - self.prev as i128)
+ 					.try_into()
+ 					.map_err(|_| crate::Error::BoundsExceeded(BoundsExceeded))?;
+-				crate::coding::varint::zigzag(signed)
++				crate::coding::varint::zigzag(signed, 63)
+ 			}
+ 		};
+ 		self.prev = timestamp;
+diff --git a/rs/moq-net/src/lite/subscriber.rs b/rs/moq-net/src/lite/subscriber.rs
+index bc1cdcd80..8d9c69db3 100644
+--- a/rs/moq-net/src/lite/subscriber.rs
++++ b/rs/moq-net/src/lite/subscriber.rs
+@@ -5856,7 +5856,7 @@ mod tests {
+ 			let delta = if index == 0 { delta - base } else { *delta };
+ 			let wire = match version.has_group_end() && index > 0 {
+ 				true => u64::try_from(delta).expect("a later lite-07 delta must be non-negative"),
+-				false => crate::coding::varint::zigzag(delta),
++				false => crate::coding::varint::zigzag(delta, 63),
+ 			};
+ 			encoder.varint(wire).unwrap();
+ 			encoder.bytes(b"frame").unwrap();
+@@ -6309,7 +6309,7 @@ mod tests {
+ 					encoder.varint(payload.len() as u64 + 1).unwrap();
+ 					encoder.varint(delta as u64).unwrap();
+ 				} else {
+-					encoder.varint(crate::coding::varint::zigzag(delta)).unwrap();
++					encoder.varint(crate::coding::varint::zigzag(delta, 63)).unwrap();
+ 					encoder.varint(payload.len() as u64).unwrap();
+ 				}
+ 				script.extend_from_slice(&payload[..sent]);
+@@ -12489,7 +12489,7 @@ mod tests {
+ 			.encode(&mut encoder, version)
+ 			.unwrap();
+ 			for index in start..9 {
+-				encoder.varint(crate::coding::varint::zigzag(0)).unwrap();
++				encoder.varint(crate::coding::varint::zigzag(0, 63)).unwrap();
+ 				encoder.bytes(&vec![index as u8; 1024]).unwrap();
+ 			}
+ 			let incoming = crate::lite::test_transport::ScriptedSession::eof(script);
+diff --git a/rs/moq-net/src/test_interop.rs b/rs/moq-net/src/test_interop.rs
+index 47daad578..2c2f5ef3b 100644
+--- a/rs/moq-net/src/test_interop.rs
++++ b/rs/moq-net/src/test_interop.rs
+@@ -294,7 +294,7 @@ fn lite_group(version: lite::Version, frames: impl IntoIterator<Item = (Option<i
+ 		if let Some(delta) = delta {
+ 			let wire = match version.has_group_end() {
+ 				true => u64::try_from(delta).expect("lite-07 delta must be non-negative"),
+-				false => varint::zigzag(delta),
++				false => varint::zigzag(delta, 63),
+ 			};
+ 			w.varint(wire).unwrap();
+ 		}

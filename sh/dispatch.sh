@@ -64,7 +64,7 @@ modules=(lint quest sh release kla driver ffi go ts lean)
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|bench/(build|ffi)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$|ffi/(FACADE|release/README)\.md$)'
+lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$|ffi/(FACADE|release/README)\.md$)'
 
 selected=()
 if [[ "$base" == --all ]]; then
@@ -122,10 +122,19 @@ else
             fi
         done
     else
+        # Keep Cargo's workspace member discovery inputs, including crate roots and src/bin.
+        # The driver module owns formatting and compiling the member implementations.
+        driver_inputs=$(awk '
+            !/^driver\/(lean|pub)\/(compare|lean|src)\// ||
+            /^driver\/(lean|pub)\/src\/(bin(\/|$)|(lib|main)\.rs$)/
+        ' <<<"$changed")
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
-            [[ -z "${except[$module]+set}" ]] || ours=$(grep -vE "${except[$module]}" <<<"$changed" || true)
+            if [[ "$module" == ffi || "$module" == ts ]]; then
+                ours=$driver_inputs
+            fi
+            [[ -z "${except[$module]+set}" ]] || ours=$(grep -vE "${except[$module]}" <<<"$ours" || true)
             if [[ -z "$pattern" ]] || grep -qE "$pattern" <<<"$ours"; then
                 selected+=("$module")
             fi
@@ -163,8 +172,8 @@ test_release() {
     python3 -I ffi/release/test_package.py
     python3 -I ffi/release/test_std.py
 }
-# rust2-std's version against crates.io's: a change to the crate needs a new one.
-test_release_std() { python3 -I ffi/release/std.py; }
+# rust2-std's version against crates.io's and the merge base's: a change to the crate needs a new one.
+test_release_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock on x86_64 Linux, the queue's runner. They write target/export,

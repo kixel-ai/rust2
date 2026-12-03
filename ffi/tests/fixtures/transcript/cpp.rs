@@ -942,7 +942,10 @@ impl Emitter<'_> {
 					};
 					format!("api::u128{{{}ULL, {}ULL}}", bits as u64, (bits >> 64) as u64)
 				}
-				Type::Int(int) | Type::NonZero(int) if place == Place::Own => {
+				// A bare literal is an `int` or `long long`, which a template such as a tuple's
+				// constructor or a vector's `emplace_back` forwards and narrows inside the
+				// standard library, where MSVC warns (C4244).
+				Type::Int(int) | Type::NonZero(int) if matches!(place, Place::Own | Place::Element) => {
 					format!("{}{{{}}}", cpp_int(*int), int_literal(*n))
 				}
 				_ => int_literal(*n),
