@@ -2092,6 +2092,7 @@ namespace Api {
 		public uint Trace();
 		public void Store(uint left);
 		public StepsStoredIterator Stored();
+		public StepsBoxedStoredIterator BoxedStored();
 		public StepWords Words(Str[] words);
 	}
 	public sealed unsafe partial class LocalSteps : RustObject {
@@ -2102,6 +2103,7 @@ namespace Api {
 		public uint Trace();
 		public void Store(uint left);
 		public LocalStepsStoredIterator Stored();
+		public LocalStepsBoxedStoredIterator BoxedStored();
 		public StepWords Words(Str[] words);
 	}
 	public sealed unsafe partial class Refusal : RustObject {
@@ -2335,11 +2337,19 @@ namespace Api {
 		public uint? Next();
 		public uint[] Collect();
 	}
+	public sealed unsafe partial class StepsBoxedStoredIterator : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
 	public sealed unsafe partial class LocalStepsFilteredIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
 	}
 	public sealed unsafe partial class LocalStepsStoredIterator : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
+	public sealed unsafe partial class LocalStepsBoxedStoredIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
 	}

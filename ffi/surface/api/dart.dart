@@ -1717,6 +1717,7 @@ final class Steps extends _Object {
 	int trace();
 	void store(int left);
 	StepsStoredIterator stored();
+	StepsBoxedStoredIterator boxedStored();
 	StepWords words(List<String> words);
 }
 final class LocalSteps extends _Object {
@@ -1727,6 +1728,7 @@ final class LocalSteps extends _Object {
 	int trace();
 	void store(int left);
 	LocalStepsStoredIterator stored();
+	LocalStepsBoxedStoredIterator boxedStored();
 	StepWords words(List<String> words);
 }
 final class Refusal extends _Object implements Exception {
@@ -1939,11 +1941,19 @@ final class StepsStoredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }
+final class StepsBoxedStoredIterator extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
 final class LocalStepsFilteredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }
 final class LocalStepsStoredIterator extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
+final class LocalStepsBoxedStoredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }

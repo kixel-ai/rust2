@@ -1476,6 +1476,7 @@ class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
 	@kotlin.jvm.JvmName("store") fun store(left: kotlin.UInt)
 	fun stored(): api.StepsStoredIterator
+	fun boxedStored(): api.StepsBoxedStoredIterator
 	fun words(words: kotlin.collections.List<kotlin.String>): api.StepWords
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Steps
@@ -1490,6 +1491,7 @@ class LocalSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
 	@kotlin.jvm.JvmName("store") fun store(left: kotlin.UInt)
 	fun stored(): api.LocalStepsStoredIterator
+	fun boxedStored(): api.LocalStepsBoxedStoredIterator
 	fun words(words: kotlin.collections.List<kotlin.String>): api.StepWords
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.LocalSteps
@@ -1743,12 +1745,22 @@ class StepsStoredIterator internal constructor(raw: Long, lent: Boolean = false)
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
 }
+class StepsBoxedStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
 class LocalStepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
 }
 class LocalStepsStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
+class LocalStepsBoxedStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray

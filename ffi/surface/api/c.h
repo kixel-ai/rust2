@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xe00c23f4e49d93e2ULL)
+#define API_CONTRACT ((uint64_t)0x83f4944fc1c6f816ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -208,8 +208,10 @@ typedef struct api_Trail_bytes_iterator api_Trail_bytes_iterator;
 typedef struct api_Trail_drain_iterator api_Trail_drain_iterator;
 typedef struct api_Steps_filtered_iterator api_Steps_filtered_iterator;
 typedef struct api_Steps_stored_iterator api_Steps_stored_iterator;
+typedef struct api_Steps_boxed_stored_iterator api_Steps_boxed_stored_iterator;
 typedef struct api_LocalSteps_filtered_iterator api_LocalSteps_filtered_iterator;
 typedef struct api_LocalSteps_stored_iterator api_LocalSteps_stored_iterator;
+typedef struct api_LocalSteps_boxed_stored_iterator api_LocalSteps_boxed_stored_iterator;
 typedef struct api_Spawned api_Spawned;
 typedef struct api_LogThread api_LogThread;
 typedef struct api_Pinned api_Pinned;
@@ -2384,6 +2386,7 @@ API_MUST_USE api_StepCursor *api_Steps_cursor(api_Steps *self, api_status *statu
 uint32_t api_Steps_trace(const api_Steps *self, api_status *status);
 void api_Steps_store(api_Steps *self, uint32_t left, api_status *status);
 API_MUST_USE api_Steps_stored_iterator *api_Steps_stored(api_Steps *self, api_status *status);
+API_MUST_USE api_Steps_boxed_stored_iterator *api_Steps_boxed_stored(api_Steps *self, api_status *status);
 API_MUST_USE api_StepWords *api_Steps_words(api_Steps *self, api_vec_string words, api_status *status);
 void api_LocalSteps_free(api_LocalSteps *self);
 void api_LocalSteps_drop(api_LocalSteps *self, api_status *status);
@@ -2395,6 +2398,7 @@ API_MUST_USE api_StepCursor *api_LocalSteps_cursor(api_LocalSteps *self, api_sta
 uint32_t api_LocalSteps_trace(const api_LocalSteps *self, api_status *status);
 void api_LocalSteps_store(api_LocalSteps *self, uint32_t left, api_status *status);
 API_MUST_USE api_LocalSteps_stored_iterator *api_LocalSteps_stored(api_LocalSteps *self, api_status *status);
+API_MUST_USE api_LocalSteps_boxed_stored_iterator *api_LocalSteps_boxed_stored(api_LocalSteps *self, api_status *status);
 API_MUST_USE api_StepWords *api_LocalSteps_words(api_LocalSteps *self, api_vec_string words, api_status *status);
 void api_Refusal_free(api_Refusal *self);
 void api_Refusal_drop(api_Refusal *self, api_status *status);
@@ -2579,6 +2583,10 @@ void api_Steps_stored_iterator_free(api_Steps_stored_iterator *self);
 void api_Steps_stored_iterator_drop(api_Steps_stored_iterator *self, api_status *status);
 api_option_u32 api_Steps_stored_iterator_next(api_Steps_stored_iterator *self, api_status *status);
 API_MUST_USE api_vec_u32 api_Steps_stored_iterator_collect(api_Steps_stored_iterator *self, api_status *status);
+void api_Steps_boxed_stored_iterator_free(api_Steps_boxed_stored_iterator *self);
+void api_Steps_boxed_stored_iterator_drop(api_Steps_boxed_stored_iterator *self, api_status *status);
+api_option_u32 api_Steps_boxed_stored_iterator_next(api_Steps_boxed_stored_iterator *self, api_status *status);
+API_MUST_USE api_vec_u32 api_Steps_boxed_stored_iterator_collect(api_Steps_boxed_stored_iterator *self, api_status *status);
 void api_LocalSteps_filtered_iterator_free(api_LocalSteps_filtered_iterator *self);
 void api_LocalSteps_filtered_iterator_drop(api_LocalSteps_filtered_iterator *self, api_status *status);
 api_option_u32 api_LocalSteps_filtered_iterator_next(api_LocalSteps_filtered_iterator *self, api_status *status);
@@ -2587,6 +2595,10 @@ void api_LocalSteps_stored_iterator_free(api_LocalSteps_stored_iterator *self);
 void api_LocalSteps_stored_iterator_drop(api_LocalSteps_stored_iterator *self, api_status *status);
 api_option_u32 api_LocalSteps_stored_iterator_next(api_LocalSteps_stored_iterator *self, api_status *status);
 API_MUST_USE api_vec_u32 api_LocalSteps_stored_iterator_collect(api_LocalSteps_stored_iterator *self, api_status *status);
+void api_LocalSteps_boxed_stored_iterator_free(api_LocalSteps_boxed_stored_iterator *self);
+void api_LocalSteps_boxed_stored_iterator_drop(api_LocalSteps_boxed_stored_iterator *self, api_status *status);
+api_option_u32 api_LocalSteps_boxed_stored_iterator_next(api_LocalSteps_boxed_stored_iterator *self, api_status *status);
+API_MUST_USE api_vec_u32 api_LocalSteps_boxed_stored_iterator_collect(api_LocalSteps_boxed_stored_iterator *self, api_status *status);
 void api_Spawned_free(api_Spawned *self);
 void api_Spawned_drop(api_Spawned *self, api_status *status);
 API_MUST_USE api_Spawned *api_Spawned_new(uint32_t (*task)(void *data), void *task_data, void (*task_free)(void *data));

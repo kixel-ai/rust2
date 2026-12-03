@@ -4329,7 +4329,13 @@ impl<'tcx> Collector<'tcx> {
 		let declared_env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
 		let mapped_return = || {
 			// Advancing a mutable iterator reference must advance its source in place.
-			if matches!(unboxed(declared).kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
+			let mut cursor = declared;
+			while let ty::Adt(adt, args) = cursor.kind()
+				&& adt.is_box()
+			{
+				cursor = args.type_at(0);
+			}
+			if matches!(cursor.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
 				return false;
 			}
 			if matches!(

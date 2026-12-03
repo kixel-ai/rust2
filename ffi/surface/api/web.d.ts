@@ -1019,6 +1019,7 @@ export { default$ as default, new$ as new };
 
 // LocalSteps.ts
 import * as rt from "./rt.ts";
+import type { LocalStepsBoxedStoredIterator } from "./LocalStepsBoxedStoredIterator.ts";
 import type { LocalStepsFilteredIterator } from "./LocalStepsFilteredIterator.ts";
 import type { LocalStepsStoredIterator } from "./LocalStepsStoredIterator.ts";
 import type { StepCursor } from "./StepCursor.ts";
@@ -1031,8 +1032,15 @@ export declare function cursor(self: LocalSteps): StepCursor;
 export declare function trace(self: LocalSteps): number;
 export declare function store(self: LocalSteps, left: number): void;
 export declare function stored(self: LocalSteps): LocalStepsStoredIterator;
+export declare function boxedStored(self: LocalSteps): LocalStepsBoxedStoredIterator;
 export declare function words(self: LocalSteps, words: string[]): StepWords;
 export { default$ as default };
+
+// LocalStepsBoxedStoredIterator.ts
+import * as rt from "./rt.ts";
+export type LocalStepsBoxedStoredIterator = rt.Handle<"LocalStepsBoxedStoredIterator">;
+export declare function next(self: LocalStepsBoxedStoredIterator): number | undefined;
+export declare function collect(self: LocalStepsBoxedStoredIterator): Uint32Array;
 
 // LocalStepsFilteredIterator.ts
 import * as rt from "./rt.ts";
@@ -1855,6 +1863,7 @@ export declare function collect(self: StepWords): string[];
 import * as rt from "./rt.ts";
 import type { StepCursor } from "./StepCursor.ts";
 import type { StepWords } from "./StepWords.ts";
+import type { StepsBoxedStoredIterator } from "./StepsBoxedStoredIterator.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
 import type { StepsStoredIterator } from "./StepsStoredIterator.ts";
 export type Steps = rt.Handle<"Steps">;
@@ -1866,8 +1875,15 @@ export declare function cursor(self: Steps): StepCursor;
 export declare function trace(self: Steps): number;
 export declare function store(self: Steps, left: number): void;
 export declare function stored(self: Steps): StepsStoredIterator;
+export declare function boxedStored(self: Steps): StepsBoxedStoredIterator;
 export declare function words(self: Steps, words: string[]): StepWords;
 export { default$ as default };
+
+// StepsBoxedStoredIterator.ts
+import * as rt from "./rt.ts";
+export type StepsBoxedStoredIterator = rt.Handle<"StepsBoxedStoredIterator">;
+export declare function next(self: StepsBoxedStoredIterator): number | undefined;
+export declare function collect(self: StepsBoxedStoredIterator): Uint32Array;
 
 // StepsFilteredIterator.ts
 import * as rt from "./rt.ts";
@@ -2367,6 +2383,7 @@ export declare const k_Layered: rt.Kind;
 export declare const k_Ledger: rt.Kind;
 export declare const k_Local: rt.Kind;
 export declare const k_LocalSteps: rt.Kind;
+export declare const k_LocalSteps_boxed_stored_iterator: rt.Kind;
 export declare const k_LocalSteps_filtered_iterator: rt.Kind;
 export declare const k_LocalSteps_stored_iterator: rt.Kind;
 export declare const k_LocalWaiter: rt.Kind;
@@ -2400,6 +2417,7 @@ export declare const k_Stack: rt.Kind;
 export declare const k_StepCursor: rt.Kind;
 export declare const k_StepWords: rt.Kind;
 export declare const k_Steps: rt.Kind;
+export declare const k_Steps_boxed_stored_iterator: rt.Kind;
 export declare const k_Steps_filtered_iterator: rt.Kind;
 export declare const k_Steps_stored_iterator: rt.Kind;
 export declare const k_Tab: rt.Kind;

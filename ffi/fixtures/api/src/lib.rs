@@ -4846,6 +4846,11 @@ impl Steps {
 		&mut self.stored
 	}
 
+	/// Borrows the stored iterator through two boxes.
+	pub fn boxed_stored(&mut self) -> Box<Box<&mut ValueSteps>> {
+		Box::new(Box::new(&mut self.stored))
+	}
+
 	/// A named iterator that borrows its items from this handle.
 	pub fn words(&mut self, words: Vec<String>) -> StepWords<'_> {
 		self.words = words;

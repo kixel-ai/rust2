@@ -1384,6 +1384,7 @@ type LocalSteps struct {
 	Handle_ *p_rt.Handle_
 }
 func LocalStepsDefault() *LocalSteps
+func (self *LocalSteps) BoxedStored() (*LocalStepsBoxedStoredIterator, error)
 func (self *LocalSteps) Close() error
 func (self *LocalSteps) Cursor() (*StepCursor, error)
 func (self *LocalSteps) Filtered() (*LocalStepsFilteredIterator, error)
@@ -1392,6 +1393,12 @@ func (self *LocalSteps) Store(left uint32) error
 func (self *LocalSteps) Stored() (*LocalStepsStoredIterator, error)
 func (self *LocalSteps) Trace() (uint32, error)
 func (self *LocalSteps) Words(words []string) (*StepWords, error)
+type LocalStepsBoxedStoredIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *LocalStepsBoxedStoredIterator) Close() error
+func (self *LocalStepsBoxedStoredIterator) Collect() ([]uint32, error)
+func (self *LocalStepsBoxedStoredIterator) Next() (*uint32, error)
 type LocalStepsFilteredIterator struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2126,6 +2133,7 @@ type Steps struct {
 	Handle_ *p_rt.Handle_
 }
 func StepsDefault() *Steps
+func (self *Steps) BoxedStored() (*StepsBoxedStoredIterator, error)
 func (self *Steps) Close() error
 func (self *Steps) Cursor() (*StepCursor, error)
 func (self *Steps) Filtered() (*StepsFilteredIterator, error)
@@ -2134,6 +2142,12 @@ func (self *Steps) Store(left uint32) error
 func (self *Steps) Stored() (*StepsStoredIterator, error)
 func (self *Steps) Trace() (uint32, error)
 func (self *Steps) Words(words []string) (*StepWords, error)
+type StepsBoxedStoredIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepsBoxedStoredIterator) Close() error
+func (self *StepsBoxedStoredIterator) Collect() ([]uint32, error)
+func (self *StepsBoxedStoredIterator) Next() (*uint32, error)
 type StepsFilteredIterator struct {
 	Handle_ *p_rt.Handle_
 }

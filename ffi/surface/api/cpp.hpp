@@ -687,6 +687,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
 		RUST2_FFI_CALLABLE void store(::std::uint32_t left);
 		RUST2_FFI_CALLABLE ::api::Steps_stored_iterator stored();
+		RUST2_FFI_CALLABLE ::api::Steps_boxed_stored_iterator boxed_stored();
 		RUST2_FFI_CALLABLE ::api::StepWords words(const ::api::items<::api::view> &words);
 	};
 	class RUST2_FFI_CONSUMABLE LocalSteps {
@@ -699,6 +700,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
 		RUST2_FFI_CALLABLE void store(::std::uint32_t left);
 		RUST2_FFI_CALLABLE ::api::LocalSteps_stored_iterator stored();
+		RUST2_FFI_CALLABLE ::api::LocalSteps_boxed_stored_iterator boxed_stored();
 		RUST2_FFI_CALLABLE ::api::StepWords words(const ::api::items<::api::view> &words);
 	};
 	class RUST2_FFI_CONSUMABLE Refusal {
@@ -914,6 +916,12 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
 		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
 	};
+	class RUST2_FFI_CONSUMABLE Steps_boxed_stored_iterator {
+		RUST2_FFI_UNCONSUMED Steps_boxed_stored_iterator(Steps_boxed_stored_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Steps_boxed_stored_iterator &operator=(Steps_boxed_stored_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
 	class RUST2_FFI_CONSUMABLE LocalSteps_filtered_iterator {
 		RUST2_FFI_UNCONSUMED LocalSteps_filtered_iterator(LocalSteps_filtered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		LocalSteps_filtered_iterator &operator=(LocalSteps_filtered_iterator &&other) noexcept = default;
@@ -923,6 +931,12 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE LocalSteps_stored_iterator {
 		RUST2_FFI_UNCONSUMED LocalSteps_stored_iterator(LocalSteps_stored_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		LocalSteps_stored_iterator &operator=(LocalSteps_stored_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE LocalSteps_boxed_stored_iterator {
+		RUST2_FFI_UNCONSUMED LocalSteps_boxed_stored_iterator(LocalSteps_boxed_stored_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		LocalSteps_boxed_stored_iterator &operator=(LocalSteps_boxed_stored_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
 		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
 	};
@@ -2820,8 +2834,10 @@ namespace api {
 	class Trail_drain_iterator;
 	class Steps_filtered_iterator;
 	class Steps_stored_iterator;
+	class Steps_boxed_stored_iterator;
 	class LocalSteps_filtered_iterator;
 	class LocalSteps_stored_iterator;
+	class LocalSteps_boxed_stored_iterator;
 	class Spawned;
 	class LogThread;
 	class Pinned;

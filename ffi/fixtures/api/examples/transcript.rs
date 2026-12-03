@@ -1042,6 +1042,10 @@ fn main() {
 		reason = "the foreign iterator handle ends its exclusive loan here"
 	)]
 	drop(first);
+	let mut boxed = stored.boxed_stored();
+	let item = boxed.next();
+	println!("stored boxed first {item:?}");
+	drop(boxed);
 	let rest = stored.stored().collect::<Vec<_>>();
 	println!("stored collected {rest:?}");
 	let words = steps.words(vec!["named one".to_string(), "named two".to_string()]);
