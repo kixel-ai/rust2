@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 struct Fixture {
 	_dir: tempfile::TempDir,
@@ -16,7 +17,13 @@ impl Fixture {
 	fn new(root: &str, crates: &[(&str, &str, &str)]) -> Self {
 		let dir = tempfile::tempdir().unwrap();
 		let (repo, index) = (dir.path().join("repo"), dir.path().join("index"));
-		std::fs::create_dir_all(&index).unwrap();
+		// Where `publish` puts each `.crate`, as the index's download template says.
+		let dl = dir.path().join("dl");
+		std::fs::create_dir_all(&dl).unwrap();
+		write(
+			&index.join("config.json"),
+			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", dl.display())}).to_string(),
+		);
 		let members: Vec<String> = crates.iter().map(|(name, ..)| format!("\"{name}\"")).collect();
 		write(
 			&repo.join("Cargo.toml"),
@@ -33,6 +40,7 @@ impl Fixture {
 			write(&repo.join(name).join("src/lib.rs"), "pub fn f() {}\n");
 			write(&repo.join(name).join("README.md"), "docs\n");
 		}
+		write(&repo.join(".gitignore"), "/target\n");
 		if root.contains("[package]") {
 			write(&repo.join("src/lib.rs"), "pub fn f() {}\n");
 		}
@@ -92,31 +100,49 @@ impl Fixture {
 		self.git(&["commit", "-q", "--allow-empty", "-m", subject, "-m", body]);
 	}
 
-	/// Publish every crate at its manifest version: record its index line, as crates.io
-	/// would from its manifest, and tag the commit.
+	/// Publish every crate not yet published at its manifest version, as crates.io would:
+	/// pack its `.crate`, record its index line with the archive's checksum, and tag the commit.
 	fn publish(&self) {
+		let packed = self.index.parent().unwrap().join("packed");
+		let status = Command::new(env!("CARGO"))
+			.args([
+				"package",
+				"--workspace",
+				"--no-verify",
+				"--allow-dirty",
+				"--offline",
+				"--quiet",
+				"--target-dir",
+			])
+			.arg(&packed)
+			.arg("--manifest-path")
+			.arg(self.root.join("Cargo.toml"))
+			.status()
+			.unwrap();
+		assert!(status.success());
+		let dl = self.index.parent().unwrap().join("dl");
 		for package in self.metadata()["packages"].as_array().unwrap() {
+			if package["publish"] == json!([]) {
+				continue;
+			}
 			let (name, version) = (package["name"].as_str().unwrap(), package["version"].as_str().unwrap());
-			let deps: Vec<Value> = package["dependencies"]
-				.as_array()
-				.unwrap()
-				.iter()
-				.map(|d| {
-					json!({
-						"name": d["rename"].as_str().unwrap_or(d["name"].as_str().unwrap()),
-						"package": d["rename"].as_str().map(|_| d["name"].clone()),
-						"req": d["req"], "features": d["features"], "optional": d["optional"],
-						"default_features": d["uses_default_features"], "target": d["target"],
-						"kind": d["kind"].as_str().unwrap_or("normal"),
-					})
-				})
-				.collect();
-			let line = json!({"name": name, "vers": version, "deps": deps, "features": package["features"], "yanked": false, "cksum": ""});
 			let path = self.index.join(index_path(name));
-			std::fs::create_dir_all(path.parent().unwrap()).unwrap();
 			let mut text = std::fs::read_to_string(&path).unwrap_or_default();
-			text.push_str(&format!("{line}\n"));
-			std::fs::write(&path, text).unwrap();
+			if text
+				.lines()
+				.any(|line| serde_json::from_str::<Value>(line).unwrap()["vers"] == version)
+			{
+				continue;
+			}
+			let file = format!("{name}-{version}.crate");
+			let bytes = std::fs::read(packed.join("package").join(&file)).unwrap();
+			let cksum: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+			std::fs::write(dl.join(&file), &bytes).unwrap();
+			text.push_str(&format!(
+				"{}\n",
+				json!({"name": name, "vers": version, "cksum": cksum, "yanked": false})
+			));
+			write(&path, &text);
 			self.git(&["tag", &format!("{name}-v{version}")]);
 		}
 	}
@@ -487,9 +513,10 @@ fn inherited_edition_change_is_a_change() {
 	fixture.commit("chore: edition 2024", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	// The edition moves the library target's edition too.
 	assert_eq!(
 		krate(&plan, "alpha")["manifest_changes"],
-		json!(["targets or package settings"])
+		json!(["edition now 2024", "targets alpha"])
 	);
 }
 
@@ -521,10 +548,7 @@ fn include_change_ships_a_file() {
 	fixture.commit("feat(alpha): ship the table", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "0.1.1", "patch")]);
-	assert_eq!(
-		krate(&plan, "alpha")["manifest_changes"],
-		json!(["targets or package settings"])
-	);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["assets/table.bin"]));
 }
 
 #[test]
@@ -613,4 +637,122 @@ fn root_commits_floor_only_the_crates_they_change() {
 	};
 	assert_eq!(subjects("alpha"), ["chore: trim one's defaults"]);
 	assert_eq!(subjects("beta"), ["feat!: trim two's defaults"]);
+}
+
+#[test]
+fn explicit_default_features_is_no_change() {
+	let fixture = Fixture::new(
+		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\" }\n",
+		&[
+			("one", "0.1.0", "[features]\nx = []\n"),
+			("alpha", "0.1.0", "[dependencies]\none.workspace = true\n"),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	let root = root.replace("version = \"0.1.0\" }", "version = \"0.1.0\", features = [\"x\"] }");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("feat: enable one's x", "");
+	// Spelling out Cargo's defaults changes nothing alpha ships, though alpha's `one` still
+	// differs from what shipped, so this commit is not alpha's.
+	let root = root.replace("version = \"0.1.0\",", "version = \"^0.1.0\", default-features = true,");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("feat!: spell out one's defaults", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch"), ("one", "0.1.0", "none")]);
+	let commits = &krate(&plan, "alpha")["commits"];
+	assert_eq!(commits.as_array().unwrap().len(), 1, "{plan:#}");
+	assert_eq!(commits[0]["subject"], "feat: enable one's x");
+}
+
+/// Move `alpha` under `crates/`, pointing back at the root with `package.workspace` when `explicit`.
+fn move_alpha(fixture: &Fixture, explicit: bool) {
+	std::fs::create_dir_all(fixture.root.join("crates")).unwrap();
+	fixture.git(&["mv", "alpha", "crates/alpha"]);
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("\"alpha\"", "\"crates/alpha\""));
+	for path in ["beta/Cargo.toml", "gamma/Cargo.toml"] {
+		let text = std::fs::read_to_string(fixture.root.join(path)).unwrap();
+		fixture.edit(path, &text.replace("../alpha", "../crates/alpha"));
+	}
+	if explicit {
+		let text = std::fs::read_to_string(fixture.root.join("crates/alpha/Cargo.toml")).unwrap();
+		fixture.edit(
+			"crates/alpha/Cargo.toml",
+			&text.replace("[package]\n", "[package]\nworkspace = \"../..\"\n"),
+		);
+	}
+	fixture.lock();
+	fixture.commit("refactor: move alpha under crates", "");
+}
+
+#[test]
+fn moved_crate_is_no_change() {
+	let fixture = chain();
+	move_alpha(&fixture, false);
+	expect(
+		&fixture.plan(),
+		&[
+			("alpha", "0.1.0", "none"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.0", "none"),
+		],
+	);
+}
+
+#[test]
+fn explicit_package_workspace_plans_like_any_crate() {
+	let fixture = chain();
+	move_alpha(&fixture, true);
+	expect(
+		&fixture.plan(),
+		&[
+			("alpha", "0.1.0", "none"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.0", "none"),
+		],
+	);
+	fixture.edit("crates/alpha/src/lib.rs", "pub fn f() { let _ = 4; }\n");
+	fixture.commit("fix(alpha): edge", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/lib.rs"]));
+}
+
+#[test]
+fn uninitialized_submodule_is_skipped_and_config_untouched() {
+	let fixture = chain();
+	let head = fixture.git(&["rev-parse", "HEAD"]);
+	fixture.edit(
+		".gitmodules",
+		"[submodule \"vendor\"]\n\tpath = alpha/vendor\n\turl = https://example.invalid/vendor.git\n",
+	);
+	fixture.git(&[
+		"update-index",
+		"--add",
+		"--cacheinfo",
+		&format!("160000,{},alpha/vendor", head.trim()),
+	]);
+	fixture.commit("chore(alpha): vendor a submodule", "");
+	// A new file widens what may ship, so the plan lists the package too.
+	fixture.edit("alpha/src/new.rs", "pub fn g() {}\n");
+	let config = std::fs::read(fixture.root.join(".git/config")).unwrap();
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/new.rs"]));
+	assert_eq!(std::fs::read(fixture.root.join(".git/config")).unwrap(), config);
 }

@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use semver::Version;
 use serde::Serialize;
 
+use crate::archive;
 use crate::detect::{Changes, Commit, Repo};
 use crate::index::{self, Index};
 use crate::solve::{self, Input};
@@ -96,17 +97,40 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		workspace: &workspace.root,
 	};
 
-	// Each crate's index lookup and git history is independent, so they run at once.
-	let found: Vec<Result<Found>> = std::thread::scope(|scope| {
+	// Each crate's index lookup is independent, so they run at once.
+	let entries: Vec<Vec<index::Entry>> = std::thread::scope(|scope| {
 		let handles: Vec<_> = crates
 			.iter()
 			.map(|krate| {
-				let (repo, workspace) = (&repo, &workspace);
-				scope.spawn(move || -> Result<_> {
-					let entries = index
+				scope.spawn(move || {
+					index
 						.versions(&krate.name)
-						.with_context(|| format!("looking up {} in the index", krate.name))?;
-					let Some(latest) = index::latest(&entries) else {
+						.with_context(|| format!("looking up {} in the index", krate.name))
+				})
+			})
+			.collect();
+		handles
+			.into_iter()
+			.map(|h| h.join().expect("an index thread panicked"))
+			.collect::<Result<_>>()
+	})?;
+	let published: Vec<(String, index::Entry)> = crates
+		.iter()
+		.zip(&entries)
+		.filter_map(|(krate, entries)| Some((krate.name.clone(), index::latest(entries)?.clone())))
+		.collect();
+	let baselines = archive::load(index, &workspace.target_dir.join("rust2-release/crates"), &published)?;
+
+	// Each crate's comparison and git history is independent too.
+	let found: Vec<Result<Found>> = std::thread::scope(|scope| {
+		let handles: Vec<_> = crates
+			.iter()
+			.zip(entries)
+			.map(|(krate, entries)| {
+				let (repo, workspace, baselines) = (&repo, &workspace, &baselines);
+				scope.spawn(move || -> Result<_> {
+					let (Some(latest), Some(baseline)) = (index::latest(&entries), baselines.crates.get(&krate.name))
+					else {
 						return Ok((entries, Changes::default()));
 					};
 					let nested: Vec<&Path> = workspace
@@ -116,7 +140,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 						.map(|c| c.dir.as_path())
 						.collect();
 					let changes = repo
-						.changes(krate, &nested, latest)
+						.changes(krate, &nested, &latest.vers, baseline)
 						.with_context(|| format!("detecting changes in {}", krate.name))?;
 					Ok((entries, changes))
 				})

@@ -1,18 +1,29 @@
-//! What crates.io's sparse index says each crate published.
+//! What a sparse index says each crate published, and the `.crate` archives it serves.
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use semver::Version;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 /// crates.io's sparse index.
 pub const CRATES_IO: &str = "https://index.crates.io/";
 
+/// The most an index file or `.crate` archive may be, far above crates.io's own 10 MiB cap,
+/// so a hostile server cannot exhaust memory.
+const LIMIT: u64 = 64 << 20;
+
 /// A sparse index: crates.io's, a mirror's URL, or a directory laid out the same way.
-pub enum Index {
-	Http { base: String, agent: ureq::Agent },
+pub struct Index {
+	source: Source,
+	/// The `dl` template from the index's `config.json`.
+	dl: String,
+	agent: ureq::Agent,
+}
+
+enum Source {
+	Http(String),
 	Dir(PathBuf),
 }
 
@@ -22,80 +33,98 @@ pub struct Entry {
 	pub vers: Version,
 	#[serde(default)]
 	pub yanked: bool,
-	#[serde(default)]
-	pub deps: Vec<IndexDep>,
-	#[serde(default)]
-	pub features: BTreeMap<String, Vec<String>>,
-	/// Features using `dep:` or `?` syntax, which older Cargo cannot read from `features`.
-	#[serde(default)]
-	pub features2: BTreeMap<String, Vec<String>>,
+	/// The archive's SHA-256, in hex.
+	pub cksum: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct IndexDep {
-	/// The key the dependency is renamed to, or its package name.
-	pub name: String,
-	pub req: String,
-	#[serde(default)]
-	pub features: Vec<String>,
-	#[serde(default)]
-	pub optional: bool,
-	#[serde(default = "yes")]
-	pub default_features: bool,
-	pub target: Option<String>,
-	pub kind: Option<String>,
-	/// The package name, when `name` is a rename.
-	pub package: Option<String>,
-}
-
-fn yes() -> bool {
-	true
+#[derive(Deserialize)]
+struct Config {
+	dl: String,
 }
 
 impl Index {
-	/// An `http(s)://` URL or a directory.
+	/// An `http(s)://` URL or a directory, with its `config.json`.
 	pub fn new(location: &str) -> Result<Self> {
-		if location.starts_with("https://") || location.starts_with("http://") {
+		let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+		let source = if location.starts_with("https://") || location.starts_with("http://") {
 			let base = if location.ends_with('/') {
 				location.to_string()
 			} else {
 				format!("{location}/")
 			};
-			let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
-			Ok(Index::Http { base, agent })
+			Source::Http(base)
 		} else {
 			let dir = PathBuf::from(location);
 			if !dir.is_dir() {
 				bail!("index {location} is neither an http(s) URL nor a directory");
 			}
-			Ok(Index::Dir(dir))
+			Source::Dir(dir)
+		};
+		let mut index = Index {
+			source,
+			dl: String::new(),
+			agent,
+		};
+		let config = index
+			.read("config.json")?
+			.with_context(|| format!("index {location} has no config.json"))?;
+		let config: Config =
+			serde_json::from_slice(&config).with_context(|| format!("parsing {location}'s config.json"))?;
+		index.dl = config.dl;
+		Ok(index)
+	}
+
+	/// A file of the index, or none where the index says it does not exist.
+	fn read(&self, path: &str) -> Result<Option<Vec<u8>>> {
+		match &self.source {
+			Source::Dir(dir) => {
+				let file = dir.join(path);
+				match std::fs::read(&file) {
+					Ok(bytes) => Ok(Some(bytes)),
+					Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+					Err(e) => Err(e).with_context(|| format!("reading {}", file.display())),
+				}
+			}
+			Source::Http(base) => self.fetch(&format!("{base}{path}")),
+		}
+	}
+
+	/// An http(s) or file URL; none for the statuses Cargo reads as a name never published.
+	fn fetch(&self, url: &str) -> Result<Option<Vec<u8>>> {
+		if let Some(path) = url.strip_prefix("file://") {
+			return match std::fs::read(path) {
+				Ok(bytes) => Ok(Some(bytes)),
+				Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+				Err(e) => Err(e).with_context(|| format!("reading {path}")),
+			};
+		}
+		ensure!(
+			url.starts_with("https://") || url.starts_with("http://"),
+			"unsupported URL {url}"
+		);
+		let mut response = self.agent.get(url).call().with_context(|| format!("fetching {url}"))?;
+		match response.status().as_u16() {
+			200 => Ok(Some(
+				response
+					.body_mut()
+					.with_config()
+					.limit(LIMIT)
+					.read_to_vec()
+					.with_context(|| format!("reading {url}"))?,
+			)),
+			// Any other status, a 403 from a mirror's access policy included, is an error
+			// rather than a first release.
+			404 | 410 | 451 => Ok(None),
+			status => bail!("fetching {url}: HTTP {status}"),
 		}
 	}
 
 	/// Every version of `name` ever published, or none if it never was.
 	pub fn versions(&self, name: &str) -> Result<Vec<Entry>> {
-		let path = path(name);
-		let text = match self {
-			Index::Dir(dir) => match std::fs::read_to_string(dir.join(&path)) {
-				Ok(text) => text,
-				Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-				Err(e) => return Err(e).with_context(|| format!("reading {}", dir.join(&path).display())),
-			},
-			Index::Http { base, agent } => {
-				let url = format!("{base}{path}");
-				let mut response = agent.get(&url).call().with_context(|| format!("fetching {url}"))?;
-				match response.status().as_u16() {
-					200 => response
-						.body_mut()
-						.read_to_string()
-						.with_context(|| format!("reading {url}"))?,
-					// The statuses Cargo reads as a name never published; any other, a 403 from a
-					// mirror's access policy included, is an error rather than a first release.
-					404 | 410 | 451 => return Ok(Vec::new()),
-					status => bail!("fetching {url}: HTTP {status}"),
-				}
-			}
+		let Some(bytes) = self.read(&path(name))? else {
+			return Ok(Vec::new());
 		};
+		let text = String::from_utf8(bytes).with_context(|| format!("the index entry for {name} is not UTF-8"))?;
 		text.lines()
 			.filter(|line| !line.trim().is_empty())
 			.map(|line| {
@@ -103,6 +132,44 @@ impl Index {
 			})
 			.collect()
 	}
+
+	/// The `.crate` archive of `name` at `entry`, verified against its checksum.
+	pub fn download(&self, name: &str, entry: &Entry) -> Result<Vec<u8>> {
+		let url = dl(&self.dl, name, entry);
+		let bytes = self.fetch(&url)?.with_context(|| format!("{url} is missing"))?;
+		verify(&bytes, &entry.cksum).with_context(|| format!("{name} {} from {url}", entry.vers))?;
+		Ok(bytes)
+	}
+}
+
+/// Check that `bytes` hash to `cksum`.
+pub fn verify(bytes: &[u8], cksum: &str) -> Result<()> {
+	let actual: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+	ensure!(
+		actual.eq_ignore_ascii_case(cksum),
+		"checksum {actual} does not match the index's {cksum}"
+	);
+	Ok(())
+}
+
+/// A download URL from the index's `dl` template, as Cargo expands it.
+fn dl(template: &str, name: &str, entry: &Entry) -> String {
+	let markers = ["{crate}", "{version}", "{prefix}", "{lowerprefix}", "{sha256-checksum}"];
+	if !markers.iter().any(|m| template.contains(m)) {
+		return format!("{}/{name}/{}/download", template.trim_end_matches('/'), entry.vers);
+	}
+	let prefix = |name: &str| {
+		path(name)
+			.rsplit_once('/')
+			.map(|(dir, _)| dir.to_string())
+			.unwrap_or_default()
+	};
+	template
+		.replace("{crate}", name)
+		.replace("{version}", &entry.vers.to_string())
+		.replace("{prefix}", &prefix(name))
+		.replace("{lowerprefix}", &prefix(&name.to_ascii_lowercase()))
+		.replace("{sha256-checksum}", &entry.cksum)
 }
 
 /// The latest version that is neither yanked nor a prerelease.
@@ -113,14 +180,14 @@ pub fn latest(entries: &[Entry]) -> Option<&Entry> {
 		.max_by(|a, b| a.vers.cmp(&b.vers))
 }
 
-/// A crate's file in the sparse index layout.
+/// A crate's file in the sparse index layout, lowercased as the index stores it.
 fn path(name: &str) -> String {
-	let name = name.to_ascii_lowercase();
+	let lower = name.to_ascii_lowercase();
 	match name.len() {
-		1 => format!("1/{name}"),
-		2 => format!("2/{name}"),
-		3 => format!("3/{}/{name}", &name[..1]),
-		_ => format!("{}/{}/{name}", &name[..2], &name[2..4]),
+		1 => format!("1/{lower}"),
+		2 => format!("2/{lower}"),
+		3 => format!("3/{}/{lower}", &lower[..1]),
+		_ => format!("{}/{}/{lower}", &lower[..2], &lower[2..4]),
 	}
 }
 
@@ -137,13 +204,32 @@ mod tests {
 	}
 
 	#[test]
+	fn download_urls() {
+		let entry = Entry {
+			vers: Version::new(0, 17, 19),
+			yanked: false,
+			cksum: "ab".into(),
+		};
+		assert_eq!(
+			dl("https://static.crates.io/crates", "moq-relay", &entry),
+			"https://static.crates.io/crates/moq-relay/0.17.19/download"
+		);
+		assert_eq!(
+			dl(
+				"https://m/{prefix}/{lowerprefix}/{crate}-{version}.crate?{sha256-checksum}",
+				"Moq-Relay",
+				&entry
+			),
+			"https://m/mo/q-/mo/q-/Moq-Relay-0.17.19.crate?ab"
+		);
+	}
+
+	#[test]
 	fn latest_skips_yanked_and_prereleases() {
 		let entry = |v: &str, yanked| Entry {
 			vers: Version::parse(v).unwrap(),
 			yanked,
-			deps: Vec::new(),
-			features: BTreeMap::new(),
-			features2: BTreeMap::new(),
+			cksum: String::new(),
 		};
 		let entries = [
 			entry("0.1.0", false),

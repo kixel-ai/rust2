@@ -1,5 +1,6 @@
 //! `rust2-release`: plan a Rust workspace's next release from git history and crates.io.
 
+mod archive;
 mod detect;
 mod index;
 mod plan;

@@ -1,31 +1,40 @@
 # rust2-release
 
 A release planner for Rust workspaces, replacing release-plz. `rust2-release plan` reads git
-history and crates.io's sparse index and prints each publishable crate's next version and why.
-It never edits a manifest, runs a semver checker, or publishes; the bumper and publisher build on
-its plan ([epic](/quest/m1/release/README.md)).
+history, crates.io's sparse index, and each crate's published `.crate`, and prints each publishable
+crate's next version and why. It never edits a manifest, runs a semver checker, or publishes; the
+bumper and publisher build on its plan ([epic](/quest/m1/release/README.md)).
 
 ```bash
 rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
 ```
 
-`--index` reads published versions from another sparse index, or a directory in its layout.
+`--index` reads published versions and archives from another sparse index, or a directory in its
+layout with its own `config.json`. Planning never writes to the repository or its `.git/config`.
 
 ## What it plans
 
-- **Baseline**: each publishable crate's latest non-yanked stable version on crates.io, and the
-  `<crate>-v<version>` tag it was published from. A published version without its tag is an error.
-- **Change**: a file `cargo package --list` ships changed since that tag, skipping docs
-  (`README*`, `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`, `benches/`, `examples/`, `Cargo.lock`,
-  and `.rust2-release.json`; or a published manifest field changed: a normal or build dependency or
-  a feature, against the index entry (so a `[workspace.dependencies]` edit counts), or the edition,
-  targets, `links`, build script, or `include`/`exclude`, against the tagged `Cargo.toml` with
-  `[workspace.package]` inheritance resolved. The working tree counts, uncommitted and untracked files included. A
-  change is a patch.
+- **Baseline**: each publishable crate's latest non-yanked stable version on crates.io, its
+  `.crate` archive, and the `<crate>-v<version>` tag it was published from. The archive downloads
+  through the index's `config.json` `dl` template, is verified against the index's `cksum`, and is
+  cached in `<target-dir>/rust2-release/crates`; every archive unpacks (refusing links and paths
+  outside it) into one scratch workspace that a single offline `cargo metadata` reads, so Cargo
+  itself parses what shipped. A published version without its tag is an error. Unpublished crates
+  and first releases need no archive.
+- **Change**: a code file that differs from the archive's copy, is missing, or now ships when the
+  archive lacks it, skipping docs (`README*`, `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`,
+  `benches/`, `examples/`, `Cargo.lock`, and `.rust2-release.json`; `cargo package --list` runs
+  only when a new file, a manifest edit, or a `.gitignore` edit could ship something new. Or a
+  published manifest field differs, as `cargo metadata` reads both sides: a normal or build
+  dependency, a feature, the edition, `rust-version`, `links`, or a packaged target. The working
+  tree counts, uncommitted and untracked files included. A change is a patch.
 - **Breaking floor**: a commit since the tag that touches the crate's code with a conventional
   `type!:` subject or a `BREAKING CHANGE:` footer moves it past its compatible range: a minor on
-  `0.x`, a major from `1.0`, when a file it touched still differs from the tag. A root manifest
-  commit counts for a crate whose published manifest fields changed. On `0.0.x` every
+  `0.x`, a major from `1.0`, when a file it touched still differs from the archive. A root manifest
+  commit counts for a crate only when it changed a `[workspace.package]` or
+  `[workspace.dependencies]` field the crate inherits that still differs from the archive, compared
+  as Cargo reads them (`_` and `-` keys alike, omitted `default-features` as `true`, equivalent
+  requirements equal). On `0.0.x` every
   bump is breaking, as Cargo's caret is.
 - **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.

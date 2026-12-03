@@ -20,9 +20,25 @@ pub struct Crate {
 	pub artifact: bool,
 	pub deps: Vec<Dep>,
 	pub features: BTreeMap<String, Vec<String>>,
+	pub edition: String,
+	pub rust_version: Option<String>,
+	pub links: Option<String>,
+	/// The library, binaries, and build script it ships, not its tests, benches, or examples.
+	pub targets: BTreeSet<Target>,
 }
 
-/// A dependency as published: the fields the crates.io index records.
+/// A shipped build target, with its source relative to the crate.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Target {
+	pub name: String,
+	pub kind: Vec<String>,
+	pub crate_types: Vec<String>,
+	pub src_path: String,
+	pub edition: String,
+	pub required_features: Vec<String>,
+}
+
+/// A dependency as Cargo resolves it from a manifest.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Dep {
 	/// The package name, not the key it is renamed to.
@@ -35,7 +51,7 @@ pub struct Dep {
 	pub default_features: bool,
 	pub features: Vec<String>,
 	pub target: Option<String>,
-	/// Whether it names another workspace member by path.
+	/// Whether it names another crate by path.
 	pub path: bool,
 }
 
@@ -57,6 +73,8 @@ pub struct Config {
 #[derive(Debug)]
 pub struct Workspace {
 	pub root: PathBuf,
+	/// Cargo's target directory, where planning caches downloaded baselines.
+	pub target_dir: PathBuf,
 	pub crates: Vec<Crate>,
 	pub config: Config,
 }
@@ -65,6 +83,7 @@ pub struct Workspace {
 struct Metadata {
 	packages: Vec<Package>,
 	workspace_root: PathBuf,
+	target_directory: PathBuf,
 	metadata: Option<serde_json::Value>,
 }
 
@@ -74,14 +93,112 @@ struct Package {
 	version: Version,
 	manifest_path: PathBuf,
 	publish: Option<Vec<String>>,
-	targets: Vec<Target>,
+	targets: Vec<MetaTarget>,
 	dependencies: Vec<MetaDep>,
 	features: BTreeMap<String, Vec<String>>,
+	edition: String,
+	rust_version: Option<String>,
+	links: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct Target {
+struct MetaTarget {
+	name: String,
 	kind: Vec<String>,
+	crate_types: Vec<String>,
+	src_path: PathBuf,
+	edition: String,
+	#[serde(default, rename = "required-features")]
+	required_features: Vec<String>,
+}
+
+/// Run `cargo metadata --no-deps` with `args` and read every package it lists.
+pub fn metadata(args: &[&std::ffi::OsStr]) -> Result<(Vec<Crate>, PathBuf, PathBuf, Option<serde_json::Value>)> {
+	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+		.args(["metadata", "--no-deps", "--format-version", "1"])
+		.args(args)
+		.output()
+		.context("running cargo metadata")?;
+	ensure!(
+		output.status.success(),
+		"cargo metadata failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let meta: Metadata = serde_json::from_slice(&output.stdout).context("parsing cargo metadata")?;
+	Ok((
+		crates(meta.packages),
+		meta.workspace_root,
+		meta.target_directory,
+		meta.metadata,
+	))
+}
+
+fn crates(packages: Vec<Package>) -> Vec<Crate> {
+	let mut crates: Vec<Crate> = packages
+		.into_iter()
+		.map(|p| {
+			let dir = p
+				.manifest_path
+				.parent()
+				.expect("a manifest has a directory")
+				.to_path_buf();
+			let artifact = p
+				.targets
+				.iter()
+				.flat_map(|t| &t.kind)
+				.any(|k| matches!(k.as_str(), "bin" | "cdylib" | "staticlib"));
+			let targets = p
+				.targets
+				.into_iter()
+				.filter(|t| {
+					!t.kind
+						.iter()
+						.any(|k| matches!(k.as_str(), "test" | "bench" | "example"))
+				})
+				.map(|t| Target {
+					src_path: t
+						.src_path
+						.strip_prefix(&dir)
+						.map_or_else(|_| t.src_path.display().to_string(), |p| p.display().to_string()),
+					name: t.name,
+					kind: t.kind,
+					crate_types: t.crate_types,
+					edition: t.edition,
+					required_features: t.required_features,
+				})
+				.collect();
+			Crate {
+				name: p.name,
+				version: p.version,
+				dir,
+				// `publish = false` lists no registry; any list without crates.io skips it too.
+				publish: p.publish.is_none_or(|r| r.iter().any(|r| r == "crates-io")),
+				artifact,
+				deps: p
+					.dependencies
+					.into_iter()
+					.map(|d| Dep {
+						package: d.name,
+						rename: d.rename,
+						req: d.req,
+						kind: d.kind.unwrap_or_else(|| "normal".into()),
+						optional: d.optional,
+						default_features: d.uses_default_features,
+						features: d.features,
+						target: d.target,
+						path: d.path.is_some(),
+					})
+					.collect(),
+				features: p.features,
+				edition: p.edition,
+				rust_version: p.rust_version,
+				links: p.links,
+				targets,
+			}
+		})
+		.collect();
+	crates.sort_by(|a, b| a.name.cmp(&b.name));
+	crates
 }
 
 #[derive(Deserialize)]
@@ -100,75 +217,26 @@ struct MetaDep {
 impl Workspace {
 	/// Read the workspace at `manifest`, or the one around the current directory.
 	pub fn load(manifest: Option<&Path>) -> Result<Self> {
-		let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-		cmd.args(["metadata", "--locked", "--no-deps", "--format-version", "1"]);
+		let mut args: Vec<&std::ffi::OsStr> = vec!["--locked".as_ref()];
 		if let Some(manifest) = manifest {
-			cmd.arg("--manifest-path").arg(manifest);
+			args.extend(["--manifest-path".as_ref(), manifest.as_os_str()]);
 		}
-		let output = cmd.output().context("running cargo metadata")?;
-		ensure!(
-			output.status.success(),
-			"cargo metadata failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
-		);
-		let meta: Metadata = serde_json::from_slice(&output.stdout).context("parsing cargo metadata")?;
-		let mut workspace = Self::from_metadata(meta)?;
+		let (mut crates, root, target_dir, meta) = metadata(&args)?;
 		// Git and cargo report resolved paths, so compare against resolved ones.
-		workspace.root = std::fs::canonicalize(&workspace.root)?;
-		for krate in &mut workspace.crates {
+		for krate in &mut crates {
 			krate.dir = std::fs::canonicalize(&krate.dir)?;
 		}
-		Ok(workspace)
+		Self::new(std::fs::canonicalize(root)?, target_dir, crates, meta)
 	}
 
-	fn from_metadata(meta: Metadata) -> Result<Self> {
-		let mut crates: Vec<Crate> = meta
-			.packages
-			.into_iter()
-			.map(|p| {
-				let dir = p
-					.manifest_path
-					.parent()
-					.expect("a manifest has a directory")
-					.to_path_buf();
-				let artifact = p
-					.targets
-					.iter()
-					.flat_map(|t| &t.kind)
-					.any(|k| matches!(k.as_str(), "bin" | "cdylib" | "staticlib"));
-				Crate {
-					name: p.name,
-					version: p.version,
-					dir,
-					// `publish = false` lists no registry; any list without crates.io skips it too.
-					publish: p.publish.is_none_or(|r| r.iter().any(|r| r == "crates-io")),
-					artifact,
-					deps: p
-						.dependencies
-						.into_iter()
-						.map(|d| Dep {
-							package: d.name,
-							rename: d.rename,
-							req: d.req,
-							kind: d.kind.unwrap_or_else(|| "normal".into()),
-							optional: d.optional,
-							default_features: d.uses_default_features,
-							features: d.features,
-							target: d.target,
-							path: d.path.is_some(),
-						})
-						.collect(),
-					features: p.features,
-				}
-			})
-			.collect();
-		crates.sort_by(|a, b| a.name.cmp(&b.name));
-		let config = match meta.metadata.as_ref().and_then(|m| m.get("release")) {
+	fn new(root: PathBuf, target_dir: PathBuf, crates: Vec<Crate>, meta: Option<serde_json::Value>) -> Result<Self> {
+		let config = match meta.as_ref().and_then(|m| m.get("release")) {
 			None => Config::default(),
 			Some(value) => Config::deserialize(value).context("invalid [workspace.metadata.release]")?,
 		};
 		let workspace = Workspace {
-			root: meta.workspace_root,
+			root,
+			target_dir,
 			crates,
 			config,
 		};
@@ -267,7 +335,8 @@ mod tests {
 		let package = |name: &str, version: &str, publish: serde_json::Value| {
 			serde_json::json!({
 				"name": name, "version": version, "manifest_path": format!("/w/{name}/Cargo.toml"),
-				"publish": publish, "targets": [{"kind": ["lib"]}], "dependencies": [], "features": {},
+				"publish": publish, "dependencies": [], "features": {}, "edition": "2024",
+				"targets": [{"name": name, "kind": ["lib"], "crate_types": ["lib"], "src_path": format!("/w/{name}/src/lib.rs"), "edition": "2024"}],
 			})
 		};
 		let meta = serde_json::json!({
@@ -278,9 +347,16 @@ mod tests {
 				package("internal", "0.0.0", serde_json::json!([])),
 			],
 			"workspace_root": "/w",
+			"target_directory": "/w/target",
 			"metadata": {"release": release, "other-tool": {"anything": true}},
 		});
-		Workspace::from_metadata(serde_json::from_value(meta).unwrap())
+		let meta: Metadata = serde_json::from_value(meta).unwrap();
+		Workspace::new(
+			meta.workspace_root,
+			meta.target_directory,
+			crates(meta.packages),
+			meta.metadata,
+		)
 	}
 
 	fn refused(release: serde_json::Value) -> String {
