@@ -21,8 +21,9 @@ node = []
 web = []
 
 [dependencies]
-# 1.9's `Bytes::from_owner` takes a buffer another library owns.
-bytes = "1.9"
+# 1.10.1's `Bytes::from_owner` takes a buffer another library owns, and frees it when the
+# buffer becomes a `Vec`, which 1.9 and 1.10.0 leak.
+bytes = "1.10.1"
 
 [lints]
 workspace = true

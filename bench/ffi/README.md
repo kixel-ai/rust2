@@ -31,7 +31,9 @@ the run's summary; nothing fails on a number. [Instruction counts](#instruction-
 count each single-threaded case nightly on main for Kixel Quest.
 [rs.* std wrappers](rs.md) times handle-backed standard-library types against today's
 copied values in these programs. [Multi-package exports](multi-package.md) measures
-splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime.
+splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime. [Caller
+size](caller-size.md) measures the web module cut to what one caller names, by metadce and
+by linking its LTO object again.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
@@ -587,10 +589,10 @@ What limits each shape:
    each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
    `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
    100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
-4. **`Frame` is a handle.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
+4. **`Frame` is a handle at the pin.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
    cross as a handle a frame and pay item 2's ownership in every language; the prototype's
-   tuples cross by value. [A struct with private fields by
-   value](../../quest/m2/private-field-value.md) plans crossing `Frame` by value.
+   tuples cross by value. moq has since made the field a `pub` `created`, so
+   [refreshing the pin](../../quest/m2/ffi-moq-pin.md) makes `Frame` a record.
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
@@ -809,7 +811,8 @@ section, its names among them; each file is compressed alone, gzip at level 6 an
 gzipped, and 2,135 KiB brotli'd. A caller pays for what it imports: `export.ts`, the
 TypeScript benchmark, names 13 of the 684 modules, and esbuild's bundle of it and the
 binding is 23 KiB, against 4.5 MiB of TypeScript. JSR caps a version at 20 MiB, which the
-TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits.
+TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits. The module, though,
+loads whole: [Caller size](caller-size.md) cuts it to what one caller names.
 
 ### What a call spends
 

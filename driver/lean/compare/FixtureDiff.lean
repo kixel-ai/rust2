@@ -151,7 +151,11 @@ def case : D (List String) := do
   | 21 =>
     let b ← book; let k ← u8; let j ← u8
     expect "touch" (b.touch k j) (pair (result u8 u8) book)
-  | 22 => let b ← book; let k ← u8; expect "moved_key" (pure (b.moved_key k)) (pair (opt u8) book)
+  | 22 =>
+    let b ← book; let k ← u8
+    let moved ← expect "moved_key" (pure (b.moved_key k)) (pair (opt u8) book)
+    let vacant ← expect "seed_vacant" (pure (b.seed_vacant k)) (pair boolean book)
+    pure (moved ++ vacant)
   | 23 =>
     let b ← book; let k ← u8; let j ← u8
     expect "count" (b.count k j) (pair (pair u16 u16) book)
@@ -335,7 +339,8 @@ def case : D (List String) := do
     let lazy ← expect "lazy_clone" (cases.cloning.lazy_clone x 255) boolean
     let flat ← expect "flat_clone" (cases.cloning.flat_clone x) boolean
     let map ← expect "map_clone" (cases.cloning.map_clone x) (opt u8)
-    pure (copied ++ bound ++ constant ++ borrowed ++ lifetimes ++ shared ++ dropped ++ derived ++ selected ++ marked ++ lazy ++ flat ++ map)
+    let dup ← expect "bound_dup" (cases.cloning.bound_dup x) u8
+    pure (copied ++ bound ++ constant ++ borrowed ++ lifetimes ++ shared ++ dropped ++ derived ++ selected ++ marked ++ lazy ++ flat ++ map ++ dup)
   | 57 =>
     let v ← arr u8; let s ← arr u8; let x ← u8
     let values := v.map cases.cloning.Zeroed.mk
@@ -347,7 +352,8 @@ def case : D (List String) := do
     let counted ← expect "scan_counted" (cases.scans.scan_counted v) u64
     let looped ← expect "scan_looped" (cases.scans.scan_looped v) u8
     let flat ← expect "flat_lazy" (cases.cloning.flat_lazy v s) u64
-    pure (copied ++ refs ++ set ++ again ++ counted ++ looped ++ flat)
+    let made ← expect "made" (pure (cases.cloning.made v)) boolean
+    pure (copied ++ refs ++ set ++ again ++ counted ++ looped ++ flat ++ made)
   | 58 =>
     let m ← map u8 u8; let s ← set u8; let v ← arr u8; let k ← u8; let a ← u8; let b ← u8
     let checks := [
