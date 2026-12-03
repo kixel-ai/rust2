@@ -1500,6 +1500,11 @@ export type RightU8 = {
 export declare function debug(self: RightU8): string;
 export declare function eq(a: RightU8, b: RightU8): boolean;
 
+// RoutePartsIterator.ts
+import * as rt from "./rt.ts";
+export type RoutePartsIterator = rt.Handle<"RoutePartsIterator">;
+export declare function next(self: RoutePartsIterator): string | undefined;
+
 // Scan.ts
 import * as rt from "./rt.ts";
 export interface Scan {
@@ -1530,6 +1535,12 @@ export type Seat = {
 export declare function debug(self: Seat): string;
 export declare function eq(a: Seat, b: Seat): boolean;
 export declare function count(self: Seat): rt.u64;
+
+// SectionsIterator.ts
+import * as rt from "./rt.ts";
+import type { Json } from "./Json.ts";
+export type SectionsIterator = rt.Handle<"SectionsIterator">;
+export declare function next(self: SectionsIterator): [string, Json] | undefined;
 
 // Sensor.ts
 export interface Sensor {
@@ -1704,6 +1715,28 @@ export declare function debug(self: Status): string;
 import * as rt from "./rt.ts";
 export type StdIoError = rt.Handle<"StdIoError">;
 
+// Steps.ts
+import * as rt from "./rt.ts";
+import type { StepsCursorIterator } from "./StepsCursorIterator.ts";
+import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
+export type Steps = rt.Handle<"Steps">;
+export declare function default$(): Steps;
+export declare function pulls(self: Steps): number;
+export declare function filtered(self: Steps): StepsFilteredIterator;
+export declare function cursor(self: Steps): StepsCursorIterator;
+export declare function trace(self: Steps): number;
+export { default$ as default };
+
+// StepsCursorIterator.ts
+import * as rt from "./rt.ts";
+export type StepsCursorIterator = rt.Handle<"StepsCursorIterator">;
+export declare function next(self: StepsCursorIterator): number | undefined;
+
+// StepsFilteredIterator.ts
+import * as rt from "./rt.ts";
+export type StepsFilteredIterator = rt.Handle<"StepsFilteredIterator">;
+export declare function next(self: StepsFilteredIterator): number | undefined;
+
 // Stretch.ts
 export interface Stretch {
     stretch(): number;
@@ -1808,6 +1841,7 @@ export { new$ as new };
 import * as rt from "./rt.ts";
 import type { Label } from "./Label.ts";
 import type { Point } from "./Point.ts";
+import type { TrailDrainIterator } from "./TrailDrainIterator.ts";
 export type Trail = rt.Handle<"Trail">;
 export declare function new$(points: Point[], names: string[]): Trail;
 export declare function points(self: Trail): Point[];
@@ -1816,8 +1850,14 @@ export declare function iter(self: Trail): Point[];
 export declare function names(self: Trail): string[];
 export declare function beyond(self: Trail, x: number): Point[];
 export declare function bytes(self: Trail): rt.Bytes;
-export declare function drain(self: Trail): Label[];
+export declare function drain(self: Trail): TrailDrainIterator;
 export { new$ as new };
+
+// TrailDrainIterator.ts
+import * as rt from "./rt.ts";
+import type { Label } from "./Label.ts";
+export type TrailDrainIterator = rt.Handle<"TrailDrainIterator">;
+export declare function next(self: TrailDrainIterator): Label | undefined;
 
 // Turner.ts
 import * as rt from "./rt.ts";
@@ -2153,12 +2193,16 @@ export declare const k_Slip: rt.Kind;
 export declare const k_Slot_u32: rt.Kind;
 export declare const k_Slot_u8: rt.Kind;
 export declare const k_Stack: rt.Kind;
+export declare const k_Steps: rt.Kind;
+export declare const k_Steps_cursor_iterator: rt.Kind;
+export declare const k_Steps_filtered_iterator: rt.Kind;
 export declare const k_Tab: rt.Kind;
 export declare const k_Tag: rt.Kind;
 export declare const k_Tallies: rt.Kind;
 export declare const k_Tally: rt.Kind;
 export declare const k_Token: rt.Kind;
 export declare const k_Trail: rt.Kind;
+export declare const k_Trail_drain_iterator: rt.Kind;
 export declare const k_Url: rt.Kind;
 export declare const k_Verbosity: rt.Kind;
 export declare const k_Waiter: rt.Kind;
@@ -2170,6 +2214,8 @@ export declare const k_clash_Notch_: rt.Kind;
 export declare const k_clash_Reader: rt.Kind;
 export declare const k_clash_Seed: rt.Kind;
 export declare const k_clash_Store: rt.Kind;
+export declare const k_route_parts_iterator: rt.Kind;
+export declare const k_sections_iterator: rt.Kind;
 export declare const k_std_io_Error: rt.Kind;
 export declare const k_tls_Cert: rt.Kind;
 export declare const k_tls_Codec: rt.Kind;
@@ -2298,6 +2344,7 @@ export declare function r_clash_Errno(p: number, o: boolean): ClashErrno;
 export declare function r_clash_Malformed(p: number, o: boolean): ClashMalformed;
 export declare function r_clash_Tone(p: number, o: boolean): ClashTone;
 export declare function r_clash_Underscored(p: number, o: boolean): ClashUnderscored;
+export declare function r_option_Label(p: number, o: boolean): Label | undefined;
 export declare function r_option_Level(p: number, o: boolean): Level | undefined;
 export declare function r_option_Moment(p: number, o: boolean): Moment | undefined;
 export declare function r_option_Point(p: number, o: boolean): Point | undefined;
@@ -2311,6 +2358,7 @@ export declare function r_option_polar_Point(p: number, o: boolean): PolarPoint 
 export declare function r_option_tuple_option_u32(p: number, o: boolean): [number | undefined] | undefined;
 export declare function r_option_tuple_string(p: number, o: boolean): [string] | undefined;
 export declare function r_option_tuple_string_2(p: number, o: boolean): [string] | undefined;
+export declare function r_option_tuple_string_Json(p: number, o: boolean): [string, Json] | undefined;
 export declare function r_option_tuple_u8_i16_u32_u64(p: number, o: boolean): [number, number, number, rt.u64] | undefined;
 export declare function r_option_tuple_usize_usize(p: number, o: boolean): [number, number] | undefined;
 export declare function r_option_u128(p: number, o: boolean): rt.u128 | undefined;
@@ -2338,7 +2386,6 @@ export declare function r_tuple_u8_i16_u32_u64(p: number, o: boolean): [number, 
 export declare function r_tuple_usize_usize(p: number, o: boolean): [number, number];
 export declare function r_vec_Counter(p: number, o: boolean): Counter[];
 export declare function r_vec_Label(p: number, o: boolean): Label[];
-export declare function r_vec_Label_2(p: number, o: boolean): Label[];
 export declare function r_vec_Point(p: number, o: boolean): Point[];
 export declare function r_vec_Point_2(p: number, o: boolean): Point[];
 export declare function r_vec_Shape(p: number, o: boolean): Shape[];
@@ -2362,7 +2409,6 @@ export declare function r_vec_tls_Codec(p: number, o: boolean): TlsCodec[];
 export declare function r_vec_tuple_string_Counter(p: number, o: boolean): ([string, Counter])[];
 export declare function r_vec_tuple_string_Counter_2(p: number, o: boolean): ([string, Counter])[];
 export declare function r_vec_tuple_string_Json(p: number, o: boolean): ([string, Json])[];
-export declare function r_vec_tuple_string_Json_2(p: number, o: boolean): ([string, Json])[];
 export declare function r_vec_tuple_string_Point(p: number, o: boolean): ([string, Point])[];
 export declare function r_vec_tuple_string_Shape_Point(p: number, o: boolean): ([string, Shape, Point])[];
 export declare function r_vec_tuple_string_Ticket(p: number, o: boolean): ([string, Ticket])[];
@@ -2713,8 +2759,10 @@ import type { Reading } from "./Reading.ts";
 import type { Receipt } from "./Receipt.ts";
 import type { Refusal } from "./Refusal.ts";
 import type { RightLeftU8 } from "./RightLeftU8.ts";
+import type { RoutePartsIterator } from "./RoutePartsIterator.ts";
 import type { Scan } from "./Scan.ts";
 import type { Seat } from "./Seat.ts";
+import type { SectionsIterator } from "./SectionsIterator.ts";
 import type { Sensor } from "./Sensor.ts";
 import type { Shape } from "./Shape.ts";
 import type { Size } from "./Size.ts";
@@ -3026,7 +3074,7 @@ export declare function longest(words: string[]): number;
 export declare function encode(value: Json): string;
 export declare function tagged(doc: Json, tag: string): Json;
 export declare function entries(entries: ([string, Json])[], tag: string): ([string, Json])[];
-export declare function sections(entries: ([string, Json])[]): ([string, Json])[];
+export declare function sections(entries: ([string, Json])[]): SectionsIterator;
 export declare function now(): Instant;
 export declare function later(at: Instant, by: rt.Duration): Instant;
 export declare function since(later: Instant, earlier: Instant): rt.Duration;
@@ -3035,6 +3083,7 @@ export declare function louder(filter: Level | undefined): Level | undefined;
 export declare function spell(filter: Level | undefined): string;
 export declare function GREETINGS(): string[];
 export declare function PRIMES(): Uint32Array;
+export declare function routeParts(route: string): RoutePartsIterator;
 export declare function numbered(names: string[]): Counter[];
 export declare function nexts(v4: rt.SocketAddrV4, v6: rt.SocketAddrV6): [rt.SocketAddrV4, rt.SocketAddrV6];
 export declare function nextIps(v4: rt.Ipv4Addr, v6: rt.Ipv6Addr): [rt.Ipv4Addr, rt.Ipv6Addr];

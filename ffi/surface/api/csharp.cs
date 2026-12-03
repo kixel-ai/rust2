@@ -1769,7 +1769,7 @@ namespace Api {
 		public Str[] Names();
 		public Point[] Beyond(int x);
 		public Bytes Bytes();
-		public Label[] Drain();
+		public TrailDrainIterator Drain();
 	}
 	public sealed unsafe partial class Worker : RustObject {
 		public static Worker New(uint id);
@@ -2033,6 +2033,13 @@ namespace Api {
 		public ulong DepthPastWrapU32(WrapU32 from);
 		public ulong DepthPastPolarPoint(PolarPoint from);
 	}
+	public sealed unsafe partial class Steps : RustObject {
+		public static Steps Default();
+		public uint Pulls();
+		public StepsFilteredIterator Filtered();
+		public StepsCursorIterator Cursor();
+		public uint Trace();
+	}
 	public sealed unsafe partial class Refusal : RustObject {
 		public override string ToString();
 		public string Debug();
@@ -2189,6 +2196,21 @@ namespace Api {
 		public TlsResolver Clone();
 	}
 	public sealed unsafe partial class TlsCodec : RustObject {
+	}
+	public sealed unsafe partial class SectionsIterator : RustObject {
+		public (Str, Json)? Next();
+	}
+	public sealed unsafe partial class RoutePartsIterator : RustObject {
+		public Str? Next();
+	}
+	public sealed unsafe partial class TrailDrainIterator : RustObject {
+		public Label? Next();
+	}
+	public sealed unsafe partial class StepsFilteredIterator : RustObject {
+		public uint? Next();
+	}
+	public sealed unsafe partial class StepsCursorIterator : RustObject {
+		public uint? Next();
 	}
 	public sealed unsafe partial class Spawned : RustObject {
 		public static Spawned New(Func<uint> task);
@@ -2534,7 +2556,7 @@ namespace Api {
 		public static Str Encode(Json value);
 		public static Json Tagged(Json doc, Str tag);
 		public static (Str, Json)[] Entries((Str, Json)[] entries, Str tag);
-		public static (Str, Json)[] Sections((Str, Json)[] entries);
+		public static SectionsIterator Sections((Str, Json)[] entries);
 		public static Instant Now();
 		public static Instant Later(Instant at, Duration by);
 		public static Duration Since(Instant later, Instant earlier);
@@ -2543,6 +2565,7 @@ namespace Api {
 		public static Str Spell(Level? filter);
 		public static Str[] GREETINGS { get; }
 		public static uint[] PRIMES { get; }
+		public static RoutePartsIterator RouteParts(Str route);
 		public static Counter[] Numbered(Str[] names);
 		public static (SocketAddrV4, SocketAddrV6) Nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 		public static (Ipv4Addr, Ipv6Addr) NextIps(Ipv4Addr v4, Ipv6Addr v6);

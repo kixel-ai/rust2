@@ -2334,6 +2334,7 @@ namespace Moq {
 		public bool HasPrefix(Path prefix);
 		public Path? StripPrefix(Path prefix);
 		public Path? Head(nuint n);
+		public PathPartsIterator Parts();
 		public Str AsStr();
 		public static Path Empty();
 		public bool IsEmpty();
@@ -3889,8 +3890,8 @@ namespace Moq {
 		public void Insert(Str name, HangCatalogAudioConfig config);
 		public HangCatalogAudioConfig? Remove(Str name);
 		public bool IsEmpty();
-		public (Str, HangCatalogAudioConfig)[] Enabled();
-		public (Str, HangCatalogAudioConfig)[] Ranked();
+		public HangCatalogAudioEnabledIterator Enabled();
+		public HangCatalogAudioRankedIterator Ranked();
 	}
 	public sealed unsafe partial class HangCatalogAudioConfig : RustObject, IEquatable<HangCatalogAudioConfig> {
 		public HangCatalogAudioConfig Clone();
@@ -4117,8 +4118,8 @@ namespace Moq {
 		public void Insert(Str name, HangCatalogVideoConfig config);
 		public HangCatalogVideoConfig? Remove(Str name);
 		public bool IsEmpty();
-		public (Str, HangCatalogVideoConfig)[] Enabled();
-		public (Str, HangCatalogVideoConfig)[] Ranked();
+		public HangCatalogVideoEnabledIterator Enabled();
+		public HangCatalogVideoRankedIterator Ranked();
 		public void SetProperties(HangCatalogVideoProperties properties);
 	}
 	public sealed unsafe partial class HangCatalogVideoProperties : RustObject, IEquatable<HangCatalogVideoProperties> {
@@ -6411,7 +6412,7 @@ namespace Moq {
 		public string Debug();
 		public static MuxCatalogHangExtra Default();
 		public Json? Get(Str name);
-		public (Str, Json)[] Iter();
+		public MuxCatalogHangExtraIterIterator Iter();
 		public nuint Len();
 		public bool IsEmpty();
 		public void Set(Str name, Json value);
@@ -7655,6 +7656,27 @@ namespace Moq {
 	public sealed unsafe partial class RustlsCryptoProvider : RustObject {
 		public RustlsCryptoProvider Clone();
 	}
+	public sealed unsafe partial class PartsIterator : RustObject {
+		public Str? Next();
+	}
+	public sealed unsafe partial class PathPartsIterator : RustObject {
+		public Str? Next();
+	}
+	public sealed unsafe partial class HangCatalogAudioEnabledIterator : RustObject {
+		public (Str, HangCatalogAudioConfig)? Next();
+	}
+	public sealed unsafe partial class HangCatalogAudioRankedIterator : RustObject {
+		public (Str, HangCatalogAudioConfig)? Next();
+	}
+	public sealed unsafe partial class HangCatalogVideoEnabledIterator : RustObject {
+		public (Str, HangCatalogVideoConfig)? Next();
+	}
+	public sealed unsafe partial class HangCatalogVideoRankedIterator : RustObject {
+		public (Str, HangCatalogVideoConfig)? Next();
+	}
+	public sealed unsafe partial class MuxCatalogHangExtraIterIterator : RustObject {
+		public (Str, Json)? Next();
+	}
 	public interface TransportMetrics {
 	}
 	public sealed class ClockElapsedException : RustException {
@@ -7921,6 +7943,7 @@ namespace Moq {
 		public static Str IMPLEMENTATION { get; }
 		public static Str[] ALPNS { get; }
 		public static Str Escape(Str content);
+		public static PartsIterator Parts(Str path);
 		public static Str Unescape(Str segment);
 		public static ClockInstant ClockNow();
 		public static ClockWall ClockWall();

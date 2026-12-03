@@ -1134,18 +1134,16 @@ fn main() {
 
 	// Standard and common types: serde_json's map iterator, std's instant, and tracing's
 	// level and its filter.
-	println!(
-		"sections {}",
-		api::sections(
-			[("b", "[1]"), ("a", "2")]
-				.into_iter()
-				.map(|(key, text)| (key.to_string(), text.parse().unwrap()))
-				.collect(),
-		)
-		.map(|(key, value)| format!("{key} {value}"))
-		.collect::<Vec<_>>()
-		.join(", ")
+	let mut sections = api::sections(
+		[("b", "[1]"), ("a", "2")]
+			.into_iter()
+			.map(|(key, text)| (key.to_string(), text.parse().unwrap()))
+			.collect(),
 	);
+	let first = sections.next().unwrap();
+	let second = sections.next().unwrap();
+	println!("sections {} {}, {} {}", first.0, first.1, second.0, second.1);
+	drop(sections);
 	let start = api::now();
 	let end = api::later(start, std::time::Duration::from_millis(1500));
 	println!(

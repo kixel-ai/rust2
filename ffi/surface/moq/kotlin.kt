@@ -1600,6 +1600,7 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun hasPrefix(prefix: moq.Path): kotlin.Boolean
 	fun stripPrefix(prefix: moq.Path): moq.Path?
 	@kotlin.jvm.JvmName("head") fun head(n: kotlin.ULong): moq.Path?
+	fun parts(): moq.PathPartsIterator
 	fun asStr(): kotlin.String
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
@@ -3470,8 +3471,8 @@ class HangCatalogAudio internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: kotlin.String, config: moq.HangCatalogAudioConfig)
 	fun remove(name: kotlin.String): moq.HangCatalogAudioConfig?
 	fun isEmpty(): kotlin.Boolean
-	fun enabled(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>>
-	fun ranked(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>>
+	fun enabled(): moq.HangCatalogAudioEnabledIterator
+	fun ranked(): moq.HangCatalogAudioRankedIterator
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogAudio
 	}
@@ -3760,8 +3761,8 @@ class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: kotlin.String, config: moq.HangCatalogVideoConfig)
 	fun remove(name: kotlin.String): moq.HangCatalogVideoConfig?
 	fun isEmpty(): kotlin.Boolean
-	fun enabled(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>>
-	fun ranked(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>>
+	fun enabled(): moq.HangCatalogVideoEnabledIterator
+	fun ranked(): moq.HangCatalogVideoRankedIterator
 	@kotlin.jvm.Throws(HangErrorException::class) fun setProperties(properties: moq.HangCatalogVideoProperties)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogVideo
@@ -6493,7 +6494,7 @@ class MuxCatalogHangExtra internal constructor(raw: Long, lent: Boolean = false)
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	fun get(name: kotlin.String): moq.Json?
-	fun iter(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.Json>>
+	fun iter(): moq.MuxCatalogHangExtraIterIterator
 	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(name: kotlin.String, value: moq.Json)
@@ -8146,6 +8147,34 @@ class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false
 	override fun close()
 	fun clone(): moq.RustlsCryptoProvider
 }
+class PartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.String?
+}
+class PathPartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.String?
+}
+class HangCatalogAudioEnabledIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>?
+}
+class HangCatalogAudioRankedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogAudioConfig>?
+}
+class HangCatalogVideoEnabledIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>?
+}
+class HangCatalogVideoRankedIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>?
+}
+class MuxCatalogHangExtraIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, moq.Json>?
+}
 interface TransportMetrics {}
 class ClockElapsedException(@get:kotlin.jvm.JvmName("getError-kotlin") val error: moq.ClockElapsed) : Exception() {
 	override val message: String
@@ -8349,6 +8378,7 @@ const val HANG_CATALOG_MAX_SAFE_INTEGER: ULong
 val IMPLEMENTATION: kotlin.String
 val ALPNS: kotlin.collections.List<kotlin.String>
 fun escape(content: kotlin.String): kotlin.String
+fun parts(path: kotlin.String): moq.PartsIterator
 fun unescape(segment: kotlin.String): kotlin.String
 @kotlin.jvm.JvmName("clockNow-kotlin") fun clockNow(): moq.ClockInstant
 @kotlin.jvm.JvmName("clockWall-kotlin") fun clockWall(): moq.ClockWall

@@ -2181,6 +2181,7 @@ final class Path extends _Object implements Comparable<Path> {
 	bool hasPrefix(Path prefix);
 	Path? stripPrefix(Path prefix);
 	Path? head(U64 n);
+	PathPartsIterator parts();
 	String asStr();
 	factory Path.empty();
 	bool isEmpty();
@@ -3764,8 +3765,8 @@ final class HangCatalogAudio extends _Object {
 	void insert(String name, HangCatalogAudioConfig config);
 	HangCatalogAudioConfig? remove(String name);
 	bool isEmpty();
-	List<(String, HangCatalogAudioConfig)> enabled();
-	List<(String, HangCatalogAudioConfig)> ranked();
+	HangCatalogAudioEnabledIterator enabled();
+	HangCatalogAudioRankedIterator ranked();
 }
 final class HangCatalogAudioConfig extends _Object {
 	String debug();
@@ -4009,8 +4010,8 @@ final class HangCatalogVideo extends _Object {
 	void insert(String name, HangCatalogVideoConfig config);
 	HangCatalogVideoConfig? remove(String name);
 	bool isEmpty();
-	List<(String, HangCatalogVideoConfig)> enabled();
-	List<(String, HangCatalogVideoConfig)> ranked();
+	HangCatalogVideoEnabledIterator enabled();
+	HangCatalogVideoRankedIterator ranked();
 	void setProperties(HangCatalogVideoProperties properties);
 }
 final class HangCatalogVideoProperties extends _Object {
@@ -6496,7 +6497,7 @@ final class MuxCatalogHangExtra extends _Object {
 	@override int get hashCode;
 	factory MuxCatalogHangExtra.default_();
 	Json? get(String name);
-	List<(String, Json)> iter();
+	MuxCatalogHangExtraIterIterator iter();
 	U64 len();
 	bool isEmpty();
 	void set(String name, Json value);
@@ -7823,6 +7824,27 @@ final class RustlsCompressionCache extends _Object {
 final class RustlsCryptoProvider extends _Object {
 	RustlsCryptoProvider clone();
 }
+final class PartsIterator extends _Object {
+	String? next();
+}
+final class PathPartsIterator extends _Object {
+	String? next();
+}
+final class HangCatalogAudioEnabledIterator extends _Object {
+	(String, HangCatalogAudioConfig)? next();
+}
+final class HangCatalogAudioRankedIterator extends _Object {
+	(String, HangCatalogAudioConfig)? next();
+}
+final class HangCatalogVideoEnabledIterator extends _Object {
+	(String, HangCatalogVideoConfig)? next();
+}
+final class HangCatalogVideoRankedIterator extends _Object {
+	(String, HangCatalogVideoConfig)? next();
+}
+final class MuxCatalogHangExtraIterIterator extends _Object {
+	(String, Json)? next();
+}
 abstract class TransportMetrics {
 	void close();
 }
@@ -7842,6 +7864,7 @@ const hangCatalogMaxSafeInteger = U64.fromBits(9007199254740991);
 String get implementation;
 List<String> get alpns;
 String escape(String content);
+PartsIterator parts(String path);
 String unescape(String segment);
 ClockInstant clockNow();
 ClockWall clockWall();

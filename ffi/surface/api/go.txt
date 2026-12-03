@@ -227,7 +227,6 @@ func Scaled(v p_rt.U128, by uint64) *p_rt.U128
 func ScanVtable_() unsafe.Pointer
 func Scanned(scan Scan, payload p_rt.Bytes) uint64
 func SecondLater(w235 p_rt.Duration) p_rt.Duration
-func Sections(entries []p_rt.Tuple2[string, *p_serdejson.Json]) ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
 func Secure(alpn string) (*p_tls.Config, error)
 func SeedsCounterCounter(from *Counter) (uint64, error)
 func SeedsCounterPoint(from Point) uint64
@@ -1818,6 +1817,12 @@ type RightU8 struct {
 }
 func (self RightU8) Equal(other RightU8) bool
 func (self RightU8) GoString() string
+type RoutePartsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func RouteParts(route string) (*RoutePartsIterator, error)
+func (self *RoutePartsIterator) Close() error
+func (self *RoutePartsIterator) Next() (*string, error)
 type Scan interface {
 	Scan(payload []byte, rest *[]byte) uint64
 }
@@ -1841,6 +1846,12 @@ func NewSeat(mark *Mark, row uint32) (Seat, error)
 func (self Seat) Count() (uint64, error)
 func (self Seat) Equal(other Seat) (bool, error)
 func (self Seat) GoString() string
+type SectionsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func Sections(entries []p_rt.Tuple2[string, *p_serdejson.Json]) (*SectionsIterator, error)
+func (self *SectionsIterator) Close() error
+func (self *SectionsIterator) Next() (*p_rt.Tuple2[string, *p_serdejson.Json], error)
 type Sensor interface {
 	Read() uint32
 	Interface() uint8
@@ -1990,6 +2001,25 @@ const (
 )
 func (self Status) Equal(other Status) bool
 func (self Status) GoString() string
+type Steps struct {
+	Handle_ *p_rt.Handle_
+}
+func StepsDefault() *Steps
+func (self *Steps) Close() error
+func (self *Steps) Cursor() (*StepsCursorIterator, error)
+func (self *Steps) Filtered() (*StepsFilteredIterator, error)
+func (self *Steps) Pulls() (uint32, error)
+func (self *Steps) Trace() (uint32, error)
+type StepsCursorIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepsCursorIterator) Close() error
+func (self *StepsCursorIterator) Next() (*uint32, error)
+type StepsFilteredIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepsFilteredIterator) Close() error
+func (self *StepsFilteredIterator) Next() (*uint32, error)
 type Stretch interface {
 	Stretch() uint
 }
@@ -2061,11 +2091,16 @@ func NewTrail(points []Point, names []string) (*Trail, error)
 func (self *Trail) Beyond(x int32) ([]Point, error)
 func (self *Trail) Bytes() (p_rt.Bytes, error)
 func (self *Trail) Close() error
-func (self *Trail) Drain() ([]Label, error)
+func (self *Trail) Drain() (*TrailDrainIterator, error)
 func (self *Trail) Iter() ([]Point, error)
 func (self *Trail) Labels() ([]Label, error)
 func (self *Trail) Names() ([]string, error)
 func (self *Trail) Points() ([]Point, error)
+type TrailDrainIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *TrailDrainIterator) Close() error
+func (self *TrailDrainIterator) Next() (*Label, error)
 type Turner interface {
 	By() uint64
 	Once() uint64

@@ -1398,7 +1398,7 @@ final class Trail extends _Object {
 	List<String> names();
 	List<Point> beyond(int x);
 	typed.Uint8List bytes();
-	List<Label> drain();
+	TrailDrainIterator drain();
 }
 final class Worker extends _Object {
 	factory Worker(int id);
@@ -1657,6 +1657,13 @@ final class Stack extends _Object {
 	U64 depthPastWrapU32(WrapU32 from);
 	U64 depthPastPolarPoint(PolarPoint from);
 }
+final class Steps extends _Object {
+	factory Steps.default_();
+	int pulls();
+	StepsFilteredIterator filtered();
+	StepsCursorIterator cursor();
+	int trace();
+}
 final class Refusal extends _Object implements Exception {
 	@override String toString();
 	String debug();
@@ -1792,6 +1799,21 @@ final class TlsResolver extends _Object {
 	TlsResolver clone();
 }
 final class TlsCodec extends _Object {
+}
+final class SectionsIterator extends _Object {
+	(String, Json)? next();
+}
+final class RoutePartsIterator extends _Object {
+	String? next();
+}
+final class TrailDrainIterator extends _Object {
+	Label? next();
+}
+final class StepsFilteredIterator extends _Object {
+	int? next();
+}
+final class StepsCursorIterator extends _Object {
+	int? next();
 }
 final class Spawned extends _Object {
 	factory Spawned(int Function() task);
@@ -2125,7 +2147,7 @@ U64 longest(List<String> words);
 String encode(Json value);
 Json tagged(Json doc, String tag);
 List<(String, Json)> entries(List<(String, Json)> entries, String tag);
-List<(String, Json)> sections(List<(String, Json)> entries);
+SectionsIterator sections(List<(String, Json)> entries);
 Instant now();
 Instant later(Instant at, RustDuration by);
 RustDuration since(Instant later, Instant earlier);
@@ -2134,6 +2156,7 @@ Level? louder(Level? filter);
 String spell(Level? filter);
 List<String> get greetings;
 typed.Uint32List get primes;
+RoutePartsIterator routeParts(String route);
 List<Counter> numbered(List<String> names);
 (SocketAddrV4, SocketAddrV6) nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 (Ipv4Addr, Ipv6Addr) nextIps(Ipv4Addr v4, Ipv6Addr v6);

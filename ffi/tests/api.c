@@ -1439,10 +1439,14 @@ static int statuses(void) {
 			fprintf(stderr, "a drop during a cursor wrote %d\n", status);
 			failed = 1;
 		}
-		DISCARD(api_Steps_cursor_iterator_next(cursor, NULL));
+		api_option_u32 first = api_Steps_cursor_iterator_next(cursor, NULL);
+		if (!first.some || first.value != 1) {
+			fprintf(stderr, "the first cursor step did not yield 1\n");
+			failed = 1;
+		}
 		api_Steps_cursor_iterator_drop(cursor, NULL);
 		status = 0;
-		DISCARD(api_Steps_cursor_iterator_next(cursor, &status));
+		(void)api_Steps_cursor_iterator_next(cursor, &status);
 		if (status != API_STATUS_MOVED || api_Steps_trace(steps, NULL) != 19) {
 			fprintf(stderr, "closing the cursor did not release its receiver after drop\n");
 			failed = 1;

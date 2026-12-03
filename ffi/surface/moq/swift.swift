@@ -1757,6 +1757,7 @@ public struct Path: ~Copyable, @unchecked Sendable {
 	@inlinable public func hasPrefix(_ prefix: borrowing Path) throws -> Swift.Bool
 	@inlinable public func stripPrefix(_ prefix: borrowing Path) throws -> Path?
 	@inlinable public func head(_ n: Swift.UInt) throws -> Path?
+	@inlinable public func parts() throws -> PathPartsIterator
 	@inlinable public func asStr() throws -> Swift.String
 	@inlinable public static func empty() -> Path
 	@inlinable public func isEmpty() throws -> Swift.Bool
@@ -3319,8 +3320,8 @@ public struct HangCatalogAudio: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogAudioConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogAudioConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
-	@inlinable public func enabled() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
-	@inlinable public func ranked() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
+	@inlinable public func enabled() throws -> HangCatalogAudioEnabledIterator
+	@inlinable public func ranked() throws -> HangCatalogAudioRankedIterator
 }
 public struct HangCatalogAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3549,8 +3550,8 @@ public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogVideoConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogVideoConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
-	@inlinable public func enabled() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
-	@inlinable public func ranked() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
+	@inlinable public func enabled() throws -> HangCatalogVideoEnabledIterator
+	@inlinable public func ranked() throws -> HangCatalogVideoRankedIterator
 	@inlinable public mutating func setProperties(_ properties: consuming HangCatalogVideoProperties) throws
 }
 public struct HangCatalogVideoProperties: ~Copyable, @unchecked Sendable {
@@ -6021,7 +6022,7 @@ public struct MuxCatalogHangExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing MuxCatalogHangExtra, b: borrowing MuxCatalogHangExtra) throws -> Swift.Bool
 	@inlinable public static func `default`() -> MuxCatalogHangExtra
 	@inlinable public func get(_ name: Swift.String) throws -> Json?
-	@inlinable public func iter() throws -> UniqueArray<TupleStringJson>
+	@inlinable public func iter() throws -> MuxCatalogHangExtraIterIterator
 	@inlinable public func len() throws -> Swift.UInt
 	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public mutating func set(_ name: Swift.String, _ value: consuming Json) throws
@@ -7389,6 +7390,27 @@ public struct RustlsCompressionCache: ~Copyable, @unchecked Sendable {
 public struct RustlsCryptoProvider: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> RustlsCryptoProvider
 }
+public struct PartsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.String?
+}
+public struct PathPartsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.String?
+}
+public struct HangCatalogAudioEnabledIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringHangCatalogAudioConfig?
+}
+public struct HangCatalogAudioRankedIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringHangCatalogAudioConfig?
+}
+public struct HangCatalogVideoEnabledIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringHangCatalogVideoConfig?
+}
+public struct HangCatalogVideoRankedIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringHangCatalogVideoConfig?
+}
+public struct MuxCatalogHangExtraIterIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringJson?
+}
 public protocol TransportMetrics: Sendable {}
 public struct StringError: Swift.Error, CustomStringConvertible {
 	public let error: Swift.String
@@ -7468,6 +7490,7 @@ public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable public var IMPLEMENTATION: Swift.String { get }
 @inlinable public var ALPNS: [Swift.String] { get }
 @inlinable public func escape(_ content: Swift.String) -> Swift.String
+@inlinable public func parts(_ path: Swift.String) -> PartsIterator
 @inlinable public func unescape(_ segment: Swift.String) -> Swift.String
 @inlinable public func clockNow() -> ClockInstant
 @inlinable public func clockWall() -> ClockWall

@@ -63,12 +63,12 @@ type CatalogAudio struct {
 func CatalogAudioDefault() *CatalogAudio
 func (self *CatalogAudio) Clone() (*CatalogAudio, error)
 func (self *CatalogAudio) Close() error
-func (self *CatalogAudio) Enabled() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
+func (self *CatalogAudio) Enabled() (*CatalogAudioEnabledIterator, error)
 func (self *CatalogAudio) Equal(other *CatalogAudio) (bool, error)
 func (self *CatalogAudio) GoString() string
 func (self *CatalogAudio) Insert(name string, config *CatalogAudioConfig) error
 func (self *CatalogAudio) IsEmpty() (bool, error)
-func (self *CatalogAudio) Ranked() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
+func (self *CatalogAudio) Ranked() (*CatalogAudioRankedIterator, error)
 func (self *CatalogAudio) Remove(name string) (*CatalogAudioConfig, error)
 func (self *CatalogAudio) RenditionsGet() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
 func (self *CatalogAudio) RenditionsSet(value []p_rt.Tuple2[string, *CatalogAudioConfig]) error
@@ -186,6 +186,11 @@ func (self *CatalogAudioConfig) TrackGet() (*string, error)
 func (self *CatalogAudioConfig) TrackSet(value *string) error
 func (self *CatalogAudioConfig) WarmupGet() (*p_rt.Duration, error)
 func (self *CatalogAudioConfig) WarmupSet(value *p_rt.Duration) error
+type CatalogAudioEnabledIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *CatalogAudioEnabledIterator) Close() error
+func (self *CatalogAudioEnabledIterator) Next() (*p_rt.Tuple2[string, *CatalogAudioConfig], error)
 type CatalogAudioLayout interface {
 	String() string
 	GoString() string
@@ -202,6 +207,11 @@ type CatalogAudioLayoutUnknown struct {
 func (self CatalogAudioLayoutUnknown) Equal(other CatalogAudioLayout) (bool, error)
 func (self CatalogAudioLayoutUnknown) GoString() string
 func (self CatalogAudioLayoutUnknown) String() string
+type CatalogAudioRankedIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *CatalogAudioRankedIterator) Close() error
+func (self *CatalogAudioRankedIterator) Next() (*p_rt.Tuple2[string, *CatalogAudioConfig], error)
 type CatalogAv1 struct {
 	Profile uint8
 	Level uint8
@@ -633,14 +643,14 @@ func (self *CatalogVideo) Clone() (*CatalogVideo, error)
 func (self *CatalogVideo) Close() error
 func (self *CatalogVideo) DisplayGet() (*CatalogDisplay, error)
 func (self *CatalogVideo) DisplaySet(value *CatalogDisplay) error
-func (self *CatalogVideo) Enabled() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
+func (self *CatalogVideo) Enabled() (*CatalogVideoEnabledIterator, error)
 func (self *CatalogVideo) Equal(other *CatalogVideo) (bool, error)
 func (self *CatalogVideo) FlipGet() (*bool, error)
 func (self *CatalogVideo) FlipSet(value *bool) error
 func (self *CatalogVideo) GoString() string
 func (self *CatalogVideo) Insert(name string, config *CatalogVideoConfig) error
 func (self *CatalogVideo) IsEmpty() (bool, error)
-func (self *CatalogVideo) Ranked() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
+func (self *CatalogVideo) Ranked() (*CatalogVideoRankedIterator, error)
 func (self *CatalogVideo) Remove(name string) (*CatalogVideoConfig, error)
 func (self *CatalogVideo) RenditionsGet() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
 func (self *CatalogVideo) RenditionsSet(value []p_rt.Tuple2[string, *CatalogVideoConfig]) error
@@ -760,6 +770,11 @@ func (self *CatalogVideoConfig) StereoGet() (*CatalogStereo, error)
 func (self *CatalogVideoConfig) StereoSet(value *CatalogStereo) error
 func (self *CatalogVideoConfig) TrackGet() (*string, error)
 func (self *CatalogVideoConfig) TrackSet(value *string) error
+type CatalogVideoEnabledIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *CatalogVideoEnabledIterator) Close() error
+func (self *CatalogVideoEnabledIterator) Next() (*p_rt.Tuple2[string, *CatalogVideoConfig], error)
 type CatalogVideoProperties struct {
 	Handle_ *p_rt.Handle_
 }
@@ -774,6 +789,11 @@ func (self *CatalogVideoProperties) FlipSet(value *bool) error
 func (self *CatalogVideoProperties) GoString() string
 func (self *CatalogVideoProperties) RotationGet() (*float64, error)
 func (self *CatalogVideoProperties) RotationSet(value *float64) error
+type CatalogVideoRankedIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *CatalogVideoRankedIterator) Close() error
+func (self *CatalogVideoRankedIterator) Next() (*p_rt.Tuple2[string, *CatalogVideoConfig], error)
 type CatalogVp9 struct {
 	Profile uint8
 	Level uint8
@@ -1355,10 +1375,15 @@ func (self *CatalogHangExtra) Equal(other *CatalogHangExtra) (bool, error)
 func (self *CatalogHangExtra) Get(name string) (*p_serdejson.Json, error)
 func (self *CatalogHangExtra) GoString() string
 func (self *CatalogHangExtra) IsEmpty() (bool, error)
-func (self *CatalogHangExtra) Iter() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
+func (self *CatalogHangExtra) Iter() (*CatalogHangExtraIterIterator, error)
 func (self *CatalogHangExtra) Len() (uint, error)
 func (self *CatalogHangExtra) Remove(name string) (*p_serdejson.Json, error)
 func (self *CatalogHangExtra) Set(name string, value *p_serdejson.Json) error
+type CatalogHangExtraIterIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *CatalogHangExtraIterIterator) Close() error
+func (self *CatalogHangExtraIterIterator) Next() (*p_rt.Tuple2[string, *p_serdejson.Json], error)
 type CatalogMsfConsumer struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6103,6 +6128,7 @@ func (self *Path) IsEmpty() (bool, error)
 func (self *Path) Join(other_ *Path) (*Path, error)
 func (self *Path) Len() (uint, error)
 func (self *Path) PartialCompare(other *Path) (int, bool, error)
+func (self *Path) Parts() (*PathPartsIterator, error)
 func (self *Path) Relative(base *Path) (*PathRelative, error)
 func (self *Path) Resolve(rel *PathRelative) (*Path, error)
 func (self *Path) String() string
@@ -6118,6 +6144,11 @@ func (self PathError) Equal(other PathError) bool
 func (self PathError) Error() string
 func (self PathError) GoString() string
 func (self PathError) String() string
+type PathPartsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *PathPartsIterator) Close() error
+func (self *PathPartsIterator) Next() (*string, error)
 type PathRelative struct {
 	Handle_ *p_rt.Handle_
 }
@@ -7559,6 +7590,12 @@ func (self InvalidPatternTooManySegments) Equal(other InvalidPattern) (bool, err
 func (self InvalidPatternTooManySegments) Error() string
 func (self InvalidPatternTooManySegments) GoString() string
 func (self InvalidPatternTooManySegments) String() string
+type PartsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func Parts(path string) (*PartsIterator, error)
+func (self *PartsIterator) Close() error
+func (self *PartsIterator) Next() (*string, error)
 type Pattern struct {
 	Handle_ *p_rt.Handle_
 }

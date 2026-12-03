@@ -1191,7 +1191,7 @@ public struct Trail: ~Copyable, @unchecked Sendable {
 	@inlinable public func names() throws -> [Swift.String]
 	@inlinable public func beyond(_ x: Swift.Int32) throws -> [Point]
 	@inlinable public func bytes() throws -> Bytes
-	@inlinable public mutating func drain() throws -> [Label]
+	@inlinable public mutating func drain() throws -> TrailDrainIterator
 }
 public struct Worker: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ id: Swift.UInt32) throws -> Worker
@@ -1454,6 +1454,13 @@ public struct Stack: ~Copyable, @unchecked Sendable {
 	@inlinable public func depthPastWrapU32(_ from: WrapU32) throws -> Swift.UInt64
 	@inlinable public func depthPastPolarPoint(_ from: PolarPoint) throws -> Swift.UInt64
 }
+public struct Steps: ~Copyable, @unchecked Sendable {
+	@inlinable public static func `default`() -> Steps
+	@inlinable public func pulls() throws -> Swift.UInt32
+	@inlinable public func filtered() throws -> StepsFilteredIterator
+	@inlinable public mutating func cursor() throws -> StepsCursorIterator
+	@inlinable public func trace() throws -> Swift.UInt32
+}
 public final class Refusal: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1587,6 +1594,21 @@ public struct TlsResolver: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TlsResolver
 }
 public struct TlsCodec: ~Copyable, @unchecked Sendable {}
+public struct SectionsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> TupleStringJson?
+}
+public struct RoutePartsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.String?
+}
+public struct TrailDrainIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Label?
+}
+public struct StepsFilteredIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+}
+public struct StepsCursorIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+}
 public struct Spawned: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ task: @escaping @Sendable () -> Swift.UInt32) throws -> Spawned
 	@inlinable public consuming func join() throws -> Swift.UInt32
@@ -1919,7 +1941,7 @@ public let WORD: Swift.UInt
 @inlinable public func encode(_ value: borrowing Json) throws -> Swift.String
 @inlinable public func tagged(_ doc: consuming Json, _ tag: Swift.String) throws -> Json
 @inlinable public func entries(_ entries: consuming UniqueArray<TupleStringJson>, _ tag: Swift.String) throws -> UniqueArray<TupleStringJson>
-@inlinable public func sections(_ entries: consuming UniqueArray<TupleStringJson>) throws -> UniqueArray<TupleStringJson>
+@inlinable public func sections(_ entries: consuming UniqueArray<TupleStringJson>) throws -> SectionsIterator
 @inlinable public func now() -> Instant
 @inlinable public func later(_ at: Instant, _ by: RustDuration) -> Instant
 @inlinable public func since(_ later: Instant, _ earlier: Instant) -> RustDuration
@@ -1928,6 +1950,7 @@ public let WORD: Swift.UInt
 @inlinable public func spell(_ filter: Level?) -> Swift.String
 @inlinable public var GREETINGS: [Swift.String] { get }
 @inlinable public var PRIMES: [Swift.UInt32] { get }
+@inlinable public func routeParts(_ route: Swift.String) -> RoutePartsIterator
 @inlinable public func numbered(_ names: [Swift.String]) -> UniqueArray<Counter>
 @inlinable public func nexts(_ v4: SocketAddrV4, _ v6: SocketAddrV6) -> (SocketAddrV4, SocketAddrV6)
 @inlinable public func nextIps(_ v4: Ipv4Addr, _ v6: Ipv6Addr) -> (Ipv4Addr, Ipv6Addr)
