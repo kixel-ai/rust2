@@ -24,8 +24,9 @@ layout with its own `config.json`. Planning never writes to the repository or it
 - **Change**: a code file that differs from the archive's copy, is missing, ships now when the
   archive lacks it, or no longer ships though the archive holds it, skipping docs (`README*`,
   `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`, `benches/`, `examples/`, `Cargo.lock`, and
-  `.rust2-release.json`; `cargo package --list` runs only when a new file, a manifest edit, or a
-  `.gitignore` edit could change what ships. Or a published manifest field differs, as `cargo
+  `.rust2-release.json`; `cargo package --list` runs only when a new file, a manifest edit, a
+  `.gitignore` edit, or a root edit to an `include` or `exclude` the crate inherits could change
+  what ships. Or a published manifest field differs, as `cargo
   metadata` reads both sides: a normal or build dependency, a feature, the edition,
   `rust-version`, `links`, or a packaged target. The working tree counts, uncommitted and
   untracked files included. A change is a patch.
@@ -37,7 +38,9 @@ layout with its own `config.json`. Planning never writes to the repository or it
   `[workspace.package]` key (`include` and `exclude` when the listing differs) or a
   `[workspace.dependencies]` entry that still differs in the crate's comparison and that the crate
   inherited at that commit or inherits now. Root keys compare as Cargo reads them: `_` and `-`
-  alike, omitted `default-features` as `true`, equivalent requirements equal, `path` ignored.
+  alike, omitted `default-features` as `true`, requirements accepting the same versions equal (`0.1`
+  and `^0.1.0`), `path` ignored. A crate moved since its release also takes commits from the
+  directory its archive's `.cargo_vcs_info.json` names.
 - **Conservative attribution**: an unchanged crate never takes a breaking floor, and a clean
   revert plans nothing. Attribution is by key, not value, so a breaking edit, its revert, and a
   different surviving edit to the same file, listing, manifest, or inherited key in one window

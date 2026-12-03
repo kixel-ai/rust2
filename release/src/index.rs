@@ -158,11 +158,13 @@ fn dl(template: &str, name: &str, entry: &Entry) -> String {
 	if !markers.iter().any(|m| template.contains(m)) {
 		return format!("{}/{name}/{}/download", template.trim_end_matches('/'), entry.vers);
 	}
-	let prefix = |name: &str| {
-		path(name)
-			.rsplit_once('/')
-			.map(|(dir, _)| dir.to_string())
-			.unwrap_or_default()
+	// The index's own paths are lowercase; `{prefix}` keeps the name's case and
+	// `{lowerprefix}` does not, as Cargo expands them.
+	let prefix = |name: &str| match name.len() {
+		1 => "1".to_string(),
+		2 => "2".to_string(),
+		3 => format!("3/{}", &name[..1]),
+		_ => format!("{}/{}", &name[..2], &name[2..4]),
 	};
 	template
 		.replace("{crate}", name)
@@ -220,7 +222,7 @@ mod tests {
 				"Moq-Relay",
 				&entry
 			),
-			"https://m/mo/q-/mo/q-/Moq-Relay-0.17.19.crate?ab"
+			"https://m/Mo/q-/mo/q-/Moq-Relay-0.17.19.crate?ab"
 		);
 	}
 

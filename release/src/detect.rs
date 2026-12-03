@@ -160,14 +160,21 @@ impl Repo<'_> {
 		let base = self.tag(&krate.name, version)?;
 		let dir = relative(self.root, &krate.dir)?;
 		let spec = if dir.is_empty() { ".".to_string() } else { dir.clone() };
-		let ours = |path: &str| -> Option<String> {
+		// Where the crate lived when it shipped, as Cargo recorded it, so commits from before a
+		// move still count.
+		let shipped_from = path_in_vcs(&baseline.dir)?.filter(|old| *old != dir);
+		let within = |dir: &str, path: &str| -> Option<String> {
 			let inner = if dir.is_empty() {
 				path
 			} else {
-				path.strip_prefix(&dir)?.strip_prefix('/')?
+				path.strip_prefix(dir)?.strip_prefix('/')?
 			};
-			let nested = nested.iter().any(|n| krate.dir.join(inner).starts_with(n));
-			(!inner.is_empty() && !nested).then(|| inner.to_string())
+			Some(inner.to_string())
+		};
+		let ours = |path: &str| -> Option<String> {
+			let inner = within(&dir, path).or_else(|| within(shipped_from.as_deref()?, path))?;
+			let nested = nested.iter().any(|n| krate.dir.join(&inner).starts_with(n));
+			(!inner.is_empty() && !nested).then_some(inner)
 		};
 		let mut changes = Changes::default();
 
@@ -183,7 +190,15 @@ impl Repo<'_> {
 						files.insert(inner.clone());
 					}
 				}
-				Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+				// Gone, or replaced by a directory, or under a directory a file replaced.
+				Err(e)
+					if matches!(
+						e.kind(),
+						std::io::ErrorKind::NotFound
+							| std::io::ErrorKind::IsADirectory
+							| std::io::ErrorKind::NotADirectory
+					) =>
+				{
 					files.insert(inner.clone());
 				}
 				Err(e) => return Err(e).with_context(|| format!("reading {}", krate.dir.join(inner).display())),
@@ -201,12 +216,23 @@ impl Repo<'_> {
 				.lines()
 				.map(str::to_string),
 		);
-		let relist = touched.iter().any(|path| {
-			let inner = ours(path);
-			inner.as_deref().is_some_and(|inner| {
-				(code(inner) && !generated(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
-			}) || path.ends_with(".gitignore")
-		});
+		let manifest = manifest_path(&dir);
+		let root = manifest_path(&relative(self.root, self.workspace)?);
+		let current = inherited(&std::fs::read_to_string(krate.dir.join("Cargo.toml"))?)?;
+		// A root edit to an `include` or `exclude` the crate inherits moves its listing too.
+		let packaging = ["include", "exclude"].map(|key| Field::Package(key.into()));
+		let inherited_packaging = root != manifest && packaging.iter().any(|f| current.covers(f)) && {
+			let now = workspace_fields(&std::fs::read_to_string(self.root.join(&root))?)?;
+			let then = workspace_fields(&self.show(&base, &root)?.unwrap_or_default())?;
+			packaging.iter().any(|f| current.covers(f) && now.get(f) != then.get(f))
+		};
+		let relist = inherited_packaging
+			|| touched.iter().any(|path| {
+				let inner = ours(path);
+				inner.as_deref().is_some_and(|inner| {
+					(code(inner) && !generated(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
+				}) || path.ends_with(".gitignore")
+			});
 		// Whether what ships differs from the archive's listing, which a manifest or `.gitignore`
 		// edit can move.
 		let mut listing_moved = false;
@@ -232,14 +258,7 @@ impl Repo<'_> {
 		// nothing differing, but a breaking edit, its revert, and a different surviving edit to
 		// the same file, listing, manifest, or inherited key in one window still count the
 		// breaking commit, opening one human-reviewed Release PR rather than missing one.
-		let manifest = manifest_path(&dir);
-		let root = manifest_path(&relative(self.root, self.workspace)?);
 		let follow_root = root != manifest && !differ.is_empty();
-		let current = if follow_root {
-			inherited(&std::fs::read_to_string(krate.dir.join("Cargo.toml"))?)?
-		} else {
-			Inherits::default()
-		};
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let range = format!("{base}..HEAD");
 		let mut args = vec![
@@ -251,6 +270,9 @@ impl Repo<'_> {
 			"--",
 			&spec,
 		];
+		if let Some(old) = &shipped_from {
+			args.push(old);
+		}
 		if follow_root {
 			args.push(&root);
 		}
@@ -312,6 +334,91 @@ impl Repo<'_> {
 	}
 }
 
+/// Where an unpacked archive's crate lived in its repository, from `.cargo_vcs_info.json`.
+fn path_in_vcs(archive: &Path) -> Result<Option<String>> {
+	let info = match std::fs::read(archive.join(".cargo_vcs_info.json")) {
+		Ok(info) => info,
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+		Err(e) => return Err(e).context("reading .cargo_vcs_info.json"),
+	};
+	let info: serde_json::Value = serde_json::from_slice(&info).context("parsing .cargo_vcs_info.json")?;
+	Ok(info
+		.get("path_in_vcs")
+		.and_then(serde_json::Value::as_str)
+		.map(str::to_string))
+}
+
+/// The versions a requirement accepts, spelled one way: `0.1` and `^0.1.0` alike. A
+/// requirement naming a prerelease keeps its own spelling, since prereleases match only
+/// within their comparator's `MAJOR.MINOR.PATCH`.
+fn range(req: &VersionReq) -> String {
+	use semver::Op;
+	if req.comparators.iter().any(|c| !c.pre.is_empty()) {
+		return req.to_string();
+	}
+	// Each bound is a version and whether it is inclusive; none is unbounded.
+	let mut lower: Option<(Version, bool)> = None;
+	let mut upper: Option<(Version, bool)> = None;
+	let v = |major, minor, patch| Version::new(major, minor, patch);
+	for c in &req.comparators {
+		let (major, minor, patch) = (c.major, c.minor, c.patch);
+		// The first version past the comparator's precision: `1` to 2.0.0, `1.2` to 1.3.0.
+		let next = match (minor, patch) {
+			(None, _) => v(major + 1, 0, 0),
+			(Some(minor), None) => v(major, minor + 1, 0),
+			(Some(minor), Some(patch)) => v(major, minor, patch + 1),
+		};
+		let floor = v(major, minor.unwrap_or(0), patch.unwrap_or(0));
+		let (lo, hi) = match c.op {
+			Op::Exact | Op::Wildcard => (Some((floor, true)), Some((next, false))),
+			Op::Greater => (Some((next, true)), None),
+			Op::GreaterEq => (Some((floor, true)), None),
+			Op::Less => (None, Some((floor, false))),
+			Op::LessEq => (None, Some((next, false))),
+			Op::Tilde => (
+				Some((floor, true)),
+				Some((
+					if minor.is_none() {
+						v(major + 1, 0, 0)
+					} else {
+						v(major, minor.unwrap_or(0) + 1, 0)
+					},
+					false,
+				)),
+			),
+			Op::Caret => {
+				let hi = match (major, minor, patch) {
+					(0, None, _) => v(1, 0, 0),
+					(0, Some(0), None) => v(0, 1, 0),
+					(0, Some(0), Some(patch)) => v(0, 0, patch + 1),
+					(0, Some(minor), _) => v(0, minor + 1, 0),
+					(major, ..) => v(major + 1, 0, 0),
+				};
+				(Some((floor, true)), Some((hi, false)))
+			}
+			_ => return req.to_string(),
+		};
+		if let Some(lo) = lo
+			&& lower.as_ref().is_none_or(|l| lo.0 > l.0)
+		{
+			lower = Some(lo);
+		}
+		if let Some(hi) = hi
+			&& upper.as_ref().is_none_or(|u| hi.0 < u.0)
+		{
+			upper = Some(hi);
+		}
+	}
+	let lower = lower.map_or_else(
+		|| "*".to_string(),
+		|(l, inclusive)| format!("{}{l}", if inclusive { ">=" } else { ">" }),
+	);
+	let upper = upper.map_or_else(String::new, |(u, inclusive)| {
+		format!(", {}{u}", if inclusive { "<=" } else { "<" })
+	});
+	format!("{lower}{upper}")
+}
+
 /// The manifest in `dir`, both relative to the repository.
 fn manifest_path(dir: &str) -> String {
 	if dir.is_empty() {
@@ -356,7 +463,7 @@ fn workspace_fields(root: &str) -> Result<BTreeMap<Field, toml::Value>> {
 		if let Some(toml::Value::String(version)) = dep.get_mut("version")
 			&& let Ok(req) = VersionReq::parse(version)
 		{
-			*version = req.to_string();
+			*version = range(&req);
 		}
 		dep.entry("default-features").or_insert(true.into());
 		if let toml::Value::Array(features) = dep.entry("features").or_insert(toml::Value::Array(Vec::new())) {
@@ -426,7 +533,7 @@ fn shipped(dep: &Dep) -> Shipped {
 	Shipped {
 		key: dep.rename.clone().unwrap_or_else(|| dep.package.clone()),
 		package: dep.package.clone(),
-		req: VersionReq::parse(&dep.req).map_or_else(|_| dep.req.clone(), |r| r.to_string()),
+		req: VersionReq::parse(&dep.req).map_or_else(|_| dep.req.clone(), |r| range(&r)),
 		kind: dep.kind.clone(),
 		optional: dep.optional,
 		default_features: dep.default_features,
@@ -453,12 +560,19 @@ pub fn compare(now: &Crate, was: &Crate) -> (Vec<String>, BTreeSet<Field>) {
 	let deps = |c: &Crate| -> BTreeSet<Shipped> { c.deps.iter().filter(|d| d.kind != "dev").map(shipped).collect() };
 	let (current, before) = (deps(now), deps(was));
 	for dep in current.symmetric_difference(&before) {
-		let what = if current.contains(dep) { "now" } else { "was" };
+		let (what, side) = if current.contains(dep) {
+			("now", now)
+		} else {
+			("was", was)
+		};
 		let target = dep.target.as_deref().map(|t| format!(" for {t}")).unwrap_or_default();
-		changes.push(format!(
-			"dependency {} {what} {} ({}{target})",
-			dep.key, dep.req, dep.kind
-		));
+		// The requirement as the manifest spells it, not the range it compares as.
+		let req = side
+			.deps
+			.iter()
+			.find(|d| shipped(d) == *dep)
+			.map_or(dep.req.as_str(), |d| d.req.as_str());
+		changes.push(format!("dependency {} {what} {req} ({}{target})", dep.key, dep.kind));
 		fields.insert(Field::Dep(dep.key.clone()));
 	}
 	let features = |c: &Crate| -> BTreeMap<String, Vec<String>> {
@@ -645,6 +759,23 @@ mod tests {
 				.collect::<Vec<_>>(),
 			[&Field::Package("rust-version".into())]
 		);
+	}
+
+	#[test]
+	fn requirements_compare_as_ranges() {
+		let r = |req: &str| range(&VersionReq::parse(req).unwrap());
+		assert_eq!(r("0.1"), r("^0.1.0"));
+		assert_eq!(r("0.1"), r("~0.1"));
+		assert_eq!(r("0.1"), r(">=0.1.0, <0.2.0"));
+		assert_eq!(r("0.1"), r("0.1.*"));
+		assert_eq!(r("=1.2"), r("~1.2.0"));
+		assert_eq!(r("1"), r(">=1.0.0, <2"));
+		assert_eq!(r("0.0.3"), r("=0.0.3"));
+		assert_eq!(r("<=1.2"), r("<1.3.0"));
+		assert_eq!(r(">1.2"), r(">=1.3.0"));
+		assert_ne!(r("0.1"), r("0.1.1"));
+		assert_ne!(r("0.0"), r("0.0.0"));
+		assert_ne!(r("1.0.0-rc.1"), r("1.0.0"));
 	}
 
 	#[test]

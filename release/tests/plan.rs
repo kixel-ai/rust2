@@ -896,7 +896,10 @@ fn reverted_dependency_edit_still_marks_a_differing_dependency() {
 	fixture.commit("feat!: enable one's defaults", "");
 	fixture.edit("Cargo.toml", &root);
 	fixture.commit("revert: keep one's defaults off", "");
-	fixture.edit("Cargo.toml", &root.replace("version = \"0.1.0\"", "version = \"0.1\""));
+	fixture.edit(
+		"Cargo.toml",
+		&root.replace("version = \"0.1.0\"", "version = \">=0.1.0, <0.2.5\""),
+	);
 	fixture.commit("chore: loosen one's requirement", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "0.2.0", "minor"), ("one", "0.1.0", "none")]);
@@ -1015,5 +1018,79 @@ fn root_raise_adopted_later_through_inheritance() {
 	assert_eq!(
 		subjects,
 		["chore(alpha): inherit the msrv", "chore(msrv)!: require Rust 1.90"]
+	);
+}
+
+#[test]
+fn respelled_requirement_is_no_change() {
+	let fixture = Fixture::new(
+		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\" }\n",
+		&[
+			("one", "0.1.0", ""),
+			("alpha", "0.1.0", "[dependencies]\none.workspace = true\n"),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("version = \"0.1.0\"", "version = \"0.1\""));
+	fixture.commit("feat!: respell one's requirement", "");
+	expect(&fixture.plan(), &[("alpha", "0.1.0", "none"), ("one", "0.1.0", "none")]);
+}
+
+#[test]
+fn root_include_edit_relists_an_inheriting_crate() {
+	let fixture = Fixture::new(
+		"[workspace.package]\ninclude = [\"/src\", \"/assets\"]\n",
+		&[("alpha", "0.1.0", "include.workspace = true\n")],
+	);
+	fixture.edit("alpha/assets/table.bin", "data\n");
+	fixture.commit("chore(alpha): add the table", "");
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace(", \"/assets\"", ""));
+	fixture.commit("feat!: stop shipping assets", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["assets/table.bin"]));
+}
+
+#[test]
+fn breaking_commit_before_a_move_still_counts() {
+	let fixture = chain();
+	fixture.edit("alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("refactor(alpha)!: rename f", "");
+	move_alpha(&fixture, false);
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.2.0", "minor"),
+			("beta", "0.1.1", "patch"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	assert_eq!(
+		krate(&plan, "alpha")["commits"][1]["subject"],
+		"refactor(alpha)!: rename f"
+	);
+}
+
+#[test]
+fn file_replaced_by_a_directory_is_a_change() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.edit("alpha/data/table", "one\n");
+	fixture.edit("alpha/data/list/a", "a\n");
+	fixture.commit("chore(alpha): add data", "");
+	fixture.publish();
+	std::fs::remove_file(fixture.root.join("alpha/data/table")).unwrap();
+	fixture.edit("alpha/data/table/part", "one\n");
+	std::fs::remove_dir_all(fixture.root.join("alpha/data/list")).unwrap();
+	fixture.edit("alpha/data/list", "a\n");
+	fixture.commit("fix(alpha): reshape data", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(
+		krate(&plan, "alpha")["changed_files"],
+		json!(["data/list", "data/list/a", "data/table", "data/table/part"])
 	);
 }
