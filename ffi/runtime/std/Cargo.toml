@@ -11,6 +11,15 @@ description = "The runtime every rust2-ffi export's glue shares"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 
+# Its own workspace on stable, apart from the exporter's nightly, so crates.io's build of it is
+# the one checked here.
+[workspace]
+resolver = "3"
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"
+
 [lib]
 path = "lib.rs"
 
@@ -27,12 +36,3 @@ bytes = "1.10.1"
 
 [lints]
 workspace = true
-
-# Its own workspace on stable, apart from the exporter's nightly, so crates.io's build of it is
-# the one checked here.
-[workspace]
-resolver = "3"
-
-[workspace.lints.clippy]
-# Every suppression says why, so the next lint audit can judge it.
-allow_attributes_without_reason = "warn"
