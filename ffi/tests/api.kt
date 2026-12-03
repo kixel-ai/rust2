@@ -228,14 +228,14 @@ fun readers() {
 		try {
 			val (tail, at) = tail(file, 5u)
 			println("tail ${tail.text()} $at")
-		} catch (e: StringException) {
+		} catch (e: IoErrorException) {
 			println("tail error ${e.error}")
 		}
 	}
 	// A seek from the start reaches the reader whole, past `Long.MAX_VALUE`, as `Cursor` takes one.
 	try {
 		println("sought ${seekTo(Far(), ULong.MAX_VALUE)}")
-	} catch (e: StringException) {
+	} catch (e: IoErrorException) {
 		println("sought error ${e.error}")
 	}
 }

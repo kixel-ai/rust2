@@ -2434,14 +2434,17 @@ export const i64FromF64 = (x: f64): i64 => wideFromF64(x, 64, true) as i64;
 export const u128FromF64 = (x: f64): u128 => wideFromF64(x, 128, false) as u128;
 /** `x as i128`. */
 export const i128FromF64 = (x: f64): i128 => wideFromF64(x, 128, true) as i128;
+// A wide integer held as a number may be JS's -0, as a narrow one's `%` or negation
+// leaves it, which each conversion to a float makes 0 with `+ 0`.
+
 /** `a as f64`: limbs' one sum is exact before it rounds. */
-export const u64ToF64 = (a: u64): f64 => (typeof a === "number" ? (a as number) : a.hi * 4294967296 + a.lo);
+export const u64ToF64 = (a: u64): f64 => (typeof a === "number" ? (a as number) + 0 : a.hi * 4294967296 + a.lo);
 /** `a as f64`: limbs' one sum is exact before it rounds. */
-export const i64ToF64 = (a: i64): f64 => (typeof a === "number" ? (a as number) : a.hi * 4294967296 + a.lo);
+export const i64ToF64 = (a: i64): f64 => (typeof a === "number" ? (a as number) + 0 : a.hi * 4294967296 + a.lo);
 /** `a as f64`: a bigint converts to the nearest double. */
-export const u128ToF64 = (a: u128): f64 => (typeof a === "number" ? (a as number) : Number(exact(a)));
+export const u128ToF64 = (a: u128): f64 => (typeof a === "number" ? (a as number) + 0 : Number(exact(a)));
 /** `a as f64`: a bigint converts to the nearest double. */
-export const i128ToF64 = (a: i128): f64 => (typeof a === "number" ? (a as number) : Number(exact(a)));
+export const i128ToF64 = (a: i128): f64 => (typeof a === "number" ? (a as number) + 0 : Number(exact(a)));
 
 /**
  * `v as f32` past 2^53: its top 53 bits, the last set if any bit below them is, which
@@ -2457,13 +2460,13 @@ function wideToF32(v: bigint): f32 {
 }
 
 /** `a as f32`: a safe integer is exact as a double, so rounds once. */
-export const u64ToF32 = (a: u64): f32 => (typeof a === "number" ? Math.fround(a) : wideToF32(exact(a)));
+export const u64ToF32 = (a: u64): f32 => (typeof a === "number" ? Math.fround(a + 0) : wideToF32(exact(a)));
 /** `a as f32`. */
-export const i64ToF32 = (a: i64): f32 => (typeof a === "number" ? Math.fround(a) : wideToF32(exact(a)));
+export const i64ToF32 = (a: i64): f32 => (typeof a === "number" ? Math.fround(a + 0) : wideToF32(exact(a)));
 /** `a as f32`. */
-export const u128ToF32 = (a: u128): f32 => (typeof a === "number" ? Math.fround(a) : wideToF32(exact(a)));
+export const u128ToF32 = (a: u128): f32 => (typeof a === "number" ? Math.fround(a + 0) : wideToF32(exact(a)));
 /** `a as f32`. */
-export const i128ToF32 = (a: i128): f32 => (typeof a === "number" ? Math.fround(a) : wideToF32(exact(a)));
+export const i128ToF32 = (a: i128): f32 => (typeof a === "number" ? Math.fround(a + 0) : wideToF32(exact(a)));
 
 /** The 32 bits of an integer from `shift`, a multiple of 32, without making a byte array. */
 export function intWord(value: number | Limbs, shift: number): number {

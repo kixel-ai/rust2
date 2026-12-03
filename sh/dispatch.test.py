@@ -76,9 +76,10 @@ class SelectTests(unittest.TestCase):
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
-            # The release builder's scripts are their own module, apart from the exporter's.
-            (["ffi/release/package.py"], ["lint", "quest", "release"]),
-            (["ffi/release/package.py", "ffi/src/lib.rs"], ["lint", "quest", "release", "ffi"]),
+            # Cargo fingerprints ffi's package files, including the release module's inputs.
+            (["ffi/release/package.py"], ["lint", "quest", "release", "ffi"]),
+            (["ffi/release/README.md"], ["lint", "quest", "release", "ffi"]),
+            (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             (["ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
@@ -138,9 +139,6 @@ class SelectTests(unittest.TestCase):
             "bench/generation/run.py",
             "README.md",
             ".claude/settings.json",
-            # A project's prose, which no build or test reads.
-            "ffi/FACADE.md",
-            "ffi/release/README.md",
         ):
             with self.subTest(path=path):
                 self.change(path)
@@ -178,8 +176,8 @@ class SelectTests(unittest.TestCase):
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
-            ("ffi/release/package.py\n", ["lint", "quest", "release"]),
-            ("ffi/FACADE.md\n", ["lint", "quest"]),
+            ("ffi/release/coverage-probe\n", ["lint", "quest", "release", "ffi"]),
+            ("ffi/FACADE.md\n", ["lint", "quest", "ffi"]),
             ("flake.nix\nffi/FACADE.md\n", SHARED),
             ("", ["lint", "quest"]),
         ):

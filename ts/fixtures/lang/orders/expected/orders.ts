@@ -237,7 +237,7 @@ export function sorted(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}), rs.le) ? 1 : 0, rs.iterIsSortedBy(rs.iterSlice(rs.byteSliceView(_12)), rs.le) ? 1 : 0, rs.sliceIsSorted(rs.sliceFrom(strings.items), rs.cmpLe(rs.cmpStr)) ? 1 : 0, rs.iterIsSortedBy(rs.iterMap(rs.iterSlice(strings.items), (a0: rs.String): rs.usize => {
 			return a0.len;
 		}), rs.le) ? 1 : 0, rs.iterIsSortedBy(rs.iterMap(rs.iterSlice(rs.byteSliceView(_12)), (_29: rs.u8): rs.f64 => {
-			return (_29 as rs.f64) / 3.0;
+			return (_29 + 0 as rs.f64) / 3.0;
 		}), rs.cmpLe(rs.f64PartialCmp)) ? 1 : 0)), undefined, true);
 		rs.drop(key);
 	}
@@ -603,7 +603,7 @@ export function part(tag: rs.usize, key: rs.u8): Part.Part {
 export function tuples(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _3: (a0: rs.u8) => rs.f64 = (b: rs.u8): rs.f64 => {
 		if (!(rs.u8Rem(b, 5) === 0)) {
-			return rs.u8Rem(b, 4) as rs.f64;
+			return rs.u8Rem(b, 4) + 0 as rs.f64;
 		}
 		return NaN;
 	};
@@ -738,7 +738,7 @@ export function tuples(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let back3 = s4.length;
 	const f4 = (_26: rs.u8): [rs.f64, rs.u8] => {
 		const b3: rs.u8 = _26;
-		return [rs.u8Rem(b3, 4) as rs.f64, b3] as [rs.f64, rs.u8];
+		return [rs.u8Rem(b3, 4) + 0 as rs.f64, b3] as [rs.f64, rs.u8];
 	};
 	const v3: rs.Vec<[rs.f64, rs.u8]> = rs.vecWithCapacity(back3 - front3, 16);
 	while (!(front3 >= back3)) {
@@ -942,7 +942,7 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _4: (a0: rs.u8) => rs.Result<rs.f64, rs.f64> = (b3: rs.u8): rs.Result<rs.f64, rs.f64> => {
 		let x2!: rs.f64;
 		if (!(rs.u8Rem(b3, 5) === 0)) {
-			x2 = rs.u8Rem(b3, 4) as rs.f64;
+			x2 = rs.u8Rem(b3, 4) + 0 as rs.f64;
 		} else {
 			x2 = NaN;
 		}
@@ -1076,7 +1076,7 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _296: (a0: rs.VecDeque<Part.Part>) => rs.VecDeque<rs.f64> = (d3: rs.VecDeque<Part.Part>): rs.VecDeque<rs.f64> => {
 				return rs.dequeFromVec(rs.iterToVec(rs.iterMap(rs.dequeIter(d3), (p2: Part.Part): rs.f64 => {
 					if (!(p2.key === 7)) {
-						return p2.key as rs.f64;
+						return p2.key + 0 as rs.f64;
 					}
 					return NaN;
 				}), undefined, 8, true), 8) as rs.VecDeque<rs.f64>;

@@ -70,6 +70,10 @@ const parsed = [
 
 const floatsMulAdds = mulAdds(Number.MAX_VALUE, 5e-324, 2 ** -52, op("floats::mul_adds"), double);
 
+/** `floats::int_zeros`' pairs of `i8`s as bytes: zeros, signs, and each end. */
+const small = [0, 1, -1, 2, -2, 3, -4, 5, 127, -128];
+const intZeros = small.flatMap((x) => small.map((y) => Uint8Array.of(...op("floats::int_zeros"), 0, x & 0xff, y & 0xff)));
+
 const [floatsAt, mulAddsAt] = [pick("floats::floats"), pick("floats::mul_adds")];
 
 export function within(input: Uint8Array, native: Uint8Array, translated: Uint8Array): boolean {
@@ -78,4 +82,4 @@ export function within(input: Uint8Array, native: Uint8Array, translated: Uint8A
 	return at === floatsAt && input[2] % 10 === 7 && ulpsWithin(8, native, translated);
 }
 
-export const cases: Uint8Array[] = [...floats, ...formats, ...parsed, ...floatsMulAdds];
+export const cases: Uint8Array[] = [...floats, ...formats, ...parsed, ...floatsMulAdds, ...intZeros];
