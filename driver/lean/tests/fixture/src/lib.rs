@@ -852,6 +852,11 @@ pub mod cases {
 				(self.nested[&k][&j], self.seeds[&j].0)
 			}
 
+			/// An `Entry` passed by reference, whose value type is not its key's.
+			pub fn seed_vacant(&mut self, k: u8) -> bool {
+				vacant(&self.seeds.entry(k))
+			}
+
 			/// Arguments that may panic, which Rust evaluates whether or not the key is there.
 			pub fn eager(&mut self, k: u8, f: Option<u16>, named: bool) -> (u16, u8) {
 				let s = self.seed::<3, 2>(k, f);
@@ -952,6 +957,10 @@ pub mod cases {
 				});
 				((log, seed), (was, primed.map(|p| p.0)))
 			}
+		}
+
+		fn vacant(e: &Entry<'_, u8, Seeded>) -> bool {
+			matches!(e, Entry::Vacant(_))
 		}
 
 		/// A `Default` written by hand that only a `mem::take` passed by name makes, after

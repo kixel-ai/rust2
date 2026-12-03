@@ -488,7 +488,9 @@ fn case(rng: &mut Rng) -> W {
 			let mut b = rng.book();
 			let k = rng.key();
 			w.put(&b).put(k);
+			let mut c = b.clone();
 			outcome(&mut w, || (b.moved_key(k), b));
+			outcome(&mut w, || (c.seed_vacant(k), c));
 		}
 		23 => {
 			let mut b = rng.book();

@@ -1301,9 +1301,9 @@ impl<'tcx> Cx<'tcx> {
 				"BTreeSet" => format!("(Rust.BTreeSet {})", self.ty(args.type_at(0), span)?),
 				"Duration" => "Rust.Duration".into(),
 				// A map's entry, as a copy of the value at its key, which only a match reads; its
-				// lens writes the map.
+				// lens writes the map. Its arguments are its lifetime, then `K` and `V`.
 				"Entry" if tcx.def_path_str(def.did()).contains("btree_map::") => {
-					format!("(Option {})", self.ty(args.type_at(1), span)?)
+					format!("(Option {})", self.ty(args.type_at(2), span)?)
 				}
 				"VacantEntry" | "OccupiedEntry" if self.entry_handle(ty) => "Unit".into(),
 				"VecDeque" => format!("(Rust.VecDeque {})", self.ty(args.type_at(0), span)?),

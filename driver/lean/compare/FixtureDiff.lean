@@ -151,7 +151,11 @@ def case : D (List String) := do
   | 21 =>
     let b ← book; let k ← u8; let j ← u8
     expect "touch" (b.touch k j) (pair (result u8 u8) book)
-  | 22 => let b ← book; let k ← u8; expect "moved_key" (pure (b.moved_key k)) (pair (opt u8) book)
+  | 22 =>
+    let b ← book; let k ← u8
+    let moved ← expect "moved_key" (pure (b.moved_key k)) (pair (opt u8) book)
+    let vacant ← expect "seed_vacant" (pure (b.seed_vacant k)) (pair boolean book)
+    pure (moved ++ vacant)
   | 23 =>
     let b ← book; let k ← u8; let j ← u8
     expect "count" (b.count k j) (pair (pair u16 u16) book)

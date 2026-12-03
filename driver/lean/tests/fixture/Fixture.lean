@@ -971,6 +971,17 @@ def cases.lenses.Book.count (self : cases.lenses.Book) (k : UInt8) (j : UInt8) :
   let t53 := (← Rust.BTreeMap.index self.seeds t56)
   return ((t44, t53.x0), self)
 
+def cases.lenses.vacant (e : (Option cases.lenses.Seeded)) : Bool := Id.run do
+  match e with
+  | none =>
+    return true
+  | some _ =>
+    return false
+
+def cases.lenses.Book.seed_vacant (self : cases.lenses.Book) (k : UInt8) : (Bool × cases.lenses.Book) := Id.run do
+  let t4 := self.seeds.get k
+  return (cases.lenses.vacant t4, self)
+
 def cases.lenses.Book.seed_loop0 {arg : UInt64} {r : UInt64} (self : cases.lenses.Book) (s : UInt16) (i : UInt64) : Rust.M UInt16 := do
   let mut s := s
   let mut i := i
