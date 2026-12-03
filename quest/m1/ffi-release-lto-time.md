@@ -2,7 +2,7 @@
 
 ## Goal
 
-The `bindings.yml` wheel-host legs (`apple-darwin` and `windows`) have a measured breakdown of their fat-LTO builds and ship the worthwhile structural cuts so adding [moq-packages](/quest/m1/ffi-rs/moq-packages.md)'s `default` and `all` variants fits safely inside the 120-minute job timeout.
+Measure the real `default` and `all` fat-LTO builds on the `bindings.yml` wheel hosts (`apple-darwin` and `windows`) and ship any worthwhile structural cuts needed for both jobs to fit safely inside the 120-minute timeout.
 
 Non-goal: disabling LTO on shipped release libraries without measuring size and speed trade-offs first.
 
@@ -14,12 +14,12 @@ The Dec 3 nightly's single-variant jobs took 88m45s on Apple and 84m33s on Windo
 
 In the paired benchmark's original-request arm, the four Cargo invocations after the first wheel in the shared target directory each reused 333 to 339 units and rebuilt three to six. The separate Apple Swift/Go and Windows GNU Go Cargo invocations took 17m08s and 14m33s. With the nightly's time outside `Build` added to the study's two-variant estimate, moving just those static invocations to separate jobs would put the remaining Apple job at roughly 114m and Windows at 134m. The estimate adds the stand-in's measured dynamic glue time once to represent a second variant. It omits extra dependencies, packaging, and any separate job's setup or queue time. Cargo measures the full glue compilation, including LTO and linking. [Paired benchmark reports](https://github.com/kixel-ai/rust2/actions/runs/46945356654#artifacts)
 
-Measure the real `default` and `all` dynamic builds when [moq-packages](/quest/m1/ffi-rs/moq-packages.md) can produce them. Compare both whole wheel-host jobs with the 120-minute cap, including packaging and setup. Use the per-crate reports to choose cuts if needed. Compare total runner time and elapsed time to the last required consumer separately, and preserve the byte-for-byte rebuild check.
+When `main` can build both dynamic variants, compare both whole wheel-host jobs with the 120-minute cap, including packaging and setup. Use the per-crate reports to choose cuts if needed. Compare total runner time and elapsed time to the last required consumer separately, and preserve the byte-for-byte rebuild check. [Maintainer decision](https://github.com/kixel-ai/rust2/pull/1306#issuecomment-7395298128)
+
+## Required
+
+- [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md) - provides the real `default` and `all` dynamic builds to measure
 
 ## Closes
 
 - [#1203](https://github.com/kixel-ai/rust2/issues/1203)
-
-## Related
-
-- [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md) - adds `default` and `all` native variants on dynamic targets, directly increasing wheel-host build load
