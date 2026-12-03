@@ -1420,7 +1420,8 @@ fn regenerate() {
 	let _ = std::fs::remove_dir_all(&dir);
 	let (out, outside) = (dir.join("out"), dir.join("outside"));
 	let config = fixture("names").join("ts.toml");
-	let run = || driver("names", &config, &["--out".as_ref(), out.as_ref()], "build");
+	// Its own build, which a concurrent translation of the same fixture would race.
+	let run = || driver("names", &config, &["--out".as_ref(), out.as_ref()], "regenerate");
 	let output = run();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 	let first = sources(&out);
