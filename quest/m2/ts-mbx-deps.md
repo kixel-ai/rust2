@@ -8,13 +8,17 @@ Route `rust2-ts` dependency compiles through mbx once mbx models `-Zub-checks=no
 
 Split out of [#1232](https://github.com/kixel-ai/rust2/pull/1232#issuecomment-7353837570) (culprit/origin PR for Lean-only mbx dep reuse): the workspace-wrapper candidate hit 0 cache hits and 94 bypasses on cold Linux `moq-net`, and the Windows stock browser census logged `-Zub-checks=no` and `-Zmir-enable-passes=-RemoveStorageMarkers` as bypass reasons.
 
-1. File an upstream [jdx/mr-boxington](https://github.com/jdx/mr-boxington) Discussion (disclosing AI help, matching [mbx-nix-store](/quest/m1/mbx-nix-store.md)) with the measured bypass reproduction from [#1213](https://github.com/kixel-ai/rust2/issues/1213) and [#1232](https://github.com/kixel-ai/rust2/pull/1232), then park this quest in `## Waiting` until mbx ships support and hosts upgrade.
+1. Done 2026-12-03: posted [jdx/mr-boxington#1075](https://github.com/jdx/mr-boxington/discussions/1075) in Ideas, disclosing AI help, with a minimal reproduction: on mbx 1.31.0, a one-dependency crate built with `-Zub-checks=no` or `-Zmir-enable-passes=-RemoveStorageMarkers` bypasses as `unknown-flag` for every crate, while `-Zalways-encode-mir -Zinline-mir=no` caches. mbx 1.32.0 and `main` at `39cec46` still reject both in `parse_short` (`mbx-cache-rustc`).
 2. Once mbx models and keys both flags, route `rust2-ts` dependency compiles through mbx while preserving the configured wasm sysroot identity and ensuring the selected library still runs the translator callback when the browser root makes it a path dependency.
 3. Verify against an empty Cargo target on Linux (and the Windows route that logged the bypasses): record hits, bypass reasons, and wall/CPU time; compare generated output and source maps against uncached routing; and verify that changing a dependency body, flag value, or wasm sysroot invalidates affected artifacts.
 
 Decided 2026-12-02 (maintainer, /quest-import):
 
 - ✅ Agent files an upstream `jdx/mr-boxington` Discussion with measured repro, then waits for release (rejected: wait passively without filing a Discussion).
+
+## Waiting
+
+- jdx/mr-boxington: a release whose rustc adapter models `-Zub-checks=<bool>` and `-Zmir-enable-passes=<list>` in the action key, as asked in [#1075](https://github.com/jdx/mr-boxington/discussions/1075). Check with the repro there (`RUSTC_BOOTSTRAP=1 RUSTFLAGS='-Zub-checks=no' mbx explain build` reports no `unknown-flag`), then bump the dev shell's mbx and resume at step 2.
 
 ## Closes
 
