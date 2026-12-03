@@ -549,3 +549,68 @@ fn breaking_root_manifest_commit_floors_inheriting_crates() {
 	);
 	assert_eq!(krate(&plan, "beta")["commits"], json!([]));
 }
+
+#[test]
+fn deleting_an_unshipped_file_changes_nothing() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "include = [\"/src\"]\n")]);
+	fixture.edit("alpha/scripts/gen.rs", "fn main() {}\n");
+	fixture.edit("alpha/src/old.rs", "pub fn old() {}\n");
+	fixture.commit("chore: add a script and a module", "");
+	fixture.publish();
+	std::fs::remove_file(fixture.root.join("alpha/scripts/gen.rs")).unwrap();
+	fixture.commit("chore: drop the script", "");
+	expect(&fixture.plan(), &[("alpha", "0.1.0", "none")]);
+	std::fs::remove_file(fixture.root.join("alpha/src/old.rs")).unwrap();
+	fixture.commit("refactor(alpha): drop old", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/old.rs"]));
+}
+
+#[test]
+fn root_commits_floor_only_the_crates_they_change() {
+	let fixture = Fixture::new(
+		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\" }\ntwo = { path = \"two\", version = \"0.1.0\" }\n",
+		&[
+			("one", "0.1.0", ""),
+			("two", "0.1.0", ""),
+			("alpha", "0.1.0", "[dependencies]\none.workspace = true\n"),
+			("beta", "0.1.0", "[dependencies]\ntwo.workspace = true\n"),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	let root = root.replace(
+		"one = { path = \"one\", version = \"0.1.0\" }",
+		"one = { path = \"one\", version = \"0.1.0\", default-features = false }",
+	);
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("chore: trim one's defaults", "");
+	let root = root.replace(
+		"two = { path = \"two\", version = \"0.1.0\" }",
+		"two = { path = \"two\", version = \"0.1.0\", default-features = false }",
+	);
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("feat!: trim two's defaults", "");
+	let plan = fixture.plan();
+	// The breaking commit changed only what beta inherits.
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.2.0", "minor"),
+			("one", "0.1.0", "none"),
+			("two", "0.1.0", "none"),
+		],
+	);
+	let subjects = |name| -> Vec<String> {
+		krate(&plan, name)["commits"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|c| c["subject"].as_str().unwrap().to_string())
+			.collect()
+	};
+	assert_eq!(subjects("alpha"), ["chore: trim one's defaults"]);
+	assert_eq!(subjects("beta"), ["feat!: trim two's defaults"]);
+}

@@ -86,6 +86,25 @@ impl Repo<'_> {
 		self.git(&["show", &spec]).map(Some)
 	}
 
+	/// The resolved fields of the crate at `manifest` that the root manifest change in `commit` moved.
+	fn inherited(&self, commit: &str, manifest: &str, root: &str) -> Result<Vec<Vec<String>>> {
+		let parent = format!("{commit}^");
+		let (Some(own), Some(after), Some(before)) = (
+			self.show(commit, manifest)?,
+			self.show(commit, root)?,
+			self.show(&parent, root)?,
+		) else {
+			return Ok(Vec::new());
+		};
+		let (after, before) = (view(&own, &after)?, view(&own, &before)?);
+		Ok(after
+			.keys()
+			.chain(before.keys())
+			.filter(|k| after.get(*k) != before.get(*k))
+			.cloned()
+			.collect())
+	}
+
 	/// The commit `<crate>-v<version>` tags.
 	fn tag(&self, name: &str, version: &Version) -> Result<String> {
 		let tag = format!("{name}-v{version}");
@@ -102,8 +121,21 @@ impl Repo<'_> {
 		Ok(String::from_utf8(output.stdout)?.trim().to_string())
 	}
 
-	/// The files `cargo package` would ship, relative to the crate.
-	fn packaged(&self, name: &str) -> Result<BTreeSet<String>> {
+	/// The files `cargo package` would ship from the workspace at `rev`, relative to the crate.
+	fn packaged_at(&self, rev: &str, name: &str) -> Result<BTreeSet<String>> {
+		let scratch = tempfile::tempdir().context("creating a scratch directory")?;
+		let tree = scratch.path().join("tree");
+		let tree_arg = tree.to_str().context("a non-UTF-8 scratch path")?;
+		self.git(&["worktree", "add", "--detach", "--quiet", tree_arg, rev])?;
+		let listed = relative(self.root, self.workspace).and_then(|dir| self.packaged(&tree.join(dir), name));
+		let removed = self.git(&["worktree", "remove", "--force", tree_arg]);
+		let listed = listed?;
+		removed?;
+		Ok(listed)
+	}
+
+	/// The files `cargo package` would ship from the workspace at `workspace`, relative to the crate.
+	fn packaged(&self, workspace: &Path, name: &str) -> Result<BTreeSet<String>> {
 		let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 			// A plan reads the working tree, which may be dirty, and must not rewrite the lockfile.
 			.args([
@@ -116,7 +148,7 @@ impl Repo<'_> {
 				name,
 				"--manifest-path",
 			])
-			.arg(self.workspace.join("Cargo.toml"))
+			.arg(workspace.join("Cargo.toml"))
 			.output()
 			.context("running cargo package --list")?;
 		ensure!(
@@ -158,12 +190,24 @@ impl Repo<'_> {
 		let touched: Vec<String> = touched.iter().filter_map(|path| ours(path)).collect();
 		let mut changes = Changes::default();
 		// Listing the package costs a cargo run, so only a crate with a touched file pays it.
-		if touched.iter().any(|inner| inner != "Cargo.toml" && code(inner)) {
-			let packaged = self.packaged(&krate.name)?;
-			for inner in &touched {
-				// A deleted file was packaged at the baseline unless it was never code.
-				let shipped = packaged.contains(inner) || !krate.dir.join(inner).exists();
-				if inner != "Cargo.toml" && code(inner) && shipped {
+		let candidates: Vec<&String> = touched
+			.iter()
+			.filter(|inner| *inner != "Cargo.toml" && code(inner))
+			.collect();
+		if !candidates.is_empty() {
+			let packaged = self.packaged(self.workspace, &krate.name)?;
+			let deleted: Vec<&&String> = candidates
+				.iter()
+				.filter(|inner| !krate.dir.join(inner).exists())
+				.collect();
+			// A deleted file changed the package only if the tagged package shipped it.
+			let tagged = if deleted.is_empty() {
+				BTreeSet::new()
+			} else {
+				self.packaged_at(&base, &krate.name)?
+			};
+			for inner in candidates {
+				if packaged.contains(inner) || tagged.contains(inner) {
 					changes.files.push(inner.clone());
 				}
 			}
@@ -183,21 +227,32 @@ impl Repo<'_> {
 		} else {
 			format!("{root_dir}/Cargo.toml")
 		};
-		match (self.show(&base, &manifest)?, self.show(&base, &root)?) {
+		let after = std::fs::read_to_string(krate.dir.join("Cargo.toml"))?;
+		let after_root = std::fs::read_to_string(self.workspace.join("Cargo.toml"))?;
+		let now = view(&after, &after_root).with_context(|| format!("parsing {manifest}"))?;
+		// The resolved manifest fields that differ from the published baseline.
+		let differ: BTreeSet<Vec<String>> = match (self.show(&base, &manifest)?, self.show(&base, &root)?) {
 			(Some(before), Some(before_root)) => {
-				let after = std::fs::read_to_string(krate.dir.join("Cargo.toml"))?;
-				let after_root = std::fs::read_to_string(self.workspace.join("Cargo.toml"))?;
-				let before = targets(&before, &before_root).with_context(|| format!("parsing {manifest} at {base}"))?;
-				if before != targets(&after, &after_root).with_context(|| format!("parsing {manifest}"))? {
+				let before = view(&before, &before_root).with_context(|| format!("parsing {manifest} at {base}"))?;
+				if settings(&before) != settings(&now) {
 					changes.manifest.push("targets or package settings".into());
 				}
+				before
+					.keys()
+					.chain(now.keys())
+					.filter(|key| before.get(*key) != now.get(*key))
+					.cloned()
+					.collect()
 			}
-			_ => changes.manifest.push(format!("manifest moved since {}", entry.vers)),
-		}
+			_ => {
+				changes.manifest.push(format!("manifest moved since {}", entry.vers));
+				BTreeSet::new()
+			}
+		};
 
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		// The root manifest's history too, for settings and dependencies the crate inherits.
-		let inherits = root != manifest && !changes.manifest.is_empty();
+		let inherits = root != manifest && !differ.is_empty();
 		let mut specs = vec![spec.as_str()];
 		if inherits {
 			specs.push(root.as_str());
@@ -219,10 +274,16 @@ impl Repo<'_> {
 			let (Some(sha), Some(subject), Some(body), Some(files)) = (sha, subject, body, files) else {
 				anyhow::bail!("unexpected git log record: {record:?}");
 			};
-			let inherited = inherits && files.lines().any(|path| path == root);
+			// A root manifest commit belongs to this crate only if it changed a field the crate
+			// inherits that still differs from the baseline.
+			let inherited = inherits
+				&& files.lines().any(|path| path == root)
+				&& self
+					.inherited(sha, &manifest, &root)?
+					.iter()
+					.any(|key| differ.contains(key));
 			let files: Vec<String> = files.lines().filter_map(&ours).collect();
-			// A commit touching only a nested member, or a root manifest this crate's changes
-			// do not come from, belongs elsewhere.
+			// A commit touching only a nested member belongs to that member.
 			if files.is_empty() && !inherited {
 				continue;
 			}
@@ -406,21 +467,18 @@ pub fn manifest_changes(krate: &Crate, entry: &Entry) -> Vec<String> {
 	changes
 }
 
-/// The manifest fields that change what a crate builds or ships, beyond the dependencies and
-/// features the index records: its edition, targets, links, build script, and file set.
-fn targets(manifest: &str, root: &str) -> Result<toml::Table> {
+/// A field path in a resolved manifest.
+type Field = Vec<String>;
+
+/// The manifest's published fields, with what it inherits from the root manifest's
+/// `[workspace.package]` and `[workspace.dependencies]` resolved, flattened to leaf paths.
+fn view(manifest: &str, root: &str) -> Result<BTreeMap<Field, toml::Value>> {
 	let mut table: toml::Table = manifest.parse()?;
 	let root: toml::Table = root.parse()?;
-	let inherited = root
-		.get("workspace")
-		.and_then(|w| w.get("package"))
-		.and_then(toml::Value::as_table);
+	let workspace = root.get("workspace").and_then(toml::Value::as_table);
+	let section = |name: &str| workspace.and_then(|w| w.get(name)).and_then(toml::Value::as_table);
 	for key in [
-		"dependencies",
 		"dev-dependencies",
-		"build-dependencies",
-		"target",
-		"features",
 		"lints",
 		"badges",
 		"workspace",
@@ -452,18 +510,131 @@ fn targets(manifest: &str, root: &str) -> Result<toml::Table> {
 			package.remove(key);
 		}
 		for (key, value) in package.iter_mut() {
-			let inherits = value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
-			if inherits && let Some(from) = inherited.and_then(|i| i.get(key.as_str())) {
+			if inherits(value)
+				&& let Some(from) = section("package").and_then(|p| p.get(key.as_str()))
+			{
 				*value = from.clone();
 			}
 		}
 	}
-	Ok(table)
+	let mut deps: Vec<&mut toml::Table> = Vec::new();
+	for (key, value) in table.iter_mut() {
+		match (key.as_str(), value) {
+			("dependencies" | "build-dependencies", toml::Value::Table(t)) => deps.push(t),
+			("target", toml::Value::Table(targets)) => {
+				for (_, platform) in targets.iter_mut() {
+					let Some(platform) = platform.as_table_mut() else {
+						continue;
+					};
+					platform.remove("dev-dependencies");
+					for (kind, t) in platform.iter_mut() {
+						if matches!(kind.as_str(), "dependencies" | "build-dependencies")
+							&& let toml::Value::Table(t) = t
+						{
+							deps.push(t);
+						}
+					}
+				}
+			}
+			_ => {}
+		}
+	}
+	for table in deps {
+		for (name, value) in table.iter_mut() {
+			if !inherits(value) {
+				continue;
+			}
+			let mut resolved = match section("dependencies").and_then(|d| d.get(name.as_str())) {
+				Some(toml::Value::String(version)) => {
+					toml::Table::from_iter([("version".to_string(), version.clone().into())])
+				}
+				Some(toml::Value::Table(t)) => t.clone(),
+				_ => continue,
+			};
+			for (key, local) in value.as_table().into_iter().flatten() {
+				match key.as_str() {
+					"workspace" => {}
+					"features" => {
+						let mut features: Vec<toml::Value> = resolved
+							.get("features")
+							.and_then(toml::Value::as_array)
+							.cloned()
+							.unwrap_or_default();
+						features.extend(local.as_array().cloned().unwrap_or_default());
+						resolved.insert(key.clone(), features.into());
+					}
+					_ => {
+						resolved.insert(key.clone(), local.clone());
+					}
+				}
+			}
+			*value = resolved.into();
+		}
+	}
+	let mut leaves = BTreeMap::new();
+	flatten(&mut Vec::new(), &toml::Value::Table(table), &mut leaves);
+	Ok(leaves)
+}
+
+/// Whether a manifest value is `{ workspace = true, ... }`.
+fn inherits(value: &toml::Value) -> bool {
+	value.get("workspace").and_then(toml::Value::as_bool) == Some(true)
+}
+
+fn flatten(path: &mut Field, value: &toml::Value, leaves: &mut BTreeMap<Field, toml::Value>) {
+	match value {
+		toml::Value::Table(table) => {
+			for (key, value) in table {
+				path.push(key.clone());
+				flatten(path, value, leaves);
+				path.pop();
+			}
+		}
+		leaf => {
+			leaves.insert(path.clone(), leaf.clone());
+		}
+	}
+}
+
+/// The build settings beyond the dependencies and features the index records: edition,
+/// targets, links, build script, and file set.
+fn settings(view: &BTreeMap<Field, toml::Value>) -> BTreeMap<&Field, &toml::Value> {
+	view.iter()
+		.filter(|(path, _)| {
+			!matches!(
+				path[0].as_str(),
+				"dependencies" | "build-dependencies" | "target" | "features"
+			)
+		})
+		.collect()
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	fn targets(manifest: &str, root: &str) -> Result<BTreeMap<Field, toml::Value>> {
+		let view = view(manifest, root)?;
+		Ok(settings(&view)
+			.into_iter()
+			.map(|(k, v)| (k.clone(), v.clone()))
+			.collect())
+	}
+
+	#[test]
+	fn view_resolves_inherited_dependencies() {
+		let root = "[workspace.dependencies]\naxum = { version = \"0.8\", features = [\"tokio\"] }\npkcs8 = \"0.10\"\n";
+		let crate_toml = "[package]\nname = \"a\"\n[dependencies]\naxum = { workspace = true, features = [\"ws\"] }\n";
+		let view = view(crate_toml, root).unwrap();
+		let field = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Field>();
+		assert_eq!(view[&field(&["dependencies", "axum", "version"])], "0.8".into());
+		assert_eq!(
+			view[&field(&["dependencies", "axum", "features"])],
+			toml::Value::Array(vec!["tokio".into(), "ws".into()])
+		);
+		// A root entry the crate does not use is no field of its own.
+		assert!(view.keys().all(|k| !k.contains(&"pkcs8".to_string())));
+	}
 
 	#[test]
 	fn code_paths() {
