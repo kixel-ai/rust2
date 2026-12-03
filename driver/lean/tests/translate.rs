@@ -70,7 +70,17 @@ fn refuses() {
 	let census = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("lean-census-{}.txt", std::process::id()));
 	run(
 		"census",
-		&["--census", census.to_str().unwrap(), "--start-from", "crate::refused"],
+		&[
+			"--census",
+			census.to_str().unwrap(),
+			"--start-from",
+			"crate::refused",
+			// Named exactly, bodiless functions are refused at their span.
+			"--start-from",
+			"fixture_dep::bodiless::abs",
+			"--start-from",
+			"fixture_dep::bodiless::Named::name",
+		],
 	);
 	compare("census.txt", &census);
 }

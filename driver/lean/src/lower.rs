@@ -114,20 +114,20 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		if !matches!(tcx.def_kind(did), DefKind::Fn | DefKind::AssocFn) {
 			continue;
 		}
-		// A dependency's bodiless functions: an `extern` one, and a trait's without a default.
-		if tcx.is_foreign_item(did) || (tcx.trait_of_assoc(did).is_some() && !tcx.defaultness(did).has_value()) {
-			continue;
-		}
 		if cx.skipped(did) {
 			continue;
 		}
+		// A dependency's bodiless functions, an `extern` one and a trait's without a default, which
+		// only a path naming one exactly reaches, to be refused at its span.
+		let bodiless =
+			tcx.is_foreign_item(did) || (tcx.trait_of_assoc(did).is_some() && !tcx.defaultness(did).has_value());
 		let path = match did.is_local() {
 			true => format!("crate::{}", cx.rust_path(did)),
 			false => cx.rust_path(did),
 		};
 		let mut hit = false;
 		for (root, m) in roots.iter().zip(&mut matched) {
-			if path == *root || path.starts_with(&format!("{root}::")) {
+			if path == *root || (!bodiless && path.starts_with(&format!("{root}::"))) {
 				*m = true;
 				hit = true;
 			}
