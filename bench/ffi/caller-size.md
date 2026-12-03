@@ -52,26 +52,29 @@ a build, from the bundle on: finding the roots, then metadce or the link.
 
 | caller | bundle, brotli | with the package | with metadce's | with the relinked | bundle time | added: metadce | added: relink |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| codec | 7 KiB | 2,323 KiB | 1,802 KiB | 506 KiB | 335 ms | 1.2 s | 0.9 s |
-| subscriber | 9 KiB | 2,324 KiB | 1,808 KiB | 1,083 KiB | 45 ms | 1.2 s | 0.1 s |
-| subscribe | 7 KiB | 2,323 KiB | 1,799 KiB | 1,060 KiB | 13 ms | 1.2 s | 0.1 s |
+| codec | 7 KiB | 2,323 KiB | 1,802 KiB | 506 KiB | 1,812 ms | 5.0 s | 5.2 s |
+| subscriber | 9 KiB | 2,324 KiB | 1,808 KiB | 1,083 KiB | 53 ms | 2.5 s | 0.2 s |
+| subscribe | 7 KiB | 2,323 KiB | 1,799 KiB | 1,060 KiB | 88 ms | 1.8 s | 0.4 s |
 
-The first relink read the object cold, which the later ones found in the page cache. The
-relink's cost excludes `-C save-temps`, which keeps the object the link already made.
+These times are from the startup rows' run, under a load average of 34 to 112, where the first
+bundle and relink each read their inputs cold; at a load of 14 to 20 the same steps took 0.3 s
+for the first bundle, 1.2 s for each metadce, and 0.1 s for each later relink. The relink's
+cost excludes `-C save-temps`, which keeps the object the link already made.
 
 Cold time to the first correct result: from the navigation's start through the page's load,
-the module's download from localhost, compile, and instantiation, to the caller's first frame
-read back. Each of 9 rounds runs every cell once, interleaved.
+the download from localhost of the bundle and module the table above counts, stripped and
+brotli'd, their decompression, compile, and instantiation, to the caller's first frame read
+back. Each of 9 rounds runs every cell once, interleaved, under a load average of 34 to 112.
 
 | ms, min / median of 9 | Chromium, package | metadce | relinked | Firefox, package | metadce | relinked |
 |---|---:|---:|---:|---:|---:|---:|
-| codec | 313 / 1,292 | 262 / 974 | 212 / 817 | 575 / 1,133 | 430 / 1,063 | 345 / 917 |
-| subscriber | 384 / 1,491 | 327 / 1,065 | 334 / 461 | 521 / 921 | 409 / 1,065 | 392 / 833 |
+| codec | 482 / 1,834 | 311 / 1,579 | 249 / 1,331 | 780 / 1,602 | 459 / 1,917 | 460 / 1,439 |
+| subscriber | 784 / 2,423 | 460 / 3,672 | 479 / 1,584 | 613 / 1,863 | 783 / 2,843 | 572 / 2,199 |
 
-The medians move by a factor of 2 to 3 between runs on this shared host, so only the order is
-firm: the relinked module starts first in both browsers, 13% to 40% sooner than the package at
-the minimum. A
-browser's first launch on the host is far slower (Chromium's 15 s against 1 s after), so each
+The medians move by a factor of 2 to 3 between runs on this shared host, so only the minimums
+rank: the relinked module beats the package in all four, by 7% to 48%. Against metadce it is
+mixed: faster for the codec caller in Chromium and the subscriber in Firefox, even for the codec
+caller in Firefox, and 4% slower for the subscriber in Chromium. A browser's first launch on the host is far slower (Chromium's 15 s against 1 s after), so each
 browser runs once, unmeasured, before the rounds.
 
 ## Why metadce keeps 78%

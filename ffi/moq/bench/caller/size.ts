@@ -211,10 +211,11 @@ function tabled(wasm: Uint8Array): number {
 	return 0;
 }
 
-const brotli = (bytes: Uint8Array): number =>
+/** `bytes` at brotli's quality 11, as a host serves them. */
+const brotli = (bytes: Uint8Array): Uint8Array =>
 	brotliCompressSync(bytes, {
 		params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length },
-	}).length;
+	});
 
 // #endregion
 // #region browsers
@@ -224,7 +225,8 @@ type Run = { lines: string[]; first: number; error?: string };
 /**
  * One cold run of `js` over `wasm` in `browser`, on a fresh profile: what it printed, and when
  * its first correct line came, in ms from the navigation's start, so including the page's own
- * load, the module's download, compile, and instantiation, and the caller's run up to it.
+ * load, the module's download, compile, and instantiation, and the caller's run up to it. Both
+ * files are brotli'd already, the bytes the download table counts, and served as such.
  */
 async function cold(browser: string, js: string, wasm: string, at: string): Promise<Run> {
 	await mkdir(at, { recursive: true });
@@ -233,7 +235,9 @@ let first;
 let lines = [];
 let error;
 try {
-	const bytes = new Uint8Array(await (await fetch("/moq.wasm")).arrayBuffer());
+	const response = await fetch("/moq.wasm");
+	if (!response.ok) throw new Error(\`/moq.wasm: \${response.status} \${await response.text()}\`);
+	const bytes = new Uint8Array(await response.arrayBuffer());
 	const { run } = await import("/caller.js");
 	lines = await run(bytes, () => (first ??= performance.now()));
 } catch (e) {
@@ -256,8 +260,12 @@ await fetch("/result", { method: "POST", body: JSON.stringify({ lines, first, er
 				return new Response();
 			}
 			if (path === "/") return new Response(page, { headers: { ...headers, "Content-Type": "text/html" } });
-			if (path === "/caller.js") return new Response(Bun.file(js), { headers: { ...headers, "Content-Type": "text/javascript" } });
-			if (path === "/moq.wasm") return new Response(Bun.file(wasm), { headers: { ...headers, "Content-Type": "application/wasm" } });
+			const file = path === "/caller.js" ? js : path === "/moq.wasm" ? wasm : undefined;
+			if (file === undefined) return new Response(null, { status: 404 });
+			// Served only as counted: a browser that takes no brotli fails the run.
+			if (!/\bbr\b/.test(req.headers.get("Accept-Encoding") ?? "")) return new Response(`${browser} accepts no brotli`, { status: 406 });
+			const type = file === js ? "text/javascript" : "application/wasm";
+			return new Response(Bun.file(file), { headers: { ...headers, "Content-Type": type, "Content-Encoding": "br" } });
 			return new Response(null, { status: 404 });
 		},
 	});
@@ -293,11 +301,15 @@ await metadce(wasmArg, new Set(exported), allPath);
 const noTable = join(out, "no-table.wasm");
 await Bun.write(noTable, tableless(full));
 
+/** A module: `wasm` is it stripped and brotli'd, as the browsers get it. */
 type Build = { wasm: string; size: number; brotli: number; functions: number; tabled: number };
 const builds: Record<string, Build> = {};
 const measure = async (name: string, path: string): Promise<Build> => {
 	const bytes = strip(new Uint8Array(await Bun.file(path).arrayBuffer()));
-	return (builds[name] = { wasm: path, size: bytes.length, brotli: brotli(bytes), functions: count(bytes, 10), tabled: tabled(bytes) });
+	const compressed = brotli(bytes);
+	const served = `${path}.stripped.br`;
+	await Bun.write(served, compressed);
+	return (builds[name] = { wasm: served, size: bytes.length, brotli: compressed.length, functions: count(bytes, 10), tabled: tabled(bytes) });
 };
 await measure("package", wasmArg);
 await measure("all", allPath);
@@ -325,7 +337,9 @@ for (const { name } of CALLERS) {
 	await measure(`${name} relink`, join(out, `${name}-relink.wasm`));
 	await metadce(noTable, keep, join(out, `${name}-no-table.wasm`));
 	await measure(`${name} no table`, join(out, `${name}-no-table.wasm`));
-	callers[name] = { js: jsPath, jsBrotli: brotli(new TextEncoder().encode(js)), roots: keep.size, bundleMs, dceMs, linkMs };
+	const jsBrotli = brotli(new TextEncoder().encode(js));
+	await Bun.write(`${jsPath}.br`, jsBrotli);
+	callers[name] = { js: `${jsPath}.br`, jsBrotli: jsBrotli.length, roots: keep.size, bundleMs, dceMs, linkMs };
 }
 
 // A browser's first launch on the host sets up what later ones reuse, outside any profile,
