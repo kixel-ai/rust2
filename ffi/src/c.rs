@@ -182,7 +182,7 @@ impl Header<'_> {
 			"/** What a status says broke. */\nconst char *{p}_status_message(std_status status);\n"
 		));
 		self.line(format!(
-			"/** Free a buffer, as std_buf_free does. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, as std_buf_clone makes. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"
+			"/** Free a buffer, any rust2 library's, through its owner's vtable. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, shared through its owner's vtable. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"
 		));
 		if api.unsent() {
 			self.line(format!(

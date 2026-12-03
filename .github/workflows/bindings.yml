@@ -878,6 +878,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      # A tagged release's archive requires the C std package of its rust2 checkout's version,
+      # which std.yml publishes from rust2's main: fail here rather than upload one no one can
+      # install while that publish is queued or failed.
+      - name: Std package
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUST2: ${{ needs.facts.outputs.rust2 }}
+        run: python -I rust2/ffi/release/package.py std --published "$RUST2"
       - name: Consume
         run: |
           python -m pip install cmake==4.4.5

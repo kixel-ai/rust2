@@ -1038,6 +1038,20 @@ class Std(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "older than 0.1.1 at HEAD"):
                     package.std_check("HEAD")
 
+    def test_a_tagged_build_needs_the_released_c_package(self):
+        version = package.std_version("c")
+
+        def gh(assets, code=0):
+            return subprocess.CompletedProcess([], code, json.dumps({"assets": [{"name": a} for a in assets]}), "")
+
+        with mock.patch.object(package.subprocess, "run", return_value=gh([f"rust2-std-{version}.tar.gz"])) as run:
+            self.assertEqual(package.std_published("kixel-ai/rust2"), f"rust2-std-c-v{version}")
+            self.assertEqual(run.call_args.args[0][:4], ["gh", "release", "view", f"rust2-std-c-v{version}"])
+        for found in (gh([]), gh([], code=1)):
+            with mock.patch.object(package.subprocess, "run", return_value=found):
+                with self.assertRaisesRegex(SystemExit, f"no release rust2-std-c-v{version}"):
+                    package.std_published("kixel-ai/rust2")
+
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive = package.std_c(Path(tmp))
