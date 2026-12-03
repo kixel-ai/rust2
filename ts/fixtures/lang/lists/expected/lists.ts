@@ -218,13 +218,13 @@ export function edges(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _117: rs.Iter<rs.f64> = rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_22: rs.u8): rs.f64 => {
 		const b2: rs.u8 = _22;
 		if (!(b2 === 255)) {
-			return b2 as rs.f64;
+			return b2 + 0 as rs.f64;
 		}
 		return NaN;
 	});
 	const floats: rs.LinkedList<rs.f64> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.f64>, _117);
 	const _120: rs.Iter<rs.f64> = rs.iterMap(rs.iterRev(rs.iterSlice(rs.byteSliceView(data))), (_23: rs.u8): rs.f64 => {
-		return _23 as rs.f64;
+		return _23 + 0 as rs.f64;
 	});
 	const other: rs.LinkedList<rs.f64> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.f64>, _120);
 	rs.byteVecPush(out, option_mapOr$14runhi(rs.cmpList(rs.f64PartialCmp)(floats, other), 9, (o: rs.Ordering): rs.u8 => {
