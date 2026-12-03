@@ -10,8 +10,11 @@ is enabled. A broken rule comes back with a shortest trace to it. `kla::find` re
 trace to a state a goal holds in, a witness that the search reaches what a rule is about. Each
 trace step records its event, resulting state, and outputs in emission order.
 
-It explores as TLC does: 64-bit fingerprints of visited states, level by level, with traces
-replayed from the initial state. It checks the Rust that production runs, so there is no
+It explores as TLC does: fingerprints of visited states, level by level, with traces replayed
+from the initial state. Its fingerprints are 128 bits, where TLC's 64 give about a 1 in 3,700
+chance of a collision at 100 M states. A machine sets `Machine::EXACT` to tell states apart by
+`Eq` instead, at the cost of keeping each one, which it needs where unequal states feed `Hash`
+the same input. It checks the Rust that production runs, so there is no
 separate spec to drift. On moq's `SendCredit.tla` it reaches exactly TLC's distinct states,
 250 to 2,900 times faster than single-worker TLC
 ([kixel-ai/kio#26](https://github.com/kixel-ai/kio/pull/26)).

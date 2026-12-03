@@ -91,10 +91,8 @@ more memory and cut median throughput by about 22% on the largest workload. Keep
 default was rejected because it leaves a higher accidental collision risk.
 [Maintainer decision](https://github.com/kixel-ai/rust2/pull/1234#issuecomment-7353716093)
 
-The [production implementation](https://github.com/kixel-ai/rust2/issues/1249) will make the
-default and API changes. It will account for the adjacent
-[transition-output change](https://github.com/kixel-ai/rust2/pull/1227) to `Explore::transition`
-and `Trace`. This experiment runs on a pinned checker revision.
+[kixel-ai/rust2#1301](https://github.com/kixel-ai/rust2/pull/1301) made the 128-bit default
+and the opt-in `Machine::EXACT`. This experiment runs on a pinned checker revision.
 
 ## Reproduce
 

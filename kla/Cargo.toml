@@ -10,6 +10,10 @@ keywords = ["model-checking", "state-machine", "verification", "tla"]
 categories = ["development-tools::testing"]
 exclude = ["/bench"]
 
+[dependencies]
+hashbrown = { version = "0.17.2", default-features = false }
+siphasher = { version = "1.0.4", default-features = false }
+
 [workspace]
 # Its own workspace on the repo's stable toolchain, apart from the translators' nightly.
 resolver = "3"

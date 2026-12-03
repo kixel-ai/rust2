@@ -13,13 +13,13 @@
 //! or empty. A fair component that breaks the property yields a lasso: a shortest stem into
 //! it and a cycle inside it that takes every class it must, the TLC way.
 
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
-use std::hash::{BuildHasherDefault, Hash};
+use std::hash::Hash;
 use std::num::NonZeroU32;
 
-use crate::{Explore, Fingerprint, Node, Record, Search, Stats, Step, Violation, fingerprint, search, trace};
+use crate::matching::{Exact, Matching, States, Wide};
+use crate::{Explore, Node, Record, Search, Stats, Step, Violation, search, trace};
 
 /// A promise about one class of events, as TLA+'s `WF` and `SF` make.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -164,7 +164,15 @@ impl<M> Property<M> {
 /// assert_eq!(violation.cycle.unwrap().len(), 2);
 /// ```
 pub fn live<M: Fair>(init: M, properties: &[Property<M>]) -> Result<Stats, Violation<M>> {
-	let mut graph = Graph::new(properties);
+	if M::EXACT {
+		live_by::<M, Exact>(init, properties)
+	} else {
+		live_by::<M, Wide>(init, properties)
+	}
+}
+
+fn live_by<M: Fair, K: Matching<M>>(init: M, properties: &[Property<M>]) -> Result<Stats, Violation<M>> {
+	let mut graph = Graph::<M, K>::new(properties);
 	let (stats, nodes) = match search(init.clone(), true, |_, _| false, &mut graph) {
 		Search::Done(stats, nodes) => (stats, nodes),
 		Search::Broken(violation) => return Err(violation),
@@ -205,9 +213,10 @@ struct Edge {
 }
 
 /// The state graph of a liveness search, with what each property reads of it.
-struct Graph<'p, M: Fair> {
+struct Graph<'p, M: Fair, K: Matching<M>> {
 	properties: &'p [Property<M>],
-	index: HashMap<u64, u32, BuildHasherDefault<Fingerprint>>,
+	/// Each visited state's index.
+	index: States<M, K, u32>,
 	/// Each state's first edge, then the end of the last state's.
 	offsets: Vec<usize>,
 	edges: Vec<Edge>,
@@ -220,15 +229,9 @@ struct Graph<'p, M: Fair> {
 	steps: Vec<Vec<bool>>,
 }
 
-impl<M: Fair> Record<M> for Graph<'_, M> {
-	fn visit(&mut self, fingerprint: u64, index: u32) -> bool {
-		match self.index.entry(fingerprint) {
-			Entry::Occupied(_) => false,
-			Entry::Vacant(entry) => {
-				entry.insert(index);
-				true
-			}
-		}
+impl<M: Fair, K: Matching<M>> Record<M, K> for Graph<'_, M, K> {
+	fn visit(&mut self, state: &M, probe: K::Probe, index: u32) -> bool {
+		self.index.insert(state, probe, index)
 	}
 
 	fn expand(&mut self, state: &M) {
@@ -242,9 +245,9 @@ impl<M: Fair> Record<M> for Graph<'_, M> {
 		}
 	}
 
-	fn step(&mut self, state: &M, event: &M::Event, next: &M, fingerprint: u64) {
+	fn step(&mut self, state: &M, event: &M::Event, next: &M, probe: K::Probe) {
 		let from = self.offsets.len() - 1;
-		let to = self.index[&fingerprint];
+		let to = *self.index.get(next, probe).expect("a step's target is visited");
 		if to as usize == from {
 			return;
 		}
@@ -293,11 +296,11 @@ struct Lasso {
 	cycle: Vec<(u32, usize)>,
 }
 
-impl<'p, M: Fair> Graph<'p, M> {
+impl<'p, M: Fair, K: Matching<M>> Graph<'p, M, K> {
 	fn new(properties: &'p [Property<M>]) -> Self {
 		Self {
 			properties,
-			index: HashMap::default(),
+			index: States::default(),
 			offsets: Vec::new(),
 			edges: Vec::new(),
 			classes: HashMap::new(),
@@ -563,7 +566,9 @@ impl<'p, M: Fair> Graph<'p, M> {
 			for event in events {
 				let mut next = state.clone();
 				outputs.clear();
-				if next.step(event.clone(), &mut outputs).is_err() || self.index.get(&fingerprint(&next)) != Some(&to) {
+				if next.step(event.clone(), &mut outputs).is_err()
+					|| self.index.get(&next, K::probe(&next)) != Some(&to)
+				{
 					continue;
 				}
 				if state.fairness(&event).map(|f| self.classes[&f]) == class {
@@ -611,7 +616,7 @@ impl Tally {
 		}
 	}
 
-	fn count<M: Fair>(&mut self, graph: &Graph<'_, M>, scc: &[u32], g: u32, group: &[Option<u32>]) {
+	fn count<M: Fair>(&mut self, graph: &Graph<'_, M, impl Matching<M>>, scc: &[u32], g: u32, group: &[Option<u32>]) {
 		for &s in scc {
 			for e in graph.out(s) {
 				let Edge { to, class: Some(class) } = graph.edges[e] else {
@@ -666,7 +671,7 @@ impl Tarjan {
 	/// their states one after another, and where each ends.
 	fn run<M: Fair>(
 		&mut self,
-		graph: &Graph<'_, M>,
+		graph: &Graph<'_, M, impl Matching<M>>,
 		set: &[u32],
 		id: u32,
 		group: &[Option<u32>],
@@ -719,7 +724,7 @@ impl Tarjan {
 		(states, ends)
 	}
 
-	fn open<M: Fair>(&mut self, v: u32, graph: &Graph<'_, M>) {
+	fn open<M: Fair>(&mut self, v: u32, graph: &Graph<'_, M, impl Matching<M>>) {
 		self.index[v as usize] = Some(self.counter);
 		self.low[v as usize] = self.counter;
 		self.counter += 1;
@@ -734,6 +739,7 @@ mod tests {
 	use std::rc::Rc;
 
 	use super::*;
+	use crate::tests::Colliding;
 	use crate::{Disabled, Machine};
 
 	type WalkStep = (u8, u8, Option<Fairness<u8>>);
@@ -746,35 +752,37 @@ mod tests {
 
 	/// A walk along a [`Spec`]; only the node is the state.
 	#[derive(Clone)]
-	struct Walk {
+	struct Walk<const EXACT: bool = false> {
 		at: u8,
 		spec: Rc<Spec>,
 	}
 
-	impl fmt::Debug for Walk {
+	impl<const E: bool> fmt::Debug for Walk<E> {
 		fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 			write!(f, "{}", self.at)
 		}
 	}
 
-	impl PartialEq for Walk {
+	impl<const E: bool> PartialEq for Walk<E> {
 		fn eq(&self, other: &Self) -> bool {
 			self.at == other.at
 		}
 	}
 
-	impl Eq for Walk {}
+	impl<const E: bool> Eq for Walk<E> {}
 
-	impl Hash for Walk {
+	impl<const E: bool> Hash for Walk<E> {
 		fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
 			self.at.hash(state);
 		}
 	}
 
-	impl Machine for Walk {
+	impl<const E: bool> Machine for Walk<E> {
 		/// The step's index in the spec.
 		type Event = usize;
 		type Output = usize;
+
+		const EXACT: bool = E;
 
 		fn step(&mut self, step: usize, out: &mut Vec<usize>) -> Result<(), Disabled> {
 			let (from, to, _) = self.spec.steps[step];
@@ -787,17 +795,25 @@ mod tests {
 		}
 	}
 
-	impl Explore for Walk {
+	impl<const E: bool> Explore for Walk<E> {
 		fn events(&self, out: &mut Vec<usize>) {
 			out.extend(0..self.spec.steps.len());
 		}
 	}
 
-	impl Fair for Walk {
+	impl<const E: bool> Fair for Walk<E> {
 		type Class = u8;
 
 		fn fairness(&self, step: &usize) -> Option<Fairness<u8>> {
 			self.spec.steps[*step].2.clone()
+		}
+	}
+
+	impl<const E: bool> Fair for Colliding<E> {
+		type Class = ();
+
+		fn fairness(&self, _: &u8) -> Option<Fairness<()>> {
+			Some(Fairness::Weak(()))
 		}
 	}
 
@@ -827,15 +843,15 @@ mod tests {
 	}
 
 	impl Prop {
-		fn property(self) -> Property<Walk> {
+		fn property<const E: bool>(self) -> Property<Walk<E>> {
 			match self {
-				Prop::Eventually(p) => Property::eventually("prop", move |w: &Walk| has(p, w.at)),
-				Prop::Settles(p) => Property::settles("prop", move |w: &Walk| has(p, w.at)),
+				Prop::Eventually(p) => Property::eventually("prop", move |w: &Walk<E>| has(p, w.at)),
+				Prop::Settles(p) => Property::settles("prop", move |w: &Walk<E>| has(p, w.at)),
 				Prop::LeadsTo(p, q) => {
-					Property::leads_to("prop", move |w: &Walk| has(p, w.at), move |w: &Walk| has(q, w.at))
+					Property::leads_to("prop", move |w: &Walk<E>| has(p, w.at), move |w: &Walk<E>| has(q, w.at))
 				}
 				Prop::StepsSettle(bad) => {
-					Property::steps_settle("prop", move |a: &Walk, b: &Walk| !has(bad, a.at * 8 + b.at))
+					Property::steps_settle("prop", move |a: &Walk<E>, b: &Walk<E>| !has(bad, a.at * 8 + b.at))
 				}
 			}
 		}
@@ -927,7 +943,7 @@ mod tests {
 
 	/// Check a lasso against the machine alone: it replays, its cycle closes, its cycle is
 	/// fair, and it breaks `prop`.
-	fn validate(init: &Walk, prop: Prop, violation: &Violation<Walk>) {
+	fn validate<const E: bool>(init: &Walk<E>, prop: Prop, violation: &Violation<Walk<E>>) {
 		let spec = &init.spec;
 		let cycle = violation.cycle.as_ref().expect("a lasso");
 		let mut at = init.clone();
@@ -967,10 +983,10 @@ mod tests {
 	}
 
 	/// Check `prop` on `init`, validating any lasso, and return its stem and cycle as nodes.
-	fn run(init: &Walk, prop: Prop) -> Option<(Vec<u8>, Vec<u8>)> {
+	fn run<const E: bool>(init: &Walk<E>, prop: Prop) -> Option<(Vec<u8>, Vec<u8>)> {
 		let violation = live(init.clone(), &[prop.property()]).err()?;
 		validate(init, prop, &violation);
-		let nodes = |steps: &[Step<Walk>]| steps.iter().map(|step| step.state.at).collect();
+		let nodes = |steps: &[Step<Walk<E>>]| steps.iter().map(|step| step.state.at).collect();
 		Some((
 			nodes(&violation.trace.steps),
 			nodes(violation.cycle.as_ref().expect("a lasso")),
@@ -1102,7 +1118,28 @@ mod tests {
 		assert!(violation.cycle.is_none());
 	}
 
-	/// Random graphs of up to six nodes, every property kind, against [`oracle`].
+	#[test]
+	fn exact_matching_finds_a_cycle_through_a_hash_collision() {
+		let init = Colliding::<true> { at: 0, exit: false };
+		let at_one = || [Property::eventually("AtOne", |c: &Colliding<true>| c.at == 1)];
+		let violation = live(init.clone(), &at_one()).unwrap_err();
+		assert_eq!(violation.rule, "AtOne");
+		assert!(violation.trace.steps.is_empty());
+		let cycle = violation.cycle.expect("a lasso");
+		assert_eq!(cycle.iter().map(|step| step.state.at).collect::<Vec<_>>(), [2, 0]);
+
+		// A fingerprint merges 2 into 1, so the cycle through 2 goes unseen.
+		let merged = Colliding::<false> { at: 0, exit: false };
+		let stats = live(
+			merged,
+			&[Property::eventually("AtOne", |c: &Colliding<false>| c.at == 1)],
+		)
+		.unwrap();
+		assert_eq!(stats.distinct, 2);
+	}
+
+	/// Random graphs of up to six nodes, every property kind, against [`oracle`], with both
+	/// fingerprint and exact matching.
 	#[test]
 	fn matches_brute_force_on_random_graphs() {
 		let mut seed = 0x9e37_79b9_7f4a_7c15u64;
@@ -1135,7 +1172,13 @@ mod tests {
 				_ => Prop::StepsSettle(next(1 << 48)),
 			};
 			let expected = oracle(&init.spec, prop);
-			let got = run(&init, prop).map(|(stem, _)| stem.len());
+			let got = run(&init, prop);
+			let exact = Walk::<true> {
+				at: 0,
+				spec: init.spec.clone(),
+			};
+			assert_eq!(run(&exact, prop), got, "{prop:?} on {steps:?}");
+			let got = got.map(|(stem, _)| stem.len());
 			assert_eq!(got, expected, "{prop:?} on {steps:?}");
 			broken += usize::from(got.is_some());
 		}
