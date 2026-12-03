@@ -314,7 +314,7 @@ export function singles(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(wide), 0, n), rs.byteSliceRange(data, 0, n));
 		const v: rs.u128 = rs.u128FromBeBytes(wide);
 		const w: rs.f64 = rs.f64FromBits(rs.u64Cast(v));
-		const iter5: rs.Iter<rs.f32> = rs.iterSlice([Math.fround(rs.u128Low(v) & 0xff), Math.fround(rs.u128Low(v) & 0xffff), Math.fround(rs.u128Low(v)), rs.u64ToF32(rs.u64Cast(v)), rs.u128ToF32(v), Math.fround(rs.u128Low(v)), Math.fround(((rs.u128Low(v) << 24) >> 24) + 0), Math.fround(((rs.u128Low(v) << 16) >> 16) + 0), Math.fround((rs.u128Low(v) | 0) + 0), rs.i64ToF32(rs.i64Cast(v)), rs.i128ToF32(rs.i128Cast(v)), Math.fround((rs.u128Low(v) | 0) + 0), rs.u64ToF32(rs.u64Cast(rs.u128Shr(v, 64))), rs.i64ToF32(rs.i64Cast(rs.u128Shr(v, 64))), Math.fround(rs.u128Low(v) & 0xffff), Math.fround(((rs.u128Low(v) << 16) >> 16) + 0), rs.u128And(v, 1) === 1 ? 1.0 : 0.0, Math.fround(rs.u128Low(v) & 0xff), Math.fround(w), 1.8446744073709552e19, -9.223372036854776e18, Infinity, 2147483648.0]);
+		const iter5: rs.Iter<rs.f32> = rs.iterSlice([Math.fround((rs.u128Low(v) & 0xff) + 0), Math.fround((rs.u128Low(v) & 0xffff) + 0), Math.fround(rs.u128Low(v) + 0), rs.u64ToF32(rs.u64Cast(v)), rs.u128ToF32(v), Math.fround(rs.u128Low(v) + 0), Math.fround(((rs.u128Low(v) << 24) >> 24) + 0), Math.fround(((rs.u128Low(v) << 16) >> 16) + 0), Math.fround((rs.u128Low(v) | 0) + 0), rs.i64ToF32(rs.i64Cast(v)), rs.i128ToF32(rs.i128Cast(v)), Math.fround((rs.u128Low(v) | 0) + 0), rs.u64ToF32(rs.u64Cast(rs.u128Shr(v, 64))), rs.i64ToF32(rs.i64Cast(rs.u128Shr(v, 64))), Math.fround((rs.u128Low(v) & 0xffff) + 0), Math.fround(((rs.u128Low(v) << 16) >> 16) + 0), rs.u128And(v, 1) === 1 ? 1.0 : 0.0, Math.fround((rs.u128Low(v) & 0xff) + 0), Math.fround(w), 1.8446744073709552e19, -9.223372036854776e18, Infinity, 2147483648.0]);
 		while (true) {
 			const _214: rs.f32 | rs.Done = iter5.next();
 			if (_214 === rs.DONE) {
@@ -363,7 +363,7 @@ export function singles(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		dst14.data[pos14 + 15] = word29 & 255;
 		dst14.length = dst14.length + 16;
 		const dst15 = out;
-		const word33 = rs.u32FromF64(Math.fround(rs.u128Low(v)) as rs.f64);
+		const word33 = rs.u32FromF64(Math.fround(rs.u128Low(v) + 0) as rs.f64);
 		rs.byteVecReserve(dst15, 4 as rs.usize);
 		const pos15 = dst15.length;
 		dst15.data[pos15 + 0] = (word33 >>> 24) & 255;
@@ -748,7 +748,7 @@ export function formats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const iterEnd2: rs.i32 = 64;
 		while (iterStart2++ < iterEnd2) {
 			const r2: rs.u32 = step(rs.place(() => state, (value2) => state = value2));
-			const x2: rs.f32 = Math.fround(Math.fround(r2 >>> 8) / Math.fround(rs.u32Shl(1, rs.u32Add(rs.u32Rem(r2, 16), 1))));
+			const x2: rs.f32 = Math.fround(Math.fround((r2 >>> 8) + 0) / Math.fround(rs.u32Shl(1, rs.u32Add(rs.u32Rem(r2, 16), 1)) + 0));
 			const args14 = [(f: rs.Formatter) => rs.f32Debug(x2, f), (f: rs.Formatter) => rs.f32LowerExp(x2, f)];
 			put(out, rs.fmtFormat([args14[0], " ", args14[1]]).v);
 		}

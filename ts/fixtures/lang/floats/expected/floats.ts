@@ -275,7 +275,7 @@ export function floats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const n: rs.usize = rs.min(data.length, 16);
 		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(wide), 0, n), rs.byteSliceRange(data, 0, n));
 		const v: rs.u128 = rs.u128FromBeBytes(wide);
-		const iter3: rs.Iter<rs.f64> = rs.iterSlice([(rs.u128Low(v) & 0xff) as rs.f64, (rs.u128Low(v) & 0xffff) as rs.f64, rs.u128Low(v) as rs.f64, rs.u64ToF64(rs.u64Cast(v)), rs.u128ToF64(v), rs.u128Low(v) as rs.f64, ((rs.u128Low(v) << 24) >> 24) + 0 as rs.f64, ((rs.u128Low(v) << 16) >> 16) + 0 as rs.f64, (rs.u128Low(v) | 0) + 0 as rs.f64, rs.i64ToF64(rs.i64Cast(v)), rs.i128ToF64(rs.i128Cast(v)), (rs.u128Low(v) | 0) + 0 as rs.f64, rs.u128Low(v) as rs.f64, ((rs.u128Low(v) << 16) >> 16) + 0 as rs.f64, rs.u128And(v, 1) === 1 ? 1.0 : 0.0, (rs.u128Low(v) & 0xff) as rs.f64, 1.8446744073709552e19, -9.223372036854776e18, 3.402823669209385e38]);
+		const iter3: rs.Iter<rs.f64> = rs.iterSlice([(rs.u128Low(v) & 0xff) + 0 as rs.f64, (rs.u128Low(v) & 0xffff) + 0 as rs.f64, rs.u128Low(v) + 0 as rs.f64, rs.u64ToF64(rs.u64Cast(v)), rs.u128ToF64(v), rs.u128Low(v) + 0 as rs.f64, ((rs.u128Low(v) << 24) >> 24) + 0 as rs.f64, ((rs.u128Low(v) << 16) >> 16) + 0 as rs.f64, (rs.u128Low(v) | 0) + 0 as rs.f64, rs.i64ToF64(rs.i64Cast(v)), rs.i128ToF64(rs.i128Cast(v)), (rs.u128Low(v) | 0) + 0 as rs.f64, rs.u128Low(v) + 0 as rs.f64, ((rs.u128Low(v) << 16) >> 16) + 0 as rs.f64, rs.u128And(v, 1) === 1 ? 1.0 : 0.0, (rs.u128Low(v) & 0xff) + 0 as rs.f64, 1.8446744073709552e19, -9.223372036854776e18, 3.402823669209385e38]);
 		while (true) {
 			const _163: rs.f64 | rs.Done = iter3.next();
 			if (_163 === rs.DONE) {
@@ -788,7 +788,8 @@ export function one(s: string, out: rs.ByteVec): void {
 /**
  * Signed integer zeros as floats: each width's `%`, `/`, `*`, and negation of the first
  * two bytes, which JS can leave as -0, cast to `f64` and `f32`, whose bits show the sign
- * `==` would miss; and a float zero of the first byte's sign, which keeps its sign.
+ * `==` would miss; an `i32`'s remainder widened or converted to unsigned before its cast;
+ * and a float zero of the first byte's sign, which keeps its sign.
  */
 export function intZeros(_kind: rs.u8, dataData: Uint8Array, dataStart: number, dataLen: number, out: rs.ByteVec): void {
 	if (dataLen >= 2) {
@@ -946,6 +947,40 @@ export function intZeros(_kind: rs.u8, dataData: Uint8Array, dataStart: number, 
 		}
 		for (const r6 of results6.items) {
 			put(r6 + 0 as rs.f64, Math.fround(r6 + 0));
+		}
+		b31: {
+			if (y !== 0) {
+				if (x === -128) {
+					if (y === -1) {
+						break b31;
+					}
+				}
+				const r7: rs.i32 = rs.i32Rem(x as rs.i32, y as rs.i32);
+				const iter7: rs.Iter<rs.i64> = rs.iterSlice([r7 as rs.i64, rs.i32Neg(r7) as rs.i64]);
+				while (true) {
+					const _279: rs.i64 | rs.Done = iter7.next();
+					if (_279 === rs.DONE) {
+						break;
+					}
+					const w: rs.i64 = _279;
+					put(rs.i64ToF64(w), rs.i64ToF32(w));
+					const w2: rs.i128 = rs.i128Cast(w);
+					put(rs.i128ToF64(w2), rs.i128ToF32(w2));
+				}
+				const _294: rs.Result<rs.u32, rs.TryFromIntError> = rs.u32TryFrom(r7);
+				if (_294.ok) {
+					const u: rs.u32 = _294.value;
+					put(u + 0 as rs.f64, Math.fround(u + 0));
+					const part = rs.u64ToF64(u as rs.u64);
+					const part2 = rs.u64ToF32(u as rs.u64);
+					put(part, part2);
+				}
+				const _309: rs.Result<rs.u8, rs.TryFromIntError> = rs.u8TryFrom(r7);
+				if (_309.ok) {
+					const u2: rs.u8 = _309.value;
+					put(u2 + 0 as rs.f64, Math.fround(u2 + 0));
+				}
+			}
 		}
 		const zero: rs.f64 = (x + 0 as rs.f64) * 0.0;
 		put(zero, Math.fround(zero));
