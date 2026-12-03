@@ -38,8 +38,8 @@ pub(super) unsafe fn local<T: Send + 'static>(
 	// SAFETY: the caller holds a live handle, and the lender keeps it alive until the
 	// borrow drops. Local can only be used and dropped on the borrowing thread.
 	unsafe {
-		let lender = rt::Object::lender_local(handle, what);
-		let borrow = rt::Object::borrow_local(handle, what)?;
+		let lender = rt::Object::<T>::lender_local(handle, what);
+		let borrow = rt::Object::<T>::borrow_local(handle, what)?;
 		Ok(Local {
 			borrow,
 			_lender: lender,
