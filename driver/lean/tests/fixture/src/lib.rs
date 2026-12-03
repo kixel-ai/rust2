@@ -3030,5 +3030,10 @@ pub mod refused {
 		let f = crate::cases::cloning::maker(v).unwrap();
 		f().collect()
 	}
+
+	/// `maker`'s closure called by `bool::then`'s model rather than directly.
+	pub fn made_then(v: &[u8], b: bool) -> Option<std::iter::Cloned<std::slice::Iter<'_, u8>>> {
+		b.then(crate::cases::cloning::maker(v).unwrap())
+	}
 }
 

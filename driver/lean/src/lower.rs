@@ -5034,6 +5034,20 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		Ok(())
 	}
 
+	/// [`Self::same_laziness`] of closure `did`'s own signature against `cargs`, the instance of it
+	/// called here or passed to a model that calls it.
+	fn closure_laziness(&mut self, did: DefId, cargs: GenericArgsRef<'tcx>, span: Span) -> R<()> {
+		let tcx = self.cx.tcx;
+		let ty::Closure(_, own) = *tcx.type_of(did).instantiate_identity().skip_norm_wip().kind() else {
+			unreachable!("a closure's type is a closure")
+		};
+		let sig = tcx.instantiate_bound_regions_with_erased(own.as_closure().sig());
+		for t in sig.inputs() {
+			self.same_laziness(did, *t, cargs, "passing", span)?;
+		}
+		self.same_laziness(did, sig.output(), cargs, "returning", span)
+	}
+
 	fn local_call(
 		&mut self,
 		callee: DefId,
@@ -5258,15 +5272,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(span, "calling a closure that changes what it captures is not supported");
 				}
 				self.cx.ty(callee, span)?;
-				// Its definition's signature, against the caller's instance of it.
-				let ty::Closure(_, own) = *tcx.type_of(did).instantiate_identity().skip_norm_wip().kind() else {
-					unreachable!("a closure's type is a closure")
-				};
-				let sig = tcx.instantiate_bound_regions_with_erased(own.as_closure().sig());
-				for t in sig.inputs() {
-					self.same_laziness(did, *t, cargs, "passing", span)?;
-				}
-				self.same_laziness(did, sig.output(), cargs, "returning", span)?;
+				self.closure_laziness(did, cargs, span)?;
 				let env = receiver(self)?;
 				let text = format!("{} {}", self.closure_name(did, cargs, span)?, env.paren());
 				let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
