@@ -262,8 +262,16 @@ linking the caller took 3.22 and 0.20 s. These are single rounds on a shared hos
 still determines release latency.
 
 With mbx 1.31.0 learned incremental compilation enabled, strict verification found stale
-source lengths in `api.json` after a dev null edit and a release body reversal. The
-generated bindings matched. The discrepancy also reproduced with only the exporter and
-the dependency edit. Rebuilding moq-net in place restored byte equality. The same sequence
-passed with `MBX_LEARNED_INCREMENTAL=false` and `CARGO_INCREMENTAL=1`.
-[Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)
+source lengths in `api.json` after a dev null edit and a release body reversal. rustc
+copies a crate's last metadata when the queries it encodes are unchanged, but reads the
+source files its spans point into without tracking them. An edit that keeps every item's
+line and column, such as a comment, therefore keeps the old file's length, hash and byte
+offsets. Each benchmark edit appends a comment, so a compile whose previous session had
+the same tokens meets it. Every rust2
+driver now records the local sources beside each crate's incremental session, and stops
+a compile that would reuse metadata from different sources. It then discards that
+session and compiles the crate again ([`driver/src/metadata.rs`](../../driver/src/metadata.rs)).
+On the same Linux host, an export after growing and then shortening a trailing comment in
+`moq-net/src/stats.rs` recorded the previous length, 125273 bytes for a 125229-byte file,
+before the change, and matched the clean export after it. In one round each, the repeated
+compile made that export about 17 CPU seconds slower than the stale one. [Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)

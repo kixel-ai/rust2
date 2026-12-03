@@ -1,0 +1,69 @@
+//! A crate the driver compiles incrementally writes the metadata a compile from an empty
+//! incremental directory writes, after edits that keep every item's line and column, which
+//! rustc alone answers with the last session's metadata.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// The crate's module, through edits rustc's query hashes all miss: a longer comment above
+/// the item, another after it, and back.
+const EDITS: [&str; 4] = [
+	"// a\npub fn f() -> u32 { 1 }\n",
+	"// a longer comment\npub fn f() -> u32 { 1 }\n",
+	"// a longer comment\npub fn f() -> u32 { 1 }\n// after\n",
+	"// a\npub fn f() -> u32 { 1 }\n",
+];
+
+#[test]
+fn warm_metadata_names_current_sources() {
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("metadata-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	std::fs::create_dir_all(dir.join("src")).unwrap();
+	std::fs::write(dir.join("src/lib.rs"), "pub mod m;\n").unwrap();
+	let driver = |args: &[&str]| {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-pub"));
+		cmd.arg("rustc").args(args);
+		cmd
+	};
+	let sysroot = driver(&["--print", "sysroot"]).output().unwrap();
+	assert!(sysroot.status.success());
+	let rustc = Path::new(String::from_utf8(sysroot.stdout).unwrap().trim()).join("bin/rustc");
+
+	let compile = |cmd: &mut Command, incremental: &str, out: &str| {
+		let _ = std::fs::remove_file(dir.join(out));
+		let status = cmd
+			.args([
+				"--edition",
+				"2024",
+				"--crate-type",
+				"lib",
+				"--crate-name",
+				"a",
+				"--emit=metadata",
+			])
+			.arg("-Cincremental=".to_string() + incremental)
+			.args(["src/lib.rs", "-o", out])
+			.current_dir(&dir)
+			.status()
+			.unwrap();
+		assert!(status.success());
+		std::fs::read(dir.join(out)).unwrap()
+	};
+	// rustc itself, which the driver's check stands in for while rustc reuses the metadata.
+	let mut reused = false;
+	for (at, edit) in EDITS.iter().enumerate() {
+		std::fs::write(dir.join("src/m.rs"), edit).unwrap();
+		let fresh = format!("fresh-{at}");
+		let clean = compile(&mut driver(&[]), &fresh, "clean.rmeta");
+		assert_eq!(compile(&mut driver(&[]), "warm", "warm.rmeta"), clean, "edit {at}");
+		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();
+		let clean = compile(&mut Command::new(&rustc), &fresh, "clean.rmeta");
+		reused |= compile(&mut Command::new(&rustc), "plain", "plain.rmeta") != clean;
+		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();
+	}
+	assert!(
+		reused,
+		"rustc wrote current metadata after every edit: drop the driver's check (driver/src/metadata.rs)"
+	);
+	std::fs::remove_dir_all(&dir).unwrap();
+}

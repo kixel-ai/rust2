@@ -1,21 +1,13 @@
-# [L] Fix warm FFI source spans and shorten C and TypeScript edit times
+# [L] Shorten C and TypeScript edit times
 
 ## Goal
 
-A warm FFI export records the same source spans as a clean export with mbx's
-default learned incremental compilation. Shorten the time from a Rust edit to
-a working C or TypeScript caller. Measure each route independently under
-the [performance plan](/quest/README.md#plan), aiming for 100× or a worthwhile
-gain with the remaining bottleneck measured.
+Shorten the time from a Rust edit to a working C or TypeScript caller. Measure
+each route independently under the [performance plan](/quest/README.md#plan),
+aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
 
 ## Plan
 
-- **FFI metadata.** Replay the exporter-only body edit, reversal and null export.
-  The warm `api.json` retained a previous source length for `moq-net/src/stats.rs`.
-  Trace where the stale dependency metadata is produced or selected. Verify the
-  fix on both `ffi-dev` and `ffi-release` with learned incremental compilation
-  enabled and the full byte-for-byte warm versus clean check.
-  [Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)
 - **Dev C.** Profile API collection during export and the recompilation of
   `moq-net` and its dependents in the glue build. Before the linker change,
   export took 26.13 s and the build took 28.85 s after a body edit. After a

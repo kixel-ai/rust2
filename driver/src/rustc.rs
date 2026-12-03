@@ -4,7 +4,9 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use rustc_driver::Callbacks;
+use rustc_driver::{Callbacks, Compilation};
+use rustc_interface::interface::Compiler;
+use rustc_middle::ty::TyCtxt;
 use rustc_session::EarlyDiagCtxt;
 use rustc_session::config::ErrorOutputType;
 
@@ -108,7 +110,8 @@ pub fn run(
 }
 
 fn compile(args: &[String], job: Option<Job>) -> ExitCode {
-	rustc_driver::catch_with_exit_code(|| match job {
+	let mut plain = Plain::default();
+	let code = rustc_driver::catch_with_exit_code(|| match job {
 		Some(mut job) => {
 			rustc_driver::compiler_entrypoint(args, job.as_mut());
 			// Tell the CLI its library was compiled with the job.
@@ -116,18 +119,34 @@ fn compile(args: &[String], job: Option<Job>) -> ExitCode {
 				let _ = std::fs::write(ran, "");
 			}
 		}
-		None => rustc_driver::compiler_entrypoint(args, &mut Plain),
-	})
+		None => rustc_driver::compiler_entrypoint(args, &mut plain),
+	});
+	match plain.stale {
+		Some(saved) => crate::metadata::recompile(&saved),
+		None => code,
+	}
 }
 
 /// The file the wrapper creates once it has run a job, so the CLI knows cargo compiled
 /// the configured library at all.
 pub(crate) const RAN: &str = "RUST2_DRIVER_RAN";
 
-/// Compiles a crate as rustc would.
-struct Plain;
+/// Compiles a crate as rustc would, short of reusing metadata that names stale sources.
+#[derive(Default)]
+struct Plain {
+	/// The last session's metadata, which this session stopped short of reusing.
+	stale: Option<PathBuf>,
+}
 
-impl Callbacks for Plain {}
+impl Callbacks for Plain {
+	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		self.stale = crate::metadata::stale(tcx);
+		match self.stale {
+			Some(_) => Compilation::Stop,
+			None => Compilation::Continue,
+		}
+	}
+}
 
 /// Whether rustc's `args` compile the library of the cargo package `package`, not its
 /// tests. Cargo names the package being compiled in `CARGO_PKG_NAME`, whatever its
