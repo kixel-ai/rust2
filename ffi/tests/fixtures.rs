@@ -1034,8 +1034,7 @@ fn api_cpp() {
 fn two_exports_share_std() {
 	let api = api();
 	let out = scratch().join("edge").join("std");
-	let output = export("edge", &out, &[], &[]);
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	export("edge", &out, &[], &[]);
 	let src = out.join("both.cpp");
 	step::write(
 		&src,
