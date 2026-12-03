@@ -74,7 +74,11 @@ fn span_text(tcx: TyCtxt<'_>, span: rustc_span::Span) -> String {
 /// `{closure@src\lib.rs:1:2: 1:3}`, joined by `/` on Windows like `span_text`. Only those paths
 /// change: the rest of a message may hold a `\` that is text, such as an escaped character.
 fn message_text(msg: &str) -> String {
-	if cfg!(windows) { slash_type_paths(msg) } else { msg.to_string() }
+	if cfg!(windows) {
+		slash_type_paths(msg)
+	} else {
+		msg.to_string()
+	}
 }
 
 /// Replace `\` with `/` in each `@path:line` of `msg`, where `path` runs to the first `:` that
