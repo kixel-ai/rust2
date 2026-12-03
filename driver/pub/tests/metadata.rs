@@ -69,7 +69,15 @@ fn warm_metadata_names_current_sources() {
 			clean,
 			"plain, edit {at}"
 		);
+		// Each job compile, its retry included, writes the crate's facts once.
+		std::fs::remove_dir_all(dir.join("facts")).unwrap();
+		std::fs::create_dir(dir.join("facts")).unwrap();
 		assert_eq!(compile(&mut driver(true), "job", "job.rmeta"), clean, "job, edit {at}");
+		assert_eq!(
+			std::fs::read_dir(dir.join("facts")).unwrap().count(),
+			1,
+			"facts, edit {at}"
+		);
 		let clean = compile(&mut Command::new(&rustc), &fresh, "clean.rmeta");
 		reused |= compile(&mut Command::new(&rustc), "plain", "plain.rmeta") != clean;
 		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();
