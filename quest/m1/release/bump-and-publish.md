@@ -17,16 +17,15 @@ Builds on [the deterministic planner](/quest/m1/release/planner.md) for [rust2-r
   - Run any configured `[workspace.metadata.release].post-bump` command (such as `just rs cargo-nix`) before verification.
   - Run `cargo package --locked` / `cargo publish --dry-run` across all bumped crates (accounting for unpublished workspace siblings in the same batch via `--allow-dirty` / workspace packaging checks where Cargo requires it) before returning success, restoring all modified files atomically if any step fails.
   - Never create or edit `CHANGELOG.md`.
-- **Resumable topological OIDC publishing (`rust2-release publish`):**
+- **Resumable topological OIDC publishing and per-crate finalization (`rust2-release publish`):**
   - Order crates topologically by workspace normal/build dependencies.
-  - For each crate whose committed version is not yet on the crates.io sparse index:
-    - Acquire a short-lived crates.io token via GitHub Actions OIDC (`ACTIONS_ID_TOKEN_REQUEST_URL` / `ACTIONS_ID_TOKEN_REQUEST_TOKEN` exchanged at crates.io's Trusted Publishing endpoint), with `CARGO_REGISTRY_TOKEN` supported only as an explicit fallback for initial first-time crate publishes before Trusted Publishing can be registered.
-    - Publish the crate, then poll the crates.io sparse index (with bounded timeout and backoff) until the newly published version is visible before publishing any crate that depends on it.
-    - Already-published versions are skipped cleanly so a partial failure mid-batch resumes idempotently without re-publishing or failing.
-  - Create and push `<crate>-v<version>` git tags on the published commit (skipping tags that already point to the same commit on resume, failing loudly if a tag already points to a different commit).
-  - Create GitHub Releases for published tags using GitHub's generated release notes (or optional notes file passed from a breaking Release PR), without needing per-crate `CHANGELOG.md` files.
+  - For each crate in topological order, enforce three ordered milestones per committed version on `HEAD` so a mid-batch crash resumes cleanly without skipping downstream triggers:
+    1. **Registry upload:** if the committed version is not yet on the crates.io sparse index, acquire a short-lived crates.io token via GitHub Actions OIDC (`ACTIONS_ID_TOKEN_REQUEST_URL` / `ACTIONS_ID_TOKEN_REQUEST_TOKEN` exchanged at crates.io's Trusted Publishing endpoint, with `CARGO_REGISTRY_TOKEN` supported only as an explicit fallback for initial first-time crate publishes before Trusted Publishing can be registered), publish the crate, and poll the crates.io sparse index (with bounded timeout and backoff) until the version is visible.
+    2. **Git tag (only after crates.io visibility):** create and push `<crate>-v<version>` on the published commit ONLY after step (1) confirms visibility on crates.io (so tag-triggered binary/FFI workflows like `moq-relay-v*` and `moq-ffi-v*` never ship artifacts for a version that failed to publish). On resume, skip tags already pointing to the same commit and fail loudly if a tag already points to a different commit.
+    3. **GitHub Release:** ensure a GitHub Release exists for `<crate>-v<version>` (creating it with GitHub's generated release notes or optional notes file from a breaking Release PR if missing, skipping cleanly if it already exists).
+  - Never treat "all crates are on crates.io" as done while any committed version in the batch still lacks its remote tag or GitHub Release.
 
-Tests: fixture workspace tests covering (1) `toml_edit` formatting/comment preservation and `Cargo.lock` external-dependency invariance, (2) `post-bump` hook execution and full file rollback when the hook or packaging dry-run fails, (3) topological publish ordering and idempotent resume against a mock crates.io registry/index server, (4) OIDC token exchange against a mock OIDC + crates.io token endpoint, and (5) refusal when a release tag already exists on a different commit.
+Tests: fixture workspace tests covering (1) `toml_edit` formatting/comment preservation and `Cargo.lock` external-dependency invariance, (2) `post-bump` hook execution and full file rollback when the hook or packaging dry-run fails, (3) topological publish ordering where each tag is pushed strictly after crates.io sparse-index visibility (verifying no tag is pushed if OIDC publish fails), (4) idempotent resume when crates.io upload succeeded for all crates but the process exited before pushing the last tag or creating its GitHub Release, (5) OIDC token exchange against a mock OIDC + crates.io token endpoint, and (6) refusal when a release tag already exists on a different commit.
 
 ## Required
 
