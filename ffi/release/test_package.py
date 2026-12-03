@@ -1133,19 +1133,36 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "moq-ffi-0.4.12-x86_64-unknown-linux-gnu"
             (root / "lib").mkdir(parents=True)
+            # Host modes the other way round, which the archive ignores, as Windows reports none.
             (root / "lib/libmoq.so.0.4.12").write_bytes(b"\x7fELF")
-            (root / "lib/libmoq.so.0.4.12").chmod(0o700)
+            (root / "lib/libmoq.so.0.4.12").chmod(0o600)
             (root / "lib/libmoq.so").symlink_to("libmoq.so.0.4.12")
             (root / "lib/libmoq.a").write_bytes(b"!<arch>\n")
-            (root / "lib/libmoq.a").chmod(0o600)
-            path = package.pack(root, Path(tmp) / "out.tar.gz", 1_700_000_000)
+            (root / "lib/libmoq.a").chmod(0o700)
+            path = package.pack(root, Path(tmp) / "out.tar.gz", 1_700_000_000, {"lib/libmoq.so.0.4.12"})
             with tarfile.open(path) as archive:
                 members = {m.name.split("/", 1)[-1]: m for m in archive.getmembers()}
             self.assertEqual(members["lib/libmoq.so.0.4.12"].mode, 0o755)
             self.assertEqual(members["lib/libmoq.a"].mode, 0o644)
+            self.assertEqual(members["lib"].mode, 0o755)
             self.assertEqual(members["lib/libmoq.so"].linkname, "libmoq.so.0.4.12")
             self.assertEqual({(m.uid, m.uname) for m in members.values()}, {(0, "")})
             self.assertEqual({m.mtime for m in members.values()}, {1_700_000_000})
+            with self.assertRaises(SystemExit):
+                package.pack(root, Path(tmp) / "out.tar.gz", 1_700_000_000, {"lib/libmoq.so"})
+
+    def test_zip_marks_the_named_library_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "moq-ffi-0.4.12-x86_64-pc-windows-msvc"
+            (root / "bin").mkdir(parents=True)
+            (root / "bin/moq.dll").write_bytes(b"MZ")
+            (root / "bin/moq.dll").chmod(0o600)
+            (root / "LICENSE-MIT").write_bytes(b"MIT\n")
+            (root / "LICENSE-MIT").chmod(0o700)
+            path = package.pack(root, Path(tmp) / "out.zip", 1_700_000_000, {"bin/moq.dll"})
+            with zipfile.ZipFile(path) as archive:
+                modes = {e.filename.split("/", 1)[1]: e.external_attr >> 16 for e in archive.infolist()}
+            self.assertEqual(modes, {"": 0o040755, "bin/": 0o040755, "bin/moq.dll": 0o100755, "LICENSE-MIT": 0o100644})
 
     def test_archives_are_the_same_bytes_whenever_and_wherever_packed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1158,7 +1175,7 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
                     (root / name).write_text(name)
                     os.utime(root / name, (touch, touch))
                 (root / "lib/a.txt").chmod(0o640 if n % 2 else 0o600)
-                made.append(package.pack(root, Path(tmp) / f"out{n}{suffix}", 1_700_000_000).read_bytes())
+                made.append(package.pack(root, Path(tmp) / f"out{n}{suffix}", 1_700_000_000, {"z.txt"}).read_bytes())
             self.assertEqual(made[0], made[1])
             self.assertEqual(made[2], made[3])
 
@@ -1433,12 +1450,18 @@ class Sdist(unittest.TestCase):
             self.assertEqual(path.name, "moq_ffi-0.4.12rc1.tar.gz")
             with tarfile.open(path) as tar:
                 members = tar.getmembers()
-                self.assertEqual([m.name for m in members], [f"moq_ffi-0.4.12rc1/{n}" for n in sorted(files)])
+                self.assertEqual([m.name for m in members],
+                                 [f"moq_ffi-0.4.12rc1/{n}" for n in sorted([*files, "rust2/executables"])])
                 self.assertEqual({m.name.split("/", 1)[1]: (m.mode, m.mtime) for m in members},
                                  {"PKG-INFO": (0o644, 1700000000), "binding/Cargo.toml": (0o644, 1700000000),
-                                  "sources/kio/configure": (0o755, 1700000000)})
+                                  "rust2/executables": (0o644, 1700000000), "sources/kio/configure": (0o755, 1700000000)})
+                self.assertEqual(tar.extractfile("moq_ffi-0.4.12rc1/rust2/executables").read(), b"sources/kio/configure\n")
                 tar.extractall(root / "tree", filter="data")
             tree = root / "tree" / "moq_ffi-0.4.12rc1"
+            # Modes the other way round, as a Windows extraction can leave them: the rebuild
+            # reads the list instead.
+            (tree / "sources" / "kio" / "configure").chmod(0o644)
+            (tree / "PKG-INFO").chmod(0o755)
             # What a build wrote is no source.
             (tree / "binding" / "target" / "release").mkdir(parents=True)
             (tree / "binding" / "target" / "release" / "libmoq.so").write_bytes(b"\x7fELF")
@@ -1450,6 +1473,12 @@ class Sdist(unittest.TestCase):
                 (tree / "dist" / backend.build_sdist(tree / "dist")).replace(root / "again.tar.gz")
             # The same bytes, stamped with the time the sdist's files carry.
             self.assertEqual((root / "again.tar.gz").read_bytes(), path.read_bytes())
+            # A list naming what the sdist lacks is no sdist of ours.
+            (tree / "rust2" / "executables").write_text("sources/kio/gone\n")
+            with mock.patch.object(Path, "cwd", return_value=tree), self.assertRaises(SystemExit):
+                backend.build_sdist(tree / "dist")
+            with self.assertRaises(SystemExit):
+                backend.write_sdist(root, "moq-ffi", "0.4.12rc1", {"rust2/executables": (b"", False)}, 1700000000)
 
 
 class Backend(unittest.TestCase):

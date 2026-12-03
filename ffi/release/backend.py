@@ -120,9 +120,19 @@ def write_wheel(out, metadata, tag, lib, module, library, target, licenses, stam
     return path
 
 
+EXECUTABLES = "rust2/executables"
+
+
 def write_sdist(out, name, version, files, stamp):
     """An sdist of `files`, each path's bytes and whether it is executable, in sorted order,
-    every entry and the gzip header stamped `stamp`."""
+    every entry and the gzip header stamped `stamp`, with the executable paths listed in
+    `rust2/executables`, which a rebuild reads as no Windows file system can tell it."""
+    if EXECUTABLES in files:
+        raise SystemExit(f"{EXECUTABLES} is the sdist's own list of executable paths, not a source")
+    if odd := [n for n in files if "\n" in n]:
+        raise SystemExit(f"{EXECUTABLES} cannot list a path holding a newline: {odd!r}")
+    listed = "".join(f"{n}\n" for n in sorted(files) if files[n][1])
+    files = {**files, EXECUTABLES: (listed.encode(), False)}
     base = f"{dist_name(name)}-{version}"
     path = Path(out) / f"{base}.tar.gz"
     with open(path, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=stamp) as zipped, \
@@ -289,9 +299,12 @@ def build_sdist(sdist_directory, config_settings=None):
     names = ["PKG-INFO", "pyproject.toml", "rust-toolchain.toml", *meta.get_all("License-File", [])]
     paths = [root / name for name in names if (root / name).is_file()]
     paths += [p for top in ("rust2", "binding", "sources") for p in sorted((root / top).rglob("*")) if p.is_file()]
+    executable = set((root / EXECUTABLES).read_text(encoding="utf-8").splitlines())
     files = {}
     for path in paths:
         rel = path.relative_to(root)
-        if "__pycache__" not in rel.parts and rel.parts[:2] != ("binding", "target"):
-            files[rel.as_posix()] = (path.read_bytes(), os.access(path, os.X_OK))
+        if "__pycache__" not in rel.parts and rel.parts[:2] != ("binding", "target") and rel.as_posix() != EXECUTABLES:
+            files[rel.as_posix()] = (path.read_bytes(), rel.as_posix() in executable)
+    if missing := executable - set(files):
+        raise SystemExit(f"{EXECUTABLES} lists {sorted(missing)}, which the sdist does not hold")
     return write_sdist(sdist_directory, meta["Name"], meta["Version"], files, stamp(root)).name

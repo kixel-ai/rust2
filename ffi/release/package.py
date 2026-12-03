@@ -552,7 +552,8 @@ def sdist(info, manifest, export, out):
         for name in listed.splitlines():
             path = directory / name
             if path.is_file():
-                files[f"{at}/{name}"] = (path.read_bytes(), os.access(path, os.X_OK))
+                # Cargo's own rule: the owner's exec bit, which no Windows file carries.
+                files[f"{at}/{name}"] = (path.read_bytes(), os.name != "nt" and bool(path.stat().st_mode & 0o100))
         # Relative paths hold, as the packages keep their places; absolute ones move with them.
         manifest = relocate((directory / "Cargo.toml").read_text(encoding="utf-8"), moves(at))
         files[f"{at}/Cargo.toml"] = (manifest.encode(), False)
@@ -1359,16 +1360,27 @@ def c_archive(info, manifest, export_dir, target, out):
         (root / "lib/cps").mkdir(parents=True)
         (root / f"lib/cps/{lib}.cps").write_text(cps(info, files, natives), newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
-        return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"])
+        return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"],
+                    {files["shared"]})
 
 
-def pack(root, path, stamp):
-    """`root` as a ZIP or gzipped tarball under its own name, owned by no one, readable by all, stamped `stamp`, and the same bytes whoever packs it."""
+def pack(root, path, stamp, executable):
+    """`root` as a ZIP or gzipped tarball under its own name, owned by no one, readable by all, stamped `stamp`, and the same bytes whoever packs it.
+
+    `executable` names the files, relative to `root`, that take 0755; every other file takes
+    0644, whatever its host mode, which Windows reports for no DLL."""
     found = sorted(root.rglob("*"), key=lambda p: p.relative_to(root.parent).as_posix())
+    files = {p.relative_to(root).as_posix() for p in found if p.is_file() and not p.is_symlink()}
+    if missing := set(executable) - files:
+        raise SystemExit(f"{root} holds no file {sorted(missing)} to mark executable")
+
+    def mode(rel, directory):
+        return 0o755 if directory or rel in executable else 0o644
+
     if path.suffix == ".zip":
         write_zip(path, [(f"{root.name}/", b"", 0o755)] + [
             (p.relative_to(root.parent).as_posix() + ("/" if p.is_dir() else ""), b"" if p.is_dir() else p.read_bytes(),
-             0o755 if p.is_dir() or p.stat().st_mode & 0o111 else 0o644) for p in found], stamp)
+             mode(p.relative_to(root).as_posix(), p.is_dir())) for p in found], stamp)
         return path
 
     def owned(member):
@@ -1376,7 +1388,7 @@ def pack(root, path, stamp):
         member.uname = member.gname = ""
         member.mtime = stamp
         if not member.issym():
-            member.mode = 0o755 if member.isdir() or member.mode & 0o100 else 0o644
+            member.mode = mode(member.name.split("/", 1)[1] if "/" in member.name else "", member.isdir())
         return member
 
     # No name or time in gzip's header, and the members in order rather than the file system's.
