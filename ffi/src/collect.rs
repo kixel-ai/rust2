@@ -2875,8 +2875,7 @@ impl<'tcx> Collector<'tcx> {
 				|| (api.records.iter()).any(|r| args(&r.args) || fields(&r.fields) || r.methods.iter().any(signature))
 				|| (api.enums.iter()).any(|e| {
 					args(&e.args) || e.variants.iter().any(|v| fields(&v.fields)) || e.methods.iter().any(signature)
-				})
-				|| (api.objects.iter()).any(|o| args(&o.args) || o.methods.iter().any(signature))
+				}) || (api.objects.iter()).any(|o| args(&o.args) || o.methods.iter().any(signature))
 				|| (api.callbacks.iter()).any(|c| c.methods.iter().any(signature));
 			if !used {
 				self.api.enums.pop();
@@ -2903,12 +2902,10 @@ impl<'tcx> Collector<'tcx> {
 			let used = api.functions.iter().any(signature)
 				|| (api.records.iter().enumerate()).any(|(i, r)| {
 					(!value || i != gone) && (args(&r.args) || fields(&r.fields) || r.methods.iter().any(signature))
-				})
-				|| (api.enums.iter()).any(|e| {
-					args(&e.args) || e.variants.iter().any(|v| fields(&v.fields)) || e.methods.iter().any(signature)
-				})
-				|| (api.objects.iter().enumerate())
-					.any(|(i, o)| (value || i != gone) && (args(&o.args) || o.methods.iter().any(signature)))
+				}) || (api.enums.iter()).any(|e| {
+				args(&e.args) || e.variants.iter().any(|v| fields(&v.fields)) || e.methods.iter().any(signature)
+			}) || (api.objects.iter().enumerate())
+				.any(|(i, o)| (value || i != gone) && (args(&o.args) || o.methods.iter().any(signature)))
 				|| (api.callbacks.iter()).any(|c| c.methods.iter().any(signature));
 			if used {
 				continue;
@@ -3808,8 +3805,7 @@ impl<'tcx> Collector<'tcx> {
 					// is, takes it from the future, as it would a parameter.
 					ty::Ref(_, inner, _)
 						if Some(*inner) == self_ty
-							&& polled.is_some()
-							&& let Some(kind) = self.task(ty, true) =>
+							&& polled.is_some() && let Some(kind) = self.task(ty, true) =>
 					{
 						made = Some(*inner);
 						tasks.push(Task { at: 0, kind });
@@ -4489,7 +4485,12 @@ impl<'tcx> Collector<'tcx> {
 			} else if serde(tcx, tr) {
 				candidates.extend(self.json().map(|ty| (ty, None)));
 			} else if Some(tr) == tcx.lang_items().future_trait() || tcx.is_diagnostic_item(sym::IntoFuture, tr) {
-				// A future the foreign side implements, which Rust polls until done.
+				// A future the foreign side implements, which Rust polls until done: of a
+				// payload Rust passes through where the bounds leave its output free, and the
+				// future is no poll's pinned loan.
+				if !self.lends_pinned(def_id, param) {
+					candidates.extend(self.payload_future().map(|ty| (ty, None)));
+				}
 				candidates.extend(self.foreign_future().map(|ty| (ty, None)));
 			}
 		}
@@ -5044,8 +5045,7 @@ impl<'tcx> Collector<'tcx> {
 			.inputs()
 			.iter()
 			.filter(|&&input| input == param)
-			.count()
-			> 1
+			.count() > 1
 		{
 			return Some(Err(why("closure type taken twice", param.to_string())));
 		}
@@ -5195,6 +5195,35 @@ impl<'tcx> Collector<'tcx> {
 
 	/// `Pin<Box<dyn Future<Output = ()> + Send>>`: what Rust takes a foreign future as.
 	fn foreign_future(&self) -> Option<Ty<'tcx>> {
+		self.foreign_future_of(self.tcx.types.unit)
+	}
+
+	/// `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`: what Rust takes a
+	/// foreign future as where a type parameter leaves its output free, which it passes
+	/// through as the foreign side's payload.
+	fn payload_future(&self) -> Option<Ty<'tcx>> {
+		self.foreign_future_of(self.payload()?)
+	}
+
+	/// `Box<dyn Any + Send + Sync>`: what a [`Self::payload_future`] produces, which the glue
+	/// holds the foreign side's payload in.
+	fn payload(&self) -> Option<Ty<'tcx>> {
+		let tcx = self.tcx;
+		let any = ty::ExistentialTraitRef::new(
+			tcx,
+			tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
+			ty::List::<ty::GenericArg<'tcx>>::empty(),
+		);
+		let preds = tcx.mk_poly_existential_predicates(&[
+			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
+		]);
+		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
+	}
+
+	/// `Pin<Box<dyn Future<Output = output> + Send>>`.
+	fn foreign_future_of(&self, output: Ty<'tcx>) -> Option<Ty<'tcx>> {
 		let tcx = self.tcx;
 		let lang = tcx.lang_items();
 		let future = ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
@@ -5202,7 +5231,7 @@ impl<'tcx> Collector<'tcx> {
 			tcx,
 			lang.future_output()?,
 			ty::List::<ty::GenericArg<'tcx>>::empty(),
-			tcx.types.unit.into(),
+			output.into(),
 		);
 		let preds = tcx.mk_poly_existential_predicates(&[
 			ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
@@ -5223,14 +5252,33 @@ impl<'tcx> Collector<'tcx> {
 		let tcx = self.tcx;
 		matches!(ty.kind(), ty::Adt(adt, args)
 			if tcx.lang_items().pin_type() == Some(adt.did())
-				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.is_foreign_future(*inner)))
+				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.same(self.foreign_future(), *inner)))
 	}
 
-	/// Whether `ty` is [`Self::foreign_future`], whatever its lifetime.
+	/// Whether `ty` is a future C implements, [`Self::foreign_future`] or
+	/// [`Self::payload_future`], whatever its lifetime.
 	fn is_foreign_future(&self, ty: Ty<'tcx>) -> bool {
+		self.same(self.foreign_future(), ty) || self.same(self.payload_future(), ty)
+	}
+
+	/// Whether `ty` is `expected`, whatever their lifetimes.
+	fn same(&self, expected: Option<Ty<'tcx>>, ty: Ty<'tcx>) -> bool {
 		let tcx = self.tcx;
-		self.foreign_future()
-			.is_some_and(|future| tcx.erase_and_anonymize_regions(future) == tcx.erase_and_anonymize_regions(ty))
+		expected
+			.is_some_and(|expected| tcx.erase_and_anonymize_regions(expected) == tcx.erase_and_anonymize_regions(ty))
+	}
+
+	/// Whether `def_id` takes its type parameter `param` only lent pinned, as `Pin<&mut F>`,
+	/// which a poll of a future does.
+	fn lends_pinned(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let pin = tcx.lang_items().pin_type();
+		let sig = tcx.fn_sig(def_id).skip_binder().skip_binder();
+		sig.inputs().iter().any(|input| {
+			matches!(input.kind(), ty::Adt(adt, args)
+				if Some(adt.did()) == pin
+					&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, _) if *inner == param))
+		})
 	}
 
 	/// `Vec<item>`.
@@ -5403,16 +5451,11 @@ impl<'tcx> Collector<'tcx> {
 				let plain = matches!(
 					ty.kind(),
 					ty::Adt(..)
-						| ty::Bool
-						| ty::Char
-						| ty::Int(_)
-						| ty::Uint(_)
-						| ty::Float(_)
-						| ty::Str
-						| ty::Array(..)
-						| ty::Slice(_)
-						| ty::Ref(..)
-						| ty::Tuple(_)
+						| ty::Bool | ty::Char
+						| ty::Int(_) | ty::Uint(_)
+						| ty::Float(_) | ty::Str
+						| ty::Array(..) | ty::Slice(_)
+						| ty::Ref(..) | ty::Tuple(_)
 				);
 				let (method, driven) = match (implements(iterator, ty), implements(into_iterator, ty)) {
 					(true, _) => (next, item),
@@ -6291,8 +6334,7 @@ impl<'tcx> Collector<'tcx> {
 							&& let object = match &**object {
 								Type::Box(boxed) => boxed,
 								_ => object,
-							}
-							&& matches!(**object, Type::Object(_))
+							} && matches!(**object, Type::Object(_))
 							&& let ty::Adt(_, args) = inner.kind()
 							&& self.opaque_value(unboxed(args.type_at(0))).is_none()
 							&& self.lending.take() =>
@@ -6446,7 +6488,8 @@ impl<'tcx> Collector<'tcx> {
 					}
 				} else if tcx.lang_items().pin_type() == Some(did) {
 					match pos {
-						Pos::Param if self.is_foreign_future(ty) => Type::Future,
+						Pos::Param if self.same(self.foreign_future(), ty) => Type::Future,
+						Pos::Param if self.same(self.payload_future(), ty) => Type::PayloadFuture,
 						_ => return Err(why("Pin", ty.to_string())),
 					}
 				} else if let Some(level) = self.level.filter(|l| l.level == did || l.filter == did) {
@@ -6488,6 +6531,11 @@ impl<'tcx> Collector<'tcx> {
 					Type::Option(Box::new(inner))
 				} else if tcx.is_diagnostic_item(sym::Result, did) {
 					return Err(why("Result outside a return", ""));
+				} else if self.same(self.payload(), ty) {
+					match pos {
+						Pos::Return => Type::Payload,
+						_ => return Err(why("foreign future's payload outside a return", ty.to_string())),
+					}
 				} else if adt.is_box() {
 					let inner = args.type_at(0);
 					match inner.kind() {

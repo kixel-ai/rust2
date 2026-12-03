@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xc119b72ff3bc0413ULL)
+#define API_CONTRACT ((uint64_t)0x0658aa040ad51759ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -91,6 +91,16 @@ typedef struct api_foreign_future {
 	void (*free)(void *data);
 	void *data;
 } api_foreign_future;
+typedef struct api_payload {
+	void *data;
+	void (*free)(void *data);
+} api_payload;
+typedef struct api_payload_future {
+	bool (*poll)(void *data, api_waker waker, api_payload *out);
+	void (*free)(void *data);
+	void *data;
+} api_payload_future;
+api_payload_future api_payload_future_of(api_foreign_future future);
 typedef struct api_foreign_reader {
 	bool (*read)(void *data, uint8_t *buf, size_t len, size_t *n, api_buf *err);
 	bool (*seek)(void *data, int whence, int64_t offset, uint64_t *position, api_buf *err);
@@ -2518,14 +2528,14 @@ API_MUST_USE api_poll api_after_start(api_foreign_future first, uint32_t value, 
 API_MUST_USE api_poll api_after_poll(api_after_future *future, api_waker waker, uint32_t *out);
 void api_after_future_free(api_after_future *future);
 typedef struct api_within_future api_within_future;
-API_MUST_USE api_within_future *api_within(uint32_t polls, api_foreign_future future_);
-API_MUST_USE api_poll api_within_start(uint32_t polls, api_foreign_future future_, api_Error *err, api_within_future **future);
-API_MUST_USE api_poll api_within_poll(api_within_future *future, api_waker waker, api_Error *err);
+API_MUST_USE api_within_future *api_within(uint32_t polls, api_payload_future future_);
+API_MUST_USE api_poll api_within_start(uint32_t polls, api_payload_future future_, api_payload *out, api_Error *err, api_within_future **future);
+API_MUST_USE api_poll api_within_poll(api_within_future *future, api_waker waker, api_payload *out, api_Error *err);
 void api_within_future_free(api_within_future *future);
 typedef struct api_within_at_future api_within_at_future;
-API_MUST_USE api_within_at_future *api_within_at(api_Stamp now, api_Stamp deadline, api_foreign_future future_);
-API_MUST_USE api_poll api_within_at_start(api_Stamp now, api_Stamp deadline, api_foreign_future future_, api_Error *err, api_within_at_future **future);
-API_MUST_USE api_poll api_within_at_poll(api_within_at_future *future, api_waker waker, api_Error *err);
+API_MUST_USE api_within_at_future *api_within_at(api_Stamp now, api_Stamp deadline, api_payload_future future_);
+API_MUST_USE api_poll api_within_at_start(api_Stamp now, api_Stamp deadline, api_payload_future future_, api_payload *out, api_Error *err, api_within_at_future **future);
+API_MUST_USE api_poll api_within_at_poll(api_within_at_future *future, api_waker waker, api_payload *out, api_Error *err);
 void api_within_at_future_free(api_within_at_future *future);
 API_MUST_USE bool api_past(api_Stamp at, api_Stamp deadline, api_Stamp *out, api_Stamp *err);
 API_MUST_USE bool api_odd(uint32_t n, uint32_t *out, uint32_t *err);

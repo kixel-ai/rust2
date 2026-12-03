@@ -1843,8 +1843,8 @@ namespace api {
 	inline ::api::halved_future halved(::std::uint32_t n);
 	inline ::api::yielded_future yielded(::std::uint32_t value);
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
-	template <class F0> inline ::api::within_future within(::std::uint32_t polls, F0 future_);
-	template <class F0> inline ::api::within_at_future within_at(const ::api::Stamp &now, const ::api::Stamp &deadline, F0 future_);
+	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
+	template <class F0> inline ::api::within_at_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within_at(const ::api::Stamp &now, const ::api::Stamp &deadline, F0 future_);
 	inline ::api::result<::api::Stamp, ::api::Stamp> past(const ::api::Stamp &at, const ::api::Stamp &deadline);
 	inline ::api::result<::std::uint32_t, ::std::uint32_t> odd(::std::uint32_t n);
 	inline ::api::result<::api::Moment, ::api::buf> moment_at(::std::uint64_t ticks, ::std::uint64_t rate);
@@ -2213,6 +2213,7 @@ namespace api {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <functional>
 #include <initializer_list>
 #include <ios>
@@ -2388,6 +2389,7 @@ namespace api {
 		poll_t<output> poll(const waker &w);
 		output get() &&;
 		template <class Exec, class F> task then(Exec exec, F f) &&;
+		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
 		template <class Exec> auto via(Exec exec) &&;
 	};
 	using u128 = ::api_u128;
@@ -2684,8 +2686,8 @@ namespace api {
 	using halved_future = ::api::future<detail::halved_future_op>;
 	using yielded_future = ::api::future<detail::yielded_future_op>;
 	using after_future = ::api::future<detail::after_future_op>;
-	using within_future = ::api::future<detail::within_future_op>;
-	using within_at_future = ::api::future<detail::within_at_future_op>;
+	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using within_at_future = ::api::future<detail::within_at_future_op<T, Throws>>;
 	using counted_future = ::api::future<detail::counted_future_op>;
 	using log_later_future = ::api::future<detail::log_later_future_op>;
 	using local_or_new_later_future = ::api::future<detail::local_or_new_later_future_op>;

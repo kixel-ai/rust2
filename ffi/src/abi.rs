@@ -93,6 +93,10 @@ pub(crate) enum Ty {
 	Waker,
 	/// `<prefix>_foreign_future`: a future C implements, which Rust polls and frees.
 	ForeignFuture,
+	/// `<prefix>_payload_future`: a future C implements whose output is a payload.
+	PayloadFuture,
+	/// `<prefix>_payload`: what a payload future produced, which Rust holds and hands back.
+	Payload,
 	/// `<prefix>_foreign_reader`: a reader C implements, which Rust reads and seeks.
 	ForeignReader,
 	/// `<prefix>_poll`
@@ -123,23 +127,17 @@ pub(crate) struct Sig {
 }
 
 impl Sig {
-	/// The poll member of a future supplied by a foreign caller.
-	pub(crate) fn foreign_poll(ok: Ty, err: Option<Ty>) -> Self {
+	/// The poll member of a future C implements: it writes its output, if any, through
+	/// `out` once it returns true.
+	pub(crate) fn foreign_poll(ok: Ty) -> Self {
 		let mut params = vec![("data".to_string(), Ty::Data), ("waker".to_string(), Ty::Waker)];
 		if ok != Ty::Void {
 			params.push(("out".to_string(), Ty::Out(Box::new(ok))));
 		}
-		let ret = match err {
-			Some(err) => {
-				params.push(("err".to_string(), Ty::Out(Box::new(err))));
-				Ty::Poll
-			}
-			None => Ty::Bool,
-		};
 		Self {
 			name: "(*poll)".to_string(),
 			params,
-			ret,
+			ret: Ty::Bool,
 		}
 	}
 
@@ -1301,6 +1299,8 @@ impl<'a> Abi<'a> {
 			Type::IpAddr(family) => Ty::IpAddr(*family),
 			Type::Waker => Ty::Waker,
 			Type::Future => Ty::ForeignFuture,
+			Type::PayloadFuture => Ty::PayloadFuture,
+			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),
 			Type::List(_, inner) => Ty::Struct(self.list(inner)),
@@ -1802,6 +1802,9 @@ impl<'a> Abi<'a> {
 			"ipv6_addr",
 			"waker",
 			"foreign_future",
+			"payload",
+			"payload_future",
+			"payload_future_of",
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",

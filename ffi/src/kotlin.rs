@@ -895,7 +895,9 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt(inner)),
 			Type::Waker => self.own("Waker"),
 			Type::Reader => "java.nio.channels.SeekableByteChannel".to_string(),
-			Type::Future => "suspend () -> kotlin.Unit".to_string(),
+			// Kotlin's futures produce nothing, so it passes and gets back the empty payload.
+			Type::Future | Type::PayloadFuture => "suspend () -> kotlin.Unit".to_string(),
+			Type::Payload => "kotlin.Unit".to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),
 			Type::Option(inner) => format!("{}?", self.kt(inner)),
@@ -1018,7 +1020,7 @@ impl<'a> Gen<'a> {
 	fn read(&mut self, ty: &Type, r: &str, owned: bool) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::Unit => "Unit".to_string(),
+			Type::Unit | Type::Payload => "Unit".to_string(),
 			Type::Bool => format!("{r}.bool()"),
 			Type::Int(int) | Type::NonZero(int) => {
 				let (method, _) = wire_int(*int);
@@ -1423,16 +1425,19 @@ impl<'a> Gen<'a> {
 			}
 			// Run in the caller's context when it suspends, as Rust holds it no longer than the
 			// call's future.
-			Ty::ForeignFuture => {
+			Ty::ForeignFuture | Ty::PayloadFuture => {
 				let context = match self.suspends {
 					true => "_context()",
 					false => "_noContext",
 				};
 				arg.exprs.push(format!("_Native.__Pollable({e}, {context})"));
-				arg.rust_args.push(format!("rt::future(env, {p})"));
+				arg.rust_args.push(match c {
+					Ty::ForeignFuture => format!("rt::future(env, {p})"),
+					_ => format!("rt::payload_future(env, {p})"),
+				});
 			}
 			// A value's `&mut self` is handed back, through `&self`.
-			Ty::Void | Ty::Future(_) | Ty::Poll | Ty::Status | Ty::Out(_) | Ty::InOut(_) | Ty::Data => {
+			Ty::Void | Ty::Future(_) | Ty::Payload | Ty::Poll | Ty::Status | Ty::Out(_) | Ty::InOut(_) | Ty::Data => {
 				unreachable!("{c:?} is no parameter Kotlin passes")
 			}
 		}
@@ -3972,7 +3977,7 @@ impl<'a> Gen<'a> {
 			None => "",
 		};
 		let ret = match ok {
-			Type::Unit if single.is_none() => String::new(),
+			Type::Unit | Type::Payload if single.is_none() => String::new(),
 			_ => format!(": {ret_kt}"),
 		};
 		let property = matches!(
@@ -4004,7 +4009,7 @@ impl<'a> Gen<'a> {
 			false => 1,
 		};
 		let code = match ok {
-			Type::Unit => format!("{head} {{\n{}\n}}", indent_by(&code, 1)),
+			Type::Unit | Type::Payload => format!("{head} {{\n{}\n}}", indent_by(&code, 1)),
 			// A getter's body continues a line below its property's.
 			_ if getter => format!("{head} = {}", code.replace('\n', "\n\t")),
 			_ => format!("{head} = {code}"),
@@ -4436,6 +4441,10 @@ fn block(elem: &Type) -> Block {
 /// The glue's statement writing the C value `e` of IR type `ty`, which Rust returns: its
 /// bytes cross as their owner.
 fn put(ty: &Type, e: &str) -> String {
+	// The empty payload its own future produced, which owns nothing and Kotlin reads as `Unit`.
+	if *ty == Type::Payload {
+		return format!("{{ let _ = {e}; }}");
+	}
 	match bytes(ty) {
 		true => format!("w.put(rt::Owned({e}))"),
 		false => format!("w.put({e})"),
@@ -4522,10 +4531,12 @@ fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 		Ty::Fn(..) => ("jobject", "Any"),
 		Ty::Waker => ("jobject", "Waker"),
 		Ty::ForeignReader => ("jobject", "java.nio.channels.SeekableByteChannel"),
-		Ty::ForeignFuture => ("jobject", "Any"),
+		Ty::ForeignFuture | Ty::PayloadFuture => ("jobject", "Any"),
 		Ty::Jni(Jni::Object) => ("jobject", "Any?"),
 		Ty::Jni(Jni::Env) => unreachable!("the glue passes its own env"),
-		Ty::Poll | Ty::Status | Ty::Out(_) | Ty::InOut(_) | Ty::Data => unreachable!("{c:?} never crosses JNI"),
+		Ty::Payload | Ty::Poll | Ty::Status | Ty::Out(_) | Ty::InOut(_) | Ty::Data => {
+			unreachable!("{c:?} never crosses JNI")
+		}
 	}
 }
 

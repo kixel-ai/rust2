@@ -1134,6 +1134,13 @@ impl Gen<'_> {
 					call.gives.push(format!("{} = f.future({v});", self.decl(c, &a)));
 					call.args.push(a);
 				}
+				// A promise of nothing, as the empty payload's future.
+				(Type::PayloadFuture, c) => {
+					let of = abi.rt("payload_future_of");
+					call.gives
+						.push(format!("{} = ::{of}(f.future({v}));", self.decl(c, &a)));
+					call.args.push(a);
+				}
 				(ty, c) => {
 					call.lines.push(format!("{}{{}};", self.decl(c, &a)));
 					// Rust takes `Bytes` by value: an `rt.Bytes` passes a second owner of its
@@ -1153,7 +1160,11 @@ impl Gen<'_> {
 		}
 		let argc = k;
 		let rest: Vec<(String, Ty)> = c_params.cloned().collect();
-		let ok = strip_refs(&function.ok);
+		// The empty payload of a promise of nothing JavaScript passed returns nothing.
+		let ok = match strip_refs(&function.ok) {
+			Type::Payload => Type::Unit,
+			ok => ok,
+		};
 		let err = function.err.as_ref().map(strip_refs);
 		let mut lines = std::mem::take(&mut call.lines);
 		// What the call gives Rust is staged in the frame until each argument is converted,

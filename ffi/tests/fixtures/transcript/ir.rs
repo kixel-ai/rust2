@@ -243,6 +243,8 @@ pub(crate) enum Type {
 	List(Collection, Box<Type>),
 	Waker,
 	Future,
+	PayloadFuture,
+	Payload,
 	Reader,
 	Jni(serde_json::Value),
 	Option(Box<Type>),

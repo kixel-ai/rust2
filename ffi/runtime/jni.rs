@@ -1201,6 +1201,27 @@ pub fn future(env: *mut JNIEnv, pollable: jobject) -> rt::ForeignFuture {
 	}
 }
 
+/// A Kotlin `Pollable` as the future of the empty payload a function generic over its input
+/// future's output takes: Kotlin's futures produce nothing.
+pub fn payload_future(env: *mut JNIEnv, pollable: jobject) -> crate::PayloadFuture {
+	crate::PayloadFuture {
+		poll: Some(poll_payload_future),
+		free: Some(free_callback),
+		data: global(env, pollable),
+	}
+}
+
+/// Poll a Kotlin `Pollable` as [`poll_future`] does, writing the empty payload once it is ready.
+unsafe extern "C" fn poll_payload_future(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
+	// SAFETY: the foreign future's contract, as Rust polls this one.
+	let ready = unsafe { poll_future(data, waker) };
+	if ready {
+		// SAFETY: a ready poll writes the payload Rust reads.
+		unsafe { out.write(crate::Payload::EMPTY) };
+	}
+	ready
+}
+
 /// Poll a Kotlin `Pollable`, from any thread, handing it Rust's waker as [`returned`]
 /// boxes it.
 unsafe extern "C" fn poll_future(data: *mut c_void, waker: rt::Waker) -> bool {
