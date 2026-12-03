@@ -3,12 +3,13 @@
 //! A [`Machine`] is a value advanced one event at a time by [`Machine::step`], which
 //! appends what it asks of its environment to an output list and never blocks, sleeps,
 //! or reads a clock. Close it with an abstract environment that lists every event it
-//! may offer ([`Explore`]), and [`check`] visits every state reachable from an initial
-//! one, checking the machine's [invariant](Machine::invariant), its
-//! [step rule](Explore::transition), and its [quiet-state rule](Explore::quiet) on
-//! each, and returns the shortest trace to the first rule broken. [`find`] returns the
-//! shortest trace to a state a goal holds in instead, a witness that the search reaches
-//! the behavior a rule is about. [`live`] checks the rules too, then temporal
+//! may offer ([`Explore`]). A [`checker`] from an initial state then searches every state
+//! reachable from it. [`Checker::check`] checks the machine's
+//! [invariant](Machine::invariant), its [step rule](Explore::transition), and its
+//! [quiet-state rule](Explore::quiet) on each, and returns the shortest trace to the first
+//! rule broken. [`Checker::find`] returns the shortest trace to a state a goal holds in
+//! instead, a witness that the search reaches the behavior a rule is about.
+//! [`Checker::live`] checks the rules too, then temporal
 //! [properties](Property) of whole behaviors, such as "every behavior eventually settles", under
 //! the weak and strong fairness a [`Fair`] machine promises its events, and returns a lasso,
 //! a stem and a cycle repeated forever, for the first one broken.
@@ -30,9 +31,10 @@
 //! The estimate assumes `Hash` feeds the fingerprint every field that steps or rules read.
 //! States that differ only in a field it skips feed it the same input and share a
 //! fingerprint however wide, so all but the first go unchecked. A machine whose `Hash` skips
-//! such a field, or that wants no collision risk at all, sets [`Machine::EXACT`]: the
-//! checker then keeps a clone of every visited state and tells states apart by `Eq`, which
-//! on moq's largest model took 1.4 to 2.4 times the memory and 1.6 to 1.7 times as long.
+//! such a field, or a run that wants no collision risk at all, asks for
+//! [`exact`](Checker::exact) matching: the checker then keeps a clone of every visited state
+//! and tells states apart by `Eq`, which on moq's largest model took 1.4 to 2.4 times the
+//! memory and 1.4 to 1.9 times as long.
 //!
 //! ```
 //! use kla::{Disabled, Explore, Machine};
@@ -74,10 +76,10 @@
 //!     }
 //! }
 //!
-//! let stats = kla::check(Counter { n: 0, cap: 3 }).unwrap();
+//! let stats = kla::checker(Counter { n: 0, cap: 3 }).check().unwrap();
 //! assert_eq!(stats.distinct, 4);
 //!
-//! let violation = kla::check(Counter { n: 0, cap: 5 }).unwrap_err();
+//! let violation = kla::checker(Counter { n: 0, cap: 5 }).check().unwrap_err();
 //! assert_eq!(violation.rule, "AtMostThree");
 //! assert_eq!(violation.trace.steps.len(), 4);
 //! ```
@@ -87,7 +89,7 @@
 mod liveness;
 mod matching;
 
-pub use liveness::{Fair, Fairness, Property, live};
+pub use liveness::{Fair, Fairness, Property};
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -105,11 +107,6 @@ pub trait Machine: Clone + Eq + Hash {
 	/// Apply `event`, appending the machine's requests to `out`, or refuse it, leaving the
 	/// machine and `out` as they were, where it cannot happen.
 	fn step(&mut self, event: Self::Event, out: &mut Vec<Self::Output>) -> Result<(), Disabled>;
-
-	/// Whether the checker tells visited states apart by `Eq`, keeping a clone of each, rather
-	/// than by a 128-bit fingerprint of its `Hash`. Required where unequal states can feed
-	/// `Hash` the same input, which a fingerprint of any width cannot tell apart.
-	const EXACT: bool = false;
 
 	/// Check the rules every reachable state keeps, naming the first one broken.
 	fn invariant(&self) -> Result<(), &'static str> {
@@ -229,34 +226,55 @@ impl<M: Machine + fmt::Debug> fmt::Debug for Violation<M> {
 	}
 }
 
-/// Visit every state reachable from `init`, checking every rule, and stop at the first
-/// broken one.
-pub fn check<M: Explore>(init: M) -> Result<Stats, Violation<M>> {
-	let never = |_: &M, _| false;
-	let search = if M::EXACT {
-		search(init, true, never, &mut Visited::<M, Exact>::default())
-	} else {
-		search(init, true, never, &mut Visited::<M, Wide>::default())
-	};
-	match search {
-		Search::Done(stats, _) => Ok(stats),
-		Search::Broken(violation) => Err(violation),
-		Search::Found(_) => unreachable!("nothing to find"),
+/// A search from `init`, matching visited states by a 128-bit fingerprint until told
+/// [`exact`](Checker::exact).
+pub fn checker<M: Machine>(init: M) -> Checker<M> {
+	Checker { init, exact: false }
+}
+
+/// A search from an initial state, configured and then run by
+/// [`check`](Checker::check), [`find`](Checker::find), or [`live`](Checker::live).
+#[must_use = "a checker searches only when run"]
+pub struct Checker<M> {
+	pub(crate) init: M,
+	pub(crate) exact: bool,
+}
+
+impl<M: Machine> Checker<M> {
+	/// Tell visited states apart by `Eq`, keeping a clone of each, rather than by a 128-bit
+	/// fingerprint of their `Hash`. Required where unequal states can feed `Hash` the same
+	/// input, which a fingerprint of any width cannot tell apart.
+	pub fn exact(self) -> Self {
+		Self { exact: true, ..self }
 	}
 }
 
-/// A shortest path from `init` to a state `goal` holds in, told whether no event is enabled
-/// there; `None` once every reachable state is visited without one. A witness: TLC's
-/// expected-to-fail invariant. Rules broken on the way are ignored.
-pub fn find<M: Explore>(init: M, goal: impl Fn(&M, bool) -> bool) -> Option<Trace<M>> {
-	let search = if M::EXACT {
-		search(init, false, goal, &mut Visited::<M, Exact>::default())
-	} else {
-		search(init, false, goal, &mut Visited::<M, Wide>::default())
-	};
-	match search {
-		Search::Found(trace) => Some(trace),
-		Search::Done(..) | Search::Broken(_) => None,
+impl<M: Explore> Checker<M> {
+	/// Visit every reachable state, checking every rule, and stop at the first broken one.
+	pub fn check(self) -> Result<Stats, Violation<M>> {
+		match self.search(true, |_, _| false) {
+			Search::Done(stats, _) => Ok(stats),
+			Search::Broken(violation) => Err(violation),
+			Search::Found(_) => unreachable!("nothing to find"),
+		}
+	}
+
+	/// A shortest path to a state `goal` holds in, told whether no event is enabled there;
+	/// `None` once every reachable state is visited without one. A witness: TLC's
+	/// expected-to-fail invariant. Rules broken on the way are ignored.
+	pub fn find(self, goal: impl Fn(&M, bool) -> bool) -> Option<Trace<M>> {
+		match self.search(false, goal) {
+			Search::Found(trace) => Some(trace),
+			Search::Done(..) | Search::Broken(_) => None,
+		}
+	}
+
+	fn search(self, rules: bool, goal: impl Fn(&M, bool) -> bool) -> Search<M> {
+		if self.exact {
+			search(self.init, rules, goal, &mut Visited::<M, Exact>::default())
+		} else {
+			search(self.init, rules, goal, &mut Visited::<M, Wide>::default())
+		}
 	}
 }
 
@@ -529,22 +547,20 @@ mod tests {
 	/// A walk from 0 to 1 or 2, then from 2 back to 0 or, if `exit`, on to 3, which breaks the
 	/// invariant. 1 and 2 feed `Hash` the same input, so only exact matching tells them apart.
 	#[derive(Clone, Debug, PartialEq, Eq)]
-	pub(crate) struct Colliding<const EXACT: bool> {
+	pub(crate) struct Colliding {
 		pub(crate) at: u8,
 		pub(crate) exit: bool,
 	}
 
-	impl<const E: bool> Hash for Colliding<E> {
+	impl Hash for Colliding {
 		fn hash<H: std::hash::Hasher>(&self, hasher: &mut H) {
 			self.at.min(1).hash(hasher);
 		}
 	}
 
-	impl<const E: bool> Machine for Colliding<E> {
+	impl Machine for Colliding {
 		type Event = u8;
 		type Output = ();
-
-		const EXACT: bool = E;
 
 		fn step(&mut self, to: u8, _: &mut Vec<()>) -> Result<(), Disabled> {
 			self.at = to;
@@ -556,7 +572,7 @@ mod tests {
 		}
 	}
 
-	impl<const E: bool> Explore for Colliding<E> {
+	impl Explore for Colliding {
 		fn events(&self, out: &mut Vec<u8>) {
 			match self.at {
 				0 => out.extend([1, 2]),
@@ -569,18 +585,20 @@ mod tests {
 
 	#[test]
 	fn exact_matching_tells_states_with_equal_hash_input_apart() {
-		let violation = check(Colliding::<true> { at: 0, exit: true }).unwrap_err();
+		let exit = Colliding { at: 0, exit: true };
+		let back = Colliding { at: 0, exit: false };
+		let violation = checker(exit.clone()).exact().check().unwrap_err();
 		assert_eq!(violation.rule, "NoThree");
 		assert_eq!(
 			violation.trace.steps.iter().map(|step| step.event).collect::<Vec<_>>(),
 			[2, 3]
 		);
-		assert!(find(Colliding::<true> { at: 0, exit: false }, |c, _| c.at == 2).is_some());
+		assert!(checker(back.clone()).exact().find(|c, _| c.at == 2).is_some());
 
 		// A fingerprint, however wide, merges 2 into 1, never expanding it.
-		let stats = check(Colliding::<false> { at: 0, exit: true }).unwrap();
+		let stats = checker(exit).check().unwrap();
 		assert_eq!((stats.distinct, stats.generated), (2, 2));
-		assert!(find(Colliding::<false> { at: 0, exit: false }, |c, _| c.at == 2).is_none());
+		assert!(checker(back).find(|c, _| c.at == 2).is_none());
 	}
 
 	fn path(trace: &Trace<Graph>) -> Vec<u8> {
@@ -643,10 +661,11 @@ mod tests {
 	#[test]
 	fn checks_outputs_into_a_visited_state() {
 		// Request opens the subscription first. Retry reaches the same state with a different wake.
-		let violation = check(Subscription {
+		let violation = checker(Subscription {
 			open: false,
 			check: Check::Wake,
 		})
+		.check()
 		.unwrap_err();
 		assert_eq!(violation.rule, "wrong subscription");
 		let [step] = violation.trace.steps.as_slice() else {
@@ -660,10 +679,11 @@ mod tests {
 
 	#[test]
 	fn checks_the_triggering_event() {
-		let violation = check(Subscription {
+		let violation = checker(Subscription {
 			open: false,
 			check: Check::Retry,
 		})
+		.check()
 		.unwrap_err();
 		assert_eq!(violation.rule, "unexpected retry");
 		assert_eq!(violation.trace.steps[0].event, Open::Retry);
@@ -671,7 +691,7 @@ mod tests {
 
 	#[test]
 	fn visits_each_state_once() {
-		let stats = check(Graph::new(DIAMOND, &[])).unwrap();
+		let stats = checker(Graph::new(DIAMOND, &[])).check().unwrap();
 		// Each edge is one step, the second step into 3 included.
 		assert_eq!(
 			stats,
@@ -687,7 +707,7 @@ mod tests {
 	#[test]
 	fn reports_a_shortest_trace() {
 		for broken in [&[(Rule::Invariant, 4)], &[(Rule::Transition, 4)]] {
-			let violation = check(Graph::new(DIAMOND, broken)).unwrap_err();
+			let violation = checker(Graph::new(DIAMOND, broken)).check().unwrap_err();
 			// Breadth first, so the first of the two shortest paths, in event order.
 			assert_eq!(path(&violation.trace), [1, 3, 4], "{violation:?}");
 		}
@@ -695,15 +715,17 @@ mod tests {
 
 	#[test]
 	fn breaks_an_initial_invariant_with_no_steps() {
-		let violation = check(Graph::new(DIAMOND, &[(Rule::Invariant, 0)])).unwrap_err();
+		let violation = checker(Graph::new(DIAMOND, &[(Rule::Invariant, 0)]))
+			.check()
+			.unwrap_err();
 		assert_eq!(violation.rule, "invariant");
 		assert!(violation.trace.steps.is_empty());
 	}
 
 	#[test]
 	fn checks_quiet_only_where_no_event_is_enabled() {
-		check(Graph::new(DIAMOND, &[(Rule::Quiet, 3)])).unwrap();
-		let violation = check(Graph::new(DIAMOND, &[(Rule::Quiet, 4)])).unwrap_err();
+		checker(Graph::new(DIAMOND, &[(Rule::Quiet, 3)])).check().unwrap();
+		let violation = checker(Graph::new(DIAMOND, &[(Rule::Quiet, 4)])).check().unwrap_err();
 		assert_eq!(violation.rule, "quiet");
 		assert_eq!(path(&violation.trace), [1, 3, 4]);
 	}
@@ -716,7 +738,7 @@ mod tests {
 			&[(Rule::Invariant, 3), (Rule::Quiet, 2)],
 			&[(Rule::Transition, 3), (Rule::Quiet, 2)],
 		] {
-			let violation = check(Graph::new(FORK, broken)).unwrap_err();
+			let violation = checker(Graph::new(FORK, broken)).check().unwrap_err();
 			assert_eq!(violation.rule, "quiet", "{violation:?}");
 			assert_eq!(path(&violation.trace), [2]);
 		}
@@ -725,7 +747,7 @@ mod tests {
 	#[test]
 	fn finds_a_witness_or_none() {
 		let end = |g: &Graph, quiet: bool| quiet && g.at == 4;
-		let trace = find(Graph::new(DIAMOND, &[]), end).unwrap();
+		let trace = checker(Graph::new(DIAMOND, &[])).find(end).unwrap();
 		assert_eq!(path(&trace), [1, 3, 4]);
 		assert_eq!(
 			trace
@@ -737,7 +759,11 @@ mod tests {
 		);
 		assert!(trace.to_string().contains("   outputs: [4]\n"));
 		// Rules are ignored on the way.
-		assert!(find(Graph::new(DIAMOND, &[(Rule::Invariant, 3)]), end).is_some());
-		assert!(find(Graph::new(DIAMOND, &[]), |g, _| g.at == 7).is_none());
+		assert!(
+			checker(Graph::new(DIAMOND, &[(Rule::Invariant, 3)]))
+				.find(end)
+				.is_some()
+		);
+		assert!(checker(Graph::new(DIAMOND, &[])).find(|g, _| g.at == 7).is_none());
 	}
 }
