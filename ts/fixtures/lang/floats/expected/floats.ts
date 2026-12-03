@@ -275,7 +275,7 @@ export function floats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const n: rs.usize = rs.min(data.length, 16);
 		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(wide), 0, n), rs.byteSliceRange(data, 0, n));
 		const v: rs.u128 = rs.u128FromBeBytes(wide);
-		const iter3: rs.Iter<rs.f64> = rs.iterSlice([(rs.u128Low(v) & 0xff) as rs.f64, (rs.u128Low(v) & 0xffff) as rs.f64, rs.u128Low(v) as rs.f64, rs.u64ToF64(rs.u64Cast(v)), rs.u128ToF64(v), rs.u128Low(v) as rs.f64, (rs.u128Low(v) << 24) >> 24 as rs.f64, (rs.u128Low(v) << 16) >> 16 as rs.f64, (rs.u128Low(v) | 0) as rs.f64, rs.i64ToF64(rs.i64Cast(v)), rs.i128ToF64(rs.i128Cast(v)), (rs.u128Low(v) | 0) as rs.f64, rs.u128Low(v) as rs.f64, (rs.u128Low(v) << 16) >> 16 as rs.f64, rs.u128And(v, 1) === 1 ? 1.0 : 0.0, (rs.u128Low(v) & 0xff) as rs.f64, 1.8446744073709552e19, -9.223372036854776e18, 3.402823669209385e38]);
+		const iter3: rs.Iter<rs.f64> = rs.iterSlice([(rs.u128Low(v) & 0xff) as rs.f64, (rs.u128Low(v) & 0xffff) as rs.f64, rs.u128Low(v) as rs.f64, rs.u64ToF64(rs.u64Cast(v)), rs.u128ToF64(v), rs.u128Low(v) as rs.f64, ((rs.u128Low(v) << 24) >> 24) + 0 as rs.f64, ((rs.u128Low(v) << 16) >> 16) + 0 as rs.f64, (rs.u128Low(v) | 0) + 0 as rs.f64, rs.i64ToF64(rs.i64Cast(v)), rs.i128ToF64(rs.i128Cast(v)), (rs.u128Low(v) | 0) + 0 as rs.f64, rs.u128Low(v) as rs.f64, ((rs.u128Low(v) << 16) >> 16) + 0 as rs.f64, rs.u128And(v, 1) === 1 ? 1.0 : 0.0, (rs.u128Low(v) & 0xff) as rs.f64, 1.8446744073709552e19, -9.223372036854776e18, 3.402823669209385e38]);
 		while (true) {
 			const _163: rs.f64 | rs.Done = iter3.next();
 			if (_163 === rs.DONE) {
@@ -783,6 +783,175 @@ export function one(s: string, out: rs.ByteVec): void {
 		put(out, rs.fmtFormat([args5[0], "|", args5[1], "|", rs.fmtSpec({ alternate: true }, args5[1]), "|", rs.fmtSpec({ align: ">", width: 30 }, args5[0]), "|", rs.fmtSpec({ precision: 7 }, args5[0])]).v);
 	}
 	rs.byteVecPush(out, rs.f64FromStr(s).ok ? 1 : 0);
+}
+
+/**
+ * Signed integer zeros as floats: each width's `%`, `/`, `*`, and negation of the first
+ * two bytes, which JS can leave as -0, cast to `f64` and `f32`, whose bits show the sign
+ * `==` would miss; and a float zero of the first byte's sign, which keeps its sign.
+ */
+export function intZeros(_kind: rs.u8, dataData: Uint8Array, dataStart: number, dataLen: number, out: rs.ByteVec): void {
+	if (dataLen >= 2) {
+		const _6: [rs.i8, rs.i8] = [(dataData[dataStart] << 24) >> 24, (dataData[dataStart + 1] << 24) >> 24];
+		const x: rs.i8 = _6[0];
+		const y: rs.i8 = _6[1];
+		const put: (a0: rs.f64, a1: rs.f32) => undefined = (v: rs.f64, s: rs.f32): undefined => {
+			const dst = out;
+			const word = rs.f64ToBits(v);
+			const word2 = rs.intWord(word, 0);
+			const word3 = rs.intWord(word, 32);
+			rs.byteVecReserve(dst, 8 as rs.usize);
+			const pos = dst.length;
+			dst.data[pos + 0] = (word3 >>> 24) & 255;
+			dst.data[pos + 1] = (word3 >>> 16) & 255;
+			dst.data[pos + 2] = (word3 >>> 8) & 255;
+			dst.data[pos + 3] = word3 & 255;
+			dst.data[pos + 4] = (word2 >>> 24) & 255;
+			dst.data[pos + 5] = (word2 >>> 16) & 255;
+			dst.data[pos + 6] = (word2 >>> 8) & 255;
+			dst.data[pos + 7] = word2 & 255;
+			dst.length = dst.length + 8;
+			const dst2 = out;
+			const word4 = rs.f32ToBits(s);
+			rs.byteVecReserve(dst2, 4 as rs.usize);
+			const pos2 = dst2.length;
+			dst2.data[pos2 + 0] = (word4 >>> 24) & 255;
+			dst2.data[pos2 + 1] = (word4 >>> 16) & 255;
+			dst2.data[pos2 + 2] = (word4 >>> 8) & 255;
+			dst2.data[pos2 + 3] = word4 & 255;
+			dst2.length = dst2.length + 4;
+		};
+		const _18: [rs.i8, rs.i8] = [x, y];
+		const x2: rs.i8 = _18[0];
+		const y2: rs.i8 = _18[1];
+		const results: rs.Vec<rs.i8> = rs.vecFrom([rs.i8WrappingMul(x2, y2)]);
+		if (x2 !== -128) {
+			results.items.push(rs.i8Neg(x2));
+		}
+		b2: {
+			if (y2 !== 0) {
+				if (x2 === -128) {
+					if (y2 === -1) {
+						break b2;
+					}
+				}
+				const _34: rs.i8[] = [rs.i8Rem(x2, y2), rs.i8Div(x2, y2)];
+				rs.iterExtend(results, rs.iterSlice(_34), undefined, 1, true);
+			}
+		}
+		for (const r of results.items) {
+			put(r + 0 as rs.f64, Math.fround(r + 0));
+		}
+		const _59: [rs.i16, rs.i16] = [x as rs.i16, y as rs.i16];
+		const x3: rs.i16 = _59[0];
+		const y3: rs.i16 = _59[1];
+		const results2: rs.Vec<rs.i16> = rs.vecFrom([rs.i16WrappingMul(x3, y3)]);
+		if (x3 !== -32768) {
+			results2.items.push(rs.i16Neg(x3));
+		}
+		b7: {
+			if (y3 !== 0) {
+				if (x3 === -32768) {
+					if (y3 === -1) {
+						break b7;
+					}
+				}
+				const _75: rs.i16[] = [rs.i16Rem(x3, y3), rs.i16Div(x3, y3)];
+				rs.iterExtend(results2, rs.iterSlice(_75), undefined, 2, true);
+			}
+		}
+		for (const r2 of results2.items) {
+			put(r2 + 0 as rs.f64, Math.fround(r2 + 0));
+		}
+		const _100: [rs.i32, rs.i32] = [x as rs.i32, y as rs.i32];
+		const x4: rs.i32 = _100[0];
+		const y4: rs.i32 = _100[1];
+		const results3: rs.Vec<rs.i32> = rs.vecFrom([rs.i32WrappingMul(x4, y4)]);
+		if (x4 !== -2147483648) {
+			results3.items.push(rs.i32Neg(x4));
+		}
+		b12: {
+			if (y4 !== 0) {
+				if (x4 === -2147483648) {
+					if (y4 === -1) {
+						break b12;
+					}
+				}
+				const _116: rs.i32[] = [rs.i32Rem(x4, y4), rs.i32Div(x4, y4)];
+				rs.iterExtend(results3, rs.iterSlice(_116), undefined, 4, true);
+			}
+		}
+		for (const r3 of results3.items) {
+			put(r3 + 0 as rs.f64, Math.fround(r3 + 0));
+		}
+		const _141: [rs.i64, rs.i64] = [x as rs.i64, y as rs.i64];
+		const x5: rs.i64 = _141[0];
+		const y5: rs.i64 = _141[1];
+		const results4: rs.Vec<rs.i64> = rs.vecFrom([rs.i64WrappingMul(x5, y5)]);
+		if (rs.i64Ne(x5, { hi: -0x80000000, lo: 0 } as rs.i64)) {
+			results4.items.push(rs.i64Neg(x5));
+		}
+		b17: {
+			if (y5 !== 0) {
+				if (rs.i64Eq(x5, { hi: -0x80000000, lo: 0 } as rs.i64)) {
+					if (y5 === -1) {
+						break b17;
+					}
+				}
+				const _157: rs.i64[] = [rs.i64Rem(x5, y5), rs.i64Div(x5, y5)];
+				rs.iterExtend(results4, rs.iterSlice(_157), undefined, 8, true);
+			}
+		}
+		for (const r4 of results4.items) {
+			put(rs.i64ToF64(r4), rs.i64ToF32(r4));
+		}
+		const _182: [rs.i128, rs.i128] = [x as rs.i128, y as rs.i128];
+		const x6: rs.i128 = _182[0];
+		const y6: rs.i128 = _182[1];
+		const results5: rs.Vec<rs.i128> = rs.vecFrom([rs.i128WrappingMul(x6, y6)]);
+		if (rs.i128Ne(x6, { hi: -0x80000000, w2: 0, w1: 0, lo: 0 } as rs.i128)) {
+			results5.items.push(rs.i128Neg(x6));
+		}
+		b22: {
+			if (y6 !== 0) {
+				if (rs.i128Eq(x6, { hi: -0x80000000, w2: 0, w1: 0, lo: 0 } as rs.i128)) {
+					if (y6 === -1) {
+						break b22;
+					}
+				}
+				const _198: rs.i128[] = [rs.i128Rem(x6, y6), rs.i128Div(x6, y6)];
+				rs.iterExtend(results5, rs.iterSlice(_198), undefined, 16, true);
+			}
+		}
+		for (const r5 of results5.items) {
+			put(rs.i128ToF64(r5), rs.i128ToF32(r5));
+		}
+		const _223: [rs.isize, rs.isize] = [x as rs.isize, y as rs.isize];
+		const x7: rs.isize = _223[0];
+		const y7: rs.isize = _223[1];
+		const results6: rs.Vec<rs.isize> = rs.vecFrom([rs.isizeWrappingMul(x7, y7)]);
+		if (x7 !== -2147483648) {
+			results6.items.push(rs.isizeNeg(x7));
+		}
+		b27: {
+			if (y7 !== 0) {
+				if (x7 === -2147483648) {
+					if (y7 === -1) {
+						break b27;
+					}
+				}
+				const _239: rs.isize[] = [rs.isizeRem(x7, y7), rs.isizeDiv(x7, y7)];
+				rs.iterExtend(results6, rs.iterSlice(_239), undefined, 4, true);
+			}
+		}
+		for (const r6 of results6.items) {
+			put(r6 + 0 as rs.f64, Math.fround(r6 + 0));
+		}
+		const zero: rs.f64 = (x + 0 as rs.f64) * 0.0;
+		put(zero, Math.fround(zero));
+		const single: rs.f32 = Math.fround(Math.fround(x + 0) * 0.0);
+		put(single as rs.f64, single);
+	}
 }
 
 //# sourceMappingURL=floats.ts.map

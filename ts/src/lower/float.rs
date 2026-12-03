@@ -153,7 +153,8 @@ pub(crate) fn cast<'tcx>(b: &mut Body<'_, '_, 'tcx>, value: Operand, from: Ty<'t
 			Expr::Cond(Box::new(value.expr), Box::new(t.lit(1.0)), Box::new(t.lit(0.0)))
 		}
 		// An integer to the nearest float, rounded once: an integer of at most 32 bits is
-		// exactly a double, which then rounds to a single once.
+		// exactly a double, which then rounds to a single once. A signed one's `%`, `/`, `*`,
+		// or negation can leave JS's -0, which `+ 0` makes the 0 Rust's integer is.
 		(None, Some(t), Some(int), _) => match (value.value, t) {
 			(Some(c), Float::F64) if int.signed => lit(c as f64),
 			(Some(c), Float::F64) => lit(c as u128 as f64),
@@ -161,7 +162,9 @@ pub(crate) fn cast<'tcx>(b: &mut Body<'_, '_, 'tcx>, value: Operand, from: Ty<'t
 			(Some(c), Float::F32) => lit32(c as u128 as f32),
 			(None, Float::F64) if int.big() => int.method("toF64", vec![value.expr]),
 			(None, Float::F32) if int.big() => int.method("toF32", vec![value.expr]),
+			(None, Float::F64) if int.signed => Expr::As(Box::new(value.expr.binary("+", Expr::lit("0"))), t.ty()),
 			(None, Float::F64) => Expr::As(Box::new(value.expr), t.ty()),
+			(None, Float::F32) if int.signed => Float::F32.round(value.expr.binary("+", Expr::lit("0"))),
 			(None, Float::F32) => Float::F32.round(value.expr),
 		},
 		// Truncated, saturated at the type's bounds, and 0 for NaN, of an `f32` as the double it is.
