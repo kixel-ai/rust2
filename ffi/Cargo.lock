@@ -1182,12 +1182,21 @@ dependencies = [
  "loom",
  "oxc",
  "proc-macro2",
+ "quote",
  "rust2-driver",
+ "rust2-std",
  "serde",
  "serde_json",
  "syn 3.0.10",
  "toml",
  "wasmparser",
+]
+
+[[package]]
+name = "rust2-std"
+version = "0.1.0"
+dependencies = [
+ "bytes",
 ]
 
 [[package]]

@@ -274,12 +274,8 @@ fixtures/reject/src/lib.rs:599:1: rust2-ffi: cannot export fn `call`: ambiguous 
 	help: convert from one of the sources, as `&str` and `String` are one value, not both a `String` and a `Vec<u8>`, which C passes alike
 fixtures/reject/src/lib.rs:604:1: rust2-ffi: cannot export fn `alphabet`: Range `char`
 	help: use `Range` or `Bound` of an integer of 64 bits or fewer
-fixtures/reject/src/lib.rs:609:1: rust2-ffi: cannot export fn `naturals`: foreign type `std::ops::RangeFrom`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:614:1: rust2-ffi: cannot export fn `opaques`: borrowed return that is not Clone `Opaque`
 	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
-fixtures/reject/src/lib.rs:619:1: rust2-ffi: cannot export fn `tried`: foreign type `std::vec::IntoIter`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:624:1: rust2-ffi: cannot export fn `eventually`: foreign type `std::vec::IntoIter`
 	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:650:1: rust2-ffi: cannot export fn `tallied`: unmet bound `u32: std::convert::From<C>`
@@ -300,42 +296,12 @@ fixtures/reject/src/lib.rs:672:1: rust2-ffi: cannot export fn `outlast`: 'static
 fixtures/reject/src/lib.rs:679:1: rust2-ffi: cannot export fn `retext_into`: 'static borrow `&'a [std::string::String]`
 	fixtures/reject/src/lib.rs:679:20: note: `'a` is `'static`, as a handle outlives every call
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
-fixtures/reject/src/lib.rs:688:1: rust2-ffi: cannot export fn `ones`: foreign type `std::iter::Repeat`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:694:1: rust2-ffi: cannot export fn `long_words`: foreign type `std::iter::Filter`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:6:1: rust2-ffi: cannot export fn `pair`: tuple of references `(&str, u8)`
 	help: take owned items, or only return the references: C lends nothing inside a collection, tuple, or iterator
-fixtures/reject/src/lib.rs:700:1: rust2-ffi: cannot export fn `kept_in`: foreign type `std::iter::Filter`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:717:1: rust2-ffi: cannot export fn `launched`: foreign type `std::iter::Chain`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:734:1: rust2-ffi: cannot export fn `launches`: foreign type `std::iter::Flatten`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:757:1: rust2-ffi: cannot export fn `pumped`: foreign type `std::iter::Flatten`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:771:1: rust2-ffi: cannot export fn `skipped`: foreign type `std::iter::Skip`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:776:1: rust2-ffi: cannot export fn `merged`: foreign type `std::iter::Copied`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:77:1: rust2-ffi: cannot export fn `first`: borrowed return that is not Clone `Opaque`
 	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
-fixtures/reject/src/lib.rs:783:1: rust2-ffi: cannot export fn `values`: foreign type `std::collections::btree_map::IntoValues`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:789:1: rust2-ffi: cannot export fn `floats`: collection not built from its items `std::collections::BTreeSet<f64>`
 	help: the collection must build from its items, which a `BTreeSet` or `BTreeMap` of a type without `Ord`, such as `f64`, cannot: key it by an ordered type, or take a `Vec<T>` and build the collection inside the facade
-fixtures/reject/src/lib.rs:794:1: rust2-ffi: cannot export fn `zeros`: foreign type `std::iter::RepeatN`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:799:1: rust2-ffi: cannot export fn `successes`: foreign type `std::iter::Flatten`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:819:1: rust2-ffi: cannot export fn `allocated`: foreign type `std::vec::IntoIter`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:826:1: rust2-ffi: cannot export fn `flattened`: foreign type `std::iter::Flatten`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:850:1: rust2-ffi: cannot export fn `lent`: foreign type `std::vec::IntoIter`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:868:1: rust2-ffi: cannot export fn `halves`: foreign type `std::str::Split`
-	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 fixtures/reject/src/lib.rs:873:1: rust2-ffi: cannot export fn `settled`: Poll with no Context or waiter parameter `std::task::Poll<u8>`
 	help: take a `&mut Context`, or a waiter, which a poll registers its wake through
 fixtures/reject/src/lib.rs:878:1: rust2-ffi: cannot export fn `poll_named`: poll's parameter taken by value that is not Copy `std::string::String`
