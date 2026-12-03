@@ -161,6 +161,12 @@ export type Cancelled = {
 export declare function debug(self: Cancelled): string;
 export declare function eq(a: Cancelled, b: Cancelled): boolean;
 
+// ChainedCharsByTypeIterator.ts
+import * as rt from "./rt.ts";
+export type ChainedCharsByTypeIterator = rt.Handle<"ChainedCharsByTypeIterator">;
+export declare function next(self: ChainedCharsByTypeIterator): number | undefined;
+export declare function collect(self: ChainedCharsByTypeIterator): number[];
+
 // ChainedCharsIterator.ts
 import * as rt from "./rt.ts";
 export type ChainedCharsIterator = rt.Handle<"ChainedCharsIterator">;
@@ -635,6 +641,15 @@ export declare function titleGet(self: Draft): string;
 export declare function titleSet(self: Draft, value: string): void;
 export declare function lines(self: Draft): number;
 export declare function write(self: Draft, line: string): void;
+
+// EnumSteps.ts
+export type EnumSteps = {
+    tag: "Pending";
+    _0: number;
+} | {
+    tag: "Done";
+};
+export declare function debug(self: EnumSteps): string;
 
 // Epilogue.ts
 import * as rt from "./rt.ts";
@@ -1491,6 +1506,11 @@ export type Receipt = rt.Handle<"Receipt">;
 export declare function clone(self: Receipt): Receipt;
 export declare function count(self: Receipt): number;
 
+// RecordSteps.ts
+export type RecordSteps = {
+    left: number;
+};
+
 // Refusal.ts
 import * as rt from "./rt.ts";
 export type Refusal = rt.Handle<"Refusal">;
@@ -1790,23 +1810,23 @@ export declare function debug(self: Status): string;
 import * as rt from "./rt.ts";
 export type StdNumParseIntError = rt.Handle<"StdNumParseIntError">;
 
+// StepCursor.ts
+import * as rt from "./rt.ts";
+export type StepCursor = rt.Handle<"StepCursor">;
+export declare function next(self: StepCursor): number | undefined;
+export declare function collect(self: StepCursor): Uint32Array;
+
 // Steps.ts
 import * as rt from "./rt.ts";
-import type { StepsCursorIterator } from "./StepsCursorIterator.ts";
+import type { StepCursor } from "./StepCursor.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
 export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
 export declare function pulls(self: Steps): number;
 export declare function filtered(self: Steps): StepsFilteredIterator;
-export declare function cursor(self: Steps): StepsCursorIterator;
+export declare function cursor(self: Steps): StepCursor;
 export declare function trace(self: Steps): number;
 export { default$ as default };
-
-// StepsCursorIterator.ts
-import * as rt from "./rt.ts";
-export type StepsCursorIterator = rt.Handle<"StepsCursorIterator">;
-export declare function next(self: StepsCursorIterator): number | undefined;
-export declare function collect(self: StepsCursorIterator): Uint32Array;
 
 // StepsFilteredIterator.ts
 import * as rt from "./rt.ts";
@@ -1995,6 +2015,13 @@ export declare function partialCmp(a: Url, b: Url): number | undefined;
 export declare function cmp(a: Url, b: Url): number;
 export declare function parse(input: string): rt.Result<Url, string>;
 
+// ValueSteps.ts
+import * as rt from "./rt.ts";
+export type ValueSteps = rt.Opaque<"ValueSteps">;
+export declare function remaining(self: ValueSteps): number;
+export declare function next(self: ValueSteps): [ValueSteps, number | undefined];
+export declare function collect(self: ValueSteps): Uint32Array;
+
 // VecClashTone.ts
 export type VecClashTone = "Error";
 export declare function debug(self: VecClashTone): string;
@@ -2051,12 +2078,6 @@ export declare function eq(a: Wide, b: Wide): boolean;
 export declare function new$(seed: rt.u64): Wide;
 export declare function sum(self: Wide): rt.u64;
 export { new$ as new };
-
-// WidenIterator.ts
-import * as rt from "./rt.ts";
-export type WidenIterator = rt.Handle<"WidenIterator">;
-export declare function next(self: WidenIterator): rt.u64 | undefined;
-export declare function collect(self: WidenIterator): BigUint64Array;
 
 // Window.ts
 import * as rt from "./rt.ts";
@@ -2142,6 +2163,7 @@ import type { Cursor } from "./Cursor.ts";
 import type { Deprecated } from "./Deprecated.ts";
 import type { Dial } from "./Dial.ts";
 import type { DoubleArray } from "./DoubleArray.ts";
+import type { EnumSteps } from "./EnumSteps.ts";
 import type { Error_ } from "./Error_.ts";
 import type { Event } from "./Event.ts";
 import type { Extent } from "./Extent.ts";
@@ -2193,6 +2215,7 @@ import type { Qualifiers } from "./Qualifiers.ts";
 import type { Rank } from "./Rank.ts";
 import type { Rated } from "./Rated.ts";
 import type { Reading } from "./Reading.ts";
+import type { RecordSteps } from "./RecordSteps.ts";
 import type { Refusal } from "./Refusal.ts";
 import type { Regs } from "./Regs.ts";
 import type { RightLeftU8 } from "./RightLeftU8.ts";
@@ -2216,6 +2239,7 @@ import type { TlsCert } from "./TlsCert.ts";
 import type { TlsCodec } from "./TlsCodec.ts";
 import type { TlsPolicyLifetime } from "./TlsPolicyLifetime.ts";
 import type { Token } from "./Token.ts";
+import type { ValueSteps } from "./ValueSteps.ts";
 import type { VecClashTone } from "./VecClashTone.ts";
 import type { Version } from "./Version.ts";
 import type { Waiter } from "./Waiter.ts";
@@ -2319,8 +2343,8 @@ export declare const k_Slip: rt.Kind;
 export declare const k_Slot_u32: rt.Kind;
 export declare const k_Slot_u8: rt.Kind;
 export declare const k_Stack: rt.Kind;
+export declare const k_StepCursor: rt.Kind;
 export declare const k_Steps: rt.Kind;
-export declare const k_Steps_cursor_iterator: rt.Kind;
 export declare const k_Steps_filtered_iterator: rt.Kind;
 export declare const k_Tab: rt.Kind;
 export declare const k_Tag: rt.Kind;
@@ -2339,6 +2363,7 @@ export declare const k_Waiter: rt.Kind;
 export declare const k_Worker: rt.Kind;
 export declare const k_Wrapped: rt.Kind;
 export declare const k_c: rt.Kind;
+export declare const k_chained_chars_by_type_iterator: rt.Kind;
 export declare const k_chained_chars_iterator: rt.Kind;
 export declare const k_clash_Empty_string: rt.Kind;
 export declare const k_clash_Notch_: rt.Kind;
@@ -2358,7 +2383,6 @@ export declare const k_tls_Config: rt.Kind;
 export declare const k_tls_Resolver: rt.Kind;
 export declare const k_tls_Session: rt.Kind;
 export declare const k_wake_once_iterator: rt.Kind;
-export declare const k_widen_iterator: rt.Kind;
 export declare function p_Channel_itemized(f: number, w$: number): [boolean, number];
 export declare function p_Channel_poll_measure(f: number, w$: number): [boolean, rt.Result<number, Error_>];
 export declare function p_Channel_poll_take(f: number, w$: number): [boolean, rt.Bytes];
@@ -2409,6 +2433,7 @@ export declare function r_Clash(p: number, o: boolean): Clash;
 export declare function r_Clocked(p: number, o: boolean): Clocked;
 export declare function r_Deprecated(p: number, o: boolean): Deprecated;
 export declare function r_Dial(p: number, o: boolean): Dial;
+export declare function r_EnumSteps(p: number, o: boolean): EnumSteps;
 export declare function r_Error(p: number, o: boolean): Error_;
 export declare function r_Event(p: number, o: boolean): Event;
 export declare function r_Extent(p: number, o: boolean): Extent;
@@ -2436,6 +2461,7 @@ export declare function r_Platform(p: number, o: boolean): Platform;
 export declare function r_Point(p: number, o: boolean): Point;
 export declare function r_Rated(p: number, o: boolean): Rated;
 export declare function r_Reading(p: number, o: boolean): Reading;
+export declare function r_RecordSteps(p: number, o: boolean): RecordSteps;
 export declare function r_Regs(p: number, o: boolean): Regs;
 export declare function r_Score(p: number, o: boolean): Score;
 export declare function r_Seat(p: number, o: boolean): Seat;
@@ -2444,6 +2470,7 @@ export declare function r_Spot(p: number, o: boolean): Spot;
 export declare function r_Stage(p: number, o: boolean): Stage;
 export declare function r_Stamp(p: number, o: boolean): Stamp;
 export declare function r_Ticket(p: number, o: boolean): Ticket;
+export declare function r_ValueSteps(p: number, o: boolean): ValueSteps;
 export declare function r_Wide(p: number, o: boolean): Wide;
 export declare function r_bound_u64(p: number, o: boolean): {
     readonly tag: "Included";
@@ -2506,6 +2533,10 @@ export declare function r_option_u32(p: number, o: boolean): number | undefined;
 export declare function r_option_u64(p: number, o: boolean): rt.u64 | undefined;
 export declare function r_option_u8(p: number, o: boolean): number | undefined;
 export declare function r_polar_Point(p: number, o: boolean): PolarPoint;
+export declare function r_range_u64(p: number, o: boolean): {
+    start: rt.u64;
+    end: rt.u64;
+};
 export declare function r_tls_policy_Lifetime(p: number, o: boolean): TlsPolicyLifetime;
 export declare function r_tuple_bytes(p: number, o: boolean): [Uint8Array];
 export declare function r_tuple_bytes_u32(p: number, o: boolean): [Uint8Array, number];
@@ -2610,6 +2641,7 @@ export declare function w_Clocked(p: number, v: Clocked): void;
 export declare function w_Deprecated(p: number, v: Deprecated): void;
 export declare function w_Dial(p: number, v: Dial): void;
 export declare function w_DoubleArray(p: number, v: DoubleArray): void;
+export declare function w_EnumSteps(p: number, v: EnumSteps): void;
 export declare function w_Error(p: number, v: Error_): void;
 export declare function w_Event(p: number, v: Event): void;
 export declare function w_Extent(p: number, v: Extent): void;
@@ -2649,6 +2681,7 @@ export declare function w_Qualifiers(p: number, v: Qualifiers): void;
 export declare function w_Rank(p: number, v: Rank): void;
 export declare function w_Rated(p: number, v: Rated): void;
 export declare function w_Reading(p: number, v: Reading): void;
+export declare function w_RecordSteps(p: number, v: RecordSteps): void;
 export declare function w_Regs(p: number, v: Regs): void;
 export declare function w_Right_Left_u8(p: number, v: RightLeftU8): void;
 export declare function w_Right_u8(p: number, v: RightU8): void;
@@ -2663,6 +2696,7 @@ export declare function w_Stamp(p: number, v: Stamp): void;
 export declare function w_Stamped(p: number, v: Stamped): void;
 export declare function w_StartSeekable(p: number, v: StartSeekable): void;
 export declare function w_Ticket(p: number, v: Ticket): void;
+export declare function w_ValueSteps(p: number, v: ValueSteps): void;
 export declare function w_Version(p: number, v: Version): void;
 export declare function w_Weighted(p: number, v: Weighted): void;
 export declare function w_Wide(p: number, v: Wide): void;
@@ -2842,6 +2876,7 @@ import type { Beat } from "./Beat.ts";
 import type { Booth } from "./Booth.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
 import type { BoxedU8 } from "./BoxedU8.ts";
+import type { ChainedCharsByTypeIterator } from "./ChainedCharsByTypeIterator.ts";
 import type { ChainedCharsIterator } from "./ChainedCharsIterator.ts";
 import type { Choice } from "./Choice.ts";
 import type { ClashAny } from "./ClashAny.ts";
@@ -2865,6 +2900,7 @@ import type { Cursor } from "./Cursor.ts";
 import type { DebugItemsIterator } from "./DebugItemsIterator.ts";
 import type { Dial } from "./Dial.ts";
 import type { Draft } from "./Draft.ts";
+import type { EnumSteps } from "./EnumSteps.ts";
 import type { Error_ } from "./Error_.ts";
 import type { Event } from "./Event.ts";
 import type { Family } from "./Family.ts";
@@ -2908,6 +2944,7 @@ import type { PolarTurn } from "./PolarTurn.ts";
 import type { Polar_Turn } from "./Polar_Turn.ts";
 import type { Reading } from "./Reading.ts";
 import type { Receipt } from "./Receipt.ts";
+import type { RecordSteps } from "./RecordSteps.ts";
 import type { Refusal } from "./Refusal.ts";
 import type { RightLeftU8 } from "./RightLeftU8.ts";
 import type { RoutePartsIterator } from "./RoutePartsIterator.ts";
@@ -2933,9 +2970,9 @@ import type { TlsSession } from "./TlsSession.ts";
 import type { Turner } from "./Turner.ts";
 import type { Undo } from "./Undo.ts";
 import type { Url } from "./Url.ts";
+import type { ValueSteps } from "./ValueSteps.ts";
 import type { Waiter } from "./Waiter.ts";
 import type { WakeOnceIterator } from "./WakeOnceIterator.ts";
-import type { WidenIterator } from "./WidenIterator.ts";
 import type { WrapU32 } from "./WrapU32.ts";
 export declare function load(source?: rt.Source): Promise<void>;
 export declare const LIMIT: rt.u64;
@@ -2994,7 +3031,10 @@ export declare function fill2(batch: Batch2, v: number): rt.Call<Uint32Array>;
 export declare function widen(range: {
     start: rt.u64;
     end: rt.u64;
-}, by: rt.u64): WidenIterator;
+}, by: rt.u64): {
+    start: rt.u64;
+    end: rt.u64;
+};
 export declare function count(range: {
     start: {
         readonly tag: "Included";
@@ -3241,8 +3281,14 @@ export declare function GREETINGS(): string[];
 export declare function PRIMES(): Uint32Array;
 export declare function routeParts(route: string): RoutePartsIterator;
 export declare function namedSteps(): NamedSteps;
+export declare function boxedSteps(): NamedSteps;
+export declare function recordSteps(steps: RecordSteps): RecordSteps;
+export declare function enumSteps(steps: EnumSteps): EnumSteps;
+export declare function valueSteps(left: number): ValueSteps;
+export declare function keepSteps(steps: ValueSteps): ValueSteps;
 export declare function ownedWords(words: string[]): OwnedWordsIterator;
 export declare function chainedChars(first: string, second: string): ChainedCharsIterator;
+export declare function chainedCharsByType(first: string, second: string): ChainedCharsByTypeIterator;
 export declare function wakeOnce(cx: () => void, value: number): WakeOnceIterator;
 export declare function counterItems(counter: Counter): CounterItemsIterator;
 export declare function debugItems(): DebugItemsIterator;

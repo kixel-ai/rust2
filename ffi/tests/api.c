@@ -1428,7 +1428,7 @@ static int statuses(void) {
 	/* A cursor holds an exclusive borrow until close or collect. */
 	{
 		api_Steps *steps = api_Steps_default();
-		api_Steps_cursor_iterator *cursor = api_Steps_cursor(steps, NULL);
+		api_StepCursor *cursor = api_Steps_cursor(steps, NULL);
 		status = 0;
 		DISCARD(api_Steps_trace(steps, &status));
 		if (status != API_STATUS_EXCLUSIVE) {
@@ -1441,30 +1441,30 @@ static int statuses(void) {
 			fprintf(stderr, "a drop during a cursor wrote %d\n", status);
 			failed = 1;
 		}
-		api_option_u32 first = api_Steps_cursor_iterator_next(cursor, NULL);
+		api_option_u32 first = api_StepCursor_next(cursor, NULL);
 		if (!first.some || first.value != 1) {
 			fprintf(stderr, "the first cursor step did not yield 1\n");
 			failed = 1;
 		}
-		api_Steps_cursor_iterator_drop(cursor, NULL);
+		api_StepCursor_drop(cursor, NULL);
 		status = 0;
-		(void)api_Steps_cursor_iterator_next(cursor, &status);
+		(void)api_StepCursor_next(cursor, &status);
 		if (status != API_STATUS_MOVED || api_Steps_trace(steps, NULL) != 19) {
 			fprintf(stderr, "closing the cursor did not release its receiver after drop\n");
 			failed = 1;
 		}
-		api_Steps_cursor_iterator_free(cursor);
+		api_StepCursor_free(cursor);
 		cursor = api_Steps_cursor(steps, NULL);
-		api_vec_u32 rest = api_Steps_cursor_iterator_collect(cursor, NULL);
+		api_vec_u32 rest = api_StepCursor_collect(cursor, NULL);
 		status = 0;
-		(void)api_Steps_cursor_iterator_next(cursor, &status);
+		(void)api_StepCursor_next(cursor, &status);
 		if (status != API_STATUS_MOVED || api_Steps_trace(steps, NULL) != 19129 ||
 		    rest.len != 1 || rest.ptr[0] != 1) {
 			fprintf(stderr, "collecting the cursor did not consume it and release its receiver after drop\n");
 			failed = 1;
 		}
 		api_vec_u32_free(rest);
-		api_Steps_cursor_iterator_free(cursor);
+		api_StepCursor_free(cursor);
 		api_Steps_free(steps);
 	}
 
@@ -1482,6 +1482,15 @@ static int statuses(void) {
 		}
 		api_vec_char_free(rest);
 		api_chained_chars_iterator_free(chain);
+
+		api_chained_chars_by_type_iterator *typed = api_chained_chars_by_type(str("a"), str("b"));
+		rest = api_chained_chars_by_type_iterator_collect(typed, NULL);
+		if (rest.len != 2 || rest.ptr[0] != 'a' || rest.ptr[1] != 'b') {
+			fprintf(stderr, "a type-outlives bound changed the collected items\n");
+			failed = 1;
+		}
+		api_vec_char_free(rest);
+		api_chained_chars_by_type_iterator_free(typed);
 	}
 
 	/* A waker used during creation drops before the caller advances the iterator. */

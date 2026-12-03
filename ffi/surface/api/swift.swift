@@ -543,6 +543,15 @@ public struct LimitsDuration: Sendable, CustomDebugStringConvertible, Equatable 
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: LimitsDuration, b: LimitsDuration) -> Swift.Bool
 }
+public struct RecordSteps: Sendable {
+	public var left: Swift.UInt32
+	@inlinable public init(left: Swift.UInt32)
+}
+public struct ValueSteps: Sendable {
+	@inlinable public func remaining() -> Swift.UInt32
+	@inlinable public mutating func next() -> Swift.UInt32?
+	@inlinable public func collect() -> [Swift.UInt32]
+}
 public struct Page: Sendable, CustomDebugStringConvertible, Equatable {
 	public var size: Swift.UInt32
 	@inlinable public init(size: Swift.UInt32)
@@ -847,6 +856,11 @@ public enum Status: Sendable, CustomDebugStringConvertible, Equatable {
 	case kept
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Status, b: Status) -> Swift.Bool
+}
+public enum EnumSteps: Sendable, CustomDebugStringConvertible {
+	case pending(Swift.UInt32)
+	case done
+	@inlinable public var debugDescription: Swift.String { get }
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1203,6 +1217,10 @@ public struct Trail: ~Copyable, @unchecked Sendable {
 	@inlinable public func bytes() throws -> TrailBytesIterator
 	@inlinable public mutating func drain() throws -> TrailDrainIterator
 }
+public struct StepCursor: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
+}
 public struct NamedSteps: ~Copyable, @unchecked Sendable {
 	@inlinable public func remaining() throws -> Swift.UInt
 	@inlinable public mutating func next() throws -> IteratorGuard?
@@ -1476,7 +1494,7 @@ public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Steps
 	@inlinable public func pulls() throws -> Swift.UInt32
 	@inlinable public func filtered() throws -> StepsFilteredIterator
-	@inlinable public mutating func cursor() throws -> StepsCursorIterator
+	@inlinable public mutating func cursor() throws -> StepCursor
 	@inlinable public func trace() throws -> Swift.UInt32
 }
 public final class Refusal: @unchecked Sendable {
@@ -1618,10 +1636,6 @@ public struct TlsResolver: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TlsResolver
 }
 public struct TlsCodec: ~Copyable, @unchecked Sendable {}
-public struct WidenIterator: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func next() throws -> Swift.UInt64?
-	@inlinable public consuming func collect() throws -> [Swift.UInt64]
-}
 public struct SectionsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> TupleStringJson?
 	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringJson>
@@ -1635,6 +1649,10 @@ public struct OwnedWordsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func collect() throws -> [Swift.String]
 }
 public struct ChainedCharsIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.Unicode.Scalar?
+	@inlinable public consuming func collect() throws -> [Swift.Unicode.Scalar]
+}
+public struct ChainedCharsByTypeIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.Unicode.Scalar?
 	@inlinable public consuming func collect() throws -> [Swift.Unicode.Scalar]
 }
@@ -1679,10 +1697,6 @@ public struct TrailDrainIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func collect() throws -> [Label]
 }
 public struct StepsFilteredIterator: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func next() throws -> Swift.UInt32?
-	@inlinable public consuming func collect() throws -> [Swift.UInt32]
-}
-public struct StepsCursorIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }
@@ -1848,7 +1862,7 @@ public let WORD: Swift.UInt
 @inlinable public func capacities22(_ a: borrowing Batch2, _ b: borrowing Batch2) throws -> Swift.UInt
 @inlinable nonisolated(nonsending) public func fill4(_ batch: inout Batch, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
 @inlinable nonisolated(nonsending) public func fill2(_ batch: inout Batch2, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
-@inlinable public func widen(_ range: RangeU64, _ by: Swift.UInt64) -> WidenIterator
+@inlinable public func widen(_ range: RangeU64, _ by: Swift.UInt64) -> RangeU64
 @inlinable public func count(_ range: BoundsU64) -> Swift.UInt
 @inlinable public func end(_ limit: Swift.UInt64) -> BoundU64
 @inlinable public func ends(_ limit: Swift.UInt64) -> (BoundU64, BoundU64)
@@ -2036,8 +2050,14 @@ public let WORD: Swift.UInt
 @inlinable public var PRIMES: [Swift.UInt32] { get }
 @inlinable public func routeParts(_ route: Swift.String) -> RoutePartsIterator
 @inlinable public func namedSteps() -> NamedSteps
+@inlinable public func boxedSteps() -> NamedSteps
+@inlinable public func recordSteps(_ steps: RecordSteps) -> RecordSteps
+@inlinable public func enumSteps(_ steps: EnumSteps) -> EnumSteps
+@inlinable public func valueSteps(_ left: Swift.UInt32) -> ValueSteps
+@inlinable public func keepSteps(_ steps: ValueSteps) -> ValueSteps
 @inlinable public func ownedWords(_ words: [Swift.String]) -> OwnedWordsIterator
 @inlinable public func chainedChars(_ first: Swift.String, _ second: Swift.String) -> ChainedCharsIterator
+@inlinable public func chainedCharsByType(_ first: Swift.String, _ second: Swift.String) -> ChainedCharsByTypeIterator
 @inlinable public func wakeOnce(_ cx: @escaping @Sendable () -> Void, _ value: Swift.UInt8) -> WakeOnceIterator
 @inlinable public func counterItems(_ counter: borrowing Counter) throws -> CounterItemsIterator
 @inlinable public func debugItems() -> DebugItemsIterator

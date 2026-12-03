@@ -576,6 +576,15 @@ final class LimitsDuration {
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
+final class RecordSteps {
+	final int left;
+	const RecordSteps({required this.left});
+}
+final class ValueSteps {
+	int remaining();
+	(ValueSteps, int?) next();
+	typed.Uint32List collect();
+}
 final class Page {
 	final int size;
 	const Page({required this.size});
@@ -1011,6 +1020,19 @@ enum Status {
 	const Status(this._c);
 	String debug();
 }
+sealed class EnumSteps {
+	const EnumSteps();
+	String debug();
+}
+final class EnumStepsPending extends EnumSteps {
+	final int $0;
+	const EnumStepsPending(this.$0);
+}
+final class EnumStepsDone extends EnumSteps {
+	const EnumStepsDone();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
 sealed class Labelled {
 	const Labelled();
 	String debug();
@@ -1412,6 +1434,10 @@ final class Trail extends _Object {
 	TrailBytesIterator bytes();
 	TrailDrainIterator drain();
 }
+final class StepCursor extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
 final class NamedSteps extends _Object {
 	U64 remaining();
 	IteratorGuard? next();
@@ -1681,7 +1707,7 @@ final class Steps extends _Object {
 	factory Steps.default_();
 	int pulls();
 	StepsFilteredIterator filtered();
-	StepsCursorIterator cursor();
+	StepCursor cursor();
 	int trace();
 }
 final class Refusal extends _Object implements Exception {
@@ -1826,10 +1852,6 @@ final class TlsResolver extends _Object {
 }
 final class TlsCodec extends _Object {
 }
-final class WidenIterator extends _Object {
-	U64? next();
-	List<U64> collect();
-}
 final class SectionsIterator extends _Object {
 	(String, Json)? next();
 	List<(String, Json)> collect();
@@ -1843,6 +1865,10 @@ final class OwnedWordsIterator extends _Object {
 	List<String> collect();
 }
 final class ChainedCharsIterator extends _Object {
+	String? next();
+	List<String> collect();
+}
+final class ChainedCharsByTypeIterator extends _Object {
 	String? next();
 	List<String> collect();
 }
@@ -1887,10 +1913,6 @@ final class TrailDrainIterator extends _Object {
 	List<Label> collect();
 }
 final class StepsFilteredIterator extends _Object {
-	int? next();
-	typed.Uint32List collect();
-}
-final class StepsCursorIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }
@@ -2058,7 +2080,7 @@ U64 capacities24(Batch2 a, Batch b);
 U64 capacities22(Batch2 a, Batch2 b);
 Cancelable<typed.Uint32List> fill4(Batch batch, int v);
 Cancelable<typed.Uint32List> fill2(Batch2 batch, int v);
-WidenIterator widen(RangeU64 range, U64 by);
+RangeU64 widen(RangeU64 range, U64 by);
 U64 count(BoundsU64 range);
 BoundU64 end(U64 limit);
 (BoundU64, BoundU64) ends(U64 limit);
@@ -2243,8 +2265,14 @@ List<String> get greetings;
 typed.Uint32List get primes;
 RoutePartsIterator routeParts(String route);
 NamedSteps namedSteps();
+NamedSteps boxedSteps();
+RecordSteps recordSteps(RecordSteps steps);
+EnumSteps enumSteps(EnumSteps steps);
+ValueSteps valueSteps(int left);
+ValueSteps keepSteps(ValueSteps steps);
 OwnedWordsIterator ownedWords(List<String> words);
 ChainedCharsIterator chainedChars(String first, String second);
+ChainedCharsByTypeIterator chainedCharsByType(String first, String second);
 WakeOnceIterator wakeOnce(void Function() cx, int value);
 CounterItemsIterator counterItems(Counter counter);
 DebugItemsIterator debugItems();

@@ -409,6 +409,15 @@ data class LimitsBytes(val low: api.Bytes, val high: api.Bytes) {
 data class LimitsDuration(val low: api.Duration, val high: api.Duration) {
 	fun debug(): kotlin.String
 }
+data class RecordSteps(@get:kotlin.jvm.JvmName("getLeft") val left: kotlin.UInt) {
+	companion object {}
+}
+@kotlin.jvm.JvmInline value class ValueSteps internal constructor(internal val bits: Long) {
+	fun remaining(): kotlin.UInt
+	fun next(): kotlin.Pair<api.ValueSteps, kotlin.UInt?>
+	fun collect(): kotlin.UIntArray
+	companion object {}
+}
 data class Page(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {
@@ -657,6 +666,13 @@ enum class Status(internal val value: Int) {
 	KEPT(1);
 	fun debug(): kotlin.String
 	companion object {}
+}
+sealed class EnumSteps {
+	data class Pending(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UInt) : EnumSteps() {
+		companion object {}
+	}
+	data object Done : EnumSteps()
+	fun debug(): kotlin.String
 }
 sealed class Labelled {
 	data class Tagged(@get:kotlin.jvm.JvmName("getTag") val tag: kotlin.UInt) : Labelled() {
@@ -1090,6 +1106,11 @@ class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(points: kotlin.collections.List<api.Point>, names: kotlin.collections.List<kotlin.String>): api.Trail
 	}
 }
+class StepCursor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
 class NamedSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("remaining") fun remaining(): kotlin.ULong
@@ -1444,7 +1465,7 @@ class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun close()
 	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
 	fun filtered(): api.StepsFilteredIterator
-	fun cursor(): api.StepsCursorIterator
+	fun cursor(): api.StepCursor
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Steps
@@ -1613,11 +1634,6 @@ class TlsResolver internal constructor(raw: Long, lent: Boolean = false) : AutoC
 class TlsCodec internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 }
-class WidenIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("next") fun next(): kotlin.ULong?
-	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.ULongArray
-}
 class SectionsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Pair<kotlin.String, api.Json>?
@@ -1634,6 +1650,11 @@ class OwnedWordsIterator internal constructor(raw: Long, lent: Boolean = false) 
 	fun collect(): kotlin.collections.List<kotlin.String>
 }
 class ChainedCharsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Int?
+	fun collect(): kotlin.collections.List<kotlin.Int>
+}
+class ChainedCharsByTypeIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.Int?
 	fun collect(): kotlin.collections.List<kotlin.Int>
@@ -1689,11 +1710,6 @@ class TrailDrainIterator internal constructor(raw: Long, lent: Boolean = false) 
 	fun collect(): kotlin.collections.List<api.Label>
 }
 class StepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
-	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
-}
-class StepsCursorIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
@@ -1965,7 +1981,7 @@ fun capacities24(a: api.Batch2, b: api.Batch): kotlin.ULong
 fun capacities22(a: api.Batch2, b: api.Batch2): kotlin.ULong
 @kotlin.jvm.JvmName("fill4") suspend fun fill4(batch: api.Batch, v: kotlin.UInt): kotlin.UIntArray
 @kotlin.jvm.JvmName("fill2") suspend fun fill2(batch: api.Batch2, v: kotlin.UInt): kotlin.UIntArray
-@kotlin.jvm.JvmName("widen") fun widen(range: api.RangeU64, by: kotlin.ULong): api.WidenIterator
+@kotlin.jvm.JvmName("widen") fun widen(range: api.RangeU64, by: kotlin.ULong): api.RangeU64
 fun count(range: api.BoundsU64): kotlin.ULong
 @kotlin.jvm.JvmName("end") fun end(limit: kotlin.ULong): api.BoundU64
 @kotlin.jvm.JvmName("ends") fun ends(limit: kotlin.ULong): kotlin.Pair<api.BoundU64, api.BoundU64>
@@ -2150,8 +2166,14 @@ val GREETINGS: kotlin.collections.List<kotlin.String>
 val PRIMES: kotlin.UIntArray
 fun routeParts(route: kotlin.String): api.RoutePartsIterator
 fun namedSteps(): api.NamedSteps
+fun boxedSteps(): api.NamedSteps
+fun recordSteps(steps: api.RecordSteps): api.RecordSteps
+fun enumSteps(steps: api.EnumSteps): api.EnumSteps
+@kotlin.jvm.JvmName("valueSteps-kotlin") fun valueSteps(left: kotlin.UInt): api.ValueSteps
+@kotlin.jvm.JvmName("keepSteps-kotlin") fun keepSteps(steps: api.ValueSteps): api.ValueSteps
 fun ownedWords(words: kotlin.collections.List<kotlin.String>): api.OwnedWordsIterator
 fun chainedChars(first: kotlin.String, second: kotlin.String): api.ChainedCharsIterator
+fun chainedCharsByType(first: kotlin.String, second: kotlin.String): api.ChainedCharsByTypeIterator
 @kotlin.jvm.JvmName("wakeOnce") fun wakeOnce(cx: api.Waker, value: kotlin.UByte): api.WakeOnceIterator
 fun counterItems(counter: api.Counter): api.CounterItemsIterator
 fun debugItems(): api.DebugItemsIterator

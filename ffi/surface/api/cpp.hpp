@@ -344,6 +344,12 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Trail_bytes_iterator bytes() const;
 		RUST2_FFI_CALLABLE ::api::Trail_drain_iterator drain();
 	};
+	class RUST2_FFI_CONSUMABLE StepCursor {
+		RUST2_FFI_UNCONSUMED StepCursor(StepCursor &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		StepCursor &operator=(StepCursor &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
 	class RUST2_FFI_CONSUMABLE NamedSteps {
 		RUST2_FFI_UNCONSUMED NamedSteps(NamedSteps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		NamedSteps &operator=(NamedSteps &&other) noexcept = default;
@@ -670,7 +676,7 @@ namespace api {
 		static Steps default_();
 		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
 		RUST2_FFI_CALLABLE ::api::Steps_filtered_iterator filtered() const;
-		RUST2_FFI_CALLABLE ::api::Steps_cursor_iterator cursor();
+		RUST2_FFI_CALLABLE ::api::StepCursor cursor();
 		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
 	};
 	class RUST2_FFI_CONSUMABLE Refusal {
@@ -784,12 +790,6 @@ namespace api {
 		static ::api::clash_Notch_ new_(::std::uint32_t count);
 		RUST2_FFI_CALLABLE ::std::uint32_t count() const;
 	};
-	class RUST2_FFI_CONSUMABLE widen_iterator {
-		RUST2_FFI_UNCONSUMED widen_iterator(widen_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		widen_iterator &operator=(widen_iterator &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> next();
-		RUST2_FFI_CONSUMES ::std::vector<::std::uint64_t> collect() &&;
-	};
 	class RUST2_FFI_CONSUMABLE sections_iterator {
 		RUST2_FFI_UNCONSUMED sections_iterator(sections_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		sections_iterator &operator=(sections_iterator &&other) noexcept = default;
@@ -811,6 +811,12 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE chained_chars_iterator {
 		RUST2_FFI_UNCONSUMED chained_chars_iterator(chained_chars_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		chained_chars_iterator &operator=(chained_chars_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<char32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<char32_t> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE chained_chars_by_type_iterator {
+		RUST2_FFI_UNCONSUMED chained_chars_by_type_iterator(chained_chars_by_type_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		chained_chars_by_type_iterator &operator=(chained_chars_by_type_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<char32_t> next();
 		RUST2_FFI_CONSUMES ::std::vector<char32_t> collect() &&;
 	};
@@ -877,12 +883,6 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE Steps_filtered_iterator {
 		RUST2_FFI_UNCONSUMED Steps_filtered_iterator(Steps_filtered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Steps_filtered_iterator &operator=(Steps_filtered_iterator &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
-		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
-	};
-	class RUST2_FFI_CONSUMABLE Steps_cursor_iterator {
-		RUST2_FFI_UNCONSUMED Steps_cursor_iterator(Steps_cursor_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Steps_cursor_iterator &operator=(Steps_cursor_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
 		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
 	};
@@ -1378,6 +1378,14 @@ namespace api {
 		friend bool operator!=(const Limits_duration &a_2, const Limits_duration &b_);
 		::api::buf debug() const;
 	};
+	struct RecordSteps {
+		::std::uint32_t left;
+	};
+	class ValueSteps {
+		::std::uint32_t remaining() const;
+		::std::optional<::std::uint32_t> next();
+		::std::vector<::std::uint32_t> collect() const;
+	};
 	struct Page {
 		::std::uint32_t size;
 		friend bool operator==(const Page &a_2, const Page &b_);
@@ -1666,6 +1674,11 @@ namespace api {
 	};
 	struct Error_Overflow {
 	};
+	struct EnumSteps_Pending {
+		::std::uint32_t _0;
+	};
+	struct EnumSteps_Done {
+	};
 	struct Labelled_Tagged {
 		::std::uint32_t tag;
 	};
@@ -1845,6 +1858,7 @@ namespace api {
 	inline bool operator==(::api::Status_2 a_2, ::api::Status_2 b_);
 	inline bool operator!=(::api::Status_2 a_2, ::api::Status_2 b_);
 	inline ::api::buf Status_2_debug(::api::Status_2 self);
+	inline ::api::buf EnumSteps_debug(const ::api::EnumSteps &self);
 	inline bool operator==(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline bool operator!=(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline ::api::buf Labelled_debug(const ::api::Labelled &self);
@@ -1944,7 +1958,7 @@ namespace api {
 	inline ::std::size_t capacities_2_2(const ::api::Batch_2 &a_2, const ::api::Batch_2 &b_);
 	inline ::api::fill_4_future fill_4(::api::Batch &batch, ::std::uint32_t v);
 	inline ::api::fill_2_future fill_2(::api::Batch_2 &batch, ::std::uint32_t v);
-	inline ::api::widen_iterator widen(const ::api::range_u64 &range, ::std::uint64_t by);
+	inline ::api::range_u64 widen(const ::api::range_u64 &range, ::std::uint64_t by);
 	inline ::std::size_t count(const ::api::bounds_u64 &range);
 	inline ::api::bound_u64 end(::std::uint64_t limit);
 	inline ::std::tuple<::api::bound_u64, ::api::bound_u64> ends(::std::uint64_t limit);
@@ -2129,8 +2143,14 @@ namespace api {
 	inline ::std::vector<::std::uint32_t> PRIMES();
 	inline ::api::route_parts_iterator route_parts(::api::input route);
 	inline ::api::NamedSteps named_steps();
+	inline ::api::NamedSteps boxed_steps();
+	inline ::api::RecordSteps record_steps(const ::api::RecordSteps &steps);
+	inline ::api::EnumSteps enum_steps(const ::api::EnumSteps &steps);
+	inline ::api::ValueSteps value_steps(::std::uint32_t left);
+	inline ::api::ValueSteps keep_steps(const ::api::ValueSteps &steps);
 	inline ::api::owned_words_iterator owned_words(const ::api::items<::api::view> &words);
 	inline ::api::chained_chars_iterator chained_chars(::api::input first, ::api::input second);
+	inline ::api::chained_chars_by_type_iterator chained_chars_by_type(::api::input first, ::api::input second);
 	inline ::api::wake_once_iterator wake_once(const ::api::waker &cx, ::std::uint8_t value);
 	inline ::api::counter_items_iterator counter_items(const ::api::Counter &counter);
 	inline ::api::debug_items_iterator debug_items();
@@ -2621,6 +2641,8 @@ namespace api {
 	struct Measure;
 	struct Limits_bytes;
 	struct Limits_duration;
+	struct RecordSteps;
+	class ValueSteps;
 	struct Page;
 	struct Booth;
 	struct Cancelled;
@@ -2685,6 +2707,7 @@ namespace api {
 	class Verbosity;
 	class Site;
 	class Trail;
+	class StepCursor;
 	class NamedSteps;
 	class IteratorGuard;
 	class Worker;
@@ -2737,11 +2760,11 @@ namespace api {
 	class tls_Cert;
 	class tls_Resolver;
 	class tls_Codec;
-	class widen_iterator;
 	class sections_iterator;
 	class route_parts_iterator;
 	class owned_words_iterator;
 	class chained_chars_iterator;
+	class chained_chars_by_type_iterator;
 	class wake_once_iterator;
 	class counter_items_iterator;
 	class debug_items_iterator;
@@ -2753,7 +2776,6 @@ namespace api {
 	class Trail_bytes_iterator;
 	class Trail_drain_iterator;
 	class Steps_filtered_iterator;
-	class Steps_cursor_iterator;
 	class Spawned;
 	class LogThread;
 	class Pinned;
@@ -2810,6 +2832,9 @@ namespace api {
 	struct Error_Underflow;
 	struct Error_Overflow;
 	using Error = ::std::variant<Error_Underflow, Error_Overflow>;
+	struct EnumSteps_Pending;
+	struct EnumSteps_Done;
+	using EnumSteps = ::std::variant<EnumSteps_Pending, EnumSteps_Done>;
 	struct Labelled_Tagged;
 	struct Labelled_Bare;
 	using Labelled = ::std::variant<Labelled_Tagged, Labelled_Bare>;

@@ -4886,6 +4886,11 @@ pub fn named_steps() -> NamedSteps<'static> {
 	}
 }
 
+/// The named iterator, returned behind a box.
+pub fn boxed_steps() -> Box<NamedSteps<'static>> {
+	Box::new(named_steps())
+}
+
 impl NamedSteps<'_> {
 	/// How many labels are still available.
 	pub fn remaining(&self) -> usize {
@@ -4901,6 +4906,81 @@ impl<'a> Iterator for NamedSteps<'a> {
 	}
 }
 
+/// An iterator whose remaining count is a public field.
+#[derive(Clone, Copy)]
+pub struct RecordSteps {
+	pub left: u32,
+}
+
+impl Iterator for RecordSteps {
+	type Item = u32;
+
+	fn next(&mut self) -> Option<u32> {
+		let next = self.left.checked_sub(1)?;
+		self.left = next;
+		Some(next)
+	}
+}
+
+/// Returns the iterator as the same record.
+pub fn record_steps(steps: RecordSteps) -> RecordSteps {
+	steps
+}
+
+/// An iterator with one item or none.
+#[derive(Debug, Clone, Copy)]
+pub enum EnumSteps {
+	Pending(u32),
+	Done,
+}
+
+impl Iterator for EnumSteps {
+	type Item = u32;
+
+	fn next(&mut self) -> Option<u32> {
+		match std::mem::replace(self, Self::Done) {
+			Self::Pending(item) => Some(item),
+			Self::Done => None,
+		}
+	}
+}
+
+/// Returns the iterator as the same enum.
+pub fn enum_steps(steps: EnumSteps) -> EnumSteps {
+	steps
+}
+
+/// An iterator stored as opaque bytes.
+#[derive(Clone, Copy)]
+pub struct ValueSteps(u32);
+
+impl ValueSteps {
+	/// The number of items yet to yield.
+	pub fn remaining(&self) -> u32 {
+		self.0
+	}
+}
+
+impl Iterator for ValueSteps {
+	type Item = u32;
+
+	fn next(&mut self) -> Option<u32> {
+		let next = self.0.checked_sub(1)?;
+		self.0 = next;
+		Some(next)
+	}
+}
+
+/// Makes the iterator as an opaque value.
+pub fn value_steps(left: u32) -> ValueSteps {
+	ValueSteps(left)
+}
+
+/// Returns the iterator as the same opaque value.
+pub fn keep_steps(steps: ValueSteps) -> ValueSteps {
+	steps
+}
+
 /// Owns the text before creating the iterator that crosses the binding.
 pub fn owned_words<'a>(words: impl Iterator<Item = &'a str>) -> std::vec::IntoIter<String> {
 	words.map(str::to_owned).collect::<Vec<_>>().into_iter()
@@ -4910,6 +4990,14 @@ pub fn owned_words<'a>(words: impl Iterator<Item = &'a str>) -> std::vec::IntoIt
 pub fn chained_chars<'a, 'b>(first: &'a str, second: &'b str) -> impl Iterator<Item = char> + use<'a, 'b>
 where
 	'a: 'b,
+{
+	first.chars().chain(second.chars())
+}
+
+/// Yields both strings' characters with a type-outlives bound.
+pub fn chained_chars_by_type<'a, 'b>(first: &'a str, second: &'b str) -> impl Iterator<Item = char> + use<'a, 'b>
+where
+	&'a str: 'b,
 {
 	first.chars().chain(second.chars())
 }

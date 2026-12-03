@@ -97,7 +97,7 @@ const COVERED: &[(&str, &str)] = &[
 	("Object", "Object, and Json and Url, which the export maps to objects"),
 	("Callback", "none: a foreign trait implementation holds no value"),
 	("Closure", "the positions lent_N, peek_N, and made_N"),
-	("Range", "Range inside a record"),
+	("Range", "Range"),
 	("Bound", "Bound"),
 	(
 		"Bounds",
@@ -972,16 +972,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 	let mut types = Vec::new();
 	let mut lents = Vec::new();
 	for (n, shape) in shapes.iter().enumerate() {
-		// A returned range is an iterator even through a Box. Round-trip its endpoints as a field.
-		let mut returned = shape;
-		while let Shape::Box(inner) = returned {
-			returned = inner;
-		}
-		let (ty, make) = if matches!(returned, Shape::Range(_)) {
-			emit.shape(&Shape::Record(vec![shape.clone()]))
-		} else {
-			emit.shape(shape)
-		};
+		let (ty, make) = emit.shape(shape);
 		let lent = borrowed(shape, &ty);
 		for item in ITEMS {
 			let _ = writeln!(functions, "{}", item.source(n, &ty, &lent, &make));

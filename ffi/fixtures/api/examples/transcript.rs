@@ -284,10 +284,13 @@ fn main() {
 		api::capacities(&batch, &batch2),
 		api::capacities(&batch2, &batch2)
 	);
-	let mut wide = api::widen(2..5, 1);
-	println!("widen {:?}", wide.next());
-	let rest = wide.collect::<Vec<_>>();
-	println!("widen rest {rest:?}");
+	let wide = api::widen(2..5, 1);
+	println!("widen {} {}", wide.start, wide.end);
+	println!("count widened {}", api::count(wide.start..wide.end));
+	println!("total widened {}", api::total(api::widen(2..5, 1)));
+	let empty = api::widen(10..5, 0);
+	println!("widen empty {} {}", empty.start, empty.end);
+	println!("count empty {}", api::count(empty.start..empty.end));
 	println!(
 		"count {} {} {} {} {}",
 		api::count(2..5),
@@ -1040,6 +1043,20 @@ fn main() {
 	println!("route collected {rest:?}");
 	let words = api::owned_words(["one", "two"].into_iter()).collect::<Vec<_>>();
 	println!("owned words {words:?}");
+	let record = api::record_steps(api::RecordSteps { left: 3 });
+	println!("iterator record {}", record.left);
+	let variant = api::enum_steps(api::EnumSteps::Pending(7));
+	println!("iterator enum {variant:?}");
+	let mut value = api::keep_steps(api::value_steps(3));
+	println!("iterator value {}", value.remaining());
+	let step = value.next();
+	println!("iterator value next {step:?}");
+	println!("iterator value left {}", value.remaining());
+	let value_items = value.collect::<Vec<_>>();
+	println!("iterator value collected {value_items:?}");
+	let boxed = api::boxed_steps();
+	println!("boxed steps {}", boxed.remaining());
+	drop(boxed);
 	let mut named = api::named_steps();
 	println!("named remaining {}", named.remaining());
 	let guard = named.next().unwrap();

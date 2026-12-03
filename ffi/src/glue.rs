@@ -3914,7 +3914,10 @@ impl Gen<'_> {
 	/// none of the value's lifetimes names anything else in its signature, so the value, and
 	/// any exclusive lend it holds, cannot outlive a synchronous call.
 	fn ends(&self, function: &Function, i: usize) -> bool {
-		self.abi.held[i] && !function.ties && !function.future && function.access == Access::Call
+		self.abi.held[i]
+			&& !function.ties
+			&& !function.future
+			&& matches!(function.access, Access::Call | Access::IteratorCollect)
 	}
 
 	/// An argument of object `i` taken by value from its handle `c`, which may hold an

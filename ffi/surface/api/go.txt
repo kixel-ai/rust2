@@ -299,6 +299,7 @@ func Watch(gauge *Gauge, watch func(*Gauge) uint64) (uint64, error)
 func WeighAllCounter(items []*Counter) (uint64, error)
 func WeighPoint(from Point) uint32
 func Wexitstatus(status int32) int32
+func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
 func Within(ctx context.Context, polls uint32, future func(context.Context)) error
@@ -435,6 +436,13 @@ type Cancelled struct {
 }
 func (self Cancelled) Equal(other Cancelled) bool
 func (self Cancelled) GoString() string
+type ChainedCharsByTypeIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func ChainedCharsByType(first string, second string) (*ChainedCharsByTypeIterator, error)
+func (self *ChainedCharsByTypeIterator) Close() error
+func (self *ChainedCharsByTypeIterator) Collect() ([]rune, error)
+func (self *ChainedCharsByTypeIterator) Next() (*rune, error)
 type ChainedCharsIterator struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1037,6 +1045,17 @@ func (self *Draft) Lines() (uint32, error)
 func (self *Draft) TitleGet() (string, error)
 func (self *Draft) TitleSet(value string) error
 func (self *Draft) Write(line string) error
+type EnumSteps interface {
+	GoString() string
+}
+func NewEnumSteps(steps EnumSteps) EnumSteps
+type EnumStepsDone struct {
+}
+func (self EnumStepsDone) GoString() string
+type EnumStepsPending struct {
+	V0 uint32
+}
+func (self EnumStepsPending) GoString() string
 type Epilogue struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1493,6 +1512,7 @@ func (self *Name) Shares(other_ *Name) (bool, error)
 type NamedSteps struct {
 	Handle_ *p_rt.Handle_
 }
+func BoxedSteps() *NamedSteps
 func NewNamedSteps() *NamedSteps
 func (self *NamedSteps) Close() error
 func (self *NamedSteps) Collect() ([]*IteratorGuard, error)
@@ -1805,6 +1825,10 @@ type Receipt struct {
 func (self *Receipt) Clone() (*Receipt, error)
 func (self *Receipt) Close() error
 func (self *Receipt) Count() (uint32, error)
+type RecordSteps struct {
+	Left uint32
+}
+func NewRecordSteps(steps RecordSteps) RecordSteps
 type Refusal struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2061,21 +2085,21 @@ const (
 )
 func (self Status) Equal(other Status) bool
 func (self Status) GoString() string
+type StepCursor struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepCursor) Close() error
+func (self *StepCursor) Collect() ([]uint32, error)
+func (self *StepCursor) Next() (*uint32, error)
 type Steps struct {
 	Handle_ *p_rt.Handle_
 }
 func StepsDefault() *Steps
 func (self *Steps) Close() error
-func (self *Steps) Cursor() (*StepsCursorIterator, error)
+func (self *Steps) Cursor() (*StepCursor, error)
 func (self *Steps) Filtered() (*StepsFilteredIterator, error)
 func (self *Steps) Pulls() (uint32, error)
 func (self *Steps) Trace() (uint32, error)
-type StepsCursorIterator struct {
-	Handle_ *p_rt.Handle_
-}
-func (self *StepsCursorIterator) Close() error
-func (self *StepsCursorIterator) Collect() ([]uint32, error)
-func (self *StepsCursorIterator) Next() (*uint32, error)
 type StepsFilteredIterator struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2197,6 +2221,15 @@ type Undo interface {
 	Free() uint32
 	Type() uint8
 }
+type ValueSteps struct {
+	Bytes_ [1]uint32
+	Made_ bool
+}
+func KeepSteps(steps ValueSteps) ValueSteps
+func NewValueSteps(left uint32) ValueSteps
+func (self ValueSteps) Collect() []uint32
+func (self *ValueSteps) Next() *uint32
+func (self ValueSteps) Remaining() uint32
 type VecClashTone int32
 const (
 	VecClashToneError_ VecClashTone = 0
@@ -2250,13 +2283,6 @@ func NewWide(seed uint64) Wide
 func (self Wide) Equal(other Wide) bool
 func (self Wide) GoString() string
 func (self Wide) Sum() uint64
-type WidenIterator struct {
-	Handle_ *p_rt.Handle_
-}
-func Widen(range_ p_rt.RangeU64, by uint64) *WidenIterator
-func (self *WidenIterator) Close() error
-func (self *WidenIterator) Collect() ([]uint64, error)
-func (self *WidenIterator) Next() (*uint64, error)
 type Window struct {
 	Range p_rt.RangeU64
 	End   p_rt.BoundU64

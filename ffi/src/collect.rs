@@ -210,6 +210,12 @@ enum Decl {
 	Refused(Why),
 }
 
+/// A named iterator's existing binding type.
+enum IteratorOwner<'a> {
+	Object(&'a Object),
+	Value(&'a Record),
+}
+
 /// A type or trait the export declares: an item, or a type with type parameters at one
 /// instance, by its arguments with lifetimes erased.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -2696,7 +2702,17 @@ impl<'tcx> Collector<'tcx> {
 						if kind == DefKind::Struct {
 							methods.splice(0..0, self.accessors(&site, false));
 						}
-						let methods = self.written_back(methods);
+						let mut methods = self.written_back(methods);
+						if let Some((next, _)) = self.named_iterator(&site) {
+							let names = self.member_names(self.site_ty(&site));
+							let owner = IteratorOwner::Value(&self.api.records[index]);
+							Self::add_iterator_methods(
+								&mut methods,
+								Self::iterator_methods(owner, &next, false),
+								&names,
+								false,
+							);
+						}
 						let record = &mut self.api.records[index];
 						record.args = args;
 						record.methods = methods;
@@ -2713,32 +2729,8 @@ impl<'tcx> Collector<'tcx> {
 							chains.push((index, self_ty, self.member_names(self_ty), chain));
 						}
 						let shared = traits.clone && self.clone_shares(self_ty, def_id);
-						let args_with_regions = tcx.mk_args_from_iter(site.args.iter().map(|arg| match arg.kind() {
-							GenericArgKind::Lifetime(_) => tcx.lifetimes.re_static.into(),
-							_ => arg,
-						}));
-						let declared = tcx.type_of(def_id).instantiate(tcx, args_with_regions).skip_norm_wip();
-						let env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
-						let analyzed = TypingEnv::post_analysis(tcx, def_id);
-						if let Some(item) = self.iterator_item(declared, env)
-							&& let Ok(next) = self.iterator_next(item, analyzed)
-						{
-							let (names, fields) = self.member_names(self_ty);
-							let tied = site.args.iter().any(|arg| arg.as_region().is_some()) && {
-								let identity = ty::GenericArgs::identity_for_item(tcx, def_id);
-								let args = tcx.mk_args_from_iter(
-									site.args
-										.iter()
-										.enumerate()
-										.map(|(i, arg)| if arg.as_region().is_some() { identity[i] } else { arg }),
-								);
-								let generic = tcx.type_of(def_id).instantiate(tcx, args).skip_norm_wip();
-								self.iterator_item(generic, env)
-									.and_then(|item| self.iterator_next(item, analyzed).ok())
-									.as_ref()
-									!= Some(&next)
-							};
-							named_iterators.push((index, names, fields, next, tied));
+						if let Some((next, tied)) = self.named_iterator(&site) {
+							named_iterators.push((index, self.member_names(self_ty), next, tied));
 						}
 						let object = &mut self.api.objects[index];
 						object.args = args;
@@ -2764,20 +2756,59 @@ impl<'tcx> Collector<'tcx> {
 		for (object, self_ty, names, chain) in chains {
 			self.forward(object, self_ty, names, chain, &records);
 		}
-		for (index, names, fields, next, tied) in named_iterators {
+		for (index, names, next, tied) in named_iterators {
 			let object = &mut self.api.objects[index];
-			for mut method in Self::iterator_methods(object, &next, false) {
-				// The static item must never escape a handle still holding an exclusive source loan.
-				method.ties = tied && method.access == Access::IteratorNext;
-				let name = method.name();
-				if !names.iter().chain(&fields).any(|member| member == name)
-					&& !object.methods.iter().any(|existing| existing.name() == name)
-				{
-					object.methods.push(method);
-				}
-			}
+			let methods = Self::iterator_methods(IteratorOwner::Object(object), &next, false);
+			Self::add_iterator_methods(&mut object.methods, methods, &names, tied);
 		}
 		self.iterators();
+	}
+
+	/// An iterator's mapped step and whether the item mapping depends on the instance being static.
+	fn named_iterator(&self, site: &Site<'tcx>) -> Option<(Type, bool)> {
+		let tcx = self.tcx;
+		let def_id = site.key.def_id;
+		let env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
+		let analyzed = TypingEnv::post_analysis(tcx, def_id);
+		let next = |args| {
+			let declared = tcx.type_of(def_id).instantiate(tcx, args).skip_norm_wip();
+			self.iterator_item(declared, env)
+				.and_then(|item| self.iterator_next(item, analyzed).ok())
+		};
+		let args = tcx.mk_args_from_iter(site.args.iter().map(|arg| match arg.kind() {
+			GenericArgKind::Lifetime(_) => tcx.lifetimes.re_static.into(),
+			_ => arg,
+		}));
+		let mapped = next(args)?;
+		let tied = site.args.iter().any(|arg| arg.as_region().is_some()) && {
+			let identity = ty::GenericArgs::identity_for_item(tcx, def_id);
+			let args = tcx.mk_args_from_iter(
+				site.args
+					.iter()
+					.enumerate()
+					.map(|(i, arg)| if arg.as_region().is_some() { identity[i] } else { arg }),
+			);
+			next(args).as_ref() != Some(&mapped)
+		};
+		Some((mapped, tied))
+	}
+
+	fn add_iterator_methods(
+		existing: &mut Vec<Function>,
+		generated: [Function; 2],
+		names: &(Vec<String>, Vec<String>),
+		tied: bool,
+	) {
+		for mut method in generated {
+			// The static item must never escape a handle still holding an exclusive source loan.
+			method.ties = tied;
+			let name = method.name();
+			if !names.0.iter().chain(&names.1).any(|member| member == name)
+				&& !existing.iter().any(|method| method.name() == name)
+			{
+				existing.push(method);
+			}
+		}
 	}
 
 	/// Give every iterator factory a handle with the same object machinery as Rust types.
@@ -2853,7 +2884,7 @@ impl<'tcx> Collector<'tcx> {
 				foreign: false,
 				opaque: None,
 			};
-			object.methods = Self::iterator_methods(&object, &factory.ok, true).into();
+			object.methods = Self::iterator_methods(IteratorOwner::Object(&object), &factory.ok, true).into();
 			factory.ok = Type::Object(first + objects.len());
 			objects.push(object);
 		}
@@ -2861,7 +2892,18 @@ impl<'tcx> Collector<'tcx> {
 	}
 
 	/// The iterator trait operations exposed by a binding object.
-	fn iterator_methods(object: &Object, next: &Type, erased: bool) -> [Function; 2] {
+	fn iterator_methods(owner: IteratorOwner<'_>, next: &Type, erased: bool) -> [Function; 2] {
+		let (owner_path, owner_shown, span, on, home, send) = match owner {
+			IteratorOwner::Object(object) => (
+				&object.path,
+				&object.shown,
+				object.span,
+				object.on,
+				&object.home,
+				object.send,
+			),
+			IteratorOwner::Value(value) => (&value.path, &value.shown, value.span, value.on, &value.home, true),
+		};
 		let Type::Option(item) = next else {
 			unreachable!("next returns an option")
 		};
@@ -2870,15 +2912,15 @@ impl<'tcx> Collector<'tcx> {
 			_ => Type::List(Collection::Vec, item.clone()),
 		};
 		let method = |name: &str, receiver, ok, access, docs: &str| {
-			let mut path = object.path.clone();
+			let mut path = owner_path.clone();
 			path.push(name.into());
-			let mut shown = object.shown.clone();
+			let mut shown = owner_shown.clone();
 			shown.push(name.into());
 			Function {
 				path,
 				shown,
-				span: object.span,
-				on: object.on,
+				span,
+				on,
 				docs: docs.into(),
 				deprecated: None,
 				receiver: Some(receiver),
@@ -2890,7 +2932,7 @@ impl<'tcx> Collector<'tcx> {
 				eager: false,
 				holds: false,
 				task: None,
-				send: object.send,
+				send,
 				iterator_borrows: None,
 				lends: false,
 				lends_mut: false,
@@ -2899,7 +2941,7 @@ impl<'tcx> Collector<'tcx> {
 				ties: false,
 				access,
 				instance: None,
-				home: object.home.clone(),
+				home: home.clone(),
 			}
 		};
 		[
@@ -4273,14 +4315,33 @@ impl<'tcx> Collector<'tcx> {
 		};
 		let ok_ty = success(output);
 		let declared = success(declared_output);
+		let signature = success(unbound.output());
 		let declared_env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
-		let iterator = !future && !callback && self.is_iterator(declared, declared_env);
-		let named_iterator = iterator
-			&& matches!(declared.kind(), ty::Adt(..))
-			&& declared.walk().filter_map(|arg| arg.as_region()).all(|r| r.is_static())
-			&& matches!(ok_ty.kind(), ty::Adt(adt, args) if matches!(self.decl(adt.did(), *args), Some(Decl::Object(_))));
-		let iterator_borrows = (iterator && !named_iterator).then(|| {
-			let signature = success(unbound.output());
+		let mapped_return = || {
+			if matches!(
+				declared.kind(),
+				ty::Alias(
+					_,
+					ty::AliasTy {
+						kind: ty::AliasTyKind::Opaque { .. },
+						..
+					}
+				)
+			) {
+				return false;
+			}
+			let Ok(mapped) = self.probe(|| self.ret(ok_ty)) else {
+				return false;
+			};
+			// Only a direct object return can carry the receiver's exclusive loan.
+			let carried = exclusive.filter(|_| matches!(mapped, Type::Object(_)));
+			self.lifetimes(signature)
+				.0
+				.iter()
+				.all(|&r| r.is_static() || Some(r) == carried)
+		};
+		let iterator = !future && !callback && self.is_iterator(declared, declared_env) && !mapped_return();
+		let iterator_borrows = iterator.then(|| {
 			let mut regions: Vec<_> = signature.walk().filter_map(|arg| arg.as_region()).collect();
 			let mut i = 0;
 			while let Some(&region) = regions.get(i) {
@@ -4447,7 +4508,7 @@ impl<'tcx> Collector<'tcx> {
 				else {
 					continue;
 				};
-				if (ty == unrevealed && future) || (ty == success(unrevealed) && iterator) {
+				if (ty == unrevealed && future) || (ty == success(unrevealed) && iterator_borrows.is_some()) {
 					let bounds = tcx.item_bounds(*def_id).skip_binder();
 					named.extend(bounds.iter().filter_map(|clause| {
 						let term = clause.as_projection_clause()?.skip_binder().term.as_type()?;
@@ -4455,7 +4516,11 @@ impl<'tcx> Collector<'tcx> {
 					}));
 					continue;
 				}
-				let hidden = normalize(if iterator { self.hidden_type(ty) } else { ty });
+				let hidden = normalize(if iterator_borrows.is_some() {
+					self.hidden_type(ty)
+				} else {
+					ty
+				});
 				if !matches!(hidden.kind(), ty::Adt(adt, args)
 					if matches!(self.decl(adt.did(), *args), Some(Decl::Object(_) | Decl::Value(_))))
 				{
@@ -4464,9 +4529,10 @@ impl<'tcx> Collector<'tcx> {
 			}
 		}
 		let lends = iterator_borrows.is_none() && ok.as_ref().is_ok_and(lent) && !self.is_clone(ok_ty.peel_refs());
-		let lends_mut = exclusive.is_some() && !future && !iterator && matches!(ok, Ok(Type::Object(_)));
+		let lends_mut =
+			exclusive.is_some() && !future && iterator_borrows.is_none() && matches!(ok, Ok(Type::Object(_)));
 		// The borrow `borrows` let through is the lend's, or nothing may hold it.
-		if exclusive.is_some() && !iterator && !lends_mut && ok.is_ok() {
+		if exclusive.is_some() && iterator_borrows.is_none() && !lends_mut && ok.is_ok() {
 			errs.push(why("returned object that borrows", unbound.output().to_string()));
 		}
 		let ok = ok.map_err(|why| errs.push(why)).ok();
@@ -5779,14 +5845,15 @@ impl<'tcx> Collector<'tcx> {
 				// An instance's lifetime is the `'static` the glue names it by.
 				let clause = ty::fold_regions(tcx, clause, |r, _| match r.kind() {
 					ty::ReErased => tcx.lifetimes.re_static,
+					_ if !r.is_static()
+						&& !region.is_static()
+						&& !matches!(region.kind(), ty::ReErased)
+						&& co_retained.contains(&r) =>
+					{
+						region
+					}
 					_ => r,
 				});
-				if let Some(bound) = clause.as_region_outlives_clause() {
-					let bound = bound.skip_binder();
-					if !bound.1.is_static() && co_retained.contains(&bound.0) && co_retained.contains(&bound.1) {
-						return true;
-					}
-				}
 				let infcx = tcx.infer_ctxt().build(ty::TypingMode::non_body_analysis());
 				let ocx = ObligationCtxt::new(&infcx);
 				ocx.register_obligation(Obligation::new(tcx, ObligationCause::dummy(), empty, clause));

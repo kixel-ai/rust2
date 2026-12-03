@@ -49,8 +49,10 @@ A facade exports what its `pub` items and their signatures name, by fixed rules:
   shape of a library's type.
 - A trait is a callback interface C can implement; a closure parameter is a C function.
 - `async fn` and `Future` returns are futures every language awaits in its own way.
-- Returned iterators expose `next()` and a consuming `collect()`. Closing the handle drops
-  the iterator and ends its source borrows.
+- A returned iterator without a lossless mapping that carries its borrows exposes
+  `next()` and a consuming `collect()` on a lazy handle. Objects and opaque `Copy` values
+  gain the same operations on their existing types. Closing the handle drops the iterator
+  and ends its source borrows.
 - A generic type exports at the instances the facade's signatures and impls name.
 
 The exporter refuses a borrow with no handle to keep it alive, a type of another crate no

@@ -69,8 +69,8 @@ class Caller {
 		Packet packet = ApiKt.nextPacket(Packet.of(-2, new Bytes(new byte[] {7})));
 		check(packet.getSeq() == -1 && packet.getPayload().get(0) == 7, "a record of an unsigned field is made by of and read by its getter");
 		check(Platform.Native.of(-1).get_0() == -1, "a variant of an unsigned field is made by of and read by its getter");
-		RangeU64 range = RangeU64.of(2L, -2L);
-		check(range.getStart() == 2L && range.getEnd() == -2L, "a range of unsigned integers is made by of and read by its getters");
+		RangeU64 range = ApiKt.widen(RangeU64.of(2L, -2L), 1L);
+		check(range.getStart() == 1L && range.getEnd() == -1L, "a range of unsigned integers is made by of and read by its getters");
 		try {
 			ApiKt.odd(4);
 			throw new AssertionError("4 is odd");

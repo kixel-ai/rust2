@@ -784,6 +784,15 @@ namespace Api {
 		public static bool operator !=(LimitsDuration a, LimitsDuration b);
 		public string Debug();
 	}
+	public unsafe partial struct RecordSteps {
+		public uint Left;
+		public RecordSteps(uint left);
+	}
+	public unsafe partial struct ValueSteps {
+		public uint Remaining();
+		public uint? Next();
+		public uint[] Collect();
+	}
 	public unsafe partial struct Page : IEquatable<Page> {
 		public uint Size;
 		public Page(uint size);
@@ -1392,6 +1401,15 @@ namespace Api {
 	public static unsafe partial class StatusExtensions {
 		public static string Debug(this Status self);
 	}
+	public abstract unsafe partial class EnumSteps {
+		public sealed class Pending_ : EnumSteps {
+			public uint _0;
+			public Pending_(uint _0);
+		}
+		public sealed class Done : EnumSteps {
+		}
+		public string Debug();
+	}
 	public abstract unsafe partial class Labelled : IEquatable<Labelled> {
 		public sealed class Tagged : Labelled {
 			public uint Tag;
@@ -1786,6 +1804,10 @@ namespace Api {
 		public TrailBytesIterator Bytes();
 		public TrailDrainIterator Drain();
 	}
+	public sealed unsafe partial class StepCursor : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
 	public sealed unsafe partial class NamedSteps : RustObject {
 		public nuint Remaining();
 		public IteratorGuard? Next();
@@ -2060,7 +2082,7 @@ namespace Api {
 		public static Steps Default();
 		public uint Pulls();
 		public StepsFilteredIterator Filtered();
-		public StepsCursorIterator Cursor();
+		public StepCursor Cursor();
 		public uint Trace();
 	}
 	public sealed unsafe partial class Refusal : RustObject {
@@ -2226,10 +2248,6 @@ namespace Api {
 	}
 	public sealed unsafe partial class TlsCodec : RustObject {
 	}
-	public sealed unsafe partial class WidenIterator : RustObject {
-		public ulong? Next();
-		public ulong[] Collect();
-	}
 	public sealed unsafe partial class SectionsIterator : RustObject {
 		public (Str, Json)? Next();
 		public (Str, Json)[] Collect();
@@ -2243,6 +2261,10 @@ namespace Api {
 		public Str[] Collect();
 	}
 	public sealed unsafe partial class ChainedCharsIterator : RustObject {
+		public Scalar? Next();
+		public Scalar[] Collect();
+	}
+	public sealed unsafe partial class ChainedCharsByTypeIterator : RustObject {
 		public Scalar? Next();
 		public Scalar[] Collect();
 	}
@@ -2287,10 +2309,6 @@ namespace Api {
 		public Label[] Collect();
 	}
 	public sealed unsafe partial class StepsFilteredIterator : RustObject {
-		public uint? Next();
-		public uint[] Collect();
-	}
-	public sealed unsafe partial class StepsCursorIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
 	}
@@ -2474,7 +2492,7 @@ namespace Api {
 		public static nuint Capacities22(Batch2 a, Batch2 b);
 		public static ValueTask<uint[]> Fill4(Batch batch, uint v, CancellationToken cancellationToken = default);
 		public static ValueTask<uint[]> Fill2(Batch2 batch, uint v, CancellationToken cancellationToken = default);
-		public static WidenIterator Widen(RangeU64 range, ulong by);
+		public static RangeU64 Widen(RangeU64 range, ulong by);
 		public static nuint Count(BoundsU64 range);
 		public static BoundU64 End(ulong limit);
 		public static (BoundU64, BoundU64) Ends(ulong limit);
@@ -2659,8 +2677,14 @@ namespace Api {
 		public static uint[] PRIMES { get; }
 		public static RoutePartsIterator RouteParts(Str route);
 		public static NamedSteps NamedSteps();
+		public static NamedSteps BoxedSteps();
+		public static RecordSteps RecordSteps(RecordSteps steps);
+		public static EnumSteps EnumSteps(EnumSteps steps);
+		public static ValueSteps ValueSteps(uint left);
+		public static ValueSteps KeepSteps(ValueSteps steps);
 		public static OwnedWordsIterator OwnedWords(Str[] words);
 		public static ChainedCharsIterator ChainedChars(Str first, Str second);
+		public static ChainedCharsByTypeIterator ChainedCharsByType(Str first, Str second);
 		public static WakeOnceIterator WakeOnce(Action cx, byte value);
 		public static CounterItemsIterator CounterItems(Counter counter);
 		public static DebugItemsIterator DebugItems();
