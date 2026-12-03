@@ -21,9 +21,10 @@ aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
   [Stage timings](/bench/generation/README.md#the-static-c-caller)
 - **TypeScript.** Lowering took 2.74 s after the body edit and 2.93 s after the
   signature edit, the largest stage inside the rustc callback, measured on the
-  unoptimized rust2-ts `just ts run` builds. A release build cut the translation's
-  CPU time by about a fifth. Profile lowering on both edits with the translator
-  consumers run and measure the full route through the TypeScript caller.
+  unoptimized rust2-ts `just ts run` builds. A release build, which the benchmark
+  now times, cut the translation's CPU time by about a fifth. Profile lowering on
+  both edits with the release build and measure the full route through the
+  TypeScript caller.
   [Callback timings](/bench/generation/README.md#typescript-after-write-reuse)
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
