@@ -690,11 +690,16 @@ pub(crate) fn module_file(module: &[String]) -> PathBuf {
 	}
 }
 
-/// Whether `path` is a module or runtime file an earlier run wrote: a regular file, not a
-/// link, that starts with the header. A source map is the translator's only beside one.
+/// Whether `path` is a regular file, not a link.
+fn regular(path: &Path) -> bool {
+	std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+}
+
+/// Whether `path` is a module, runtime, or binding file an earlier run wrote: a regular
+/// `.ts` file that starts with the header.
 fn generated(path: &Path) -> bool {
 	path.extension().is_some_and(|ext| ext == "ts")
-		&& std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+		&& regular(path)
 		&& std::fs::File::open(path).is_ok_and(|file| {
 			use std::io::Read;
 			let mut head = Vec::with_capacity(HEADER.len());
@@ -702,9 +707,22 @@ fn generated(path: &Path) -> bool {
 		})
 }
 
+/// Whether `map` is the source map an earlier run wrote: a regular file beside a
+/// generated module that names it, as only a translated module does.
+fn generated_map(map: &Path) -> bool {
+	let module = map.with_extension("");
+	let Some(name) = map.file_name() else {
+		return false;
+	};
+	regular(map)
+		&& generated(&module)
+		&& std::fs::read_to_string(&module)
+			.is_ok_and(|text| text.ends_with(&format!("//# sourceMappingURL={}\n", name.to_string_lossy())))
+}
+
 /// Check that writing `file` within `out` replaces only what an earlier run wrote, and
 /// passes through no link, which could lead outside the output.
-fn destination(out: &Path, file: &Path) -> Result<(), String> {
+pub(crate) fn destination(out: &Path, file: &Path) -> Result<(), String> {
 	let mut path = out.to_path_buf();
 	let mut parts = file.components().peekable();
 	while let Some(part) = parts.next() {
@@ -722,7 +740,7 @@ fn destination(out: &Path, file: &Path) -> Result<(), String> {
 		}
 		let ours = match parts.peek() {
 			Some(_) => meta.is_dir(),
-			None if path.extension().is_some_and(|ext| ext == "map") => generated(&path.with_extension("")),
+			None if path.extension().is_some_and(|ext| ext == "map") => generated_map(&path),
 			None => generated(&path),
 		};
 		if !ours {
@@ -735,8 +753,8 @@ fn destination(out: &Path, file: &Path) -> Result<(), String> {
 	Ok(())
 }
 
-/// Remove what an earlier run generated, and nothing else: each module and runtime file
-/// with the source map beside it, then each directory that held one once it is empty.
+/// Remove what an earlier run generated, and nothing else: each module, runtime, and
+/// binding file with the source map it names, then each directory that held one once it is empty.
 /// Links are never followed, so nothing outside `out` is touched. Returns whether it
 /// removed anything.
 pub(crate) fn clean(out: &Path) -> Result<bool, String> {
@@ -761,12 +779,12 @@ pub(crate) fn clean(out: &Path) -> Result<bool, String> {
 		if !generated(&path) {
 			continue;
 		}
-		std::fs::remove_file(&path).map_err(|err| format!("removing {}: {err}", path.display()))?;
-		removed = true;
 		let map = path.with_extension("ts.map");
-		if std::fs::symlink_metadata(&map).is_ok_and(|meta| meta.file_type().is_file()) {
+		if generated_map(&map) {
 			std::fs::remove_file(&map).map_err(|err| format!("removing {}: {err}", map.display()))?;
 		}
+		std::fs::remove_file(&path).map_err(|err| format!("removing {}: {err}", path.display()))?;
+		removed = true;
 	}
 	Ok(removed)
 }

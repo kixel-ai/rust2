@@ -68,6 +68,12 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 	let module = check_module();
 	let check_file = module_file(&module);
 	let path = real.join(&check_file);
+	// The check's own scratch files, which it replaces and then removes.
+	for file in [check_file.clone(), check_file.with_extension("json")] {
+		if let Err(err) = crate::program::destination(&real, &file) {
+			return failed(err);
+		}
+	}
 	let mut files: Vec<String> = written
 		.iter()
 		.map(|(file, _)| format!("../{}", file.to_string_lossy()))

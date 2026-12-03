@@ -1438,12 +1438,16 @@ fn regenerate() {
 		"mixed/deep.ts",
 	];
 	for file in stale {
-		write(&out.join(file), HEADER);
+		// A translated module names its map; the map's own text doesn't matter.
+		let name = Path::new(file).file_name().unwrap().to_str().unwrap();
+		write(&out.join(file), &format!("{HEADER}//# sourceMappingURL={name}.map\n"));
 	}
 	let kept = [
 		("notes.ts", "// mine\n"),
 		("notes.ts.map", "{}"),
 		("orphan.ts.map", "{}"),
+		// The runtime names no map, so one beside it is another tool's.
+		("rs.ts.map", "{}"),
 		("mixed/mine.txt", "mine"),
 	];
 	for (file, text) in kept {
@@ -1474,18 +1478,15 @@ fn regenerate() {
 	}
 	assert!(out.join("file.ts").is_symlink());
 
-	// A module's file that isn't the translator's, then one behind a link.
+	// A module's file that isn't the translator's, one behind a link, then a map that isn't a file.
 	let bytes = out.join("bytes.ts");
 	let generated = std::fs::read_to_string(&bytes).unwrap();
 	let refused = |want: &str| {
+		let before = sources(&out);
 		let output = run();
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(!output.status.success() && stderr.contains(want), "{stderr}");
-		assert_eq!(
-			sources(&out).len(),
-			first.len() - 1,
-			"a refused translation changed the output"
-		);
+		assert_eq!(sources(&out), before, "a refused translation changed the output");
 	};
 	write(&bytes, "// mine\n");
 	refused("bytes.ts isn't from rust2-ts");
@@ -1496,7 +1497,22 @@ fn regenerate() {
 	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
 	std::fs::remove_file(&bytes).unwrap();
 	write(&bytes, &generated);
+	// A map's destination that isn't a file, beside the generated module that names it.
+	let map = out.join("bytes.ts.map");
+	let generated_map = std::fs::read_to_string(&map).unwrap();
+	std::fs::remove_file(&map).unwrap();
+	std::fs::create_dir(&map).unwrap();
+	refused("bytes.ts.map isn't from rust2-ts");
+	std::fs::remove_dir(&map).unwrap();
+	write(&map, &generated_map);
 	let output = run();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 	assert_eq!(sources(&out), first);
+
+	// The type check's scratch project, behind a link.
+	symlink(outside.join("target.ts"), out.join("rs/bind.json")).unwrap();
+	let output = run();
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(!output.status.success() && stderr.contains("bind.json is a link"), "{stderr}");
+	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
 }
