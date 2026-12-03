@@ -171,11 +171,13 @@ impl Repo<'_> {
 			};
 			Some(inner.to_string())
 		};
-		let ours = |path: &str| -> Option<String> {
-			let inner = within(&dir, path).or_else(|| within(shipped_from.as_deref()?, path))?;
+		// A path of the crate while it lived in `at`, relative to the crate.
+		let ours_in = |at: &str, path: &str| -> Option<String> {
+			let inner = within(at, path)?;
 			let nested = nested.iter().any(|n| krate.dir.join(&inner).starts_with(n));
 			(!inner.is_empty() && !nested).then_some(inner)
 		};
+		let ours = |path: &str| ours_in(&dir, path);
 		let mut changes = Changes::default();
 
 		// Each shipped file against the archive's copy. Cargo copies a `readme` or
@@ -270,7 +272,10 @@ impl Repo<'_> {
 			"--",
 			&spec,
 		];
-		if let Some(old) = &shipped_from {
+		let old_spec = shipped_from
+			.as_deref()
+			.map(|old| if old.is_empty() { "." } else { old });
+		if let Some(old) = old_spec {
 			args.push(old);
 		}
 		if follow_root {
@@ -286,7 +291,14 @@ impl Repo<'_> {
 			let from_root = follow_root
 				&& files.lines().any(|path| path == root)
 				&& self.inherits_moved(sha, &root, &manifest, &differ, &current)?;
-			let files: Vec<String> = files.lines().filter_map(&ours).collect();
+			// Each commit's paths count from the directory the crate held at that commit, so a
+			// move into a parent or child, or another crate taking over the old directory, maps
+			// nothing onto the wrong file.
+			let at = match &shipped_from {
+				Some(old) if self.holds(sha, old, &krate.name)? => old.as_str(),
+				_ => dir.as_str(),
+			};
+			let files: Vec<String> = files.lines().filter_map(|path| ours_in(at, path)).collect();
 			// A commit touching only a nested member belongs to that member.
 			if files.is_empty() && !from_root {
 				continue;
@@ -306,6 +318,21 @@ impl Repo<'_> {
 			});
 		}
 		Ok(changes)
+	}
+
+	/// Whether the manifest in `dir` at `commit` is the package `name`.
+	fn holds(&self, commit: &str, dir: &str, name: &str) -> Result<bool> {
+		let Some(text) = self.show(commit, &manifest_path(dir))? else {
+			return Ok(false);
+		};
+		let table: toml::Table = text
+			.parse()
+			.with_context(|| format!("parsing {dir}/Cargo.toml at {commit}"))?;
+		Ok(table
+			.get("package")
+			.and_then(|p| p.get("name"))
+			.and_then(toml::Value::as_str)
+			== Some(name))
 	}
 
 	/// Whether `commit` changed a `[workspace.package]` key or `[workspace.dependencies]` entry
@@ -348,66 +375,105 @@ fn path_in_vcs(archive: &Path) -> Result<Option<String>> {
 		.map(str::to_string))
 }
 
-/// The versions a requirement accepts, spelled one way: `0.1` and `^0.1.0` alike. A
-/// requirement naming a prerelease keeps its own spelling, since prereleases match only
-/// within their comparator's `MAJOR.MINOR.PATCH`.
+/// The versions a requirement accepts, spelled one way: `0.1`, `^0.1.0`, and
+/// `>=0.0.0, <0.2` alike. A version with a prerelease matches only where a comparator names
+/// its `MAJOR.MINOR.PATCH` with a prerelease, as Cargo matches it, so those triples join the
+/// interval.
 fn range(req: &VersionReq) -> String {
-	use semver::Op;
-	if req.comparators.iter().any(|c| !c.pre.is_empty()) {
-		return req.to_string();
-	}
+	use semver::{Op, Prerelease};
 	// Each bound is a version and whether it is inclusive; none is unbounded.
-	let mut lower: Option<(Version, bool)> = None;
-	let mut upper: Option<(Version, bool)> = None;
+	type Bound = Option<(Version, bool)>;
+	let mut lower: Bound = None;
+	let mut upper: Bound = None;
+	let mut prereleases = BTreeSet::new();
 	let v = |major, minor, patch| Version::new(major, minor, patch);
 	for c in &req.comparators {
 		let (major, minor, patch) = (c.major, c.minor, c.patch);
-		// The first version past the comparator's precision: `1` to 2.0.0, `1.2` to 1.3.0.
-		let next = match (minor, patch) {
-			(None, _) => v(major + 1, 0, 0),
-			(Some(minor), None) => v(major, minor + 1, 0),
-			(Some(minor), Some(patch)) => v(major, minor, patch + 1),
+		if !c.pre.is_empty() {
+			prereleases.insert((major, minor.unwrap_or(0), patch.unwrap_or(0)));
+		}
+		let floor = Version {
+			pre: c.pre.clone(),
+			..v(major, minor.unwrap_or(0), patch.unwrap_or(0))
 		};
-		let floor = v(major, minor.unwrap_or(0), patch.unwrap_or(0));
-		let (lo, hi) = match c.op {
-			Op::Exact | Op::Wildcard => (Some((floor, true)), Some((next, false))),
-			Op::Greater => (Some((next, true)), None),
-			Op::GreaterEq => (Some((floor, true)), None),
-			Op::Less => (None, Some((floor, false))),
-			Op::LessEq => (None, Some((next, false))),
-			Op::Tilde => (
-				Some((floor, true)),
-				Some((
-					if minor.is_none() {
-						v(major + 1, 0, 0)
-					} else {
-						v(major, minor.unwrap_or(0) + 1, 0)
-					},
-					false,
-				)),
-			),
-			Op::Caret => {
-				let hi = match (major, minor, patch) {
-					(0, None, _) => v(1, 0, 0),
-					(0, Some(0), None) => v(0, 1, 0),
-					(0, Some(0), Some(patch)) => v(0, 0, patch + 1),
-					(0, Some(minor), _) => v(0, minor + 1, 0),
-					(major, ..) => v(major + 1, 0, 0),
+		// The first version past the comparator's precision: `1` to 2.0.0, `1.2` to 1.3.0,
+		// `1.2.3` to 1.2.4. None past the largest version.
+		let next = match (minor, patch) {
+			(None, _) => major.checked_add(1).map(|m| v(m, 0, 0)),
+			(Some(minor), None) => minor.checked_add(1).map(|n| v(major, n, 0)),
+			(Some(minor), Some(patch)) if c.pre.is_empty() => patch.checked_add(1).map(|p| v(major, minor, p)),
+			// A prerelease bound is its own version, inclusive or not.
+			(Some(_), Some(_)) => None,
+		};
+		let pre = !c.pre.is_empty();
+		// Up to the comparator's version inclusive: just past it when stable, itself when a
+		// prerelease.
+		let through = if pre {
+			Some((floor.clone(), true))
+		} else {
+			next.clone().map(|n| (n, false))
+		};
+		let (lo, hi): (Bound, Bound) = match c.op {
+			Op::Exact | Op::Wildcard if pre => (Some((floor.clone(), true)), Some((floor.clone(), true))),
+			Op::Exact | Op::Wildcard => (Some((floor.clone(), true)), through),
+			Op::Greater if pre => (Some((floor.clone(), false)), None),
+			// Past the largest version nothing matches; keep the spelling.
+			Op::Greater => match &next {
+				Some(next) => (Some((next.clone(), true)), None),
+				None => return req.to_string(),
+			},
+			Op::GreaterEq => (Some((floor.clone(), true)), None),
+			Op::Less => (None, Some((floor.clone(), false))),
+			Op::LessEq => (None, through),
+			Op::Tilde | Op::Caret => {
+				let hi = if c.op == Op::Tilde {
+					match minor {
+						None => major.checked_add(1).map(|m| v(m, 0, 0)),
+						Some(minor) => minor.checked_add(1).map(|n| v(major, n, 0)),
+					}
+				} else {
+					match (major, minor, patch) {
+						(0, None, _) => Some(v(1, 0, 0)),
+						(0, Some(0), None) => Some(v(0, 1, 0)),
+						(0, Some(0), Some(patch)) => patch.checked_add(1).map(|p| v(0, 0, p)),
+						(0, Some(minor), _) => minor.checked_add(1).map(|n| v(0, n, 0)),
+						(major, ..) => major.checked_add(1).map(|m| v(m, 0, 0)),
+					}
 				};
-				(Some((floor, true)), Some((hi, false)))
+				(Some((floor.clone(), true)), hi.map(|hi| (hi, false)))
 			}
 			_ => return req.to_string(),
 		};
 		if let Some(lo) = lo
-			&& lower.as_ref().is_none_or(|l| lo.0 > l.0)
+			&& lower.as_ref().is_none_or(|l| lo.0 > l.0 || (lo.0 == l.0 && !lo.1))
 		{
 			lower = Some(lo);
 		}
 		if let Some(hi) = hi
-			&& upper.as_ref().is_none_or(|u| hi.0 < u.0)
+			&& upper.as_ref().is_none_or(|u| hi.0 < u.0 || (hi.0 == u.0 && !hi.1))
 		{
 			upper = Some(hi);
 		}
+	}
+	// Every version is at least 0.0.0, so that bound says nothing. A stable inclusive upper
+	// bound is the exclusive bound just past it, since no unlisted prerelease matches between.
+	if lower
+		.as_ref()
+		.is_some_and(|(l, inclusive)| *inclusive && *l == Version::new(0, 0, 0))
+	{
+		lower = None;
+	}
+	if let Some((u, true)) = &upper
+		&& u.pre.is_empty()
+		&& let Some(p) = u.patch.checked_add(1)
+	{
+		upper = Some((
+			Version {
+				pre: Prerelease::EMPTY,
+				..Version::new(u.major, u.minor, p)
+			},
+			false,
+		));
 	}
 	let lower = lower.map_or_else(
 		|| "*".to_string(),
@@ -416,7 +482,12 @@ fn range(req: &VersionReq) -> String {
 	let upper = upper.map_or_else(String::new, |(u, inclusive)| {
 		format!(", {}{u}", if inclusive { "<=" } else { "<" })
 	});
-	format!("{lower}{upper}")
+	let prereleases: Vec<String> = prereleases.iter().map(|(a, b, c)| format!("{a}.{b}.{c}")).collect();
+	if prereleases.is_empty() {
+		format!("{lower}{upper}")
+	} else {
+		format!("{lower}{upper} (prereleases of {})", prereleases.join(", "))
+	}
 }
 
 /// The manifest in `dir`, both relative to the repository.
@@ -776,6 +847,12 @@ mod tests {
 		assert_ne!(r("0.1"), r("0.1.1"));
 		assert_ne!(r("0.0"), r("0.0.0"));
 		assert_ne!(r("1.0.0-rc.1"), r("1.0.0"));
+		assert_eq!(r("<2"), r(">=0.0.0, <2"));
+		assert_eq!(r("<=1.2.3"), r("<1.2.4"));
+		assert_eq!(r(">=1.0.0-rc.1, <2"), r("<2, >=1.0.0-rc.1"));
+		assert_ne!(r(">=1.0.0-rc.1, <2"), r(">=1.0.0, <2"));
+		assert_eq!(r("<=18446744073709551615"), r("*"));
+		assert_eq!(r(">18446744073709551615"), ">18446744073709551615");
 	}
 
 	#[test]

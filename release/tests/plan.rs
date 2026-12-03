@@ -1094,3 +1094,82 @@ fn file_replaced_by_a_directory_is_a_change() {
 		json!(["data/list", "data/list/a", "data/table", "data/table/part"])
 	);
 }
+
+/// Move a single-crate workspace's `alpha` from `from` to `to` and commit.
+fn relocate(fixture: &Fixture, from: &str, to: &str, subject: &str) {
+	let staging = "moving";
+	fixture.git(&["mv", from, staging]);
+	// An emptied parent left behind would take the move as a subdirectory.
+	let _ = std::fs::remove_dir(fixture.root.join(to));
+	if let Some(parent) = Path::new(to).parent() {
+		std::fs::create_dir_all(fixture.root.join(parent)).unwrap();
+	}
+	fixture.git(&["mv", staging, to]);
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit(
+		"Cargo.toml",
+		&root.replace(&format!("\"{from}\""), &format!("\"{to}\"")),
+	);
+	fixture.lock();
+	fixture.commit(subject, "");
+}
+
+#[test]
+fn breaking_commit_before_a_move_into_a_parent_still_counts() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	relocate(&fixture, "alpha", "crates/alpha", "refactor: nest alpha");
+	fixture.publish();
+	fixture.edit("crates/alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("refactor(alpha)!: rename f", "");
+	// `crates/alpha` becomes `crates`, so the old paths sit under the new directory.
+	relocate(&fixture, "crates/alpha", "crates", "refactor: flatten alpha");
+	expect(&fixture.plan(), &[("alpha", "0.2.0", "minor")]);
+}
+
+#[test]
+fn root_crate_moved_into_a_directory() {
+	let fixture = Fixture::new(
+		"\n[package]\nname = \"kio\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"root\"\ninclude = [\"/src\"]\n",
+		&[("macros", "0.1.0", "")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	let (workspace, package) = root.split_once("\n[package]").unwrap();
+	fixture.edit("Cargo.toml", &workspace.replace("\"macros\"]", "\"macros\", \"kio\"]"));
+	fixture.edit("kio/Cargo.toml", &format!("[package]{package}"));
+	std::fs::create_dir_all(fixture.root.join("kio")).unwrap();
+	fixture.git(&["mv", "src", "kio/src"]);
+	fixture.lock();
+	fixture.commit("refactor: move kio under kio/", "");
+	expect(
+		&fixture.plan(),
+		&[("kio", "0.1.0", "none"), ("macros", "0.1.0", "none")],
+	);
+}
+
+#[test]
+fn a_new_occupant_of_the_old_directory_is_not_the_moved_crate() {
+	let fixture = chain();
+	move_alpha(&fixture, false);
+	fixture.edit(
+		"alpha/Cargo.toml",
+		"[package]\nname = \"delta\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n",
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn d() {}\n");
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("\"internal\"]", "\"internal\", \"alpha\"]"));
+	fixture.lock();
+	fixture.commit("feat(delta)!: a new crate where alpha was", "");
+	fixture.edit("crates/alpha/src/lib.rs", "pub fn f() { let _ = 5; }\n");
+	fixture.commit("fix(alpha): edge", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	assert_eq!(krate(&plan, "alpha")["breaking"], false);
+}
