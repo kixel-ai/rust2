@@ -950,6 +950,18 @@ final class RustlsCryptoHpkeHpkePublicKey {
 	const RustlsCryptoHpkeHpkePublicKey(this.$0);
 	String debug();
 }
+final class IoErrorKind implements Comparable<IoErrorKind> {
+	@override String toString();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	int? partialCompareTo(IoErrorKind other);
+	bool operator <(IoErrorKind other);
+	bool operator <=(IoErrorKind other);
+	bool operator >(IoErrorKind other);
+	bool operator >=(IoErrorKind other);
+	@override int compareTo(IoErrorKind other);
+}
 enum EncodeError implements Exception {
 	boundsExceeded(0),
 	tooLarge(1),
@@ -2127,6 +2139,7 @@ enum MoqTokioAcceptFailure {
 	@override String toString();
 	String debug();
 	static List<MoqTokioAcceptFailure> get all;
+	factory MoqTokioAcceptFailure.classify(IoError err);
 	String asStr();
 }
 enum MoqTokioRedirect {
@@ -8313,6 +8326,7 @@ final class MoqTokioAcceptHealth extends _Object {
 	factory MoqTokioAcceptHealth(String listener);
 	String listener();
 	void accepted();
+	RustDuration? failed(IoError err);
 	U64 failures(MoqTokioAcceptFailure failure);
 	RustDuration? stalled();
 }
@@ -8753,6 +8767,12 @@ final class Instant extends _Object implements Comparable<Instant> {
 	bool operator >(Instant other);
 	bool operator >=(Instant other);
 	@override int compareTo(Instant other);
+}
+final class IoError extends _Object implements Exception {
+	@override String toString();
+	String debug();
+	IoErrorKind kind();
+	int? rawOsError();
 }
 final class RustlsServerConfig extends _Object {
 	RustlsServerConfig clone();

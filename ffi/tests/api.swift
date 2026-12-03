@@ -313,8 +313,8 @@ func readers() {
 	var far = Far()
 	do {
 		print("sought \(try seekTo(&far, UInt64.max))")
-	} catch let e as StringError {
-		print("sought error \(e.error)")
+	} catch let e as IoError {
+		print("sought error \(try! e.description)")
 	} catch {
 		check(false, "seekTo throws its io::Error's message")
 	}
@@ -582,8 +582,8 @@ func printTail(_ read: () throws -> (Bytes, UInt64)) {
 	do {
 		let (bytes, at) = try read()
 		print("tail \(String(decoding: bytes, as: UTF8.self)) \(at)")
-	} catch let e as StringError {
-		print("tail error \(e.error)")
+	} catch let e as IoError {
+		print("tail error \(try! e.description)")
 	} catch {
 		check(false, "tail throws its io::Error's message")
 	}

@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xc51f6a56a4deed50ULL)
+#define API_CONTRACT ((uint64_t)0xcf769917b421609fULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -179,7 +179,8 @@ typedef struct api_tls_Session api_tls_Session;
 typedef struct api_Url api_Url;
 typedef struct api_Json api_Json;
 typedef struct api_Instant api_Instant;
-typedef struct api_std_io_Error api_std_io_Error;
+typedef struct api_IoError api_IoError;
+typedef struct api_std_num_ParseIntError api_std_num_ParseIntError;
 typedef struct api_tls_Config api_tls_Config;
 typedef struct api_tls_Cert api_tls_Cert;
 typedef struct api_tls_Resolver api_tls_Resolver;
@@ -524,6 +525,10 @@ typedef struct api_option_char {
 	bool some;
 	uint32_t value;
 } api_option_char;
+typedef struct api_option_i32 {
+	bool some;
+	int32_t value;
+} api_option_i32;
 typedef struct api_option_non_zero_u64 {
 	bool some;
 	uint64_t value;
@@ -927,6 +932,9 @@ typedef struct api_clash_Underscored {
 typedef struct api_tls_policy_Lifetime {
 	uint32_t seconds;
 } api_tls_policy_Lifetime;
+typedef struct api_IoErrorKind {
+	uint8_t opaque[1];
+} api_IoErrorKind;
 typedef struct api_Core {
 	uint32_t id;
 } api_Core;
@@ -1628,6 +1636,12 @@ api_clash_Underscored api_clash_Underscored_default(void);
 void api_tls_policy_Lifetime_free(api_tls_policy_Lifetime *self);
 bool api_tls_policy_Lifetime_eq(const api_tls_policy_Lifetime *a, const api_tls_policy_Lifetime *b);
 API_MUST_USE api_buf api_tls_policy_Lifetime_debug(const api_tls_policy_Lifetime *self);
+bool api_IoErrorKind_eq(const api_IoErrorKind *a, const api_IoErrorKind *b);
+uint64_t api_IoErrorKind_hash(const api_IoErrorKind *self);
+int8_t api_IoErrorKind_partial_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
+int8_t api_IoErrorKind_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
+API_MUST_USE api_buf api_IoErrorKind_to_string(const api_IoErrorKind *self);
+API_MUST_USE api_buf api_IoErrorKind_debug(const api_IoErrorKind *self);
 void api_Core_free(api_Core *self);
 void api_Choice_free(api_Choice *self);
 void api_Array_free(api_Array *self);
@@ -2361,8 +2375,14 @@ uint64_t api_Instant_hash(const api_Instant *self);
 int8_t api_Instant_partial_cmp(const api_Instant *a, const api_Instant *b);
 int8_t api_Instant_cmp(const api_Instant *a, const api_Instant *b);
 API_MUST_USE api_buf api_Instant_debug(const api_Instant *self);
-void api_std_io_Error_free(api_std_io_Error *self);
-void api_std_io_Error_drop(api_std_io_Error *self, api_status *status);
+void api_IoError_free(api_IoError *self);
+void api_IoError_drop(api_IoError *self, api_status *status);
+API_MUST_USE api_buf api_IoError_to_string(const api_IoError *self, api_status *status);
+API_MUST_USE api_buf api_IoError_debug(const api_IoError *self, api_status *status);
+api_IoErrorKind api_IoError_kind(const api_IoError *self, api_status *status);
+api_option_i32 api_IoError_raw_os_error(const api_IoError *self, api_status *status);
+void api_std_num_ParseIntError_free(api_std_num_ParseIntError *self);
+void api_std_num_ParseIntError_drop(api_std_num_ParseIntError *self, api_status *status);
 void api_tls_Config_free(api_tls_Config *self);
 void api_tls_Config_drop(api_tls_Config *self, api_status *status);
 bool api_tls_Config_borrowed(const api_tls_Config *self);
@@ -2500,8 +2520,8 @@ uint64_t api_heft(api_tuple_Mark_bytes marked, api_Parcel lent, api_tuple_Counte
 API_MUST_USE bool api_spend(api_Counter *e, api_Counter *it, uint64_t *out, api_buf *err, api_status *status);
 bool api_is_kept(api_Status_2 status);
 API_MUST_USE bool api_attempt(bool (*check)(void *data, api_buf *), void *check_data, api_buf *err);
-API_MUST_USE bool api_tail(api_foreign_reader file, uint64_t len, api_buf *out0, uint64_t *out1, api_buf *err);
-API_MUST_USE bool api_seek_to(api_foreign_reader file, uint64_t at, uint64_t *out, api_buf *err);
+API_MUST_USE bool api_tail(api_foreign_reader file, uint64_t len, api_buf *out0, uint64_t *out1, api_IoError **err);
+API_MUST_USE bool api_seek_to(api_foreign_reader file, uint64_t at, uint64_t *out, api_IoError **err);
 typedef struct api_halved_future api_halved_future;
 API_MUST_USE api_halved_future *api_halved(uint32_t n);
 API_MUST_USE api_poll api_halved_start(uint32_t n, api_option_u32 *out, api_halved_future **future);
@@ -2670,9 +2690,15 @@ API_MUST_USE api_poll api_parse_later_poll(api_parse_later_future *future, api_w
 void api_parse_later_future_free(api_parse_later_future *future);
 API_MUST_USE api_tls_Resolver *api_resolver(api_buf name);
 API_MUST_USE api_buf api_resolved(api_tls_Resolver *resolver, api_status *status);
-API_MUST_USE api_std_io_Error *api_failure(api_buf message);
-API_MUST_USE api_buf api_failure_message(const api_std_io_Error *error, api_status *status);
-API_MUST_USE api_buf api_failure_kind(api_std_io_Error *error, api_status *status);
+API_MUST_USE api_IoError *api_failure(api_buf message);
+API_MUST_USE api_buf api_failure_message(const api_IoError *error, api_status *status);
+API_MUST_USE api_buf api_failure_kind(api_IoError *error, api_status *status);
+api_option_i32 api_failure_code(api_IoError *error, api_status *status);
+API_MUST_USE bool api_attempt_io(int32_t code, api_buf message, bool invalid, uint32_t *out, api_IoError **err);
+API_MUST_USE bool api_attempt_futures_io(int32_t code, uint32_t *out, api_IoError **err);
+API_MUST_USE api_std_num_ParseIntError *api_unparsed(api_buf text);
+API_MUST_USE api_buf api_unparsed_message(const api_std_num_ParseIntError *error, api_status *status);
+API_MUST_USE api_buf api_unparsed_kind(api_std_num_ParseIntError *error, api_status *status);
 uint32_t api_sum_all(api_vec_u32 items);
 uint64_t api_weigh_all_Counter(api_vec_Counter items, api_status *status);
 size_t api_offered_len(api_vec_bytes alpns);

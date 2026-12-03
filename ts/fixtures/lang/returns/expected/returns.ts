@@ -428,7 +428,7 @@ export function mixed(dataData: Uint8Array, dataStart: number, dataLen: number):
 		if (err2 === undefined) {
 			const _7: rs.Result<rs.char, rs.u8> = option_okOr$19yb1mu(rs.charFromU32(rs.u32Add(rs.u32Mul((part2 as rs.u8) as rs.u32, 37), 55280)), b);
 			if (_7.ok) {
-				const tuple: [rs.f64, rs.char] = [-(b as rs.f64) / 3.0, _7.value];
+				const tuple: [rs.f64, rs.char] = [-(b + 0 as rs.f64) / 3.0, _7.value];
 				out$tuple2_f64_char.p_1 = tuple[1];
 				return tuple[0];
 			}

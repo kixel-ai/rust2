@@ -42,15 +42,18 @@ pub(crate) struct Why {
 	pub(crate) note: Option<(Span, String)>,
 }
 
-/// Types of crates that are no export, by crate and name, each exported as an object where
+/// Types of crates that are no export, by crate and path, each exported as an object where
 /// some crate builds with it, and named at the facade's root by its role: `url::Url` as
 /// `Url` and `serde_json::Value`, which a `Serialize` or `Deserialize` parameter takes, as
-/// `Json`, each made by parsing its text; and `std::time::Instant` as `Instant`, a value
-/// only Rust makes, which C holds as its bytes and compares.
-const FOREIGN: [(&str, &str, &str); 3] = [
+/// `Json`, each made by parsing its text; `std::time::Instant` as `Instant`, a value
+/// only Rust makes, which C holds as its bytes and compares; and `std::io::Error` as
+/// `IoError`, which a `Result` raises whole, with its kind, `IoErrorKind`, and OS code.
+const FOREIGN: [(&str, &str, &str); 5] = [
 	("url", "Url", "Url"),
 	("serde_json", "Value", "Json"),
-	("std", "Instant", "Instant"),
+	("std", "time::Instant", "Instant"),
+	("std", "io::ErrorKind", "IoErrorKind"),
+	("std", "io::Error", "IoError"),
 ];
 
 /// The construct of another crate's type named both by value and in an `Arc`, whose handle
@@ -289,6 +292,8 @@ struct Collector<'tcx> {
 	/// The standard library's crates, `core`, `alloc`, and `std`, known by what each
 	/// defines, since the facade or another crate may share their names.
 	sysroot: Vec<CrateNum>,
+	/// Each type in [`FOREIGN`] that some crate builds with, and its role.
+	roles: Vec<(DefId, &'static str)>,
 	/// Each type in [`FOREIGN`] that some crate builds with and no export is, and each other
 	/// crate's type a signature names behind an `Arc` or by value, and the object it exports as.
 	foreign: Vec<(DefId, usize)>,
@@ -400,13 +405,20 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 	.flatten()
 	.map(|def_id| def_id.krate)
 	.collect();
-	// std's is a diagnostic item, as `std::time` holds it below the crate's root.
-	let foreign: Vec<DefId> = (FOREIGN.iter())
-		.filter_map(|&(krate, name, _)| match krate {
-			"std" => tcx.get_diagnostic_item(rustc_span::Symbol::intern(name)),
-			_ => root(krate, name),
+	// By the path its crate names it at, which for std's may be a re-export of core's.
+	let roles: Vec<(DefId, &'static str)> = (FOREIGN.iter())
+		.filter_map(|&(krate, path, role)| {
+			let mut segments = path.split("::");
+			let mut did = root(krate, segments.next()?)?;
+			for segment in segments {
+				did = (tcx.module_children(did).iter())
+					.find(|child| child.ident.as_str() == segment)
+					.and_then(|child| child.res.opt_def_id())?;
+			}
+			Some((did, role))
 		})
 		.collect();
+	let foreign: Vec<DefId> = roles.iter().map(|&(did, _)| did).collect();
 	let level = root("tracing_core", "Level").zip(root("tracing_core", "LevelFilter"));
 	let range_bounds = tcx.get_diagnostic_item(rustc_span::Symbol::intern("RangeBounds"));
 	// `RangeBounds::start_bound` returns a `Bound`, which has no diagnostic item of its own.
@@ -467,6 +479,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 			vec_iter,
 			json_map,
 			sysroot: sysroot.clone(),
+			roles: roles.clone(),
 			foreign: Vec::new(),
 			owned: Vec::new(),
 			both: Vec::new(),
@@ -1123,11 +1136,14 @@ impl<'tcx> Collector<'tcx> {
 	/// Whether a foreign type exports as an opaque handle rather than by its role in
 	/// [`FOREIGN`].
 	fn opaque(&self, did: DefId) -> bool {
-		let tcx = self.tcx;
-		let (krate, name) = (tcx.crate_name(did.krate), tcx.item_name(did));
-		!FOREIGN
-			.iter()
-			.any(|&(k, n, _)| k == krate.as_str() && n == name.as_str())
+		self.role(did).is_none()
+	}
+
+	/// The name a type in [`FOREIGN`] shows by at the facade's root.
+	fn role(&self, did: DefId) -> Option<&'static str> {
+		(self.roles.iter())
+			.find(|&&(other, _)| other == did)
+			.map(|&(_, role)| role)
 	}
 
 	/// Whether the foreign type `did` is a value C holds as its bytes, as a `Copy` one is.
@@ -2090,8 +2106,8 @@ impl<'tcx> Collector<'tcx> {
 					"`Arc<{held}>`: a handle to another crate's value, which Rust takes back, with none of its API."
 				),
 			};
-			// The standard library's is named through its module, as `std::io::Error`, since its
-			// names repeat across modules.
+			// The standard library's is named through its module, as `std::num::ParseIntError`,
+			// since its names repeat across modules.
 			let path: Path = match self.sysroot.contains(&def_id.krate) {
 				true => tcx.def_path_str(def_id).split("::").map(str::to_string).collect(),
 				false => vec![krate.to_string(), name.to_string()],
@@ -2128,129 +2144,147 @@ impl<'tcx> Collector<'tcx> {
 				}),
 			};
 		}
-		let role = (FOREIGN.iter())
-			.find(|&&(k, n, _)| k == krate.as_str() && n == name.as_str())
-			.map(|&(_, _, role)| role)
-			.expect("a foreign type is in FOREIGN");
-		let segments = |first: &str, second: &str, rest: &str| -> Path {
-			[first, second, rest]
-				.iter()
-				.filter(|s| !s.is_empty())
-				.map(|s| s.to_string())
-				.collect()
-		};
-		// Its path is its own crate's, which the glue names it by; it shows at the facade's
-		// root, which names it in every language.
-		let path = |rest: &str| segments(krate.as_str(), name.as_str(), rest);
-		let shown = |rest: &str| segments(&self.report.root, role, rest);
-		let parse = |docs: &str| Function {
-			path: path("parse"),
-			shown: shown("parse"),
-			span,
-			on: On::ALL,
-			docs: docs.to_string(),
-			deprecated: None,
-			receiver: None,
-			params: vec![Param {
+		let role = self.role(def_id).expect("a foreign type is in FOREIGN");
+		// Its path is the one `FOREIGN` names it by in its own crate, which the glue names it
+		// by: never `def_path_str`'s, which may pick a dependency's re-export, as
+		// `futures_io::Error` is std's. It shows at the facade's root, which names it in every
+		// language.
+		let own: Path = (FOREIGN.iter())
+			.find(|&&(_, _, other)| other == role)
+			.map(|&(krate, path, _)| {
+				std::iter::once(krate)
+					.chain(path.split("::"))
+					.map(str::to_string)
+					.collect()
+			})
+			.expect("a role is in FOREIGN");
+		let path = |name: &str| -> Path { [&own[..], &[name.to_string()]].concat() };
+		let shown = |name: &str| -> Path { vec![self.report.root.clone(), role.to_string(), name.to_string()] };
+		let method =
+			|name: &str, docs: &str, receiver: Option<Receiver>, params: Vec<Param>, ok: Type, access: Access| {
+				Function {
+					path: path(name),
+					shown: shown(name),
+					span,
+					on: On::ALL,
+					docs: docs.to_string(),
+					deprecated: None,
+					receiver,
+					params,
+					units: Vec::new(),
+					ok,
+					err: (access == Access::Parse).then_some(Type::String),
+					future: false,
+					eager: false,
+					holds: false,
+					task: None,
+					send: true,
+					collect: false,
+					lends: false,
+					lends_mut: false,
+					derefs: 0,
+					leaf: false,
+					ties: false,
+					access,
+					instance: None,
+					home: Home::default(),
+				}
+			};
+		let parse = |docs: &str| {
+			let input = Param {
 				name: "input".to_string(),
 				ty: Type::Ref(Mutability::Not, Box::new(Type::Str)),
 				interned: false,
-			}],
-			units: Vec::new(),
-			ok: ty.clone(),
-			err: Some(Type::String),
-			future: false,
-			eager: false,
-			holds: false,
-			task: None,
-			send: true,
-			collect: false,
-			lends: false,
-			lends_mut: false,
-			derefs: 0,
-			leaf: false,
-			ties: false,
-			access: Access::Parse,
-			instance: None,
-			home: Home::default(),
+			};
+			method("parse", docs, None, vec![input], ty.clone(), Access::Parse)
 		};
-		let (docs, methods, traits) = match krate.as_str() {
-			// Made only by Rust, as its clock is the process's own.
-			"std" => (
+		// Each made only by Rust, which C reads and compares.
+		let read = Traits {
+			clone: true,
+			eq: true,
+			hash: true,
+			ord: Order::Total,
+			debug: true,
+			..Traits::default()
+		};
+		let (docs, methods, traits) = match role {
+			// Its clock is the process's own.
+			"Instant" => (
 				"`std::time::Instant`: a moment on the process's monotonic clock, which only Rust makes.",
 				Vec::new(),
-				Traits {
-					clone: true,
-					eq: true,
-					hash: true,
-					ord: Order::Total,
-					debug: true,
-					..Traits::default()
-				},
+				read,
 			),
-			"url" => (
+			"IoError" => {
+				// Mapped before it, as `FOREIGN` lists it first.
+				let kind = (self.roles.iter())
+					.find(|&&(_, role)| role == "IoErrorKind")
+					.and_then(|&(kind, _)| {
+						self.ty(tcx.type_of(kind).instantiate_identity().skip_norm_wip(), Pos::Return)
+							.ok()
+					})
+					.expect("std's io::ErrorKind maps");
+				(
+					"`std::io::Error`: an I/O error, which only Rust makes, and Rust takes back whole.",
+					vec![
+						method(
+							"kind",
+							"The error's kind, as Rust's `io::Error::kind` reads it.",
+							Some(Receiver::Ref),
+							Vec::new(),
+							kind,
+							Access::Call,
+						),
+						method(
+							"raw_os_error",
+							"The OS's code of the error, if the OS reported it.",
+							Some(Receiver::Ref),
+							Vec::new(),
+							Type::Option(Box::new(Type::Int(Int::I32))),
+							Access::Call,
+						),
+					],
+					Traits {
+						display: true,
+						debug: true,
+						..Traits::default()
+					},
+				)
+			}
+			"IoErrorKind" => (
+				"`std::io::ErrorKind`: what kind of failure an `IoError` is, which only Rust makes.",
+				Vec::new(),
+				Traits { display: true, ..read },
+			),
+			"Url" => (
 				"`url::Url`: a URL, made by parsing its text.",
 				vec![parse("Parse an absolute URL, failing with why it is not one.")],
-				Traits {
-					clone: true,
-					eq: true,
-					hash: true,
-					ord: Order::Total,
-					display: true,
-					debug: true,
-					default: false,
-					..Traits::default()
-				},
+				Traits { display: true, ..read },
 			),
 			// Its contents are the caller's JSON library's to read, from its text.
 			_ => (
 				"`serde_json::Value`: a JSON document, made by parsing its text and read back as text.",
 				vec![
 					parse("Parse a JSON document, failing with why it is not one."),
-					Function {
-						path: path("to_text"),
-						shown: shown("to_text"),
-						span,
-						on: On::ALL,
-						docs: "The document as JSON text.".to_string(),
-						deprecated: None,
-						receiver: Some(Receiver::Ref),
-						params: Vec::new(),
-						units: Vec::new(),
-						ok: Type::String,
-						err: None,
-						future: false,
-						eager: false,
-						holds: false,
-						task: None,
-						send: true,
-						collect: false,
-						lends: false,
-						lends_mut: false,
-						derefs: 0,
-						leaf: false,
-						ties: false,
-						access: Access::Text,
-						instance: None,
-						home: Home::default(),
-					},
+					method(
+						"to_text",
+						"The document as JSON text.",
+						Some(Receiver::Ref),
+						Vec::new(),
+						Type::String,
+						Access::Text,
+					),
 				],
 				Traits::default(),
 			),
 		};
 		let self_ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
-		// std's is named through its module, which the glue names it by.
-		let path = match krate.as_str() {
-			"std" => tcx.def_path_str(def_id).split("::").map(str::to_string).collect(),
-			_ => path(""),
-		};
 		Object {
-			path,
+			path: own,
 			home: Home {
 				krate: self.keys[&def_id.krate].clone(),
 				outside: 1,
 			},
-			shown: shown(""),
+			shown: vec![self.report.root.clone(), role.to_string()],
 			args: Vec::new(),
 			span,
 			on: On::ALL,
@@ -4072,10 +4106,10 @@ impl<'tcx> Collector<'tcx> {
 		let (ok, err) = match output.kind() {
 			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
 				let error = args.type_at(1);
-				// Another crate's error, such as `anyhow::Error` or `io::Error`, crosses as
-				// its message, as an exported error's `Display` already reads, even where a
-				// signature reaches its crate. One a handle holds by value is its message too,
-				// held or not.
+				// Another crate's error, such as `anyhow::Error`, crosses as its message, as an
+				// exported error's `Display` already reads, even where a signature reaches its
+				// crate. One a handle holds by value is its message too, held or not. std's
+				// `io::Error` maps by its role, so it crosses whole.
 				// A `()` error has no value for a language to raise or return.
 				let err = match error.is_unit() {
 					true => Err(why("unit error", output.to_string())),

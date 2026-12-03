@@ -1106,6 +1106,21 @@ namespace Moq {
 		public RustlsCryptoHpkeHpkePublicKey(Bytes _0);
 		public string Debug();
 	}
+	public unsafe partial struct IoErrorKind : IEquatable<IoErrorKind>, IComparable<IoErrorKind> {
+		public bool Equals(IoErrorKind other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(IoErrorKind a, IoErrorKind b);
+		public static bool operator !=(IoErrorKind a, IoErrorKind b);
+		public int? PartialCompareTo(IoErrorKind other);
+		public static bool operator <(IoErrorKind a, IoErrorKind b);
+		public static bool operator <=(IoErrorKind a, IoErrorKind b);
+		public static bool operator >(IoErrorKind a, IoErrorKind b);
+		public static bool operator >=(IoErrorKind a, IoErrorKind b);
+		public int CompareTo(IoErrorKind other);
+		public override string ToString();
+		public string Debug();
+	}
 	public enum EncodeError {
 		BoundsExceeded = 0,
 		TooLarge = 1,
@@ -2227,6 +2242,7 @@ namespace Moq {
 		public static string Display(this MoqTokioAcceptFailure self);
 		public static string Debug(this MoqTokioAcceptFailure self);
 		public static MoqTokioAcceptFailure[] ALL { get; }
+		public static MoqTokioAcceptFailure Classify(IoError err);
 		public static Str AsStr(this MoqTokioAcceptFailure self);
 	}
 	public enum MoqTokioRedirect {
@@ -8138,6 +8154,7 @@ namespace Moq {
 		public static MoqTokioAcceptHealth New(Str listener);
 		public Str Listener();
 		public void Accepted();
+		public Duration? Failed(IoError err);
 		public ulong Failures(MoqTokioAcceptFailure failure);
 		public Duration? Stalled();
 	}
@@ -8528,6 +8545,12 @@ namespace Moq {
 		public int CompareTo(Instant? other);
 		public string Debug();
 	}
+	public sealed unsafe partial class IoError : RustObject {
+		public override string ToString();
+		public string Debug();
+		public IoErrorKind Kind();
+		public int? RawOsError();
+	}
 	public sealed unsafe partial class RustlsServerConfig : RustObject {
 		public RustlsServerConfig Clone();
 	}
@@ -8575,6 +8598,10 @@ namespace Moq {
 	public sealed class InvalidPrefixException : RustException {
 		public InvalidPrefix Error { get; }
 		public InvalidPrefixException(InvalidPrefix error);
+	}
+	public sealed class IoErrorException : RustException {
+		public IoError Error { get; }
+		public IoErrorException(IoError error);
 	}
 	public sealed class MoqTokioConnectErrorException : RustException {
 		public MoqTokioConnectError Error { get; }

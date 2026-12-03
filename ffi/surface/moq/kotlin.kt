@@ -756,6 +756,14 @@ data class RustlsClientTicketRequest(@get:kotlin.jvm.JvmName("getNewSessionCount
 data class RustlsCryptoHpkeHpkePublicKey(val _0: moq.Bytes) {
 	fun debug(): kotlin.String
 }
+class IoErrorKind internal constructor() : kotlin.Comparable<IoErrorKind> {
+	final override fun toString(): kotlin.String
+	fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	fun partialCompareTo(other: moq.IoErrorKind): kotlin.Int?
+	override fun compareTo(other: moq.IoErrorKind): kotlin.Int
+}
 enum class EncodeError(internal val value: Int) {
 	BOUNDS_EXCEEDED(0),
 	TOO_LARGE(1),
@@ -1312,7 +1320,7 @@ sealed class TokioListenBind {
 	}
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
-	@kotlin.jvm.Throws(StringException::class) fun resolve(): moq.SocketAddr
+	@kotlin.jvm.Throws(IoErrorException::class) fun resolve(): moq.SocketAddr
 }
 sealed class TransportMemoryError {
 	data class Session(@get:kotlin.jvm.JvmName("getCode") val code: kotlin.UInt, val reason: kotlin.String) : TransportMemoryError() {
@@ -1510,6 +1518,7 @@ enum class MoqTokioAcceptFailure(internal val value: Int) {
 	fun asStr(): kotlin.String
 	companion object {
 		@kotlin.jvm.JvmStatic val ALL: kotlin.collections.List<moq.MoqTokioAcceptFailure>
+		@kotlin.jvm.JvmStatic fun classify(err: moq.IoError): moq.MoqTokioAcceptFailure
 	}
 }
 enum class MoqTokioRedirect(internal val value: Int) {
@@ -8546,6 +8555,7 @@ class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false
 	fun clone(): moq.MoqTokioAcceptHealth
 	fun listener(): kotlin.String
 	fun accepted()
+	fun failed(err: moq.IoError): moq.Duration?
 	@kotlin.jvm.JvmName("failures") fun failures(failure: moq.MoqTokioAcceptFailure): kotlin.ULong
 	fun stalled(): moq.Duration?
 	companion object {
@@ -9080,6 +9090,13 @@ class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun partialCompareTo(other: moq.Instant): kotlin.Int?
 	override fun compareTo(other: moq.Instant): kotlin.Int
 }
+class IoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	final override fun toString(): kotlin.String
+	fun debug(): kotlin.String
+	fun kind(): moq.IoErrorKind
+	fun rawOsError(): kotlin.Int?
+}
 class RustlsServerConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.RustlsServerConfig
@@ -9128,6 +9145,9 @@ class HangErrorException(val error: moq.HangError) : Exception() {
 	override val message: String
 }
 class InvalidPrefixException(val error: moq.InvalidPrefix) : Exception() {
+	override val message: String
+}
+class IoErrorException(val error: moq.IoError) : Exception() {
 	override val message: String
 }
 class MoqTokioConnectErrorException(val error: moq.MoqTokioConnectError) : Exception() {
