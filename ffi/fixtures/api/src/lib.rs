@@ -4216,7 +4216,7 @@ impl Default for Codecs {
 	}
 }
 
-/// A standard library value no exported type maps: an opaque handle held by value.
+/// An I/O error, which `IoError` maps by its role.
 pub fn failure(message: &str) -> std::io::Error {
 	std::io::Error::other(message.to_string())
 }
@@ -4228,6 +4228,43 @@ pub fn failure_message(error: &std::io::Error) -> String {
 
 /// The failure's kind, taken back by value.
 pub fn failure_kind(error: std::io::Error) -> String {
+	format!("{:?}", error.kind())
+}
+
+/// The failure's OS code, if any, taken back by value.
+pub fn failure_code(error: std::io::Error) -> Option<i32> {
+	error.raw_os_error()
+}
+
+/// Fails as an OS call does with `code`, or else, when `code` is 0, with `message` of
+/// the kind `invalid` picks, so equal messages may carry different kinds.
+pub fn attempt_io(code: i32, message: &str, invalid: bool) -> std::io::Result<u32> {
+	use std::io::{Error, ErrorKind};
+	match (code, invalid) {
+		(0, true) => Err(Error::new(ErrorKind::InvalidData, message.to_string())),
+		(0, false) => Err(Error::new(ErrorKind::NotFound, message.to_string())),
+		(code, _) => Err(Error::from_raw_os_error(code)),
+	}
+}
+
+/// [`attempt_io`] through `futures-io`'s re-export of `std::io::Result`, which a
+/// dependency's own path must not name in the glue.
+pub fn attempt_futures_io(code: i32) -> futures_io::Result<u32> {
+	Err(futures_io::Error::from_raw_os_error(code))
+}
+
+/// A standard library value no exported type maps: an opaque handle held by value.
+pub fn unparsed(text: &str) -> std::num::ParseIntError {
+	text.parse::<u8>().expect_err("not a u8")
+}
+
+/// The parse error's message, borrowed from its handle.
+pub fn unparsed_message(error: &std::num::ParseIntError) -> String {
+	error.to_string()
+}
+
+/// The parse error's kind, taken back by value.
+pub fn unparsed_kind(error: std::num::ParseIntError) -> String {
 	format!("{:?}", error.kind())
 }
 
