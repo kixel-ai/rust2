@@ -264,8 +264,13 @@ fn patch(root: &Path, audit: &Audit, validation: &Validation) -> Result<String, 
 		for &offset in offsets.iter().rev() {
 			narrowed.replace_range(offset as usize..offset as usize + 3, "pub(crate)");
 		}
-		let name = relative(root, file);
-		let _ = writeln!(patch, "--- a/{}\n+++ b/{}", name.display(), name.display());
+		// A patch separates path components with `/`, as `git apply` requires on Windows too.
+		let name: Vec<_> = relative(root, file)
+			.components()
+			.map(|c| c.as_os_str().to_string_lossy().into_owned())
+			.collect();
+		let name = name.join("/");
+		let _ = writeln!(patch, "--- a/{name}\n+++ b/{name}");
 		patch.push_str(&hunks(&text, &narrowed));
 	}
 	Ok(patch)
