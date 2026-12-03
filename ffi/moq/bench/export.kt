@@ -114,7 +114,11 @@ fun <T> concurrent(handles: List<T>, call: (T) -> Int): Span {
 // as the broadcast's pool, which nothing polls, evicts none, so each case that writes groups
 // writes them to a track of its own, closed once it ends: a round holds one case's frames at
 // a time instead of every case's, about 2 GB.
-fun track(broadcast: BroadcastProducer, name: String) = broadcast.createTrack(name, TrackInfo.default().withTimescale(Timescale.MICRO))
+fun track(broadcast: BroadcastProducer, name: String) = broadcast.createTrack(name, TrackInfo.default().withTimescale(Timescale.MICRO).withMaxAge(null))!!
+
+private val created = ClockInstant.ZERO
+
+private fun frameAt(at: Timestamp, payload: Bytes) = FrameFrame(timestamp = at, payload = payload, created = created)
 
 // [block] on a track of its own named `name` and a subscriber to it, closed once it returns.
 suspend fun <R> subscribed(broadcast: BroadcastProducer, name: String, block: suspend (TrackProducer, TrackSubscriber) -> R): R =
@@ -131,12 +135,12 @@ suspend fun throughput(broadcast: BroadcastProducer, next: () -> Timestamp, size
 	return subscribed(broadcast, name) { track, subscriber ->
 		val start = begin()
 		repeat(groups) {
-			val at = next()
-			track.appendGroup(at).use { group ->
+			val value = frameAt(next(), frame)
+			track.appendGroup(value).use { group ->
 				subscriber.recvGroup()!!.use { reader ->
-					repeat(FRAMES) {
-						group.writeFrame(at, frame)
-						reader.readFrame()!!.use { read -> sum += read.payloadGet[0] }
+					repeat(FRAMES) { i ->
+						if (i != 0) group.writeFrame(value)
+						sum += reader.readFrame()!!.payload[0]
 					}
 				}
 				group.finish().close()
@@ -164,7 +168,7 @@ fun round(measured: Boolean): Map<String, Span> {
 	repeat(N) { if (track.isClosed()) sum++ }
 	out["call"] = end(start, "call")
 
-	track.appendGroup(next()).use { group ->
+	track.appendGroup(frameAt(next(), Bytes(ByteArray(0)))).use { group ->
 		group.demand().use { demand ->
 			start = begin()
 			repeat(N) { sum += demand.start().toInt() }
@@ -221,9 +225,9 @@ fun round(measured: Boolean): Map<String, Span> {
 	track(broadcast, "stamped").use { track ->
 		start = begin()
 		repeat(GROUPS) {
-			track.appendGroup(Timestamp.fromMicros(micros)).use { group ->
-				repeat(FRAMES) {
-					group.writeFrame(Timestamp.fromMicros(micros++), frame)
+			track.appendGroup(frameAt(next(), frame)).use { group ->
+				repeat(FRAMES - 1) {
+					group.writeFrame(frameAt(next(), frame))
 				}
 				group.finish().close()
 			}
@@ -234,9 +238,9 @@ fun round(measured: Boolean): Map<String, Span> {
 	track(broadcast, "write").use { track ->
 		start = begin()
 		repeat(GROUPS) {
-			val at = next()
-			track.appendGroup(at).use { group ->
-				repeat(FRAMES) { group.writeFrame(at, frame) }
+			val value = frameAt(next(), frame)
+			track.appendGroup(value).use { group ->
+				repeat(FRAMES - 1) { group.writeFrame(value) }
 				group.finish().close()
 			}
 		}
@@ -250,12 +254,11 @@ fun round(measured: Boolean): Map<String, Span> {
 		subscribed(broadcast, "ready") { track, subscriber ->
 			val t0 = begin()
 			repeat(GROUPS) {
-				val at = next()
-				track.appendGroup(at).use { group ->
+				val value = frameAt(next(), frame)
+				track.appendGroup(value).use { group ->
 					subscriber.recvGroup()!!.use { reader ->
-						repeat(FRAMES) {
-							group.writeFrame(at, frame)
-							last?.close()
+						repeat(FRAMES) { i ->
+							if (i != 0) group.writeFrame(value)
 							last = reader.readFrame()!!
 						}
 					}
@@ -271,15 +274,21 @@ fun round(measured: Boolean): Map<String, Span> {
 			val t0 = begin()
 			repeat(GROUPS) {
 				val at = next()
-				track.appendGroup(at).use { group ->
+				track.appendFrame(FrameInfo(frame.size.toULong(), at)).use { first ->
 					subscriber.recvGroup()!!.use { reader ->
-						repeat(FRAMES) {
-							val pending = async(start = CoroutineStart.UNDISPATCHED) { reader.readFrame() }
-							group.writeFrame(at, frame)
-							pending.await()!!.close()
+						val pending = async(start = CoroutineStart.UNDISPATCHED) { reader.readFrame() }
+						first.write(frame)
+						first.finish().use { group ->
+							checkNotNull(pending.await())
+							val value = frameAt(at, frame)
+							repeat(FRAMES - 1) {
+								val reading = async(start = CoroutineStart.UNDISPATCHED) { reader.readFrame() }
+								group.writeFrame(value)
+								checkNotNull(reading.await())
+							}
+							group.finish().close()
 						}
 					}
-					group.finish().close()
 				}
 			}
 			out["woken"] = end(t0, "woken")
@@ -292,13 +301,18 @@ fun round(measured: Boolean): Map<String, Span> {
 			val writer = launch {
 				repeat(GROUPS) {
 					val at = next()
-					track.appendGroup(at).use { group ->
-						repeat(FRAMES) {
-							permits.receive()
-							group.writeFrame(at, frame)
-						}
+					track.appendFrame(FrameInfo(frame.size.toULong(), at)).use { first ->
 						permits.receive()
-						group.finish().close()
+						first.write(frame)
+						first.finish().use { group ->
+							val value = frameAt(at, frame)
+							repeat(FRAMES - 1) {
+								permits.receive()
+								group.writeFrame(value)
+							}
+							permits.receive()
+							group.finish().close()
+						}
 					}
 				}
 			}
@@ -306,7 +320,7 @@ fun round(measured: Boolean): Map<String, Span> {
 				subscriber.recvGroup()!!.use { reader ->
 					repeat(FRAMES) {
 						permits.send(Unit)
-						reader.readFrame()!!.close()
+						checkNotNull(reader.readFrame())
 					}
 				}
 				permits.send(Unit)
@@ -319,11 +333,10 @@ fun round(measured: Boolean): Map<String, Span> {
 		for (size in SIZES) out["mbps:$size"] = throughput(broadcast, next, size)
 	}
 
-	// The last frame's 100 bytes, copied across, and one of them read.
+	// One byte from the payload already returned with the last frame.
+	val payload = checkNotNull(last).payload
 	start = begin()
-	last!!.use { read ->
-		repeat(N) { sum += read.payloadGet[0] }
-	}
+	repeat(N) { sum += payload[0] }
 	out["payload"] = end(start, "payload")
 	track.close()
 	broadcast.close()

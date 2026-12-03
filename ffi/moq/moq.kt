@@ -1,6 +1,6 @@
 // moq.c's script through the generated Kotlin: a broadcast's track, published and
 // subscribed to in one process, with every read a suspend fun, and an origin, with
-// moq-pattern, kio, moq-tokio, hang, and moq-mux exported into the same library,
+// moq-net, kio, moq-tokio, hang, and moq-mux exported into the same library,
 // and the catalog lent to Kotlin for a call.
 //
 // The local reads need no runtime: each read that must wait resumes on a dispatcher the
@@ -49,16 +49,10 @@ fun main() {
 	val scope = CoroutineScope(q.asCoroutineDispatcher())
 
 	val broadcast = BroadcastInfo.new().produce()
-	val track = broadcast.createTrack("video", null)
+	val track = broadcast.createTrack("video", null)!!
 	expect(track.name() == "video", "a track has its name")
 
-	// A second track of the same name is an error, printed as Rust prints it.
-	try {
-		broadcast.createTrack("video", null)
-		expect(false, "a duplicate track is an error")
-	} catch (e: ErrorException) {
-		expect(e.message == "duplicate", "a duplicate track's error is Rust's")
-	}
+	expect(broadcast.createTrack("video", null) == null, "a duplicate track returns None")
 
 	val subscriber = runBlocking { track.consume().subscribe(null) }
 
@@ -68,7 +62,7 @@ fun main() {
 	q.drain()
 	expect(group == null, "a receive waits for a group")
 	// The track is untimed, so its group's start is a bare key.
-	val writer = track.appendGroup(Timestamp.unscaled(0u))
+	val firstFrame = track.appendFrame(FrameInfo(5u, Timestamp.unscaled(0u)))
 	expect(q.size == 1, "a group's arrival wakes the receive")
 	q.drain()
 	val first = group!!
@@ -79,14 +73,14 @@ fun main() {
 	scope.launch { frame = first.readFrame() }
 	q.drain()
 	expect(frame == null, "a read waits for a frame")
-	writer.writeFrame(Timestamp.unscaled(0u), Bytes("hello".encodeToByteArray()))
+	firstFrame.write(Bytes("hello".encodeToByteArray()))
+	val writer = firstFrame.finish()
 	expect(q.size == 1, "a frame's arrival wakes the read")
 	q.drain()
 	val hello = frame!!
-	expect(hello.payloadGet.toByteArray().decodeToString() == "hello", "a frame has its payload")
-	expect(hello.timestampGet.scale() == null, "an untimed frame's timestamp has no scale")
-	// When it arrived: kio's clock's `Instant`, from kio's own export.
-	expect(clockNow().checkedDurationSince(hello.arrived()) != null, "a frame arrived before now")
+	expect(hello.payload.toByteArray().decodeToString() == "hello", "a frame has its payload")
+	expect(hello.timestamp.scale() == null, "an untimed frame's timestamp has no scale")
+	expect(clockNow().checkedDurationSince(hello.created) != null, "a frame was created before now")
 
 	// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
 	// untimed, so a timed frame is refused.
@@ -98,7 +92,7 @@ fun main() {
 	expect(second.partialCompareTo(at) == -1 && at.partialCompareTo(second) == 1, "1 s is before 1500 ms")
 	expect(key.partialCompareTo(at) == null, "an unscaled key is unordered against a time")
 	try {
-		writer.writeFrame(at, Bytes("late".encodeToByteArray()))
+		writer.writeFrame(FrameFrame.new(at, Bytes("late".encodeToByteArray())))
 		expect(false, "a timed frame on an untimed track is an error")
 	} catch (e: ErrorException) {
 		expect(e.message == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
@@ -107,10 +101,10 @@ fun main() {
 
 	// The last frame, bytes that are not UTF-8, then the group's end, which reads as null.
 	val world = byteArrayOf(0xff.toByte()) + "world".encodeToByteArray()
-	writer.writeFrame(Timestamp.unscaled(0u), Bytes(world))
+	writer.writeFrame(FrameFrame.new(key, Bytes(world)))
 	writer.finish()
 	runBlocking {
-		expect(first.readFrame()?.payloadGet?.toByteArray()?.contentEquals(world) == true, "the last frame reads")
+		expect(first.readFrame()?.payload?.toByteArray()?.contentEquals(world) == true, "the last frame reads")
 		expect(first.readFrame() == null, "a finished group reads null")
 	}
 
@@ -119,14 +113,14 @@ fun main() {
 	val (origin, driver) = OriginProducer.new(OriginConfig.default())
 	expect(origin.root().asStr() == "", "an origin's root is empty")
 
-	// Scoped beneath a root to patterns, which moq-pattern's own export builds.
-	Patterns.new().use { patterns ->
-		expect(patterns.insert(Pattern.subtree("alice")), "a pattern inserts")
-		origin.scope("room", patterns).use { scoped ->
+	// Scoped beneath a root to a set of path prefixes.
+	Prefixes.new().use { prefixes ->
+		expect(prefixes.insert(Prefix.all().rooted("alice")), "a prefix inserts")
+		origin.scope("room", prefixes).use { scoped ->
 			expect(scoped.root().asStr() == "room", "a scope has its root")
 			expect(scoped.absolute("alice").asStr() == "room/alice", "a scope's paths are absolute")
 			val allowed = scoped.allowed()
-			expect(allowed.matches("alice/cam"), "a scope allows its patterns")
+			expect(allowed.matches("alice/cam"), "a scope allows its prefixes")
 			expect(!allowed.matches("bob"), "a scope allows nothing else")
 			scoped.consume().use { consumer ->
 				expect(consumer.absolute("bob").asStr() == "room/bob", "a scope's consumer shares its root")
@@ -193,29 +187,30 @@ fun main() {
 	}
 
 	// A subscription's ranges, from any iterable of them: a list.
-	val times = TrackRange(TrackAnchor.Time(2u), TrackAnchor.Time(6u))
-	val ranged = TrackSubscription.default().withRanges(listOf(TrackRange.live(), times)).rangesGet
-	expect(ranged == listOf(TrackRange.live(), times), "a subscription keeps its ranges")
-	expect(ranged[1].start == TrackAnchor.Time(2u), "a range starts at its first time")
-	expect(ranged[1].end == TrackAnchor.Time(6u), "a range ends at its last time, included")
+	val times = TrackRange(TrackStart.Time(2u), 6u, 0, TrackOrder.ASCENDING)
+	val ranges = listOf(TrackRange.default(), times)
+	val ranged = TrackSubscription.default().withRanges(ranges).rangesGet
+	expect(ranged == ranges, "a subscription keeps its ranges")
+	expect(ranged[1].start == TrackStart.Time(2u), "a range starts at its first time")
+	expect(ranged[1].end == 6uL, "a range ends at its last time, included")
 
 	// A catalog at moq-mux's untyped extension, from the config Kotlin builds, whose generic
 	// `is_claimed` is named by the last segment of its argument, and whose `mutate` lends
 	// the catalog to Kotlin.
 	val publisher = BroadcastInfo.new().produce()
-	val extra = MuxCatalogConfig.default().withCatalogExtra(HangCatalogExtra.default())
+	val extra = MuxCatalogConfig.default().withCatalogExtra(HangCatalog_Extra.default())
 	val catalog = MuxCatalogProducerExtra.new(publisher, extra)
 	expect(!catalog.isClaimedBinaryConfig("state"), "an unclaimed name is not claimed")
 	var read = 0
-	catalog.mutate { lent ->
+	catalog.mutate({ lent ->
 		if (lent.toJson().startsWith("{")) read++
-	}
+	}, catalog.nextTimestamp())
 	expect(read == 1, "mutate lends the catalog once")
 
 	// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
 	// a JSON document, and a section Kotlin parses from text, set in the lent catalog and
 	// read back as text.
-	val status = catalog.jsonSnapshotConfig(publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI)), MuxJsonConfig.default(), MuxJsonOptions.default())
+	val status = catalog.jsonSnapshotConfig(publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI))!!, MuxJsonConfig.default(), MuxJsonOptions.default())
 	expect(status.name() == "status", "a JSON snapshot has its track's name")
 	expect(catalog.isClaimedJsonConfig("status"), "the JSON snapshot claims its name")
 	// A value Kotlin parses is published as the track's latest, which a subscriber reads
@@ -223,20 +218,20 @@ fun main() {
 	Json.parse("""{"on": true}""").use { status.update(it, Timestamp.fromMillis(1u)) }
 	runBlocking {
 		val frame = status.consume().recvGroup()?.readFrame()
-		expect(frame?.payloadGet?.toByteArray()?.decodeToString() == """{"on":true}""", "a subscriber reads the latest value")
+		expect(frame?.payload?.toByteArray()?.decodeToString() == """{"on":true}""", "a subscriber reads the latest value")
 	}
-	catalog.mutate { lent ->
+	catalog.mutate({ lent ->
 		val sections = lent.extGet
 		sections.set("app", Json.parse("""{"v": [1, true]}"""))
 		lent.extSet(sections)
-	}
+	}, catalog.nextTimestamp())
 	var app: String? = null
-	catalog.mutate { lent ->
+	catalog.mutate({ lent ->
 		expect(lent.toJson().contains("\"status\""), "the catalog lists the JSON track")
 		app = lent.extGet.get("app")?.use { it.toText() }
-	}
+	}, catalog.nextTimestamp())
 	expect(app == """{"v":[1,true]}""", "the catalog reads its section back as text")
-	// Malformed text fails to parse, and a reserved section is moq-mux's error.
+	// Malformed text fails to parse, and a reserved section is hang's error.
 	try {
 		Json.parse("""{"v":""").close()
 		expect(false, "malformed JSON fails to parse")
@@ -244,10 +239,10 @@ fun main() {
 		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	}
 	try {
-		MuxCatalogHangExtra.default().use { it.set("json", Json.parse("1")) }
+		HangCatalog_Extra_.default().use { it.set("json", Json.parse("1")) }
 		expect(false, "a reserved section is an error")
-	} catch (e: MuxErrorException) {
-		expect(e.message == "reserved catalog section: json", "a reserved section is moq-mux's error")
+	} catch (e: HangErrorException) {
+		expect(e.message == "reserved catalog section: json", "a reserved section is hang's error")
 	}
 
 	// moq-tokio's terminal connect errors, which moq-net's `Error` shares no names with.
@@ -306,10 +301,8 @@ fun main() {
 		withTimeout(30.seconds) {
 			val served = tokioOriginSpawn()
 			val live = served.route("live", OriginRouteOptions.default())
-			val liveTrack = live.broadcast().createTrack("video", null)
-			val liveGroup = liveTrack.appendGroup(Timestamp.unscaled(0u))
-			liveGroup.writeFrame(Timestamp.unscaled(0u), Bytes("hello".encodeToByteArray()))
-			liveGroup.finish()
+			val liveTrack = live.broadcast().createTrack("video", null)!!
+			liveTrack.writeFrame(FrameFrame.new(Timestamp.unscaled(0u), Bytes("hello".encodeToByteArray())))
 
 			val serverConfig = TokioServerConfig.default()
 			val listen = serverConfig.listenGet
@@ -319,7 +312,7 @@ fun main() {
 			listen.tlsSet(tls)
 			serverConfig.listenSet(listen)
 			val server = serverConfig.init()
-			val local = server.localAddr()
+			val local = server.localAddr()!!
 			expect(local.port.toInt() != 0, "a server bound to port 0 reads back the port it got")
 			val serving = launch { server.servePublish(served.consume()) }
 
@@ -335,13 +328,12 @@ fun main() {
 			val remote = received.consume()
 			val connection = client.clone().withReconnect(false).consume(received)
 			expect(connection != null, "a client with a URL dials it")
-			val established = connection!!.established()
 
 			val subscriber = remote.request("live", null).track("video").subscribe(null)
 			val frame = subscriber.recvGroup()?.readFrame()
-			expect(frame?.payloadGet?.toByteArray()?.decodeToString() == "hello", "a session reads the frame the server serves")
+			expect(frame?.payload?.toByteArray()?.decodeToString() == "hello", "a session reads the frame the server serves")
 
-			established.close_()
+			connection!!.close_()
 			client.close_()
 			serving.cancel()
 		}

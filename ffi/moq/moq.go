@@ -1,6 +1,6 @@
 // moq.c's script through the generated Go: a broadcast's track, published and subscribed
 // to in one process, with every read a blocking call taking a context, and an origin, with
-// moq-pattern, kio, moq-tokio, hang, and moq-mux exported into the same library, and
+// moq-net, kio, moq-tokio, hang, and moq-mux exported into the same library, and
 // the catalog lent to Go for a call.
 //
 // The local reads need no runtime: each read that must wait blocks its goroutine until the
@@ -25,7 +25,6 @@ import (
 	"moq/kio"
 	"moq/mux"
 	"moq/net"
-	"moq/pattern"
 	"moq/rt"
 	"moq/serdejson"
 	"moq/tokio"
@@ -134,11 +133,9 @@ func script() {
 	broadcast := must(net.NewBroadcastInfo().Produce())
 	track := must(broadcast.CreateTrack("video", nil))
 	expect(must(track.Name()) == "video", "a track has its name")
+	expect(must(broadcast.CreateTrack("video", nil)) == nil, "a duplicate track returns None")
 
-	// A second track of the same name is an error, printed as Rust prints it.
-	_, err := broadcast.CreateTrack("video", nil)
 	var merr *net.Error
-	expect(errors.As(err, &merr) && err.Error() == "duplicate", "a duplicate track's error is Rust's")
 
 	subscriber := must(must(track.Consume()).Subscribe(ctx, nil))
 
@@ -147,7 +144,7 @@ func script() {
 	group := result(func() *net.GroupConsumer { return must(subscriber.RecvGroup(waitGroup)) })
 	<-waitGroup.waiting
 	// The track is untimed, so its group's start is a bare key.
-	writer := must(track.AppendGroup(net.TimestampUnscaled(0)))
+	firstFrame := must(track.AppendFrame(net.FrameInfo{Size: 5, Timestamp: net.TimestampUnscaled(0)}))
 	first := within(group, "a group's arrival wakes the receive")
 	expect(must(first.Index()) == 0, "the first group is 0")
 
@@ -155,12 +152,12 @@ func script() {
 	waitFrame := newPending()
 	frame := result(func() *net.FrameFrame { return must(first.ReadFrame(waitFrame)) })
 	<-waitFrame.waiting
-	expect(writer.WriteFrame(net.TimestampUnscaled(0), rt.NewBytes([]byte("hello"))) == nil, "a frame writes")
+	check(firstFrame.Write(rt.NewBytes([]byte("hello"))))
+	writer := must(firstFrame.Finish())
 	hello := within(frame, "a frame's arrival wakes the read")
-	expect(string(must(hello.PayloadGet()).Copy()) == "hello", "a frame has its payload")
-	expect(must(hello.TimestampGet()).Scale() == nil, "an untimed frame's timestamp has no scale")
-	// When it arrived: kio's clock's `Instant`, from kio's own export.
-	expect(kio.ClockNow().CheckedDurationSince(must(hello.Arrived())) != nil, "a frame arrived before now")
+	expect(string(hello.Payload.Copy()) == "hello", "a frame has its payload")
+	expect(hello.Timestamp.Scale() == nil, "an untimed frame's timestamp has no scale")
+	expect(kio.ClockNow().CheckedDurationSince(hello.Created) != nil, "a frame was created before now")
 
 	// A timestamp is a `Copy` value Go copies, which allocates nothing. The track is
 	// untimed, so a timed frame is refused.
@@ -173,18 +170,18 @@ func script() {
 	expect(ordered && order == -1, "1 s is before 1500 ms")
 	_, ordered = key.PartialCompare(at)
 	expect(!ordered, "an unscaled key is unordered against a time")
-	err = writer.WriteFrame(at, rt.NewBytes([]byte("late")))
+	err := writer.WriteFrame(net.NewFrameFrame(at, rt.NewBytes([]byte("late"))))
 	expect(errors.As(err, &merr) && err.Error() == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
 	expect(must(at.AsSecs()) == 1, "a copied timestamp stays usable")
 
 	// The last frame, bytes that are not UTF-8, then the group's end, which reads as nil.
 	world := append([]byte{0xff}, "world"...)
-	expect(writer.WriteFrame(net.TimestampUnscaled(0), rt.NewBytes(world)) == nil, "the last frame writes")
+	expect(writer.WriteFrame(net.NewFrameFrame(key, rt.NewBytes(world))) == nil, "the last frame writes")
 	// Finishing takes the writer, and closing the finished group it returns leaves it
 	// finished.
 	must(writer.Finish()).Close()
 	last := must(first.ReadFrame(ctx))
-	expect(last != nil && bytes.Equal(must(last.PayloadGet()).Copy(), world), "the last frame reads")
+	expect(last != nil && bytes.Equal(last.Payload.Copy(), world), "the last frame reads")
 	expect(must(first.ReadFrame(ctx)) == nil, "a finished group reads nil")
 
 	// An origin and the driver that runs it, a pair. Its root, which it lends, is returned
@@ -194,20 +191,20 @@ func script() {
 	finished := drive(driver)
 	expect(must(must(origin.Root()).AsStr()) == "", "an origin's root is empty")
 
-	// Scoped beneath a root to patterns, which moq-pattern's own export builds.
-	patterns := pattern.NewPatterns()
-	expect(must(patterns.Insert(must(pattern.PatternSubtree("alice")))), "a pattern inserts")
-	scoped := must(origin.Scope("room", patterns))
+	// Scoped beneath a root to a set of path prefixes.
+	prefixes := net.NewPrefixes()
+	expect(must(prefixes.Insert(must(net.PrefixAll().Rooted("alice")))), "a prefix inserts")
+	scoped := must(origin.Scope("room", prefixes))
 	expect(must(must(scoped.Root()).AsStr()) == "room", "a scope has its root")
 	expect(must(must(scoped.Absolute("alice")).AsStr()) == "room/alice", "a scope's paths are absolute")
 	allowed := must(scoped.Allowed())
-	expect(must(allowed.Matches("alice/cam")), "a scope allows its patterns")
+	expect(must(allowed.Matches("alice/cam")), "a scope allows its prefixes")
 	expect(!must(allowed.Matches("bob")), "a scope allows nothing else")
 	consumer := must(scoped.Consume())
 	expect(must(must(consumer.Absolute("bob")).AsStr()) == "room/bob", "a scope's consumer shares its root")
 	consumer.Close()
 	scoped.Close()
-	patterns.Close()
+	prefixes.Close()
 
 	// A broadcast the origin routes is stamped with its path, which its info lends. Each
 	// handle to it is closed, since an open one keeps it, and so the origin, alive.
@@ -273,26 +270,26 @@ func script() {
 	expect(errors.As(err, &muxErr) && err.Error() != "", "a truncated head's error has a message")
 
 	// A subscription's ranges, from any iterable of them: a slice.
-	var end net.TrackAnchor = net.TrackAnchorTime{V0: 6}
-	ranges := []net.TrackRange{net.TrackRangeLive(), {Start: net.TrackAnchorTime{V0: 2}, End: &end}}
+	end := uint64(6)
+	ranges := []net.TrackRange{net.TrackRangeDefault(), {Start: net.TrackStartTime{V0: 2}, End: &end, Order: net.TrackOrderAscending}}
 	ranged := must(must(net.TrackSubscriptionDefault().WithRanges(ranges)).RangesGet())
 	expect(slices.EqualFunc(ranged, ranges, func(a, b net.TrackRange) bool { return a.Equal(b) }), "a subscription keeps its ranges")
-	expect(len(ranged) == 2 && ranged[1].Start == net.TrackAnchorTime{V0: 2}, "a range starts at its first time")
-	expect(len(ranged) == 2 && ranged[1].End != nil && *ranged[1].End == net.TrackAnchorTime{V0: 6}, "a range ends at its last time")
+	expect(len(ranged) == 2 && ranged[1].Start == net.TrackStartTime{V0: 2}, "a range starts at its first time")
+	expect(len(ranged) == 2 && ranged[1].End != nil && *ranged[1].End == 6, "a range ends at its last time")
 
 	// A catalog at moq-mux's untyped extension, from the config Go builds, whose generic
 	// `is_claimed` is named by the last segment of its argument, and whose `mutate` lends
 	// the catalog to Go.
 	publisher := must(net.NewBroadcastInfo().Produce())
-	extra := must(mux.CatalogConfigDefault().WithCatalogExtra(mux.HangCatalogExtraDefault()))
+	extra := must(mux.CatalogConfigDefault().WithCatalogExtra(hang.HangCatalog_ExtraDefault()))
 	catalog := must(mux.NewCatalogProducerExtra(publisher, extra))
 	expect(!must(catalog.IsClaimedBinaryConfig("state")), "an unclaimed name is not claimed")
 	read := 0
-	expect(catalog.Mutate(func(lent *mux.HangCatalogExtra) {
+	expect(catalog.Mutate(func(lent *hang.HangCatalog_Extra) {
 		if strings.HasPrefix(must(lent.ToJson()), "{") {
 			read++
 		}
-	}) == nil, "mutate succeeds")
+	}, must(catalog.NextTimestamp())) == nil, "mutate succeeds")
 	expect(read == 1, "mutate lends the catalog once")
 
 	// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
@@ -308,27 +305,28 @@ func script() {
 	expect(status.Update(on, must(net.TimestampFromMillis(1))) == nil, "a JSON snapshot updates")
 	on.Close()
 	latest := must(must(must(status.Consume()).RecvGroup(ctx)).ReadFrame(ctx))
-	expect(latest != nil && string(must(latest.PayloadGet()).Copy()) == `{"on":true}`, "a subscriber reads the latest value")
-	expect(catalog.Mutate(func(lent *mux.HangCatalogExtra) {
+	expect(latest != nil && string(latest.Payload.Copy()) == `{"on":true}`, "a subscriber reads the latest value")
+	expect(catalog.Mutate(func(lent *hang.HangCatalog_Extra) {
 		sections := must(lent.ExtGet())
 		expect(sections.Set("app", must(serdejson.JsonParse(`{"v": [1, true]}`))) == nil, "a section sets")
 		check(lent.ExtSet(sections))
-	}) == nil, "mutate sets a section")
+	}, must(catalog.NextTimestamp())) == nil, "mutate sets a section")
 	var app *string
-	expect(catalog.Mutate(func(lent *mux.HangCatalogExtra) {
+	expect(catalog.Mutate(func(lent *hang.HangCatalog_Extra) {
 		expect(strings.Contains(must(lent.ToJson()), `"status"`), "the catalog lists the JSON track")
 		if section := must(must(lent.ExtGet()).Get("app")); section != nil {
 			text := must(section.ToText())
 			app = &text
 		}
-	}) == nil, "mutate reads a section")
+	}, must(catalog.NextTimestamp())) == nil, "mutate reads a section")
 	expect(app != nil && *app == `{"v":[1,true]}`, "the catalog reads its section back as text")
-	// Malformed text fails to parse, and a reserved section is moq-mux's error.
+	// Malformed text fails to parse, and a reserved section is hang's error.
 	_, err = serdejson.JsonParse(`{"v":`)
 	var parse rt.StringError
 	expect(errors.As(err, &parse) && parse.Value == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
-	err = mux.CatalogHangExtraDefault().Set("json", must(serdejson.JsonParse("1")))
-	expect(errors.As(err, &muxErr) && err.Error() == "reserved catalog section: json", "a reserved section is moq-mux's error")
+	err = hang.HangCatalog_Extra_Default().Set("json", must(serdejson.JsonParse("1")))
+	var hangErr *hang.Error
+	expect(errors.As(err, &hangErr) && err.Error() == "reserved catalog section: json", "a reserved section is hang's error")
 
 	// moq-tokio's terminal connect errors, which moq-net's `Error` shares no names with.
 	expect(tokio.ConnectErrorUnauthorized.IsAuth(), "unauthorized is an auth error")
@@ -394,9 +392,7 @@ func session() {
 	served := tokio.Spawn()
 	live := must(served.Route("live", net.OriginRouteOptionsDefault()))
 	liveTrack := must(must(live.Broadcast()).CreateTrack("video", nil))
-	liveGroup := must(liveTrack.AppendGroup(net.TimestampUnscaled(0)))
-	expect(liveGroup.WriteFrame(net.TimestampUnscaled(0), rt.NewBytes([]byte("hello"))) == nil, "a served frame writes")
-	must(liveGroup.Finish()).Close()
+	check(liveTrack.WriteFrame(net.NewFrameFrame(net.TimestampUnscaled(0), rt.NewBytes([]byte("hello")))))
 
 	serverConfig := tokio.ServerConfigDefault()
 	listen := must(serverConfig.ListenGet())
@@ -426,13 +422,12 @@ func session() {
 	remote := must(received.Consume())
 	connection := must(must(must(client.Clone()).WithReconnect(false)).Consume(received))
 	expect(connection != nil, "a client with a URL dials it")
-	established := must(connection.Established(ctx))
 
 	subscriber := must(must(must(remote.Request(ctx, "live", nil)).Track("video")).Subscribe(ctx, nil))
 	frame := must(must(subscriber.RecvGroup(ctx)).ReadFrame(ctx))
-	expect(frame != nil && string(must(frame.PayloadGet()).Copy()) == "hello", "a session reads the frame the server serves")
+	expect(frame != nil && string(frame.Payload.Copy()) == "hello", "a session reads the frame the server serves")
 
-	expect(established.Close_(ctx) == nil, "a connection closes")
+	expect(connection.Close_(ctx) == nil, "a connection closes")
 	expect(client.Close_(ctx) == nil, "a client closes")
 }
 

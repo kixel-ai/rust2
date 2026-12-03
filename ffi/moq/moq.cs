@@ -1,5 +1,5 @@
 // moq.c's script through the generated C#: a broadcast's track, published and subscribed to
-// in one process, with every read a `ValueTask`, and an origin, with moq-pattern, kio,
+// in one process, with every read a `ValueTask`, and an origin, with moq-net, kio,
 // moq-tokio, hang, and moq-mux exported into the same library, and the catalog lent to C#
 // for a call.
 //
@@ -71,19 +71,10 @@ static class Program
 		SynchronizationContext.SetSynchronizationContext(Q);
 
 		var broadcast = BroadcastInfo.New().Produce();
-		var track = broadcast.CreateTrack("video", null);
+		var track = broadcast.CreateTrack("video", null)!;
 		Expect(track.Name() == "video", "a track has its name");
 
-		// A second track of the same name is an error, printed as Rust prints it.
-		try
-		{
-			broadcast.CreateTrack("video", null);
-			Expect(false, "a duplicate track is an error");
-		}
-		catch (ErrorException e)
-		{
-			Expect(e.Message == "duplicate", "a duplicate track's error is Rust's");
-		}
+		Expect(broadcast.CreateTrack("video", null) == null, "a duplicate track returns None");
 
 		var subscriber = Ready(track.Consume().Subscribe(null));
 
@@ -92,7 +83,7 @@ static class Program
 		Q.Drain();
 		Expect(!receive.IsCompleted, "a receive waits for a group");
 		// The track is untimed, so its group's start is a bare key.
-		var writer = track.AppendGroup(Timestamp.Unscaled(0));
+		using var firstFrame = track.AppendFrame(new FrameInfo(5, Timestamp.Unscaled(0)));
 		Expect(Q.Count == 1, "a group's arrival wakes the receive");
 		var first = Ready(receive)!;
 		Expect(first.Index() == 0, "the first group is 0");
@@ -101,13 +92,13 @@ static class Program
 		var read = first.ReadFrame();
 		Q.Drain();
 		Expect(!read.IsCompleted, "a read waits for a frame");
-		writer.WriteFrame(Timestamp.Unscaled(0), Utf8("hello"));
+		firstFrame.Write(Utf8("hello"));
+		var writer = firstFrame.Finish();
 		Expect(Q.Count == 1, "a frame's arrival wakes the read");
-		var hello = Ready(read)!;
+		var hello = Ready(read)!.Value;
 		Expect(Text(hello.Payload) == "hello", "a frame has its payload");
 		Expect(hello.Timestamp.Scale() == null, "an untimed frame's timestamp has no scale");
-		// When it arrived: kio's clock's `Instant`, from kio's own export.
-		Expect(Lib.ClockNow().CheckedDurationSince(hello.Arrived()) != null, "a frame arrived before now");
+		Expect(Lib.ClockNow().CheckedDurationSince(hello.Created) != null, "a frame was created before now");
 
 		// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
 		// untimed, so a timed frame is refused.
@@ -120,7 +111,7 @@ static class Program
 		Expect(key.PartialCompareTo(at) == null, "an unscaled key is unordered against a time");
 		try
 		{
-			writer.WriteFrame(at, Utf8("late"));
+			writer.WriteFrame(FrameFrame.New(at, Utf8("late")));
 			Expect(false, "a timed frame on an untimed track is an error");
 		}
 		catch (ErrorException e)
@@ -131,7 +122,7 @@ static class Program
 
 		// The last frame, bytes that are not UTF-8, then the group's end, which reads as null.
 		var world = new byte[] { 0xff }.Concat(Utf8("world")).ToArray();
-		writer.WriteFrame(Timestamp.Unscaled(0), world);
+		writer.WriteFrame(FrameFrame.New(key, world));
 		writer.Finish().Dispose();
 		Expect(Ready(first.ReadFrame())?.Payload.ToArray().SequenceEqual(world) == true, "the last frame reads");
 		Expect(Ready(first.ReadFrame()) == null, "a finished group reads null");
@@ -141,15 +132,15 @@ static class Program
 		var (origin, driver) = OriginProducer.New(OriginConfig.Default());
 		Expect(origin.Root().AsStr() == "", "an origin's root is empty");
 
-		// Scoped beneath a root to patterns, which moq-pattern's own export builds.
-		using (var patterns = Patterns.New())
+		// Scoped beneath a root to a set of path prefixes.
+		using (var prefixes = Prefixes.New())
 		{
-			Expect(patterns.Insert(Pattern.Subtree("alice")), "a pattern inserts");
-			using var scoped = origin.Scope("room", patterns);
+			Expect(prefixes.Insert(Prefix.All().Rooted("alice")), "a prefix inserts");
+			using var scoped = origin.Scope("room", prefixes);
 			Expect(scoped.Root().AsStr() == "room", "a scope has its root");
 			Expect(scoped.Absolute("alice").AsStr() == "room/alice", "a scope's paths are absolute");
 			var allowed = scoped.Allowed();
-			Expect(allowed.Matches("alice/cam"), "a scope allows its patterns");
+			Expect(allowed.Matches("alice/cam"), "a scope allows its prefixes");
 			Expect(!allowed.Matches("bob"), "a scope allows nothing else");
 			using var consumer = scoped.Consume();
 			Expect(consumer.Absolute("bob").AsStr() == "room/bob", "a scope's consumer shares its root");
@@ -228,17 +219,19 @@ static class Program
 		}
 
 		// A subscription's ranges, from an array of them.
-		var times = new TrackRange(new TrackAnchor.Time(2), new TrackAnchor.Time(6));
-		var ranged = TrackSubscription.Default().WithRanges(new[] { TrackRange.Live(), times }).Ranges;
-		Expect(ranged.SequenceEqual(new[] { TrackRange.Live(), times }), "a subscription keeps its ranges");
-		Expect(ranged[1].Start.Equals(new TrackAnchor.Time(2)), "a range starts at its first time");
-		Expect(new TrackAnchor.Time(6).Equals(ranged[1].End), "a range ends at its last time, included");
+		var liveRange = TrackRange.Default();
+		var times = new TrackRange(new TrackStart.Time(2), 6, 0, TrackOrder.Ascending);
+		var ranges = new[] { liveRange, times };
+		var ranged = TrackSubscription.Default().WithRanges(ranges).Ranges;
+		Expect(ranged.SequenceEqual(ranges), "a subscription keeps its ranges");
+		Expect(ranged[1].Start.Equals(new TrackStart.Time(2)), "a range starts at its first time");
+		Expect(ranged[1].End == 6, "a range ends at its last time, included");
 
 		// A catalog at moq-mux's untyped extension, from the config C# builds, whose generic
 		// `is_claimed` is named by the last segment of its argument, and whose `mutate` lends
 		// the catalog to C#.
 		var publisher = BroadcastInfo.New().Produce();
-		var extra = MuxCatalogConfig.Default().WithCatalogExtra(HangCatalogExtra.Default());
+		var extra = MuxCatalogConfig.Default().WithCatalogExtra(HangCatalog_Extra.Default());
 		var catalog = MuxCatalogProducerExtra.New(publisher, extra);
 		Expect(!catalog.IsClaimedBinaryConfig("state"), "an unclaimed name is not claimed");
 		var lends = 0;
@@ -248,14 +241,14 @@ static class Program
 			{
 				lends++;
 			}
-		});
+		}, catalog.NextTimestamp());
 		Expect(lends == 1, "mutate lends the catalog once");
 
 		// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
 		// a JSON document, and a section C# parses from text, set in the lent catalog and read
 		// back as text.
 		var status = catalog.JsonSnapshotConfig(
-			publisher.CreateTrack("status", TrackInfo.Default().WithTimescale(Timescale.MILLI)),
+			publisher.CreateTrack("status", TrackInfo.Default().WithTimescale(Timescale.MILLI))!,
 			MuxJsonConfig.Default(),
 			MuxJsonOptions.Default());
 		Expect(status.Name() == "status", "a JSON snapshot has its track's name");
@@ -268,22 +261,22 @@ static class Program
 		}
 		var latest = Ready(status.Consume().RecvGroup());
 		var payload = latest == null ? null : Ready(latest.ReadFrame());
-		Expect(payload != null && Text(payload.Payload) == "{\"on\":true}", "a subscriber reads the latest value");
+		Expect(payload != null && Text(payload.Value.Payload) == "{\"on\":true}", "a subscriber reads the latest value");
 		catalog.Mutate(lent =>
 		{
 			var sections = lent.Ext;
 			sections.Set("app", Json.Parse("{\"v\": [1, true]}"));
 			lent.Ext = sections;
-		});
+		}, catalog.NextTimestamp());
 		string? app = null;
 		catalog.Mutate(lent =>
 		{
 			Expect(lent.ToJson().ToString().Contains("\"status\""), "the catalog lists the JSON track");
 			using var section = lent.Ext.Get("app");
 			app = section?.ToText().ToString();
-		});
+		}, catalog.NextTimestamp());
 		Expect(app == "{\"v\":[1,true]}", "the catalog reads its section back as text");
-		// Malformed text fails to parse, and a reserved section is moq-mux's error.
+		// Malformed text fails to parse, and a reserved section is hang's error.
 		try
 		{
 			Json.Parse("{\"v\":").Dispose();
@@ -295,13 +288,13 @@ static class Program
 		}
 		try
 		{
-			using var sections = MuxCatalogHangExtra.Default();
+			using var sections = HangCatalog_Extra_.Default();
 			sections.Set("json", Json.Parse("1"));
 			Expect(false, "a reserved section is an error");
 		}
-		catch (MuxErrorException e)
+		catch (HangErrorException e)
 		{
-			Expect(e.Message == "reserved catalog section: json", "a reserved section is moq-mux's error");
+			Expect(e.Message == "reserved catalog section: json", "a reserved section is hang's error");
 		}
 
 		// moq-tokio's terminal connect errors, which moq-net's `Error` shares no names with.
@@ -383,10 +376,8 @@ static class Program
 	{
 		var served = Lib.TokioOriginSpawn();
 		var live = served.Route("live", OriginRouteOptions.Default());
-		var liveTrack = live.Broadcast().CreateTrack("video", null);
-		var liveGroup = liveTrack.AppendGroup(Timestamp.Unscaled(0));
-		liveGroup.WriteFrame(Timestamp.Unscaled(0), Utf8("hello"));
-		liveGroup.Finish().Dispose();
+		var liveTrack = live.Broadcast().CreateTrack("video", null)!;
+		liveTrack.WriteFrame(FrameFrame.New(Timestamp.Unscaled(0), Utf8("hello")));
 
 		var serverConfig = TokioServerConfig.Default();
 		var listen = serverConfig.Listen;
@@ -396,7 +387,7 @@ static class Program
 		listen.Tls = tls;
 		serverConfig.Listen = listen;
 		var server = serverConfig.Init();
-		var local = server.LocalAddr();
+		var local = server.LocalAddr()!.Value;
 		var port = local.Port;
 		Expect(port != 0, "a server bound to port 0 reads back the port it got");
 		using var stop = new CancellationTokenSource();
@@ -414,14 +405,13 @@ static class Program
 		var remote = received.Consume();
 		var connection = client.Clone().WithReconnect(false).Consume(received);
 		Expect(connection != null, "a client with a URL dials it");
-		var established = await connection!.Established();
 
 		var subscriber = await (await remote.Request("live", null)).Track("video").Subscribe(null);
 		var group = await subscriber.RecvGroup();
 		var frame = group == null ? null : await group.ReadFrame();
-		Expect(frame != null && Text(frame.Payload) == "hello", "a session reads the frame the server serves");
+		Expect(frame != null && Text(frame.Value.Payload) == "hello", "a session reads the frame the server serves");
 
-		await established.Close();
+		await connection!.Close();
 		await client.Close();
 		stop.Cancel();
 		try

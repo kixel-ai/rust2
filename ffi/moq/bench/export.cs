@@ -126,8 +126,13 @@ static class Bench
 	static TrackProducer Track(BroadcastProducer broadcast, string name)
 	{
 		using var info = TrackInfo.Default();
-		return broadcast.CreateTrack(name, info.WithTimescale(Timescale.MICRO));
+		using var timed = info.WithTimescale(Timescale.MICRO);
+		using var retained = timed.WithMaxAge(null);
+		return broadcast.CreateTrack(name, retained) ?? throw new InvalidOperationException("duplicate track");
 	}
+
+	static readonly ClockInstant Created = ClockInstant.ZERO;
+	static FrameFrame FrameAt(Timestamp at, Bytes payload) => new(at, payload, Created);
 
 	/// A subscriber to `track`.
 	static async Task<TrackSubscriber> Subscribe(TrackProducer track)
@@ -196,14 +201,17 @@ static class Bench
 		for (var g = 0; g < count; g++)
 		{
 			var at = GroupStart();
-			using var group = track.AppendGroup(at);
+			var value = FrameAt(at, frame);
+			using var group = track.AppendGroup(value);
 			using (var reader = (await subscriber.RecvGroup())!)
 			{
 				for (var f = 0; f < Frames; f++)
 				{
-					group.WriteFrame(at, frame);
-					using var read = (await reader.ReadFrame())!;
-					using var payload = read.Payload;
+					if (f != 0)
+					{
+						group.WriteFrame(value);
+					}
+					using var payload = (await reader.ReadFrame())!.Value.Payload;
 					sink += payload.Span[0];
 				}
 			}
@@ -213,30 +221,27 @@ static class Bench
 		return new Span(1e3 / ns.Wall, 1e3 / ns.Cpu);
 	}
 
-	/// `frame.payload` of one frame of `size` bytes, read and disposed N times: up to 512 bytes
-	/// a copy, past it a lend of Rust's buffer.
+	/// Touch one byte of a returned payload N times, at each of the benchmark's sizes.
 	static async Task<Span> Payload(BroadcastProducer broadcast, int size)
 	{
 		var name = $"payload[{size}]";
 		using var track = Track(broadcast, name);
 		using var subscriber = await Subscribe(track);
 		var at = GroupStart();
-		using var group = track.AppendGroup(at);
-		FrameFrame read;
+		using var group = track.AppendGroup(FrameAt(at, new byte[size]));
+		Bytes payload;
 		using (var reader = (await subscriber.RecvGroup())!)
 		{
-			group.WriteFrame(at, new byte[size]);
-			read = (await reader.ReadFrame())!;
+			payload = (await reader.ReadFrame())!.Value.Payload;
 		}
 		group.Finish().Dispose();
 		var start = Begin();
 		for (var i = 0; i < N; i++)
 		{
-			using var payload = read.Payload;
 			sink += payload.Span[0];
 		}
 		var ns = End(start, name);
-		read.Dispose();
+		payload.Dispose();
 		return ns;
 	}
 
@@ -259,7 +264,7 @@ static class Bench
 		}
 		out_["call"] = End(start, "call");
 
-		using (var group = track.AppendGroup(GroupStart()))
+		using (var group = track.AppendGroup(FrameAt(GroupStart(), Array.Empty<byte>())))
 		{
 			using var demand = group.Demand();
 			start = Begin();
@@ -334,10 +339,10 @@ static class Bench
 			start = Begin();
 			for (var g = 0; g < Groups; g++)
 			{
-				using var group = stamped.AppendGroup(Timestamp.FromMicros(micros));
-				for (var f = 0; f < Frames; f++)
+				using var group = stamped.AppendGroup(FrameAt(Timestamp.FromMicros(micros++), frame));
+				for (var f = 1; f < Frames; f++)
 				{
-					group.WriteFrame(Timestamp.FromMicros(micros++), frame);
+					group.WriteFrame(FrameAt(Timestamp.FromMicros(micros++), frame));
 				}
 				group.Finish().Dispose();
 			}
@@ -350,10 +355,11 @@ static class Bench
 			for (var g = 0; g < Groups; g++)
 			{
 				var at = GroupStart();
-				using var group = written.AppendGroup(at);
-				for (var f = 0; f < Frames; f++)
+				var value = FrameAt(at, frame);
+				using var group = written.AppendGroup(value);
+				for (var f = 1; f < Frames; f++)
 				{
-					group.WriteFrame(at, frame);
+					group.WriteFrame(value);
 				}
 				group.Finish().Dispose();
 			}
@@ -362,7 +368,7 @@ static class Bench
 
 		// Each frame written, then read through a call whose task is complete at its first
 		// poll, so it never waits for a wake.
-		FrameFrame? last = null;
+		Bytes last = default;
 		using (var ready = Track(broadcast, "ready"))
 		using (var subscriber = await Subscribe(ready))
 		{
@@ -370,14 +376,18 @@ static class Bench
 			for (var g = 0; g < Groups; g++)
 			{
 				var at = GroupStart();
-				using var group = ready.AppendGroup(at);
+				var value = FrameAt(at, frame);
+				using var group = ready.AppendGroup(value);
 				using (var reader = (await subscriber.RecvGroup())!)
 				{
 					for (var f = 0; f < Frames; f++)
 					{
-						group.WriteFrame(at, frame);
-						last?.Dispose();
-						last = (await reader.ReadFrame())!;
+						if (f != 0)
+						{
+							group.WriteFrame(value);
+						}
+						last.Dispose();
+						last = (await reader.ReadFrame())!.Value.Payload;
 					}
 				}
 				group.Finish().Dispose();
@@ -394,17 +404,22 @@ static class Bench
 			for (var g = 0; g < Groups; g++)
 			{
 				var at = GroupStart();
-				using var group = woken.AppendGroup(at);
+				using var first = woken.AppendFrame(new FrameInfo((ulong)frame.Length, at));
+				var value = FrameAt(at, frame);
 				using (var reader = (await subscriber.RecvGroup())!)
 				{
-					for (var f = 0; f < Frames; f++)
+					var reading = reader.ReadFrame();
+					first.Write(frame);
+					using var group = first.Finish();
+					(await reading)!.Value.Payload.Dispose();
+					for (var f = 1; f < Frames; f++)
 					{
 						var pending = reader.ReadFrame();
-						group.WriteFrame(at, frame);
-						(await pending)!.Dispose();
+						group.WriteFrame(value);
+						(await pending)!.Value.Payload.Dispose();
 					}
+					group.Finish().Dispose();
 				}
-				group.Finish().Dispose();
 			}
 			out_["woken"] = End(start, "woken");
 		}
@@ -420,11 +435,15 @@ static class Bench
 				for (var g = 0; g < Groups; g++)
 				{
 					var at = GroupStart();
-					using var group = looped.AppendGroup(at);
-					for (var f = 0; f < Frames; f++)
+					using var first = looped.AppendFrame(new FrameInfo((ulong)frame.Length, at));
+					await permits.WaitAsync();
+					first.Write(frame);
+					using var group = first.Finish();
+					var value = FrameAt(at, frame);
+					for (var f = 1; f < Frames; f++)
 					{
 						await permits.WaitAsync();
-						group.WriteFrame(at, frame);
+						group.WriteFrame(value);
 					}
 					await permits.WaitAsync();
 					group.Finish().Dispose();
@@ -437,7 +456,7 @@ static class Bench
 					for (var f = 0; f < Frames; f++)
 					{
 						permits.Release();
-						(await reader.ReadFrame())!.Dispose();
+						(await reader.ReadFrame())!.Value.Payload.Dispose();
 					}
 				}
 				permits.Release();
@@ -451,15 +470,14 @@ static class Bench
 			out_[$"mbps:{size}"] = await Throughput(broadcast, size);
 		}
 
-		// The last frame's 100 bytes, copied across, and one of them read.
+		// Touch a byte of the last frame's payload already returned to C#.
 		start = Begin();
 		for (var i = 0; i < N; i++)
 		{
-			using var payload = last!.Payload;
-			sink += payload.Span[0];
+			sink += last.Span[0];
 		}
 		out_["payload"] = End(start, "payload");
-		last!.Dispose();
+		last.Dispose();
 		foreach (var size in Payloads)
 		{
 			out_[$"payload:{size}"] = await Payload(broadcast, size);

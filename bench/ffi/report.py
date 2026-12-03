@@ -52,13 +52,13 @@ CALLS = [
 	("field", "`info.priority`, a primitive `pub` field: a leaf"),
 	("hop:call", "Dart only: the handle call while Rust holds a closure, on a worker"),
 	("hop:field", "Dart only: the field then, a leaf call on the isolate's thread"),
-	("write", "`group.write_frame(at, frame)`, 100 B"),
+	("write", "write 100 B `Frame` records with one timestamp per group"),
 	("stamped", "the same, with a new `Timestamp` each"),
 	("ready", "a 100 B frame written and read, ready"),
 	("woken", "the same, read after a wake"),
 	("loop", "one managed reader and writer, including their handoff; Go writes only after the read pends"),
 	("drained", "Swift only: one reader on a drained executor, no writer handoff"),
-	("payload", "`frame.payload`, 100 B"),
+	("payload", "first byte of the returned `frame.payload`, 100 B"),
 ]
 
 # What a language does in place of a case it cannot run, printed in that case's cell.

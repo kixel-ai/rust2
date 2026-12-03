@@ -1,7 +1,7 @@
 // moq.c's script through the React Native binding, on Hermes off a device, and through
 // the Node binding, whose API is the same, as `just ffi moq-node` rewrites its imports: a
 // broadcast's track, published and subscribed to in one process, with every read a promise,
-// and an origin, its driver polled from the event loop, with moq-pattern, kio, moq-tokio,
+// and an origin, its driver polled from the event loop, with moq-net, kio, moq-tokio,
 // hang, and moq-mux exported into the same library, and the catalog lent to JavaScript for
 // a call.
 //
@@ -17,13 +17,15 @@ import * as Client from "./react-native/Client.ts";
 import * as ClockInstant from "./react-native/ClockInstant.ts";
 import * as Error_ from "./react-native/Error_.ts";
 import * as FrameFrame from "./react-native/FrameFrame.ts";
+import * as FrameProducer from "./react-native/FrameProducer.ts";
 import * as GroupConsumer from "./react-native/GroupConsumer.ts";
 import * as GroupProducer from "./react-native/GroupProducer.ts";
 import * as HangCatalogAudioConfig from "./react-native/HangCatalogAudioConfig.ts";
-import * as HangCatalogExtra from "./react-native/HangCatalogExtra.ts";
+import * as HangCatalog from "./react-native/HangCatalog_Extra.ts";
+import * as CatalogSections from "./react-native/HangCatalog_Extra_.ts";
+import * as HangError from "./react-native/HangError.ts";
 import * as Json from "./react-native/Json.ts";
 import * as MuxCatalogConfig from "./react-native/MuxCatalogConfig.ts";
-import * as MuxCatalogHangExtra from "./react-native/MuxCatalogHangExtra.ts";
 import * as MuxCatalogProducerExtra from "./react-native/MuxCatalogProducerExtra.ts";
 import * as MuxError from "./react-native/MuxError.ts";
 import * as MuxJsonConfig from "./react-native/MuxJsonConfig.ts";
@@ -37,15 +39,15 @@ import * as OriginRoute from "./react-native/OriginRoute.ts";
 import * as OriginRouteOptions from "./react-native/OriginRouteOptions.ts";
 import * as Path from "./react-native/Path.ts";
 import * as PathRelative from "./react-native/PathRelative.ts";
-import * as Pattern from "./react-native/Pattern.ts";
-import * as Patterns from "./react-native/Patterns.ts";
+import * as Prefix from "./react-native/Prefix.ts";
+import * as Prefixes from "./react-native/Prefixes.ts";
 import * as Timescale from "./react-native/Timescale.ts";
 import * as Timestamp from "./react-native/Timestamp.ts";
 import * as TokioClient from "./react-native/TokioClient.ts";
 import * as TokioClientConfig from "./react-native/TokioClientConfig.ts";
 import * as TokioConnectConfig from "./react-native/TokioConnectConfig.ts";
 import * as TokioConnectError from "./react-native/TokioConnectError.ts";
-import * as TokioConnection from "./react-native/TokioConnection.ts";
+import * as TokioConnecting from "./react-native/TokioConnecting.ts";
 import * as TokioListenBind from "./react-native/TokioListenBind.ts";
 import * as TokioListenConfig from "./react-native/TokioListenConfig.ts";
 import * as TokioServer from "./react-native/TokioServer.ts";
@@ -94,9 +96,6 @@ function some<T>(v: T | undefined, what: string): T {
 	if (v === undefined) throw new Error(`${what} returned none`);
 	return v;
 }
-
-const text = (bytes: rt.Bytes | undefined): string | undefined =>
-	bytes === undefined ? undefined : String.fromCharCode(...bytes.slice());
 
 const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
@@ -167,12 +166,10 @@ function drive(driver: OriginDriver.OriginDriver): Promise<Error_.Error_> {
 
 async function local(): Promise<void> {
 	using broadcast = BroadcastInfo.produce(BroadcastInfo.new$());
-	using track = ok(BroadcastProducer.createTrack(broadcast, "video", undefined), "createTrack");
+	using track = some(BroadcastProducer.createTrack(broadcast, "video", undefined), "createTrack");
 	expect(TrackProducer.name(track) === "video", "a track has its name");
 
-	// A second track of the same name is an error, printed as Rust prints it.
-	const duplicate = err(BroadcastProducer.createTrack(broadcast, "video", undefined), "a duplicate track is an error");
-	expect(duplicate !== undefined && Error_.toString(duplicate) === "duplicate", "a duplicate track's error is Rust's");
+	expect(BroadcastProducer.createTrack(broadcast, "video", undefined) === undefined, "a duplicate track returns None");
 
 	using consumer = TrackProducer.consume(track);
 	using subscriber = ok(await TrackConsumer.subscribe(consumer, undefined), "subscribe");
@@ -181,24 +178,21 @@ async function local(): Promise<void> {
 	const receiving = TrackSubscriber.recvGroup(subscriber);
 	expect(!(await settled(receiving)), "a receive waits for a group");
 	// The track is untimed, so its group's start is a bare key.
-	using writer = ok(TrackProducer.appendGroup(track, Timestamp.unscaled(0)), "appendGroup");
+	using firstFrame = ok(TrackProducer.appendFrame(track, { size: 5, timestamp: Timestamp.unscaled(0) }), "appendFrame");
 	using first = some(ok(await receiving, "recvGroup"), "recvGroup");
 	expect(GroupConsumer.index(first) === 0, "the first group is 0");
 
 	// So does a frame's.
 	const reading = GroupConsumer.readFrame(first);
 	expect(!(await settled(reading)), "a read waits for a frame");
-	ok(GroupProducer.writeFrame(writer, Timestamp.unscaled(0), ascii("hello")), "writeFrame");
-	using hello = some(ok(await reading, "readFrame"), "readFrame");
-	{
-		using payload = FrameFrame.payloadGet(hello);
-		expect(text(payload) === "hello", "a frame has its payload");
-	}
-	expect(Timestamp.scale(FrameFrame.timestampGet(hello)) === undefined, "an untimed frame's timestamp has no scale");
-	// When it arrived: kio's clock's `Instant`, from kio's own export.
+	ok(FrameProducer.write(firstFrame, ascii("hello")), "write");
+	using writer = ok(FrameProducer.finish(firstFrame), "finish");
+	const hello = some(ok(await reading, "readFrame"), "readFrame");
+	expect(same(hello.payload, ascii("hello")), "a frame has its payload");
+	expect(Timestamp.scale(hello.timestamp) === undefined, "an untimed frame's timestamp has no scale");
 	expect(
-		ClockInstant.checkedDurationSince(moq.clockNow(), FrameFrame.arrived(hello)) !== undefined,
-		"a frame arrived before now",
+		ClockInstant.checkedDurationSince(moq.clockNow(), hello.created) !== undefined,
+		"a frame was created before now",
 	);
 
 	// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
@@ -210,7 +204,7 @@ async function local(): Promise<void> {
 	const key = Timestamp.unscaled(0);
 	expect(Timestamp.partialCmp(second, at) === -1 && Timestamp.partialCmp(at, second) === 1, "1 s is before 1500 ms");
 	expect(Timestamp.partialCmp(key, at) === undefined, "an unscaled key is unordered against a time");
-	const late = err(GroupProducer.writeFrame(writer, at, ascii("late")), "a timed frame on an untimed track is an error");
+	const late = err(GroupProducer.writeFrame(writer, FrameFrame.new$(at, ascii("late"))), "a timed frame on an untimed track is an error");
 	expect(
 		late !== undefined && Error_.toString(late) === "frame timestamp doesn't fit its track",
 		"the late frame's error is Rust's",
@@ -219,12 +213,11 @@ async function local(): Promise<void> {
 
 	// The last frame, bytes that are not UTF-8, then the group's end, which reads as none.
 	const world = Uint8Array.of(0xff, ...ascii("world"));
-	ok(GroupProducer.writeFrame(writer, Timestamp.unscaled(0), world), "writeFrame");
+	ok(GroupProducer.writeFrame(writer, FrameFrame.new$(key, world)), "writeFrame");
 	ok(GroupProducer.finish(writer), "finish")[Symbol.dispose]();
 	{
-		using last = some(ok(await GroupConsumer.readFrame(first), "readFrame"), "readFrame");
-		using payload = FrameFrame.payloadGet(last);
-		expect(same(payload.slice(), world), "the last frame reads");
+		const last = some(ok(await GroupConsumer.readFrame(first), "readFrame"), "readFrame");
+		expect(same(last.payload, world), "the last frame reads");
 	}
 	expect(ok(await GroupConsumer.readFrame(first), "readFrame") === undefined, "a finished group reads none");
 }
@@ -238,19 +231,20 @@ async function origin(): Promise<void> {
 		expect(Path.asStr(root) === "", "an origin's root is empty");
 	}
 
-	// Scoped beneath a root to patterns, which moq-pattern's own export builds.
+	// Scoped beneath a root to a set of path prefixes.
 	{
-		using patterns = Patterns.new$();
-		using alice = ok(Pattern.subtree("alice"), "subtree");
-		expect(Patterns.insert(patterns, alice), "a pattern inserts");
-		using scoped = ok(OriginProducer.scope(origin, "room", patterns), "scope");
+		using prefixes = Prefixes.new$();
+		using all = Prefix.all();
+		using alice = ok(Prefix.rooted(all, "alice"), "rooted");
+		expect(Prefixes.insert(prefixes, alice), "a prefix inserts");
+		using scoped = ok(OriginProducer.scope(origin, "room", prefixes), "scope");
 		using root = OriginProducer.root(scoped);
 		expect(Path.asStr(root) === "room", "a scope has its root");
 		using absolute = ok(OriginProducer.absolute(scoped, "alice"), "absolute");
 		expect(Path.asStr(absolute) === "room/alice", "a scope's paths are absolute");
 		using allowed = OriginProducer.allowed(scoped);
-		expect(Patterns.matches(allowed, "alice/cam"), "a scope allows its patterns");
-		expect(!Patterns.matches(allowed, "bob"), "a scope allows nothing else");
+		expect(Prefixes.matches(allowed, "alice/cam"), "a scope allows its prefixes");
+		expect(!Prefixes.matches(allowed, "bob"), "a scope allows nothing else");
 		using consumer = OriginProducer.consume(scoped);
 		using bob = ok(OriginConsumer.absolute(consumer, "bob"), "absolute");
 		expect(Path.asStr(bob) === "room/bob", "a scope's consumer shares its root");
@@ -316,28 +310,29 @@ async function catalog(): Promise<void> {
 	truncated?.[Symbol.dispose]();
 
 	// A subscription's ranges, from any iterable of them: an array.
-	const times: TrackRange.TrackRange = { start: { tag: "Time", _0: 2 }, end: { tag: "Time", _0: 6 } };
-	using subscription = TrackSubscription.withRanges(TrackSubscription.default$(), [TrackRange.live(), times]);
+	const times: TrackRange.TrackRange = { start: { tag: "Time", _0: 2 }, end: 6, priority: 0, order: "Ascending" };
+	const liveRange = TrackRange.default$();
+	using subscription = TrackSubscription.withRanges(TrackSubscription.default$(), [liveRange, times]);
 	const ranged = TrackSubscription.rangesGet(subscription);
 	expect(
-		ranged.length === 2 && TrackRange.eq(ranged[0]!, TrackRange.live()) && TrackRange.eq(ranged[1]!, times),
+		ranged.length === 2 && TrackRange.eq(ranged[0]!, liveRange) && TrackRange.eq(ranged[1]!, times),
 		"a subscription keeps its ranges",
 	);
 	expect(ranged[1]!.start.tag === "Time" && ranged[1]!.start._0 === 2, "a range starts at its first time");
-	expect(ranged[1]!.end?.tag === "Time" && ranged[1]!.end._0 === 6, "a range ends at its last time, included");
+	expect(ranged[1]!.end === 6, "a range ends at its last time, included");
 
 	// A catalog at moq-mux's untyped extension, from the config JavaScript builds, whose
 	// generic `is_claimed` is named by the last segment of its argument, and whose `mutate`
 	// lends the catalog to JavaScript.
 	using publisher = BroadcastInfo.produce(BroadcastInfo.new$());
-	const extra = MuxCatalogConfig.withCatalogExtra(MuxCatalogConfig.default$(), HangCatalogExtra.default$());
+	const extra = MuxCatalogConfig.withCatalogExtra(MuxCatalogConfig.default$(), HangCatalog.default$());
 	using catalog = ok(MuxCatalogProducerExtra.new$(publisher, extra), "MuxCatalogProducerExtra.new");
 	expect(!MuxCatalogProducerExtra.isClaimedBinaryConfig(catalog, "state"), "an unclaimed name is not claimed");
 	let read = 0;
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
-			if (ok(HangCatalogExtra.toJson(lent), "toJson").startsWith("{")) read++;
-		}),
+			if (ok(HangCatalog.toJson(lent), "toJson").startsWith("{")) read++;
+		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
 	);
 	expect(read === 1, "mutate lends the catalog once");
@@ -345,7 +340,7 @@ async function catalog(): Promise<void> {
 	// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
 	// a JSON document, and a section JavaScript parses from text, set in the lent catalog and
 	// read back as text.
-	const statusTrack = ok(
+	const statusTrack = some(
 		BroadcastProducer.createTrack(publisher, "status", TrackInfo.withTimescale(TrackInfo.default$(), Timescale.MILLI())),
 		"createTrack",
 	);
@@ -362,38 +357,37 @@ async function catalog(): Promise<void> {
 		ok(MuxJsonSnapshotJson.update(status, on, ok(Timestamp.fromMillis(1), "fromMillis")), "update");
 		using subscriber = MuxJsonSnapshotJson.consume(status);
 		using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-		using frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
-		using payload = FrameFrame.payloadGet(frame);
-		expect(text(payload) === `{"on":true}`, "a subscriber reads the latest value");
+		const frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
+		expect(same(frame.payload, ascii(`{"on":true}`)), "a subscriber reads the latest value");
 	}
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
-			using sections = HangCatalogExtra.extGet(lent);
-			ok(MuxCatalogHangExtra.set(sections, "app", ok(Json.parse(`{"v": [1, true]}`), "Json.parse")), "set");
-			HangCatalogExtra.extSet(lent, sections);
-		}),
+			using sections = HangCatalog.extGet(lent);
+			ok(CatalogSections.set(sections, "app", ok(Json.parse(`{"v": [1, true]}`), "Json.parse")), "set");
+			HangCatalog.extSet(lent, sections);
+		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
 	);
 	let app: string | undefined;
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
-			expect(ok(HangCatalogExtra.toJson(lent), "toJson").includes(`"status"`), "the catalog lists the JSON track");
-			using sections = HangCatalogExtra.extGet(lent);
-			using section = MuxCatalogHangExtra.get(sections, "app");
+			expect(ok(HangCatalog.toJson(lent), "toJson").includes(`"status"`), "the catalog lists the JSON track");
+			using sections = HangCatalog.extGet(lent);
+			using section = CatalogSections.get(sections, "app");
 			app = section === undefined ? undefined : Json.toText(section);
-		}),
+		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
 	);
 	expect(app === `{"v":[1,true]}`, "the catalog reads its section back as text");
-	// Malformed text fails to parse, and a reserved section is moq-mux's error.
+	// Malformed text fails to parse, and a reserved section is hang's error.
 	expect(
 		err(Json.parse(`{"v":`), "malformed JSON fails to parse") === "EOF while parsing a value at line 1 column 5",
 		"a parse error is serde_json's",
 	);
 	{
-		using sections = MuxCatalogHangExtra.default$();
-		using reserved = err(MuxCatalogHangExtra.set(sections, "json", ok(Json.parse("1"), "Json.parse")), "a reserved section is an error");
-		expect(reserved !== undefined && MuxError.toString(reserved) === "reserved catalog section: json", "a reserved section is moq-mux's error");
+		using sections = CatalogSections.default$();
+		using reserved = err(CatalogSections.set(sections, "json", ok(Json.parse("1"), "Json.parse")), "a reserved section is an error");
+		expect(reserved !== undefined && HangError.toString(reserved) === "reserved catalog section: json", "a reserved section is hang's error");
 	}
 }
 
@@ -457,10 +451,8 @@ async function session(): Promise<void> {
 	using served = moq.tokioOriginSpawn();
 	using live = ok(OriginProducer.route(served, "live", OriginRouteOptions.default$()), "route");
 	using liveBroadcast = OriginRoute.broadcast(live);
-	using liveTrack = ok(BroadcastProducer.createTrack(liveBroadcast, "video", undefined), "createTrack");
-	using liveGroup = ok(TrackProducer.appendGroup(liveTrack, Timestamp.unscaled(0)), "appendGroup");
-	ok(GroupProducer.writeFrame(liveGroup, Timestamp.unscaled(0), ascii("hello")), "writeFrame");
-	ok(GroupProducer.finish(liveGroup), "finish")[Symbol.dispose]();
+	using liveTrack = some(BroadcastProducer.createTrack(liveBroadcast, "video", undefined), "createTrack");
+	ok(TrackProducer.writeFrame(liveTrack, FrameFrame.new$(Timestamp.unscaled(0), ascii("hello"))), "writeFrame");
 
 	using serverConfig = TokioServerConfig.default$();
 	{
@@ -475,7 +467,7 @@ async function session(): Promise<void> {
 		TokioServerConfig.listenSet(serverConfig, listen);
 	}
 	using server = ok(TokioServerConfig.init(serverConfig), "init");
-	const local = ok(TokioServer.localAddr(server), "localAddr");
+	const local = some(TokioServer.localAddr(server), "localAddr");
 	const port = local._0.port;
 	expect(port !== 0, "a server bound to port 0 reads back the port it got");
 	using servedConsumer = OriginProducer.consume(served);
@@ -495,19 +487,15 @@ async function session(): Promise<void> {
 	using remote = OriginProducer.consume(received);
 	using connection = TokioClient.consume(TokioClient.withReconnect(TokioClient.clone(client), false), received);
 	expect(connection !== undefined, "a client with a URL dials it");
-	using established = ok(await TokioConnection.established(some(connection, "consume")), "established");
 
 	using broadcast = ok(await OriginConsumer.request(remote, "live", undefined), "request");
 	using track = ok(BroadcastConsumer.track(broadcast, "video"), "track");
 	using subscriber = ok(await TrackConsumer.subscribe(track, undefined), "subscribe");
 	using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-	using frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
-	{
-		using payload = FrameFrame.payloadGet(frame);
-		expect(text(payload) === "hello", "a session reads the frame the server serves");
-	}
+	const frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");
+	expect(same(frame.payload, ascii("hello")), "a session reads the frame the server serves");
 
-	ok(await TokioConnection.close(established), "close");
+	ok(await TokioConnecting.close(some(connection, "consume")), "close");
 	await TokioClient.close(client);
 	serving.cancel();
 	await serving.catch(() => undefined);

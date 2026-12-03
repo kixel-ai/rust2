@@ -1,6 +1,6 @@
 // moq.c's script through the generated Dart: a broadcast's track, published and subscribed
 // to in one process, with every read awaited, and an origin, its driver run from the
-// isolate's event loop, with moq-pattern, kio, moq-tokio, hang, and moq-mux exported
+// isolate's event loop, with moq-net, kio, moq-tokio, hang, and moq-mux exported
 // into the same library, and the catalog lent to Dart for a call.
 //
 // A local read that must wait completes once the write that wakes it lands, on the event
@@ -84,14 +84,12 @@ Future<moq.Error> drive(moq.OriginDriver driver) {
 
 Future<void> local() async {
   final broadcast = moq.BroadcastInfo().produce();
-  final track = broadcast.createTrack('video', null);
+  final track = broadcast.createTrack('video', null)!;
   expect(track.name() == 'video', 'a track has its name');
 
-  // A second track of the same name is an error, printed as Rust prints it.
-  throws<moq.Error>(
-    () => broadcast.createTrack('video', null),
-    (e) => '$e' == 'duplicate',
-    "a duplicate track's error is Rust's",
+  expect(
+    broadcast.createTrack('video', null) == null,
+    'a duplicate track returns None',
   );
 
   final subscriber = await track.consume().subscribe(null);
@@ -103,7 +101,12 @@ Future<void> local() async {
   await step();
   expect(!received, 'a receive waits for a group');
   // The track is untimed, so its group's start is a bare key.
-  final writer = track.appendGroup(moq.Timestamp.unscaled(moq.U64(0)));
+  final firstFrame = track.appendFrame(
+    moq.FrameInfo(
+      size: moq.U64(5),
+      timestamp: moq.Timestamp.unscaled(moq.U64(0)),
+    ),
+  );
   expect(!received, 'a receive never completes inside the wake');
   final first = (await recv.timeout(const Duration(seconds: 5)))!;
   expect(first.index() == 0, 'the first group is 0');
@@ -114,12 +117,18 @@ Future<void> local() async {
   read.then((_) => ready = true).ignore();
   await step();
   expect(!ready, 'a read waits for a frame');
-  writer.writeFrame(moq.Timestamp.unscaled(moq.U64(0)), utf8.encode('hello'));
+  firstFrame.write(utf8.encode('hello'));
+  final writer = firstFrame.finish();
   final hello = (await read.timeout(const Duration(seconds: 5)))!;
-  expect(utf8.decode(hello.payloadGet) == 'hello', 'a frame has its payload');
-  expect(hello.timestampGet.scale() == null, "an untimed frame's timestamp has no scale");
-  // When it arrived: kio's clock's `Instant`, from kio's own export.
-  expect(moq.clockNow().checkedDurationSince(hello.arrived()) != null, 'a frame arrived before now');
+  expect(utf8.decode(hello.payload) == 'hello', 'a frame has its payload');
+  expect(
+    hello.timestamp.scale() == null,
+    "an untimed frame's timestamp has no scale",
+  );
+  expect(
+    moq.clockNow().checkedDurationSince(hello.created) != null,
+    'a frame was created before now',
+  );
 
   // A timestamp is a `Copy` value copied across, which allocates nothing. The track is
   // untimed, so a timed frame is refused.
@@ -131,7 +140,7 @@ Future<void> local() async {
   expect(second < at && at > second && second.partialCompareTo(at) == -1, '1 s is before 1500 ms');
   expect(!(key < at) && !(key >= at) && key.partialCompareTo(at) == null, 'an unscaled key is unordered against a time');
   throws<moq.Error>(
-    () => writer.writeFrame(at, utf8.encode('late')),
+    () => writer.writeFrame(moq.FrameFrame.new_(at, utf8.encode('late'))),
     (e) => '$e' == "frame timestamp doesn't fit its track",
     "the late frame's error is Rust's",
   );
@@ -139,10 +148,10 @@ Future<void> local() async {
 
   // The last frame, bytes that are not UTF-8, then the group's end, which reads as null.
   final world = [0xff, ...utf8.encode('world')];
-  writer.writeFrame(moq.Timestamp.unscaled(moq.U64(0)), Uint8List.fromList(world));
+  writer.writeFrame(moq.FrameFrame.new_(key, Uint8List.fromList(world)));
   writer.finish();
   final last = await first.readFrame();
-  expect(same(last?.payloadGet, world), 'the last frame reads');
+  expect(same(last?.payload, world), 'the last frame reads');
   expect(await first.readFrame() == null, 'a finished group reads null');
 }
 
@@ -152,21 +161,21 @@ Future<void> origin() async {
   final (origin, driver) = moq.OriginProducer.new_(moq.OriginConfig.default_());
   expect(origin.root().asStr() == '', "an origin's root is empty");
 
-  // Scoped beneath a root to patterns, which moq-pattern's own export builds. Each object
+  // Scoped beneath a root to a set of path prefixes. Each object
   // of the origin is closed, since an open one keeps it alive.
-  final patterns = moq.Patterns();
-  expect(patterns.insert(moq.Pattern.subtree('alice')), 'a pattern inserts');
-  final scoped = origin.scope('room', patterns);
+  final prefixes = moq.Prefixes();
+  expect(prefixes.insert(moq.Prefix.all().rooted('alice')), 'a prefix inserts');
+  final scoped = origin.scope('room', prefixes);
   expect(scoped.root().asStr() == 'room', 'a scope has its root');
   expect(scoped.absolute('alice').asStr() == 'room/alice', "a scope's paths are absolute");
   final allowed = scoped.allowed();
-  expect(allowed.matches('alice/cam'), 'a scope allows its patterns');
+  expect(allowed.matches('alice/cam'), 'a scope allows its prefixes');
   expect(!allowed.matches('bob'), 'a scope allows nothing else');
   final consumer = scoped.consume();
   expect(consumer.absolute('bob').asStr() == 'room/bob', "a scope's consumer shares its root");
   consumer.close();
   scoped.close();
-  patterns.close();
+  prefixes.close();
 
   // A broadcast the origin routes is stamped with its path, which its info lends.
   final publication = origin.route('room/alice', moq.OriginRouteOptions.default_());
@@ -222,12 +231,17 @@ Future<void> catalog() async {
   );
 
   // A subscription's ranges, from any iterable of them: a list.
-  final groups = moq.TrackRange(start: moq.TrackAnchorTime(moq.U64(2)), end: moq.TrackAnchorTime(moq.U64(6)));
-  final ranges = [moq.TrackRange.live(), groups];
+  final groups = moq.TrackRange(
+    start: moq.TrackStartTime(moq.U64(2)),
+    end: moq.U64(6),
+    priority: 0,
+    order: moq.TrackOrder.ascending,
+  );
+  final ranges = [moq.TrackRange.default_(), groups];
   final ranged = moq.TrackSubscription.default_().withRanges(ranges).rangesGet;
   expect(ranged.length == 2 && ranged[0] == ranges[0] && ranged[1] == ranges[1], 'a subscription keeps its ranges');
-  expect(ranged[1].start == moq.TrackAnchorTime(moq.U64(2)), 'a range starts at its first time');
-  expect(ranged[1].end == moq.TrackAnchorTime(moq.U64(6)), 'a range ends at its last time');
+  expect(ranged[1].start == moq.TrackStartTime(moq.U64(2)), 'a range starts at its first time');
+  expect(ranged[1].end == moq.U64(6), 'a range ends at its last time');
 
   // A catalog at moq-mux's untyped extension, from the config Dart builds, whose generic
   // `is_claimed` is named by the last segment of its argument, and whose `mutate` lends
@@ -239,14 +253,17 @@ Future<void> catalog() async {
   var read = 0;
   producer.mutate((lent) {
     if (lent.toJson().startsWith('{')) read++;
-  });
+  }, producer.nextTimestamp());
   expect(read == 1, 'mutate lends the catalog once');
 
   // A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
   // a JSON document, and a section Dart parses from text, set in the lent catalog and read
   // back as text.
   final status = producer.jsonSnapshotConfig(
-    publisher.createTrack('status', moq.TrackInfo.default_().withTimescale(moq.Timescale.milli)),
+    publisher.createTrack(
+      'status',
+      moq.TrackInfo.default_().withTimescale(moq.Timescale.milli),
+    )!,
     moq.MuxJsonConfig.default_(),
     moq.MuxJsonOptions.default_(),
   );
@@ -258,28 +275,31 @@ Future<void> catalog() async {
   status.update(on, moq.Timestamp.fromMillis(moq.U64(1)));
   on.close();
   final latest = await (await status.consume().recvGroup())?.readFrame();
-  expect(latest != null && utf8.decode(latest.payloadGet) == '{"on":true}', 'a subscriber reads the latest value');
+  expect(
+    latest != null && utf8.decode(latest.payload) == '{"on":true}',
+    'a subscriber reads the latest value',
+  );
   producer.mutate((lent) {
     final sections = lent.extGet;
     sections.set('app', moq.Json.parse('{"v": [1, true]}'));
     lent.extSet(sections);
-  });
+  }, producer.nextTimestamp());
   String? app;
   producer.mutate((lent) {
     expect(lent.toJson().contains('"status"'), 'the catalog lists the JSON track');
     app = lent.extGet.get('app')?.toText();
-  });
+  }, producer.nextTimestamp());
   expect(app == '{"v":[1,true]}', 'the catalog reads its section back as text');
-  // Malformed text fails to parse, and a reserved section is moq-mux's error.
+  // Malformed text fails to parse, and a reserved section is hang's error.
   throws<moq.StringException>(
     () => moq.Json.parse('{"v":'),
     (e) => e.error == 'EOF while parsing a value at line 1 column 5',
     "a parse error is serde_json's",
   );
-  throws<moq.MuxError>(
-    () => moq.MuxCatalogHangExtra.default_().set('json', moq.Json.parse('1')),
+  throws<moq.HangError>(
+    () => moq.HangCatalogExtra2.default_().set('json', moq.Json.parse('1')),
     (e) => '$e' == 'reserved catalog section: json',
-    "a reserved section is moq-mux's error",
+    "a reserved section is hang's error",
   );
 }
 
@@ -346,10 +366,13 @@ void config() {
 Future<void> session() async {
   final served = moq.tokioOriginSpawn();
   final live = served.route('live', moq.OriginRouteOptions.default_());
-  final liveTrack = live.broadcast().createTrack('video', null);
-  final liveGroup = liveTrack.appendGroup(moq.Timestamp.unscaled(moq.U64(0)));
-  liveGroup.writeFrame(moq.Timestamp.unscaled(moq.U64(0)), utf8.encode('hello'));
-  liveGroup.finish();
+  final liveTrack = live.broadcast().createTrack('video', null)!;
+  liveTrack.writeFrame(
+    moq.FrameFrame.new_(
+      moq.Timestamp.unscaled(moq.U64(0)),
+      utf8.encode('hello'),
+    ),
+  );
 
   final serverConfig = moq.TokioServerConfig.default_();
   final listen = serverConfig.listenGet;
@@ -359,7 +382,7 @@ Future<void> session() async {
   listen.tlsSet(tls);
   serverConfig.listenSet(listen);
   final server = serverConfig.init();
-  final local = server.localAddr();
+  final local = server.localAddr()!;
   expect(local.port != 0, 'a server bound to port 0 reads back the port it got');
   final serving = server.servePublish(served.consume());
 
@@ -375,15 +398,17 @@ Future<void> session() async {
   final remote = received.consume();
   final connection = client.clone().withReconnect(false).consume(received);
   expect(connection != null, 'a client with a URL dials it');
-  final established = await connection!.established();
 
   final broadcast = await remote.request('live', null);
   final subscriber = await broadcast.track('video').subscribe(null);
   final group = await subscriber.recvGroup();
   final frame = await group?.readFrame();
-  expect(frame != null && utf8.decode(frame.payloadGet) == 'hello', 'a session reads the frame the server serves');
+  expect(
+    frame != null && utf8.decode(frame.payload) == 'hello',
+    'a session reads the frame the server serves',
+  );
 
-  await established.close_();
+  await connection!.close_();
   await client.close_();
   serving.cancel();
 }

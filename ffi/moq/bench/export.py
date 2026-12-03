@@ -90,7 +90,14 @@ def create_track(broadcast, name):
 	is freed, as the broadcast's pool, which nothing polls, evicts none, so each case that
 	writes groups writes them to a track of its own, freed once it ends: a round holds one
 	case's frames at a time instead of every case's, about 2 GB."""
-	return broadcast.create_track(name, moq.TrackInfo.default().with_timescale(moq.Timescale.MICRO))
+	return broadcast.create_track(name, moq.TrackInfo.default().with_timescale(moq.Timescale.MICRO).with_max_age(None))
+
+
+_CREATED = moq.ClockInstant.ZERO
+
+
+def frame_at(timestamp, payload):
+	return moq.FrameFrame(timestamp=timestamp, payload=payload, created=_CREATED)
 
 
 async def throughput(broadcast, micros, size):
@@ -107,13 +114,14 @@ async def throughput(broadcast, micros, size):
 	for _ in range(groups):
 		at = moq.Timestamp.from_micros(micros)
 		micros += 1
-		group = track.append_group(at)
+		value = frame_at(at, frame)
+		group = track.append_group(value)
 		reader = await subscriber.recv_group()
-		for _ in range(FRAMES):
-			group.write_frame(at, frame)
+		for i in range(FRAMES):
+			if i:
+				group.write_frame(value)
 			read = await reader.read_frame()
-			with read.payload_get as payload:
-				total += payload[0]
+			total += read.payload[0]
 		group.finish()
 	wall, cpu = end(start, name.encode(), groups * FRAMES * size)
 	return (1e3 / wall, 1e3 / cpu), micros
@@ -138,7 +146,7 @@ def round(loop, measured):
 	# `group.sequence()`, which a group's start has replaced. BoltFFI holds the GIL through
 	# the call, where the export releases it so Rust may call Python back from another
 	# thread.
-	demanded = track.append_group(moq.Timestamp.from_micros(micros))
+	demanded = track.append_group(frame_at(moq.Timestamp.from_micros(micros), b""))
 	micros += 1
 	demand = demanded.demand()
 	group_start = demand.start
@@ -179,9 +187,10 @@ def round(loop, measured):
 	track = create_track(broadcast, "stamped")
 	start = begin()
 	for _ in range(GROUPS):
-		group = track.append_group(moq.Timestamp.from_micros(micros))
-		for _ in range(FRAMES):
-			group.write_frame(moq.Timestamp.from_micros(micros), frame)
+		group = track.append_group(frame_at(moq.Timestamp.from_micros(micros), frame))
+		micros += 1
+		for _ in range(1, FRAMES):
+			group.write_frame(frame_at(moq.Timestamp.from_micros(micros), frame))
 			micros += 1
 		group.finish()
 	out["stamped"] = end(start, b"stamped")
@@ -192,9 +201,10 @@ def round(loop, measured):
 	for _ in range(GROUPS):
 		at = moq.Timestamp.from_micros(micros)
 		micros += 1
-		group = track.append_group(at)
-		for _ in range(FRAMES):
-			group.write_frame(at, frame)
+		value = frame_at(at, frame)
+		group = track.append_group(value)
+		for _ in range(1, FRAMES):
+			group.write_frame(value)
 		group.finish()
 	out["write"] = end(start, b"write")
 	del track
@@ -211,10 +221,12 @@ def round(loop, measured):
 		for _ in range(GROUPS):
 			at = moq.Timestamp.from_micros(micros)
 			micros += 1
-			group = track.append_group(at)
+			value = frame_at(at, frame)
+			group = track.append_group(value)
 			reader = await subscriber.recv_group()
-			for _ in range(FRAMES):
-				group.write_frame(at, frame)
+			for i in range(FRAMES):
+				if i:
+					group.write_frame(value)
 				last = await reader.read_frame()
 			group.finish()
 		out["ready"] = end(start, b"ready")
@@ -227,12 +239,18 @@ def round(loop, measured):
 		for _ in range(GROUPS):
 			at = moq.Timestamp.from_micros(micros)
 			micros += 1
-			group = track.append_group(at)
+			first = track.append_frame(moq.FrameInfo(size=len(frame), timestamp=at))
 			reader = await subscriber.recv_group()
-			for _ in range(FRAMES):
+			pending = asyncio.ensure_future(reader.read_frame())
+			await asyncio.sleep(0)
+			first.write(frame)
+			group = first.finish()
+			await pending
+			value = frame_at(at, frame)
+			for _ in range(1, FRAMES):
 				pending = asyncio.ensure_future(reader.read_frame())
 				await asyncio.sleep(0)
-				group.write_frame(at, frame)
+				group.write_frame(value)
 				await pending
 			group.finish()
 		out["woken"] = end(start, b"woken")
@@ -248,10 +266,14 @@ def round(loop, measured):
 			for _ in range(GROUPS):
 				at = moq.Timestamp.from_micros(micros)
 				micros += 1
-				group = track.append_group(at)
-				for _ in range(FRAMES):
+				first = track.append_frame(moq.FrameInfo(size=len(frame), timestamp=at))
+				await permits.get()
+				first.write(frame)
+				group = first.finish()
+				value = frame_at(at, frame)
+				for _ in range(1, FRAMES):
 					await permits.get()
-					group.write_frame(at, frame)
+					group.write_frame(value)
 				await permits.get()
 				group.finish()
 
@@ -272,11 +294,10 @@ def round(loop, measured):
 
 	last = loop.run_until_complete(reads())
 
-	# The last frame's 100 bytes, lent without a copy, then released.
+	# One byte from the payload already returned with the last frame.
 	start = begin()
 	for _ in range(N):
-		with last.payload_get as payload:
-			payload[0]
+		last.payload[0]
 	out["payload"] = end(start, b"payload")
 	return out
 

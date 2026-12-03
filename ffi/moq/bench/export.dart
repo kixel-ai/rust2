@@ -102,7 +102,17 @@ moq.Timestamp groupStart() => moq.Timestamp.fromMicros(moq.U64(micros++));
 /// groups writes them to a track of its own, closed once it ends: a round holds one case's
 /// frames at a time instead of every case's, about 2 GB.
 moq.TrackProducer createTrack(moq.BroadcastProducer broadcast, String name) =>
-    broadcast.createTrack(name, moq.TrackInfo.default_().withTimescale(moq.Timescale.micro));
+    broadcast.createTrack(
+      name,
+      moq.TrackInfo.default_()
+          .withTimescale(moq.Timescale.micro)
+          .withMaxAge(null),
+    )!;
+
+final _created = moq.ClockInstant.zero;
+
+moq.FrameFrame frameAt(moq.Timestamp at, Uint8List payload) =>
+    moq.FrameFrame(timestamp: at, payload: payload, created: _created);
 
 /// A subscriber to [track].
 Future<moq.TrackSubscriber> subscribe(moq.TrackProducer track) async {
@@ -123,13 +133,13 @@ Future<Span> throughput(moq.BroadcastProducer broadcast, int size) async {
   final start = begin();
   for (var g = 0; g < count; g++) {
     final at = groupStart();
-    final group = track.appendGroup(at);
+    final value = frameAt(at, frame);
+    final group = track.appendGroup(value);
     final reader = (await subscriber.recvGroup())!;
     for (var f = 0; f < frames; f++) {
-      group.writeFrame(at, frame);
+      if (f != 0) group.writeFrame(value);
       final read = (await reader.readFrame())!;
-      sink += read.payloadGet[0];
-      read.close();
+      sink += read.payload[0];
     }
     reader.close();
     group.finish().close();
@@ -154,7 +164,7 @@ Future<Map<String, Span>> round() async {
   }
   out['call'] = end(start, 'call');
 
-  final demanded = track.appendGroup(groupStart());
+  final demanded = track.appendGroup(frameAt(groupStart(), Uint8List(0)));
   final demand = demanded.demand();
   start = begin();
   for (var i = 0; i < n; i++) {
@@ -208,9 +218,9 @@ Future<Map<String, Span>> round() async {
   track = createTrack(broadcast, 'stamped');
   start = begin();
   for (var g = 0; g < groups; g++) {
-    final group = track.appendGroup(moq.Timestamp.fromMicros(moq.U64(micros)));
-    for (var f = 0; f < frames; f++) {
-      group.writeFrame(moq.Timestamp.fromMicros(moq.U64(micros++)), frame);
+    final group = track.appendGroup(frameAt(groupStart(), frame));
+    for (var f = 1; f < frames; f++) {
+      group.writeFrame(frameAt(groupStart(), frame));
     }
     group.finish().close();
     group.close();
@@ -221,10 +231,10 @@ Future<Map<String, Span>> round() async {
   track = createTrack(broadcast, 'write');
   start = begin();
   for (var g = 0; g < groups; g++) {
-    final at = groupStart();
-    final group = track.appendGroup(at);
-    for (var f = 0; f < frames; f++) {
-      group.writeFrame(at, frame);
+    final value = frameAt(groupStart(), frame);
+    final group = track.appendGroup(value);
+    for (var f = 1; f < frames; f++) {
+      group.writeFrame(value);
     }
     group.finish().close();
     group.close();
@@ -239,12 +249,11 @@ Future<Map<String, Span>> round() async {
   moq.FrameFrame? last;
   start = begin();
   for (var g = 0; g < groups; g++) {
-    final at = groupStart();
-    final group = track.appendGroup(at);
+    final value = frameAt(groupStart(), frame);
+    final group = track.appendGroup(value);
     final reader = (await subscriber.recvGroup())!;
     for (var f = 0; f < frames; f++) {
-      group.writeFrame(at, frame);
-      last?.close();
+      if (f != 0) group.writeFrame(value);
       last = (await reader.readFrame())!;
     }
     reader.close();
@@ -262,12 +271,19 @@ Future<Map<String, Span>> round() async {
   start = begin();
   for (var g = 0; g < groups; g++) {
     final at = groupStart();
-    final group = track.appendGroup(at);
+    final first = track.appendFrame(
+      moq.FrameInfo(size: moq.U64(frame.length), timestamp: at),
+    );
     final reader = (await subscriber.recvGroup())!;
-    for (var f = 0; f < frames; f++) {
+    final pending = reader.readFrame();
+    first.write(frame);
+    final group = first.finish();
+    await pending;
+    final value = frameAt(at, frame);
+    for (var f = 1; f < frames; f++) {
       final pending = reader.readFrame();
-      group.writeFrame(at, frame);
-      (await pending)!.close();
+      group.writeFrame(value);
+      await pending;
     }
     reader.close();
     group.finish().close();
@@ -286,10 +302,16 @@ Future<Map<String, Span>> round() async {
     final next = StreamIterator<void>(permits.stream);
     for (var g = 0; g < groups; g++) {
       final at = groupStart();
-      final group = track.appendGroup(at);
-      for (var f = 0; f < frames; f++) {
+      final first = track.appendFrame(
+        moq.FrameInfo(size: moq.U64(frame.length), timestamp: at),
+      );
+      if (!await next.moveNext()) throw StateError('missing permit');
+      first.write(frame);
+      final group = first.finish();
+      final value = frameAt(at, frame);
+      for (var f = 1; f < frames; f++) {
         if (!await next.moveNext()) throw StateError('missing permit');
-        group.writeFrame(at, frame);
+        group.writeFrame(value);
       }
       if (!await next.moveNext()) throw StateError('missing group acknowledgement');
       group.finish().close();
@@ -303,7 +325,7 @@ Future<Map<String, Span>> round() async {
     final reader = (await subscriber.recvGroup())!;
     for (var f = 0; f < frames; f++) {
       permits.add(null);
-      (await reader.readFrame())!.close();
+      await reader.readFrame();
     }
     reader.close();
     permits.add(null);
@@ -318,13 +340,12 @@ Future<Map<String, Span>> round() async {
     out['mbps:$size'] = await throughput(broadcast, size);
   }
 
-  // The last frame's 100 bytes, copied into a list, and one of them read.
+  // One byte from the payload already returned with the last frame.
   start = begin();
   for (var i = 0; i < n; i++) {
-    sink += last!.payloadGet[0];
+    sink += last!.payload[0];
   }
   out['payload'] = end(start, 'payload');
-  last!.close();
   broadcast.close();
   return out;
 }

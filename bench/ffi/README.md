@@ -43,15 +43,15 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 | object return | `track.info()`: a new handle, freed | none |
 | field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, Python, and Dart alone | none |
 | hop call, hop field | Dart's handle call and field read while Rust holds a closure of the isolate | none |
-| write | `group.write_frame(at, frame)` with one `Timestamp` a group and 100 B, copied into Rust | `write_frame` |
+| write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
-| woken read | a read started before its frame is written, as the language starts work concurrently, so it suspends and the write's wake resumes it | `await yield_once()`, plus a write |
+| woken read | a read started before its frame is written, with `track.append_frame` opening the group before its first payload is written | `await yield_once()`, plus a write |
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
-| payload | `frame.payload` of 100 B, handed to the language | none |
-| payload by size | the same from 16 B to 1 MiB, TypeScript only, where it finds where lending beats a copy | none |
-| throughput | groups of 100 frames written and read, each payload's first byte touched, about 64 MiB | throughput |
+| payload | read the first byte of the 100 B payload already returned in the `Frame` record | none |
+| payload by size | the same from 16 B to 1 MiB in TypeScript and C# | none |
+| throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
 
 The four threaded cases start their threads, wait until all are ready, then time each
 making a million calls (Python 100,000), as the single-thread rows do. Wall time is per call
@@ -791,7 +791,7 @@ revision later, on the same host and load (1 and 3 rounds).
 | the npm package's JavaScript and declarations | 5,670 KiB | 1,454 KiB | 1,226 KiB |
 | `export.ts` bundled by esbuild, minified | 23 KiB | 7 KiB | 7 KiB |
 
-The stand-in exports all of moq-net, kio, and moq-pattern, and hang, moq-mux, and
+The stand-in measured here exported moq-net, kio, moq-pattern, hang, moq-mux, and
 moq-tokio's session side, far more than moq-ffi's UniFFI interface, so its sizes do not
 compare with the fork's 653 / 914 / 684 KiB below. "Rust glue" is the generated crate's
 source each binding builds with: the C ABI's `src/lib.rs` and runtime, which every binding

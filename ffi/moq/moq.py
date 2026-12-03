@@ -1,6 +1,6 @@
 # moq.c's script through the generated Python: a broadcast's track, published and
 # subscribed to in one process, with every read awaited, and an origin, its driver run on
-# asyncio's loop, with moq-pattern, kio, moq-tokio, hang, and moq-mux exported into
+# asyncio's loop, with moq-net, kio, moq-tokio, hang, and moq-mux exported into
 # the same library, and the catalog lent to Python for a call.
 #
 # A local read that must wait resumes once the write that wakes it lands, on the loop the
@@ -20,12 +20,6 @@ def expect(ok, what):
 	if not ok:
 		print(f"failed: {what}", file=sys.stderr)
 		failures += 1
-
-
-def text(view):
-	"""The bytes a memoryview lends as text, releasing it."""
-	with view:
-		return bytes(view).decode()
 
 
 def step(loop):
@@ -53,14 +47,10 @@ async def drive(driver):
 def local(loop):
 	broadcast = moq.BroadcastInfo.new().produce()
 	track = broadcast.create_track("video", None)
+	expect(track is not None, "the first track is created")
 	expect(track.name() == "video", "a track has its name")
 
-	# A second track of the same name is an error, printed as Rust prints it.
-	try:
-		broadcast.create_track("video", None)
-		expect(False, "a duplicate track is an error")
-	except moq.ErrorException as e:
-		expect(str(e) == "duplicate", "a duplicate track's error is Rust's")
+	expect(broadcast.create_track("video", None) is None, "a duplicate track returns None")
 
 	subscriber = loop.run_until_complete(track.consume().subscribe(None))
 
@@ -69,7 +59,7 @@ def local(loop):
 	step(loop)
 	expect(not recv.done(), "a receive waits for a group")
 	# The track is untimed, so its group's start is a bare key.
-	writer = track.append_group(moq.Timestamp.unscaled(0))
+	first_frame = track.append_frame(moq.FrameInfo(size=5, timestamp=moq.Timestamp.unscaled(0)))
 	expect(not recv.done(), "a receive never resumes inside the wake")
 	first = loop.run_until_complete(asyncio.wait_for(recv, 5))
 	expect(first.index() == 0, "the first group is 0")
@@ -78,12 +68,12 @@ def local(loop):
 	read = loop.create_task(first.read_frame())
 	step(loop)
 	expect(not read.done(), "a read waits for a frame")
-	writer.write_frame(moq.Timestamp.unscaled(0), b"hello")
+	first_frame.write(b"hello")
+	writer = first_frame.finish()
 	hello = loop.run_until_complete(asyncio.wait_for(read, 5))
-	expect(text(hello.payload_get) == "hello", "a frame has its payload")
-	expect(hello.timestamp_get.scale() is None, "an untimed frame's timestamp has no scale")
-	# When it arrived: kio's clock's `Instant`, from kio's own export.
-	expect(moq.clock_now().checked_duration_since(hello.arrived()) is not None, "a frame arrived before now")
+	expect(bytes(hello.payload) == b"hello", "a frame has its payload")
+	expect(hello.timestamp.scale() is None, "an untimed frame's timestamp has no scale")
+	expect(moq.clock_now().checked_duration_since(hello.created) is not None, "a frame was created before now")
 
 	# A timestamp is a `Copy` value copied across, which allocates nothing. The track is
 	# untimed, so a timed frame is refused.
@@ -95,7 +85,7 @@ def local(loop):
 	expect(second < at and at > second, "1 s is before 1500 ms")
 	expect(not key < at and not key >= at, "an unscaled key is unordered against a time")
 	try:
-		writer.write_frame(at, b"late")
+		writer.write_frame(moq.FrameFrame.new(at, b"late"))
 		expect(False, "a timed frame on an untimed track is an error")
 	except moq.ErrorException as e:
 		expect(str(e) == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
@@ -103,10 +93,10 @@ def local(loop):
 
 	# The last frame, bytes that are not UTF-8, then the group's end, which reads as None.
 	world = b"\xffworld"
-	writer.write_frame(moq.Timestamp.unscaled(0), world)
+	writer.write_frame(moq.FrameFrame.new(key, world))
 	writer.finish()
 	last = loop.run_until_complete(first.read_frame())
-	expect(last is not None and bytes(last.payload_get) == world, "the last frame reads")
+	expect(last is not None and bytes(last.payload) == world, "the last frame reads")
 	expect(loop.run_until_complete(first.read_frame()) is None, "a finished group reads None")
 
 
@@ -116,14 +106,14 @@ def origin(loop):
 	origin, driver = moq.OriginProducer.new(moq.OriginConfig.default())
 	expect(origin.root().as_str() == "", "an origin's root is empty")
 
-	# Scoped beneath a root to patterns, which moq-pattern's own export builds.
-	patterns = moq.Patterns.new()
-	expect(patterns.insert(moq.Pattern.subtree("alice")), "a pattern inserts")
-	scoped = origin.scope("room", patterns)
+	# Scoped beneath a root to a set of path prefixes.
+	prefixes = moq.Prefixes.new()
+	expect(prefixes.insert(moq.Prefix.all().rooted("alice")), "a prefix inserts")
+	scoped = origin.scope("room", prefixes)
 	expect(scoped.root().as_str() == "room", "a scope has its root")
 	expect(scoped.absolute("alice").as_str() == "room/alice", "a scope's paths are absolute")
 	allowed = scoped.allowed()
-	expect(allowed.matches("alice/cam"), "a scope allows its patterns")
+	expect(allowed.matches("alice/cam"), "a scope allows its prefixes")
 	expect(not allowed.matches("bob"), "a scope allows nothing else")
 	consumer = scoped.consume()
 	expect(consumer.absolute("bob").as_str() == "room/bob", "a scope's consumer shares its root")
@@ -182,17 +172,18 @@ def catalog(loop):
 		expect(str(e) != "", "a truncated head's error has a message")
 
 	# A subscription's ranges, from any iterable of them: a list.
-	times = moq.TrackRange(moq.TrackAnchor.Time(2), moq.TrackAnchor.Time(6))
-	ranged = moq.TrackSubscription.default().with_ranges([moq.TrackRange.live(), times]).ranges_get
-	expect(ranged == [moq.TrackRange.live(), times], "a subscription keeps its ranges")
-	expect(len(ranged) == 2 and ranged[1].start == moq.TrackAnchor.Time(2), "a range starts at its time")
-	expect(len(ranged) == 2 and ranged[1].end == moq.TrackAnchor.Time(6), "a range ends at its time")
+	times = moq.TrackRange(moq.TrackStart.Time(2), 6, 0, moq.TrackOrder.ASCENDING)
+	ranges = [moq.TrackRange.default(), times]
+	ranged = moq.TrackSubscription.default().with_ranges(ranges).ranges_get
+	expect(ranged == ranges, "a subscription keeps its ranges")
+	expect(len(ranged) == 2 and ranged[1].start == moq.TrackStart.Time(2), "a range starts at its time")
+	expect(len(ranged) == 2 and ranged[1].end == 6, "a range ends at its time")
 
 	# A catalog at moq-mux's untyped extension, from the config Python builds, whose generic
 	# `is_claimed` is named by the last segment of its argument, and whose `mutate` lends
 	# the catalog to Python.
 	publisher = moq.BroadcastInfo.new().produce()
-	extra = moq.MuxCatalogConfig.default().with_catalog_extra(moq.HangCatalogExtra.default())
+	extra = moq.MuxCatalogConfig.default().with_catalog_extra(moq.HangCatalog_Extra.default())
 	producer = moq.MuxCatalogProducerExtra.new(publisher, extra)
 	expect(not producer.is_claimed_binary_config("state"), "an unclaimed name is not claimed")
 	read = 0
@@ -202,20 +193,21 @@ def catalog(loop):
 		if lent.to_json().startswith("{"):
 			read += 1
 
-	producer.mutate(count)
+	producer.mutate(count, producer.next_timestamp())
 	expect(read == 1, "mutate lends the catalog once")
 	# The same catalog through `modify`'s guard, a handle holding the producer borrowed
 	# exclusively until it commits: a call on the producer meanwhile raises before any Rust
 	# code runs.
-	guard = producer.modify()
+	edit_at = producer.next_timestamp()
+	guard = producer.modify(edit_at)
 	expect(guard.to_json().startswith("{"), "a guard reads the catalog it derefs to")
 	try:
-		producer.mutate(count)
+		producer.mutate(count, edit_at)
 		expect(False, "a call on a producer its guard borrows raises")
 	except RuntimeError:
 		pass
 	guard.commit()
-	producer.mutate(count)
+	producer.mutate(count, producer.next_timestamp())
 	expect(read == 2, "a committed guard gives its producer back")
 
 	# A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
@@ -235,14 +227,14 @@ def catalog(loop):
 		return None if group is None else await group.read_frame()
 
 	frame = loop.run_until_complete(latest())
-	expect(frame is not None and text(frame.payload_get) == '{"on":true}', "a subscriber reads the latest value")
+	expect(frame is not None and bytes(frame.payload) == b'{"on":true}', "a subscriber reads the latest value")
 
 	def section(lent):
 		sections = lent.ext_get
 		sections.set("app", moq.Json.parse('{"v": [1, true]}'))
 		lent.ext_set(sections)
 
-	producer.mutate(section)
+	producer.mutate(section, producer.next_timestamp())
 	app = None
 
 	def back(lent):
@@ -251,19 +243,19 @@ def catalog(loop):
 		value = lent.ext_get.get("app")
 		app = None if value is None else value.to_text()
 
-	producer.mutate(back)
+	producer.mutate(back, producer.next_timestamp())
 	expect(app == '{"v":[1,true]}', "the catalog reads its section back as text")
-	# Malformed text fails to parse, and a reserved section is moq-mux's error.
+	# Malformed text fails to parse, and a reserved section is hang's error.
 	try:
 		moq.Json.parse('{"v":')
 		expect(False, "malformed JSON fails to parse")
 	except moq.StringException as e:
 		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	try:
-		moq.MuxCatalogHangExtra.default().set("json", moq.Json.parse("1"))
+		moq.HangCatalog_Extra_.default().set("json", moq.Json.parse("1"))
 		expect(False, "a reserved section is an error")
-	except moq.MuxErrorException as e:
-		expect(str(e) == "reserved catalog section: json", "a reserved section is moq-mux's error")
+	except moq.HangErrorException as e:
+		expect(str(e) == "reserved catalog section: json", "a reserved section is hang's error")
 
 
 def config():
@@ -318,9 +310,7 @@ async def session():
 	served = moq.tokio_origin_spawn()
 	live = served.route("live", moq.OriginRouteOptions.default())
 	live_track = live.broadcast().create_track("video", None)
-	live_group = live_track.append_group(moq.Timestamp.unscaled(0))
-	live_group.write_frame(moq.Timestamp.unscaled(0), b"hello")
-	live_group.finish()
+	live_track.write_frame(moq.FrameFrame.new(moq.Timestamp.unscaled(0), b"hello"))
 
 	server_config = moq.TokioServerConfig.default()
 	listen = server_config.listen_get
@@ -346,15 +336,14 @@ async def session():
 	remote = received.consume()
 	connection = client.clone().with_reconnect(False).consume(received)
 	expect(connection is not None, "a client with a URL dials it")
-	established = await connection.established()
 
 	broadcast = await remote.request("live", None)
 	subscriber = await broadcast.track("video").subscribe(None)
 	group = await subscriber.recv_group()
 	frame = None if group is None else await group.read_frame()
-	expect(frame is not None and text(frame.payload_get) == "hello", "a session reads the frame the server serves")
+	expect(frame is not None and bytes(frame.payload) == b"hello", "a session reads the frame the server serves")
 
-	await established.close()
+	await connection.close()
 	await client.close()
 	serving.cancel()
 	try:

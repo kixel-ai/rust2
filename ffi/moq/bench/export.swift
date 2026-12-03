@@ -155,7 +155,13 @@ struct Reads: ~Copyable {
 /// groups writes them to a track of its own, freed once it ends: a round holds one case's
 /// frames at a time instead of every case's, about 2 GB.
 func createTrack(_ broadcast: borrowing BroadcastProducer, _ name: String) throws -> TrackProducer {
-	try broadcast.createTrack(name, TrackInfo.default().withTimescale(Timescale.MICRO))
+	try broadcast.createTrack(name, TrackInfo.default().withTimescale(Timescale.MICRO).withMaxAge(nil))!
+}
+
+private let created = ClockInstant.ZERO
+
+private func frameAt(_ timestamp: Timestamp, _ payload: Bytes) -> FrameFrame {
+	FrameFrame(timestamp: timestamp, payload: payload, created: created)
 }
 
 /// Groups of 100 frames of `size` bytes written and each read back, its payload's first
@@ -171,11 +177,12 @@ func throughput(_ broadcast: borrowing BroadcastProducer, _ micros: inout UInt64
 	for _ in 0..<count {
 		let at = try Timestamp.fromMicros(micros)
 		micros += 1
-		var group = try track.appendGroup(at)
+		let value = frameAt(at, frame)
+		var group = try track.appendGroup(value)
 		var reader = try await subscriber.recvGroup()!
-		for _ in 0..<frames {
-			try frame.withSpan { try group.writeFrame(at, $0) }
-			sum += Int(try await reader.readFrame()!.payloadGet[0])
+		for f in 0..<frames {
+			if f != 0 { try group.writeFrame(value) }
+			sum += Int(try await reader.readFrame()!.payload[0])
 		}
 		_ = try group.finish()
 	}
@@ -200,7 +207,7 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	}
 	out.append(("call", end(start, "call")))
 
-	let demanded = try track.appendGroup(Timestamp.fromMicros(micros))
+	let demanded = try track.appendGroup(frameAt(Timestamp.fromMicros(micros), Bytes(Data())))
 	micros += 1
 	let demand = try demanded.demand()
 	start = begin()
@@ -240,11 +247,13 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 		let track = try createTrack(broadcast.value, "stamped")
 		start = begin()
 		for _ in 0..<groups {
-			var group = try track.appendGroup(Timestamp.fromMicros(micros))
-			for _ in 0..<frames {
+			let at = try Timestamp.fromMicros(micros)
+			micros += 1
+			var group = try track.appendGroup(frameAt(at, frame))
+			for _ in 1..<frames {
 				let at = try Timestamp.fromMicros(micros)
 				micros += 1
-				try frame.withSpan { try group.writeFrame(at, $0) }
+				try group.writeFrame(frameAt(at, frame))
 			}
 			_ = try group.finish()
 		}
@@ -258,9 +267,10 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 		for _ in 0..<groups {
 			let at = try Timestamp.fromMicros(micros)
 			micros += 1
-			var group = try track.appendGroup(at)
-			for _ in 0..<frames {
-				try frame.withSpan { try group.writeFrame(at, $0) }
+			let value = frameAt(at, frame)
+			var group = try track.appendGroup(value)
+			for _ in 1..<frames {
+				try group.writeFrame(value)
 			}
 			_ = try group.finish()
 		}
@@ -283,10 +293,11 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 			for _ in 0..<groups {
 				let at = try Timestamp.fromMicros(micros)
 				micros += 1
-				var group = try track.appendGroup(at)
+				let value = frameAt(at, frame)
+				var group = try track.appendGroup(value)
 				var reader = try await subscriber.recvGroup()!
-				for _ in 0..<frames {
-					try frame.withSpan { try group.writeFrame(at, $0) }
+				for f in 0..<frames {
+					if f != 0 { try group.writeFrame(value) }
 					last = try await reader.readFrame()!
 				}
 				_ = try group.finish()
@@ -303,12 +314,18 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 			for _ in 0..<groups {
 				let at = try Timestamp.fromMicros(micros)
 				micros += 1
-				var group = try track.appendGroup(at)
+				var first = try track.appendFrame(FrameInfo(size: UInt64(frame.count), timestamp: at))
 				var reader = try await subscriber.recvGroup()!
-				for _ in 0..<frames {
+				let reading = Task { _ = try await reader.readFrame()! }
+				await Task.yield()
+				try frame.withSpan { try first.write($0) }
+				var group = try first.finish()
+				try await reading.value
+				let value = frameAt(at, frame)
+				for _ in 1..<frames {
 					let pending = Task { _ = try await reader.readFrame()! }
 					await Task.yield()
-					try frame.withSpan { try group.writeFrame(at, $0) }
+					try group.writeFrame(value)
 					try await pending.value
 				}
 				_ = try group.finish()
@@ -330,11 +347,16 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 				var next = permits.makeAsyncIterator()
 				for g in 0..<groups {
 					let at = try Timestamp.fromMicros(first + UInt64(g))
-					var group = try track.appendGroup(at)
-					for _ in 0..<frames {
+					var first = try track.appendFrame(FrameInfo(size: UInt64(frame.count), timestamp: at))
+					let firstPermit: Void? = await next.next()
+					precondition(firstPermit != nil)
+					try frame.withSpan { try first.write($0) }
+					var group = try first.finish()
+					let value = frameAt(at, frame)
+					for _ in 1..<frames {
 						let permit: Void? = await next.next()
 						precondition(permit != nil)
-						try frame.withSpan { try group.writeFrame(at, $0) }
+						try group.writeFrame(value)
 					}
 					let consumed: Void? = await next.next()
 					precondition(consumed != nil)
@@ -391,11 +413,17 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	for g in 0..<groups {
 		let at = try Timestamp.fromMicros(micros)
 		micros += 1
-		var group = try wakeTrack.appendGroup(at)
+		var first = try wakeTrack.appendFrame(FrameInfo(size: UInt64(frame.count), timestamp: at))
 		queue.drain()
-		for f in 0..<frames {
+		precondition(consumed.value == g * frames)
+		try frame.withSpan { try first.write($0) }
+		var group = try first.finish()
+		queue.drain()
+		precondition(consumed.value == g * frames + 1)
+		let value = frameAt(at, frame)
+		for f in 1..<frames {
 			precondition(consumed.value == g * frames + f)
-			try frame.withSpan { try group.writeFrame(at, $0) }
+			try group.writeFrame(value)
 			queue.drain()
 			precondition(consumed.value == g * frames + f + 1)
 		}
@@ -404,10 +432,10 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	precondition(done.value == true)
 	out.append(("drained", end(start, "drained")))
 
-	// The last frame's 100 bytes, returned as Bytes, and one of them read.
+	// Touch a byte of the last frame's payload already returned to Swift.
 	start = begin()
 	for _ in 0..<n {
-		sum += try Int(last.payloadGet[0])
+		sum += Int(last.payload[0])
 	}
 	out.append(("payload", end(start, "payload")))
 	return (out, sum)
