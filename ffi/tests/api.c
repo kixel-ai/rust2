@@ -348,12 +348,13 @@ static bool forwarding(void) {
 static void tail(api_foreign_reader reader) {
 	api_buf bytes;
 	uint64_t at;
-	api_buf err;
+	api_IoError *err;
 	if (api_tail(reader, 5, &bytes, &at, &err)) {
 		print("tail ", bytes, "");
 		printf(" %llu\n", (unsigned long long)at);
 	} else {
-		print("tail error ", err, "\n");
+		print("tail error ", api_IoError_to_string(err, NULL), "\n");
+		api_IoError_free(err);
 	}
 }
 
@@ -636,12 +637,13 @@ static void readers(void) {
 	tail((api_foreign_reader){.read = broken_read, .seek = broken_seek, .data = NULL});
 	memory empty = {.bytes = "", .len = 0};
 	uint64_t landed = 0;
-	api_buf landed_err;
+	api_IoError *landed_err;
 	if (api_seek_to((api_foreign_reader){.read = memory_read, .seek = memory_seek, .data = &empty}, UINT64_MAX, &landed,
 			&landed_err)) {
 		printf("sought %llu\n", (unsigned long long)landed);
 	} else {
-		print("sought error ", landed_err, "\n");
+		print("sought error ", api_IoError_to_string(landed_err, NULL), "\n");
+		api_IoError_free(landed_err);
 	}
 }
 
@@ -1842,7 +1844,7 @@ static int broken(const char *which) {
 	} else if (strcmp(which, "reader") == 0) {
 		api_buf bytes;
 		uint64_t at;
-		api_buf err;
+		api_IoError *err;
 		DISCARD(api_tail((api_foreign_reader){0}, 1, &bytes, &at, &err));
 	} else if (strcmp(which, "bound") == 0) {
 		api_count((api_bounds_u64){.start = {.kind = (api_bound)3}});

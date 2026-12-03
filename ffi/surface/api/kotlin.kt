@@ -545,6 +545,14 @@ data class TlsPolicyLifetime(@get:kotlin.jvm.JvmName("getSeconds") val seconds: 
 	fun debug(): kotlin.String
 	companion object {}
 }
+class IoErrorKind internal constructor() : kotlin.Comparable<IoErrorKind> {
+	final override fun toString(): kotlin.String
+	fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	fun partialCompareTo(other: api.IoErrorKind): kotlin.Int?
+	override fun compareTo(other: api.IoErrorKind): kotlin.Int
+}
 data class Core(@get:kotlin.jvm.JvmName("getId") val id: kotlin.UInt) {
 	companion object {}
 }
@@ -1561,7 +1569,14 @@ class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun partialCompareTo(other: api.Instant): kotlin.Int?
 	override fun compareTo(other: api.Instant): kotlin.Int
 }
-class StdIoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class IoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	final override fun toString(): kotlin.String
+	fun debug(): kotlin.String
+	fun kind(): api.IoErrorKind
+	fun rawOsError(): kotlin.Int?
+}
+class StdNumParseIntError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 }
 class TlsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -1771,6 +1786,9 @@ class ErrorException(val error: api.Error) : Exception() {
 class FaultException(val error: api.Fault) : Exception() {
 	override val message: String
 }
+class IoErrorException(val error: api.IoError) : Exception() {
+	override val message: String
+}
 class RefusalException(val error: api.Refusal) : Exception() {
 	override val message: String
 }
@@ -1859,8 +1877,8 @@ fun heft(marked: kotlin.Pair<api.Mark, api.Bytes>, lent: api.Parcel, moved: kotl
 @kotlin.jvm.Throws(StringException::class) fun spend(e: api.Counter, it: api.Counter): kotlin.ULong
 fun isKept(status: api.Status): kotlin.Boolean
 @kotlin.jvm.Throws(StringException::class) fun attempt(check: () -> kotlin.Unit)
-@kotlin.jvm.JvmName("tail") @kotlin.jvm.Throws(StringException::class) fun tail(file: java.nio.channels.SeekableByteChannel, len: kotlin.ULong): kotlin.Pair<api.Bytes, kotlin.ULong>
-@kotlin.jvm.JvmName("seekTo") @kotlin.jvm.Throws(StringException::class) fun seekTo(file: java.nio.channels.SeekableByteChannel, at: kotlin.ULong): kotlin.ULong
+@kotlin.jvm.JvmName("tail") @kotlin.jvm.Throws(IoErrorException::class) fun tail(file: java.nio.channels.SeekableByteChannel, len: kotlin.ULong): kotlin.Pair<api.Bytes, kotlin.ULong>
+@kotlin.jvm.JvmName("seekTo") @kotlin.jvm.Throws(IoErrorException::class) fun seekTo(file: java.nio.channels.SeekableByteChannel, at: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("halved") suspend fun halved(n: kotlin.UInt): kotlin.UInt?
 @kotlin.jvm.JvmName("yielded") suspend fun yielded(value: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("after") suspend fun after(first: suspend () -> kotlin.Unit, value: kotlin.UInt): kotlin.UInt
@@ -1972,9 +1990,14 @@ fun chainLen(chain: kotlin.collections.List<api.TlsCert>): kotlin.ULong
 @kotlin.jvm.Throws(StringException::class) suspend fun parseLater(text: kotlin.String): kotlin.UInt
 fun resolver(name: kotlin.String): api.TlsResolver
 fun resolved(resolver: api.TlsResolver): kotlin.String
-fun failure(message: kotlin.String): api.StdIoError
-fun failureMessage(error: api.StdIoError): kotlin.String
-fun failureKind(error: api.StdIoError): kotlin.String
+fun failure(message: kotlin.String): api.IoError
+fun failureMessage(error: api.IoError): kotlin.String
+fun failureKind(error: api.IoError): kotlin.String
+fun failureCode(error: api.IoError): kotlin.Int?
+@kotlin.jvm.Throws(IoErrorException::class) fun attemptIo(code: kotlin.Int, message: kotlin.String, invalid: kotlin.Boolean): kotlin.UInt
+fun unparsed(text: kotlin.String): api.StdNumParseIntError
+fun unparsedMessage(error: api.StdNumParseIntError): kotlin.String
+fun unparsedKind(error: api.StdNumParseIntError): kotlin.String
 fun sumAll(items: kotlin.collections.List<kotlin.UInt>): kotlin.UInt
 fun weighAllCounter(items: kotlin.collections.List<api.Counter>): kotlin.ULong
 fun offeredLen(alpns: kotlin.collections.List<api.Bytes>): kotlin.ULong

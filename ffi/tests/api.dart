@@ -290,7 +290,7 @@ Future<void> readers() async {
     try {
       final (tail, at) = api.tail(reader, api.U64(5));
       print('tail ${text(tail)} $at');
-    } on api.StringException catch (e) {
+    } on api.IoError catch (e) {
       print('tail error $e');
     }
   }
@@ -299,7 +299,7 @@ Future<void> readers() async {
   // A seek from the start reaches the reader whole, past `i64::MAX`, as `Cursor` takes one.
   try {
     print('sought ${api.seekTo(Far(), api.U64.max).toRadixString(10)}');
-  } on api.StringException catch (e) {
+  } on api.IoError catch (e) {
     print('sought error $e');
   }
 }
