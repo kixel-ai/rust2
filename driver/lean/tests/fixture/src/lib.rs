@@ -2998,5 +2998,14 @@ pub mod refused {
 	pub fn fill(o: Option<std::collections::btree_map::VacantEntry<'_, u8, u8>>) {
 		o.unwrap().insert(1);
 	}
+
+	fn items<T: Clone>(v: &[T]) -> impl Iterator<Item = T> + '_ {
+		v.iter().cloned()
+	}
+
+	/// As `cloned_back`, through an `impl Iterator`.
+	pub fn cloned_opaque(v: &[u8]) -> Vec<u8> {
+		items(v).collect()
+	}
 }
 

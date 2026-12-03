@@ -4995,10 +4995,18 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		// An iterator's items are lazy when making one may panic, as a type parameter's clone
 		// may and its argument's may not, so the callee's Lean type would differ from the caller's.
 		let inputs = sig.inputs().iter().map(|t| ("passing", *t));
+		let callee_env = TypingEnv::post_analysis(tcx, callee);
 		for (verb, pty) in inputs.chain([("returning", sig.output())]) {
+			// An `impl Iterator` as the type it stands for, in the callee and as the caller instantiates it.
+			let pty = tcx
+				.try_normalize_erasing_regions(callee_env, ty::Unnormalized::new_wip(pty))
+				.unwrap_or(pty);
 			for t in pty.walk().filter_map(|a| a.as_type()) {
 				let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
-				let outer = std::mem::replace(&mut self.cx.env, TypingEnv::post_analysis(tcx, callee));
+				let given = tcx
+					.try_normalize_erasing_regions(self.cx.env, ty::Unnormalized::new_wip(given))
+					.unwrap_or(given);
+				let outer = std::mem::replace(&mut self.cx.env, callee_env);
 				let declared = self.cx.iterator(t).map(|(_, lazy)| lazy);
 				self.cx.env = outer;
 				if declared.is_some_and(|lazy| self.cx.iterator(given).map(|(_, l)| l) != Some(lazy)) {
