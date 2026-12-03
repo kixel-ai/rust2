@@ -78,6 +78,8 @@ impl Repo<'_> {
 			.arg("-C")
 			.arg(self.root)
 			.args(["cat-file", "-e", &spec])
+			// A missing path is an answer here, not an error to print.
+			.stderr(std::process::Stdio::null())
 			.status()
 			.context("running git")?;
 		if !exists.success() {
