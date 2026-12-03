@@ -222,21 +222,13 @@ class Timestamp internal constructor() {
 	fun checkedSub(duration: moq.Duration): moq.ClockWall?
 	companion object {
 		@kotlin.jvm.JvmStatic @get:kotlin.jvm.JvmName("getUNIXEPOCH-kotlin") val UNIXEPOCH: moq.ClockWall
-		@kotlin.jvm.JvmStatic @get:kotlin.jvm.JvmName("getMOQEPOCH-kotlin") val MOQEPOCH: moq.ClockWall
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("fromUnixSecs-kotlin") fun fromUnixSecs(secs: kotlin.ULong): moq.ClockWall
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("now-kotlin") fun now(): moq.ClockWall
 	}
 }
 data class SetupToken(@get:kotlin.jvm.JvmName("getKind") val kind: kotlin.ULong, val value: moq.Bytes) {
 	fun debug(): kotlin.String
 	companion object {}
-}
-@kotlin.jvm.JvmInline value class SessionLimits internal constructor(internal val bits: Long) {
-	fun debug(): kotlin.String
-	val announcesGet: kotlin.ULong
-	fun announcesSet(value: kotlin.ULong): moq.SessionLimits
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default-kotlin") fun default(): moq.SessionLimits
-	}
 }
 class StatsContent internal constructor() {
 	fun debug(): kotlin.String
@@ -318,10 +310,23 @@ class StatsPresence internal constructor() {
 	@kotlin.jvm.JvmName("wireTxSet") fun wireTxSet(value: kotlin.ULong): moq.StatsPresence
 	@get:kotlin.jvm.JvmName("getWireRxGet") val wireRxGet: kotlin.ULong
 	@kotlin.jvm.JvmName("wireRxSet") fun wireRxSet(value: kotlin.ULong): moq.StatsPresence
-	@get:kotlin.jvm.JvmName("getRoutesRefusedGet") val routesRefusedGet: kotlin.ULong
-	@kotlin.jvm.JvmName("routesRefusedSet") fun routesRefusedSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getWireLostGet") val wireLostGet: kotlin.ULong
+	@kotlin.jvm.JvmName("wireLostSet") fun wireLostSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getCreditStallsGet") val creditStallsGet: kotlin.ULong
+	@kotlin.jvm.JvmName("creditStallsSet") fun creditStallsSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getCreditStalledUsGet") val creditStalledUsGet: kotlin.ULong
+	@kotlin.jvm.JvmName("creditStalledUsSet") fun creditStalledUsSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getCreditHeldReadersUsGet") val creditHeldReadersUsGet: kotlin.ULong
+	@kotlin.jvm.JvmName("creditHeldReadersUsSet") fun creditHeldReadersUsSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getCreditHeldEvictedUsGet") val creditHeldEvictedUsGet: kotlin.ULong
+	@kotlin.jvm.JvmName("creditHeldEvictedUsSet") fun creditHeldEvictedUsSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getCwndBlockedUsGet") val cwndBlockedUsGet: kotlin.ULong
+	@kotlin.jvm.JvmName("cwndBlockedUsSet") fun cwndBlockedUsSet(value: kotlin.ULong): moq.StatsPresence
+	@get:kotlin.jvm.JvmName("getPacingBlockedUsGet") val pacingBlockedUsGet: kotlin.ULong
+	@kotlin.jvm.JvmName("pacingBlockedUsSet") fun pacingBlockedUsSet(value: kotlin.ULong): moq.StatsPresence
 	val routesGet: moq.StatsRoutes
 	fun routesSet(value: moq.StatsRoutes): moq.StatsPresence
+	fun rebaseWire(start: moq.StatsPresence): moq.StatsPresence
 	fun add(other: moq.StatsPresence): moq.StatsPresence
 	@kotlin.jvm.JvmName("active") fun active(): kotlin.ULong
 	companion object {
@@ -412,8 +417,6 @@ class StatsRouteCloses internal constructor() {
 	@kotlin.jvm.JvmName("roleSet") fun roleSet(value: kotlin.ULong): moq.StatsRouteCloses
 	@get:kotlin.jvm.JvmName("getUnaskedGet") val unaskedGet: kotlin.ULong
 	@kotlin.jvm.JvmName("unaskedSet") fun unaskedSet(value: kotlin.ULong): moq.StatsRouteCloses
-	@get:kotlin.jvm.JvmName("getRegressedGet") val regressedGet: kotlin.ULong
-	@kotlin.jvm.JvmName("regressedSet") fun regressedSet(value: kotlin.ULong): moq.StatsRouteCloses
 	@get:kotlin.jvm.JvmName("getOtherGet") val otherGet: kotlin.ULong
 	@kotlin.jvm.JvmName("otherSet") fun otherSet(value: kotlin.ULong): moq.StatsRouteCloses
 	@kotlin.jvm.JvmName("count") fun count(kind: moq.StatsRouteClose): kotlin.ULong
@@ -517,27 +520,27 @@ class TransportLimits internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("fromMbps-kotlin") fun fromMbps(mbps: kotlin.ULong): moq.BandwidthRate
 	}
 }
-data class DatagramDatagram(@get:kotlin.jvm.JvmName("getSequence") val sequence: kotlin.ULong, val timestamp: moq.Timestamp, val payload: moq.Bytes) {
+data class DatagramDatagram(val timestamp: moq.Timestamp, val payload: moq.Bytes) {
 	fun debug(): kotlin.String
-	companion object {}
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: moq.Bytes): moq.DatagramDatagram
+	}
 }
 data class FrameInfo(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.ULong, val timestamp: moq.Timestamp) {
 	fun debug(): kotlin.String
 	companion object {}
+}
+data class FrameFrame(val timestamp: moq.Timestamp, val payload: moq.Bytes, @get:kotlin.jvm.JvmName("getCreated-kotlin") val created: moq.ClockInstant) {
+	fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: moq.Bytes): moq.FrameFrame
+	}
 }
 data class GroupInfo(@get:kotlin.jvm.JvmName("getStart") val start: kotlin.ULong) : kotlin.Comparable<GroupInfo> {
 	fun debug(): kotlin.String
 	fun partialCompareTo(other: moq.GroupInfo): kotlin.Int?
 	override fun compareTo(other: moq.GroupInfo): kotlin.Int
 	companion object {}
-}
-data class TrackDelay(val min: moq.Duration?, val max: moq.Duration?) {
-	fun debug(): kotlin.String
-	fun withMin(min: moq.Duration?): moq.TrackDelay
-	fun withMax(max: moq.Duration?): moq.TrackDelay
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackDelay
-	}
 }
 class TrackPosition internal constructor() : kotlin.Comparable<TrackPosition> {
 	fun debug(): kotlin.String
@@ -555,13 +558,15 @@ class TrackPosition internal constructor() : kotlin.Comparable<TrackPosition> {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("group") fun group(group: kotlin.ULong): moq.TrackPosition
 	}
 }
-data class TrackRange(val start: moq.TrackAnchor, val end: moq.TrackAnchor?) : kotlin.Comparable<TrackRange> {
+data class TrackRange(val start: moq.TrackStart, @get:kotlin.jvm.JvmName("getEnd") val end: kotlin.ULong?, val priority: kotlin.Byte, val order: moq.TrackOrder) : kotlin.Comparable<TrackRange> {
 	fun debug(): kotlin.String
 	fun partialCompareTo(other: moq.TrackRange): kotlin.Int?
 	override fun compareTo(other: moq.TrackRange): kotlin.Int
+	fun withPriority(priority: kotlin.Byte): moq.TrackRange
+	fun withOrder(order: moq.TrackOrder): moq.TrackRange
 	companion object {
-		@kotlin.jvm.JvmStatic fun live(): moq.TrackRange
-		@kotlin.jvm.JvmStatic fun oldest(): moq.TrackRange
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackRange
+		@kotlin.jvm.JvmStatic val ALL: moq.TrackRange
 	}
 }
 @kotlin.jvm.JvmInline value class OriginCost internal constructor(internal val bits: Long) : kotlin.Comparable<OriginCost> {
@@ -584,6 +589,14 @@ data class TrackRange(val start: moq.TrackAnchor, val end: moq.TrackAnchor?) : k
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(priority: kotlin.Byte): moq.OriginPriority
 	}
 }
+data class HangHealthLimitsF64(val degraded: kotlin.Double, val unhealthy: kotlin.Double) {
+	fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
+data class HangHealthLimitsDuration(val degraded: moq.Duration, val unhealthy: moq.Duration) {
+	fun debug(): kotlin.String
+}
 data class HangCatalogAac(@get:kotlin.jvm.JvmName("getProfile") val profile: kotlin.UByte) {
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -593,8 +606,7 @@ class HangCatalogClock internal constructor() {
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	val wallGet: moq.Timestamp
-	fun wallSet(value: moq.Timestamp): moq.HangCatalogClock
+	fun wall(): moq.Timestamp
 	@kotlin.jvm.JvmName("wallClock-kotlin") @kotlin.jvm.Throws(HangErrorException::class) fun wallClock(pts: moq.Timestamp): moq.ClockWall
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(HangErrorException::class) fun new(wall: moq.Timestamp): moq.HangCatalogClock
@@ -663,23 +675,35 @@ data class HangContainerFrame(val timestamp: moq.Timestamp, val payload: moq.Byt
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun decode(buf: moq.Bytes): moq.HangContainerFrame
 	}
 }
-data class MuxContainerFrame(val timestamp: moq.Timestamp, val duration: moq.Timestamp?, val payload: moq.Bytes, val keyframe: kotlin.Boolean) {
+data class MuxContainerFrame(val timestamp: moq.Timestamp, val decode: moq.Timestamp?, val duration: moq.Timestamp?, val payload: moq.Bytes, val keyframe: kotlin.Boolean) {
 	fun debug(): kotlin.String
 }
 data class MuxContainerTimestampRewind(val timestamp: moq.Timestamp, val floor: moq.Timestamp) {
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
-data class MuxContainerPlayout(val delay: moq.TrackDelay, val warmup: moq.Duration) {
+data class MuxContainerDelay(val min: moq.Duration?, val max: moq.Duration?) {
+	fun debug(): kotlin.String
+	fun withMin(min: moq.Duration?): moq.MuxContainerDelay
+	fun withMax(max: moq.Duration?): moq.MuxContainerDelay
+	fun subscription(subscription: moq.TrackSubscription): moq.TrackSubscription
+	fun update(current: moq.TrackSubscription, subscription: moq.TrackSubscription): moq.TrackSubscription
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerDelay
+	}
+}
+data class MuxContainerPlayout(val delay: moq.MuxContainerDelay, val warmup: moq.Duration) {
 	fun debug(): kotlin.String
 	fun subscription(subscription: moq.TrackSubscription): moq.TrackSubscription
-	fun consumerContainer(track: moq.TrackSubscriber, format: moq.MuxCatalogHangContainer): moq.MuxContainerConsumerContainer
+	fun consumerHangWire(track: moq.TrackSubscriber, format: moq.MuxCatalogHangWire): moq.MuxContainerConsumerHangWire
+	fun consumerCtsWire(track: moq.TrackSubscriber, format: moq.MuxContainerCtsWire): moq.MuxContainerConsumerCtsWire
 	fun consumerFmp4Wire(track: moq.TrackSubscriber, format: moq.MuxContainerFmp4Wire): moq.MuxContainerConsumerFmp4Wire
 	fun consumerLegacyWire(track: moq.TrackSubscriber, format: moq.MuxContainerLegacyWire): moq.MuxContainerConsumerLegacyWire
 	fun consumerLocWire(track: moq.TrackSubscriber, format: moq.MuxContainerLocWire): moq.MuxContainerConsumerLocWire
+	fun consumerRawWire(track: moq.TrackSubscriber, format: moq.MuxContainerRawWire): moq.MuxContainerConsumerRawWire
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerPlayout
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(delay: moq.TrackDelay, warmup: moq.Duration): moq.MuxContainerPlayout
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(delay: moq.MuxContainerDelay, warmup: moq.Duration): moq.MuxContainerPlayout
 	}
 }
 data class MuxCodecFlacConfig(@get:kotlin.jvm.JvmName("getMinBlockSize") val minBlockSize: kotlin.UShort, @get:kotlin.jvm.JvmName("getMaxBlockSize") val maxBlockSize: kotlin.UShort, @get:kotlin.jvm.JvmName("getMinFrameSize") val minFrameSize: kotlin.UInt, @get:kotlin.jvm.JvmName("getMaxFrameSize") val maxFrameSize: kotlin.UInt, @get:kotlin.jvm.JvmName("getSampleRate") val sampleRate: kotlin.UInt, @get:kotlin.jvm.JvmName("getChannelCount") val channelCount: kotlin.UInt, @get:kotlin.jvm.JvmName("getBitsPerSample") val bitsPerSample: kotlin.UInt, @get:kotlin.jvm.JvmName("getTotalSamples") val totalSamples: kotlin.ULong, val md5: ArrayU8x16) {
@@ -697,10 +721,6 @@ data class MuxCodecH264Sps(@get:kotlin.jvm.JvmName("getProfile") val profile: ko
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(nal: moq.Bytes): moq.MuxCodecH264Sps
 	}
 }
-data class MuxCodecH265VideoSignal(@get:kotlin.jvm.JvmName("getPrimaries") val primaries: kotlin.UByte, @get:kotlin.jvm.JvmName("getTransfer") val transfer: kotlin.UByte, @get:kotlin.jvm.JvmName("getMatrix") val matrix: kotlin.UByte, val fullRange: kotlin.Boolean) {
-	fun debug(): kotlin.String
-	companion object {}
-}
 data class MuxCodecMp3Config(@get:kotlin.jvm.JvmName("getSampleRate") val sampleRate: kotlin.UInt, @get:kotlin.jvm.JvmName("getChannelCount") val channelCount: kotlin.UInt) {
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecMp3ErrorException::class) fun parse(data: moq.Bytes): moq.MuxCodecMp3Config
@@ -715,11 +735,16 @@ class MuxCodecOpusMapping internal constructor() {
 	@kotlin.jvm.JvmName("coupled") fun coupled(): kotlin.UByte
 	fun table(): moq.Bytes
 }
+data class MuxContainerCtsWire(val _0: moq.MuxContainerKind)
 data class MuxContainerFmp4Fragment(val data: moq.Bytes, val independent: kotlin.Boolean, val duration: moq.Duration) {
 	fun debug(): kotlin.String
 }
 data class MuxContainerLegacyWire(val _0: moq.MuxContainerKind)
 data class MuxContainerLocWire(val _0: moq.MuxContainerKind)
+data class MuxContainerMp4Chapter(val time: moq.Timestamp, val title: kotlin.String) {
+	fun debug(): kotlin.String
+}
+data class MuxContainerRawWire(val _0: moq.MuxContainerKind)
 data class MuxContainerTsDescriptor(@get:kotlin.jvm.JvmName("getTag") val tag: kotlin.UByte, val data: moq.Bytes) {
 	fun debug(): kotlin.String
 	companion object {}
@@ -751,11 +776,11 @@ enum class EncodeError(internal val value: Int) {
 	fun debug(): kotlin.String
 	companion object {}
 }
-sealed class InvalidPattern {
-	data object EmptySegment : InvalidPattern()
-	data class InvalidSegment(val _0: kotlin.String) : InvalidPattern()
-	data object MultipleGlobstars : InvalidPattern()
-	data object TooManySegments : InvalidPattern()
+sealed class InvalidPrefix {
+	data class Wildcard(val _0: kotlin.String) : InvalidPrefix()
+	data object EmptySegment : InvalidPrefix()
+	data class InvalidSegment(val _0: kotlin.String) : InvalidPrefix()
+	data object TooManySegments : InvalidPrefix()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
@@ -789,6 +814,7 @@ sealed class StreamError {
 	data object Internal : StreamError()
 	data object Cancel : StreamError()
 	data object DeliveryTimeout : StreamError()
+	data object NotSupported : StreamError()
 	data object ControlTimeout : StreamError()
 	data object GoingAway : StreamError()
 	data object TooFarBehind : StreamError()
@@ -801,6 +827,7 @@ sealed class StreamError {
 	data object FrameTooLarge : StreamError()
 	data object GroupTooLarge : StreamError()
 	data object TimestampMismatch : StreamError()
+	data object Skip : StreamError()
 	data object Unauthorized : StreamError()
 	data class App(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UShort) : StreamError() {
 		companion object {}
@@ -821,20 +848,6 @@ enum class Retry(internal val value: Int) {
 	NEVER(2);
 	fun debug(): kotlin.String
 	companion object {}
-}
-enum class IntersectionError(internal val value: Int) {
-	TOO_MANY_PATTERNS(0);
-	final override fun toString(): kotlin.String
-	fun debug(): kotlin.String
-	companion object {}
-}
-sealed class Segment {
-	data class Literal(val _0: kotlin.String) : Segment()
-	data object Wildcard : Segment()
-	data class Partial(val prefix: kotlin.String, val suffix: kotlin.String) : Segment()
-	data object Globstar : Segment()
-	final override fun toString(): kotlin.String
-	fun debug(): kotlin.String
 }
 enum class ClockMissedTickBehavior(internal val value: Int) {
 	BURST(0),
@@ -861,13 +874,6 @@ enum class TokioRestart(internal val value: Int) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioRestart
 	}
 }
-enum class TokioStatus(internal val value: Int) {
-	CONNECTED(0),
-	DISCONNECTED(1),
-	MIGRATING(2);
-	fun debug(): kotlin.String
-	companion object {}
-}
 enum class TokioTransport(internal val value: Int) {
 	QUIC(0),
 	WEB_SOCKET(1),
@@ -883,7 +889,8 @@ enum class TokioTransport(internal val value: Int) {
 enum class PathError(internal val value: Int) {
 	TOO_LONG(0),
 	EMPTY_SEGMENT(1),
-	INVALID_ESCAPE(2);
+	INVALID_ESCAPE(2),
+	TOO_DEEP(3);
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	companion object {}
@@ -970,8 +977,7 @@ enum class StatsRouteClose(internal val value: Int) {
 	MALFORMED(2),
 	ROLE(3),
 	UNASKED(4),
-	REGRESSED(5),
-	OTHER(6);
+	OTHER(5);
 	fun debug(): kotlin.String
 	fun asStr(): kotlin.String
 	companion object {
@@ -1009,6 +1015,14 @@ sealed class TransportLimitsError {
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
+enum class TransportLiveness(internal val value: Int) {
+	LIVE(0),
+	STALE(1);
+	fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TransportLiveness
+	}
+}
 enum class TransportCloseKind(internal val value: Int) {
 	TRANSPORT(0),
 	IDLE_TIMEOUT(1),
@@ -1033,24 +1047,26 @@ enum class TrackCompression(internal val value: Int) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackCompression
 	}
 }
-sealed class TrackAnchor : kotlin.Comparable<TrackAnchor> {
-	data class Relative(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.ULong) : TrackAnchor() {
-		companion object {}
-	}
-	data object Oldest : TrackAnchor()
-	data class Time(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.ULong) : TrackAnchor() {
-		companion object {}
-	}
-	fun debug(): kotlin.String
-	fun partialCompareTo(other: moq.TrackAnchor): kotlin.Int?
-	override fun compareTo(other: moq.TrackAnchor): kotlin.Int
-}
 enum class TrackOrder(internal val value: Int) {
 	ASCENDING(0),
 	DESCENDING(1);
 	fun debug(): kotlin.String
+	fun partialCompareTo(other: moq.TrackOrder): kotlin.Int?
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackOrder
+	}
+}
+sealed class TrackStart : kotlin.Comparable<TrackStart> {
+	data object Oldest : TrackStart()
+	data class Time(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.ULong) : TrackStart() {
+		companion object {}
+	}
+	data class Live(val min: moq.Duration?, val max: moq.Duration?) : TrackStart()
+	fun debug(): kotlin.String
+	fun partialCompareTo(other: moq.TrackStart): kotlin.Int?
+	override fun compareTo(other: moq.TrackStart): kotlin.Int
+	companion object {
+		@kotlin.jvm.JvmStatic val LATEST: moq.TrackStart
 	}
 }
 enum class OriginLink(internal val value: Int) {
@@ -1068,6 +1084,40 @@ enum class OriginRouteKind(internal val value: Int) {
 	END(2),
 	OFFLINE(3),
 	RESTART(4);
+	fun debug(): kotlin.String
+	companion object {}
+}
+enum class HangHealthVerdict(internal val value: Int) {
+	UNKNOWN(0),
+	HEALTHY(1),
+	DEGRADED(2),
+	UNHEALTHY(3);
+	fun debug(): kotlin.String
+	fun partialCompareTo(other: moq.HangHealthVerdict): kotlin.Int?
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthVerdict
+	}
+}
+enum class HangHealthRole(internal val value: Int) {
+	PUBLISHER(0),
+	VIEWER(1);
+	fun debug(): kotlin.String
+	companion object {}
+}
+enum class HangHealthReset(internal val value: Int) {
+	DECREASE(0),
+	REPLACED(1);
+	fun debug(): kotlin.String
+	companion object {}
+}
+enum class HangHealthInput(internal val value: Int) {
+	RTT(0),
+	LOSS(1),
+	HEADROOM(2),
+	SKIPPED(3),
+	LATE(4),
+	ERRORS(5),
+	STALLED(6);
 	fun debug(): kotlin.String
 	companion object {}
 }
@@ -1166,6 +1216,14 @@ sealed class HangCatalogStereo {
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
+enum class HangCatalogOrientation(internal val value: Int) {
+	LANDSCAPE(0),
+	PORTRAIT(1);
+	fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("of_") fun of_(width: kotlin.UInt, height: kotlin.UInt): moq.HangCatalogOrientation?
+	}
+}
 enum class MuxCatalogCatalogFormat(internal val value: Int) {
 	HANG(0),
 	MSF(1);
@@ -1183,16 +1241,6 @@ enum class MuxContainerKind(internal val value: Int) {
 	DATA(2);
 	fun debug(): kotlin.String
 	companion object {}
-}
-sealed class MuxContainerRead {
-	data class Frame(@get:kotlin.jvm.JvmName("getGroup") val group: kotlin.ULong, val frame: moq.MuxContainerFrame) : MuxContainerRead() {
-		companion object {}
-	}
-	data class Gap(val timestamp: moq.Timestamp, val duration: moq.Timestamp) : MuxContainerRead()
-	data class End(@get:kotlin.jvm.JvmName("getGroup") val group: kotlin.ULong, val end: moq.Timestamp) : MuxContainerRead() {
-		companion object {}
-	}
-	fun debug(): kotlin.String
 }
 sealed class MuxContainerReorderError {
 	data class Depth(@get:kotlin.jvm.JvmName("getReorder") val reorder: kotlin.UByte, @get:kotlin.jvm.JvmName("getMax") val max: kotlin.UInt, val codec: kotlin.String) : MuxContainerReorderError() {
@@ -1217,6 +1265,7 @@ enum class MuxImportAudioFormat(internal val value: Int) {
 	MP3(3);
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
+	fun trackSuffix(): kotlin.String
 	companion object {}
 }
 enum class MuxImportContainerFormat(internal val value: Int) {
@@ -1246,14 +1295,15 @@ enum class MuxImportKind(internal val value: Int) {
 }
 enum class MuxImportVideoFormat(internal val value: Int) {
 	AVC1(0),
-	AVC3(1),
+	H264(1),
 	HVC1(2),
-	HEV1(3),
+	H265(3),
 	AV01(4),
 	VP8(5),
 	VP9(6);
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
+	fun trackSuffix(): kotlin.String
 	companion object {}
 }
 sealed class MuxRateTarget {
@@ -1285,13 +1335,6 @@ sealed class TransportMemoryError {
 	data object Closed : TransportMemoryError()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
-}
-enum class TransportPollAcked(internal val value: Int) {
-	DELIVERED(0),
-	UNSUPPORTED(1),
-	SENT(2);
-	fun debug(): kotlin.String
-	companion object {}
 }
 sealed class MuxCatalogMsfError {
 	data class UnresolvableNamespace(val name: kotlin.String, val namespace: kotlin.String) : MuxCatalogMsfError()
@@ -1325,6 +1368,37 @@ enum class MuxCodecFlacError(internal val value: Int) {
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	companion object {}
+}
+sealed class MuxCodecLegacyError {
+	data object Ac3HeaderTooShort : MuxCodecLegacyError()
+	data object Ac3MissingSyncWord : MuxCodecLegacyError()
+	data object Ac3InvalidFrameSizeCode : MuxCodecLegacyError()
+	data class Ac3UnsupportedBsid(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : MuxCodecLegacyError() {
+		companion object {}
+	}
+	data object Ac3ReservedSampleRate : MuxCodecLegacyError()
+	data object Eac3HeaderTooShort : MuxCodecLegacyError()
+	data object Eac3MissingSyncWord : MuxCodecLegacyError()
+	data class Eac3NotEac3Bsid(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : MuxCodecLegacyError() {
+		companion object {}
+	}
+	data object Eac3ReservedStreamType : MuxCodecLegacyError()
+	data object Eac3DependentSubstream : MuxCodecLegacyError()
+	data class Eac3AdditionalSubstream(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : MuxCodecLegacyError() {
+		companion object {}
+	}
+	data class Eac3FrameShorterThanHeader(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.ULong) : MuxCodecLegacyError() {
+		companion object {}
+	}
+	data object Eac3ReservedSampleRate : MuxCodecLegacyError()
+	data object Mp2HeaderTooShort : MuxCodecLegacyError()
+	data object Mp2MissingSync : MuxCodecLegacyError()
+	data object Mp2ReservedVersion : MuxCodecLegacyError()
+	data object Mp2NotLayerIi : MuxCodecLegacyError()
+	data object Mp2ReservedSampleRate : MuxCodecLegacyError()
+	data object Mp2InvalidBitrate : MuxCodecLegacyError()
+	final override fun toString(): kotlin.String
+	fun debug(): kotlin.String
 }
 enum class MuxCodecMp3Error(internal val value: Int) {
 	HEADER_TOO_SHORT(0),
@@ -1456,9 +1530,9 @@ enum class MoqTokioRedirect(internal val value: Int) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioRedirect
 	}
 }
-sealed class MoqQuicRate {
-	data object Unlimited : MoqQuicRate()
-	data class BytesPerSecond(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.ULong) : MoqQuicRate() {
+sealed class KuicRate {
+	data object Unlimited : KuicRate()
+	data class BytesPerSecond(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.ULong) : KuicRate() {
 		companion object {}
 	}
 	fun debug(): kotlin.String
@@ -1494,19 +1568,7 @@ enum class RustlsClientTls12Resumption(internal val value: Int) {
 	fun debug(): kotlin.String
 	companion object {}
 }
-enum class MoqQuicConnectionMuxVersion(internal val value: Int) {
-	Q_MUX00(0),
-	Q_MUX01(1),
-	Q_MUX02(2);
-	fun debug(): kotlin.String
-	fun usesRecords(): kotlin.Boolean
-	fun alpn(): kotlin.String
-	fun prefix(): kotlin.String
-	companion object {
-		@kotlin.jvm.JvmStatic val ALL: kotlin.collections.List<moq.MoqQuicConnectionMuxVersion>
-	}
-}
-enum class MoqSockDemuxDiscard(internal val value: Int) {
+enum class KuicSockDemuxDiscard(internal val value: Int) {
 	STUN(0),
 	UNKNOWN(1),
 	UNCLAIMED(2),
@@ -1514,16 +1576,16 @@ enum class MoqSockDemuxDiscard(internal val value: Int) {
 	fun debug(): kotlin.String
 	fun asStr(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic val ALL: kotlin.collections.List<moq.MoqSockDemuxDiscard>
+		@kotlin.jvm.JvmStatic val ALL: kotlin.collections.List<moq.KuicSockDemuxDiscard>
 	}
 }
-enum class MoqSockUdpEcnCodepoint(internal val value: Int) {
+enum class KuicSockUdpEcnCodepoint(internal val value: Int) {
 	ECT0(2),
 	ECT1(1),
 	CE(3);
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("fromBits") fun fromBits(x: kotlin.UByte): moq.MoqSockUdpEcnCodepoint?
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("fromBits") fun fromBits(x: kotlin.UByte): moq.KuicSockUdpEcnCodepoint?
 	}
 }
 enum class Level(internal val value: Int) {
@@ -1549,6 +1611,7 @@ class Park internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.Waiter
+	fun isNoop(): kotlin.Boolean
 	fun register(list: moq.WaiterList)
 	fun waker(): moq.Waker
 	fun context(): moq.Waker
@@ -1582,19 +1645,19 @@ class Driver internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun debug(): kotlin.String
 	@kotlin.jvm.JvmName("poll-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun poll(now: moq.ClockInstant, waiter: moq.Waiter): moq.ClockInstant?
 }
-class Instance internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Instance> {
+class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Identity> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
-	fun clone(): moq.Instance
+	fun clone(): moq.Identity
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Instance): kotlin.Int?
-	override fun compareTo(other: moq.Instance): kotlin.Int
+	fun partialCompareTo(other: moq.Identity): kotlin.Int?
+	override fun compareTo(other: moq.Identity): kotlin.Int
 	fun asStr(): kotlin.String
 	fun isMinted(): kotlin.Boolean
 	companion object {
-		@kotlin.jvm.JvmStatic fun random(): moq.Instance
+		@kotlin.jvm.JvmStatic fun random(): moq.Identity
 	}
 }
 class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Path> {
@@ -1609,7 +1672,7 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun hasPrefix(prefix: moq.Path): kotlin.Boolean
 	fun stripPrefix(prefix: moq.Path): moq.Path?
 	@kotlin.jvm.JvmName("head") fun head(n: kotlin.ULong): moq.Path?
-	fun parts(): moq.PathPartsIterator
+	fun parts(): moq.Path_PartsIterator
 	fun asStr(): kotlin.String
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
@@ -1624,57 +1687,46 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic fun empty(): moq.Path
 	}
 }
-class Pattern internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Pattern> {
+class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Prefix> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
-	fun clone(): moq.Pattern
+	fun clone(): moq.Prefix
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Pattern): kotlin.Int?
-	override fun compareTo(other: moq.Pattern): kotlin.Int
+	fun partialCompareTo(other: moq.Prefix): kotlin.Int?
+	override fun compareTo(other: moq.Prefix): kotlin.Int
 	fun asStr(): kotlin.String
-	fun segments(): kotlin.collections.List<moq.Segment>
-	fun head(): kotlin.String
-	fun isLiteral(): kotlin.Boolean
-	fun asPrefix(): kotlin.String?
-	fun hasGlobstar(): kotlin.Boolean
+	fun isEmpty(): kotlin.Boolean
 	fun matches(path: kotlin.String): kotlin.Boolean
-	fun contains(other: moq.Pattern): kotlin.Boolean
-	fun overlaps(other: moq.Pattern): kotlin.Boolean
-	fun specificity(): moq.Specificity
-	fun rebase(root: kotlin.String): moq.Patterns
-	@kotlin.jvm.Throws(IntersectionErrorException::class) fun intersect(other: moq.Pattern): moq.Patterns
-	fun captures(matched: moq.Pattern): kotlin.collections.List<moq.Pattern>?
-	@kotlin.jvm.Throws(InvalidPatternException::class) fun rooted(root: kotlin.String): moq.Pattern
+	fun overlaps(path: kotlin.String): kotlin.Boolean
+	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: kotlin.String): moq.Prefix
+	fun rebase(root: kotlin.String): moq.Prefix?
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Pattern
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(InvalidPatternException::class) fun new(segments: kotlin.collections.List<moq.Segment>): moq.Pattern
-		@kotlin.jvm.JvmStatic fun all(): moq.Pattern
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(InvalidPatternException::class) fun literal(path: kotlin.String): moq.Pattern
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(InvalidPatternException::class) fun subtree(path: kotlin.String): moq.Pattern
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Prefix
+		@kotlin.jvm.JvmStatic fun all(): moq.Prefix
 	}
 }
-class Patterns internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Prefixes internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
-	fun clone(): moq.Patterns
+	fun clone(): moq.Prefixes
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun insert(pattern: moq.Pattern): kotlin.Boolean
+	fun insert(prefix: moq.Prefix): kotlin.Boolean
 	fun matches(path: kotlin.String): kotlin.Boolean
-	fun contains(pattern: moq.Pattern): kotlin.Boolean
-	fun covers(other: moq.Patterns): kotlin.Boolean
-	fun overlaps(pattern: moq.Pattern): kotlin.Boolean
-	@kotlin.jvm.Throws(IntersectionErrorException::class) fun intersect(other: moq.Patterns): moq.Patterns
-	fun rebase(root: kotlin.String): moq.Patterns
-	@kotlin.jvm.Throws(InvalidPatternException::class) fun rooted(root: kotlin.String): moq.Patterns
-	fun iter(): moq.PatternsIterIterator
+	fun covers(other: moq.Prefixes): kotlin.Boolean
+	fun overlaps(path: kotlin.String): kotlin.Boolean
+	fun intersect(other: moq.Prefixes): moq.Prefixes
+	fun rebase(root: kotlin.String): moq.Prefixes
+	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: kotlin.String): moq.Prefixes
+	fun iter(): moq.PrefixesIterIterator
 	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
 	fun isEmpty(): kotlin.Boolean
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Patterns
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Patterns
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Prefixes
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Prefixes
+		@kotlin.jvm.JvmStatic fun all(): moq.Prefixes
 	}
 }
 class Server internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -1685,16 +1737,15 @@ class Server internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun withSubscriber(subscribe: moq.OriginProducer): moq.Server
 	fun withAllocator(allocator: moq.BandwidthAllocator): moq.Server
 	fun withStats(stats: moq.StatsSession): moq.Server
-	@kotlin.jvm.JvmName("withLimits-kotlin") fun withLimits(limits: moq.SessionLimits): moq.Server
+	fun withLimits(limits: moq.SessionLimits): moq.Server
 	fun withVersions(versions: moq.Versions): moq.Server
 	fun withImplementation(implementation: kotlin.String): moq.Server
 	fun withTimeout(timeout: moq.Duration?): moq.Server
 	@kotlin.jvm.JvmName("deadline-kotlin") fun deadline(arrived: moq.ClockInstant): moq.ClockInstant?
 	@kotlin.jvm.JvmName("withReceiveWindow") fun withReceiveWindow(window: kotlin.ULong): moq.Server
-	@kotlin.jvm.JvmName("acceptMemorySession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun acceptMemorySession(now: moq.ClockInstant, session: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
-	@kotlin.jvm.JvmName("acceptQmuxSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun acceptQmuxSession(now: moq.ClockInstant, session: moq.QmuxSession): kotlin.Pair<moq.Session, moq.Driver>
-	@kotlin.jvm.JvmName("handshakeMemorySession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun handshakeMemorySession(now: moq.ClockInstant, session: moq.TransportMemorySession): moq.ServerHandshake
-	@kotlin.jvm.JvmName("handshakeQmuxSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun handshakeQmuxSession(now: moq.ClockInstant, session: moq.QmuxSession): moq.ServerHandshake
+	@kotlin.jvm.JvmName("withCost-kotlin") fun withCost(cost: moq.OriginCost): moq.Server
+	@kotlin.jvm.JvmName("acceptSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun acceptSession(now: moq.ClockInstant, session: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
+	@kotlin.jvm.JvmName("handshakeSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun handshakeSession(now: moq.ClockInstant, session: moq.TransportMemorySession): moq.ServerHandshake
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Server
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Server
@@ -1718,6 +1769,9 @@ class Session internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	suspend fun closed(): moq.Error
 	@kotlin.jvm.Throws(ErrorException::class) fun goaway(goaway: moq.GoawayGoaway)
 	fun draining(): moq.GoawayConsumer
+	suspend fun idle()
+	fun liveness(): moq.TransportLiveness?
+	suspend fun livenessChanged(last: moq.TransportLiveness): moq.TransportLiveness?
 	fun auth(): moq.AuthHandle
 }
 class Client internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -1727,7 +1781,7 @@ class Client internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun withPublisherConsumer(publish: moq.OriginConsumer): moq.Client
 	fun withSubscriber(subscribe: moq.OriginProducer): moq.Client
 	fun withStats(stats: moq.StatsSession): moq.Client
-	@kotlin.jvm.JvmName("withLimits-kotlin") fun withLimits(limits: moq.SessionLimits): moq.Client
+	fun withLimits(limits: moq.SessionLimits): moq.Client
 	fun withAllocator(allocator: moq.BandwidthAllocator): moq.Client
 	fun withViewers(viewers: moq.BandwidthViewers): moq.Client
 	fun withVersions(versions: moq.Versions): moq.Client
@@ -1738,8 +1792,7 @@ class Client internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun withImplementation(implementation: kotlin.String): moq.Client
 	@kotlin.jvm.JvmName("withCost-kotlin") fun withCost(cost: moq.OriginCost): moq.Client
 	@kotlin.jvm.JvmName("withPeerNode") fun withPeerNode(node: kotlin.ULong): moq.Client
-	@kotlin.jvm.JvmName("connectMemorySession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun connectMemorySession(now: moq.ClockInstant, session: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
-	@kotlin.jvm.JvmName("connectQmuxSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun connectQmuxSession(now: moq.ClockInstant, session: moq.QmuxSession): kotlin.Pair<moq.Session, moq.Driver>
+	@kotlin.jvm.JvmName("connectSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun connectSession(now: moq.ClockInstant, session: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Client
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Client
@@ -1784,17 +1837,7 @@ class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun iter(): moq.VersionsIterIterator
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Versions
-		@kotlin.jvm.JvmStatic fun all(): moq.Versions
 	}
-}
-class Specificity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Specificity> {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.Specificity
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Specificity): kotlin.Int?
-	override fun compareTo(other: moq.Specificity): kotlin.Int
 }
 class ClockClock internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -1804,6 +1847,7 @@ class ClockClock internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	override fun hashCode(): kotlin.Int
 	@kotlin.jvm.JvmName("now-kotlin") fun now(): moq.ClockInstant
 	@kotlin.jvm.JvmName("wall-kotlin") fun wall(): moq.ClockWall
+	fun suspended(): moq.Duration
 	companion object {
 		@kotlin.jvm.JvmStatic fun current(): moq.ClockClock
 	}
@@ -1841,8 +1885,11 @@ class ClockManual internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun clone(): moq.ClockManual
 	@kotlin.jvm.JvmName("now-kotlin") fun now(): moq.ClockInstant
 	@kotlin.jvm.JvmName("wall-kotlin") fun wall(): moq.ClockWall
+	fun suspended(): moq.Duration
 	fun advance(duration: moq.Duration)
 	@kotlin.jvm.JvmName("stepWall-kotlin") fun stepWall(wall: moq.ClockWall)
+	fun setDrift(ppm: kotlin.Int)
+	fun suspend(duration: moq.Duration)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ClockManual
 		@kotlin.jvm.JvmStatic @get:kotlin.jvm.JvmName("getWALLSTART-kotlin") val WALLSTART: moq.ClockWall
@@ -1918,10 +1965,10 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: moq.Bytes): moq.HangCatalog
 	}
 }
-class HangCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
-	fun clone(): moq.HangCatalogExtra
+	fun clone(): moq.HangCatalog_Extra
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	val videoGet: moq.HangCatalogVideo
@@ -1942,8 +1989,8 @@ class HangCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : 
 	fun echoSet(value: moq.HangCatalogEcho?)
 	val includeGet: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogInclude>>
 	fun includeSet(value: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogInclude>>)
-	val extGet: moq.MuxCatalogHangExtra
-	fun extSet(value: moq.MuxCatalogHangExtra)
+	val extGet: moq.HangCatalog_Extra_
+	fun extSet(value: moq.HangCatalog_Extra_)
 	val skippedGet: moq.HangCatalogSkipped
 	fun skippedSet(value: moq.HangCatalogSkipped)
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
@@ -1952,9 +1999,9 @@ class HangCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.Throws(HangErrorException::class) fun toVec(): moq.Bytes
 	@kotlin.jvm.Throws(HangErrorException::class) fun toWriter(writer: moq.Bytes)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogExtra
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: moq.Bytes): moq.HangCatalogExtra
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: moq.Bytes): moq.HangCatalogExtra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: moq.Bytes): moq.HangCatalog_Extra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: moq.Bytes): moq.HangCatalog_Extra
 	}
 }
 class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -2073,10 +2120,10 @@ class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun catalogExt(format: moq.MuxCatalogCatalogFormat): moq.MuxCatalogConsumerExt
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun catalogUnit(format: moq.MuxCatalogCatalogFormat): moq.MuxCatalogConsumer
 	fun resolveReference(rel: moq.PathRelative?): moq.Path?
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun resolve(rel: moq.PathRelative?, instance: moq.Instance?): moq.BroadcastConsumer
-	@kotlin.jvm.Throws(MuxErrorException::class) fun bind(rel: moq.PathRelative?, instance: moq.Instance?): moq.MuxBinding
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun subscribeTrack(rel: moq.PathRelative?, instance: moq.Instance?, name: kotlin.String): moq.TrackSubscriber
-	@kotlin.jvm.Throws(MuxErrorException::class) fun follow(rel: moq.PathRelative?, instance: moq.Instance?): moq.MuxFollowInstances
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun resolve(rel: moq.PathRelative?): moq.BroadcastConsumer
+	@kotlin.jvm.Throws(MuxErrorException::class) fun bind(rel: moq.PathRelative?): moq.MuxBinding
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun subscribeTrack(rel: moq.PathRelative?, name: kotlin.String): moq.TrackSubscriber
+	@kotlin.jvm.Throws(MuxErrorException::class) fun follow(rel: moq.PathRelative?): moq.MuxFollowIdentities
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(origin: moq.OriginConsumer, broadcast: moq.BroadcastConsumer): moq.MuxSource
 	}
@@ -2127,28 +2174,45 @@ class TokioClient internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun withPublisherProducer(publish: moq.OriginProducer): moq.TokioClient
 	fun withPublisherConsumer(publish: moq.OriginConsumer): moq.TokioClient
 	fun withSubscriber(subscribe: moq.OriginProducer): moq.TokioClient
-	@kotlin.jvm.JvmName("withLimits-kotlin") fun withLimits(limits: moq.SessionLimits): moq.TokioClient
+	fun withLimits(limits: moq.SessionLimits): moq.TokioClient
 	fun withStats(stats: moq.StatsSession): moq.TokioClient
-	@kotlin.jvm.JvmName("withCost") fun withCost(cost: kotlin.ULong): moq.TokioClient
+	@kotlin.jvm.JvmName("withCost-kotlin") fun withCost(cost: moq.OriginCost): moq.TokioClient
 	@kotlin.jvm.JvmName("withPeerNode") fun withPeerNode(node: kotlin.ULong): moq.TokioClient
 	fun withToken(token: moq.SetupToken): moq.TokioClient
+	fun withTokens(tokens: kotlin.collections.List<moq.AuthToken>): moq.TokioClient
+	fun withDials(dials: moq.ReconnectDialsError): moq.TokioClient
 	fun withReconnect(reconnect: kotlin.Boolean): moq.TokioClient
 	fun withRestart(restart: moq.TokioRestart): moq.TokioClient
-	fun connect(addrs: moq.MoqTokioAddrs): moq.TokioConnection
+	fun connect(addrs: moq.MoqTokioAddrs): moq.TokioConnecting
 	suspend fun close_()
-	fun publish(origin: moq.OriginConsumer): moq.TokioConnection?
-	fun consume(origin: moq.OriginProducer): moq.TokioConnection?
+	fun publish(origin: moq.OriginConsumer): moq.TokioConnecting?
+	fun consume(origin: moq.OriginProducer): moq.TokioConnecting?
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(TokioErrorException::class) fun new(config: moq.TokioClientConfig): moq.TokioClient
 	}
 }
+class TokioConnecting internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun clone(): moq.TokioConnecting
+	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun pollEstablished(): moq.TokioConnection
+	fun abort(err: moq.Error)
+	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun close_()
+	fun monitor(): moq.TokioConnectionMonitor
+	fun allocator(): moq.BandwidthAllocator
+	fun sendBandwidth(): moq.BandwidthConsumer
+	fun recvBandwidth(): moq.BandwidthConsumer
+	fun viewers(): moq.BandwidthViewers
+	fun tokens(): moq.AuthTokens
+	fun auth(): moq.AuthHandle
+}
 class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun debug(): kotlin.String
 	fun clone(): moq.TokioConnection
 	fun abort(err: moq.Error)
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun close_()
-	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun established(): moq.TokioConnection
-	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun status(): moq.TokioStatus
+	fun hold(): moq.MoqTokioHold
+	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun drain(timeout: moq.Duration)
 	fun connected(): kotlin.Boolean
 	@kotlin.jvm.JvmName("connects") fun connects(): kotlin.ULong
 	fun version(): moq.Version?
@@ -2193,7 +2257,7 @@ class TokioServer internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun acceptHealth(): kotlin.collections.List<moq.MoqTokioAcceptHealth>
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun bind(): moq.TokioServerListener
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun listen(): moq.TokioServerListener
-	@kotlin.jvm.Throws(TokioErrorException::class) fun localAddr(): moq.SocketAddr
+	fun localAddr(): moq.SocketAddr?
 	fun websocketLocalAddr(): moq.SocketAddr?
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(TokioErrorException::class) fun new(config: moq.TokioServerConfig): moq.TokioServer
@@ -2228,12 +2292,12 @@ class AuthGrant internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun clone(): moq.AuthGrant
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	val publishGet: moq.Patterns
-	fun publishSet(value: moq.Patterns)
-	val subscribeGet: moq.Patterns
-	fun subscribeSet(value: moq.Patterns)
-	@get:kotlin.jvm.JvmName("getExpiresGet") val expiresGet: moq.ClockInstant?
-	@kotlin.jvm.JvmName("expiresSet") fun expiresSet(value: moq.ClockInstant?)
+	val publishGet: moq.Prefixes
+	fun publishSet(value: moq.Prefixes)
+	val subscribeGet: moq.Prefixes
+	fun subscribeSet(value: moq.Prefixes)
+	@get:kotlin.jvm.JvmName("getExpiresGet") val expiresGet: moq.ClockWall?
+	@kotlin.jvm.JvmName("expiresSet") fun expiresSet(value: moq.ClockWall?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.AuthGrant
 		@kotlin.jvm.JvmStatic fun all(): moq.AuthGrant
@@ -2371,6 +2435,24 @@ class ReconnectConfig internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ReconnectConfig
 	}
 }
+class ReconnectDialError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun url(): moq.Url
+	fun failure(): moq.TokioError?
+	fun present(tokens: kotlin.collections.List<moq.AuthToken>)
+	fun fail(err: moq.TokioError)
+}
+class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun clone(): moq.ReconnectDialsError
+	suspend fun next(): moq.ReconnectDialError?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.ReconnectDialError>
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ReconnectDialsError
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.ReconnectDialsError
+	}
+}
 class ServerHandshake internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun path(): kotlin.String
@@ -2385,26 +2467,12 @@ class ServerHandshake internal constructor(raw: Long, lent: Boolean = false) : A
 	fun withSubscriber(subscribe: moq.OriginProducer): moq.ServerHandshake
 	@kotlin.jvm.JvmName("withPeerNode") fun withPeerNode(node: kotlin.ULong): moq.ServerHandshake
 	fun withStats(stats: moq.StatsSession): moq.ServerHandshake
-	@kotlin.jvm.JvmName("withLimits-kotlin") fun withLimits(limits: moq.SessionLimits): moq.ServerHandshake
+	fun withLimits(limits: moq.SessionLimits): moq.ServerHandshake
+	@kotlin.jvm.JvmName("withCost-kotlin") fun withCost(cost: moq.OriginCost): moq.ServerHandshake
 	@kotlin.jvm.JvmName("withReceiveWindow") fun withReceiveWindow(window: kotlin.ULong): moq.ServerHandshake
 	suspend fun expired()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun ok(): kotlin.Pair<moq.Session, moq.Driver>
 	fun close_(err: moq.Error)
-}
-class ServerAdmission internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.ServerAdmission
-	fun enter(): moq.ServerAdmitted?
-	fun drain()
-	@kotlin.jvm.JvmName("close_-kotlin") suspend fun close_(): moq.ClockInstant
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ServerAdmission
-	}
-}
-class ServerAdmitted internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
 }
 class SessionStats internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2430,10 +2498,30 @@ class SessionStats internal constructor(raw: Long, lent: Boolean = false) : Auto
 	@kotlin.jvm.JvmName("packetsLostSet") fun packetsLostSet(value: kotlin.ULong?)
 	@get:kotlin.jvm.JvmName("getStreamsEvictedGet") val streamsEvictedGet: kotlin.ULong?
 	@kotlin.jvm.JvmName("streamsEvictedSet") fun streamsEvictedSet(value: kotlin.ULong?)
+	@get:kotlin.jvm.JvmName("getCreditStallsGet") val creditStallsGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("creditStallsSet") fun creditStallsSet(value: kotlin.ULong?)
+	val creditStalledGet: moq.Duration?
+	fun creditStalledSet(value: moq.Duration?)
+	val ageGet: moq.Duration?
+	fun ageSet(value: moq.Duration?)
 	@get:kotlin.jvm.JvmName("getDatagramsUnroutedGet") val datagramsUnroutedGet: kotlin.ULong?
 	@kotlin.jvm.JvmName("datagramsUnroutedSet") fun datagramsUnroutedSet(value: kotlin.ULong?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.SessionStats
+	}
+}
+class SessionLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.SessionLimits
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	@get:kotlin.jvm.JvmName("getAnnouncesGet") val announcesGet: kotlin.ULong
+	@kotlin.jvm.JvmName("announcesSet") fun announcesSet(value: kotlin.ULong)
+	@get:kotlin.jvm.JvmName("getLiveEdgesGet") val liveEdgesGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("liveEdgesSet") fun liveEdgesSet(value: kotlin.ULong?)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.SessionLimits
 	}
 }
 class StatsTier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -2488,8 +2576,24 @@ class StatsTrafficEntry internal constructor(raw: Long, lent: Boolean = false) :
 	fun publisherSet(value: moq.StatsTraffic)
 	val subscriberGet: moq.StatsTraffic
 	fun subscriberSet(value: moq.StatsTraffic)
+	val announcedGet: moq.StatsAnnounced
+	fun announcedSet(value: moq.StatsAnnounced)
 	val closedGet: kotlin.Boolean
 	fun closedSet(value: kotlin.Boolean)
+}
+class StatsAnnounced internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.StatsAnnounced
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	@get:kotlin.jvm.JvmName("getPublisherGet") val publisherGet: moq.ClockWall?
+	@kotlin.jvm.JvmName("publisherSet") fun publisherSet(value: moq.ClockWall?)
+	@get:kotlin.jvm.JvmName("getSubscriberGet") val subscriberGet: moq.ClockWall?
+	@kotlin.jvm.JvmName("subscriberSet") fun subscriberSet(value: moq.ClockWall?)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsAnnounced
+	}
 }
 class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2497,6 +2601,8 @@ class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): moq.StatsSessionEntry
 	val tierGet: moq.StatsTier
 	fun tierSet(value: moq.StatsTier)
+	val rootGet: moq.Path
+	fun rootSet(value: moq.Path)
 	val labelGet: moq.Path
 	fun labelSet(value: moq.Path)
 	val presenceGet: moq.StatsPresence
@@ -2508,9 +2614,12 @@ class StatsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsConfig
-	val excludeGet: moq.Patterns
-	fun excludeSet(value: moq.Patterns)
-	fun withExclude(pattern: moq.Pattern): moq.StatsConfig
+	val excludeGet: moq.Prefixes
+	fun excludeSet(value: moq.Prefixes)
+	val excludeRootedGet: moq.Prefixes
+	fun excludeRootedSet(value: moq.Prefixes)
+	fun withExclude(prefix: moq.Prefix): moq.StatsConfig
+	fun withExcludeRooted(prefix: moq.Prefix): moq.StatsConfig
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsConfig
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.StatsConfig
@@ -2534,7 +2643,7 @@ class StatsHandle internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun clone(): moq.StatsHandle
 	fun refuse(refusal: moq.StatsRefusal)
 	fun session(session: moq.StatsSessionInfo): moq.StatsSession
-	fun request(label: moq.Path): moq.StatsSession
+	fun request(request: moq.StatsSessionInfo): moq.StatsSession
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsHandle
 	}
@@ -2557,6 +2666,9 @@ class StatsSessionInfo internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): moq.StatsSessionInfo
 	val labelGet: moq.Path
 	fun labelSet(value: moq.Path)
+	val rootGet: moq.Path
+	fun rootSet(value: moq.Path)
+	fun withRoot(root: moq.Path): moq.StatsSessionInfo
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: moq.Path): moq.StatsSessionInfo
 	}
@@ -2593,6 +2705,17 @@ class TransportWire internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.JvmName("receivedBytes") fun receivedBytes(): kotlin.ULong
 	@kotlin.jvm.JvmName("setSentBytes") fun setSentBytes(total: kotlin.ULong)
 	@kotlin.jvm.JvmName("setReceivedBytes") fun setReceivedBytes(total: kotlin.ULong)
+	@kotlin.jvm.JvmName("lostBytes") fun lostBytes(): kotlin.ULong
+	@kotlin.jvm.JvmName("setLostBytes") fun setLostBytes(total: kotlin.ULong)
+	fun cwndBlocked(): moq.Duration
+	fun pacingBlocked(): moq.Duration
+	fun setCongestionBlocked(cwnd: moq.Duration, pacing: moq.Duration)
+	@kotlin.jvm.JvmName("creditStalls") fun creditStalls(): kotlin.ULong
+	fun creditStalled(): moq.Duration
+	@kotlin.jvm.JvmName("setCreditStalls") fun setCreditStalls(stalls: kotlin.ULong, stalled: moq.Duration)
+	fun creditHeldReaders(): moq.Duration
+	fun creditHeldEvicted(): moq.Duration
+	fun setCreditHeld(readers: moq.Duration, evicted: moq.Duration)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TransportWire
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.TransportWire
@@ -2714,6 +2837,7 @@ class BroadcastConsumer internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(ErrorException::class) fun tracks(): moq.BroadcastTracks
 	fun info(): moq.BroadcastInfo
 	@kotlin.jvm.Throws(ErrorException::class) fun track(name: kotlin.String): moq.TrackConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun meta(name: kotlin.String): moq.MetaConsumer
 	@kotlin.jvm.Throws(ErrorException::class) fun datagrams(name: kotlin.String): moq.DatagramConsumer
 	fun isClosed(): kotlin.Boolean
 	suspend fun closed()
@@ -2735,8 +2859,8 @@ class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun cacheDurationSet(value: moq.Duration?)
 	val pathGet: moq.Path
 	fun pathSet(value: moq.Path)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
+	val identityGet: moq.Identity?
+	fun identitySet(value: moq.Identity?)
 	fun produce(): moq.BroadcastProducer
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.BroadcastInfo
@@ -2748,11 +2872,11 @@ class BroadcastProducer internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): moq.BroadcastProducer
 	fun info(): moq.BroadcastInfo
 	fun demand(): moq.BroadcastDemand
-	@kotlin.jvm.Throws(ErrorException::class) fun createTrack(name: kotlin.String, info: moq.TrackInfo?): moq.TrackProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun createDatagrams(name: kotlin.String, info: moq.DatagramInfo): moq.DatagramProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun reserveTrack(name: kotlin.String): moq.TrackRequest
-	@kotlin.jvm.Throws(ErrorException::class) fun reserveUnlistedTrack(name: kotlin.String): moq.TrackRequest
-	@kotlin.jvm.Throws(ErrorException::class) fun uniqueTrack(suffix: kotlin.String, info: moq.TrackInfo?): moq.TrackProducer
+	fun createTrack(name: kotlin.String, info: moq.TrackInfo?): moq.TrackProducer?
+	fun createDatagrams(name: kotlin.String, info: moq.DatagramInfo): moq.DatagramProducer?
+	fun reserveTrack(name: kotlin.String): moq.TrackRequest?
+	fun reserveUnlistedTrack(name: kotlin.String): moq.TrackRequest?
+	fun uniqueTrack(suffix: kotlin.String, info: moq.TrackInfo?): moq.TrackProducer
 	fun uniqueName(suffix: kotlin.String): kotlin.String
 	fun requests(): moq.BroadcastRequests
 	fun consume(): moq.BroadcastConsumer
@@ -2812,6 +2936,7 @@ class CachePool internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun clone(): moq.CachePool
 	@kotlin.jvm.JvmName("capacity") fun capacity(): kotlin.ULong?
 	@kotlin.jvm.JvmName("used") fun used(): kotlin.ULong
+	@kotlin.jvm.JvmName("pinned") fun pinned(): kotlin.ULong
 	@kotlin.jvm.JvmName("resize") fun resize(capacity: kotlin.ULong?)
 	fun expiry(): moq.Duration?
 	@kotlin.jvm.JvmName("poll-kotlin") fun poll(now: moq.ClockInstant, waiter: moq.Waiter): moq.ClockInstant?
@@ -2833,8 +2958,7 @@ class DatagramProducer internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): moq.DatagramProducer
 	fun name(): kotlin.String
 	fun info(): moq.DatagramInfo
-	@kotlin.jvm.JvmName("append") @kotlin.jvm.Throws(ErrorException::class) fun append(timestamp: moq.Timestamp, payload: moq.Bytes): kotlin.ULong
-	@kotlin.jvm.Throws(ErrorException::class) fun insert(datagram: moq.DatagramDatagram)
+	@kotlin.jvm.Throws(ErrorException::class) fun write(datagram: moq.DatagramDatagram)
 	fun consume(): moq.DatagramConsumer
 	fun finish()
 	fun abort(err: moq.Error)
@@ -2880,22 +3004,9 @@ class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.JvmName("remaining") fun remaining(): kotlin.ULong
 	@kotlin.jvm.Throws(ErrorException::class) fun write(chunk: moq.Bytes)
 	@kotlin.jvm.Throws(ErrorException::class) fun finish(): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
+	fun abort()
 	@get:kotlin.jvm.JvmName("getSizeGet") val sizeGet: kotlin.ULong
 	val timestampGet: moq.Timestamp
-}
-class FrameFrame internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.FrameFrame
-	val timestampGet: moq.Timestamp
-	fun timestampSet(value: moq.Timestamp)
-	val payloadGet: moq.Bytes
-	fun payloadSet(value: moq.Bytes)
-	@kotlin.jvm.JvmName("arrived-kotlin") fun arrived(): moq.ClockInstant
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: moq.Bytes): moq.FrameFrame
-	}
 }
 class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2908,14 +3019,15 @@ class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("timescale") fun timescale(): moq.Timescale?
-	@kotlin.jvm.JvmName("startAt") @kotlin.jvm.Throws(ErrorException::class) fun startAt(index: kotlin.ULong)
-	@kotlin.jvm.Throws(ErrorException::class) fun writeFrame(timestamp: moq.Timestamp, data: moq.Bytes)
+	@kotlin.jvm.Throws(ErrorException::class) fun writeFrame(frame: moq.FrameFrame)
 	@kotlin.jvm.Throws(ErrorException::class) fun createFrame(frame: moq.FrameInfo): moq.FrameProducer
 	@kotlin.jvm.JvmName("finishAt") @kotlin.jvm.Throws(ErrorException::class) fun finishAt(end: kotlin.ULong): moq.GroupFinished
 	@kotlin.jvm.Throws(ErrorException::class) fun finish(): moq.GroupFinished
-	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
+	fun abort()
+	fun skip()
 	suspend fun ready(frame: moq.FrameInfo)
 	@kotlin.jvm.JvmName("frameCount") fun frameCount(): kotlin.ULong
+	fun latest(): moq.Timestamp?
 	fun consume(): moq.GroupConsumer
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun demand(): moq.GroupDemand
@@ -2923,7 +3035,6 @@ class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 }
 class GroupFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
 	@kotlin.jvm.JvmName("frameCount") fun frameCount(): kotlin.ULong
 	fun consume(): moq.GroupConsumer
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
@@ -2940,7 +3051,7 @@ class GroupConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	override fun close()
 	fun clone(): moq.GroupConsumer
 	@kotlin.jvm.JvmName("timescale") fun timescale(): moq.Timescale?
-	@kotlin.jvm.JvmName("arrived-kotlin") fun arrived(): moq.ClockInstant
+	@kotlin.jvm.JvmName("created-kotlin") fun created(): moq.ClockInstant
 	@kotlin.jvm.JvmName("index") fun index(): kotlin.ULong
 	fun withRange(frames: moq.BoundsU64): moq.GroupConsumer
 	@kotlin.jvm.JvmName("skipTo") fun skipTo(index: kotlin.ULong)
@@ -2957,13 +3068,34 @@ class GroupFetch internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun clone(): moq.GroupFetch
 	val priorityGet: kotlin.Byte
 	fun prioritySet(value: kotlin.Byte)
-	val maxDelayGet: moq.Duration?
-	fun maxDelaySet(value: moq.Duration?)
 	fun withPriority(priority: kotlin.Byte): moq.GroupFetch
-	fun withMaxDelay(maxDelay: moq.Duration): moq.GroupFetch
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.GroupFetch
 	}
+}
+class MetaSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun info(): moq.TrackInfo
+	fun name(): kotlin.String
+	fun broadcast(): moq.BroadcastInfo
+	fun control(): moq.TrackControl
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun recvGroup(): moq.MetaGroup?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): moq.TrackPosition
+	@kotlin.jvm.Throws(ErrorException::class) fun update(subscription: moq.TrackSubscription)
+}
+class MetaGroup internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	@kotlin.jvm.JvmName("index") fun index(): kotlin.ULong
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun nextHeader(): moq.FrameInfo?
+	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
+}
+class MetaConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun clone(): moq.MetaConsumer
+	fun name(): kotlin.String
+	fun broadcast(): moq.BroadcastInfo
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun subscribe(subscription: moq.TrackSubscription?): moq.MetaSubscriber
 }
 class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2971,7 +3103,6 @@ class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
 	fun requests(): moq.TrackRequests
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
 	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun consume(): moq.TrackConsumer
@@ -2981,8 +3112,14 @@ class TrackRequests internal constructor(raw: Long, lent: Boolean = false) : Aut
 	override fun close()
 	fun clone(): moq.TrackRequests
 	fun name(): kotlin.String
-	@kotlin.jvm.Throws(ErrorException::class) suspend fun requestedFill(): moq.TrackFill
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun requestedFill(): moq.TrackFillGroups
 	fun demand(): moq.TrackDemand
+	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun claimGroup(frame: moq.FrameFrame): moq.GroupProducer?
+	@kotlin.jvm.Throws(ErrorException::class) fun createFrame(frame: moq.FrameInfo): moq.FrameProducer
+	@kotlin.jvm.JvmName("hasGroup") fun hasGroup(start: kotlin.ULong): kotlin.Boolean
+	fun dropGroups(groups: moq.RangeU64)
+	fun skipGroups(groups: moq.RangeU64)
 }
 class TrackDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -3003,15 +3140,14 @@ class TrackSubscriber internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun recvGroup(): moq.GroupConsumer?
 	fun ordered(): moq.TrackOrdered
 	fun isClone(other: moq.TrackSubscriber): kotlin.Boolean
-	@kotlin.jvm.JvmName("start") suspend fun start(): kotlin.ULong?
 	@kotlin.jvm.JvmName("floor") fun floor(): kotlin.ULong?
-	@kotlin.jvm.JvmName("nextInRange") fun nextInRange(from: kotlin.ULong): kotlin.ULong?
 	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): moq.TrackPosition
 	fun withRange(groups: moq.BoundsU64): moq.TrackSubscriber
 	fun subscription(): moq.TrackSubscription
 	@kotlin.jvm.Throws(ErrorException::class) fun update(subscription: moq.TrackSubscription)
 	suspend fun largest(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun newestGroup(): moq.GroupConsumer?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun refresh()
 }
 class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -3019,7 +3155,8 @@ class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun info(): moq.TrackInfo
 	fun name(): kotlin.String
 	fun broadcast(): moq.BroadcastInfo
-	@kotlin.jvm.Throws(ErrorException::class) suspend fun nextGroup(): moq.TrackItem?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun nextGroup(): moq.GroupConsumer?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun nextItem(): moq.TrackItem?
 	fun control(): moq.TrackControl
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun refresh()
 	fun subscription(): moq.TrackSubscription
@@ -3031,7 +3168,6 @@ class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : Auto
 }
 class TrackItem internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	fun group(): moq.GroupConsumer?
 }
 class TrackRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -3093,17 +3229,15 @@ class TrackProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun name(): kotlin.String
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun writeFrame(timestamp: moq.Timestamp, frame: moq.Bytes)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun writeFrame(frame: moq.FrameFrame)
 	@kotlin.jvm.Throws(ErrorException::class) fun finish(): moq.TrackFinished
 	@kotlin.jvm.Throws(ErrorException::class) fun fail(err: moq.Error): moq.TrackFinished
 	@kotlin.jvm.Throws(ErrorException::class) fun finishAt(end: moq.TrackPosition)
-	@kotlin.jvm.JvmName("startAt") @kotlin.jvm.Throws(ErrorException::class) fun startAt(key: kotlin.ULong?)
-	fun skipGroups(groups: moq.RangeU64)
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(TrackProducerException::class) fun abortUnwanted(err: moq.Error)
+	fun abandon()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
 	fun largest(): moq.TrackPosition?
@@ -3146,24 +3280,30 @@ class TrackSubscription internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): moq.TrackSubscription
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	val priorityGet: kotlin.Byte
-	fun prioritySet(value: kotlin.Byte)
-	val delayGet: moq.TrackDelay
-	fun delaySet(value: moq.TrackDelay)
 	val rangesGet: kotlin.collections.List<moq.TrackRange>
 	fun rangesSet(value: kotlin.collections.List<moq.TrackRange>)
-	val orderGet: moq.TrackOrder
-	fun orderSet(value: moq.TrackOrder)
-	fun withPriority(priority: kotlin.Byte): moq.TrackSubscription
-	fun withDelay(delay: moq.TrackDelay): moq.TrackSubscription
 	fun withRanges(ranges: kotlin.collections.List<moq.TrackRange>): moq.TrackSubscription
-	fun withOrder(order: moq.TrackOrder): moq.TrackSubscription
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackSubscription
 	}
 }
-class TrackFill internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackFillGroups internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun clone(): moq.TrackFillGroups
+	fun start(): moq.TrackPosition
+	@kotlin.jvm.JvmName("floor") fun floor(): kotlin.ULong
+	fun isTimeStart(): kotlin.Boolean
+	@kotlin.jvm.JvmName("frameStart") fun frameStart(key: kotlin.ULong): kotlin.ULong
+	@kotlin.jvm.JvmName("end") fun end(): kotlin.ULong
+	fun priority(): kotlin.Byte
+	fun order(): moq.TrackOrder
+	@kotlin.jvm.JvmName("accept") @kotlin.jvm.Throws(ErrorException::class) fun accept(key: kotlin.ULong, info: moq.TrackInfo?): moq.GroupProducer?
+	fun dropGroups(groups: moq.RangeU64)
+	fun refuseGroups(groups: moq.RangeU64, err: moq.Error)
+	@kotlin.jvm.JvmName("isWanted") fun isWanted(key: kotlin.ULong): kotlin.Boolean
+	@kotlin.jvm.JvmName("unwanted") suspend fun unwanted(key: kotlin.ULong)
+	@kotlin.jvm.JvmName("wanted") fun wanted(): kotlin.ULong?
+	@kotlin.jvm.JvmName("wantedChanged") suspend fun wantedChanged(): kotlin.ULong?
 }
 class OriginFollowing internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -3172,7 +3312,7 @@ class OriginFollowing internal constructor(raw: Long, lent: Boolean = false) : A
 class OriginClaim internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.OriginClaim
-	fun instance(): moq.Instance
+	fun identity(): moq.Identity
 	@kotlin.jvm.Throws(ErrorException::class) fun announce()
 	fun withdraw()
 	fun isAnnounced(): kotlin.Boolean
@@ -3184,23 +3324,23 @@ class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : Auto
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.OriginConfig
-	@get:kotlin.jvm.JvmName("getNodeGet") val nodeGet: kotlin.ULong
-	@kotlin.jvm.JvmName("nodeSet") fun nodeSet(value: kotlin.ULong)
 	@get:kotlin.jvm.JvmName("getMaxHopsGet") val maxHopsGet: kotlin.ULong
 	@kotlin.jvm.JvmName("maxHopsSet") fun maxHopsSet(value: kotlin.ULong)
 	val poolGet: moq.CachePool
 	fun poolSet(value: moq.CachePool)
 	val cacheDurationGet: moq.Duration?
 	fun cacheDurationSet(value: moq.Duration?)
+	val proxyGet: kotlin.Boolean
+	fun proxySet(value: kotlin.Boolean)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.OriginConfig
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(node: kotlin.ULong): moq.OriginConfig
 	}
 }
 class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.OriginConsumer
 	@kotlin.jvm.JvmName("node") fun node(): kotlin.ULong
+	fun local(): moq.OriginConsumer
 	fun withHidden(hidden: kotlin.Boolean): moq.OriginConsumer
 	fun covering(): moq.OriginConsumer
 	@kotlin.jvm.Throws(ErrorException::class) fun exclude(prefix: kotlin.String): moq.OriginConsumer
@@ -3208,11 +3348,11 @@ class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun announced(): moq.AnnounceConsumer
 	fun routes(): moq.OriginRoutes
 	fun consume(): moq.OriginConsumer
-	@kotlin.jvm.Throws(ErrorException::class) fun follow(path: kotlin.String, instance: moq.Instance?): moq.OriginFollowing
-	@kotlin.jvm.Throws(ErrorException::class) fun scope(root: kotlin.String, patterns: moq.Patterns): moq.OriginConsumer
-	@kotlin.jvm.Throws(ErrorException::class) suspend fun request(path: kotlin.String, instance: moq.Instance?): moq.BroadcastConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun follow(path: kotlin.String, identity: moq.Identity?): moq.OriginFollowing
+	@kotlin.jvm.Throws(ErrorException::class) fun scope(root: kotlin.String, prefixes: moq.Prefixes): moq.OriginConsumer
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun request(path: kotlin.String, identity: moq.Identity?): moq.BroadcastConsumer
 	fun root(): moq.Path
-	fun allowed(): moq.Patterns
+	fun allowed(): moq.Prefixes
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(path: kotlin.String): moq.Path
 }
 class OriginDriver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -3225,18 +3365,17 @@ class OriginProducer internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun withStats(session: moq.StatsSession): moq.OriginProducer
 	fun withLink(link: moq.OriginLink): moq.OriginProducer
 	@kotlin.jvm.JvmName("withPriority-kotlin") fun withPriority(priority: moq.OriginPriority): moq.OriginProducer
-	fun withProxy(proxy: kotlin.Boolean): moq.OriginProducer
 	fun config(): moq.OriginConfig
 	@kotlin.jvm.JvmName("node") fun node(): kotlin.ULong
 	@kotlin.jvm.JvmName("isOwn") fun isOwn(id: kotlin.ULong): kotlin.Boolean
 	@kotlin.jvm.Throws(ErrorException::class) fun route(path: kotlin.String, options: moq.OriginRouteOptions): moq.OriginRoute
 	@kotlin.jvm.Throws(ErrorException::class) fun claim(prefix: kotlin.String, options: moq.OriginRouteOptions): moq.OriginClaim
-	@kotlin.jvm.Throws(ErrorException::class) fun scope(root: kotlin.String, patterns: moq.Patterns): moq.OriginProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun scope(root: kotlin.String, prefixes: moq.Prefixes): moq.OriginProducer
 	@kotlin.jvm.Throws(ErrorException::class) fun exclude(prefix: kotlin.String): moq.OriginProducer
 	@kotlin.jvm.Throws(ErrorException::class) fun mount(at: kotlin.String, target: kotlin.String): moq.OriginProducer
 	fun consume(): moq.OriginConsumer
 	fun root(): moq.Path
-	fun allowed(): moq.Patterns
+	fun allowed(): moq.Prefixes
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(path: kotlin.String): moq.Path
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(config: moq.OriginConfig): kotlin.Pair<moq.OriginProducer, moq.OriginDriver>
@@ -3249,12 +3388,13 @@ class OriginRequest internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun serveProducer(broadcast: moq.BroadcastProducer)
 	fun serveConsumer(broadcast: moq.BroadcastConsumer)
 	fun reject(err: moq.Error)
+	suspend fun unwanted()
 }
 class OriginRoute internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.OriginRoute
 	fun broadcast(): moq.BroadcastProducer
-	fun instance(): moq.Instance
+	fun identity(): moq.Identity
 	@kotlin.jvm.Throws(ErrorException::class) fun announce()
 	fun withdraw()
 	fun isAnnounced(): kotlin.Boolean
@@ -3267,9 +3407,10 @@ class OriginRouteInfo internal constructor(raw: Long, lent: Boolean = false) : A
 	fun clone(): moq.OriginRouteInfo
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun instance(): moq.Instance
+	fun identity(): moq.Identity
 	@kotlin.jvm.JvmName("cost-kotlin") fun cost(): moq.OriginCost
 	fun available(): kotlin.Boolean
+	fun draining(): kotlin.Boolean
 }
 class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -3277,7 +3418,7 @@ class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) 
 	fun clone(): moq.OriginRouteOptions
 	@kotlin.jvm.JvmName("withCost-kotlin") fun withCost(cost: moq.OriginCost): moq.OriginRouteOptions
 	fun withAuth(auth: moq.AuthCredential): moq.OriginRouteOptions
-	@kotlin.jvm.JvmName("withInstance") fun withInstance(instance: moq.Instance, epoch: kotlin.ULong): moq.OriginRouteOptions
+	@kotlin.jvm.JvmName("withIdentity") fun withIdentity(identity: moq.Identity, epoch: kotlin.ULong): moq.OriginRouteOptions
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.OriginRouteOptions
 		@kotlin.jvm.JvmStatic fun hidden(): moq.OriginRouteOptions
@@ -3323,8 +3464,6 @@ class AnnounceAnnounce internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): moq.AnnounceAnnounce
 	val prefixGet: moq.Path
 	fun prefixSet(value: moq.Path)
-	val capturesGet: kotlin.collections.List<moq.Pattern>?
-	fun capturesSet(value: kotlin.collections.List<moq.Pattern>?)
 	val routeGet: moq.OriginRouteInfo
 	fun routeSet(value: moq.OriginRouteInfo)
 }
@@ -3340,6 +3479,22 @@ class HangStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) :
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangStatsRendition>>)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsSnapshot
+	}
+}
+class HangStatsSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangStatsSnapshotString
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val transportGet: moq.HangStatsTransport
+	fun transportSet(value: moq.HangStatsTransport)
+	val renditionsGet: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangStatsRendition>>
+	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangStatsRendition>>)
+	val extGet: kotlin.String
+	fun extSet(value: kotlin.String)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsSnapshotString
 	}
 }
 class HangStatsRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -3376,6 +3531,10 @@ class HangStatsTransport internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.JvmName("lostBytesSet") fun lostBytesSet(value: kotlin.ULong?)
 	@get:kotlin.jvm.JvmName("getLostPacketsGet") val lostPacketsGet: kotlin.ULong?
 	@kotlin.jvm.JvmName("lostPacketsSet") fun lostPacketsSet(value: kotlin.ULong?)
+	@get:kotlin.jvm.JvmName("getSentBytesGet") val sentBytesGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("sentBytesSet") fun sentBytesSet(value: kotlin.ULong?)
+	val uptimeGet: moq.Duration?
+	fun uptimeSet(value: moq.Duration?)
 	val ageGet: moq.Duration?
 	fun ageSet(value: moq.Duration?)
 	companion object {
@@ -3394,6 +3553,22 @@ class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : 
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangEchoRendition>>)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoSnapshot
+	}
+}
+class HangEchoSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangEchoSnapshotString
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val transportGet: moq.HangStatsTransport
+	fun transportSet(value: moq.HangStatsTransport)
+	val renditionsGet: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangEchoRendition>>
+	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangEchoRendition>>)
+	val extGet: kotlin.String
+	fun extSet(value: kotlin.String)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoSnapshotString
 	}
 }
 class HangEchoRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -3438,6 +3613,170 @@ class HangEchoArrival internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(timestamp: moq.Timestamp, wall: moq.ClockWall): moq.HangEchoArrival
 	}
 }
+class HangHealthObserver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthObserver
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val pathGet: moq.Path
+	fun pathSet(value: moq.Path)
+	val identityGet: moq.Identity?
+	fun identitySet(value: moq.Identity?)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(path: moq.Path, identity: moq.Identity?): moq.HangHealthObserver
+	}
+}
+class HangHealthReportEchoSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthReportEchoSnapshotString
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val observerGet: moq.HangHealthObserver
+	fun observerSet(value: moq.HangHealthObserver)
+	val snapshotGet: moq.HangEchoSnapshotString
+	fun snapshotSet(value: moq.HangEchoSnapshotString)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(observer: moq.HangHealthObserver, snapshot: moq.HangEchoSnapshotString): moq.HangHealthReportEchoSnapshotString
+	}
+}
+class HangHealthReportStatsSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthReportStatsSnapshotString
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val observerGet: moq.HangHealthObserver
+	fun observerSet(value: moq.HangHealthObserver)
+	val snapshotGet: moq.HangStatsSnapshotString
+	fun snapshotSet(value: moq.HangStatsSnapshotString)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(observer: moq.HangHealthObserver, snapshot: moq.HangStatsSnapshotString): moq.HangHealthReportStatsSnapshotString
+	}
+}
+class HangHealthThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthThresholds
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val staleGet: moq.Duration
+	fun staleSet(value: moq.Duration)
+	val transportGet: moq.HangHealthTransportThresholds
+	fun transportSet(value: moq.HangHealthTransportThresholds)
+	val publisherGet: moq.HangHealthPublisherThresholds
+	fun publisherSet(value: moq.HangHealthPublisherThresholds)
+	val viewerGet: moq.HangHealthViewerThresholds
+	fun viewerSet(value: moq.HangHealthViewerThresholds)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthThresholds
+	}
+}
+class HangHealthTransportThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthTransportThresholds
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val rttGet: moq.HangHealthLimitsDuration
+	fun rttSet(value: moq.HangHealthLimitsDuration)
+	val lossGet: moq.HangHealthLimitsF64
+	fun lossSet(value: moq.HangHealthLimitsF64)
+	val headroomGet: moq.HangHealthLimitsF64
+	fun headroomSet(value: moq.HangHealthLimitsF64)
+}
+class HangHealthPublisherThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthPublisherThresholds
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val skippedGet: moq.HangHealthLimitsF64
+	fun skippedSet(value: moq.HangHealthLimitsF64)
+}
+class HangHealthViewerThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthViewerThresholds
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val lateGet: moq.HangHealthLimitsF64
+	fun lateSet(value: moq.HangHealthLimitsF64)
+	val errorsGet: moq.HangHealthLimitsF64
+	fun errorsSet(value: moq.HangHealthLimitsF64)
+	val stalledGet: moq.HangHealthLimitsF64
+	fun stalledSet(value: moq.HangHealthLimitsF64)
+}
+class HangHealthEvidence internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthEvidence
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val inputGet: moq.HangHealthInput
+	fun inputSet(value: moq.HangHealthInput)
+	val valueGet: kotlin.Double?
+	fun valueSet(value: kotlin.Double?)
+	val verdictGet: moq.HangHealthVerdict
+	fun verdictSet(value: moq.HangHealthVerdict)
+}
+class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthConnection
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val verdictGet: moq.HangHealthVerdict
+	fun verdictSet(value: moq.HangHealthVerdict)
+	val evidenceGet: kotlin.collections.List<moq.HangHealthEvidence>
+	fun evidenceSet(value: kotlin.collections.List<moq.HangHealthEvidence>)
+	val staleGet: kotlin.Boolean
+	fun staleSet(value: kotlin.Boolean)
+	@get:kotlin.jvm.JvmName("getLostBytesGet") val lostBytesGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("lostBytesSet") fun lostBytesSet(value: kotlin.ULong?)
+	@get:kotlin.jvm.JvmName("getLostPacketsGet") val lostPacketsGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("lostPacketsSet") fun lostPacketsSet(value: kotlin.ULong?)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthConnection
+	}
+}
+class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangHealthRendition
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val verdictGet: moq.HangHealthVerdict
+	fun verdictSet(value: moq.HangHealthVerdict)
+	val evidenceGet: kotlin.collections.List<moq.HangHealthEvidence>
+	fun evidenceSet(value: kotlin.collections.List<moq.HangHealthEvidence>)
+	@get:kotlin.jvm.JvmName("getFramesGet") val framesGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("framesSet") fun framesSet(value: kotlin.ULong?)
+	@get:kotlin.jvm.JvmName("getBytesGet") val bytesGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("bytesSet") fun bytesSet(value: kotlin.ULong?)
+	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
+	@kotlin.jvm.JvmName("bitrateSet") fun bitrateSet(value: kotlin.ULong?)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthRendition
+	}
+}
+class HangCatalog_Extra_ internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.HangCatalog_Extra_
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	fun get(name: kotlin.String): moq.Json?
+	fun iter(): moq.HangCatalogExtraIterIterator
+	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
+	fun isEmpty(): kotlin.Boolean
+	@kotlin.jvm.Throws(HangErrorException::class) fun set(name: kotlin.String, value: moq.Json)
+	fun remove(name: kotlin.String): moq.Json?
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra_
+	}
+}
 class HangCatalogSkipped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
@@ -3464,6 +3803,7 @@ class HangCatalogSkipped internal constructor(raw: Long, lent: Boolean = false) 
 }
 class HangCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	@kotlin.jvm.Throws(HangErrorException::class) suspend fun pollInfo(): moq.TrackInfo
 	@kotlin.jvm.Throws(HangErrorException::class) suspend fun pollNext(): moq.MoqJsonTimedCatalog?
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer, delay: moq.Duration): moq.HangCatalogConsumer
@@ -3496,8 +3836,6 @@ class HangCatalogAudioConfig internal constructor(raw: Long, lent: Boolean = fal
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val labelGet: kotlin.String?
 	fun labelSet(value: kotlin.String?)
 	val codecGet: moq.HangCatalogAudioCodec
@@ -3552,8 +3890,6 @@ class HangCatalogBinaryConfig internal constructor(raw: Long, lent: Boolean = fa
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val modeGet: moq.HangCatalogMode
 	fun modeSet(value: moq.HangCatalogMode)
 	val mimeGet: kotlin.String?
@@ -3600,8 +3936,6 @@ class HangCatalogInclude internal constructor(raw: Long, lent: Boolean = false) 
 	override fun hashCode(): kotlin.Int
 	val broadcastGet: moq.PathRelative
 	fun broadcastSet(value: moq.PathRelative)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.PathRelative): moq.HangCatalogInclude
 	}
@@ -3631,8 +3965,6 @@ class HangCatalogJsonConfig internal constructor(raw: Long, lent: Boolean = fals
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val modeGet: moq.HangCatalogMode
 	fun modeSet(value: moq.HangCatalogMode)
 	val schemaGet: kotlin.String?
@@ -3686,8 +4018,6 @@ class HangCatalogTextConfig internal constructor(raw: Long, lent: Boolean = fals
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val formatGet: moq.HangCatalogTextFormat
 	fun formatSet(value: moq.HangCatalogTextFormat)
 	val roleGet: moq.HangCatalogTextRole
@@ -3772,6 +4102,7 @@ class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : 
 	fun isEmpty(): kotlin.Boolean
 	fun enabled(): moq.HangCatalogVideoEnabledIterator
 	fun ranked(): moq.HangCatalogVideoRankedIterator
+	fun orientation(config: moq.HangCatalogVideoConfig): moq.HangCatalogOrientation?
 	@kotlin.jvm.Throws(HangErrorException::class) fun setProperties(properties: moq.HangCatalogVideoProperties)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogVideo
@@ -3803,8 +4134,6 @@ class HangCatalogVideoConfig internal constructor(raw: Long, lent: Boolean = fal
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val labelGet: kotlin.String?
 	fun labelSet(value: kotlin.String?)
 	val codecGet: moq.HangCatalogVideoCodec
@@ -3893,7 +4222,7 @@ class MuxCatalogEstimate internal constructor(raw: Long, lent: Boolean = false) 
 class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogConfig
-	fun withCatalogExtra(catalog: moq.HangCatalogExtra): moq.MuxCatalogConfigExtra
+	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
 	fun withCatalogExt(catalog: moq.HangCatalogExt): moq.MuxCatalogConfigExt
 	fun withCatalogUnit(catalog: moq.HangCatalog): moq.MuxCatalogConfig
 	fun withClock(clock: moq.MuxClock): moq.MuxCatalogConfig
@@ -3906,7 +4235,7 @@ class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : 
 class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogConfigExtra
-	fun withCatalogExtra(catalog: moq.HangCatalogExtra): moq.MuxCatalogConfigExtra
+	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
 	fun withCatalogExt(catalog: moq.HangCatalogExt): moq.MuxCatalogConfigExt
 	fun withCatalogUnit(catalog: moq.HangCatalog): moq.MuxCatalogConfig
 	fun withClock(clock: moq.MuxClock): moq.MuxCatalogConfigExtra
@@ -3916,7 +4245,7 @@ class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = fals
 class MuxCatalogConfigExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogConfigExt
-	fun withCatalogExtra(catalog: moq.HangCatalogExtra): moq.MuxCatalogConfigExtra
+	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
 	fun withCatalogExt(catalog: moq.HangCatalogExt): moq.MuxCatalogConfigExt
 	fun withCatalogUnit(catalog: moq.HangCatalog): moq.MuxCatalogConfig
 	fun withClock(clock: moq.MuxClock): moq.MuxCatalogConfigExt
@@ -3975,8 +4304,8 @@ class MuxCatalogGuardExtra internal constructor(raw: Long, lent: Boolean = false
 	fun echoSet(value: moq.HangCatalogEcho?)
 	val includeGet: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogInclude>>
 	fun includeSet(value: kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogInclude>>)
-	val extGet: moq.MuxCatalogHangExtra
-	fun extSet(value: moq.MuxCatalogHangExtra)
+	val extGet: moq.HangCatalog_Extra_
+	fun extSet(value: moq.HangCatalog_Extra_)
 	val skippedGet: moq.HangCatalogSkipped
 	fun skippedSet(value: moq.HangCatalogSkipped)
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
@@ -4021,29 +4350,41 @@ class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) 
 	fun clone(): moq.MuxCatalogProducer
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
-	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalog) -> kotlin.Unit)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxCatalogGuard
+	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalog) -> kotlin.Unit, timestamp: moq.Timestamp)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(timestamp: moq.Timestamp): moq.MuxCatalogGuard
+	fun nextTimestamp(): moq.Timestamp
 	fun snapshot(): moq.HangCatalog
 	fun clock(): moq.MuxClock
 	fun timebase(): moq.MuxCatalogTimebase
 	fun reserve(): moq.MuxCatalogReserved
-	@kotlin.jvm.Throws(MuxErrorException::class) fun videoContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun audioContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun textContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -4059,6 +4400,11 @@ class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	fun isClaimedJsonConfig(name: kotlin.String): kotlin.Boolean
 	fun isClaimedBinaryConfig(name: kotlin.String): kotlin.Boolean
 	fun isClaimedVideoConfig(name: kotlin.String): kotlin.Boolean
@@ -4081,29 +4427,41 @@ class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = fa
 	fun clone(): moq.MuxCatalogProducerExtra
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
-	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalogExtra) -> kotlin.Unit)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxCatalogGuardExtra
-	fun snapshot(): moq.HangCatalogExtra
+	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalog_Extra) -> kotlin.Unit, timestamp: moq.Timestamp)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(timestamp: moq.Timestamp): moq.MuxCatalogGuardExtra
+	fun nextTimestamp(): moq.Timestamp
+	fun snapshot(): moq.HangCatalog_Extra
 	fun clock(): moq.MuxClock
 	fun timebase(): moq.MuxCatalogTimebaseExtra
 	fun reserve(): moq.MuxCatalogReservedExtra
-	@kotlin.jvm.Throws(MuxErrorException::class) fun videoContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun audioContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun textContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -4119,6 +4477,11 @@ class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	fun isClaimedJsonConfig(name: kotlin.String): kotlin.Boolean
 	fun isClaimedBinaryConfig(name: kotlin.String): kotlin.Boolean
 	fun isClaimedVideoConfig(name: kotlin.String): kotlin.Boolean
@@ -4141,29 +4504,41 @@ class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = fals
 	fun clone(): moq.MuxCatalogProducerExt
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
-	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalogExt) -> kotlin.Unit)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxCatalogGuardExt
+	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalogExt) -> kotlin.Unit, timestamp: moq.Timestamp)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(timestamp: moq.Timestamp): moq.MuxCatalogGuardExt
+	fun nextTimestamp(): moq.Timestamp
 	fun snapshot(): moq.HangCatalogExt
 	fun clock(): moq.MuxClock
 	fun timebase(): moq.MuxCatalogTimebaseExt
 	fun reserve(): moq.MuxCatalogReservedExt
-	@kotlin.jvm.Throws(MuxErrorException::class) fun videoContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun audioContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun textContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -4179,6 +4554,11 @@ class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	fun isClaimedJsonConfig(name: kotlin.String): kotlin.Boolean
 	fun isClaimedBinaryConfig(name: kotlin.String): kotlin.Boolean
 	fun isClaimedVideoConfig(name: kotlin.String): kotlin.Boolean
@@ -4199,43 +4579,54 @@ class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = fals
 class MuxCatalogTimebase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogTimebase
-	fun reserve(): moq.MuxCatalogReserved
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
 class MuxCatalogTimebaseExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogTimebaseExtra
-	fun reserve(): moq.MuxCatalogReservedExtra
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
 class MuxCatalogTimebaseExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogTimebaseExt
-	fun reserve(): moq.MuxCatalogReservedExt
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
 class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MuxCatalogReserved
 	fun withInterval(interval: moq.Duration?): moq.MuxCatalogReserved
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
-	@kotlin.jvm.Throws(MuxErrorException::class) fun videoContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun audioContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun textContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -4251,6 +4642,11 @@ class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
 class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -4258,23 +4654,34 @@ class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = fa
 	fun clone(): moq.MuxCatalogReservedExtra
 	fun withInterval(interval: moq.Duration?): moq.MuxCatalogReservedExtra
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
-	@kotlin.jvm.Throws(MuxErrorException::class) fun videoContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun audioContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun textContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -4290,6 +4697,11 @@ class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
 class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -4297,23 +4709,34 @@ class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = fals
 	fun clone(): moq.MuxCatalogReservedExt
 	fun withInterval(interval: moq.Duration?): moq.MuxCatalogReservedExt
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
-	@kotlin.jvm.Throws(MuxErrorException::class) fun videoContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun videoLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun audioContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun videoRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun audioLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun textContainer(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun audioRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textHangWire(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textCtsWire(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textFmp4Wire(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLegacyWire(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun textLocWire(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun trackContainerTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun textRawWire(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireJsonConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireVideoConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireAudioConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackHangWireTextConfig(track: moq.TrackProducer, container: moq.MuxCatalogHangWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackCtsWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerCtsWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerCtsWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackFmp4WireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -4329,6 +4752,11 @@ class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackLocWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerLocWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerLocWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireJsonConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogJsonConfig?): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireBinaryConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogBinaryConfig?): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
 class MuxCatalogVideoHint internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -4370,16 +4798,31 @@ class MuxCatalogVideoHint internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogVideoHint
 	}
 }
-class MuxContainerConsumerContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerRead internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.MuxContainerRead
+}
+class MuxContainerConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
-	fun setDelay(delay: moq.TrackDelay)
-	fun setPlayhead(playhead: moq.MuxSyncConsumer)
+	fun setDelay(delay: moq.MuxContainerDelay)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxCatalogHangContainer): moq.MuxContainerConsumerContainer
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxCatalogHangWire): moq.MuxContainerConsumerHangWire
+	}
+}
+class MuxContainerConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
+	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
+	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
+	fun setDelay(delay: moq.MuxContainerDelay)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerCtsWire): moq.MuxContainerConsumerCtsWire
 	}
 }
 class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -4388,8 +4831,7 @@ class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
 	@kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
-	fun setDelay(delay: moq.TrackDelay)
-	fun setPlayhead(playhead: moq.MuxSyncConsumer)
+	fun setDelay(delay: moq.MuxContainerDelay)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerFmp4Wire): moq.MuxContainerConsumerFmp4Wire
 	}
@@ -4400,8 +4842,7 @@ class MuxContainerConsumerLegacyWire internal constructor(raw: Long, lent: Boole
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
-	fun setDelay(delay: moq.TrackDelay)
-	fun setPlayhead(playhead: moq.MuxSyncConsumer)
+	fun setDelay(delay: moq.MuxContainerDelay)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerLegacyWire): moq.MuxContainerConsumerLegacyWire
 	}
@@ -4412,18 +4853,36 @@ class MuxContainerConsumerLocWire internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
-	fun setDelay(delay: moq.TrackDelay)
-	fun setPlayhead(playhead: moq.MuxSyncConsumer)
+	fun setDelay(delay: moq.MuxContainerDelay)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerLocWire): moq.MuxContainerConsumerLocWire
 	}
 }
-class MuxContainerGroupConsumerContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
+	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
+	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
+	fun setDelay(delay: moq.MuxContainerDelay)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerRawWire): moq.MuxContainerConsumerRawWire
+	}
+}
+class MuxContainerGroupConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxCatalogHangContainer): moq.MuxContainerGroupConsumerContainer
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxCatalogHangWire): moq.MuxContainerGroupConsumerHangWire
+	}
+}
+class MuxContainerGroupConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerCtsWire): moq.MuxContainerGroupConsumerCtsWire
 	}
 }
 class MuxContainerGroupConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -4450,7 +4909,29 @@ class MuxContainerGroupConsumerLocWire internal constructor(raw: Long, lent: Boo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerLocWire): moq.MuxContainerGroupConsumerLocWire
 	}
 }
-class MuxContainerFinishedContainerAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerRawWire): moq.MuxContainerGroupConsumerRawWire
+	}
+}
+class MuxContainerJoin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.MuxContainerJoin
+	fun fill(start: moq.Timestamp, end: moq.Timestamp): moq.Timestamp?
+	fun opens(start: moq.Timestamp): kotlin.Boolean
+	fun full(start: moq.Timestamp, end: moq.Timestamp): kotlin.Boolean
+	fun reset()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerJoin
+		@kotlin.jvm.JvmStatic val DEFAULT: moq.Duration
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(span: moq.Duration): moq.MuxContainerJoin
+	}
+}
+class MuxContainerFinishedHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
@@ -4459,7 +4940,7 @@ class MuxContainerFinishedContainerAudioConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedContainerBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
@@ -4468,7 +4949,7 @@ class MuxContainerFinishedContainerBinaryConfig internal constructor(raw: Long, 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedContainerJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
@@ -4477,7 +4958,7 @@ class MuxContainerFinishedContainerJsonConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedContainerTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
@@ -4486,7 +4967,7 @@ class MuxContainerFinishedContainerTextConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedContainerVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
@@ -4495,7 +4976,61 @@ class MuxContainerFinishedContainerVideoConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
@@ -4666,6 +5201,60 @@ class MuxContainerFinishedLocWire internal constructor(raw: Long, lent: Boolean 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
+class MuxContainerFinishedRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
+class MuxContainerFinishedRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun info(): moq.TrackInfo
+	fun consume(): moq.TrackSubscriber
+	fun estimate(): moq.MuxCatalogEstimate
+	fun abort(err: moq.Error)
+}
 class MuxContainerGuardUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
@@ -4677,8 +5266,6 @@ class MuxContainerGuardAudioConfig internal constructor(raw: Long, lent: Boolean
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val labelGet: kotlin.String?
 	fun labelSet(value: kotlin.String?)
 	val codecGet: moq.HangCatalogAudioCodec
@@ -4712,8 +5299,6 @@ class MuxContainerGuardBinaryConfig internal constructor(raw: Long, lent: Boolea
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val modeGet: moq.HangCatalogMode
 	fun modeSet(value: moq.HangCatalogMode)
 	val mimeGet: kotlin.String?
@@ -4734,8 +5319,6 @@ class MuxContainerGuardJsonConfig internal constructor(raw: Long, lent: Boolean 
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val modeGet: moq.HangCatalogMode
 	fun modeSet(value: moq.HangCatalogMode)
 	val schemaGet: kotlin.String?
@@ -4756,8 +5339,6 @@ class MuxContainerGuardTextConfig internal constructor(raw: Long, lent: Boolean 
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val formatGet: moq.HangCatalogTextFormat
 	fun formatSet(value: moq.HangCatalogTextFormat)
 	val roleGet: moq.HangCatalogTextRole
@@ -4780,8 +5361,6 @@ class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean
 	fun broadcastSet(value: moq.PathRelative?)
 	val trackGet: kotlin.String?
 	fun trackSet(value: kotlin.String?)
-	val instanceGet: moq.Instance?
-	fun instanceSet(value: moq.Instance?)
 	val labelGet: kotlin.String?
 	fun labelSet(value: kotlin.String?)
 	val codecGet: moq.HangCatalogVideoCodec
@@ -4824,7 +5403,7 @@ class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean
 	fun delaySet(value: moq.Duration?)
 	fun sameIdentity(other: moq.HangCatalogVideoConfig): kotlin.Boolean
 }
-class MuxContainerProducerContainerAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -4833,29 +5412,26 @@ class MuxContainerProducerContainerAudioConfig internal constructor(raw: Long, l
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
-	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerContainerAudioConfig
-	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerContainerAudioConfig
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerHangWireAudioConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerHangWireAudioConfig
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
 	fun track(): moq.TrackProducer
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerAudioConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedHangWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerContainerAudioConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -4866,7 +5442,7 @@ class MuxContainerProducerContainerAudioConfig internal constructor(raw: Long, l
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerContainerBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -4875,29 +5451,26 @@ class MuxContainerProducerContainerBinaryConfig internal constructor(raw: Long, 
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
-	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerContainerBinaryConfig
-	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerContainerBinaryConfig
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerHangWireBinaryConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerHangWireBinaryConfig
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
 	fun track(): moq.TrackProducer
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerBinaryConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedContainerBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedHangWireBinaryConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerContainerBinaryConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -4908,7 +5481,7 @@ class MuxContainerProducerContainerBinaryConfig internal constructor(raw: Long, 
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerContainerJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -4917,29 +5490,26 @@ class MuxContainerProducerContainerJsonConfig internal constructor(raw: Long, le
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
-	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerContainerJsonConfig
-	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerContainerJsonConfig
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerHangWireJsonConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerHangWireJsonConfig
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
 	fun track(): moq.TrackProducer
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerJsonConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedContainerJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedHangWireJsonConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerContainerJsonConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -4950,7 +5520,7 @@ class MuxContainerProducerContainerJsonConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerContainerTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -4959,29 +5529,26 @@ class MuxContainerProducerContainerTextConfig internal constructor(raw: Long, le
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
-	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerContainerTextConfig
-	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerContainerTextConfig
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerHangWireTextConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerHangWireTextConfig
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
 	fun track(): moq.TrackProducer
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerTextConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedContainerTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedHangWireTextConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerContainerTextConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -4992,7 +5559,7 @@ class MuxContainerProducerContainerTextConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerContainerVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5001,29 +5568,26 @@ class MuxContainerProducerContainerVideoConfig internal constructor(raw: Long, l
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
-	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerContainerVideoConfig
-	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerContainerVideoConfig
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerHangWireVideoConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerHangWireVideoConfig
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
 	fun track(): moq.TrackProducer
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerVideoConfig
-	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedHangWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerContainerVideoConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5034,7 +5598,7 @@ class MuxContainerProducerContainerVideoConfig internal constructor(raw: Long, l
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5043,29 +5607,26 @@ class MuxContainerProducerContainer internal constructor(raw: Long, lent: Boolea
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
-	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerContainer
-	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerContainer
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerHangWire
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerHangWire
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
 	fun track(): moq.TrackProducer
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainer
-	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedContainer
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWire
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedHangWire
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerContainerException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5076,7 +5637,244 @@ class MuxContainerProducerContainer internal constructor(raw: Long, lent: Boolea
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxCatalogHangContainer): moq.MuxContainerProducerContainer
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxCatalogHangWire): moq.MuxContainerProducerHangWire
+	}
+}
+class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerCtsWireAudioConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerCtsWireAudioConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedCtsWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedCtsWireAudioConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerCtsWireBinaryConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerCtsWireBinaryConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedCtsWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedCtsWireBinaryConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerCtsWireJsonConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerCtsWireJsonConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedCtsWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedCtsWireJsonConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerCtsWireTextConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerCtsWireTextConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedCtsWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedCtsWireTextConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerCtsWireVideoConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerCtsWireVideoConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedCtsWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedCtsWireVideoConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerCtsWire
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerCtsWire
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedCtsWire
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedCtsWire
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerCtsWire): moq.MuxContainerProducerCtsWire
 	}
 }
 class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -5088,7 +5886,7 @@ class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, le
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerFmp4WireAudioConfig
@@ -5099,18 +5897,15 @@ class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, le
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedFmp4WireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedFmp4WireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerFmp4WireAudioConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5130,7 +5925,7 @@ class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, l
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerFmp4WireBinaryConfig
@@ -5141,18 +5936,15 @@ class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, l
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedFmp4WireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedFmp4WireBinaryConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerFmp4WireBinaryConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5172,7 +5964,7 @@ class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, len
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerFmp4WireJsonConfig
@@ -5183,18 +5975,15 @@ class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, len
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedFmp4WireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedFmp4WireJsonConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerFmp4WireJsonConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5214,7 +6003,7 @@ class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, len
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerFmp4WireTextConfig
@@ -5225,18 +6014,15 @@ class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, len
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedFmp4WireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedFmp4WireTextConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerFmp4WireTextConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5256,7 +6042,7 @@ class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, le
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerFmp4WireVideoConfig
@@ -5267,18 +6053,15 @@ class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, le
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedFmp4WireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedFmp4WireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerFmp4WireVideoConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5298,7 +6081,7 @@ class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerFmp4Wire
@@ -5309,18 +6092,15 @@ class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedFmp4Wire
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedFmp4Wire
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerFmp4WireException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5343,7 +6123,7 @@ class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, 
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLegacyWireAudioConfig
@@ -5354,18 +6134,15 @@ class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, 
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLegacyWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLegacyWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLegacyWireAudioConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5385,7 +6162,7 @@ class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long,
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLegacyWireBinaryConfig
@@ -5396,18 +6173,15 @@ class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long,
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLegacyWireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLegacyWireBinaryConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLegacyWireBinaryConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5427,7 +6201,7 @@ class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, l
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLegacyWireJsonConfig
@@ -5438,18 +6212,15 @@ class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, l
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLegacyWireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLegacyWireJsonConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLegacyWireJsonConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5469,7 +6240,7 @@ class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, l
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLegacyWireTextConfig
@@ -5480,18 +6251,15 @@ class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, l
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLegacyWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLegacyWireTextConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLegacyWireTextConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5511,7 +6279,7 @@ class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, 
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLegacyWireVideoConfig
@@ -5522,18 +6290,15 @@ class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, 
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLegacyWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLegacyWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLegacyWireVideoConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5553,7 +6318,7 @@ class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boole
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLegacyWire
@@ -5564,18 +6329,15 @@ class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boole
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLegacyWire
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLegacyWire
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLegacyWireException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5598,7 +6360,7 @@ class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, len
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLocWireAudioConfig
@@ -5609,18 +6371,15 @@ class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, len
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLocWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLocWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLocWireAudioConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5640,7 +6399,7 @@ class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, le
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLocWireBinaryConfig
@@ -5651,18 +6410,15 @@ class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, le
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLocWireBinaryConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLocWireBinaryConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLocWireBinaryConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5682,7 +6438,7 @@ class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLocWireJsonConfig
@@ -5693,18 +6449,15 @@ class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLocWireJsonConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLocWireJsonConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLocWireJsonConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5724,7 +6477,7 @@ class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLocWireTextConfig
@@ -5735,18 +6488,15 @@ class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLocWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLocWireTextConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLocWireTextConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5766,7 +6516,7 @@ class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, len
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLocWireVideoConfig
@@ -5777,18 +6527,15 @@ class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, len
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLocWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLocWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLocWireVideoConfigException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5808,7 +6555,7 @@ class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean 
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun estimate(): moq.MuxCatalogEstimate
-	fun reorder(delay: moq.Timestamp)
+	fun reorder(delay: moq.Duration)
 	fun history(until: moq.Timestamp)
 	fun needsKeyframe(): kotlin.Boolean
 	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerLocWire
@@ -5819,18 +6566,15 @@ class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean 
 	fun liveEdge(): moq.Timestamp?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedLocWire
 	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedLocWire
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxContainerProducerLocWireException::class) fun abortUnwanted(err: moq.Error)
 	fun consume(): moq.TrackSubscriber
 	fun broadcast(): moq.BroadcastInfo
 	fun info(): moq.TrackInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun createGroup(group: moq.GroupInfo): moq.GroupProducer
-	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(start: moq.Timestamp): moq.GroupProducer
-	fun skipGroups(groups: moq.RangeU64)
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
 	fun finished(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 	fun isClosed(): kotlin.Boolean
@@ -5844,42 +6588,276 @@ class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerLocWire): moq.MuxContainerProducerLocWire
 	}
 }
-class MuxFollowInstances internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerRawWireAudioConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerRawWireAudioConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedRawWireAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedRawWireAudioConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerRawWireBinaryConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerRawWireBinaryConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedRawWireBinaryConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedRawWireBinaryConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerRawWireJsonConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerRawWireJsonConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedRawWireJsonConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedRawWireJsonConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerRawWireTextConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerRawWireTextConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedRawWireTextConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedRawWireTextConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerRawWireVideoConfig
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerRawWireVideoConfig
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedRawWireVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedRawWireVideoConfig
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+}
+class MuxContainerProducerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
+	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
+	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
+	fun name(): kotlin.String
+	fun demand(): moq.TrackDemand
+	fun estimate(): moq.MuxCatalogEstimate
+	fun reorder(delay: moq.Duration)
+	fun history(until: moq.Timestamp)
+	fun needsKeyframe(): kotlin.Boolean
+	fun withBuffer(duration: moq.Duration): moq.MuxContainerProducerRawWire
+	fun withBandwidth(allocator: moq.BandwidthAllocator): moq.MuxContainerProducerRawWire
+	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
+	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
+	fun track(): moq.TrackProducer
+	fun liveEdge(): moq.Timestamp?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun write(frame: moq.MuxContainerFrame)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedRawWire
+	@kotlin.jvm.Throws(MuxErrorException::class) fun fail(err: moq.Error): moq.MuxContainerFinishedRawWire
+	fun abort(err: moq.Error)
+	fun consume(): moq.TrackSubscriber
+	fun broadcast(): moq.BroadcastInfo
+	fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(ErrorException::class) fun appendGroup(frame: moq.FrameFrame): moq.GroupProducer
+	@kotlin.jvm.Throws(ErrorException::class) fun appendFrame(frame: moq.FrameInfo): moq.FrameProducer
+	fun finished(): moq.TrackPosition?
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
+	fun isClosed(): kotlin.Boolean
+	fun largest(): moq.TrackPosition?
+	fun isClone(other: moq.TrackProducer): kotlin.Boolean
+	fun abortHandle(): moq.TrackAbortHandle
+	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
+	fun subscription(): moq.TrackSubscription?
+	fun requests(): moq.TrackRequests
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerRawWire): moq.MuxContainerProducerRawWire
+	}
+}
+class MuxFollowIdentities internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.BroadcastConsumer?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.BroadcastConsumer>
 }
-class MuxImportContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinished
 	fun abort(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved, init: moq.MuxImportContainerInit): moq.MuxImportContainer
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved, init: moq.MuxImportContainerInit): moq.MuxImportDemuxer
 	}
 }
-class MuxImportContainerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinishedExtra
 	fun abort(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra, init: moq.MuxImportContainerInit): moq.MuxImportContainerExtra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra, init: moq.MuxImportContainerInitExtra): moq.MuxImportDemuxerExtra
 	}
 }
-class MuxImportContainerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinishedExt
 	fun abort(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt, init: moq.MuxImportContainerInit): moq.MuxImportContainerExt
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt, init: moq.MuxImportContainerInitExt): moq.MuxImportDemuxerExt
 	}
 }
 class MuxImportAudioInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -5906,14 +6884,45 @@ class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = fal
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxImportContainerInit
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
 	val formatGet: moq.MuxImportContainerFormat
 	fun formatSet(value: moq.MuxImportContainerFormat)
 	val dataGet: moq.Bytes
 	fun dataSet(value: moq.Bytes)
+	val timebaseGet: moq.MuxCatalogTimebase?
+	fun timebaseSet(value: moq.MuxCatalogTimebase?)
+	fun withTimebase(timebase: moq.MuxCatalogTimebase?): moq.MuxImportContainerInit
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: moq.Bytes): moq.MuxImportContainerInit
+	}
+}
+class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.MuxImportContainerInitExtra
+	val formatGet: moq.MuxImportContainerFormat
+	fun formatSet(value: moq.MuxImportContainerFormat)
+	val dataGet: moq.Bytes
+	fun dataSet(value: moq.Bytes)
+	val timebaseGet: moq.MuxCatalogTimebaseExtra?
+	fun timebaseSet(value: moq.MuxCatalogTimebaseExtra?)
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra?): moq.MuxImportContainerInitExtra
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: moq.Bytes): moq.MuxImportContainerInitExtra
+	}
+}
+class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.MuxImportContainerInitExt
+	val formatGet: moq.MuxImportContainerFormat
+	fun formatSet(value: moq.MuxImportContainerFormat)
+	val dataGet: moq.Bytes
+	fun dataSet(value: moq.Bytes)
+	val timebaseGet: moq.MuxCatalogTimebaseExt?
+	fun timebaseSet(value: moq.MuxCatalogTimebaseExt?)
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt?): moq.MuxImportContainerInitExt
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: moq.Bytes): moq.MuxImportContainerInitExt
 	}
 }
 class MuxImportVideoInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -5941,11 +6950,9 @@ class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : Au
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportTrackFinished
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxImportTrackException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	fun demand(): moq.TrackDemand
 	fun name(): kotlin.String
 	companion object {
@@ -5964,9 +6971,7 @@ class MuxImportTrackStream internal constructor(raw: Long, lent: Boolean = false
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportTrackFinished
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxImportTrackStreamException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	fun demand(): moq.TrackDemand
 	fun name(): kotlin.String
 	companion object {
@@ -5984,7 +6989,6 @@ class MuxJsonSnapshotJson internal constructor(raw: Long, lent: Boolean = false)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun update(value: moq.Json, timestamp: moq.Timestamp)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxJsonSnapshotJsonException::class) fun abortUnwanted(err: moq.Error)
 }
 class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -5994,7 +6998,6 @@ class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(MuxErrorException::class) fun append(value: moq.Json, timestamp: moq.Timestamp)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxJsonStreamJsonException::class) fun abortUnwanted(err: moq.Error)
 }
 class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -6074,7 +7077,7 @@ class MuxSelectBroadcast internal constructor(raw: Long, lent: Boolean = false) 
 	fun audio(audio: moq.MuxSelectAudio): moq.MuxSelectBroadcast
 	fun hasVideo(): kotlin.Boolean
 	fun hasAudio(): kotlin.Boolean
-	fun retainExtra(catalog: moq.HangCatalogExtra)
+	fun retainExtra(catalog: moq.HangCatalog_Extra)
 	fun retainExt(catalog: moq.HangCatalogExt)
 	fun retainUnit(catalog: moq.HangCatalog)
 	companion object {
@@ -6190,6 +7193,8 @@ class TokioTlsListen internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun generateSet(value: kotlin.collections.List<kotlin.String>)
 	val identityGet: moq.TokioTlsIdentity?
 	fun identitySet(value: moq.TokioTlsIdentity?)
+	val requireGet: kotlin.Boolean
+	fun requireSet(value: kotlin.Boolean)
 	val rootGet: kotlin.collections.List<moq.PathBuf>
 	fun rootSet(value: kotlin.collections.List<moq.PathBuf>)
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun load(): moq.TokioTlsServe
@@ -6262,8 +7267,8 @@ class TokioConnectConfig internal constructor(raw: Long, lent: Boolean = false) 
 	fun raceSet(value: moq.TokioDuration?)
 	val resolutionDelayGet: moq.TokioDuration?
 	fun resolutionDelaySet(value: moq.TokioDuration?)
-	val timeoutGet: moq.TokioDuration?
-	fun timeoutSet(value: moq.TokioDuration?)
+	val timeoutGet: moq.MoqTokioCliBound?
+	fun timeoutSet(value: moq.MoqTokioCliBound?)
 	val versionGet: kotlin.collections.List<moq.Version>
 	fun versionSet(value: kotlin.collections.List<moq.Version>)
 	val implementationGet: kotlin.String?
@@ -6310,8 +7315,8 @@ class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) :
 	fun versionSet(value: kotlin.collections.List<moq.Version>)
 	val implementationGet: kotlin.String?
 	fun implementationSet(value: kotlin.String?)
-	val timeoutGet: moq.TokioDuration?
-	fun timeoutSet(value: moq.TokioDuration?)
+	val timeoutGet: moq.MoqTokioCliBound?
+	fun timeoutSet(value: moq.MoqTokioCliBound?)
 	val tlsGet: moq.TokioTlsListen
 	fun tlsSet(value: moq.TokioTlsListen)
 	@get:kotlin.jvm.JvmName("getPreferredV4Get") val preferredV4Get: moq.SocketAddrV4?
@@ -6323,12 +7328,12 @@ class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) :
 	val resetGet: moq.MoqTokioListenReset
 	fun resetSet(value: moq.MoqTokioListenReset)
 	fun deprecated(): moq.MoqTokioCliDeprecated
-	fun resolvedTimeout(): moq.Duration?
+	@kotlin.jvm.Throws(TokioErrorException::class) fun resolvedTimeout(): moq.Duration?
 	@kotlin.jvm.Throws(TokioErrorException::class) fun resolve(): moq.MoqTokioListenResolved
 	@kotlin.jvm.Throws(TokioErrorException::class) fun init(quic: moq.TokioQuicConfig): moq.TokioServer
 	@kotlin.jvm.Throws(TokioErrorException::class) fun initStreams(): moq.TokioServer
 	fun versions(): moq.Versions
-	fun server(): moq.Server
+	@kotlin.jvm.Throws(TokioErrorException::class) fun server(): moq.Server
 	fun hasExplicitBind(): kotlin.Boolean
 	fun servesQuic(): kotlin.Boolean
 	companion object {
@@ -6343,10 +7348,10 @@ class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.JvmName("maxStreamsSet") fun maxStreamsSet(value: kotlin.ULong?)
 	val gsoGet: kotlin.Boolean?
 	fun gsoSet(value: kotlin.Boolean?)
-	val idleTimeoutGet: moq.TokioDuration?
-	fun idleTimeoutSet(value: moq.TokioDuration?)
-	val keepAliveGet: moq.TokioDuration?
-	fun keepAliveSet(value: moq.TokioDuration?)
+	val idleTimeoutGet: moq.MoqTokioCliBound?
+	fun idleTimeoutSet(value: moq.MoqTokioCliBound?)
+	val pingIntervalGet: moq.TokioDuration?
+	fun pingIntervalSet(value: moq.TokioDuration?)
 	val mtuDiscoveryGet: kotlin.Boolean?
 	fun mtuDiscoverySet(value: kotlin.Boolean?)
 	val congestionControlGet: moq.MoqTokioQuicCongestionControl?
@@ -6372,8 +7377,8 @@ class TokioServerConfig internal constructor(raw: Long, lent: Boolean = false) :
 	override fun close()
 	val tlsGet: moq.TokioTlsServe?
 	fun tlsSet(value: moq.TokioTlsServe?)
-	val admissionGet: moq.ServerAdmission
-	fun admissionSet(value: moq.ServerAdmission)
+	val admissionGet: moq.KuicSockAdmissionAdmission
+	fun admissionSet(value: moq.KuicSockAdmissionAdmission)
 	val listenGet: moq.TokioListenConfig
 	fun listenSet(value: moq.TokioListenConfig)
 	val quicGet: moq.TokioQuicConfig
@@ -6401,7 +7406,7 @@ class TokioServerListener internal constructor(raw: Long, lent: Boolean = false)
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun accept(): moq.TokioServerRequest
 	suspend fun close_()
 	suspend fun closeStreams()
-	@kotlin.jvm.Throws(TokioErrorException::class) fun localAddr(): moq.SocketAddr
+	fun localAddr(): moq.SocketAddr?
 	fun websocketLocalAddr(): moq.SocketAddr?
 	fun tcpLocalAddr(): moq.SocketAddr?
 	fun certificates(): moq.TokioTlsCertificates
@@ -6409,15 +7414,15 @@ class TokioServerListener internal constructor(raw: Long, lent: Boolean = false)
 }
 class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun reject(code: moq.SessionError)
+	fun reject(code: moq.SessionError)
 	fun withPublisherProducer(publish: moq.OriginProducer): moq.TokioServerRequest
 	fun withPublisherConsumer(publish: moq.OriginConsumer): moq.TokioServerRequest
 	fun withSubscriber(subscribe: moq.OriginProducer): moq.TokioServerRequest
 	@kotlin.jvm.JvmName("withPeerNode") fun withPeerNode(node: kotlin.ULong): moq.TokioServerRequest
 	fun withStats(stats: moq.StatsSession): moq.TokioServerRequest
-	@kotlin.jvm.JvmName("withLimits-kotlin") fun withLimits(limits: moq.SessionLimits): moq.TokioServerRequest
+	fun withLimits(limits: moq.SessionLimits): moq.TokioServerRequest
 	fun quicLimits(): moq.MoqTokioServerQuicLimits?
-	@kotlin.jvm.Throws(StringException::class) fun withQuicLimits(limits: moq.MoqQuicLimits): moq.TokioServerRequest
+	@kotlin.jvm.Throws(StringException::class) fun withQuicLimits(limits: moq.KuicLimits): moq.TokioServerRequest
 	suspend fun expired()
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun ok(): moq.Session
 	fun transport(): moq.TokioTransport
@@ -6468,70 +7473,62 @@ class TransportMemoryCloser internal constructor(raw: Long, lent: Boolean = fals
 }
 class MuxCatalogHangConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.HangCatalog?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.HangCatalog>
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalog?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalog>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer): moq.MuxCatalogHangConsumer
 	}
 }
 class MuxCatalogHangConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.HangCatalogExtra?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.HangCatalogExtra>
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExtra?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExtra>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer): moq.MuxCatalogHangConsumerExtra
 	}
 }
 class MuxCatalogHangConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.HangCatalogExt?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.HangCatalogExt>
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExt?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExt>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer): moq.MuxCatalogHangConsumerExt
 	}
 }
-class MuxCatalogHangContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(container: moq.HangCatalogContainer, kind: moq.MuxContainerKind): moq.MuxCatalogHangContainer
-	}
-}
-class MuxCatalogHangExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.MuxCatalogHangExtra
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-	fun get(name: kotlin.String): moq.Json?
-	fun iter(): moq.MuxCatalogHangExtraIterIterator
-	@kotlin.jvm.JvmName("len") fun len(): kotlin.ULong
-	fun isEmpty(): kotlin.Boolean
-	@kotlin.jvm.Throws(MuxErrorException::class) fun set(name: kotlin.String, value: moq.Json)
-	fun remove(name: kotlin.String): moq.Json?
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogHangExtra
+		@kotlin.jvm.JvmStatic fun legacy(kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
+		@kotlin.jvm.JvmStatic fun cmaf(wire: moq.MuxContainerFmp4Wire): moq.MuxCatalogHangWire
+		@kotlin.jvm.JvmStatic fun loc(kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
+		@kotlin.jvm.JvmStatic fun raw(kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
+		@kotlin.jvm.JvmStatic fun cts(kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(container: moq.HangCatalogContainer, kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
 	}
 }
 class MuxCatalogMsfConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.HangCatalog?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.HangCatalog>
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalog?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalog>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber): moq.MuxCatalogMsfConsumer
 	}
 }
 class MuxCatalogMsfConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.HangCatalogExtra?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.HangCatalogExtra>
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExtra?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExtra>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber): moq.MuxCatalogMsfConsumerExtra
 	}
 }
 class MuxCatalogMsfConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.HangCatalogExt?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.HangCatalogExt>
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExt?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExt>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber): moq.MuxCatalogMsfConsumerExt
 	}
@@ -6560,12 +7557,10 @@ class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) :
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecAacImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, config: moq.HangCatalogAudioConfig): moq.MuxCodecAacImport
@@ -6583,13 +7578,11 @@ class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) :
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: moq.Bytes)
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecAv1ImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frames: kotlin.collections.List<moq.MuxContainerFrame>)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, hint: moq.MuxCatalogVideoHint): moq.MuxCodecAv1Import
@@ -6610,12 +7603,10 @@ class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : 
 class MuxCodecFlacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecFlacImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, config: moq.HangCatalogAudioConfig): moq.MuxCodecFlacImport
@@ -6668,16 +7659,14 @@ class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) 
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun track(): moq.TrackProducer
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecH264ImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun observeReorder(reorder: moq.Timestamp)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun observeReorder(reorder: moq.Duration)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frames: kotlin.collections.List<moq.MuxContainerFrame>)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, hint: moq.MuxCatalogVideoHint): moq.MuxCodecH264Import
@@ -6726,32 +7715,20 @@ class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(hvcc: moq.Bytes): moq.MuxCodecH265Hvcc
 	}
 }
-class MuxCodecH265Sps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.MuxCodecH265Sps
-	fun size(): kotlin.Pair<kotlin.UInt, kotlin.UInt>
-	fun videoSignal(): moq.MuxCodecH265VideoSignal?
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(nal: moq.Bytes): moq.MuxCodecH265Sps
-	}
-}
 class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: moq.Bytes)
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
 	fun track(): moq.TrackProducer
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecH265ImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun observeReorder(reorder: moq.Timestamp)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun observeReorder(reorder: moq.Duration)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frames: kotlin.collections.List<moq.MuxContainerFrame>)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, hint: moq.MuxCatalogVideoHint): moq.MuxCodecH265Import
@@ -6772,12 +7749,10 @@ class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) :
 class MuxCodecMp3Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecMp3ImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, config: moq.HangCatalogAudioConfig): moq.MuxCodecMp3Import
@@ -6812,12 +7787,10 @@ class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) 
 	override fun close()
 	fun name(): kotlin.String
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerAudioConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecOpusImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, config: moq.HangCatalogAudioConfig): moq.MuxCodecOpusImport
@@ -6830,13 +7803,11 @@ class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecVp8ImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, hint: moq.MuxCatalogVideoHint): moq.MuxCodecVp8Import
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExt(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExt, hint: moq.MuxCatalogVideoHint): moq.MuxCodecVp8Import
@@ -6848,13 +7819,11 @@ class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: moq.Bytes, pts: moq.Timestamp?)
 	fun demand(): moq.TrackDemand
-	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedContainerVideoConfig
+	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
 	fun abort(err: moq.Error)
-	@kotlin.jvm.Throws(MuxCodecVp9ImportException::class) fun abortUnwanted(err: moq.Error)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExtra(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExtra, hint: moq.MuxCatalogVideoHint): moq.MuxCodecVp9Import
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newExt(track: moq.TrackProducer, reserved: moq.MuxCatalogReservedExt, hint: moq.MuxCatalogVideoHint): moq.MuxCodecVp9Import
@@ -6863,9 +7832,9 @@ class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) :
 }
 class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerFlvImport
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerFlvImport
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFlvFinished
 	fun abort(err: moq.Error)
 	companion object {
@@ -6874,9 +7843,9 @@ class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = fals
 }
 class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerFlvImportExtra
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerFlvImportExtra
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFlvFinishedExtra
 	fun abort(err: moq.Error)
 	companion object {
@@ -6885,9 +7854,9 @@ class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean =
 }
 class MuxContainerFlvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerFlvImportExt
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerFlvImportExt
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFlvFinishedExt
 	fun abort(err: moq.Error)
 	companion object {
@@ -6921,12 +7890,12 @@ class MuxContainerFmp4Error internal constructor(raw: Long, lent: Boolean = fals
 class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
+	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerFmp4Import
 	fun withSelect(select: moq.MuxSelectBroadcast): moq.MuxContainerFmp4Import
 	fun withCmaf(cmaf: kotlin.Boolean): moq.MuxContainerFmp4Import
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFmp4Finished
 	fun abort(err: moq.Error)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	companion object {
@@ -6936,12 +7905,12 @@ class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = fal
 class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerFmp4ImportExtra
 	fun withSelect(select: moq.MuxSelectBroadcast): moq.MuxContainerFmp4ImportExtra
 	fun withCmaf(cmaf: kotlin.Boolean): moq.MuxContainerFmp4ImportExtra
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFmp4FinishedExtra
 	fun abort(err: moq.Error)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	companion object {
@@ -6951,12 +7920,12 @@ class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean 
 class MuxContainerFmp4ImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerFmp4ImportExt
 	fun withSelect(select: moq.MuxSelectBroadcast): moq.MuxContainerFmp4ImportExt
 	fun withCmaf(cmaf: kotlin.Boolean): moq.MuxContainerFmp4ImportExt
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFmp4FinishedExt
 	fun abort(err: moq.Error)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	companion object {
@@ -6988,22 +7957,11 @@ class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun audio(config: moq.HangCatalogAudioConfig): moq.MuxContainerFmp4Muxer
 	}
 }
-class MuxContainerLegacyAudio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.MuxContainerLegacyAudio
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-	fun duration(payload: moq.Bytes): moq.Timestamp?
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(config: moq.HangCatalogAudioConfig): moq.MuxContainerLegacyAudio?
-	}
-}
 class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerMkvImport
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerMkvImport
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerMkvFinished
 	fun abort(err: moq.Error)
 	companion object {
@@ -7012,9 +7970,9 @@ class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = fals
 }
 class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerMkvImportExtra
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerMkvImportExtra
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerMkvFinishedExtra
 	fun abort(err: moq.Error)
 	companion object {
@@ -7023,9 +7981,9 @@ class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean =
 }
 class MuxContainerMkvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerMkvImportExt
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerMkvImportExt
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxErrorException::class) fun seek(start: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerMkvFinishedExt
 	fun abort(err: moq.Error)
 	companion object {
@@ -7093,6 +8051,8 @@ class MuxContainerTsPassthroughTrack internal constructor(raw: Long, lent: Boole
 	override fun hashCode(): kotlin.Int
 	val trackGet: kotlin.String
 	fun trackSet(value: kotlin.String)
+	@get:kotlin.jvm.JvmName("getPcrPidGet") val pcrPidGet: kotlin.UShort?
+	@kotlin.jvm.JvmName("pcrPidSet") fun pcrPidSet(value: kotlin.UShort?)
 	val randomAccessGet: kotlin.Boolean
 	fun randomAccessSet(value: kotlin.Boolean)
 	companion object {
@@ -7182,30 +8142,6 @@ class MuxContainerTsError internal constructor(raw: Long, lent: Boolean = false)
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsError
 }
-class MuxContainerTsExportConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("withMuxRate") fun withMuxRate(muxRate: kotlin.ULong): moq.MuxContainerTsExportConsumerExtra
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
-	fun stats(): moq.MuxContainerTsStatsExport
-	@kotlin.jvm.JvmName("discontinuity") fun discontinuity(): kotlin.ULong
-	@kotlin.jvm.Throws(MuxErrorException::class) fun follow(broadcast: moq.BroadcastConsumer, catalog: moq.MuxCatalogConsumerExtra): moq.MuxContainerTsExportConsumerExtra
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MuxContainerFrame>
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(source: moq.MuxSource, catalog: moq.MuxCatalogConsumerExtra, delay: moq.Duration): moq.MuxContainerTsExportConsumerExtra
-	}
-}
-class MuxContainerTsExportConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("withMuxRate") fun withMuxRate(muxRate: kotlin.ULong): moq.MuxContainerTsExportConsumerExt
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
-	fun stats(): moq.MuxContainerTsStatsExport
-	@kotlin.jvm.JvmName("discontinuity") fun discontinuity(): kotlin.ULong
-	@kotlin.jvm.Throws(MuxErrorException::class) fun follow(broadcast: moq.BroadcastConsumer, catalog: moq.MuxCatalogConsumerExt): moq.MuxContainerTsExportConsumerExt
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MuxContainerFrame>
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(source: moq.MuxSource, catalog: moq.MuxCatalogConsumerExt, delay: moq.Duration): moq.MuxContainerTsExportConsumerExt
-	}
-}
 class MuxContainerTsExportConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("withMuxRate") fun withMuxRate(muxRate: kotlin.ULong): moq.MuxContainerTsExportConsumer
@@ -7229,30 +8165,20 @@ class MuxContainerTsFollower internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(export: moq.MuxContainerTsExportConsumer): moq.MuxContainerTsFollower
 	}
 }
-class MuxContainerTsFollowerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	fun withFollow(follow: moq.Duration): moq.MuxContainerTsFollowerExtra
-	fun withStitch(stitch: kotlin.Boolean): moq.MuxContainerTsFollowerExtra
-	fun export(): moq.MuxContainerTsExportConsumerExtra
+	fun withFollow(follow: moq.Duration): moq.MuxContainerTsFollowerRelease
+	fun withStitch(stitch: kotlin.Boolean): moq.MuxContainerTsFollowerRelease
+	fun export(): moq.MuxContainerTsRelease
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MuxContainerFrame>
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(export: moq.MuxContainerTsExportConsumerExtra): moq.MuxContainerTsFollowerExtra
-	}
-}
-class MuxContainerTsFollowerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun withFollow(follow: moq.Duration): moq.MuxContainerTsFollowerExt
-	fun withStitch(stitch: kotlin.Boolean): moq.MuxContainerTsFollowerExt
-	fun export(): moq.MuxContainerTsExportConsumerExt
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MuxContainerFrame>
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(export: moq.MuxContainerTsExportConsumerExt): moq.MuxContainerTsFollowerExt
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(export: moq.MuxContainerTsRelease): moq.MuxContainerTsFollowerRelease
 	}
 }
 class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerTsPassthrough
 	@kotlin.jvm.JvmName("withPcrPid") fun withPcrPid(pid: kotlin.UShort): moq.MuxContainerTsPassthrough
 	fun track(): kotlin.String
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
@@ -7264,6 +8190,7 @@ class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = 
 }
 class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerTsPassthroughUnit
 	@kotlin.jvm.JvmName("withPcrPid") fun withPcrPid(pid: kotlin.UShort): moq.MuxContainerTsPassthroughUnit
 	fun track(): kotlin.String
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
@@ -7275,6 +8202,7 @@ class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolea
 }
 class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerTsPassthroughExtra
 	@kotlin.jvm.JvmName("withPcrPid") fun withPcrPid(pid: kotlin.UShort): moq.MuxContainerTsPassthroughExtra
 	fun track(): kotlin.String
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: moq.Bytes)
@@ -7311,13 +8239,13 @@ class MuxContainerTsRepublish internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsRepublish
 	fun broadcast(): moq.BroadcastProducer
 	fun catalog(): moq.MuxCatalogProducerExt
-	fun instance(): moq.Instance
+	fun identity(): moq.Identity
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: moq.Bytes): moq.MuxContainerTsRepublished?
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun finish(): moq.MuxContainerTsRepublishFinished
 	fun abort(err: moq.Error)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun new(origin: moq.OriginProducer, name: moq.Path, instance: moq.Instance, config: moq.MuxCatalogConfig): moq.MuxContainerTsRepublish
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun new(origin: moq.OriginProducer, name: moq.Path, identity: moq.Identity, config: moq.MuxCatalogConfig): moq.MuxContainerTsRepublish
 	}
 }
 class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -7331,10 +8259,10 @@ class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = 
 }
 class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerTsImport
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsImport
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerTsImport
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun seek(sequence: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun finish(): moq.MuxContainerTsFinished
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
@@ -7344,10 +8272,10 @@ class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false
 }
 class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerTsImportExtra
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsImportExtra
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerTsImportExtra
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun seek(sequence: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun finish(): moq.MuxContainerTsFinishedExtra
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
@@ -7357,10 +8285,10 @@ class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = 
 }
 class MuxContainerTsImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerTsImportExt
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsImportExt
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerTsImportExt
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: moq.Bytes)
-	@kotlin.jvm.JvmName("seek") @kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun seek(sequence: kotlin.ULong)
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun finish(): moq.MuxContainerTsFinishedExt
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
@@ -7613,6 +8541,9 @@ class MoqTokioCliBound internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic val NONE: moq.MoqTokioCliBound
 	}
 }
+class MoqTokioHold internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+}
 class MoqTokioTcpTlsAcceptor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): moq.MoqTokioTcpTlsAcceptor
@@ -7630,6 +8561,34 @@ class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false
 	fun stalled(): moq.Duration?
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(listener: kotlin.String): moq.MoqTokioAcceptHealth
+	}
+}
+class MoqJsonTimedCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.MoqJsonTimedCatalogExtra
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val valueGet: moq.HangCatalog_Extra
+	fun valueSet(value: moq.HangCatalog_Extra)
+	val atGet: moq.Timestamp
+	fun atSet(value: moq.Timestamp)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.HangCatalog_Extra, at: moq.Timestamp): moq.MoqJsonTimedCatalogExtra
+	}
+}
+class MoqJsonTimedCatalogExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.MoqJsonTimedCatalogExt
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val valueGet: moq.HangCatalogExt
+	fun valueSet(value: moq.HangCatalogExt)
+	val atGet: moq.Timestamp
+	fun atSet(value: moq.Timestamp)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.HangCatalogExt, at: moq.Timestamp): moq.MoqJsonTimedCatalogExt
 	}
 }
 class MoqJsonTimedCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -7863,8 +8822,8 @@ class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false
 	fun gsoSet(value: kotlin.Boolean?)
 	val idleTimeoutGet: moq.Duration?
 	fun idleTimeoutSet(value: moq.Duration?)
-	val keepAliveGet: moq.Duration?
-	fun keepAliveSet(value: moq.Duration?)
+	val pingIntervalGet: moq.Duration?
+	fun pingIntervalSet(value: moq.Duration?)
 	val mtuDiscoveryGet: kotlin.Boolean
 	fun mtuDiscoverySet(value: kotlin.Boolean)
 	val congestionControlGet: moq.MoqTokioQuicCongestionControl
@@ -7879,10 +8838,20 @@ class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false
 	fun qlogSet(value: moq.PathBuf?)
 	val keylogGet: moq.PathBuf?
 	fun keylogSet(value: moq.PathBuf?)
-	fun keepAliveInterval(): moq.Duration
-	fun limits(): moq.MoqQuicLimits
+	fun limits(): moq.KuicLimits
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioQuicResolved
+	}
+}
+class KuicSockAdmissionAdmission internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): moq.KuicSockAdmissionAdmission
+	fun enter(): moq.KuicSockAdmissionAdmitted?
+	fun drain()
+	@kotlin.jvm.JvmName("close_-kotlin") suspend fun close_(): moq.ClockInstant
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicSockAdmissionAdmission
 	}
 }
 class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -7891,7 +8860,6 @@ class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = 
 	fun withQuic(quic: moq.MoqTokioQuicResolved): moq.MoqTokioWebsocketListener
 	@kotlin.jvm.Throws(MoqTokioWebsocketErrorException::class) fun localAddr(): moq.SocketAddr
 	fun acceptHealth(): moq.MoqTokioAcceptHealth
-	@kotlin.jvm.Throws(MoqTokioWebsocketErrorException::class) suspend fun accept(): moq.QmuxSession
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MoqTokioWebsocketErrorException::class) suspend fun bind(addr: moq.SocketAddr): moq.MoqTokioWebsocketListener
 	}
@@ -7900,7 +8868,7 @@ class MoqTokioQuicDemuxDemux internal constructor(raw: Long, lent: Boolean = fal
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioQuicDemuxDemux
-	fun counters(): moq.MoqSockDemuxCounters
+	fun counters(): moq.KuicSockDemuxCounters
 	fun webrtc(): moq.MoqTokioQuicDemuxWebRtc
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioQuicDemuxDemux
@@ -7917,12 +8885,12 @@ class MoqTokioServerQuicLimits internal constructor(raw: Long, lent: Boolean = f
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioServerQuicLimits
-	@kotlin.jvm.Throws(StringException::class) fun set(limits: moq.MoqQuicLimits)
+	@kotlin.jvm.Throws(StringException::class) fun set(limits: moq.KuicLimits)
 }
-class MoqQuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
-	fun clone(): moq.MoqQuicLimits
+	fun clone(): moq.KuicLimits
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	@get:kotlin.jvm.JvmName("getMaxStreamsGet") val maxStreamsGet: kotlin.ULong?
@@ -7933,13 +8901,15 @@ class MoqQuicLimits internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.JvmName("streamReceiveWindowSet") fun streamReceiveWindowSet(value: kotlin.ULong?)
 	@get:kotlin.jvm.JvmName("getSendWindowGet") val sendWindowGet: kotlin.ULong?
 	@kotlin.jvm.JvmName("sendWindowSet") fun sendWindowSet(value: kotlin.ULong?)
-	val receiveRateGet: moq.MoqQuicRate?
-	fun receiveRateSet(value: moq.MoqQuicRate?)
-	val sendRateGet: moq.MoqQuicRate?
-	fun sendRateSet(value: moq.MoqQuicRate?)
+	val receiveRateGet: moq.KuicRate?
+	fun receiveRateSet(value: moq.KuicRate?)
+	val sendRateGet: moq.KuicRate?
+	fun sendRateSet(value: moq.KuicRate?)
+	val pingIntervalGet: moq.Duration?
+	fun pingIntervalSet(value: moq.Duration?)
 	@kotlin.jvm.Throws(StringException::class) fun validate()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqQuicLimits
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicLimits
 	}
 }
 class MoqTokioConnectAddr internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -8042,36 +9012,30 @@ class MoqTokioUnixAllow internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioUnixAllow
 	}
 }
+class KuicSockAdmissionAdmitted internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+}
 class MoqTokioWebsocketError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
-class QmuxSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicSockDemuxCounters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
-	fun clone(): moq.QmuxSession
-	fun protocol(): kotlin.String?
-	fun version(): moq.MoqQuicConnectionMuxVersion
-	@kotlin.jvm.Throws(StringException::class) fun setLimits(limits: moq.MoqQuicLimits)
-	fun peerCertificates(): kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>?
-	fun serverName(): kotlin.String?
-}
-class MoqSockDemuxCounters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun debug(): kotlin.String
-	fun clone(): moq.MoqSockDemuxCounters
-	fun discard(reason: moq.MoqSockDemuxDiscard)
-	@kotlin.jvm.JvmName("get") fun get(reason: moq.MoqSockDemuxDiscard): kotlin.ULong
+	fun clone(): moq.KuicSockDemuxCounters
+	fun discard(reason: moq.KuicSockDemuxDiscard)
+	@kotlin.jvm.JvmName("get") fun get(reason: moq.KuicSockDemuxDiscard): kotlin.ULong
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqSockDemuxCounters
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicSockDemuxCounters
 	}
 }
 class MoqTokioQuicDemuxWebRtc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
 	suspend fun recv(): moq.MoqTokioQuicDemuxDatagram?
-	fun pin(remote: moq.SocketAddr): moq.MoqSockDemuxPin
+	fun pin(remote: moq.SocketAddr): moq.KuicSockDemuxPin
 }
 class RustlsPkiTypesDer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -8094,7 +9058,7 @@ class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = 
 	val dataGet: moq.Bytes
 	fun dataSet(value: moq.Bytes)
 }
-class MoqSockDemuxPin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicSockDemuxPin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
 }
@@ -8164,25 +9128,30 @@ class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false
 	override fun close()
 	fun clone(): moq.RustlsCryptoProvider
 }
-class PartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Path_PartsIterator_ internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.String?
 	fun collect(): kotlin.collections.List<kotlin.String>
 }
-class PathPartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Path_PartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): kotlin.String?
 	fun collect(): kotlin.collections.List<kotlin.String>
 }
-class PatternsIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class PrefixesIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	fun next(): moq.Pattern?
-	fun collect(): kotlin.collections.List<moq.Pattern>
+	fun next(): moq.Prefix?
+	fun collect(): kotlin.collections.List<moq.Prefix>
 }
 class VersionsIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun next(): moq.Version?
 	fun collect(): kotlin.collections.List<moq.Version>
+}
+class HangCatalogExtraIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.Pair<kotlin.String, moq.Json>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.Json>>
 }
 class HangCatalogAudioEnabledIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -8204,11 +9173,6 @@ class HangCatalogVideoRankedIterator internal constructor(raw: Long, lent: Boole
 	fun next(): kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>?
 	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.HangCatalogVideoConfig>>
 }
-class MuxCatalogHangExtraIterIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun next(): kotlin.Pair<kotlin.String, moq.Json>?
-	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, moq.Json>>
-}
 interface TransportMetrics {}
 class ClockElapsedException(@get:kotlin.jvm.JvmName("getError-kotlin") val error: moq.ClockElapsed) : Exception() {
 	override val message: String
@@ -8226,10 +9190,7 @@ class ErrorException(val error: moq.Error) : Exception() {
 class HangErrorException(val error: moq.HangError) : Exception() {
 	override val message: String
 }
-class IntersectionErrorException(val error: moq.IntersectionError) : Exception() {
-	override val message: String
-}
-class InvalidPatternException(val error: moq.InvalidPattern) : Exception() {
+class InvalidPrefixException(val error: moq.InvalidPrefix) : Exception() {
 	override val message: String
 }
 class IoErrorException(val error: moq.IoError) : Exception() {
@@ -8247,142 +9208,31 @@ class MuxCodecAacAdtsErrorException(val error: moq.MuxCodecAacAdtsError) : Excep
 class MuxCodecAacErrorException(val error: moq.MuxCodecAacError) : Exception() {
 	override val message: String
 }
-class MuxCodecAacImportException(val error: moq.MuxCodecAacImport) : Exception() {
-	override val message: String
-}
 class MuxCodecAnnexbErrorException(val error: moq.MuxCodecAnnexbError) : Exception() {
-	override val message: String
-}
-class MuxCodecAv1ImportException(val error: moq.MuxCodecAv1Import) : Exception() {
 	override val message: String
 }
 class MuxCodecFlacErrorException(val error: moq.MuxCodecFlacError) : Exception() {
 	override val message: String
 }
-class MuxCodecFlacImportException(val error: moq.MuxCodecFlacImport) : Exception() {
-	override val message: String
-}
 class MuxCodecH264ErrorException(val error: moq.MuxCodecH264Error) : Exception() {
-	override val message: String
-}
-class MuxCodecH264ImportException(val error: moq.MuxCodecH264Import) : Exception() {
 	override val message: String
 }
 class MuxCodecH265ErrorException(val error: moq.MuxCodecH265Error) : Exception() {
 	override val message: String
 }
-class MuxCodecH265ImportException(val error: moq.MuxCodecH265Import) : Exception() {
-	override val message: String
-}
 class MuxCodecMp3ErrorException(val error: moq.MuxCodecMp3Error) : Exception() {
-	override val message: String
-}
-class MuxCodecMp3ImportException(val error: moq.MuxCodecMp3Import) : Exception() {
 	override val message: String
 }
 class MuxCodecOpusErrorException(val error: moq.MuxCodecOpusError) : Exception() {
 	override val message: String
 }
-class MuxCodecOpusImportException(val error: moq.MuxCodecOpusImport) : Exception() {
-	override val message: String
-}
-class MuxCodecVp8ImportException(val error: moq.MuxCodecVp8Import) : Exception() {
-	override val message: String
-}
-class MuxCodecVp9ImportException(val error: moq.MuxCodecVp9Import) : Exception() {
-	override val message: String
-}
 class MuxContainerFmp4ErrorException(val error: moq.MuxContainerFmp4Error) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerContainerAudioConfigException(val error: moq.MuxContainerProducerContainerAudioConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerContainerBinaryConfigException(val error: moq.MuxContainerProducerContainerBinaryConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerContainerException(val error: moq.MuxContainerProducerContainer) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerContainerJsonConfigException(val error: moq.MuxContainerProducerContainerJsonConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerContainerTextConfigException(val error: moq.MuxContainerProducerContainerTextConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerContainerVideoConfigException(val error: moq.MuxContainerProducerContainerVideoConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerFmp4WireAudioConfigException(val error: moq.MuxContainerProducerFmp4WireAudioConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerFmp4WireBinaryConfigException(val error: moq.MuxContainerProducerFmp4WireBinaryConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerFmp4WireException(val error: moq.MuxContainerProducerFmp4Wire) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerFmp4WireJsonConfigException(val error: moq.MuxContainerProducerFmp4WireJsonConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerFmp4WireTextConfigException(val error: moq.MuxContainerProducerFmp4WireTextConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerFmp4WireVideoConfigException(val error: moq.MuxContainerProducerFmp4WireVideoConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLegacyWireAudioConfigException(val error: moq.MuxContainerProducerLegacyWireAudioConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLegacyWireBinaryConfigException(val error: moq.MuxContainerProducerLegacyWireBinaryConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLegacyWireException(val error: moq.MuxContainerProducerLegacyWire) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLegacyWireJsonConfigException(val error: moq.MuxContainerProducerLegacyWireJsonConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLegacyWireTextConfigException(val error: moq.MuxContainerProducerLegacyWireTextConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLegacyWireVideoConfigException(val error: moq.MuxContainerProducerLegacyWireVideoConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLocWireAudioConfigException(val error: moq.MuxContainerProducerLocWireAudioConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLocWireBinaryConfigException(val error: moq.MuxContainerProducerLocWireBinaryConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLocWireException(val error: moq.MuxContainerProducerLocWire) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLocWireJsonConfigException(val error: moq.MuxContainerProducerLocWireJsonConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLocWireTextConfigException(val error: moq.MuxContainerProducerLocWireTextConfig) : Exception() {
-	override val message: String
-}
-class MuxContainerProducerLocWireVideoConfigException(val error: moq.MuxContainerProducerLocWireVideoConfig) : Exception() {
 	override val message: String
 }
 class MuxContainerTsErrorException(val error: moq.MuxContainerTsError) : Exception() {
 	override val message: String
 }
 class MuxErrorException(val error: moq.MuxError) : Exception() {
-	override val message: String
-}
-class MuxImportTrackException(val error: moq.MuxImportTrack) : Exception() {
-	override val message: String
-}
-class MuxImportTrackStreamException(val error: moq.MuxImportTrackStream) : Exception() {
-	override val message: String
-}
-class MuxJsonSnapshotJsonException(val error: moq.MuxJsonSnapshotJson) : Exception() {
-	override val message: String
-}
-class MuxJsonStreamJsonException(val error: moq.MuxJsonStreamJson) : Exception() {
 	override val message: String
 }
 class PathErrorException(val error: moq.PathError) : Exception() {
@@ -8401,22 +9251,14 @@ class TokioErrorException(val error: moq.TokioError) : Exception() {
 class TokioTlsErrorException(val error: moq.TokioTlsError) : Exception() {
 	override val message: String
 }
-class TrackProducerException(val error: moq.TrackProducer) : Exception() {
-	override val message: String
-}
 const val PATH_MAX_PARTS: ULong
 const val PATH_MAX_BYTES: ULong
-const val PATTERN_MAX_SEGMENTS: ULong
-const val PATTERN_MAX_INTERSECTIONS: ULong
 const val SETUP_TOKEN_OUT_OF_BAND: ULong
 const val TRANSPORT_MIN_RECEIVE_WINDOW: ULong
 const val TRANSPORT_SETUP_RECEIVE_WINDOW: ULong
 const val HANG_CATALOG_MAX_SAFE_INTEGER: ULong
 val IMPLEMENTATION: kotlin.String
 val ALPNS: kotlin.collections.List<kotlin.String>
-fun escape(content: kotlin.String): kotlin.String
-fun parts(path: kotlin.String): moq.PartsIterator
-fun unescape(segment: kotlin.String): kotlin.String
 @kotlin.jvm.JvmName("clockNow-kotlin") fun clockNow(): moq.ClockInstant
 @kotlin.jvm.JvmName("clockWall-kotlin") fun clockWall(): moq.ClockWall
 fun clockOrigin(): kotlin.Pair<moq.ClockInstant, moq.ClockWall>
@@ -8430,9 +9272,10 @@ suspend fun clockSleep(duration: moq.Duration)
 @kotlin.jvm.JvmName("clockSleepUntil-kotlin") suspend fun clockSleepUntil(at: moq.ClockInstant)
 @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun clockTimeout(duration: moq.Duration, future: suspend () -> kotlin.Unit)
 @kotlin.jvm.JvmName("clockTimeoutAt-kotlin") @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun clockTimeoutAt(deadline: moq.ClockInstant, future: suspend () -> kotlin.Unit)
+fun pathEscape(content: kotlin.String): kotlin.String
+fun pathParts(path: kotlin.String): moq.Path_PartsIterator_
+fun pathUnescape(segment: kotlin.String): kotlin.String
 val SERVERDEFAULTTIMEOUT: moq.Duration
-suspend fun timeRunDriver(driver: moq.Driver): moq.Error
-suspend fun timeRunOriginDriver(driver: moq.OriginDriver): moq.Error
 @kotlin.jvm.Throws(DecodeErrorException::class) fun varintDecodeQuic(r: moq.Mut<moq.Bytes>): kotlin.ULong
 @kotlin.jvm.JvmName("varintEncodeQuic") @kotlin.jvm.Throws(EncodeErrorException::class) fun varintEncodeQuic(value: kotlin.ULong, w: moq.Mut<moq.Bytes>)
 val CACHEDEFAULTEXPIRY: moq.Duration
@@ -8462,7 +9305,7 @@ fun muxCodecAnnexbFindStartCode(b: moq.Bytes): kotlin.Pair<kotlin.ULong, kotlin.
 val MUXCODECOPUSWARMUP: moq.Duration
 fun muxCodecOpusPacketSamples(packet: moq.Bytes): kotlin.UInt?
 @kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecOpusConfig(init: moq.Bytes): moq.HangCatalogAudioConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxContainerMp4Repair(file: java.nio.channels.SeekableByteChannel): moq.MuxContainerMp4Finish?
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxContainerMp4Repair(file: java.nio.channels.SeekableByteChannel, chapters: kotlin.collections.List<moq.MuxContainerMp4Chapter>): moq.MuxContainerMp4Finish?
 interface StartSeekable {
 	fun seekStart(offset: ULong): ULong
 	interface Java {

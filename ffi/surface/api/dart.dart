@@ -581,6 +581,7 @@ final class RecordSteps {
 	const RecordSteps({required this.left});
 }
 final class ValueSteps {
+	factory ValueSteps.default_();
 	int remaining();
 	(ValueSteps, int?) next();
 	typed.Uint32List collect();
@@ -1434,6 +1435,10 @@ final class Trail extends _Object {
 	TrailBytesIterator bytes();
 	TrailDrainIterator drain();
 }
+final class StepWords extends _Object {
+	String? next();
+	List<String> collect();
+}
 final class StepCursor extends _Object {
 	int? next();
 	typed.Uint32List collect();
@@ -1710,6 +1715,19 @@ final class Steps extends _Object {
 	StepsFilteredIterator filtered();
 	StepCursor cursor();
 	int trace();
+	void store(int left);
+	StepsStoredIterator stored();
+	StepWords words(List<String> words);
+}
+final class LocalSteps extends _Object {
+	factory LocalSteps.default_();
+	int pulls();
+	LocalStepsFilteredIterator filtered();
+	StepCursor cursor();
+	int trace();
+	void store(int left);
+	LocalStepsStoredIterator stored();
+	StepWords words(List<String> words);
 }
 final class Refusal extends _Object implements Exception {
 	@override String toString();
@@ -1914,6 +1932,18 @@ final class TrailDrainIterator extends _Object {
 	List<Label> collect();
 }
 final class StepsFilteredIterator extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
+final class StepsStoredIterator extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
+final class LocalStepsFilteredIterator extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
+final class LocalStepsStoredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }

@@ -344,6 +344,12 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Trail_bytes_iterator bytes() const;
 		RUST2_FFI_CALLABLE ::api::Trail_drain_iterator drain();
 	};
+	class RUST2_FFI_CONSUMABLE StepWords {
+		RUST2_FFI_UNCONSUMED StepWords(StepWords &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		StepWords &operator=(StepWords &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::api::buf> next();
+		RUST2_FFI_CONSUMES ::std::vector<::api::buf> collect() &&;
+	};
 	class RUST2_FFI_CONSUMABLE StepCursor {
 		RUST2_FFI_UNCONSUMED StepCursor(StepCursor &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		StepCursor &operator=(StepCursor &&other) noexcept = default;
@@ -679,6 +685,21 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Steps_filtered_iterator filtered() const;
 		RUST2_FFI_CALLABLE ::api::StepCursor cursor();
 		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
+		RUST2_FFI_CALLABLE void store(::std::uint32_t left);
+		RUST2_FFI_CALLABLE ::api::Steps_stored_iterator stored();
+		RUST2_FFI_CALLABLE ::api::StepWords words(const ::api::items<::api::view> &words);
+	};
+	class RUST2_FFI_CONSUMABLE LocalSteps {
+		RUST2_FFI_UNCONSUMED LocalSteps(LocalSteps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		LocalSteps &operator=(LocalSteps &&other) noexcept = default;
+		static LocalSteps default_();
+		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
+		RUST2_FFI_CALLABLE ::api::LocalSteps_filtered_iterator filtered() const;
+		RUST2_FFI_CALLABLE ::api::StepCursor cursor();
+		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
+		RUST2_FFI_CALLABLE void store(::std::uint32_t left);
+		RUST2_FFI_CALLABLE ::api::LocalSteps_stored_iterator stored();
+		RUST2_FFI_CALLABLE ::api::StepWords words(const ::api::items<::api::view> &words);
 	};
 	class RUST2_FFI_CONSUMABLE Refusal {
 		RUST2_FFI_UNCONSUMED Refusal(Refusal &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -884,6 +905,24 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE Steps_filtered_iterator {
 		RUST2_FFI_UNCONSUMED Steps_filtered_iterator(Steps_filtered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Steps_filtered_iterator &operator=(Steps_filtered_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE Steps_stored_iterator {
+		RUST2_FFI_UNCONSUMED Steps_stored_iterator(Steps_stored_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Steps_stored_iterator &operator=(Steps_stored_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE LocalSteps_filtered_iterator {
+		RUST2_FFI_UNCONSUMED LocalSteps_filtered_iterator(LocalSteps_filtered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		LocalSteps_filtered_iterator &operator=(LocalSteps_filtered_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE LocalSteps_stored_iterator {
+		RUST2_FFI_UNCONSUMED LocalSteps_stored_iterator(LocalSteps_stored_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		LocalSteps_stored_iterator &operator=(LocalSteps_stored_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
 		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
 	};
@@ -1383,6 +1422,7 @@ namespace api {
 		::std::uint32_t left;
 	};
 	class ValueSteps {
+		static ValueSteps default_();
 		::std::uint32_t remaining() const;
 		::std::optional<::std::uint32_t> next();
 		::std::vector<::std::uint32_t> collect() const;
@@ -2708,6 +2748,7 @@ namespace api {
 	class Verbosity;
 	class Site;
 	class Trail;
+	class StepWords;
 	class StepCursor;
 	class NamedSteps;
 	class IteratorGuard;
@@ -2740,6 +2781,7 @@ namespace api {
 	class Token;
 	class Stack;
 	class Steps;
+	class LocalSteps;
 	class Refusal;
 	class Fault;
 	class c;
@@ -2777,6 +2819,9 @@ namespace api {
 	class Trail_bytes_iterator;
 	class Trail_drain_iterator;
 	class Steps_filtered_iterator;
+	class Steps_stored_iterator;
+	class LocalSteps_filtered_iterator;
+	class LocalSteps_stored_iterator;
 	class Spawned;
 	class LogThread;
 	class Pinned;

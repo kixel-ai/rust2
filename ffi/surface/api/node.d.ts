@@ -1041,6 +1041,35 @@ export declare function threadNumber(self: Local): rt.u64;
 export declare function onOwnThread(self: Local): boolean;
 export { default$ as default, new$ as new };
 
+// LocalSteps.ts
+import * as rt from "./rt.ts";
+import type { LocalStepsFilteredIterator } from "./LocalStepsFilteredIterator.ts";
+import type { LocalStepsStoredIterator } from "./LocalStepsStoredIterator.ts";
+import type { StepCursor } from "./StepCursor.ts";
+import type { StepWords } from "./StepWords.ts";
+export type LocalSteps = rt.Handle<"LocalSteps">;
+export declare function default$(): LocalSteps;
+export declare function pulls(self: LocalSteps): number;
+export declare function filtered(self: LocalSteps): LocalStepsFilteredIterator;
+export declare function cursor(self: LocalSteps): StepCursor;
+export declare function trace(self: LocalSteps): number;
+export declare function store(self: LocalSteps, left: number): void;
+export declare function stored(self: LocalSteps): LocalStepsStoredIterator;
+export declare function words(self: LocalSteps, words: string[]): StepWords;
+export { default$ as default };
+
+// LocalStepsFilteredIterator.ts
+import * as rt from "./rt.ts";
+export type LocalStepsFilteredIterator = rt.Handle<"LocalStepsFilteredIterator">;
+export declare function next(self: LocalStepsFilteredIterator): number | undefined;
+export declare function collect(self: LocalStepsFilteredIterator): Uint32Array;
+
+// LocalStepsStoredIterator.ts
+import * as rt from "./rt.ts";
+export type LocalStepsStoredIterator = rt.Handle<"LocalStepsStoredIterator">;
+export declare function next(self: LocalStepsStoredIterator): number | undefined;
+export declare function collect(self: LocalStepsStoredIterator): Uint32Array;
+
 // LocalWaiter.ts
 import * as rt from "./rt.ts";
 export type LocalWaiter = rt.Handle<"LocalWaiter">;
@@ -1867,10 +1896,18 @@ export type StepCursor = rt.Handle<"StepCursor">;
 export declare function next(self: StepCursor): number | undefined;
 export declare function collect(self: StepCursor): Uint32Array;
 
+// StepWords.ts
+import * as rt from "./rt.ts";
+export type StepWords = rt.Handle<"StepWords">;
+export declare function next(self: StepWords): string | undefined;
+export declare function collect(self: StepWords): string[];
+
 // Steps.ts
 import * as rt from "./rt.ts";
 import type { StepCursor } from "./StepCursor.ts";
+import type { StepWords } from "./StepWords.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
+import type { StepsStoredIterator } from "./StepsStoredIterator.ts";
 export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
 export declare function withLent(visit: (a0: Steps) => boolean): boolean;
@@ -1878,6 +1915,9 @@ export declare function pulls(self: Steps): number;
 export declare function filtered(self: Steps): StepsFilteredIterator;
 export declare function cursor(self: Steps): StepCursor;
 export declare function trace(self: Steps): number;
+export declare function store(self: Steps, left: number): void;
+export declare function stored(self: Steps): StepsStoredIterator;
+export declare function words(self: Steps, words: string[]): StepWords;
 export { default$ as default };
 
 // StepsFilteredIterator.ts
@@ -1885,6 +1925,12 @@ import * as rt from "./rt.ts";
 export type StepsFilteredIterator = rt.Handle<"StepsFilteredIterator">;
 export declare function next(self: StepsFilteredIterator): number | undefined;
 export declare function collect(self: StepsFilteredIterator): Uint32Array;
+
+// StepsStoredIterator.ts
+import * as rt from "./rt.ts";
+export type StepsStoredIterator = rt.Handle<"StepsStoredIterator">;
+export declare function next(self: StepsStoredIterator): number | undefined;
+export declare function collect(self: StepsStoredIterator): Uint32Array;
 
 // Stretch.ts
 import * as rt from "./rt.ts";
@@ -2071,9 +2117,11 @@ export declare function parse(input: string): rt.Result<Url, string>;
 // ValueSteps.ts
 import * as rt from "./rt.ts";
 export type ValueSteps = rt.Opaque<"ValueSteps">;
+export declare function default$(): ValueSteps;
 export declare function remaining(self: ValueSteps): number;
 export declare function next(self: ValueSteps): [ValueSteps, number | undefined];
 export declare function collect(self: ValueSteps): Uint32Array;
+export { default$ as default };
 
 // VecClashTone.ts
 export type VecClashTone = "Error";
@@ -2366,6 +2414,9 @@ export declare const k_Latch: rt.Kind;
 export declare const k_Layered: rt.Kind;
 export declare const k_Ledger: rt.Kind;
 export declare const k_Local: rt.Kind;
+export declare const k_LocalSteps: rt.Kind;
+export declare const k_LocalSteps_filtered_iterator: rt.Kind;
+export declare const k_LocalSteps_stored_iterator: rt.Kind;
 export declare const k_LocalWaiter: rt.Kind;
 export declare const k_LogThread: rt.Kind;
 export declare const k_Logger: rt.Kind;
@@ -2399,8 +2450,10 @@ export declare const k_Slot_u8: rt.Kind;
 export declare const k_Spawned: rt.Kind;
 export declare const k_Stack: rt.Kind;
 export declare const k_StepCursor: rt.Kind;
+export declare const k_StepWords: rt.Kind;
 export declare const k_Steps: rt.Kind;
 export declare const k_Steps_filtered_iterator: rt.Kind;
+export declare const k_Steps_stored_iterator: rt.Kind;
 export declare const k_Tab: rt.Kind;
 export declare const k_Tag: rt.Kind;
 export declare const k_Tallies: rt.Kind;

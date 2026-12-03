@@ -416,7 +416,9 @@ data class RecordSteps(@get:kotlin.jvm.JvmName("getLeft") val left: kotlin.UInt)
 	fun remaining(): kotlin.UInt
 	fun next(): kotlin.Pair<api.ValueSteps, kotlin.UInt?>
 	fun collect(): kotlin.UIntArray
-	companion object {}
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default-kotlin") fun default(): api.ValueSteps
+	}
 }
 data class Page(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.UInt) {
 	fun debug(): kotlin.String
@@ -1106,6 +1108,11 @@ class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(points: kotlin.collections.List<api.Point>, names: kotlin.collections.List<kotlin.String>): api.Trail
 	}
 }
+class StepWords internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun next(): kotlin.String?
+	fun collect(): kotlin.collections.List<kotlin.String>
+}
 class StepCursor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
@@ -1467,9 +1474,25 @@ class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun filtered(): api.StepsFilteredIterator
 	fun cursor(): api.StepCursor
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
+	@kotlin.jvm.JvmName("store") fun store(left: kotlin.UInt)
+	fun stored(): api.StepsStoredIterator
+	fun words(words: kotlin.collections.List<kotlin.String>): api.StepWords
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Steps
 		@kotlin.jvm.JvmStatic fun withLent(visit: (api.Steps) -> kotlin.Boolean): kotlin.Boolean
+	}
+}
+class LocalSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
+	fun filtered(): api.LocalStepsFilteredIterator
+	fun cursor(): api.StepCursor
+	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
+	@kotlin.jvm.JvmName("store") fun store(left: kotlin.UInt)
+	fun stored(): api.LocalStepsStoredIterator
+	fun words(words: kotlin.collections.List<kotlin.String>): api.StepWords
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.LocalSteps
 	}
 }
 class Refusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -1711,6 +1734,21 @@ class TrailDrainIterator internal constructor(raw: Long, lent: Boolean = false) 
 	fun collect(): kotlin.collections.List<api.Label>
 }
 class StepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
+class StepsStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
+class LocalStepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
+class LocalStepsStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray

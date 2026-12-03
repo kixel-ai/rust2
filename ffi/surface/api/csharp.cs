@@ -789,6 +789,7 @@ namespace Api {
 		public RecordSteps(uint left);
 	}
 	public unsafe partial struct ValueSteps {
+		public static ValueSteps Default();
 		public uint Remaining();
 		public uint? Next();
 		public uint[] Collect();
@@ -1804,6 +1805,10 @@ namespace Api {
 		public TrailBytesIterator Bytes();
 		public TrailDrainIterator Drain();
 	}
+	public sealed unsafe partial class StepWords : RustObject {
+		public Str? Next();
+		public Str[] Collect();
+	}
 	public sealed unsafe partial class StepCursor : RustObject {
 		public uint? Next();
 		public uint[] Collect();
@@ -2085,6 +2090,19 @@ namespace Api {
 		public StepsFilteredIterator Filtered();
 		public StepCursor Cursor();
 		public uint Trace();
+		public void Store(uint left);
+		public StepsStoredIterator Stored();
+		public StepWords Words(Str[] words);
+	}
+	public sealed unsafe partial class LocalSteps : RustObject {
+		public static LocalSteps Default();
+		public uint Pulls();
+		public LocalStepsFilteredIterator Filtered();
+		public StepCursor Cursor();
+		public uint Trace();
+		public void Store(uint left);
+		public LocalStepsStoredIterator Stored();
+		public StepWords Words(Str[] words);
 	}
 	public sealed unsafe partial class Refusal : RustObject {
 		public override string ToString();
@@ -2310,6 +2328,18 @@ namespace Api {
 		public Label[] Collect();
 	}
 	public sealed unsafe partial class StepsFilteredIterator : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
+	public sealed unsafe partial class StepsStoredIterator : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
+	public sealed unsafe partial class LocalStepsFilteredIterator : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
+	public sealed unsafe partial class LocalStepsStoredIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
 	}

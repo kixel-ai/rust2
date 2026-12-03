@@ -548,6 +548,7 @@ public struct RecordSteps: Sendable {
 	@inlinable public init(left: Swift.UInt32)
 }
 public struct ValueSteps: Sendable {
+	@inlinable public static func `default`() -> ValueSteps
 	@inlinable public func remaining() -> Swift.UInt32
 	@inlinable public mutating func next() -> Swift.UInt32?
 	@inlinable public func collect() -> [Swift.UInt32]
@@ -1217,6 +1218,10 @@ public struct Trail: ~Copyable, @unchecked Sendable {
 	@inlinable public func bytes() throws -> TrailBytesIterator
 	@inlinable public mutating func drain() throws -> TrailDrainIterator
 }
+public struct StepWords: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.String?
+	@inlinable public consuming func collect() throws -> [Swift.String]
+}
 public struct StepCursor: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
@@ -1497,6 +1502,19 @@ public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public func filtered() throws -> StepsFilteredIterator
 	@inlinable public mutating func cursor() throws -> StepCursor
 	@inlinable public func trace() throws -> Swift.UInt32
+	@inlinable public mutating func store(_ left: Swift.UInt32) throws
+	@inlinable public mutating func stored() throws -> StepsStoredIterator
+	@inlinable public mutating func words(_ words: [Swift.String]) throws -> StepWords
+}
+public struct LocalSteps: ~Copyable {
+	@inlinable public static func `default`() -> LocalSteps
+	@inlinable public func pulls() throws -> Swift.UInt32
+	@inlinable public func filtered() throws -> LocalStepsFilteredIterator
+	@inlinable public mutating func cursor() throws -> StepCursor
+	@inlinable public func trace() throws -> Swift.UInt32
+	@inlinable public mutating func store(_ left: Swift.UInt32) throws
+	@inlinable public mutating func stored() throws -> LocalStepsStoredIterator
+	@inlinable public mutating func words(_ words: [Swift.String]) throws -> StepWords
 }
 public final class Refusal: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
@@ -1697,7 +1715,19 @@ public struct TrailDrainIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Label?
 	@inlinable public consuming func collect() throws -> [Label]
 }
-public struct StepsFilteredIterator: ~Copyable, @unchecked Sendable {
+public struct StepsFilteredIterator: ~Copyable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
+}
+public struct StepsStoredIterator: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
+}
+public struct LocalStepsFilteredIterator: ~Copyable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
+}
+public struct LocalStepsStoredIterator: ~Copyable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }

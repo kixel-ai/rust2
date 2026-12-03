@@ -1380,6 +1380,30 @@ func (self *Local) PollCount(ctx context.Context) (uint32, error)
 func (self *Local) Share() (*Local, error)
 func (self *Local) ThreadNumber() (uint64, error)
 func (self *Local) Visit(f func() uint32) (uint32, error)
+type LocalSteps struct {
+	Handle_ *p_rt.Handle_
+}
+func LocalStepsDefault() *LocalSteps
+func (self *LocalSteps) Close() error
+func (self *LocalSteps) Cursor() (*StepCursor, error)
+func (self *LocalSteps) Filtered() (*LocalStepsFilteredIterator, error)
+func (self *LocalSteps) Pulls() (uint32, error)
+func (self *LocalSteps) Store(left uint32) error
+func (self *LocalSteps) Stored() (*LocalStepsStoredIterator, error)
+func (self *LocalSteps) Trace() (uint32, error)
+func (self *LocalSteps) Words(words []string) (*StepWords, error)
+type LocalStepsFilteredIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *LocalStepsFilteredIterator) Close() error
+func (self *LocalStepsFilteredIterator) Collect() ([]uint32, error)
+func (self *LocalStepsFilteredIterator) Next() (*uint32, error)
+type LocalStepsStoredIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *LocalStepsStoredIterator) Close() error
+func (self *LocalStepsStoredIterator) Collect() ([]uint32, error)
+func (self *LocalStepsStoredIterator) Next() (*uint32, error)
 type LocalWaiter struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2092,6 +2116,12 @@ type StepCursor struct {
 func (self *StepCursor) Close() error
 func (self *StepCursor) Collect() ([]uint32, error)
 func (self *StepCursor) Next() (*uint32, error)
+type StepWords struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepWords) Close() error
+func (self *StepWords) Collect() ([]string, error)
+func (self *StepWords) Next() (*string, error)
 type Steps struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2100,13 +2130,22 @@ func (self *Steps) Close() error
 func (self *Steps) Cursor() (*StepCursor, error)
 func (self *Steps) Filtered() (*StepsFilteredIterator, error)
 func (self *Steps) Pulls() (uint32, error)
+func (self *Steps) Store(left uint32) error
+func (self *Steps) Stored() (*StepsStoredIterator, error)
 func (self *Steps) Trace() (uint32, error)
+func (self *Steps) Words(words []string) (*StepWords, error)
 type StepsFilteredIterator struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *StepsFilteredIterator) Close() error
 func (self *StepsFilteredIterator) Collect() ([]uint32, error)
 func (self *StepsFilteredIterator) Next() (*uint32, error)
+type StepsStoredIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepsStoredIterator) Close() error
+func (self *StepsStoredIterator) Collect() ([]uint32, error)
+func (self *StepsStoredIterator) Next() (*uint32, error)
 type Stretch interface {
 	Stretch() uint
 }
@@ -2228,6 +2267,7 @@ type ValueSteps struct {
 }
 func KeepSteps(steps ValueSteps) ValueSteps
 func NewValueSteps(left uint32) ValueSteps
+func ValueStepsDefault() ValueSteps
 func (self ValueSteps) Collect() []uint32
 func (self *ValueSteps) Next() *uint32
 func (self ValueSteps) Remaining() uint32
