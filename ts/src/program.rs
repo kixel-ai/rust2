@@ -509,7 +509,6 @@ impl Program {
 				out.display()
 			));
 		}
-		clean(out)?;
 		let mut modules: BTreeMap<&ModPath, Vec<&Item>> = BTreeMap::new();
 		for item in &self.items {
 			modules.entry(&self.syms[item_sym(item)].module).or_default().push(item);
@@ -521,9 +520,6 @@ impl Program {
 			return Err("a top-level module named `rs` would replace the runtime, rs.ts and rs/".into());
 		}
 
-		for (path, text) in RUNTIME {
-			write_file(&out.join(path), &format!("{HEADER}\n{text}"))?;
-		}
 		// Two types whose names differ only in case would share a file where file names
 		// ignore case, as on macOS and Windows.
 		let mut files = HashMap::new();
@@ -547,14 +543,28 @@ impl Program {
 		let mut written = Vec::new();
 		for (module, items) in modules {
 			let file = module_file(module);
-			let path = out.join(&file);
-			let printed = print::module(self, module, &items, &path)?;
-			write_file(&path, &printed.code)?;
-			write_file(&path.with_extension("ts.map"), &printed.map)?;
+			let printed = print::module(self, module, &items, &out.join(&file))?;
 			written.push((file, printed));
 		}
+		let mut files: Vec<(PathBuf, String)> = RUNTIME
+			.iter()
+			.map(|(path, text)| (PathBuf::from(path), format!("{HEADER}\n{text}")))
+			.collect();
+		for (file, printed) in &written {
+			files.push((file.clone(), printed.code.clone()));
+			files.push((file.with_extension("ts.map"), printed.map.clone()));
+		}
 		for (module, bound) in &self.bound {
-			write_file(&out.join(module_file(module)), &format!("{HEADER}\n{}", bound.text))?;
+			files.push((module_file(module), format!("{HEADER}\n{}", bound.text)));
+		}
+		// Every destination is checked before anything is removed or written, so a refusal
+		// leaves the output as it was.
+		for (file, _) in &files {
+			destination(out, file)?;
+		}
+		clean(out)?;
+		for (file, text) in &files {
+			write_file(&out.join(file), text)?;
 		}
 		Ok(written)
 	}
@@ -680,31 +690,85 @@ pub(crate) fn module_file(module: &[String]) -> PathBuf {
 	}
 }
 
-/// Remove what an earlier run generated, and nothing else.
-pub(crate) fn clean(out: &Path) -> Result<(), String> {
-	let Ok(entries) = std::fs::read_dir(out) else {
-		return Ok(());
-	};
-	for entry in entries {
-		let path = entry.map_err(|err| format!("reading {}: {err}", out.display()))?.path();
-		if path.is_dir() {
-			clean(&path)?;
-			// Only succeeds once nothing else is left in it.
-			let _ = std::fs::remove_dir(&path);
-			continue;
-		}
-		let generated = match path.extension().and_then(|e| e.to_str()) {
-			Some("ts") => std::fs::read_to_string(&path).is_ok_and(|text| text.starts_with(HEADER)),
-			Some("map") => path
-				.file_stem()
-				.is_some_and(|stem| stem.to_string_lossy().ends_with(".ts")),
-			_ => false,
+/// Whether `path` is a module or runtime file an earlier run wrote: a regular file, not a
+/// link, that starts with the header. A source map is the translator's only beside one.
+fn generated(path: &Path) -> bool {
+	path.extension().is_some_and(|ext| ext == "ts")
+		&& std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+		&& std::fs::File::open(path).is_ok_and(|file| {
+			use std::io::Read;
+			let mut head = Vec::with_capacity(HEADER.len());
+			file.take(HEADER.len() as u64).read_to_end(&mut head).is_ok() && head == HEADER.as_bytes()
+		})
+}
+
+/// Check that writing `file` within `out` replaces only what an earlier run wrote, and
+/// passes through no link, which could lead outside the output.
+fn destination(out: &Path, file: &Path) -> Result<(), String> {
+	let mut path = out.to_path_buf();
+	let mut parts = file.components().peekable();
+	while let Some(part) = parts.next() {
+		path.push(part);
+		let meta = match std::fs::symlink_metadata(&path) {
+			Ok(meta) => meta,
+			Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+			Err(err) => return Err(format!("reading {}: {err}", path.display())),
 		};
-		if generated {
-			std::fs::remove_file(&path).map_err(|err| format!("removing {}: {err}", path.display()))?;
+		if meta.file_type().is_symlink() {
+			return Err(format!(
+				"{} is a link, which a translation won't write through",
+				path.display()
+			));
+		}
+		let ours = match parts.peek() {
+			Some(_) => meta.is_dir(),
+			None if path.extension().is_some_and(|ext| ext == "map") => generated(&path.with_extension("")),
+			None => generated(&path),
+		};
+		if !ours {
+			return Err(format!(
+				"{} isn't from rust2-ts, and a translation would replace it",
+				path.display()
+			));
 		}
 	}
 	Ok(())
+}
+
+/// Remove what an earlier run generated, and nothing else: each module and runtime file
+/// with the source map beside it, then each directory that held one once it is empty.
+/// Links are never followed, so nothing outside `out` is touched. Returns whether it
+/// removed anything.
+pub(crate) fn clean(out: &Path) -> Result<bool, String> {
+	let Ok(entries) = std::fs::read_dir(out) else {
+		return Ok(false);
+	};
+	let mut removed = false;
+	for entry in entries {
+		let entry = entry.map_err(|err| format!("reading {}: {err}", out.display()))?;
+		let path = entry.path();
+		let kind = entry
+			.file_type()
+			.map_err(|err| format!("reading {}: {err}", path.display()))?;
+		if kind.is_dir() {
+			if clean(&path)? {
+				removed = true;
+				// Only succeeds once nothing else is left in it.
+				let _ = std::fs::remove_dir(&path);
+			}
+			continue;
+		}
+		if !generated(&path) {
+			continue;
+		}
+		std::fs::remove_file(&path).map_err(|err| format!("removing {}: {err}", path.display()))?;
+		removed = true;
+		let map = path.with_extension("ts.map");
+		if std::fs::symlink_metadata(&map).is_ok_and(|meta| meta.file_type().is_file()) {
+			std::fs::remove_file(&map).map_err(|err| format!("removing {}: {err}", map.display()))?;
+		}
+	}
+	Ok(removed)
 }
 
 /// Write `text` to `path`, creating its directory.
