@@ -402,7 +402,7 @@ static partial class Script
 					var (tail, at) = api.Lib.Tail(reader, 5);
 					Console.WriteLine($"tail {_Text(tail)} {at}");
 				}
-				catch (api.StringException e)
+				catch (api.IoErrorException e)
 				{
 					Console.WriteLine($"tail error {e.Error}");
 				}
@@ -415,7 +415,7 @@ static partial class Script
 		{
 			Console.WriteLine($"sought {api.Lib.SeekTo(new Far(), ulong.MaxValue)}");
 		}
-		catch (api.StringException e)
+		catch (api.IoErrorException e)
 		{
 			Console.WriteLine($"sought error {e.Error}");
 		}
