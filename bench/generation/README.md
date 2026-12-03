@@ -50,7 +50,8 @@ empty directory, from an emptied target directory.
 ## Stages
 
 Before timing, a run builds rust2-ffi and rust2-ts in the release profile, as consumers run
-them, and each stage runs the built binary directly, apart from cargo.
+them, and the ffi route's `export` and the ts route's `translate` run the built binary
+directly, apart from cargo. The lean route's `translate` runs `just driver lean`.
 
 - **ffi**: `standin` writes the facade; `export` runs rust2-ffi, a `cargo check` of the
   facade and the moq crates it reaches, then every language's binding and the glue crate,
@@ -265,7 +266,7 @@ On 2026-12-03, on the shared x86_64 Linux host at a load of 11 to 36, one round 
   this host): rustc's own work was 44% of the samples, rust2-ts's 17%, `tsc` 16%, cargo 10%
   and libc 7%. The benchmark then ran rust2-ts through `just ts run`, an unoptimized dev
   build, while the flake's package, which consumers run, builds it for release. Over three
-  body edits and their reversals each, sequentially, the translation's median CPU time fell
+  body edits and their reversals each, sequentially, both run through `cargo run`, the translation's median CPU time fell
   from 5.97 to 4.60 s after the body edit and from 6.53 to 5.31 s after the reversal with
   a release build, which the benchmark now times. Lowering's 2.74 s above was measured on
   the unoptimized build.
