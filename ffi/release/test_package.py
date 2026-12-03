@@ -1145,7 +1145,7 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
             self.assertEqual(members["lib/libmoq.so.0.4.12"].mode, 0o755)
             self.assertEqual(members["lib/libmoq.a"].mode, 0o644)
             self.assertEqual(members["lib"].mode, 0o755)
-            self.assertEqual(members["lib/libmoq.so"].linkname, "libmoq.so.0.4.12")
+            self.assertEqual((members["lib/libmoq.so"].linkname, members["lib/libmoq.so"].mode), ("libmoq.so.0.4.12", 0o777))
             self.assertEqual({(m.uid, m.uname) for m in members.values()}, {(0, "")})
             self.assertEqual({m.mtime for m in members.values()}, {1_700_000_000})
             with self.assertRaises(SystemExit):
@@ -1479,6 +1479,22 @@ class Sdist(unittest.TestCase):
                 backend.build_sdist(tree / "dist")
             with self.assertRaises(SystemExit):
                 backend.write_sdist(root, "moq-ffi", "0.4.12rc1", {"rust2/executables": (b"", False)}, 1700000000)
+
+
+    def test_executables_from_gits_index(self):
+        # What a Windows checkout keeps of an exec bit, which its file system drops.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", repo], check=True)
+            crate = repo / "crates" / "kio"
+            (crate / "src").mkdir(parents=True)
+            for name in ("configure", "src/lib.rs", "src/run tests.sh"):
+                (crate / name).write_bytes(b"#!/bin/sh\n")
+            subprocess.run(["git", "-C", crate, "add", "."], check=True)
+            subprocess.run(["git", "-C", crate, "update-index", "--chmod=+x", "configure", "src/run tests.sh"], check=True)
+            self.assertEqual(package.git_executables(crate), {"configure", "src/run tests.sh"})
+        with tempfile.TemporaryDirectory() as outside, self.assertRaises(SystemExit):
+            package.git_executables(outside)
 
 
 class Backend(unittest.TestCase):

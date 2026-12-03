@@ -524,6 +524,12 @@ def pyproject(targets):
             f"targets = [\n{listed}]\n")
 
 
+def git_executables(directory):
+    """The files under `directory` Git's index marks executable, relative to it, failing outside a Git work tree."""
+    listed = output("git", "-C", directory, "ls-files", "--stage", "-z", "--", ".")
+    return {entry.split("\t", 1)[1] for entry in listed.split("\0") if entry.startswith("100755 ")}
+
+
 def sdist(info, manifest, export, out):
     """The sdist: the export's crate in binding/, every local package it builds with in sources/,
     laid out as they lie relative to each other, with their workspace roots, and the backend."""
@@ -549,11 +555,13 @@ def sdist(info, manifest, export, out):
         # a package, such as Cargo.toml.orig, is on no disk.
         listed = output("cargo", "package", "--list", "--allow-dirty", "--manifest-path", directory / "Cargo.toml",
                         cwd=directory)
+        # The owner's exec bit, as cargo reads it; on Windows, which keeps none, Git's index.
+        tracked = git_executables(directory) if os.name == "nt" else None
         for name in listed.splitlines():
-            path = directory / name
+            path, name = directory / name, Path(name).as_posix()
             if path.is_file():
-                # Cargo's own rule: the owner's exec bit, which no Windows file carries.
-                files[f"{at}/{name}"] = (path.read_bytes(), os.name != "nt" and bool(path.stat().st_mode & 0o100))
+                executable = name in tracked if tracked is not None else bool(path.stat().st_mode & 0o100)
+                files[f"{at}/{name}"] = (path.read_bytes(), executable)
         # Relative paths hold, as the packages keep their places; absolute ones move with them.
         manifest = relocate((directory / "Cargo.toml").read_text(encoding="utf-8"), moves(at))
         files[f"{at}/Cargo.toml"] = (manifest.encode(), False)
@@ -1387,8 +1395,9 @@ def pack(root, path, stamp, executable):
         member.uid = member.gid = 0
         member.uname = member.gname = ""
         member.mtime = stamp
-        if not member.issym():
-            member.mode = mode(member.name.split("/", 1)[1] if "/" in member.name else "", member.isdir())
+        # A symlink too: macOS keeps the umask in a link's mode, which nothing reads.
+        member.mode = 0o777 if member.issym() else mode(member.name.split("/", 1)[1] if "/" in member.name else "",
+                                                         member.isdir())
         return member
 
     # No name or time in gzip's header, and the members in order rather than the file system's.
