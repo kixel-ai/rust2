@@ -48,8 +48,12 @@ export async function subscribe(
 			for (;;) {
 				const read = ok(await GroupConsumer.readFrame(group), "readFrame");
 				if (read === undefined) break;
-				const ms = ok(Timestamp.asMillis(read.timestamp), "asMillis");
-				const line = `group ${g} frame ${ms} ms ${hex(read.payload)}`;
+				// A wire without frame timestamps delivers the group's unscaled key.
+				const timestamp =
+					Timestamp.scale(read.timestamp) === undefined
+						? `key ${Timestamp.value(read.timestamp)}`
+						: `${ok(Timestamp.asMillis(read.timestamp), "asMillis")} ms`;
+				const line = `group ${g} frame ${timestamp} ${hex(read.payload)}`;
 				if (lines.length === 0) first(line);
 				lines.push(line);
 			}
