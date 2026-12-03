@@ -1298,13 +1298,46 @@ fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
 	step.run(&mut cxx_command(link, standard, plain, src, exe, true));
 }
 
+/// Use the compiler from an explicit developer environment, or discover the installed x64 tools.
+fn msvc() -> Command {
+	if let Some(cxx) = std::env::var_os("CXX") {
+		return Command::new(cxx);
+	}
+	if ["INCLUDE", "LIB"]
+		.iter()
+		.all(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+	{
+		return Command::new("cl");
+	}
+
+	static MSVC: OnceLock<[String; 5]> = OnceLock::new();
+	let [cl, path, include, lib, libpath] = MSVC.get_or_init(|| {
+		let output = run(Command::new("powershell.exe").args([
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			include_str!("../msvc.ps1"),
+		]));
+		String::from_utf8(output.stdout)
+			.expect("MSVC settings are UTF-8")
+			.lines()
+			.map(str::to_owned)
+			.collect::<Vec<_>>()
+			.try_into()
+			.expect("MSVC discovery must return the compiler path and four environment variables")
+	});
+	let mut cmd = Command::new(cl);
+	cmd.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)]);
+	cmd
+}
+
 /// The C++ compile of `src` against `link` into `exe`, linked or, for a library
 /// whose host lacks the symbols it calls, compiled to an object nothing links.
 fn cxx_command(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path, linked: bool) -> Command {
 	let include = &link.include;
 	if cfg!(target_env = "msvc") {
-		// cl from a developer environment. Its C++23 is `c++latest`; its objects go beside `exe`.
-		let mut cmd = Command::new(std::env::var_os("CXX").unwrap_or_else(|| "cl".into()));
+		// MSVC's C++23 is `c++latest`; its objects go beside `exe`.
+		let mut cmd = msvc();
 		let standard = match standard {
 			23 => "c++latest".to_string(),
 			n => format!("c++{n}"),
