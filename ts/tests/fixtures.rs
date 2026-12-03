@@ -1429,7 +1429,13 @@ fn regenerate() {
 		std::fs::create_dir_all(path.parent().unwrap()).unwrap();
 		std::fs::write(path, text).unwrap();
 	};
-	let stale = ["stale.ts", "stale.ts.map", "old/deep.ts", "old/deep.ts.map", "mixed/deep.ts"];
+	let stale = [
+		"stale.ts",
+		"stale.ts.map",
+		"old/deep.ts",
+		"old/deep.ts.map",
+		"mixed/deep.ts",
+	];
 	for file in stale {
 		write(&out.join(file), HEADER);
 	}
@@ -1474,7 +1480,11 @@ fn regenerate() {
 		let output = run();
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(!output.status.success() && stderr.contains(want), "{stderr}");
-		assert_eq!(sources(&out).len(), first.len() - 1, "a refused translation changed the output");
+		assert_eq!(
+			sources(&out).len(),
+			first.len() - 1,
+			"a refused translation changed the output"
+		);
 	};
 	write(&bytes, "// mine\n");
 	refused("bytes.ts isn't from rust2-ts");
