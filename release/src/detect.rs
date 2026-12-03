@@ -208,15 +208,29 @@ impl Repo<'_> {
 				(code(inner) && !generated(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
 			}) || path.ends_with(".gitignore")
 		});
-		// Whether the manifest or a `.gitignore` added or dropped a shipped file, so that a
-		// commit editing them changed what ships.
+		// Whether the manifest or a `.gitignore` added or dropped a file that is still on disk
+		// and was already there when the crate shipped, so that a commit editing them changed
+		// what ships. A file created since shipped through its own commit, not the listing.
 		let mut listing_moved = false;
 		if relist {
 			let listed: BTreeSet<String> = self.packaged(krate)?.into_iter().filter(|f| shipped_code(f)).collect();
 			let was: BTreeSet<String> = baseline.files.iter().filter(|f| shipped_code(f)).cloned().collect();
 			for inner in listed.symmetric_difference(&was) {
-				// A file gone from disk left by deletion, not by the listing.
-				listing_moved |= krate.dir.join(inner).exists();
+				let existed = was.contains(inner)
+					|| self
+						.show(
+							&base,
+							&format!(
+								"{}{inner}",
+								if dir.is_empty() {
+									String::new()
+								} else {
+									format!("{dir}/")
+								}
+							),
+						)?
+						.is_some();
+				listing_moved |= existed && krate.dir.join(inner).exists();
 				files.insert(inner.clone());
 			}
 		}
@@ -229,7 +243,17 @@ impl Repo<'_> {
 		// that still differs from what shipped.
 		let manifest = manifest_path(&dir);
 		let root = manifest_path(&relative(self.root, self.workspace)?);
-		let follow_root = root != manifest && !differ.is_empty();
+		// A field counts only while the root still holds a value other than the one it had when
+		// the crate shipped, so a raise the root reverted loses its marker even if the member
+		// moved the field on its own since.
+		let differ: BTreeSet<Field> = if root != manifest && !differ.is_empty() {
+			let now = workspace_fields(&std::fs::read_to_string(self.root.join(&root))?)?;
+			let then = workspace_fields(&self.show(&base, &root)?.unwrap_or_default())?;
+			differ.into_iter().filter(|f| now.get(f) != then.get(f)).collect()
+		} else {
+			BTreeSet::new()
+		};
+		let follow_root = !differ.is_empty();
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let range = format!("{base}..HEAD");
 		let mut args = vec![
@@ -443,8 +467,9 @@ pub fn compare(now: &Crate, was: &Crate) -> (Vec<String>, BTreeSet<Field>) {
 			dep.key, dep.req, dep.kind
 		));
 	}
-	// Each property that differs, so a root commit that moved only another property of the
-	// same dependency, since reverted, is not taken for this change.
+	// Each property that differs within one declaration (key, kind, and target), so a root
+	// commit that moved only another property of the same dependency, since reverted, is not
+	// taken for this change.
 	let keys: BTreeSet<&str> = current.symmetric_difference(&before).map(|d| d.key.as_str()).collect();
 	let property = |d: &Shipped, name: &str| match name {
 		"version" => d.req.clone(),
@@ -455,10 +480,10 @@ pub fn compare(now: &Crate, was: &Crate) -> (Vec<String>, BTreeSet<Field>) {
 	};
 	for key in keys {
 		for name in ["version", "default-features", "features", "package", "optional"] {
-			let values = |side: &BTreeSet<Shipped>| -> BTreeSet<String> {
+			let values = |side: &BTreeSet<Shipped>| -> BTreeMap<(String, Option<String>), String> {
 				side.iter()
 					.filter(|d| d.key == key)
-					.map(|d| property(d, name))
+					.map(|d| ((d.kind.clone(), d.target.clone()), property(d, name)))
 					.collect()
 			};
 			if values(&current) != values(&before) {

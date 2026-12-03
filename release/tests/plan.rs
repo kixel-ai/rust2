@@ -830,3 +830,73 @@ fn reverted_dependency_edit_does_not_carry_its_marker() {
 	assert_eq!(commits.as_array().unwrap().len(), 1, "{plan:#}");
 	assert_eq!(commits[0]["subject"], "chore: loosen one's requirement");
 }
+
+#[test]
+fn reverted_exclude_does_not_mark_a_later_file() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.edit("alpha/src/extra.rs", "pub fn extra() {}\n");
+	fixture.commit("feat(alpha): extra", "");
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{manifest}exclude = [\"/src/extra.rs\"]\n"),
+	);
+	fixture.commit("feat(alpha)!: stop shipping extra", "");
+	fixture.edit("alpha/Cargo.toml", &manifest);
+	fixture.commit("revert(alpha): ship extra again", "");
+	fixture.edit("alpha/src/more.rs", "pub fn more() {}\n");
+	fixture.commit("feat(alpha): more", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/more.rs"]));
+}
+
+#[test]
+fn reverted_root_raise_loses_its_marker() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.88\"\n",
+		&[("alpha", "0.1.0", "rust-version.workspace = true\n")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.88", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("revert: back to Rust 1.88", "");
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("rust-version.workspace = true", "rust-version = \"1.86\""),
+	);
+	fixture.commit("chore(alpha): widen its msrv", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["breaking"], false);
+}
+
+#[test]
+fn dependency_properties_compare_per_target() {
+	let fixture = Fixture::new(
+		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\", features = [\"extra\"] }\n",
+		&[
+			("one", "0.1.0", "[features]\nextra = []\n"),
+			(
+				"alpha",
+				"0.1.0",
+				"[target.'cfg(target_os = \"linux\")'.dependencies]\none.workspace = true\n\
+				 [target.'cfg(windows)'.dependencies]\none = { path = \"../one\", version = \"0.1.0\", features = [\"extra\"] }\n\
+				 [target.'cfg(target_os = \"macos\")'.dependencies]\none = { path = \"../one\", version = \"0.1.0\" }\n",
+			),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace(", features = [\"extra\"]", ""));
+	fixture.commit("feat!: drop one's extra by default", "");
+	// Linux lost `extra`; the feature sets across targets are the same as before.
+	expect(
+		&fixture.plan(),
+		&[("alpha", "0.2.0", "minor"), ("one", "0.1.0", "none")],
+	);
+}
