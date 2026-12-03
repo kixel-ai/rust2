@@ -352,7 +352,8 @@ def case : D (List String) := do
     let counted ← expect "scan_counted" (cases.scans.scan_counted v) u64
     let looped ← expect "scan_looped" (cases.scans.scan_looped v) u8
     let flat ← expect "flat_lazy" (cases.cloning.flat_lazy v s) u64
-    pure (copied ++ refs ++ set ++ again ++ counted ++ looped ++ flat)
+    let made ← expect "made" (pure (cases.cloning.made v)) boolean
+    pure (copied ++ refs ++ set ++ again ++ counted ++ looped ++ flat ++ made)
   | 58 =>
     let m ← map u8 u8; let s ← set u8; let v ← arr u8; let k ← u8; let a ← u8; let b ← u8
     let checks := [

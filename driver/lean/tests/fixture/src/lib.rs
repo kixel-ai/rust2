@@ -360,6 +360,16 @@ pub mod cases {
 			v.iter().map(|&b| b + 1).flat_map(|b| w.iter().map(move |&c| b / c)).count()
 		}
 
+		/// A closure a generic helper returns, whose Lean type is what it captures.
+		pub(crate) fn maker<'a, T: Clone>(v: &'a [T]) -> Option<impl Fn() -> std::iter::Cloned<std::slice::Iter<'a, T>>> {
+			Some(move || v.iter().cloned())
+		}
+
+		/// Whether `maker` made its closure, whose cloned items the caller never makes.
+		pub fn made(v: &[u8]) -> bool {
+			maker(v).is_some()
+		}
+
 		pub fn extend_set(z: &Zeroed) -> Option<Zeroed> {
 			let mut set = std::collections::BTreeSet::new();
 			set.extend(std::iter::once(z));
@@ -3012,6 +3022,13 @@ pub mod refused {
 	/// As `cloned_back`, through an `impl Iterator`.
 	pub fn cloned_opaque(v: &[u8]) -> Vec<u8> {
 		items(v).collect()
+	}
+
+	/// The items of `maker`'s closure, called here, which it makes lazy for a `T` that may clone
+	/// with effects, and the caller's `u8` would make at once.
+	pub fn made_items(v: &[u8]) -> Vec<u8> {
+		let f = crate::cases::cloning::maker(v).unwrap();
+		f().collect()
 	}
 }
 

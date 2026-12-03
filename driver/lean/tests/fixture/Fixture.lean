@@ -570,6 +570,16 @@ def cases.cloning.flat_lazy.closure1 (arg1 : (Array UInt8)) (b : UInt8) : (List 
 def cases.cloning.flat_lazy (v : (Array UInt8)) (w : (Array UInt8)) : Rust.M UInt64 := do
   return (← Rust.Iter.fold (fun n _ => pure (n + 1)) (0 : UInt64) (Rust.Iter.flatMap (fun a' => Rust.Iter.ofLazy <$> (pure ∘ (cases.cloning.flat_lazy.closure1 w)) a') (Rust.Iter.ofLazy (Rust.lazyMap (cases.cloning.flat_lazy.closure0 ()) (Rust.lazy (v.toList))))))
 
+def cases.cloning.maker.closure0 {T : Type} [Inhabited T] [rustClone'0 : Rust.Clone T] (arg1 : (Array T)) : (List (Rust.Lazy T)) := Id.run do
+  let t4 := arg1
+  return Rust.lazyMap (@Rust.Clone.clone _ rustClone'0) (Rust.lazy (t4.toList))
+
+def cases.cloning.maker {T : Type} [Inhabited T] (v : (Array T)) : (Option (Array T)) :=
+  (some v : (Option (Array T)))
+
+def cases.cloning.made (v : (Array UInt8)) : Bool :=
+  (cases.cloning.maker v).isSome
+
 def cases.cloning.extend_set (z : cases.cloning.Zeroed) : Rust.M (Option cases.cloning.Zeroed) := do
   let mut set := (Rust.BTreeSet.empty : (Rust.BTreeSet cases.cloning.Zeroed))
   set := set.extend (← Rust.run (Rust.lazyMap (fun x'0 => pure (cases.cloning.Zeroed.Clone.clone x'0)) (Rust.lazy [z])))

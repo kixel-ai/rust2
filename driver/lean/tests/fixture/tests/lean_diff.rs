@@ -921,6 +921,7 @@ fn case(rng: &mut Rng) -> W {
 			outcome(&mut w, || scans::scan_counted(&v));
 			outcome(&mut w, || scans::scan_looped(&v));
 			outcome(&mut w, || cloning::flat_lazy(&v, &s));
+			outcome(&mut w, || cloning::made(&v));
 		}
 		58 => {
 			// Bounds from few keys, out of order often, against collections empty half the time.

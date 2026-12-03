@@ -4980,6 +4980,55 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		Ok(text)
 	}
 
+	/// Refuse where `declared`, a type in `callee`'s signature, holds an iterator whose items are
+	/// lazy and the type `gargs` makes of it does not, or the other way: an iterator's items are
+	/// lazy when making one may panic, as a type parameter's clone may and the caller's may not,
+	/// so the two Lean types would differ.
+	fn same_laziness(
+		&mut self,
+		callee: DefId,
+		declared: Ty<'tcx>,
+		gargs: GenericArgsRef<'tcx>,
+		verb: &str,
+		span: Span,
+	) -> R<()> {
+		let tcx = self.cx.tcx;
+		let callee_env = TypingEnv::post_analysis(tcx, callee);
+		// An `impl Iterator` as the type it stands for, in the callee and as the caller instantiates it.
+		let declared = tcx
+			.try_normalize_erasing_regions(callee_env, ty::Unnormalized::new_wip(declared))
+			.unwrap_or(declared);
+		let mut walk = declared.walk();
+		while let Some(arg) = walk.next() {
+			let Some(t) = arg.as_type() else { continue };
+			// A closure's Lean type is what it captures; its signature is checked where it is called.
+			if let ty::Closure(_, cargs) = *t.kind() {
+				walk.skip_current_subtree();
+				self.same_laziness(callee, cargs.as_closure().tupled_upvars_ty(), gargs, verb, span)?;
+				continue;
+			}
+			let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
+			let given = match given.has_escaping_bound_vars() {
+				true => given,
+				false => tcx
+					.try_normalize_erasing_regions(self.cx.env, ty::Unnormalized::new_wip(given))
+					.unwrap_or(given),
+			};
+			let outer = std::mem::replace(&mut self.cx.env, callee_env);
+			let lazy = self.cx.iterator(t).map(|(_, lazy)| lazy);
+			self.cx.env = outer;
+			if lazy.is_some_and(|lazy| self.cx.iterator(given).map(|(_, l)| l) != Some(lazy)) {
+				return refuse(
+					span,
+					format!(
+						"{verb} `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
+					),
+				);
+			}
+		}
+		Ok(())
+	}
+
 	fn local_call(
 		&mut self,
 		callee: DefId,
@@ -4995,34 +5044,11 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		// whatever the shape of a default body.
 		let through_class = tcx.trait_of_assoc(callee).is_some() && tcx.impl_of_assoc(callee).is_none();
 		let monadic = through_class || shape.is_none_or(|s| s.monadic || s.failed);
-		let sig = tcx.fn_sig(callee).instantiate_identity().skip_norm_wip().skip_binder();
-		// An iterator's items are lazy when making one may panic, as a type parameter's clone
-		// may and its argument's may not, so the callee's Lean type would differ from the caller's.
-		let inputs = sig.inputs().iter().map(|t| ("passing", *t));
-		let callee_env = TypingEnv::post_analysis(tcx, callee);
-		for (verb, pty) in inputs.chain([("returning", sig.output())]) {
-			// An `impl Iterator` as the type it stands for, in the callee and as the caller instantiates it.
-			let pty = tcx
-				.try_normalize_erasing_regions(callee_env, ty::Unnormalized::new_wip(pty))
-				.unwrap_or(pty);
-			for t in pty.walk().filter_map(|a| a.as_type()) {
-				let given = ty::EarlyBinder::bind(tcx, t).instantiate(tcx, gargs).skip_norm_wip();
-				let given = tcx
-					.try_normalize_erasing_regions(self.cx.env, ty::Unnormalized::new_wip(given))
-					.unwrap_or(given);
-				let outer = std::mem::replace(&mut self.cx.env, callee_env);
-				let declared = self.cx.iterator(t).map(|(_, lazy)| lazy);
-				self.cx.env = outer;
-				if declared.is_some_and(|lazy| self.cx.iterator(given).map(|(_, l)| l) != Some(lazy)) {
-					return refuse(
-						span,
-						format!(
-							"{verb} `{given}` where the callee declares `{t}`, whose items differ in whether they are lazy, is not supported"
-						),
-					);
-				}
-			}
+		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(callee).instantiate_identity().skip_norm_wip());
+		for pty in sig.inputs() {
+			self.same_laziness(callee, *pty, gargs, "passing", span)?;
 		}
+		self.same_laziness(callee, sig.output(), gargs, "returning", span)?;
 		let mut text = self.callee_text(callee, gargs, span)?;
 		let mut reads = Vec::new();
 		let mut writebacks = Vec::new();
@@ -5227,6 +5253,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					return refuse(span, "calling a closure that changes what it captures is not supported");
 				}
 				self.cx.ty(callee, span)?;
+				// Its definition's signature, against the caller's instance of it.
+				let ty::Closure(_, own) = *tcx.type_of(did).instantiate_identity().skip_norm_wip().kind() else {
+					unreachable!("a closure's type is a closure")
+				};
+				let sig = tcx.instantiate_bound_regions_with_erased(own.as_closure().sig());
+				for t in sig.inputs() {
+					self.same_laziness(did, *t, cargs, "passing", span)?;
+				}
+				self.same_laziness(did, sig.output(), cargs, "returning", span)?;
 				let env = receiver(self)?;
 				let text = format!("{} {}", self.closure_name(did, cargs, span)?, env.paren());
 				let monadic = self.cx.shapes.get(&did).is_none_or(|s| s.monadic || s.failed);
