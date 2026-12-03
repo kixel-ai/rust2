@@ -31,7 +31,9 @@ the run's summary; nothing fails on a number. [Instruction counts](#instruction-
 count each single-threaded case nightly on main for Kixel Quest.
 [rs.* std wrappers](rs.md) times handle-backed standard-library types against today's
 copied values in these programs. [Multi-package exports](multi-package.md) measures
-splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime.
+splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime. [Caller
+size](caller-size.md) measures the web module cut to what one caller names, by metadce and
+by linking its LTO object again.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
@@ -813,7 +815,8 @@ section, its names among them; each file is compressed alone, gzip at level 6 an
 gzipped, and 2,135 KiB brotli'd. A caller pays for what it imports: `export.ts`, the
 TypeScript benchmark, names 13 of the 684 modules, and esbuild's bundle of it and the
 binding is 23 KiB, against 4.5 MiB of TypeScript. JSR caps a version at 20 MiB, which the
-TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits.
+TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits. The module, though,
+loads whole: [Caller size](caller-size.md) cuts it to what one caller names.
 
 ### What a call spends
 

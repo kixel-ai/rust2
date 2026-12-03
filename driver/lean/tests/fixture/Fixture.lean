@@ -252,6 +252,10 @@ structure cases.cloning.Read.Dyn' where
 class cases.cloning.Plus (Self : Type) where
   plus : Self → UInt8 → Rust.M UInt8
 
+/-- `cases::cloning::Dup` -/
+class cases.cloning.Dup (Self : Type) where
+  dup : Self → Rust.M Self
+
 /-- `cases::Weight` -/
 class cases.Weight (Self : Type) where
   weight : Self → Rust.M UInt8
@@ -509,6 +513,20 @@ def cases.cloning.map_clone (x : UInt8) : Rust.M (Option UInt8) := do
   let arg := (← cases.dup_generic (rustClone'0 := ⟨(Rust.BTreeMap.cloneValues (fun x'0 => pure (cases.cloning.Fresh.Clone.clone x'0)))⟩) t11).get t13
   return arg.map (cases.cloning.map_clone.closure0 ())
 
+def cases.cloning.Dup.dup' {Self : Type} [Inhabited Self] [rustTrait'0'0 : cases.cloning.Dup Self] [rustClone'0 : Rust.Clone Self] (self : Self) : Rust.M Self := do
+  return (← (@Rust.Clone.clone _ rustClone'0) self)
+
+def cases.cloning.Fresh.Dup.dup (self : cases.cloning.Fresh) : cases.cloning.Fresh :=
+  ({ x0 := self.x0 ^^^ 1 } : cases.cloning.Fresh)
+
+def cases.cloning.dup_of {X : Type} [Inhabited X] [rustTrait'0'0 : cases.cloning.Dup X] (x : X) : Rust.M X := do
+  return (← cases.cloning.Dup.dup x)
+
+def cases.cloning.bound_dup (x : UInt8) : Rust.M UInt8 := do
+  let t4 := ({ x0 := x } : cases.cloning.Fresh)
+  let t2 := (← cases.cloning.dup_of (rustTrait'0'0 := { dup := fun x'0 => pure (cases.cloning.Fresh.Dup.dup x'0) }) t4)
+  return t2.x0
+
 def cases.cloning.Zeroed.Clone.clone (self : cases.cloning.Zeroed) : cases.cloning.Zeroed :=
   ({ x0 := (0 : UInt8) } : cases.cloning.Zeroed)
 
@@ -551,6 +569,16 @@ def cases.cloning.flat_lazy.closure1 (arg1 : (Array UInt8)) (b : UInt8) : (List 
 
 def cases.cloning.flat_lazy (v : (Array UInt8)) (w : (Array UInt8)) : Rust.M UInt64 := do
   return (← Rust.Iter.fold (fun n _ => pure (n + 1)) (0 : UInt64) (Rust.Iter.flatMap (fun a' => Rust.Iter.ofLazy <$> (pure ∘ (cases.cloning.flat_lazy.closure1 w)) a') (Rust.Iter.ofLazy (Rust.lazyMap (cases.cloning.flat_lazy.closure0 ()) (Rust.lazy (v.toList))))))
+
+def cases.cloning.maker.closure0 {T : Type} [Inhabited T] [rustClone'0 : Rust.Clone T] (arg1 : (Array T)) : (List (Rust.Lazy T)) := Id.run do
+  let t4 := arg1
+  return Rust.lazyMap (@Rust.Clone.clone _ rustClone'0) (Rust.lazy (t4.toList))
+
+def cases.cloning.maker {T : Type} [Inhabited T] (v : (Array T)) : (Option (Array T)) :=
+  (some v : (Option (Array T)))
+
+def cases.cloning.made (v : (Array UInt8)) : Bool :=
+  (cases.cloning.maker v).isSome
 
 def cases.cloning.extend_set (z : cases.cloning.Zeroed) : Rust.M (Option cases.cloning.Zeroed) := do
   let mut set := (Rust.BTreeSet.empty : (Rust.BTreeSet cases.cloning.Zeroed))
@@ -970,6 +998,17 @@ def cases.lenses.Book.count (self : cases.lenses.Book) (k : UInt8) (j : UInt8) :
   let t56 := j
   let t53 := (← Rust.BTreeMap.index self.seeds t56)
   return ((t44, t53.x0), self)
+
+def cases.lenses.vacant (e : (Option cases.lenses.Seeded)) : Bool := Id.run do
+  match e with
+  | none =>
+    return true
+  | some _ =>
+    return false
+
+def cases.lenses.Book.seed_vacant (self : cases.lenses.Book) (k : UInt8) : (Bool × cases.lenses.Book) := Id.run do
+  let t4 := self.seeds.get k
+  return (cases.lenses.vacant t4, self)
 
 def cases.lenses.Book.seed_loop0 {arg : UInt64} {r : UInt64} (self : cases.lenses.Book) (s : UInt16) (i : UInt64) : Rust.M UInt16 := do
   let mut s := s

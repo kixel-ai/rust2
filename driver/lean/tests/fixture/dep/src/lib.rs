@@ -57,3 +57,18 @@ impl Ticks {
 pub fn larger<T: Ord + Copy>(a: T, b: T) -> T {
 	if a < b { b } else { a }
 }
+
+/// Items without a body beside one with, which a `--start-from` over the module reaches.
+pub mod bodiless {
+	pub trait Named {
+		fn name(&self) -> u8;
+	}
+
+	unsafe extern "C" {
+		pub safe fn abs(x: i32) -> i32;
+	}
+
+	pub fn one() -> u8 {
+		1
+	}
+}
