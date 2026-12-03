@@ -1,5 +1,5 @@
 //! Whether a crate's packaged code or manifest changed since its published baseline, and
-//! which commits since then carry breaking markers or `## Impact` notes.
+//! which commits since then carry breaking markers or name their pull request.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
@@ -17,13 +17,11 @@ use crate::workspace::{Crate, Dep};
 pub struct Commit {
 	pub sha: String,
 	pub subject: String,
-	/// The pull request a squash merge names at the subject's end, as `(#123)`, whose
-	/// description holds the `## Impact` a squash body may lack.
+	/// The pull request a squash merge names at the subject's end, as `(#123)`. Its
+	/// description's `## Impact` is the downstream step's to fetch, so planning stays offline.
 	pub pr: Option<u64>,
 	/// Carries `!:` or `BREAKING CHANGE:` and touches the crate's code.
 	pub breaking: bool,
-	/// The body's `## Impact` section, as a squash-merged PR description carries it.
-	pub impact: Option<String>,
 }
 
 /// What changed in one crate since its published version.
@@ -227,7 +225,6 @@ impl Repo<'_> {
 				subject: subject.to_string(),
 				pr: pr(subject),
 				breaking: touches_code && breaking(subject, body),
-				impact: impact(body),
 			});
 		}
 		Ok(changes)
@@ -276,17 +273,6 @@ pub fn breaking(subject: &str, body: &str) -> bool {
 /// The `N` of a trailing `(#N)`.
 pub fn pr(subject: &str) -> Option<u64> {
 	subject.trim_end().strip_suffix(')')?.rsplit_once("(#")?.1.parse().ok()
-}
-
-/// The text under a `## Impact` heading, up to the next heading of the same or higher level.
-pub fn impact(body: &str) -> Option<String> {
-	let mut lines = body.lines().skip_while(|line| line.trim_end() != "## Impact").skip(1);
-	let section: Vec<&str> = lines
-		.by_ref()
-		.take_while(|line| !(line.starts_with("# ") || line.starts_with("## ")))
-		.collect();
-	let text = section.join("\n").trim().to_string();
-	(!text.is_empty()).then_some(text)
 }
 
 /// A dependency in the shape both `cargo metadata` and the index produce.
@@ -528,17 +514,6 @@ mod tests {
 		);
 		assert_eq!(pr("fix: no number"), None);
 		assert_eq!(pr("fix: (#x)"), None);
-	}
-
-	#[test]
-	fn impact_sections() {
-		let body = "## Problem\n\nx\n\n## Impact\n\n- `Track` is now `Stream`.\n- No wire change.\n\n### Detail\nmore\n\n## Validation\n\nran it";
-		assert_eq!(
-			impact(body).as_deref(),
-			Some("- `Track` is now `Stream`.\n- No wire change.\n\n### Detail\nmore")
-		);
-		assert_eq!(impact("## Impact\n\n## Validation\nx"), None);
-		assert_eq!(impact("no sections"), None);
 	}
 
 	#[test]

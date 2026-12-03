@@ -283,7 +283,6 @@ fn library_fix_cascades_only_to_artifacts() {
 	);
 	let alpha = krate(&plan, "alpha");
 	assert_eq!(alpha["changed_files"], json!(["src/lib.rs"]));
-	assert_eq!(alpha["commits"][0]["impact"], "- No API change.");
 	assert_eq!(alpha["commits"][0]["pr"], 41);
 	assert_eq!(krate(&plan, "gamma")["reasons"], json!(["artifact of alpha"]));
 }
@@ -311,7 +310,6 @@ fn breaking_commit_lifts_group_and_gates() {
 	assert_eq!(plan["requires_gate"], true);
 	let kuic = krate(&plan, "kuic");
 	assert_eq!(kuic["commits"][0]["breaking"], true);
-	assert_eq!(kuic["commits"][0]["impact"], "- `f` is now `renamed`.");
 	assert_eq!(
 		krate(&plan, "kongest")["reasons"],
 		json!(["code change", "group kuic breaks"])

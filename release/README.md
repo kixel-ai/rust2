@@ -77,12 +77,13 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
     "manifest_changes": [],
     "requirement_updates": [],
     "recheck": false,
-    "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false, "impact": null}]
+    "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
   }]
 }
 ```
 
 `kind` is `none`, `patch`, `minor`, `major`, or `new` (never published: the manifest's version
-publishes as is). `requirement_updates` lists `{dependency, req, version}`. Each commit's `impact`
-is its body's `## Impact` section, and `pr` the pull request its subject names, whose description
-holds the section when a squash merge drops it.
+publishes as is). `requirement_updates` lists `{dependency, req, version}`. Each commit's `pr` is
+the pull request its subject names as `(#N)`. Planning stays offline and credential-free, so it
+never reads a pull request: the step that writes release notes or `MIGRATE.md` fetches each
+`pr`'s description for its `## Impact` section.
