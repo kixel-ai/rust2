@@ -25,7 +25,7 @@ ffi: reads 1181 paths of the checkout, 10 of whose diffs skip it
 (`build = "../driver/rpath.rs"`). Until a build script has run once, cargo fingerprints it by
 its package's files: on a cold build it lists the package through git, stats every file
 under `ffi/`, and opens each directory, `ffi/release` included, to look for nested packages.
-`sh/dispatch.sh` keeps `ffi/release/` (the release module's) and `ffi/FACADE.md` (prose,
+`sh/dispatch.sh` keeps `ffi/release/` (the package module's) and `ffi/FACADE.md` (prose,
 under `lints`) out of ffi's scope. Reproduced locally by deleting
 `target/debug/build/rust2-ffi` and `target/debug/.fingerprint/rust2-ffi-*` and tracing
 `just ffi test --no-run`: exactly these 10 paths. A package `exclude` drops the file stats

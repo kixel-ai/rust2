@@ -1,0 +1,251 @@
+//! `rust2-release plan`: every publishable crate's next version, and why.
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use semver::Version;
+use serde::Serialize;
+
+use crate::detect::{Changes, Commit, Repo};
+use crate::index::{self, Index};
+use crate::solve::{self, Input};
+use crate::workspace::Workspace;
+
+/// The release plan, as `plan --json` prints it.
+#[derive(Debug, Serialize)]
+pub struct Plan {
+	/// Some crate's next version is SemVer-incompatible with its latest published one,
+	/// so the release needs a gated Release PR rather than a direct patch push.
+	pub requires_gate: bool,
+	pub crates: Vec<CratePlan>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CratePlan {
+	pub name: String,
+	pub group: Option<String>,
+	/// The latest non-yanked stable version on crates.io, if any.
+	pub published: Option<String>,
+	/// The manifest's version.
+	pub current: String,
+	pub next: String,
+	pub kind: Kind,
+	/// `next` is SemVer-incompatible with `published`.
+	pub breaking: bool,
+	pub reasons: Vec<String>,
+	/// Packaged code files changed since `published`, relative to the crate.
+	pub changed_files: Vec<String>,
+	/// Published manifest fields changed since `published`.
+	pub manifest_changes: Vec<String>,
+	/// Workspace requirements that reject the dependency's next version, for the bumper to raise.
+	pub requirement_updates: Vec<RequirementUpdate>,
+	/// A workspace dependency left this crate's requirement, so its public API needs a semver re-check.
+	pub recheck: bool,
+	/// Commits touching the crate since `published`, newest first.
+	pub commits: Vec<Commit>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RequirementUpdate {
+	pub dependency: String,
+	pub req: String,
+	pub version: String,
+}
+
+/// Which part of the version moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+	None,
+	Patch,
+	Minor,
+	Major,
+	/// Never published: the manifest's version publishes as is.
+	New,
+}
+
+fn kind(published: Option<&Version>, next: &Version) -> Kind {
+	match published {
+		None => Kind::New,
+		Some(p) if p.major != next.major => Kind::Major,
+		Some(p) if p.minor != next.minor => Kind::Minor,
+		Some(p) if p != next => Kind::Patch,
+		Some(_) => Kind::None,
+	}
+}
+
+/// A crate's latest published entry, every entry, and its changes since the latest.
+type Found = (Option<index::Entry>, Vec<index::Entry>, Changes);
+
+/// Plan the workspace at `manifest` against `index`.
+pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
+	let workspace = Workspace::load(manifest)?;
+	let toplevel = std::process::Command::new("git")
+		.arg("-C")
+		.arg(&workspace.root)
+		.args(["rev-parse", "--show-toplevel"])
+		.output()?;
+	if !toplevel.status.success() {
+		bail!("{} is not in a git repository", workspace.root.display());
+	}
+	let git_root = std::fs::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
+	let crates: Vec<_> = workspace.crates.iter().filter(|c| c.publish).collect();
+	let repo = Repo {
+		root: &git_root,
+		workspace: &workspace.root,
+	};
+
+	// Each crate's index lookup and git history is independent, so they run at once.
+	let found: Vec<Result<Found>> = std::thread::scope(|scope| {
+		let handles: Vec<_> = crates
+			.iter()
+			.map(|krate| {
+				let (repo, workspace) = (&repo, &workspace);
+				scope.spawn(move || -> Result<_> {
+					let entries = index
+						.versions(&krate.name)
+						.with_context(|| format!("looking up {} in the index", krate.name))?;
+					let Some(latest) = index::latest(&entries).cloned() else {
+						return Ok((None, entries, Changes::default()));
+					};
+					let nested: Vec<&Path> = workspace
+						.crates
+						.iter()
+						.filter(|c| c.dir != krate.dir && c.dir.starts_with(&krate.dir))
+						.map(|c| c.dir.as_path())
+						.collect();
+					let changes = repo
+						.changes(krate, &nested, &latest.vers, &latest)
+						.with_context(|| format!("detecting changes in {}", krate.name))?;
+					Ok((Some(latest), entries, changes))
+				})
+			})
+			.collect();
+		handles
+			.into_iter()
+			.map(|h| h.join().expect("a detection thread panicked"))
+			.collect()
+	});
+
+	let mut inputs = Vec::new();
+	let mut details = Vec::new();
+	for (krate, found) in crates.iter().zip(found) {
+		let (latest, entries, changes) = found?;
+		let published = latest.map(|e| e.vers);
+		if let Some(p) = &published
+			&& krate.version < *p
+		{
+			bail!(
+				"{} is at {} in its manifest, behind {p} on crates.io",
+				krate.name,
+				krate.version
+			);
+		}
+		inputs.push(Input {
+			name: krate.name.clone(),
+			current: krate.version.clone(),
+			published: published.clone(),
+			group: workspace.group_of(&krate.name).map(str::to_string),
+			artifact: krate.artifact,
+			deps: workspace.edges(krate)?,
+			changed: changes.changed(),
+			breaking: changes.breaking(),
+		});
+		details.push((entries, changes));
+	}
+
+	let outputs = solve::solve(&inputs);
+	let mut plans = Vec::new();
+	for ((input, output), (entries, changes)) in inputs.into_iter().zip(outputs).zip(details) {
+		let published = input.published.as_ref();
+		if published != Some(&output.next) && entries.iter().any(|e| e.vers == output.next) {
+			bail!(
+				"{} {} is already on crates.io, yanked; bump its manifest past it",
+				input.name,
+				output.next
+			);
+		}
+		let breaking = published.is_some_and(|p| solve::incompatible(p, &output.next));
+		plans.push(CratePlan {
+			kind: kind(published, &output.next),
+			breaking,
+			published: published.map(Version::to_string),
+			current: input.current.to_string(),
+			next: output.next.to_string(),
+			name: input.name,
+			group: input.group,
+			reasons: output.reasons,
+			changed_files: changes.files,
+			manifest_changes: changes.manifest,
+			requirement_updates: output
+				.updates
+				.into_iter()
+				.map(|u| RequirementUpdate {
+					dependency: u.dependency,
+					req: u.req.to_string(),
+					version: u.version.to_string(),
+				})
+				.collect(),
+			recheck: output.recheck,
+			commits: changes.commits,
+		});
+	}
+	Ok(Plan {
+		requires_gate: plans.iter().any(|p| p.breaking),
+		crates: plans,
+	})
+}
+
+impl Plan {
+	/// A table of every crate, then the gate verdict.
+	pub fn summary(&self) -> String {
+		let rows: Vec<[String; 7]> = self
+			.crates
+			.iter()
+			.map(|c| {
+				let kind = serde_json::to_value(c.kind)
+					.expect("a kind serializes")
+					.as_str()
+					.unwrap_or_default()
+					.to_string();
+				[
+					c.name.clone(),
+					c.published.clone().unwrap_or_else(|| "-".into()),
+					c.current.clone(),
+					c.next.clone(),
+					kind,
+					c.group.clone().unwrap_or_else(|| "-".into()),
+					if c.reasons.is_empty() {
+						"-".into()
+					} else {
+						c.reasons.join("; ")
+					},
+				]
+			})
+			.collect();
+		let header = ["crate", "published", "current", "next", "kind", "group", "reason"].map(String::from);
+		let mut widths = header.clone().map(|h| h.len());
+		for row in &rows {
+			for (width, cell) in widths.iter_mut().zip(row) {
+				*width = (*width).max(cell.len());
+			}
+		}
+		let mut out = String::new();
+		for row in std::iter::once(&header).chain(&rows) {
+			let line: Vec<String> = row
+				.iter()
+				.zip(widths)
+				.map(|(cell, width)| format!("{cell:width$}"))
+				.collect();
+			writeln!(out, "{}", line.join("  ").trim_end()).unwrap();
+		}
+		let verdict = if self.requires_gate {
+			"gated: a SemVer-incompatible bump needs a Release PR"
+		} else {
+			"ungated: patch-only"
+		};
+		writeln!(out, "\n{verdict}").unwrap();
+		out
+	}
+}
