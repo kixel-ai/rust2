@@ -425,16 +425,24 @@ fn runtime(generated: &Metadata, out: &Path) -> Result<(), String> {
 			bytes.version
 		));
 	}
-	let mut parts = bytes
-		.version
-		.split(['.', '-', '+'])
-		.map(|p| p.parse::<u64>().unwrap_or(0));
-	match (parts.next(), parts.next(), parts.next()) {
-		(Some(1), Some(minor), patch) if minor > 10 || (minor == 10 && patch >= Some(1)) => Ok(()),
-		_ => Err(format!(
+	match frees_foreign_vecs(&bytes.version) {
+		true => Ok(()),
+		false => Err(format!(
 			"the facade builds with bytes {}, and the export's runtime needs bytes 1.10.1 or later: update it in the facade's Cargo.lock",
 			bytes.version
 		)),
+	}
+}
+
+/// Whether `bytes` at `version` is 1.10.1 or later, the first whose `Vec::from` of a
+/// `Bytes::from_owner` frees the owner; a pre-release of 1.10.1 sorts before it.
+fn frees_foreign_vecs(version: &str) -> bool {
+	let version = version.split_once('+').map_or(version, |(v, _)| v);
+	let (release, pre) = version.split_once('-').map_or((version, false), |(r, _)| (r, true));
+	let parts: Vec<u64> = release.split('.').map_while(|p| p.parse().ok()).collect();
+	match parts[..] {
+		[1, minor, patch] => (minor, patch) > (10, 1) || ((minor, patch) == (10, 1) && !pre),
+		_ => false,
 	}
 }
 
@@ -1395,6 +1403,21 @@ mod tests {
 		let result = runtime(&generated, &out);
 		std::fs::remove_dir_all(&out).unwrap();
 		assert_eq!(result, Ok(()));
+	}
+
+	#[test]
+	fn requires_bytes_that_frees_a_foreign_vec() {
+		for (version, want) in [
+			("1.9.0", false),
+			("1.10.0", false),
+			("1.10.1-rc.1", false),
+			("1.10.1", true),
+			("1.10.1+build", true),
+			("1.11.0", true),
+			("2.0.0", false),
+		] {
+			assert_eq!(frees_foreign_vecs(version), want, "{version}");
+		}
 	}
 
 	#[test]

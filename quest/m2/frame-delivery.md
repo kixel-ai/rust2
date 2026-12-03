@@ -26,7 +26,7 @@ the shape the coordinator picked under afk:
 - ✅ The batch write borrows a slice or an iterator of frames (rejected:
   `write_batch(Vec<(Timestamp, Bytes)>)`).
 - ✅ Kept from the earlier pick: a short read that returns once one frame is ready; each
-  frame carries its `Timestamp`, payload, and `created` instant; and the
+  frame carries its `Timestamp`, payload, and `arrived` instant; and the
   whole batch is checked before any frame publishes, so a frame the track refuses, such as a
   mismatched timestamp, fails the call with the group unchanged, and only what fails the
   group frame at a time too (too large for the cache, or held differently by another copy)
