@@ -278,12 +278,12 @@ Future<Map<String, Span>> round() async {
     final pending = reader.readFrame();
     first.write(frame);
     final group = first.finish();
-    await pending;
+    if (await pending == null) throw StateError('missing frame');
     final value = frameAt(at, frame);
     for (var f = 1; f < frames; f++) {
       final pending = reader.readFrame();
       group.writeFrame(value);
-      await pending;
+      if (await pending == null) throw StateError('missing frame');
     }
     reader.close();
     group.finish().close();
@@ -325,7 +325,7 @@ Future<Map<String, Span>> round() async {
     final reader = (await subscriber.recvGroup())!;
     for (var f = 0; f < frames; f++) {
       permits.add(null);
-      await reader.readFrame();
+      if (await reader.readFrame() == null) throw StateError('missing frame');
     }
     reader.close();
     permits.add(null);

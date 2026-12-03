@@ -333,9 +333,10 @@ void round(bool print) {
 	}
 
 	// Touch a byte of the last frame's payload already returned to C++.
+	const volatile std::uint8_t *last_payload = last->payload.data();
 	start = begin();
 	for (int i = 0; i < n; i++) {
-		sum += last->payload.data()[0];
+		sum += last_payload[0];
 	}
 	span payload = end(start, "payload");
 

@@ -67,7 +67,7 @@ empty.
 `write_batch` stamps each frame's `created` with the clock as it enters the group, as
 `write_frame` stamps the frame it makes, whatever the caller's `Frame` held.
 
-Once moq has them at the pin and rust2-ffi exports the `&mut Vec` and `Frame` by value:
+Once moq has them at the pin and rust2-ffi exports the `&mut Vec<Frame>`:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
   `read_batch` and the binding's read of the reused `Vec`'s frames together, at 100 B,

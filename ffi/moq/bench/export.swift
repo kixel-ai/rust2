@@ -220,11 +220,12 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	// clone each, a handle of its own to the same value. Valgrind runs one thread
 	// at a time, which contends for nothing, so it skips them.
 	if !measured {
-		let isClosed = { (t: TrackProducer) -> @Sendable () -> Int in { try! t.isClosed() ? 1 : 0 } }
+		let isClosed = { (t: Shared<TrackProducer>) -> @Sendable () -> Int in { try! t.value.isClosed() ? 1 : 0 } }
 		let groupStart = { (d: Shared<GroupDemand>) -> @Sendable () -> Int in { Int(truncatingIfNeeded: try! d.value.start()) } }
+		let sharedTrack = Shared(try track.clone())
 		let shared = Shared(try demand.clone())
-		out.append(("shared:call", concurrent((0..<threads).map { _ in isClosed(track) })))
-		out.append(("own:call", concurrent((0..<threads).map { _ in isClosed(try! track.clone()) })))
+		out.append(("shared:call", concurrent((0..<threads).map { _ in isClosed(sharedTrack) })))
+		out.append(("own:call", concurrent((0..<threads).map { _ in isClosed(Shared(try! track.clone())) })))
 		out.append(("shared:getter", concurrent((0..<threads).map { _ in groupStart(shared) })))
 		out.append(("own:getter", concurrent((0..<threads).map { _ in groupStart(Shared(try! demand.clone())) })))
 	}
@@ -341,12 +342,12 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 			start = begin()
 			let (permits, send) = AsyncStream<Void>.makeStream()
 			// The writer task takes its groups' starts from a copy, which it cannot share.
-			let first = micros
+			let firstMicros = micros
 			micros += UInt64(groups)
 			let writer = Task {
 				var next = permits.makeAsyncIterator()
 				for g in 0..<groups {
-					let at = try Timestamp.fromMicros(first + UInt64(g))
+					let at = try Timestamp.fromMicros(firstMicros + UInt64(g))
 					var first = try track.appendFrame(FrameInfo(size: UInt64(frame.count), timestamp: at))
 					let firstPermit: Void? = await next.next()
 					precondition(firstPermit != nil)
