@@ -2198,7 +2198,7 @@ impl<'tcx> Cx<'tcx> {
 		// A trait's default body, whose name the class's field takes: a call through the bound
 		// reaches the field.
 		let mut name = fx.cx.fn_name(did);
-		if fx.cx.tcx.trait_of_assoc(did).is_some() && fx.cx.tcx.impl_of_assoc(did).is_none() {
+		if trait_method(fx.cx.tcx, did) {
 			structure::prime(&mut name);
 		}
 		let mut generics = fx.cx.generic_names(did);
@@ -2473,6 +2473,12 @@ fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
 		&& expn.macro_def_id.is_some_and(|m| Some(m.krate) == core)
 }
 
+/// Whether `did` is a trait's own method, not an impl's: a call reaches its class's field, and a
+/// default body is a definition of its own.
+fn trait_method(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	tcx.trait_of_assoc(did).is_some() && tcx.impl_of_assoc(did).is_none()
+}
+
 /// Whether a function is left out of the translation: a derived impl's, which is modeled
 /// structurally where it is called, or `Debug` formatting, which the translation leaves out.
 fn skipped(tcx: TyCtxt<'_>, did: DefId) -> bool {
@@ -2671,8 +2677,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let mut text = String::new();
 		// A call through a trait's bound reaches its class's field, which takes none of a default
 		// body's clones.
-		let tcx = self.cx.tcx;
-		if tcx.trait_of_assoc(did).is_some() && tcx.impl_of_assoc(did).is_none() {
+		if trait_method(self.cx.tcx, did) {
 			return Ok(text);
 		}
 		let clones = self
@@ -5042,7 +5047,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let shape = self.cx.shapes.get(&callee);
 		// A call through a trait's bound reaches its class's field, which is always in `Rust.M`,
 		// whatever the shape of a default body.
-		let through_class = tcx.trait_of_assoc(callee).is_some() && tcx.impl_of_assoc(callee).is_none();
+		let through_class = trait_method(tcx, callee);
 		let monadic = through_class || shape.is_none_or(|s| s.monadic || s.failed);
 		let sig = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(callee).instantiate_identity().skip_norm_wip());
 		for pty in sig.inputs() {
