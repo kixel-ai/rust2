@@ -12,7 +12,7 @@ At ABI 2:
 
 - Include wire-visible `repr(i32)` discriminants and ABI constants in `abi.txt`.
 - Evaluate private fields: keep layout-affecting private fields on types that cross library boundaries by value, and exclude internals behind opaque handles.
-- Add a Rust API semver check alongside the ABI check, comparing against the newest published patch on the same ABI line with the feature and target combinations exposed to generated glue (not comparing ABI 2 to ABI 1 as patch-compatible).
+- Add a Rust API semver check alongside the ABI check, comparing against both the newest published patch on the same ABI line and the merge base when it shares that ABI (as `ffi/release/std.py`'s ABI guard does, since crates.io may not hold the base's version yet while its publish runs), with the feature and target combinations exposed to generated glue (not comparing ABI 2 to ABI 1 as patch-compatible).
 - Cover a changed enum discriminant, a private layout change on an exposed type, and a Rust-only signature break that the binary ABI snapshot would miss.
 
 ## Parked
