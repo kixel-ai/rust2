@@ -4,7 +4,10 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use rustc_driver::Callbacks;
+use rustc_ast as ast;
+use rustc_driver::{Callbacks, Compilation};
+use rustc_interface::interface::{Compiler, Config};
+use rustc_middle::ty::TyCtxt;
 use rustc_session::EarlyDiagCtxt;
 use rustc_session::config::ErrorOutputType;
 
@@ -108,26 +111,66 @@ pub fn run(
 }
 
 fn compile(args: &[String], job: Option<Job>) -> ExitCode {
-	rustc_driver::catch_with_exit_code(|| match job {
-		Some(mut job) => {
-			rustc_driver::compiler_entrypoint(args, job.as_mut());
-			// Tell the CLI its library was compiled with the job.
-			if let Some(ran) = std::env::var_os(RAN) {
-				let _ = std::fs::write(ran, "");
-			}
+	let ran = job.is_some().then(|| std::env::var_os(RAN)).flatten();
+	let mut fresh = Fresh { job, stale: None };
+	let code = rustc_driver::catch_with_exit_code(|| {
+		rustc_driver::compiler_entrypoint(args, &mut fresh);
+		// Tell the CLI its library was compiled with the job, unless the compile that
+		// replaces this stopped one does.
+		if let Some(ran) = ran
+			&& fresh.stale.is_none()
+		{
+			let _ = std::fs::write(ran, "");
 		}
-		None => rustc_driver::compiler_entrypoint(args, &mut Plain),
-	})
+	});
+	match fresh.stale {
+		Some(saved) => crate::metadata::recompile(&saved),
+		None => code,
+	}
 }
 
 /// The file the wrapper creates once it has run a job, so the CLI knows cargo compiled
 /// the configured library at all.
 pub(crate) const RAN: &str = "RUST2_DRIVER_RAN";
 
-/// Compiles a crate as rustc would.
-struct Plain;
+/// Compiles a crate with a job's callbacks, or as rustc would without one, short of
+/// reusing metadata that names stale sources.
+struct Fresh {
+	job: Option<Job>,
+	/// The last session's metadata, which this session stopped short of reusing.
+	stale: Option<PathBuf>,
+}
 
-impl Callbacks for Plain {}
+impl Callbacks for Fresh {
+	fn config(&mut self, config: &mut Config) {
+		if let Some(job) = &mut self.job {
+			job.config(config);
+		}
+	}
+
+	fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut ast::Crate) -> Compilation {
+		match &mut self.job {
+			Some(job) => job.after_crate_root_parsing(compiler, krate),
+			None => Compilation::Continue,
+		}
+	}
+
+	fn after_expansion<'tcx>(&mut self, compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		match &mut self.job {
+			Some(job) => job.after_expansion(compiler, tcx),
+			None => Compilation::Continue,
+		}
+	}
+
+	fn after_analysis<'tcx>(&mut self, compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		self.stale = crate::metadata::stale(tcx);
+		match (&self.stale, &mut self.job) {
+			(Some(_), _) => Compilation::Stop,
+			(None, Some(job)) => job.after_analysis(compiler, tcx),
+			(None, None) => Compilation::Continue,
+		}
+	}
+}
 
 /// Whether rustc's `args` compile the library of the cargo package `package`, not its
 /// tests. Cargo names the package being compiled in `CARGO_PKG_NAME`, whatever its
