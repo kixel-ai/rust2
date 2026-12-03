@@ -1425,17 +1425,7 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 fn api_kotlin() {
 	let api = api();
 	let classes = kotlin_classes(api);
-	let jar = PathBuf::from(coroutines());
-	let java = |classpath: &[&Path], args: &[&str]| {
-		let mut cmd = Command::new("kotlin");
-		cmd.arg("-J-Xcheck:jni")
-			.arg(format!("-Djava.library.path={}", api.lib.display()))
-			.arg("-cp")
-			.arg(std::env::join_paths(classpath.iter().copied().chain([jar.as_path()])).unwrap())
-			.arg("ApiKt")
-			.args(args);
-		cmd
-	};
+	let java = |classpath: &[&Path], args: &[&str]| kotlin_vm(api, classpath, args);
 	// Each run replays while what the JVM loads of the binding is unchanged.
 	let reads = kotlin_reads(api, &classes);
 	let reads = reads.each_ref().map(PathBuf::as_path);
@@ -1444,6 +1434,8 @@ fn api_kotlin() {
 		&|args| java(&[&classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
 	);
+	#[cfg(unix)]
+	kotlin_replay_follows_locale(api, &classes);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),
@@ -1816,6 +1808,82 @@ fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
 		.arg(std::env::join_paths([classes.as_os_str(), &coroutines()]).unwrap())
 		.arg("ProtocolKt");
 	cmd
+}
+
+/// The JVM running the api fixture's Kotlin from `classpath` with `args`.
+fn kotlin_vm(api: &Api, classpath: &[&Path], args: &[&str]) -> Command {
+	let jar = PathBuf::from(coroutines());
+	let mut cmd = Command::new("kotlin");
+	cmd.arg("-J-Xcheck:jni")
+		.arg(format!("-Djava.library.path={}", api.lib.display()))
+		.arg("-cp")
+		.arg(std::env::join_paths(classpath.iter().copied().chain([jar.as_path()])).unwrap())
+		.arg("ApiKt")
+		.args(args);
+	cmd
+}
+
+/// A stored Kotlin transcript is replayed only in the locale it ran in, as the JVM encodes
+/// its stdout by the locale: the same classes and replay stamp run under C, then UTF-8, must
+/// print what a run that replays nothing prints, which is the native transcript.
+///
+/// Each run is a child of this test binary, as the replay key reads the environment once a
+/// process. It runs inside `api_kotlin`, which owns the classes' build: a test of its own
+/// would race it, each removing the classes the other runs.
+#[cfg(unix)]
+fn kotlin_replay_follows_locale(api: &Api, classes: &Path) {
+	let exe = std::env::current_exe().unwrap();
+	let out = scratch().join("api").join("locale");
+	std::fs::create_dir_all(&out).unwrap();
+	let replay = |locale: &str| {
+		let file = out.join(locale);
+		run(Command::new(&exe)
+			.args(["--ignored", "--exact", "kotlin_locale_replay", "--nocapture"])
+			.env("LC_ALL", locale)
+			.env_remove("LC_CTYPE")
+			.env_remove("LANG")
+			.env("RUST2_LOCALE_OUT", &file));
+		std::fs::read(file).unwrap()
+	};
+	replay("C");
+	let replayed = replay("C.UTF-8");
+	let fresh = run(kotlin_vm(api, &[classes], &[])
+		.env("LC_ALL", "C.UTF-8")
+		.env_remove("LC_CTYPE")
+		.env_remove("LANG"));
+	let replayed = String::from_utf8_lossy(&replayed);
+	assert_eq!(
+		replayed,
+		String::from_utf8_lossy(&fresh.stdout),
+		"the replay differs from a fresh run"
+	);
+	assert_eq!(
+		replayed, api.transcript,
+		"the replay differs from the native transcript"
+	);
+}
+
+/// One replayed run of the Kotlin transcript, whose stdout goes to `RUST2_LOCALE_OUT`, for
+/// [`kotlin_replay_follows_locale`] to run in each locale.
+#[test]
+#[ignore = "run by api_kotlin"]
+fn kotlin_locale_replay() {
+	let api = api();
+	let classes = kotlin_classes(api);
+	let reads = kotlin_reads(api, &classes);
+	let reads = reads.each_ref().map(PathBuf::as_path);
+	let output = replayed(
+		"kotlin/locale",
+		&reads,
+		&mut kotlin_vm(api, &[&classes], &[]),
+		true,
+		false,
+	);
+	std::fs::write(
+		std::env::var_os("RUST2_LOCALE_OUT").expect("RUST2_LOCALE_OUT names the file"),
+		output.stdout,
+	)
+	.unwrap();
 }
 
 /// What the JVM loads of the api fixture's Kotlin besides its runtime: the classes, the
