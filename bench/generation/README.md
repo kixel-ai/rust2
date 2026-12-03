@@ -26,11 +26,13 @@ each warm round:
 | `unbody` | back to the pinned source |
 | `sig` | [a public signature change](edits), with a caller of the new signature |
 | `unsig` | back again |
+| `dep`, `undep` (Lean) | change and restore `kio::clock::Instant::duration_since` in a path checkout of the revision moq pins, keeping moq-net's source fixed |
 
-Each consumer prints the edited function's result for fixed inputs, and the run fails unless
-it prints the value worked out by hand from the edited Rust: `active_broadcasts` of 5 started and 2 ended is 3, and 4
-after the body edit; `zigzag(-2)` is 3, and 2 after it flips the low bit; `debounce` of one
-second is 32 hops of it, and 33 after it adds one. After `sig`, a caller of the old
+Each consumer prints the edited function's result for fixed inputs. After each timed run,
+a native binary built from the same moq-net sources makes the same calls. Its crate root
+includes moq-net's modules to reach the crate-private functions. Its target directory is
+separate from the timed build. A difference fails the run, including a stale result after
+editing or restoring kio. After `sig`, a caller of the old
 signature must fail to compile or check. Every edit but `null` also appends a comment no
 earlier run wrote to the edited file, so no compiler cache serves a state an earlier round
 built. The runs use mbx's local store alone, with its remote unset.
@@ -39,8 +41,8 @@ built. The runs use mbx's local store alone, with its remote unset.
 crates an edit touches, which a host's cargo config may turn off, as the maintainer's
 dotfiles do (`build.incremental = false`, for mbx). rust2-ts and rust2-lean set it for their
 own check unless the caller did, so it changes only the FFI route and the translators'
-before rows. `--lean-reuse` checks only the Lean modules
-whose source or imports changed, as `lake` would. `--verify` fails a warm run of a translator
+before rows. Lake checks the Lean modules and reuses unchanged imports. Use
+`--no-lean-reuse` to measure a full module check on every edit. `--verify` fails a warm run of a translator
 whose output differs from a translation from an emptied target directory, or on the FFI
 routes, a warm export whose files, the glue's build aside, differ from a fresh export's into an
 empty directory, from an emptied target directory.
@@ -50,13 +52,14 @@ empty directory, from an emptied target directory.
 - **ffi**: `standin` writes the facade; `export` runs rust2-ffi, a `cargo check` of the
   facade and the moq crates it reaches, then every language's binding and the glue crate,
   unless the last export's are still those of the same inputs;
-  `build` builds the glue in the route's profile (`ffi-dev` or `ffi-release`); `link` links
-  [base.c](consumers/base.c) against its `libmoq.a`; `run` runs it.
+  `build` builds the static glue archive in the route's profile (`ffi-dev` or `ffi-release`).
+  `link` links [base.c](consumers/base.c) against `libmoq.a`, using rustc's bundled LLD on Linux.
+  `run` runs the caller.
 - **ts**: `translate` runs rust2-ts, a `cargo check` of moq-net that translates its codec
   and type-checks the output with `tsc` itself; `tsc` checks the output with the caller
   [base.ts](consumers/base.ts); `run` runs the caller on Node.
 - **lean**: `translate` runs rust2-lean, a `cargo check` of moq-net that translates the route
-  algebra and what it reaches; `check <module>` compiles each module to its `.olean`;
+  algebra and what it reaches. `check modules` builds the translated Lean library with Lake.
   `run` runs [Base.lean](consumers/Base.lean).
 
 ## Results
@@ -71,7 +74,7 @@ recompiled it from nothing on every run, and a clean deletes its incremental sta
 driver checks first and cleans only when cargo found the package fresh and never ran the
 wrapper (`driver/src/cargo.rs`), so an edit recompiles the package from its incremental
 state. Before (rust2 `d93f9199`) and after, both with `--incremental`; the last column adds
-`--lean-reuse`, which a consumer's `lake` build would do and `just driver lean-moq` does not:
+`--lean-reuse`, which at the time modeled a consumer's `lake` build:
 
 | route | edit | translate before | translate after | total before | total after | total after, reused |
 |---|---|---|---|---|---|---|
@@ -207,5 +210,60 @@ CPU seconds fell from 3.72 to 3.41 for the body edit and from 3.72 to 3.42 for t
 edit, about 8% each. Both translators wrote byte-identical TypeScript and source maps for
 both edits.
 
-Not measured: the replay of native outcomes `just driver lean-moq` adds, a `cargo test` of
-moq-net.
+### Lean module checks and native replay
+
+Measured on a shared x86_64 Linux host on 2026-12-02, one warm round with
+`--incremental`. The baseline checked all four modules after every edit. Lake rebuilt
+only MoqNet for the body and signature edits, and only Kio for the dependency edit.
+The measurements were sequential and host contention varied. Seconds from edit to caller:
+
+| Edit | Before | With Lake | Translation with Lake | Module check with Lake |
+|---|---:|---:|---:|---:|
+| Body | 10.45 | 3.37 | 2.13 | 1.00 |
+| Signature | 10.35 | 3.30 | 2.07 | 1.04 |
+| Dependency | | 2.81 | 2.09 | 0.54 |
+
+The warm outputs matched clean translations for all seven scenarios, including reversing
+each edit. Native Rust and Lean agreed for every call. Translation now sets the time.
+
+The table predates the benchmark's Cargo path override for the pinned Git kio. With that
+override, Cargo treats kio as a local crate throughout the run. A separate verified run
+took 4.49 s for the body edit, 7.46 s for the signature edit and 2.89 s for the dependency
+edit. When moq already includes kio in its workspace, the benchmark edits it in place.
+
+On the same host, the warm `just driver lean-moq` comparison took 43.53 s before and
+14.70 s with Lake. Checking the four Lean modules took 16 s before. Lake reused the
+modules and the native replay executable in 1 s. Replaying the 100,000 native cases and
+4,317 recorded algebra calls fell from 15 s to 1 s, with zero mismatches. Generating the
+native outcomes in moq-net's tests took 2 s on both warm runs, and translation took
+10 s on both. With an empty Lake build directory, building the executable took 21 s.
+
+### TypeScript after write reuse
+
+On the same Linux host, elapsed times inside moq-net's rustc callback for one body and
+one signature edit were 1.66 and 1.60 s in rustc analysis, 2.74 and 2.93 s in lowering,
+0.06 and 0.04 s writing output, and 0.65 and 0.37 s checking it with `tsc`. Lowering
+was the largest measured stage inside the callback. The whole translation took 15.38
+and 16.02 s wall (9.50 and 6.94 CPU), including Cargo, rustc outside the callback,
+and time waiting on the shared host. Both edits matched clean output and native Rust.
+
+### The static C caller
+
+On the same Linux host, linking the same 394 MiB debug archive and running the same C
+caller in GNU ld, LLD, LLD, GNU ld order took 7.59, 0.57, 0.55 and 7.37 s for the link.
+All four executables printed 3. The C route selects `staticlib` with `cargo rustc` and
+uses the LLD shipped in the native Linux Rust toolchain.
+
+Before these changes the dev body and signature routes took 62.92 and 68.96 s. The
+largest stage in both was the glue build at 28.85 and 38.15 s, followed by the export at
+26.13 and 23.04 s. The C link took 7.64 s in each. In the release body edit the total fell
+from 321.88 to 306.50 s. Building the glue took 296.71 and 284.41 s respectively and
+linking the caller took 3.22 and 0.20 s. These are single rounds on a shared host. Fat LTO
+still determines release latency.
+
+With mbx 1.31.0 learned incremental compilation enabled, strict verification found stale
+source lengths in `api.json` after a dev null edit and a release body reversal. The
+generated bindings matched. The discrepancy also reproduced with only the exporter and
+the dependency edit. Rebuilding moq-net in place restored byte equality. The same sequence
+passed with `MBX_LEARNED_INCREMENTAL=false` and `CARGO_INCREMENTAL=1`.
+[Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)

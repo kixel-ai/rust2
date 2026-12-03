@@ -148,7 +148,8 @@ fn foreign_poll_transfers_the_result_once_or_frees_it_on_cancel() {
 fn opaque_output_keeps_its_identity_and_transfers_its_release_hook() {
 	let _serial = serial();
 	let ptr = other(b"opaque").owner;
-	let payload = rt::Kept::new(ptr, Some(other_free));
+	// SAFETY: `other_free` frees this allocation once, and only the payload owns it.
+	let payload = unsafe { rt::Kept::new(ptr, Some(other_free)) };
 	let (data, free) = payload.into_parts();
 	assert_eq!(data, ptr);
 	assert_eq!(FREES.load(Ordering::SeqCst), 0);
@@ -156,7 +157,8 @@ fn opaque_output_keeps_its_identity_and_transfers_its_release_hook() {
 	unsafe { free.unwrap()(data) };
 	assert_eq!(FREES.load(Ordering::SeqCst), 1);
 
-	drop(rt::Kept::new(other(b"discarded").owner, Some(other_free)));
+	// SAFETY: as above.
+	drop(unsafe { rt::Kept::new(other(b"discarded").owner, Some(other_free)) });
 	assert_eq!(FREES.load(Ordering::SeqCst), 2);
 }
 

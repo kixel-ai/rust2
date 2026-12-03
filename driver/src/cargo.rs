@@ -196,6 +196,7 @@ impl Check<'_> {
 				// passes cargo through without setting one.
 				Wrap::Workspace => cmd
 					.env("RUSTC", rustc(&exe))
+					.env(crate::rustc::RUSTC, &exe)
 					.env("RUSTC_WORKSPACE_WRAPPER", &exe)
 					.env("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER").unwrap_or_default()),
 			};

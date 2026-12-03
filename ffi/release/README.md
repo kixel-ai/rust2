@@ -35,7 +35,7 @@ either, the lines that would are written commented out. Then, outside the reposi
 - create the mirror repository, install a GitHub App on it with contents write, and put its
   `APP_CLIENT_ID` and `APP_PRIVATE_KEY` in a `swift-mirror` environment that only release
   tags may deploy to;
-- serve the build's `<crate>-go` artifact, the module laid out as a GOPROXY serves it, from a
+- serve the build's `<crate>-go` artifact, the binding and archive modules laid out as a GOPROXY serves them, from a
   module proxy: on a host you control, a `go-import` tag of type `mod` names it, but Go
   resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy. No
   job publishes it: a git mirror holds no library over GitHub's 100 MiB, and a proxy is the
@@ -65,7 +65,8 @@ either, the lines that would are written commented out. Then, outside the reposi
   and the same secrets, the Portal token as `USERNAME` and `PASSWORD`, has the Portal
   validate the signed bundle and drops it unpublished.
 
-Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
+Releasing is pushing `<crate>-v<version>`, the crate's version. The generated workflow
+passes the tag as the builder's optional `tag` input, checked in `facts` before any target builds.
 Called without a tag, such as from a nightly, it runs everything up to publication.
 A release that failed while publishing is recovered with **Re-run failed jobs**, which keeps
 the run's successful build and its artifacts: each publishing job then finishes what the
@@ -89,12 +90,14 @@ a member of, whatever its package or `@file:JvmName`. The web package takes `web
 `wasm32-wasip1`, often the crate's own, which no Cargo fact says builds for the web, and
 `scope`; and an optional `web-check`, a
 TypeScript module importing the binding as `./web/<module>.ts` does beside an export,
-whose imports the consumer rewrites to the package's name. Its crate's version must be
-the release's. `features` and `example` apply to it when it is the crate's own; a web
-crate apart from it takes `web-features` and `web-example` instead. The React Native
-package takes `scope` alone, and a `react-native-check` is a TypeScript module importing
-the binding as `./react-native/<module>.ts` does beside an export, whose top-level await
-the consumer runs, and which prints through `console.log` and may end through
+whose imports the consumer rewrites to the package's name. The check runs on Node, Deno,
+Bun, and in Chrome's browser environment without a Node `process` global. To match a
+native transcript, pass each formatted line as one string to `console.log`. The web crate's
+version must match the release's. When `web-manifest-path` matches `manifest-path`, the web
+crate uses `features` and `example`. A separate crate takes `web-features` and `web-example`.
+The React Native package takes `scope` alone, and a `react-native-check` is a TypeScript
+module importing the binding as `./react-native/<module>.ts` does beside an export, whose
+top-level await the consumer runs, and which prints through `console.log` and may end through
 `process.exit`.
 Every check may instead name a directory holding the program as `check.py`, `check.c` or
 `check.cpp`, `check.kt`, `check.ts`, `check.swift`, `check.go`, or `check.dart`, beside the files it
@@ -142,8 +145,8 @@ the builder unpacks over its checkout before reading the checks.
    [crabx's pipeline](https://github.com/kixel-ai/crabx/blob/main/pipeline/README.md) builds), delocate for `macosx_11_0_arm64`, and delvewheel for
    `win_amd64`.
 
-   And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on any
-   target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
+   And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on a native
+   desktop target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
    and no Python package: its `pyproject.toml` names `rust2/backend.py`
    ([`backend.py`](backend.py), which writes the prebuilt wheels too) as its PEP 517
    backend, which runs `cargo rustc --locked --release` on the generated crate in
@@ -154,9 +157,9 @@ the builder unpacks over its checkout before reading the checks.
    from the crate's directory, without its components. The backend builds for
    `CARGO_BUILD_TARGET`, or else rustc's host, passed as `--target` over a cargo config's
    `build.target`; builds the `abi3t` extension on a free-threaded CPython, refusing one
-   before 3.15, and the `abi3` one otherwise; refuses a target the export lacks, and one whose architecture differs from the Python's, as an emulated x86_64
-   Python on arm64 would build; tags the wheel as pip names its platform, macOS's at the
-   deployment target it builds for, by default the target's oldest; and builds musl's
+   before 3.15, and the `abi3` one otherwise; requires the target to match Python's OS,
+   ABI, architecture, and pointer width before running Cargo; tags the wheel as pip names
+   its platform, macOS's at the deployment target it builds for, by default the target's oldest; and builds musl's
    library against a dynamic C runtime, as CPython links one, adding the flag to cargo's
    target rustflags, which cargo then reads in place of a config's `build.rustflags`.
 6. Swift: static libraries for macOS arm64 at macOS 13 and Mac Catalyst arm64 at iOS 16,
@@ -235,9 +238,10 @@ the builder unpacks over its checkout before reading the checks.
    members from the first archive alone. A Windows static library keeps every symbol:
    COFF has no visibility, and the members `dlltool` makes for raw-dylib imports must keep
    their names. A C program with two Rust static libraries there links the DLL instead.
-8. Go: one module for every target, at the module path and `v<version>`, the major
-   version's `/vN` suffix checked: the export's `go/`, whose runtime's `#cgo` lines link
-   `rt/lib<prefix>_<goos>_<goarch>.a` for `linux/amd64` and `linux/arm64` (built against
+8. Go: the export's packages at the module path and `v<version>`, with the major
+   version's `/vN` suffix checked. For each target the runtime imports an archive
+   module under the target's build constraint. Its `#cgo` line links
+   `lib<prefix>_<goos>_<goarch>.a` for `linux/amd64` and `linux/arm64` (built against
    glibc 2.28), `darwin/amd64`, `darwin/arm64` and `ios/arm64` (the latter two the Swift
    package's macOS and iOS device libraries; no consumer here runs iOS), `android/arm64` and
    `android/amd64` (at the Dart package's and the AAR's API 24; no consumer here runs Go on
@@ -246,14 +250,15 @@ the builder unpacks over its checkout before reading the checks.
    library must need exactly the system libraries the export's line names, as rustc prints
    them building it, is hidden as the C archive's static library is, and loses its debug
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
-   on Windows cannot also link a Rust static library another toolchain built. The module's
+   on Windows cannot also link a Rust static library another toolchain built. Each archive
+   module has the binding's version, under `internal/<goos>_<goarch>` before any `/vN` suffix.
+   Each module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
    serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
-   limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)). One module
-   holds every platform, so a release is one version of one module. Should it near the
-   limit, each platform's library moves to a module of its own, whose one package's `#cgo`
-   line links it and which the runtime imports under that platform's build constraint, so
-   `go get` downloads only the platform it builds for.
+   limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)).
+   A build links only its target's archive. [`go get`](https://github.com/golang/go/blob/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)
+   and [`go mod tidy`](https://go.dev/ref/mod#go-mod-tidy) resolve imports across build constraints
+   and can download every archive module.
 9. Dart: the export's `dart/`, a package `package:<lib>/<lib>.dart` names, whose
    `hook/build.dart` bundles its library as the native asset its `@Native` functions find
    ([Dart](/ffi/README.md#dart)). Each target's library, the C ABI with its Dart glue,
@@ -362,12 +367,15 @@ the builder unpacks over its checkout before reading the checks.
     it. The npm package is the JavaScript, declarations, and module, named
     `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`;
     the JSR package is the TypeScript and module with a `jsr.json` exporting each module by
-    name, refused past JSR's 20 MiB. The example runs for `wasm32-wasip1` under Node's WASI,
-    native Rust on the binding's target. A new npm project installs the tarball, as an
+    name, refused past JSR's 20 MiB. The JSR copy drops the Wasm custom `name` section.
+    The same artifact's npm copy retains it for symbolized debugging. The example runs
+    for `wasm32-wasip1` under Node's WASI, native Rust on the binding's target.
+    A new npm project installs the tarball, as an
     app would, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
-    bundled by Vite and by webpack into a browser's script that Node runs, each finding the
-    module where `load` looks by default; and `deno publish --dry-run` checks the JSR
-    package, its types against Deno's included.
+    in Vite and webpack production bundles served to headless Chrome over HTTP under a
+    subdirectory. Each bundle loads the Wasm from its default URL and reports that URL if
+    the asset is missing. Deno also runs the check against the JSR package.
+    `deno publish --dry-run` checks the package against Deno's included types.
 14. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,
@@ -407,10 +415,12 @@ package `moq/moq.ts`, with its wasm32 stand-in as the web package.
 Each job that writes a package adds a table to the run's summary, through `package.py
 sizes`: the package's size, the total where it writes several, and each native library it
 holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
-A package over its registry's limit fails the job, after the table: npm's, about 192 MiB
+A package over its registry's limit fails the job after the table. The nightly fails above
+90% of the cap. The table reports each package's share, using the larger of the packed
+and unpacked sizes when Go caps both. npm caps tarballs at about 192 MiB
 of tarball, as its registry refuses a publish body over 256 MiB, which carries the tarball
-in base64; PyPI's 100 MiB a file; a GitHub release asset's 2 GiB; Go's 500 MiB, on the zip
-and on its files unpacked; and JSR's 20 MiB. Maven Central takes any size, so its table
+in base64. PyPI caps each file at 100 MiB, GitHub caps a release asset at 2 GiB, Go caps
+each module at 500 MiB, and JSR caps a package version at 20 MiB. Maven Central takes any size, so its table
 totals the jars and the AAR, nearly all of what its monthly quota counts. The binding benchmark's report sizes the Node-API addon as well,
 which no binding job packages.
 

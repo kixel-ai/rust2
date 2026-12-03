@@ -48,8 +48,11 @@ def export(root, floor="311"):
                                      'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n')
     (root / "go/rt").mkdir(parents=True)
     (root / "go/go.mod").write_text("module moq.dev/moq-ffi\n\ngo 1.24\n")
-    lines = "".join(f"#cgo {p.replace('_', ',')} LDFLAGS: ${{SRCDIR}}/libmoq_{p}.a -lgcc_s -lc\n"
-                    for p in package.GO_TARGETS.values())
+    lines = ""
+    for platform in package.GO_TARGETS.values():
+        os_name, arch = platform.split("_")
+        except_os = {"linux": ",!android", "darwin": ",!ios"}.get(os_name, "")
+        lines += f"#cgo {os_name}{except_os},{arch} LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc\n"
     (root / "go/rt/rt.go").write_text(f"package rt\n\n/*\n{lines}*/\nimport \"C\"\n")
     (root / "kotlin").mkdir()
     (root / "kotlin/moq.kt").write_text("package moq\n")
@@ -76,6 +79,31 @@ class Versions(unittest.TestCase):
         for version in ("1.0.0-pre", "1.0.0+build.1", "1.0.0-alpha", "01.0.0", "1.0"):
             with self.assertRaises(SystemExit, msg=version):
                 package.pep440(version)
+
+
+    def test_facts_validates_the_release_tag_before_printing_outputs(self):
+        for version, tag, accepted in [
+            ("0.4.12", "moq-ffi-v0.4.12", True),
+            ("0.4.12", "", True),
+            ("0.4.12-rc.1", "moq-ffi-v0.4.12-rc.1", True),
+            ("0.4.12-rc.1", "moq-ffi-v0.4.12", False),
+            ("0.4.12", "another-v0.4.12", False),
+        ]:
+            with self.subTest(tag=tag, version=version), mock.patch.dict(os.environ), \
+                    mock.patch.object(package, "facts", return_value=info("/src", version=version)), \
+                    mock.patch.object(package.sys, "argv", ["package.py", "facts", "--manifest-path", "Cargo.toml",
+                                                           f"--tag={tag}"]), \
+                    mock.patch.object(package.sys, "stdout", io.StringIO()) as stdout:
+                expected = f"moq-ffi-v{version}"
+                if accepted:
+                    package.main()
+                    self.assertIn(f"tag={expected}\n", stdout.getvalue())
+                else:
+                    with self.assertRaises(SystemExit) as error:
+                        package.main()
+                    self.assertIn(tag, str(error.exception))
+                    self.assertIn(expected, str(error.exception))
+                    self.assertEqual(stdout.getvalue(), "")
 
 
 class Baseline(unittest.TestCase):
@@ -114,6 +142,90 @@ def function(name, ret):
 
 
 class Changes(unittest.TestCase):
+    def test_binding_renames_only_compare_shared_keys(self):
+        old = api([], [function("open", None), function("close", None)])
+        new = api([], [function("open", None), function("seek", None)])
+        old["names"] = {"Python": {"fn moq::open": "open", "fn moq::close": "close"},
+                        "Go": {"fn moq::open": "Open", "fn moq::close": "Close"}, "C": {"prefix": "moq"}}
+        new["names"] = {"Python": {"fn moq::open": "open_track", "fn moq::seek": "seek"},
+                        "Go": {"fn moq::open": "Open", "fn moq::seek": "Seek"}, "C": {"prefix": "moq2"}}
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Removed\n\n- fn `moq::close`\n"
+                         "\n### Renamed\n\n- Python fn `moq::open` from `open` to `open_track`\n"
+                         "\n### Added\n\n- fn `moq::seek`\n")
+        del old["names"]
+        self.assertNotIn("### Renamed", package.changes(old, new, "0.4.11"))
+
+    def test_exception_and_overload_names(self):
+        old = api([], [function("open", None)])
+        new = api([], [function("open", None)])
+        old["names"] = {
+            "Kotlin": {"error vec_u16": "ListError", "error vec_u16 / as List<UShort>": "ListError",
+                       "error vec_u16 / as UShortArray": "ArrayError"},
+            "Swift": {"fn moq::open / omitted ": "open", "fn moq::open / omitted 0,2": "open"},
+        }
+        new["names"] = {
+            "Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as List<UShort>": "ListError",
+                       "error vec_u16 / as UShortArray": "WordArrayError"},
+            "Swift": {"fn moq::open / omitted ": "openTrack", "fn moq::open / omitted 0,2": "`open`"},
+        }
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Renamed\n\n"
+                         "- Kotlin exception class for `vec_u16` / as `UShortArray` from `ArrayError` to `WordArrayError`\n"
+                         "- Swift fn `moq::open` / overload omitting Rust parameter indices 0,2 (zero-based)"
+                         " from `open` to `` `open` ``\n"
+                         "- Swift fn `moq::open` / overload with all Rust parameters from `open` to `openTrack`\n")
+
+    def test_exception_aliases_do_not_repeat_a_rename(self):
+        old = api([], [])
+        new = api([], [])
+        old["names"] = {"Kotlin": {"error vec_u16": "ArrayError", "error vec_u16 / as UShortArray": "ArrayError"}}
+        new["names"] = {"Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as UShortArray": "WordArrayError"}}
+        text = package.changes(old, new, "0.4.11")
+        self.assertEqual(text.count("from `ArrayError` to `WordArrayError`"), 1)
+        self.assertIn("/ as `UShortArray`", text)
+        # A native type can be respelled even as its exception class changes.
+        new["names"]["Kotlin"]["error vec_u16 / as List<UShort>"] = new["names"]["Kotlin"].pop(
+            "error vec_u16 / as UShortArray")
+        rename = "exception class for `vec_u16` from `ArrayError` to `WordArrayError`"
+        self.assertIn(rename, package.changes(old, new, "0.4.11"))
+        del old["names"]["Kotlin"]["error vec_u16 / as UShortArray"]
+        self.assertIn(rename, package.changes(old, new, "0.4.11"))
+
+    def test_member_names_render_as_code(self):
+        old = api([], [])
+        new = api([], [])
+        key = "type moq::State / variant Open / field _track_"
+        old["names"] = {"Python": {key: "_track_"}}
+        new["names"] = {"Python": {key: "track"}}
+        self.assertIn("Python type `moq::State` / variant `Open` / field `_track_` from `_track_` to `track`",
+                      package.changes(old, new, "0.4.11"))
+
+    def test_proof_metadata_is_not_an_api_change(self):
+        def snapshot(proven):
+            accessor = {"Field": {"set": False, "through": True}}
+            if proven:
+                accessor["Field"].update(read="Copy", unfrozen=True, copy=True)
+            getter = {**function("seq", "U64"), "path": ["moq", "Track", "seq"], "shown": ["moq", "Track", "seq"],
+                      "access": accessor}
+            open_track = function("open", {"Record": 0})
+            if proven:
+                getter["leaf"] = open_track["leaf"] = True
+            track = {**record("Track"), "methods": [getter], "traits": {"eq": True, "hash": True},
+                     "opaque": {"size": 16, "align": 8, "dense": proven, "lifetimes": 0, "foreign": False}}
+            if proven:
+                track["traits"].update(leaf_eq=True, leaf_hash=True, leaf_sized=True)
+                track["sizes"] = {"x86_64-unknown-linux-gnu": 16}
+            return api([track], [open_track])
+
+        old, new = snapshot(False), snapshot(True)
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\nNone.\n")
+        # The opaque layout and the field access are still public.
+        new["api"]["records"][0]["opaque"]["size"] = 24
+        new["api"]["records"][0]["methods"][0]["access"]["Field"].pop("through")
+        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
+                         "\n### Changed\n\n- get `moq::Track::seq`\n- struct `moq::Track`\n")
+
     def test_types_are_named_not_indexed(self):
         # A record added before `Track` moves its index, which changes nothing that names it.
         old = api([record("Track")], [function("open", {"Record": 0}), function("close", None)])
@@ -677,26 +789,52 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            archive = package.go_module(info(root), built, go_libs(root), root / "proxy")
-            versions = root / "proxy/moq.dev/moq-ffi/@v"
-            self.assertEqual(archive, versions / "v0.4.12.zip")
-            self.assertEqual((versions / "v0.4.12.mod").read_text(), "module moq.dev/moq-ffi\n\ngo 1.24\n")
-            self.assertEqual(json.loads((versions / "v0.4.12.info").read_text()), {"Version": "v0.4.12"})
-            self.assertEqual((versions / "list").read_text(), "v0.4.12\n")
-            with zipfile.ZipFile(versions / "v0.4.12.zip") as z:
-                self.assertEqual(sorted(z.namelist()), [f"moq.dev/moq-ffi@v0.4.12/{n}" for n in [
-                    "LICENSE-MIT", "go.mod", "rt/libmoq_android_amd64.a", "rt/libmoq_android_arm64.a",
-                    "rt/libmoq_darwin_amd64.a", "rt/libmoq_darwin_arm64.a", "rt/libmoq_ios_arm64.a",
-                    "rt/libmoq_linux_amd64.a", "rt/libmoq_linux_arm64.a", "rt/libmoq_windows_amd64.a", "rt/rt.go"]])
+            (built / "go/go.mod").write_text("module moq.dev/moq-ffi/v2\n\ngo 1.24\n")
+            facts = info(root, version="2.0.1")
+            proxy = root / "proxy"
+            main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
+            version = "v2.0.1"
+            module = "moq.dev/moq-ffi/v2"
+            self.assertEqual(main, proxy / module / "@v" / f"{version}.zip")
+            self.assertEqual(json.loads(main.with_suffix(".info").read_text()), {"Version": version})
+            self.assertEqual(main.with_name("list").read_text(), version + "\n")
+            self.assertEqual(len(archives), len(package.GO_TARGETS))
+            with zipfile.ZipFile(main) as z:
+                prefix = f"{module}@{version}/"
+                self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
+                self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
+                self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
+                self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
+                                 '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
+                                 'import _ "moq.dev/moq-ffi/internal/darwin_arm64/v2"\n')
+            for platform in package.GO_TARGETS.values():
+                native = f"moq.dev/moq-ffi/internal/{platform}/v2"
+                with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
+                    prefix = f"{native}@{version}/"
+                    self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
+                                     {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
+                    self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+
+            # A normal consumer resolves requirements through the proxy, across all tags.
+            consumer = root / "consumer"
+            consumer.mkdir()
+            (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {version}\n")
+            (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n')
+            env = {**os.environ, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
+                   "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GONOPROXY": "none"}
+            subprocess.run(["go", "mod", "tidy"], cwd=consumer, env=env, check=True, capture_output=True)
+            for archive in archives:
+                self.assertTrue((root / "cache/cache/download" / archive.relative_to(proxy)).is_file(), archive)
+
             # The module ships exactly the libraries the runtime links.
             (root / "libs/libmoq_linux_arm64.a").unlink()
             with self.assertRaises(SystemExit):
-                package.go_module(info(root), built, root / "libs", root / "other")
+                package.go_modules(facts, built, root / "libs", root / "other")
             (root / "libs/libmoq_linux_arm64.a").write_bytes(b"!<arch>\n")
             rt = built / "go/rt/rt.go"
             rt.write_text(rt.read_text().replace("#cgo ios,arm64", "// none"))
             with self.assertRaises(SystemExit):
-                package.go_module(info(root), built, root / "libs", root / "third")
+                package.go_modules(facts, built, root / "libs", root / "third")
 
     def test_refuses_names_a_case_folds_together(self):
         with tempfile.TemporaryDirectory() as root:
@@ -707,7 +845,7 @@ class Go(unittest.TestCase):
             if len(list((built / "go").glob("[Rr][Tt].go"))) != 2:
                 self.skipTest("a case-insensitive file system holds one of the two names")
             with self.assertRaises(SystemExit):
-                package.go_files(info(root), built, go_libs(root))
+                package.go_modules(info(root), built, go_libs(root), root / "proxy")
 
 
 class Swift(unittest.TestCase):
@@ -1341,14 +1479,57 @@ class Backend(unittest.TestCase):
             self.assertEqual(backend.dynamic_crt("aarch64-unknown-linux-musl", env), [])
             self.assertEqual(env[name], want)
 
-    def test_refuses_an_emulated_python(self):
-        with mock.patch.object(backend.platform, "machine", return_value="x86_64"), \
-                mock.patch.object(backend.os, "name", "posix"):
-            backend.check_arch("x86_64-apple-darwin")
-            with self.assertRaises(SystemExit):
-                backend.check_arch("aarch64-apple-darwin")
-            # An architecture apart from these two is no emulation to catch.
-            backend.check_arch("riscv64gc-unknown-linux-gnu")
+    def test_foreign_sdist_targets_stop_before_cargo(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "PKG-INFO").write_text("Name: auditcheck\nVersion: 0.1.0\n")
+        (root / "binding").mkdir()
+        (root / "binding/Cargo.toml").write_text('[lib]\nname = "auditcheck"\n'
+                                                '[features]\npython = ["pyo3-ffi/abi3-py310"]\n')
+        for system, platform_tag, machine, width, host, native, foreign in [
+            ("linux", "linux-x86_64", "x86_64", 8, "x86_64-pc-linux-gnu", "x86_64-unknown-linux-gnu",
+             ["x86_64-pc-windows-msvc", "x86_64-linux-android", "wasm32-wasip1", "x86_64-unknown-linux-musl",
+              "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu", "x86_64-unknown-linux-gnux32"]),
+            ("linux", "linux-x86_64", "x86_64", 4, "i686-pc-linux-gnu", "i686-unknown-linux-gnu",
+             ["x86_64-unknown-linux-gnu"]),
+            ("linux", "linux-aarch64", "aarch64", 8, "aarch64-alpine-linux-musl", "aarch64-unknown-linux-musl",
+             ["aarch64-unknown-linux-gnu", "aarch64-linux-android"]),
+            ("linux", "linux-aarch64", "aarch64", 4, "arm-linux-gnueabihf", "armv7-unknown-linux-gnueabihf",
+             ["aarch64-unknown-linux-gnu"]),
+            ("darwin", "macosx-10.15-universal2", "x86_64", 8, None, "x86_64-apple-darwin",
+             ["aarch64-apple-darwin", "x86_64-apple-ios", "x86_64-apple-ios-macabi"]),
+            ("win32", "win-arm64", "ARM64", 8, None, "aarch64-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
+            ("win32", "win32", "AMD64", 4, None, "i686-pc-windows-msvc", ["x86_64-pc-windows-msvc"]),
+            ("win32", "mingw_x86_64_ucrt_gnu", "AMD64", 8, None, "x86_64-pc-windows-gnu",
+             ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
+            ("win32", "mingw_x86_64_clang", "AMD64", 8, None, "x86_64-pc-windows-gnullvm",
+             ["x86_64-pc-windows-msvc", "i686-pc-windows-gnu"]),
+            ("win32", "mingw_aarch64_ucrt_llvm", "ARM64", 8, None, "aarch64-pc-windows-gnullvm",
+             ["aarch64-pc-windows-msvc", "x86_64-pc-windows-gnu"]),
+            ("win32", "mingw_i686", "AMD64", 4, None, "i686-pc-windows-gnu", ["x86_64-pc-windows-gnu"]),
+        ]:
+            (root / "pyproject.toml").write_text(package.pyproject([native, *foreign]))
+            with self.subTest(platform=platform_tag, width=width), \
+                    mock.patch.object(Path, "cwd", return_value=root), \
+                    mock.patch.object(backend.sys, "platform", system), \
+                    mock.patch.object(backend.platform, "machine", return_value=machine), \
+                    mock.patch.object(backend.struct, "calcsize", return_value=width), \
+                    mock.patch.object(backend.sysconfig, "get_platform", return_value=platform_tag), \
+                    mock.patch.object(backend.sysconfig, "get_config_var", side_effect={"HOST_GNU_TYPE": host}.get), \
+                    mock.patch.object(backend.subprocess, "run",
+                                      return_value=subprocess.CompletedProcess([], 20)) as run:
+                for target in foreign:
+                    with self.subTest(target=target), mock.patch.dict(os.environ, CARGO_BUILD_TARGET=target,
+                                                                    clear=True):
+                        with self.assertRaisesRegex(SystemExit, fr"{target} .*this Python"):
+                            backend.build_wheel(root)
+                        self.assertEqual(run.call_count, 0)
+                with mock.patch.dict(os.environ, CARGO_BUILD_TARGET=native, clear=True):
+                    with self.assertRaisesRegex(SystemExit, "cargo failed with status 20"):
+                        backend.build_wheel(root)
+                run.assert_called_once()
+                command = run.call_args.args[0]
+                self.assertEqual(command[:2], ["cargo", "rustc"])
+                self.assertEqual(command[command.index("--target") + 1], native)
 
 
 class Template(unittest.TestCase):
@@ -1360,6 +1541,7 @@ class Template(unittest.TestCase):
         self.assertIn("owner: moq-dev\n", text)
         self.assertIn("repositories: moq-swift-ffi\n", text)
         self.assertIn("go-module: moq.dev/moq-ffi\n", text)
+        self.assertIn("tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}\n", text)
         self.assertIn("name: moq-ffi-pub\n", text)
         self.assertIn('"$XCFRAMEWORK" release/api.json dist/c/* dist/dart/*', text)
         self.assertNotRegex(text, r"@[A-Z_]+@")
@@ -1527,6 +1709,29 @@ class Web(unittest.TestCase):
             config = package.json.loads((jsr / "jsr.json").read_text())
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
+
+    def test_only_jsr_wasm_loses_the_name_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = web_export(root / "export")
+            wasm = root / "export/moq.wasm"
+            # An empty type vector, a module name, and another custom section with a
+            # multibyte length whose name starts with the same four bytes.
+            core = wasm.read_bytes() + b"\1\1\0"
+            names = b"\0\11\4name\0\2\1m"
+            other = b"\0\x80\1\10name-ext" + b"x" * 119
+            wasm.write_bytes(core + names + other)
+            npm, jsr = package.web_package(info(root), web, wasm, "moq", root / "out")
+            self.assertEqual((npm / "moq.wasm").read_bytes(), core + names + other)
+            self.assertEqual((jsr / "moq.wasm").read_bytes(), core + other)
+            self.assertEqual(wasm.read_bytes(), core + names + other)
+
+    def test_refuses_truncated_wasm_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wasm = Path(tmp) / "moq.wasm"
+            wasm.write_bytes(b"\0asm\1\0\0\0\0\1\4")
+            with self.assertRaisesRegex(SystemExit, "truncated WebAssembly custom section name at byte 11"):
+                package.wasm_without_names(wasm)
 
     def test_names_a_lone_license_file_for_jsr(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1760,8 +1965,21 @@ class SizeReport(unittest.TestCase):
             with mock.patch.dict(package.SIZE_LIMITS, {"go": limit, "npm": limit}):
                 report, over = package.size_report("Go", [module], "go")
                 self.assertEqual(package.size_report("npm", [module], "npm")[1], [])
-            self.assertEqual(over, [f"v1.0.0.zip's files are 4096 bytes unpacked, over go's {limit}"])
-            self.assertIn(f"| `v1.0.0.zip` | {package.mib(module.stat().st_size)} | {package.mib(4096)} |", report)
+            self.assertEqual(over, [f"m@v1.0.0 is 4096 bytes unpacked, {4096 / limit:.2%} of go's {package.mib(limit)} cap, "
+                                    f"over the 100% threshold of {limit} bytes"])
+            self.assertIn(f"| `m@v1.0.0` | {package.mib(module.stat().st_size)} | {package.mib(4096)} | {4096 / limit:.2%} |",
+                          report)
+
+    def test_alert_threshold_uses_exact_bytes_and_defaults_to_the_cap(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(package.SIZE_LIMITS, {"github": 1000}):
+            asset = Path(root) / "a"
+            asset.write_bytes(bytes(900))
+            self.assertEqual(package.size_report("Assets", [asset], "github", 90)[1], [])
+            asset.write_bytes(bytes(901))
+            table, over = package.size_report("Assets", [asset], "github", 90)
+            self.assertIn("90.10%", table)
+            self.assertEqual(over, ["a is 901 bytes, 90.10% of github's 0.00 MiB cap, over the 90% threshold of 900 bytes"])
+            self.assertEqual(package.size_report("Assets", [asset], "github")[1], [])
 
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):

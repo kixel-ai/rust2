@@ -38,7 +38,7 @@ lint:
     cargo clippy --locked --all-targets --manifest-path {{ model }} -- -D warnings
     cargo clippy --locked --all-targets --manifest-path {{ bindgen }} -- -D warnings
     RUSTFLAGS=--cfg=web_sys_unstable_apis cargo clippy --locked --all-targets --manifest-path {{ encoder }} -- -D warnings
-    cargo fmt --all --check
+    cargo fmt --check
     cargo fmt --check --manifest-path {{ model }}
     cargo fmt --check --manifest-path {{ bindgen }}
     cargo fmt --check --manifest-path {{ encoder }}
@@ -139,7 +139,8 @@ bench checkout="" route="": (moq checkout)
     cargo build --locked --quiet --package task-fixture --example handoff --release
     # moq's hand-written TS imports its npm dependencies; its postinstall builds libav.
     (cd "$src" && bun install --frozen-lockfile --ignore-scripts --filter @moq/net)
-    bun bench/main.ts --rust2-ts target/release/rust2-ts --rust2-ffi ../ffi/target/release/rust2-ffi --moq "$src" --out target/bench \
+    # rust2-ffi's export builds with the checkout's rust2-std, as ffi/justfile's do.
+    RUST2_STD="$PWD/../ffi/runtime/std" bun bench/main.ts --rust2-ts target/release/rust2-ts --rust2-ffi ../ffi/target/release/rust2-ffi --moq "$src" --out target/bench \
         --native target/release/examples/bench --task-native target/release/examples/handoff "${route[@]}"
 
 # Run cargo on the pinned nightly.

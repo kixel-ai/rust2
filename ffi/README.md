@@ -44,8 +44,8 @@ public path in its own crate ([Rules](#rules)). The prefix of every C name
 is the library's crate name, Cargo's `[lib] name`, which defaults to the package's name in
 snake case, without its leading and trailing `_`s and keeping one `_` of each run, since C
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
-starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, the crate of its runtime,
-`std/` (`rust2-std`), which it depends on, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
+starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
+[`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
 exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
@@ -53,7 +53,7 @@ which an item the target compiles would be missing, or one it leaves out left ov
 layouts, `usize` included, are the target's the crate builds for. It builds `--locked` against the `Cargo.lock` written beside
 the manifest: the facade's, with what the crate adds of its own resolved in. If that moves
 any package the exports build with from the version the check resolved, the export fails.
-Its manifest declares the facade's `rust-version`. That crate enables the facade's features as the check did;
+Its manifest declares the facade's `rust-version`, raised to the runtime's. That crate enables the facade's features as the check did;
 a feature named in a dependency, `--features <dependency>/<feature>`, is an error, since
 the facade enables what its dependencies build with. It resolves them as the check did,
 wherever it is built: its manifest carries, as a `[patch]`, each patch or `[replace]` cargo applied
@@ -378,6 +378,12 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+in the generated glue crate. Add `--release` for its release profile. On native Linux,
+pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
+to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
+in the [generation benchmark](../bench/generation/README.md).
+
 - **Handles** are `Arc`s, and a call borrows the value as Rust's receiver or parameter
   does, checked at run time: shared for `&T`, exclusive for `&mut T`, and moved out for
   `T`, after which the handle is only freed. A `Copy` object, one whose bytes its value
@@ -599,6 +605,34 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   name. A type instance's methods are named through it, and a function instance appends
   its arguments' names, a reference's by what it borrows and a const's by its value: the
   api fixture's `drain` is `api_drain_4` at `Batch` and `api_drain_2` at `Batch<2>`.
+
+### The runtime crate
+
+The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
+glue crate one library links, such as each of a family's crates', shares one borrow table,
+one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
+compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
+of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, or a breaking
+change to its Rust API bumps both, and any other change to the crate the patch version. The
+glue depends on the version the exporter ships, so on any release of that ABI at least as new,
+which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
+soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
+the glue states the contract it upholds beside each call.
+The runtime's `bytes` is the glue's, at least 1.9, whose `Bytes::from_owner` takes a buffer
+another library owns: a facade's `bytes` from a path or git patches crates.io's in the glue's
+manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
+export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
+
+[`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
+trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
+`just ci` runs too, refuses a version crates.io holds with other contents, a change since the
+merge base under the base's version, which crates.io may not hold yet, and a new one whose
+ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
+items the crate defines, which `tests/abi.rs` checks against its source and its minor
+version against `ABI`. rust2's own exports, through `just` and the tests, build with the
+checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
+in. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
+its export may build from another checkout.
 
 ## Every binding
 
@@ -2202,7 +2236,9 @@ awaited, or one made on a home. `protocol_profiles` checks that each flag keeps 
 scripts to it. The gate runs 500 scripts of 100 steps through the C ABI, failing unless
 they meet every status and make every kind of handle, and 40 to 500 through each binding;
 `just ffi protocol`, run nightly, runs 20,000 of 400 steps through the C ABI and 1,000 to
-5,000 through each binding.
+5,000 through each binding. The C and Go nightly batches draw from disjoint seed ranges
+that advance every six hours UTC. Their output gives the range and a command that uses
+`RUST2_PROTOCOL_SEED` to rerun a single 400-step script against the same driver.
 `tests/borrow.rs` and `tests/hold.rs` model the borrow check and the bindings' hold counts
 under loom, and `tests/future.rs` and `tests/thread.rs` model the runtime's futures and
 threads, each mounting the runtime's own source over loom's primitives. The futures' model
@@ -2265,8 +2301,10 @@ loop, polling the origin's driver from it on each wake and at its deadline's `se
 and awaiting each read, whose wakes from moq-tokio's threads post to that loop.
 
 The C++ builds take `CXX`, or `c++`, with every warning an error and `-Wshadow`, which
-stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`
-from a developer environment, at `/W4` with `/permissive-`, and `/std:c++latest` for 23.
+stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`,
+at `/W4` with `/permissive-`, and `/std:c++latest` for 23. From a regular Windows Git Bash
+session, the C++ checks discover the installed x64 MSVC tools and Windows SDK. They use
+the active toolchain when run from a developer prompt.
 They link what rustc prints a program linking the library needs. Nightly runs
 `just ffi test cpp` and `just ffi moq-cpp` with Clang on Linux and macOS and with MSVC on
 Windows.
