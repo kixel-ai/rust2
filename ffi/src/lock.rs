@@ -962,6 +962,7 @@ mod tests {
 				task: None,
 				send: true,
 				iterator_borrows: None,
+				iterator_local: false,
 				lends: false,
 				lends_mut: false,
 				iterator_lend: false,

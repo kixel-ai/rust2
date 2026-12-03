@@ -4796,8 +4796,10 @@ impl Trail {
 /// The state a Rust iterator reads or borrows exclusively.
 #[derive(Default)]
 pub struct Steps {
-	pulls: std::sync::atomic::AtomicU32,
+	pulls: std::cell::Cell<u32>,
 	trace: u32,
+	stored: ValueSteps,
+	words: Vec<String>,
 }
 
 impl Steps {
@@ -4808,13 +4810,13 @@ impl Steps {
 
 	/// The number of times the filter checked an item.
 	pub fn pulls(&self) -> u32 {
-		self.pulls.load(std::sync::atomic::Ordering::Relaxed)
+		self.pulls.get()
 	}
 
 	/// A filter that checks each item only when the caller asks for it.
 	pub fn filtered(&self) -> impl Iterator<Item = u32> + '_ {
 		[1, 2].into_iter().filter(|&n| {
-			self.pulls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+			self.pulls.set(self.pulls.get().wrapping_add(1));
 			assert_eq!(n, 1, "the caller did not ask for the second item");
 			true
 		})
@@ -4832,6 +4834,51 @@ impl Steps {
 	/// A digit per cursor step, followed by 9 when it drops.
 	pub fn trace(&self) -> u32 {
 		self.trace
+	}
+
+	/// Replaces the stored iterator.
+	pub fn store(&mut self, left: u32) {
+		self.stored = ValueSteps(left);
+	}
+
+	/// Advances the stored iterator in place through a returned mutable reference.
+	pub fn stored(&mut self) -> &mut ValueSteps {
+		&mut self.stored
+	}
+
+	/// A named iterator that borrows its items from this handle.
+	pub fn words(&mut self, words: Vec<String>) -> StepWords<'_> {
+		self.words = words;
+		StepWords(self.words.iter())
+	}
+}
+
+/// A named iterator over the source's strings.
+pub struct StepWords<'a>(std::slice::Iter<'a, String>);
+
+impl<'a> Iterator for StepWords<'a> {
+	type Item = &'a str;
+
+	fn next(&mut self) -> Option<Self::Item> {
+		self.0.next().map(String::as_str)
+	}
+}
+
+/// Holds steps on the thread where it was made.
+#[derive(Default)]
+pub struct LocalSteps(Steps, std::marker::PhantomData<std::rc::Rc<()>>);
+
+impl std::ops::Deref for LocalSteps {
+	type Target = Steps;
+
+	fn deref(&self) -> &Steps {
+		&self.0
+	}
+}
+
+impl std::ops::DerefMut for LocalSteps {
+	fn deref_mut(&mut self) -> &mut Steps {
+		&mut self.0
 	}
 }
 
@@ -4956,7 +5003,7 @@ pub fn enum_steps(steps: EnumSteps) -> EnumSteps {
 }
 
 /// An iterator stored as opaque bytes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct ValueSteps(u32);
 
 impl ValueSteps {

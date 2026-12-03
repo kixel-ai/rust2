@@ -1501,6 +1501,10 @@ impl<'a> Abi<'a> {
 	/// Whether a call of `function`, a method of `owner` if it has one, makes a value that
 	/// is not `Send`, an object or a future, without taking one: see [`Export::homed`].
 	pub(crate) fn homed(&self, function: &Function, owner: Option<&Ty>) -> bool {
+		// A retained local borrow and other shared calls on its source must share a thread.
+		if function.iterator_local {
+			return false;
+		}
 		let unsent = |ty: &Type| {
 			let mut handles = Vec::new();
 			self.api.handles(ty, &mut handles, &mut Vec::new());

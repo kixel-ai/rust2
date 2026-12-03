@@ -2186,6 +2186,7 @@ impl<'tcx> Collector<'tcx> {
 					task: None,
 					send: true,
 					iterator_borrows: None,
+					iterator_local: false,
 					lends: false,
 					lends_mut: false,
 					iterator_lend: false,
@@ -2856,6 +2857,7 @@ impl<'tcx> Collector<'tcx> {
 				o.methods.iter_mut().map(move |m| (Some(i), Some(home), args, m))
 			}));
 		for (owner, home, owner_args, factory) in functions.filter(|(_, _, _, f)| f.iterator_borrows.is_some()) {
+			factory.iterator_local = local_factory(factory, owner);
 			let home = home.unwrap_or(&factory.home);
 			let mut path = factory.path.clone();
 			path.last_mut().expect("a factory has a name").push_str("_iterator");
@@ -2875,7 +2877,7 @@ impl<'tcx> Collector<'tcx> {
 				deprecated: None,
 				sync: false,
 				// A shared guard may hold a local loan on an earlier handle in its lender chain.
-				send: factory.send && !local_factory(factory, owner),
+				send: factory.send && !factory.iterator_local,
 				copy: false,
 				shared: false,
 				lifetimes: 0,
@@ -2935,6 +2937,7 @@ impl<'tcx> Collector<'tcx> {
 				task: None,
 				send,
 				iterator_borrows: None,
+				iterator_local: false,
 				lends: false,
 				lends_mut: false,
 				iterator_lend: false,
@@ -3100,6 +3103,9 @@ impl<'tcx> Collector<'tcx> {
 				.map(|mut m| {
 					// The glue reaches a `&mut self` member, a setter's too, through `DerefMut`.
 					let exclusive = m.receiver == Some(Receiver::Mut);
+					if m.iterator_borrows.as_ref().is_some_and(|args| args.contains(&0)) {
+						m.send &= self.api.objects[object].send;
+					}
 					m.leaf &= froms.iter().all(|&ty| self.leaves.deref(ty, exclusive));
 					let name = |p: &Path| p.last().expect("a method has a name").clone();
 					m.path = [&path[..], &[name(&m.path)]].concat();
@@ -3350,6 +3356,7 @@ impl<'tcx> Collector<'tcx> {
 						task: None,
 						send: true,
 						iterator_borrows: None,
+						iterator_local: false,
 						lends: false,
 						lends_mut: false,
 						iterator_lend: false,
@@ -4321,6 +4328,10 @@ impl<'tcx> Collector<'tcx> {
 		let signature = success(unbound.output());
 		let declared_env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
 		let mapped_return = || {
+			// Advancing a mutable iterator reference must advance its source in place.
+			if matches!(unboxed(declared).kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
+				return false;
+			}
 			if matches!(
 				declared.kind(),
 				ty::Alias(
@@ -4584,6 +4595,7 @@ impl<'tcx> Collector<'tcx> {
 				task,
 				send,
 				iterator_borrows,
+				iterator_local: false,
 				lends,
 				lends_mut,
 				iterator_lend: lends_mut && (iterator || self.is_iterator(ok_ty, env)),
@@ -6392,6 +6404,7 @@ impl<'tcx> Collector<'tcx> {
 				task: None,
 				send: true,
 				iterator_borrows: None,
+				iterator_local: false,
 				lends: false,
 				lends_mut: false,
 				iterator_lend: false,

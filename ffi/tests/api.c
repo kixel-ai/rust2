@@ -1170,6 +1170,17 @@ static void *make_local(void *data) {
 	return NULL;
 }
 
+typedef struct {
+	api_LocalSteps_stored_iterator *iterator;
+	api_status status;
+} stored_elsewhere;
+
+static void *step_elsewhere(void *data) {
+	stored_elsewhere *test = data;
+	DISCARD(api_LocalSteps_stored_iterator_next(test->iterator, &test->status));
+	return NULL;
+}
+
 /* A value that is not Send stays on the thread that made it. */
 static int not_send(void) {
 	int failed = 0;
@@ -1209,6 +1220,18 @@ static int not_send(void) {
 		failed = 1;
 	}
 	api_Local_free(shared);
+	api_LocalSteps *steps = api_LocalSteps_default();
+	api_LocalSteps_store(steps, 2, NULL);
+	stored_elsewhere stored = {.iterator = api_LocalSteps_stored(steps, NULL)};
+	pthread_create(&thread, NULL, step_elsewhere, &stored);
+	pthread_join(thread, NULL);
+	api_option_u32 first = api_LocalSteps_stored_iterator_next(stored.iterator, NULL);
+	if (stored.status != API_STATUS_NOT_SEND || !first.some || first.value != 1) {
+		fprintf(stderr, "a forwarded iterator stepped away from its source's thread\n");
+		failed = 1;
+	}
+	api_LocalSteps_stored_iterator_free(stored.iterator);
+	api_LocalSteps_free(steps);
 
 	/* Freed while its thread runs, it drops there as the thread exits. */
 	kept k = {0};
@@ -1495,6 +1518,22 @@ static int statuses(void) {
 		api_vec_u32_free(rest);
 		api_StepCursor_free(cursor);
 		api_Steps_free(steps);
+	}
+	/* Collection copies the strings even when the iterator holds the last source count. */
+	{
+		api_Steps *steps = api_Steps_default();
+		api_buf words[] = {str("first word"), str("second word")};
+		api_StepWords *iterator = api_Steps_words(steps, (api_vec_string){.ptr = words, .len = 2}, NULL);
+		api_Steps_free(steps);
+		api_vec_string rest = api_StepWords_collect(iterator, NULL);
+		if (rest.len != 2 || rest.ptr[0].len != words[0].len || rest.ptr[1].len != words[1].len ||
+			memcmp(rest.ptr[0].ptr, words[0].ptr, words[0].len) != 0 ||
+			memcmp(rest.ptr[1].ptr, words[1].ptr, words[1].len) != 0) {
+			fprintf(stderr, "collection lost strings lent by the iterator's source\n");
+			failed = 1;
+		}
+		api_vec_string_free(rest);
+		api_StepWords_free(iterator);
 	}
 
 	/* Both source strings stay live across calls, including when the chain switches sides. */

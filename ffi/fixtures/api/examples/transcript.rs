@@ -1017,6 +1017,7 @@ fn main() {
 	println!("filter dropped {}", steps.pulls());
 	let mut filtered = steps.filtered();
 	println!("filter pulled {:?}", filtered.next());
+	println!("filter pulls while live {}", steps.pulls());
 	drop(filtered);
 	println!("filter pulls {}", steps.pulls());
 	let before_cursor = api::dropped();
@@ -1032,6 +1033,20 @@ fn main() {
 	println!("cursor collect gap {:?}", cursor.next());
 	let remainder = cursor.collect::<Vec<_>>();
 	println!("cursor collected {remainder:?} {}", steps.trace());
+	let mut stored = api::LocalSteps::default();
+	stored.store(3);
+	let first = stored.stored();
+	println!("stored first {:?}", first.next());
+	#[expect(
+		dropping_references,
+		reason = "the foreign iterator handle ends its exclusive loan here"
+	)]
+	drop(first);
+	let rest = stored.stored().collect::<Vec<_>>();
+	println!("stored collected {rest:?}");
+	let words = steps.words(vec!["named one".to_string(), "named two".to_string()]);
+	let rest = words.collect::<Vec<_>>();
+	println!("named words {rest:?}");
 	let mut route = api::route_parts("one/two");
 	println!("route first {:?}", route.next());
 	println!("route second {:?}", route.next());

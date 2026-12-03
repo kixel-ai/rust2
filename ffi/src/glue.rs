@@ -3869,6 +3869,15 @@ impl Gen<'_> {
 		self.lends = false;
 		self.holding.set(false);
 		let ended: String = ended.iter().map(|end| format!("\n\t{end}")).collect();
+		let (ending, ended) = if matches!(function.access, Access::IteratorCollect) && !ended.is_empty() {
+			// Items collected by value can still borrow the source during lowering.
+			(
+				format!("\n\tlet _ending = rt::Unwinding::new(move || {{{ended}\n\t}});"),
+				String::new(),
+			)
+		} else {
+			(String::new(), ended)
+		};
 		let map_success = |call: String, make: &str| match function.err {
 			Some(_) => format!("({call}).map(|value| {make})"),
 			None => format!("{{ let value = {call}; {make} }}"),
@@ -3913,7 +3922,7 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> {ret} {{\n\tlet w = \"{name}\";\n\tlet _ = w;\n\t{}{}\n}}\n",
 			params.join(", "),
 			away(&name, &params),
-			wrap(status, &ret, &format!("{body}{pins}\n\t{}{ended}{pending}{writes}\n\t{finish}", unwound(&call, &format!("{ended}{writes}"))))
+			wrap(status, &ret, &format!("{body}{pins}{ending}\n\t{}{ended}{pending}{writes}\n\t{finish}", unwound(&call, &format!("{ended}{writes}"))))
 		));
 		if export.homed {
 			self.export(homed(&name, &params, &ret, &unsent, &self.unwind));
