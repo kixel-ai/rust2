@@ -40,6 +40,7 @@ timed() {
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
 # Build the clone beside it, as fixture.sh does: an mbx `target` link inside the clone can dangle
 # after reclamation, unrepaired since rust2-lean resolves the clone's path and this script doesn't.
+# rust2-lean gets its own directory, as it would by default, since it cleans the package it checks.
 export CARGO_TARGET_DIR=$work/target
 rm -rf "$work/out"
 # The functions the route algebra's proof binds (moq-net's route/tests/algebra.rs),
@@ -47,7 +48,7 @@ rm -rf "$work/out"
 # reach moq-pattern's segment walk, the lookups by prefix, and the clock arithmetic of kio's `Instant`, which
 # translates from kio's own source.
 instant=kio::clock::instant::Instant
-timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
+CARGO_TARGET_DIR=$work/target/rust2-lean timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
 	--start-from 'crate::route::relay::Offer' \
 	--start-from 'crate::route::relay::Here' \
 	--start-from 'crate::route::relay::order' \
