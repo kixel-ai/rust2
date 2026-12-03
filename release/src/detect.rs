@@ -49,9 +49,8 @@ impl Changes {
 pub enum Field {
 	/// A `[package]` key, such as `edition` or `rust-version`.
 	Package(String),
-	/// One property of a dependency, by the key it is declared under: `version`,
-	/// `default-features`, `features`, `package`, and so on.
-	Dep(String, String),
+	/// A dependency, by the key it is declared under.
+	Dep(String),
 }
 
 /// What a member manifest inherits with `workspace = true`: `[package]` keys and dependency keys.
@@ -65,7 +64,7 @@ impl Inherits {
 	fn covers(&self, field: &Field) -> bool {
 		match field {
 			Field::Package(key) => self.package.contains(key),
-			Field::Dep(key, _) => self.deps.contains(key),
+			Field::Dep(key) => self.deps.contains(key),
 		}
 	}
 }
@@ -208,52 +207,39 @@ impl Repo<'_> {
 				(code(inner) && !generated(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
 			}) || path.ends_with(".gitignore")
 		});
-		// Whether the manifest or a `.gitignore` added or dropped a file that is still on disk
-		// and was already there when the crate shipped, so that a commit editing them changed
-		// what ships. A file created since shipped through its own commit, not the listing.
+		// Whether what ships differs from the archive's listing, which a manifest or `.gitignore`
+		// edit can move.
 		let mut listing_moved = false;
 		if relist {
 			let listed: BTreeSet<String> = self.packaged(krate)?.into_iter().filter(|f| shipped_code(f)).collect();
 			let was: BTreeSet<String> = baseline.files.iter().filter(|f| shipped_code(f)).cloned().collect();
 			for inner in listed.symmetric_difference(&was) {
-				let existed = was.contains(inner)
-					|| self
-						.show(
-							&base,
-							&format!(
-								"{}{inner}",
-								if dir.is_empty() {
-									String::new()
-								} else {
-									format!("{dir}/")
-								}
-							),
-						)?
-						.is_some();
-				listing_moved |= existed && krate.dir.join(inner).exists();
+				listing_moved = true;
 				files.insert(inner.clone());
 			}
 		}
 		changes.files = files.into_iter().collect();
 
-		let (descriptions, differ) = compare(krate, &baseline.krate);
+		let (descriptions, mut differ) = compare(krate, &baseline.krate);
 		changes.manifest = descriptions;
+		if listing_moved {
+			differ.extend(["include", "exclude"].map(|key| Field::Package(key.into())));
+		}
 
 		// Commits touching the crate, and root manifest commits that moved a field it inherits
-		// that still differs from what shipped.
+		// that still differs from what shipped. Attribution is conservative, by key rather than
+		// by value: an unchanged crate never takes a breaking floor, and a clean revert leaves
+		// nothing differing, but a breaking edit, its revert, and a different surviving edit to
+		// the same file, listing, manifest, or inherited key in one window still count the
+		// breaking commit, opening one human-reviewed Release PR rather than missing one.
 		let manifest = manifest_path(&dir);
 		let root = manifest_path(&relative(self.root, self.workspace)?);
-		// A field counts only while the root still holds a value other than the one it had when
-		// the crate shipped, so a raise the root reverted loses its marker even if the member
-		// moved the field on its own since.
-		let differ: BTreeSet<Field> = if root != manifest && !differ.is_empty() {
-			let now = workspace_fields(&std::fs::read_to_string(self.root.join(&root))?)?;
-			let then = workspace_fields(&self.show(&base, &root)?.unwrap_or_default())?;
-			differ.into_iter().filter(|f| now.get(f) != then.get(f)).collect()
+		let follow_root = root != manifest && !differ.is_empty();
+		let current = if follow_root {
+			inherited(&std::fs::read_to_string(krate.dir.join("Cargo.toml"))?)?
 		} else {
-			BTreeSet::new()
+			Inherits::default()
 		};
-		let follow_root = !differ.is_empty();
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let range = format!("{base}..HEAD");
 		let mut args = vec![
@@ -277,7 +263,7 @@ impl Repo<'_> {
 			};
 			let from_root = follow_root
 				&& files.lines().any(|path| path == root)
-				&& self.inherits_moved(sha, &root, &manifest, &differ)?;
+				&& self.inherits_moved(sha, &root, &manifest, &differ, &current)?;
 			let files: Vec<String> = files.lines().filter_map(&ours).collect();
 			// A commit touching only a nested member belongs to that member.
 			if files.is_empty() && !from_root {
@@ -300,14 +286,21 @@ impl Repo<'_> {
 		Ok(changes)
 	}
 
-	/// Whether `commit` changed a `[workspace.package]` or `[workspace.dependencies]` field of
-	/// the root manifest at `root` that the member at `manifest` inherited at that commit and
-	/// that still differs from what shipped (`differ`).
-	fn inherits_moved(&self, commit: &str, root: &str, manifest: &str, differ: &BTreeSet<Field>) -> Result<bool> {
-		let Some(member) = self.show(commit, manifest)? else {
-			return Ok(false);
+	/// Whether `commit` changed a `[workspace.package]` key or `[workspace.dependencies]` entry
+	/// of the root manifest at `root` that still differs from what shipped (`differ`), and that
+	/// the member at `manifest` inherited at that commit or inherits now (`current`).
+	fn inherits_moved(
+		&self,
+		commit: &str,
+		root: &str,
+		manifest: &str,
+		differ: &BTreeSet<Field>,
+		current: &Inherits,
+	) -> Result<bool> {
+		let then = match self.show(commit, manifest)? {
+			Some(member) => inherited(&member)?,
+			None => Inherits::default(),
 		};
-		let inherits = inherited(&member)?;
 		let after = self.show(commit, root)?.unwrap_or_default();
 		let before = self.show(&format!("{commit}^"), root)?.unwrap_or_default();
 		let (after, before) = (workspace_fields(&after)?, workspace_fields(&before)?);
@@ -315,7 +308,7 @@ impl Repo<'_> {
 			.keys()
 			.chain(before.keys())
 			.filter(|f| after.get(*f) != before.get(*f))
-			.any(|f| differ.contains(f) && inherits.covers(f)))
+			.any(|f| differ.contains(f) && (then.covers(f) || current.covers(f))))
 	}
 }
 
@@ -369,9 +362,9 @@ fn workspace_fields(root: &str) -> Result<BTreeMap<Field, toml::Value>> {
 		if let toml::Value::Array(features) = dep.entry("features").or_insert(toml::Value::Array(Vec::new())) {
 			features.sort_by_key(|f| f.to_string());
 		}
-		for (property, value) in dep {
-			fields.insert(Field::Dep(name.clone(), property), value);
-		}
+		// A path never ships; the archive holds only the requirement.
+		dep.remove("path");
+		fields.insert(Field::Dep(name.clone()), dep.into());
 	}
 	Ok(fields)
 }
@@ -466,30 +459,7 @@ pub fn compare(now: &Crate, was: &Crate) -> (Vec<String>, BTreeSet<Field>) {
 			"dependency {} {what} {} ({}{target})",
 			dep.key, dep.req, dep.kind
 		));
-	}
-	// Each property that differs within one declaration (key, kind, and target), so a root
-	// commit that moved only another property of the same dependency, since reverted, is not
-	// taken for this change.
-	let keys: BTreeSet<&str> = current.symmetric_difference(&before).map(|d| d.key.as_str()).collect();
-	let property = |d: &Shipped, name: &str| match name {
-		"version" => d.req.clone(),
-		"default-features" => d.default_features.to_string(),
-		"features" => d.features.join(","),
-		"package" => d.package.clone(),
-		_ => d.optional.to_string(),
-	};
-	for key in keys {
-		for name in ["version", "default-features", "features", "package", "optional"] {
-			let values = |side: &BTreeSet<Shipped>| -> BTreeMap<(String, Option<String>), String> {
-				side.iter()
-					.filter(|d| d.key == key)
-					.map(|d| ((d.kind.clone(), d.target.clone()), property(d, name)))
-					.collect()
-			};
-			if values(&current) != values(&before) {
-				fields.insert(Field::Dep(key.to_string(), name.to_string()));
-			}
-		}
+		fields.insert(Field::Dep(dep.key.clone()));
 	}
 	let features = |c: &Crate| -> BTreeMap<String, Vec<String>> {
 		c.features
@@ -654,13 +624,7 @@ mod tests {
 	#[test]
 	fn workspace_fields_read_as_cargo_does() {
 		let fields = |root: &str| workspace_fields(root).unwrap();
-		let dep = |root: &str| -> Vec<toml::Value> {
-			fields(root)
-				.into_iter()
-				.filter(|(f, _)| matches!(f, Field::Dep(k, _) if k == "axum"))
-				.map(|(_, v)| v)
-				.collect()
-		};
+		let dep = |root: &str| fields(root)[&Field::Dep("axum".into())].clone();
 		// Omitted and explicit `default-features = true` are one value, as are `_` and `-`
 		// keys, and equivalent requirements.
 		assert_eq!(

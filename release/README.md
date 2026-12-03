@@ -22,22 +22,26 @@ layout with its own `config.json`. Planning never writes to the repository or it
   itself parses what shipped. A published version without its tag is an error. Unpublished crates
   and first releases need no archive.
 - **Change**: a code file that differs from the archive's copy, is missing, ships now when the
-  archive lacks it, or no longer ships though the archive holds it (a manifest or `.gitignore`
-  commit counts as touching code only when it moved a file that predates the release), skipping docs (`README*`, `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`,
-  `benches/`, `examples/`, `Cargo.lock`, and `.rust2-release.json`; `cargo package --list` runs
-  only when a new file, a manifest edit, or a `.gitignore` edit could ship something new. Or a
-  published manifest field differs, as `cargo metadata` reads both sides: a normal or build
-  dependency, a feature, the edition, `rust-version`, `links`, or a packaged target. The working
-  tree counts, uncommitted and untracked files included. A change is a patch.
-- **Breaking floor**: a commit since the tag that touches the crate's code with a conventional
-  `type!:` subject or a `BREAKING CHANGE:` footer moves it past its compatible range: a minor on
-  `0.x`, a major from `1.0`, when a file it touched still differs from the archive. A root manifest
-  commit counts for a crate only when it changed a `[workspace.package]` key or a
-  `[workspace.dependencies]` property (`version`, `default-features`, `features`, ...) the crate
-  inherited at that commit, that still differs from the archive, and whose root value still differs
-  from the tag's, compared as Cargo reads them (`_` and `-` keys alike, omitted `default-features` as `true`, equivalent
-  requirements equal). On `0.0.x` every
-  bump is breaking, as Cargo's caret is.
+  archive lacks it, or no longer ships though the archive holds it, skipping docs (`README*`,
+  `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`, `benches/`, `examples/`, `Cargo.lock`, and
+  `.rust2-release.json`; `cargo package --list` runs only when a new file, a manifest edit, or a
+  `.gitignore` edit could change what ships. Or a published manifest field differs, as `cargo
+  metadata` reads both sides: a normal or build dependency, a feature, the edition,
+  `rust-version`, `links`, or a packaged target. The working tree counts, uncommitted and
+  untracked files included. A change is a patch.
+- **Breaking floor**: a commit since the tag with a conventional `type!:` subject or a
+  `BREAKING CHANGE:` footer moves the crate past its compatible range (a minor on `0.x`, a major
+  from `1.0`; on `0.0.x` every bump is breaking, as Cargo's caret is) when it touched a shipped
+  file that still differs, the crate's `Cargo.toml` while its manifest or listing differs, or a
+  `.gitignore` while the listing differs. A root `Cargo.toml` commit counts when it changed a
+  `[workspace.package]` key (`include` and `exclude` when the listing differs) or a
+  `[workspace.dependencies]` entry that still differs in the crate's comparison and that the crate
+  inherited at that commit or inherits now. Root keys compare as Cargo reads them: `_` and `-`
+  alike, omitted `default-features` as `true`, equivalent requirements equal, `path` ignored.
+- **Conservative attribution**: an unchanged crate never takes a breaking floor, and a clean
+  revert plans nothing. Attribution is by key, not value, so a breaking edit, its revert, and a
+  different surviving edit to the same file, listing, manifest, or inherited key in one window
+  still count the breaking commit: one human-reviewed Release PR rather than a missed one.
 - **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.
 - **Groups**: a member below the highest line any member reaches moves to that line's `.0`, so a

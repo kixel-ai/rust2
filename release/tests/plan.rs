@@ -807,75 +807,6 @@ fn root_commit_counts_while_the_member_inherited_it() {
 }
 
 #[test]
-fn reverted_dependency_edit_does_not_carry_its_marker() {
-	let fixture = Fixture::new(
-		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\", default-features = false }\n",
-		&[
-			("one", "0.1.0", ""),
-			("alpha", "0.1.0", "[dependencies]\none.workspace = true\n"),
-		],
-	);
-	fixture.publish();
-	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
-	fixture.edit("Cargo.toml", &root.replace(", default-features = false", ""));
-	fixture.commit("feat!: enable one's defaults", "");
-	fixture.edit("Cargo.toml", &root);
-	fixture.commit("revert: keep one's defaults off", "");
-	fixture.edit("Cargo.toml", &root.replace("version = \"0.1.0\"", "version = \"0.1\""));
-	fixture.commit("chore: loosen one's requirement", "");
-	let plan = fixture.plan();
-	// Only the requirement still differs, and the commit that moved it is not breaking.
-	expect(&plan, &[("alpha", "0.1.1", "patch"), ("one", "0.1.0", "none")]);
-	let commits = &krate(&plan, "alpha")["commits"];
-	assert_eq!(commits.as_array().unwrap().len(), 1, "{plan:#}");
-	assert_eq!(commits[0]["subject"], "chore: loosen one's requirement");
-}
-
-#[test]
-fn reverted_exclude_does_not_mark_a_later_file() {
-	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
-	fixture.edit("alpha/src/extra.rs", "pub fn extra() {}\n");
-	fixture.commit("feat(alpha): extra", "");
-	fixture.publish();
-	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
-	fixture.edit(
-		"alpha/Cargo.toml",
-		&format!("{manifest}exclude = [\"/src/extra.rs\"]\n"),
-	);
-	fixture.commit("feat(alpha)!: stop shipping extra", "");
-	fixture.edit("alpha/Cargo.toml", &manifest);
-	fixture.commit("revert(alpha): ship extra again", "");
-	fixture.edit("alpha/src/more.rs", "pub fn more() {}\n");
-	fixture.commit("feat(alpha): more", "");
-	let plan = fixture.plan();
-	expect(&plan, &[("alpha", "0.1.1", "patch")]);
-	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/more.rs"]));
-}
-
-#[test]
-fn reverted_root_raise_loses_its_marker() {
-	let fixture = Fixture::new(
-		"[workspace.package]\nrust-version = \"1.88\"\n",
-		&[("alpha", "0.1.0", "rust-version.workspace = true\n")],
-	);
-	fixture.publish();
-	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
-	fixture.edit("Cargo.toml", &root.replace("1.88", "1.90"));
-	fixture.commit("chore(msrv)!: require Rust 1.90", "");
-	fixture.edit("Cargo.toml", &root);
-	fixture.commit("revert: back to Rust 1.88", "");
-	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
-	fixture.edit(
-		"alpha/Cargo.toml",
-		&manifest.replace("rust-version.workspace = true", "rust-version = \"1.86\""),
-	);
-	fixture.commit("chore(alpha): widen its msrv", "");
-	let plan = fixture.plan();
-	expect(&plan, &[("alpha", "0.1.1", "patch")]);
-	assert_eq!(krate(&plan, "alpha")["breaking"], false);
-}
-
-#[test]
 fn dependency_properties_compare_per_target() {
 	let fixture = Fixture::new(
 		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\", features = [\"extra\"] }\n",
@@ -898,5 +829,191 @@ fn dependency_properties_compare_per_target() {
 	expect(
 		&fixture.plan(),
 		&[("alpha", "0.2.0", "minor"), ("one", "0.1.0", "none")],
+	);
+}
+
+// Attribution is conservative by key: a breaking edit, its revert, and a different surviving
+// edit to the same listing, inherited field, or dependency open one human-reviewed Release PR.
+
+#[test]
+fn reverted_exclude_still_marks_a_surviving_listing_change() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.edit("alpha/src/extra.rs", "pub fn extra() {}\n");
+	fixture.edit("alpha/src/other.rs", "pub fn other() {}\n");
+	fixture.commit("feat(alpha): extra and other", "");
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{manifest}exclude = [\"/src/extra.rs\"]\n"),
+	);
+	fixture.commit("feat(alpha)!: stop shipping extra", "");
+	fixture.edit("alpha/Cargo.toml", &manifest);
+	fixture.commit("revert(alpha): ship extra again", "");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{manifest}exclude = [\"/src/other.rs\"]\n"),
+	);
+	fixture.commit("chore(alpha): stop shipping other", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/other.rs"]));
+}
+
+#[test]
+fn reverted_root_raise_still_marks_a_differing_field() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.88\"\n",
+		&[("alpha", "0.1.0", "rust-version.workspace = true\n")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.88", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("revert: back to Rust 1.88", "");
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("rust-version.workspace = true", "rust-version = \"1.86\""),
+	);
+	fixture.commit("chore(alpha): widen its msrv", "");
+	expect(&fixture.plan(), &[("alpha", "0.2.0", "minor")]);
+}
+
+#[test]
+fn reverted_dependency_edit_still_marks_a_differing_dependency() {
+	let fixture = Fixture::new(
+		"[workspace.dependencies]\none = { path = \"one\", version = \"0.1.0\", default-features = false }\n",
+		&[
+			("one", "0.1.0", ""),
+			("alpha", "0.1.0", "[dependencies]\none.workspace = true\n"),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace(", default-features = false", ""));
+	fixture.commit("feat!: enable one's defaults", "");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("revert: keep one's defaults off", "");
+	fixture.edit("Cargo.toml", &root.replace("version = \"0.1.0\"", "version = \"0.1\""));
+	fixture.commit("chore: loosen one's requirement", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("one", "0.1.0", "none")]);
+	assert_eq!(
+		krate(&plan, "alpha")["commits"].as_array().unwrap().len(),
+		3,
+		"{plan:#}"
+	);
+}
+
+#[test]
+fn clean_root_revert_plans_nothing() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.88\"\n",
+		&[("alpha", "0.1.0", "rust-version.workspace = true\n")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.88", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("revert: back to Rust 1.88", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.0", "none")]);
+	assert_eq!(krate(&plan, "alpha")["commits"], json!([]));
+}
+
+/// `alpha` shipping only `/src`, with `assets/logo.png` (not UTF-8) committed before its
+/// release when `before`, or after it otherwise.
+fn shipping_an_asset(before: bool) -> Fixture {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "include = [\"/src\"]\n")]);
+	let add = || {
+		std::fs::create_dir_all(fixture.root.join("alpha/assets")).unwrap();
+		std::fs::write(
+			fixture.root.join("alpha/assets/logo.png"),
+			[0x89, b'P', b'N', b'G', 0xff, 0xfe, 0],
+		)
+		.unwrap();
+		fixture.commit("chore(alpha): add the logo", "");
+	};
+	if before {
+		add();
+	}
+	fixture.publish();
+	if !before {
+		add();
+	}
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("[\"/src\"]", "[\"/src\", \"/assets\"]"),
+	);
+	fixture.commit("feat(alpha)!: ship the logo", "");
+	fixture
+}
+
+#[test]
+fn breaking_include_ships_a_binary_asset() {
+	let plan = shipping_an_asset(true).plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["assets/logo.png"]));
+}
+
+#[test]
+fn breaking_include_ships_an_asset_added_after_the_release() {
+	let plan = shipping_an_asset(false).plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["assets/logo.png"]));
+}
+
+#[test]
+fn root_raise_pinned_by_the_member_before_the_root_reverts() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.88\"\n",
+		&[("alpha", "0.1.0", "rust-version.workspace = true\n")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.88", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("rust-version.workspace = true", "rust-version = \"1.90\""),
+	);
+	fixture.commit("chore(alpha): pin its msrv", "");
+	fixture.edit("Cargo.toml", &root);
+	fixture.commit("revert: back to Rust 1.88 for the rest", "");
+	expect(&fixture.plan(), &[("alpha", "0.2.0", "minor")]);
+}
+
+#[test]
+fn root_raise_adopted_later_through_inheritance() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.88\"\n",
+		&[("alpha", "0.1.0", "rust-version = \"1.88\"\n")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.88", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&manifest.replace("rust-version = \"1.88\"", "rust-version.workspace = true"),
+	);
+	fixture.commit("chore(alpha): inherit the msrv", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	let subjects: Vec<&str> = krate(&plan, "alpha")["commits"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|c| c["subject"].as_str().unwrap())
+		.collect();
+	assert_eq!(
+		subjects,
+		["chore(alpha): inherit the msrv", "chore(msrv)!: require Rust 1.90"]
 	);
 }
