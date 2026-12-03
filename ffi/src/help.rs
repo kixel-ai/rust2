@@ -103,6 +103,9 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		}
 		"nested Option" => "use one `Option`, or wrap the inner one in an enum, since C has one `None` per option",
 		"Result outside a return" => "return the `Result`, instead of taking or holding it",
+		"foreign future's payload but as a future's output" => {
+			"return the input future's output only as what the returned future produces, or its `Result`'s value"
+		}
 		"unit outside a return" => "leave `()` out of fields, collections, and options, or use a `bool`",
 		"unit error" => {
 			"return a `bool` for `Result<(), ()>` or an `Option<T>` for `Result<T, ()>`, or give the error a value, such as a `String` or an error type of yours"

@@ -446,7 +446,15 @@ fn api() -> &'static Api {
 			.collect();
 		let example = |name: &str| {
 			let ran = run(cargo()
-				.args(["run", "--quiet", "--locked", "--package", "api-fixture", "--example", name])
+				.args([
+					"run",
+					"--quiet",
+					"--locked",
+					"--package",
+					"api-fixture",
+					"--example",
+					name,
+				])
 				.args(features)
 				.current_dir(manifest_dir()));
 			String::from_utf8_lossy(&ran.stdout).into_owned()
