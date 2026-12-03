@@ -918,9 +918,8 @@ public:
 
 	// Poll once: the output when ready, else nothing, and `w` is woken when it is worth
 	// polling again. Polling after it is ready aborts. Ready with an exception its input
-	// raised, it rethrows that; any other poll throws nothing, so a future of the binding's
-	// passed on as another call's input keeps that call's two-argument `then`.
-	poll_t<output> poll(const waker &w) noexcept(!detail::op_throws<Op>::value) {
+	// raised, it rethrows that.
+	poll_t<output> poll(const waker &w) {
 		detail::slot<output> out;
 		poll_into(w, out);
 		return out.release();

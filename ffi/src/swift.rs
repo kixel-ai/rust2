@@ -431,7 +431,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("[{}]", self.sw(inner)),
 			Type::Waker => "@Sendable () -> Void".to_string(),
 			Type::Reader => "some SeekableReader".to_string(),
-			Type::Future | Type::PayloadFuture => "@Sendable () async -> Void".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "@Sendable () async -> Void".to_string(),
 			Type::Option(inner) => format!("{}?", self.sw(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.sw(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
@@ -560,7 +560,7 @@ impl<'a> Gen<'a> {
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => format!("{e}._lower()"),
 			Type::Waker => format!("Native.waker({e})"),
 			Type::Future => format!("Native.future({e})"),
-			Type::PayloadFuture => format!("{}(Native.future({e}))", abi.rt("payload_future_of")),
+			Type::PayloadFuture(_) => format!("{}(Native.future({e}))", abi.rt("payload_future_of")),
 			// A block is copied whole into the arena.
 			Type::List(_, inner) if ty.block().is_some() => {
 				format!("Native.vec(a_.block({e}), {}.init(ptr:len:owner:))", abi.list(inner))
@@ -1766,7 +1766,7 @@ impl<'a> Gen<'a> {
 				arg.gives = true;
 			}
 			// A future of nothing, as the empty payload's future.
-			(Type::PayloadFuture, _) => {
+			(Type::PayloadFuture(_), _) => {
 				arg.exprs
 					.push(format!("{}(Native.future({e}))", abi.rt("payload_future_of")));
 				arg.gives = true;
@@ -2181,7 +2181,7 @@ impl<'a> Gen<'a> {
 			let ownership = match (param.ty.written(), &param.ty) {
 				(true, _) => "inout ",
 				// Rust keeps the waker past the call.
-				(false, Type::Waker | Type::Future | Type::PayloadFuture) => "@escaping ",
+				(false, Type::Waker | Type::Future | Type::PayloadFuture(_)) => "@escaping ",
 				(false, Type::Closure(closure_)) if closure_.kept => "@escaping ",
 				// Rust reads and seeks the reader in place.
 				(false, Type::Ref(_, inner)) if **inner == Type::Reader => "inout ",

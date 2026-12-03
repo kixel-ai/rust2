@@ -623,7 +623,7 @@ impl<'a> Gen<'a> {
 			Type::Waker => "Waker".to_string(),
 			Type::Reader => "ForeignReader".to_string(),
 			// Python's futures produce nothing, so it passes and gets back the empty payload.
-			Type::Future | Type::PayloadFuture => "_typing.Awaitable[None]".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "_typing.Awaitable[None]".to_string(),
 			Type::Payload => "None".to_string(),
 			Type::Option(inner) => format!("{} | None", self.py_ty(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.py_ty(inner),
@@ -745,7 +745,7 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!("rt::waker_in({o}, s)"),
 			Type::Reader => format!("rt::reader_in({o})"),
 			Type::Future => format!("rt::future_in({o}, s)"),
-			Type::PayloadFuture => format!("rt::payload_future_in({o}, s)"),
+			Type::PayloadFuture(_) => format!("rt::payload_future_in({o}, s)"),
 			Type::Range(int) => format!("rt::range_in::<{}>({o})", int.rust()),
 			Type::Bound(_) | Type::Bounds(_) => format!("r_{}({o}, s)", abi.range(ty)),
 			Type::Tuple(_) => format!("r_{}({o}, s, {t})", self.converter(ty)),
@@ -811,7 +811,7 @@ impl<'a> Gen<'a> {
 			),
 			// The empty payload its own future produced, which owns nothing.
 			Type::Payload => "rt::none()".to_string(),
-			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture | Type::Reader => {
+			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
 		}

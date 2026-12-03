@@ -896,7 +896,7 @@ impl<'a> Gen<'a> {
 			Type::Waker => self.own("Waker"),
 			Type::Reader => "java.nio.channels.SeekableByteChannel".to_string(),
 			// Kotlin's futures produce nothing, so it passes and gets back the empty payload.
-			Type::Future | Type::PayloadFuture => "suspend () -> kotlin.Unit".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "suspend () -> kotlin.Unit".to_string(),
 			Type::Payload => "kotlin.Unit".to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),

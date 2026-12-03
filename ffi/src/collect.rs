@@ -3881,6 +3881,9 @@ impl<'tcx> Collector<'tcx> {
 		}
 		let mut params = Vec::new();
 		let mut units = Vec::new();
+		// Each parameter at the item's own type parameters, which tell a future whose output
+		// the call returns from one it only drops.
+		let generic = self.generic_sig(def_id);
 		for (i, ty) in inputs {
 			// C passes nothing for `()`, the one value of its type. A callback's stays
 			// refused: the glue's implementation of its trait names every parameter.
@@ -3963,6 +3966,16 @@ impl<'tcx> Collector<'tcx> {
 					errs.push(why("reference inside a parameter", ty.to_string()));
 				}
 				Ok(mapped) => {
+					let mapped = match mapped {
+						Type::PayloadFuture(false)
+							if generic.inputs().get(i).is_some_and(|&input| {
+								matches!(input.kind(), ty::Param(_)) && self.passes_output(def_id, input)
+							}) =>
+						{
+							Type::PayloadFuture(true)
+						}
+						mapped => mapped,
+					};
 					// Rust writes back what the call left in a value C passes, which a
 					// future, a callback, or a null pointer for `None` would complicate
 					// with no use for it.
@@ -4211,7 +4224,7 @@ impl<'tcx> Collector<'tcx> {
 			found
 		};
 		let returns_payload = ok.as_ref().is_some_and(|ok| *ok == Type::Payload);
-		if (returns_payload && !(future && params.iter().any(|p| p.ty == Type::PayloadFuture)))
+		if (returns_payload && !(future && params.iter().any(|p| p.ty == Type::PayloadFuture(true))))
 			|| ok.as_ref().is_some_and(|ok| !returns_payload && nested(ok))
 			|| err.as_ref().is_some_and(nested)
 		{
@@ -4540,7 +4553,7 @@ impl<'tcx> Collector<'tcx> {
 				// A future the foreign side implements, which Rust polls until done: of a
 				// payload Rust passes through where the bounds leave its output free, and the
 				// future is no poll's pinned loan.
-				if !self.lends_pinned(def_id, param) && self.passes_output(def_id, param) {
+				if !self.lends_pinned(def_id, param) && self.payload_output(def_id, param) {
 					candidates.extend(self.payload_future().map(|ty| (ty, None)));
 				}
 				candidates.extend(self.foreign_future().map(|ty| (ty, None)));
@@ -5322,15 +5335,11 @@ impl<'tcx> Collector<'tcx> {
 	}
 
 	/// Whether the future `def_id` returns produces what its future parameter `param`
-	/// produces, bare or as its `Result`'s value, as `timeout` does: only then is `param` a
-	/// future of a payload, which Rust hands back.
+	/// produces, bare or as its `Result`'s value, as `timeout` does: Rust then hands the
+	/// payload back.
 	fn passes_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
 		let tcx = self.tcx;
-		let env = TypingEnv::post_analysis(tcx, def_id);
-		let ret = tcx
-			.instantiate_bound_regions_with_erased(tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip())
-			.output();
-		let Some(output) = self.future_output(ret, env) else {
+		let Some(output) = self.generic_output(def_id) else {
 			return false;
 		};
 		let ok = match output.kind() {
@@ -5338,6 +5347,33 @@ impl<'tcx> Collector<'tcx> {
 			_ => output,
 		};
 		matches!(ok.kind(), ty::Alias(..)) && ok.walk().any(|arg| arg.as_type() == Some(param))
+	}
+
+	/// Whether `def_id`'s future parameter `param` is a future of a payload: one whose output
+	/// the call passes back whole, or one whose output nothing it returns names, which Rust
+	/// only drops. Any other, such as one a returned handle's output names, is a future of
+	/// `()`.
+	fn payload_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let names = |ty: Ty<'tcx>| ty.walk().any(|arg| arg.as_type() == Some(param));
+		let named = match self.generic_output(def_id) {
+			Some(output) => names(output),
+			None => names(self.generic_sig(def_id).output()),
+		};
+		!named || self.passes_output(def_id, param)
+	}
+
+	/// `def_id`'s signature at its own parameters.
+	fn generic_sig(&self, def_id: DefId) -> ty::FnSig<'tcx> {
+		let tcx = self.tcx;
+		tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip())
+	}
+
+	/// What the future `def_id` returns produces, at its own parameters, if it returns one.
+	fn generic_output(&self, def_id: DefId) -> Option<Ty<'tcx>> {
+		self.future_output(
+			self.generic_sig(def_id).output(),
+			TypingEnv::post_analysis(self.tcx, def_id),
+		)
 	}
 
 	/// Whether `def_id` takes its type parameter `param` only lent pinned, as `Pin<&mut F>`,
@@ -6567,7 +6603,7 @@ impl<'tcx> Collector<'tcx> {
 				} else if tcx.lang_items().pin_type() == Some(did) {
 					match pos {
 						Pos::Param if self.same(self.foreign_future(), ty) => Type::Future,
-						Pos::Param if self.same(self.payload_future(), ty) => Type::PayloadFuture,
+						Pos::Param if self.same(self.payload_future(), ty) => Type::PayloadFuture(false),
 						_ => return Err(why("Pin", ty.to_string())),
 					}
 				} else if let Some(level) = self.level.filter(|l| l.level == did || l.filter == did) {

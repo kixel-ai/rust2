@@ -7747,7 +7747,7 @@ namespace moq {
 		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
 		future &operator=(future &&other) noexcept;
 		~future();
-		poll_t<output> poll(const waker &w) noexcept(!detail::op_throws<Op>::value);
+		poll_t<output> poll(const waker &w);
 		output get() &&;
 		template <class Exec, class F> task then(Exec exec, F f) &&;
 		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;

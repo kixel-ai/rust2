@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xe55e83d69367d0dfULL)
+#define API_CONTRACT ((uint64_t)0x9e4034e0c951cef9ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2552,6 +2552,11 @@ API_MUST_USE api_awaited_future *api_awaited(api_payload_future future_);
 API_MUST_USE api_poll api_awaited_start(api_payload_future future_, api_payload *out, api_awaited_future **future);
 API_MUST_USE api_poll api_awaited_poll(api_awaited_future *future, api_waker waker, api_payload *out);
 void api_awaited_future_free(api_awaited_future *future);
+typedef struct api_both_future api_both_future;
+API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_future second);
+API_MUST_USE api_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);
+API_MUST_USE api_poll api_both_poll(api_both_future *future, api_waker waker, api_payload *out);
+void api_both_future_free(api_both_future *future);
 typedef struct api_within_future api_within_future;
 API_MUST_USE api_within_future *api_within(uint32_t polls, api_payload_future future_);
 API_MUST_USE api_poll api_within_start(uint32_t polls, api_payload_future future_, api_payload *out, api_Error *err, api_within_future **future);

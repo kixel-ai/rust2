@@ -563,7 +563,7 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V6) => "Ipv6Addr".to_string(),
 			Type::List(_, inner) => format!("{}[]", self.cs(inner)),
 			Type::Waker => "Waker".to_string(),
-			Type::Future | Type::PayloadFuture => "Func<CancellationToken, Task>".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "Func<CancellationToken, Task>".to_string(),
 			Type::Reader => "ISeekableReader".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
@@ -903,7 +903,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => format!("{e}.Lower()"),
 			Type::Future => format!("Native.Future({e})"),
-			Type::PayloadFuture => self.payload_future(e),
+			Type::PayloadFuture(_) => self.payload_future(e),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
 				format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -2184,7 +2184,7 @@ impl<'a> Gen<'a> {
 			| Type::Callback(..)
 			| Type::Closure(_)
 			| Type::Future
-			| Type::PayloadFuture
+			| Type::PayloadFuture(_)
 			| Type::Reader => false,
 			Type::Waker => false,
 			Type::Enum(i) => self.abi.api.enums[*i].plain(),
@@ -2464,11 +2464,11 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(r);
 				(arg, false)
 			}
-			(Type::Waker | Type::Future | Type::PayloadFuture | Type::Callback(..), _) => {
+			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::Callback(..), _) => {
 				let give = match ty {
 					Type::Waker => format!("Native.Waker({e})"),
 					Type::Future => format!("Native.Future({e})"),
-					Type::PayloadFuture => self.payload_future(e),
+					Type::PayloadFuture(_) => self.payload_future(e),
 					Type::Callback(i, _) => {
 						self.vtable(*i);
 						format!("Native.Lower_{}({e})", abi.callback(*i))

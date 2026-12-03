@@ -976,7 +976,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => "() => void".to_string(),
 			Type::Reader => "rt.Reader".to_string(),
-			Type::Future | Type::PayloadFuture => "Promise<unknown>".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "Promise<unknown>".to_string(),
 			Type::Option(inner) => {
 				let none = match undefinable(inner) {
 					true => "rt.None",
@@ -3712,7 +3712,7 @@ impl Gen<'_> {
 					args.push(a);
 				}
 				// A promise of nothing, as the empty payload's future.
-				(Type::PayloadFuture, _) => {
+				(Type::PayloadFuture(_), _) => {
 					let l = self.layout(&Ty::ForeignFuture);
 					let f = format!("f{k}$");
 					let put = if self.node {

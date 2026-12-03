@@ -1711,7 +1711,7 @@ impl Gen<'_> {
 			Type::Future => format!(
 				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time. */ unsafe {{ {e}.lift(w) }}"
 			),
-			Type::PayloadFuture => format!(
+			Type::PayloadFuture(_) => format!(
 				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll writes the payload it hands over. */ unsafe {{ rt::ForeignOutput {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift(w, payload_in) }}"
 			),
 			Type::Payload => unreachable!("a payload is only returned"),
@@ -2027,7 +2027,7 @@ impl Gen<'_> {
 			Type::Callback(..) | Type::Closure(..) => unreachable!("a callback is never returned"),
 			Type::Waker => format!("rt::Waker::lower({e})"),
 			Type::Payload => format!("payload_out({e})"),
-			Type::Future | Type::PayloadFuture | Type::Reader | Type::Jni(_) => {
+			Type::Future | Type::PayloadFuture(_) | Type::Reader | Type::Jni(_) => {
 				unreachable!("{ty:?} is never returned")
 			}
 			Type::Range(_) => format!("rt::Range::lower({e})"),

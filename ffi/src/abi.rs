@@ -1299,7 +1299,7 @@ impl<'a> Abi<'a> {
 			Type::IpAddr(family) => Ty::IpAddr(*family),
 			Type::Waker => Ty::Waker,
 			Type::Future => Ty::ForeignFuture,
-			Type::PayloadFuture => Ty::PayloadFuture,
+			Type::PayloadFuture(_) => Ty::PayloadFuture,
 			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),

@@ -316,7 +316,7 @@ impl<'a> Header<'a> {
 			Type::Object(i) => self.q(&abi.object(*i)),
 			Type::Callback(i, _) => format!("::std::unique_ptr<{}>", self.q(&abi.callback(*i))),
 			Type::Payload => self.payload.clone(),
-			Type::Closure(..) | Type::Future | Type::PayloadFuture | Type::Reader => {
+			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} is a template parameter")
 			}
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => self.q(&abi.range(ty)),
@@ -550,7 +550,7 @@ impl<'a> Header<'a> {
 			Type::Object(i) if abi.api.objects[*i].copy => format!("{d}::access::raw({e})"),
 			Type::Object(_) => format!("{d}::access::own({e})"),
 			Type::Callback(..) => format!("{d}::lower(::std::move({e}))"),
-			Type::Closure(..) | Type::Future | Type::PayloadFuture | Type::Reader => {
+			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} lowers through its template parameter")
 			}
 			Type::Payload => unreachable!("a payload is only returned"),
@@ -1845,13 +1845,15 @@ impl<'a> Header<'a> {
 			None => (&[][..], self.name(&export.call.name)),
 		};
 		crate::lock::function(&mut self.locked, function, &member);
-		// Each input future of a payload, by its template parameter, which each templated
-		// parameter takes in order: the first's output is what a returned payload holds.
+		// Each input future whose payload the call returns, by its template parameter, which
+		// each templated parameter takes in order: the first's output is what a returned
+		// payload holds. An input whose payload Rust only drops produces any type of its own.
 		let mut templated = 0;
 		let mut inputs = Vec::new();
 		for param in &function.params {
 			match &param.ty {
-				Type::PayloadFuture => inputs.push(format!("F{templated}")),
+				Type::PayloadFuture(true) => inputs.push(format!("F{templated}")),
+				Type::PayloadFuture(false) => {}
 				Type::Future | Type::Closure(_) => {}
 				Type::Ref(_, inner) if **inner == Type::Reader => {}
 				_ => continue,
@@ -1924,7 +1926,7 @@ impl<'a> Header<'a> {
 			let (_, c_ty) = c_params.next().expect("each parameter has its C one");
 			// Any future, such as a binding's `future`, moved in: of nothing, or of the
 			// payload a function generic over its output passes through.
-			if let Type::Future | Type::PayloadFuture = param.ty {
+			if let Type::Future | Type::PayloadFuture(_) = param.ty {
 				let f = format!("F{}", templates.len());
 				params.push(format!("{f} {name}"));
 				let new = format!("new {f}(::std::move({name}))");
@@ -2031,7 +2033,7 @@ impl<'a> Header<'a> {
 		}
 		let call = format!("::{}({})", export.call.name, args.join(", "));
 		let mut body = prelude;
-		// Rust may hand back any input's payload, so they hold one type.
+		// Rust may hand back the payload of any input it returns, so they hold one type.
 		if function.ok == Type::Payload {
 			for f in inputs.iter().skip(1) {
 				body.insert(
@@ -2102,9 +2104,14 @@ impl<'a> Header<'a> {
 					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it."
 				));
 			}
-			if let Type::PayloadFuture = param.ty {
+			if let Type::PayloadFuture(true) = param.ty {
 				text.push_str(&format!(
 					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it. Its output, or the exception a poll threw, passes through Rust: rethrown by `get()`, `poll()`, or `co_await`, and passed to `then`'s error callback, which a `{name}` whose `poll` may throw needs."
+				));
+			}
+			if let Type::PayloadFuture(false) = param.ty {
+				text.push_str(&format!(
+					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it, with its output, or the exception a poll threw, unseen."
 				));
 			}
 			if let Type::Ref(_, inner) = &param.ty

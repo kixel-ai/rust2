@@ -1830,6 +1830,13 @@ pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
 	future.await
 }
 
+/// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
+/// outputs of their own.
+pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
+	first.await;
+	second.await
+}
+
 /// Runs `future` until it pends more than `polls` times, which fails with `Overflow`: a
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.

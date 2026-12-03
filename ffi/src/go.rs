@@ -1009,7 +1009,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("[]{}", self.go(inner)),
 			Type::Waker => "func()".to_string(),
 			Type::Reader => "io.ReadSeeker".to_string(),
-			Type::Future | Type::PayloadFuture => "func(context.Context)".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "func(context.Context)".to_string(),
 			Type::Option(inner) => match inner.base() {
 				// Already a pointer, nil for none.
 				Type::Object(_) => self.go(inner),
@@ -1213,7 +1213,7 @@ impl<'a> Gen<'a> {
 			Type::SocketAddr(family) => format!("lower{}_({e})", pascal(abi::addr(true, *family))),
 			Type::IpAddr(family) => format!("lower{}_({e})", pascal(abi::addr(false, *family))),
 			Type::Waker => format!("waker_({e})"),
-			Type::Reader | Type::Future | Type::PayloadFuture => {
+			Type::Reader | Type::Future | Type::PayloadFuture(_) => {
 				unreachable!("{ty:?} crosses only as a parameter")
 			}
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => {
@@ -3129,7 +3129,7 @@ impl<'a> Gen<'a> {
 					args.push(format!("future_({ctx}, {name})"))
 				}
 				// A future of nothing, as the empty payload's future.
-				(Type::PayloadFuture, _) => {
+				(Type::PayloadFuture(_), _) => {
 					let ctx = match function.future {
 						true => "ctx",
 						false => "context.Background()",

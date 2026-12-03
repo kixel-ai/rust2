@@ -29,6 +29,7 @@ func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
 func BoothCount(booth Booth) (uint64, error)
+func Both(ctx context.Context, first func(context.Context), second func(context.Context)) error
 func BoxedFloats(items []float64) []float64
 func BoxedName(boxed *Counter) (*string, error)
 func BoxedTuple(bytes p_rt.Bytes) p_rt.Bytes

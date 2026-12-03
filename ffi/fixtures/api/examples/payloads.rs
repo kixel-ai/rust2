@@ -5,7 +5,7 @@ use std::future::Future;
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
 
-use api::{Error, awaited, within};
+use api::{Error, awaited, both, within};
 
 /// A future ready with `output` on its `ready`th poll, which says when it drops.
 struct Countdown<T> {
@@ -83,6 +83,13 @@ fn main() {
 	println!("awaited ok {}", run(awaited(Countdown::new("awaited", 2, 9u32))));
 	run(awaited(Countdown::new("awaited unit", 2, ())));
 	println!("awaited unit ok");
+	println!(
+		"both ok {}",
+		run(both(
+			Countdown::new("first", 2, String::from("dropped")),
+			Countdown::new("second", 1, 5u32)
+		))
+	);
 	// An input that fails: its error is the input's own, apart from the deadline's, as a
 	// C++ input's exception reaches `then`'s error callback.
 	match run(within(3, Countdown::new("failed", 2, Err::<u32, &str>("boom")))) {

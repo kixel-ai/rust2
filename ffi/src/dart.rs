@@ -770,7 +770,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("List<{}>", self.dt(inner)),
 			Type::Waker => "void Function()".to_string(),
 			Type::Reader => "SeekableReader".to_string(),
-			Type::Future | Type::PayloadFuture => "Future<void>".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "Future<void>".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
 					let inner = self.dt(inner.base());
@@ -3009,7 +3009,7 @@ impl<'a> Gen<'a> {
 					gave = true;
 				}
 				// A future of nothing, as the empty payload's future.
-				(Type::PayloadFuture, _) => {
+				(Type::PayloadFuture(_), _) => {
 					let of = abi.rt("payload_future_of");
 					let sig = Sig {
 						name: of.clone(),

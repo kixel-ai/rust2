@@ -173,7 +173,7 @@ impl Api {
 		let enums = self.enums.iter().flat_map(|e| &e.methods);
 		let objects = self.objects.iter().flat_map(|o| &o.methods);
 		(records.chain(enums).chain(objects).chain(&self.functions))
-			.any(|f| f.params.iter().any(|p| p.ty == Type::PayloadFuture))
+			.any(|f| f.params.iter().any(|p| matches!(p.ty, Type::PayloadFuture(_))))
 	}
 
 	/// Whether an item on `on` is on every target the API serves.
@@ -825,8 +825,10 @@ pub(crate) enum Type {
 	Future,
 	/// A future the foreign side implements whose output is a [`Type::Payload`]: only as a
 	/// parameter, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send +
-	/// Sync>> + Send>>` for a type parameter's unconstrained `Future::Output`.
-	PayloadFuture,
+	/// Sync>> + Send>>` for a type parameter's unconstrained `Future::Output`: whether the
+	/// future the call returns produces its output, which every input of that type parameter
+	/// then shares, or Rust only drops it.
+	PayloadFuture(bool),
 	/// What a [`Type::PayloadFuture`] produced, which Rust only holds and hands back: the
 	/// foreign side's data and the function that releases it, only as a return.
 	Payload,
