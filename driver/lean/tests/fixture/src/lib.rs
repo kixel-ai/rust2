@@ -2993,5 +2993,10 @@ pub mod refused {
 	pub fn elapsed(a: kio::clock::instant::Instant, b: kio::clock::instant::Instant) -> std::time::Duration {
 		fixture_dep::Sub::sub(a, b)
 	}
+
+	/// An entry's handle taken out of an `Option`, which holds no lens for it.
+	pub fn fill(o: Option<std::collections::btree_map::VacantEntry<'_, u8, u8>>) {
+		o.unwrap().insert(1);
+	}
 }
 

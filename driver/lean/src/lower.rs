@@ -3627,10 +3627,15 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			}
 			None => {
 				let local = self.copies.get(&place.local).copied().unwrap_or(place.local);
-				(
-					self.local_var[local.as_usize()].expect("value locals have variables"),
-					place.projection.as_slice(),
-				)
+				// An entry's handle is only the lens a match on `entry` fills, with no variable.
+				let Some(var) = self.local_var[local.as_usize()] else {
+					let msg = match self.cx.entry_handle(self.body.local_decls[local].ty) {
+						true => "a map entry's handle not taken by a match on `entry` is not supported",
+						false => "this value is not supported",
+					};
+					return refuse(span, msg);
+				};
+				(var, place.projection.as_slice())
 			}
 		};
 		let mut ty = place_ty(self.body, tcx, place, place.projection.len() - rest.len());
