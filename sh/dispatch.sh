@@ -33,7 +33,7 @@ declare -A scope=(
     [quest]=''
     [sh]='^sh/(dispatch|coverage)\.test\.py'
     # The release builder's inputs and rust2-std, with the licenses it ships, and the std
-    # packages' files beside it (`runtime/std.h`, `std.hpp`), whose digests the crate holds.
+    # packages' files beside it (`runtime/std.h`, `std.hpp`), whose versions it checks.
     [release]='^(ffi/(release/|runtime/std)|LICENSE-)'
     # The model checker, on the repo's stable toolchain.
     [kla]="^(kla/|$justs)"
@@ -167,8 +167,12 @@ test_release() {
     python3 -I ffi/release/test_package.py
     python3 -I ffi/release/test_std.py
 }
-# rust2-std's version against crates.io's and the merge base's: a change to the crate needs a new one.
-test_release_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
+# rust2-std's version against crates.io's and the merge base's, and each std package's against
+# the merge base's: a change to the crate, or to a package's files, needs a new one.
+test_release_std() {
+    python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}
+    python3 -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}
+}
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock on x86_64 Linux, the queue's runner. They write target/export,

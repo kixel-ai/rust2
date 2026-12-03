@@ -1156,35 +1156,68 @@ def cps(info, files, natives):
 
 
 # rust2-std's binding packages, the same for every export: each language's files by their path in
-# its package, from this checkout's runtime. Each takes the version of the `rust2-std` crate, and
-# rust2 publishes each package at each of the crate's versions (README.md's std packages).
+# its package, from this checkout's runtime. Each language's package has its own version on the
+# std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
+# (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
-STD_CRATE = RUNTIME / "std"
 STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
-# The digest of each file of each std package, inside the crate, so a change to any of them is a
-# change to the crate, which `release/std.py` refuses at a version crates.io already holds.
-STD_DIGESTS = STD_CRATE / "packages.json"
+STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 
 
-def std_digests(write=False):
-    """The sha256 of each std package's files, by language and path in its package, as
-    `packages.json` must hold them: without `write`, a stale file fails; with it, it is rewritten."""
-    digests = {language: {path: hashlib.sha256(source.read_bytes()).hexdigest() for path, source in sorted(files.items())}
-               for language, files in sorted(STD_FILES.items())}
-    text = json.dumps(digests, indent=2, sort_keys=True) + "\n"
-    if write:
-        STD_DIGESTS.write_text(text, encoding="utf-8")
-    elif not STD_DIGESTS.exists() or STD_DIGESTS.read_text(encoding="utf-8") != text:
-        raise SystemExit(f"{STD_DIGESTS} no longer matches the std packages' files: run `just ffi fix`, "
-                         "and bump rust2-std's version if crates.io holds this one")
-    return digests
+def std_abi(header):
+    """The std ABI's number that `std.h`'s text defines as `STD_ABI`."""
+    match = re.search(r"^#define STD_ABI ([0-9]+)$", header, re.M)
+    if match is None:
+        raise SystemExit("std.h defines no STD_ABI")
+    return int(match.group(1))
 
 
-def std_version():
-    """The version of every std package this checkout holds, the `rust2-std` crate's, once its
-    digests are current, which an export's package requires."""
-    std_digests()
-    return tomllib.loads((STD_CRATE / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+def std_parts(language, version):
+    """The ABI and patch of a std package's version, `0.<ABI>.<patch>`."""
+    match = re.fullmatch(r"0\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})", version)
+    if match is None:
+        raise SystemExit(f"the {language} std package's version, {version}, is not 0.<ABI>.<patch>")
+    return tuple(map(int, match.groups()))
+
+
+def std_version(language="c"):
+    """The version of `language`'s std package in this checkout, which its exports' packages
+    require at least, once it is on the line of the std ABI its files declare."""
+    version = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))[language]
+    abi, _ = std_parts(language, version)
+    declared = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+    if abi != declared:
+        raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
+                         f"0.{declared}.x: set it in {STD_VERSIONS}")
+    return version
+
+
+def std_check(base=None):
+    """Each std package's version, which fails off its ABI's line, and, given a git `base`, as
+    `just ci` passes the merge base, below the base's version, or at it with other files, which
+    may already be published: a change to a package's files needs its next patch version."""
+    versions = {language: std_version(language) for language in STD_FILES}
+    if base is None:
+        return versions
+
+    def at(path):
+        found = subprocess.run(["git", "show", f"{base}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT,
+                               capture_output=True)
+        return found.stdout if found.returncode == 0 else None
+
+    before = at(STD_VERSIONS)
+    before = json.loads(before) if before is not None else {}
+    for language, files in STD_FILES.items():
+        if language not in before:
+            continue
+        version, previous = versions[language], before[language]
+        if std_parts(language, version) < std_parts(language, previous):
+            raise SystemExit(f"the {language} std package's version, {version}, is older than {previous} at {base}")
+        changed = sorted(path for path, source in files.items() if at(source) != source.read_bytes())
+        if version == previous and changed:
+            raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under its "
+                             f"version there, {version}: bump its patch in {STD_VERSIONS}")
+    return versions
 
 
 STD_C = "rust2_std"
@@ -1193,7 +1226,7 @@ STD_C = "rust2_std"
 def std_c(out):
     """The C and C++ std package, `rust2-std-<version>.tar.gz`: rust2-std's headers, for every target,
     found as the CMake package and CPS and pkg-config name `rust2_std`."""
-    version = std_version()
+    version = std_version("c")
     url = "https://github.com/kixel-ai/rust2"
     name = f"rust2-std-{version}"
     with tempfile.TemporaryDirectory() as raw:
@@ -1205,7 +1238,7 @@ def std_c(out):
             shutil.copy(ROOT / license, root)
         cmake = root / "lib/cmake" / STD_C
         cmake.mkdir(parents=True)
-        (cmake / f"{STD_C}-config.cmake").write_text(f"""# find_package({STD_C}): rust2-std {version}'s C and C++ headers, which every rust2 export's
+        (cmake / f"{STD_C}-config.cmake").write_text(f"""# find_package({STD_C}): rust2-std's C and C++ headers, {version},, which every rust2 export's
 # headers include. {STD_C}::{STD_C} adds them. Generated by rust2-ffi's release builder.
 
 get_filename_component(_{STD_C}_prefix "${{CMAKE_CURRENT_LIST_DIR}}/../../.." ABSOLUTE)
@@ -1253,7 +1286,7 @@ unset(_{STD_C}_prefix)
 
 def std_requirement(version):
     """The std versions an export's package takes: `version`'s, up to the end of its line by Cargo's
-    compatibility, which is its ABI's: rust2-std's versions are `0.<ABI>.<patch>`."""
+    compatibility, which is its ABI's: a std package's versions are `0.<ABI>.<patch>`."""
     major, minor, patch = (int(part) for part in compat_version(version).split("-")[0].split("."))
     return version, f"{major + 1}.0.0" if major else f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
 
@@ -1448,8 +1481,8 @@ def wheel_host_timings(target):
 
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files,
-    each requiring the std package of this checkout's version for rust2-std's headers."""
-    info = {**info, "std": std_version()}
+    each requiring at least the C std package of this checkout's version for rust2-std's headers."""
+    info = {**info, "std": std_version("c")}
     lib, version = info["lib"], info["version"]
     files = c_files(lib, target, version)
     soname = Path(files["shared"]).name
@@ -4969,11 +5002,12 @@ def main():
     group.add_argument("--check")
     group.add_argument("--import", dest="module")
     p.add_argument("--native")
-    p = sub.add_parser("std", help="write rust2-std's binding packages, or keep their digests in the crate")
+    p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", help="the directory each language's package goes under")
-    action.add_argument("--lock", action="store_true", help="rewrite the crate's packages.json from the packages' files")
-    action.add_argument("--version", action="store_true", help="print the packages' version, the crate's")
+    action.add_argument("--check", action="store_true", help="check each package's version, against --base's too")
+    action.add_argument("--version", help="print this language's package's version")
+    p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -5085,12 +5119,15 @@ def main():
     elif args.command == "consume-python":
         consume_python(args.check, args.native, args.module)
     elif args.command == "std":
+        if args.base and not args.check:
+            raise SystemExit("--base goes with --check")
         if args.out:
             print(std_c(Path(args.out)))
-        elif args.lock:
-            std_digests(write=True)
+        elif args.check:
+            for language, version in std_check(args.base).items():
+                print(f"{language} {version}")
         else:
-            print(std_version())
+            print(std_version(args.version))
     elif args.command == "consume-c":
         consume_c(args.archive, args.check, args.native)
     elif args.command == "pub":

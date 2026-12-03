@@ -988,30 +988,55 @@ public final class rust2.check.Check extends android.app.Instrumentation {
 
 
 class Std(unittest.TestCase):
-    def test_the_crate_holds_each_packages_digests(self):
-        # So a change to a std package's files is a change to the crate, which std.py refuses at
-        # a version crates.io holds: every package's version is the crate's.
-        self.assertEqual(package.std_digests(), json.loads(package.STD_DIGESTS.read_text(encoding="utf-8")))
-        self.assertEqual(package.std_version(), tomllib.loads((package.STD_CRATE / "Cargo.toml").read_text())["package"]["version"])
+    def test_each_package_is_on_the_abi_line_its_header_declares(self):
+        abi = package.std_abi(package.STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+        self.assertEqual(package.std_parts("c", package.std_version("c"))[0], abi)
+        with tempfile.TemporaryDirectory() as tmp:
+            versions = Path(tmp) / "std.json"
+            versions.write_text(json.dumps({"c": f"0.{abi + 1}.0"}))
+            with mock.patch.object(package, "STD_VERSIONS", versions):
+                with self.assertRaisesRegex(SystemExit, f"not on std ABI {abi}'s line"):
+                    package.std_version("c")
+        for version in ("1.1.0", "0.1", "0.01.0", "0.1.0-rc.1"):
+            with self.assertRaises(SystemExit, msg=version):
+                package.std_parts("c", version)
 
     def test_an_export_takes_its_std_versions_abi_line(self):
         self.assertEqual(package.std_requirement("0.1.4"), ("0.1.4", "0.2.0"))
         self.assertEqual(package.std_requirement("0.0.3"), ("0.0.3", "0.0.4"))
         self.assertEqual(package.std_requirement("2.3.0"), ("2.3.0", "3.0.0"))
 
-    def test_a_changed_file_fails_until_its_digest_is_rewritten(self):
+    def test_a_changed_package_needs_its_next_patch_against_the_base(self):
+        # In a repository of its own, as `just ci` runs it against the merge base.
         with tempfile.TemporaryDirectory() as tmp:
-            header, digests = Path(tmp) / "std.h", Path(tmp) / "packages.json"
-            header.write_text("one")
-            with (mock.patch.object(package, "STD_FILES", {"c": {"include/rust2/std.h": header}}),
-                  mock.patch.object(package, "STD_DIGESTS", digests)):
-                with self.assertRaisesRegex(SystemExit, "just ffi fix"):
-                    package.std_digests()
-                package.std_digests(write=True)
-                package.std_digests()
-                header.write_text("two")
-                with self.assertRaisesRegex(SystemExit, "bump rust2-std's version"):
-                    package.std_digests()
+            root = Path(tmp)
+            header, versions = root / "std.h", root / "std.json"
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            def write(text, version):
+                header.write_text(f"#define STD_ABI 1\n{text}\n")
+                versions.write_text(json.dumps({"c": version}))
+
+            git("init", "-q")
+            write("one", "0.1.0")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "STD_FILES", {"c": {"include/rust2/std.h": header}})):
+                self.assertEqual(package.std_check("HEAD"), {"c": "0.1.0"})
+                write("two", "0.1.0")
+                with self.assertRaisesRegex(SystemExit, r"changes since HEAD \(include/rust2/std.h\) under its version there, 0.1.0"):
+                    package.std_check("HEAD")
+                self.assertEqual(package.std_check(), {"c": "0.1.0"})
+                write("two", "0.1.1")
+                self.assertEqual(package.std_check("HEAD"), {"c": "0.1.1"})
+                git("commit", "-qam", "next")
+                write("two", "0.1.0")
+                with self.assertRaisesRegex(SystemExit, "older than 0.1.1 at HEAD"):
+                    package.std_check("HEAD")
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1020,7 +1045,7 @@ class Std(unittest.TestCase):
             self.assertEqual(archive.read_bytes(), again.read_bytes())
             with tarfile.open(archive) as tar:
                 names = set(tar.getnames())
-            root = f"rust2-std-{package.std_version()}"
+            root = f"rust2-std-{package.std_version('c')}"
             for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
                          "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)

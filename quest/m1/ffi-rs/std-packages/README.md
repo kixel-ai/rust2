@@ -7,7 +7,7 @@ Each binding language has one prefix-free `std` package that holds what is the s
 ## Plan
 
 - A shared type reaches the library that owns a value through that value's owner vtable, never through a family's `<prefix>_buf_free`. Where a language must call a C function to free, it calls the one the value's owner names.
-- Follow the C package's pattern, in [`ffi/release/README.md`'s std packages](/ffi/release/README.md#std-packages): each language's package takes the `rust2-std` crate's version and adds its files to `STD_FILES` in `ffi/release/package.py`, whose digests the crate's `packages.json` holds, `package.py std` writes it from the checkout's runtime, `.github/workflows/std.yml` publishes it at each crate version in the `release` environment, an export's package requires the version of the checkout that built it, and rust2's tests and the builder's consumers use the in-tree package.
+- Follow the C package's pattern, in [`ffi/release/README.md`'s std packages](/ffi/release/README.md#std-packages): each language's package adds its files to `STD_FILES` and its own `0.<ABI>.<patch>` version to `ffi/release/std.json`, which `package.py std --check` holds to the std ABI's line and to a new patch for changed files, `package.py std` writes it from the checkout's runtime, `.github/workflows/std.yml` publishes each new version in the `release` environment, an export's package requires at least the version of the checkout that built it, up to the next ABI, and rust2's tests and the builder's consumers use the in-tree package.
 - Coordinate the type list with [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md), and [check-once types](/quest/m1/ffi-rs/check-once.md), which add `std.*` types.
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick):
@@ -20,7 +20,6 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 Decided 2026-12-01 (maintainer, /quest-run, on [kixel-ai/rust2#1146](https://github.com/kixel-ai/rust2/pull/1146#issuecomment-7300936810)):
 
-- ✅ Every language's std package takes the `rust2-std` crate's version (`0.<ABI>.<patch>`, as decided on [kixel-ai/rust2#1145](https://github.com/kixel-ai/rust2/pull/1145), which supersedes this comment's major = ABI), and a change to any std package's files releases a new crate version on that ABI line (rejected: each language's own `<ABI>.<minor>.0` in `ffi/release/std.json`; one version per ABI, published once). Superseded by the 2026-12-02 independent-patch decision below.
 - ✅ `std.yml`'s package jobs run in the main-only `release` environment the crates.io publish uses (rejected: no environment; a separate `std` environment; bundling the headers into each export's archive).
 
 Decided 2026-12-02 (maintainer, /quest-import, [kixel-ai/rust2#1252](https://github.com/kixel-ai/rust2/issues/1252)):

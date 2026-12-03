@@ -203,8 +203,8 @@ the builder unpacks over its checkout before reading the checks.
    executable member on every host, and three ways to
    find them, each naming the native libraries the static library needs, from rustc's
    `--print native-static-libs`, and requiring `rust2_std`, the [std package](#std-packages)
-   holding `rust2/std.h` and `rust2/std.hpp`, which the headers include, from the version
-   of the builder's checkout to the end of its ABI's line:
+   holding `rust2/std.h` and `rust2/std.hpp`, which the headers include, from its version
+   in the builder's checkout to the end of its ABI's line:
    - `lib/cmake/<lib>/<lib>-config.cmake`, whose `find_package(<lib>)` gives `<lib>::<lib>`,
      the static library, and `<lib>::<lib>_shared`;
    - `lib/cps/<lib>.cps`, the [Common Package Specification](https://cps-org.github.io/cps/)
@@ -422,23 +422,22 @@ What every export's binding shares, rust2-std's types and runtime, is a package 
 each language, published once by rust2, so two exports in one program share it: one
 `std_buf`, one `rs::buf`. Each export's package depends on it rather than carrying it.
 
-- **Versions.** Every language's std package takes the version of the
-  [`rust2-std`](../runtime/std/Cargo.toml) crate, `0.<ABI>.<patch>`, whose line by Cargo's
-  compatibility, the 0.x minor, is `rust2_std::ABI`, so one version names the runtime and
-  every package that binds it. The crate holds
-  [`packages.json`](../runtime/std/packages.json), the digest of each file of each package,
-  which the gate keeps current (`just ffi fix` rewrites it). So a change to a package's files
-  changes the crate, which [`std.py`](std.py) refuses at a version crates.io holds: it needs
-  a new crate version on its ABI's line (the next patch), and a published version never
-  changes.
+- **Versions.** Each language's std package has its own version, `0.<ABI>.<patch>`, in
+  [`std.json`](std.json). It shares only the line, `0.<ABI>`, with the
+  [`rust2-std`](../runtime/std/Cargo.toml) crate, whose 0.x minor is `rust2_std::ABI` too, and
+  advances its patch for its own fixes, with no crate release. `package.py std --check`, which
+  `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
+  declares, one older than the base's, and a change to a package's files under the base's
+  version, which may already be published: a changed package needs its next patch, and a
+  published version never changes.
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
-  environment, publishes each new crate version to crates.io, then each language's package at
-  that version, with `package.py std`, which writes each package from the checkout's runtime.
-  A language's package goes where its exports' packages are found, and its job skips a
-  version already published, so every crate version has every package, changed or not.
-- **Depending.** An export's package requires the std package of the version the
-  builder's checkout holds, up to the next ABI's first version, which merged to main, and so was
-  published, before any release could pin that checkout.
+  environment, publishes each language's package whenever main holds a version of it not yet
+  released, with `package.py std`, which writes each package from the checkout's runtime. A
+  language's package goes where its exports' packages are found.
+- **Depending.** An export's package requires at least the version of its language's std
+  package the builder's checkout holds, up to the next ABI's first version. That version merged
+  to main, and so was published, before any release could pin that checkout, and it has every
+  helper the export's binding uses.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive
   `package.py std` writes beside the export's, and the export writes the runtime's headers

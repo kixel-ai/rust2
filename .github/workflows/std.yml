@@ -2,19 +2,21 @@ name: rust2-std
 
 # Publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to crates.io
 # whenever main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each
-# language's std package at that version, which every export's package of the language requires
-# (ffi/release/README.md, "std packages"). The crate holds each package's digests, so a change to
-# a package's files is a new crate version and runs this workflow. crates.io
+# language's std package whenever main holds a version of it not yet released, which every
+# export's package of the language requires at least (ffi/release/README.md, "std packages").
+# Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io
 # trusts this workflow in the `release` environment, which only main may deploy to, as the
 # crate's trusted publisher, so no token is stored. ffi/release/std.py refuses a version
 # crates.io holds with other contents, and a change to abi.txt within one ABI number; `just ci`
-# runs it too, so main never holds such a version. A package job skips a version already
-# published. If publishing fails, re-run the failed jobs.
+# runs it too, so main never holds such a version, and `package.py std --check` does the same
+# for each package's files. A package job skips a version already published. If publishing
+# fails, re-run the failed jobs.
 on:
   push:
     branches: [main]
     paths:
       - ffi/runtime/std/**
+      - ffi/release/std.json
   workflow_dispatch:
 
 permissions:
@@ -62,10 +64,9 @@ jobs:
         run: cargo publish --locked --manifest-path ffi/runtime/std/Cargo.toml
 
   # C and C++: rust2/std.h and rust2/std.hpp, found as rust2_std by CMake, CPS, and pkg-config,
-  # as a release of this repository, `rust2-std-c-v<version>`, after the crate's version checks.
+  # as a release of this repository, `rust2-std-c-v<version>`, at the C package's own version.
   c:
     name: Publish rust2-std for C and C++
-    needs: publish
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
@@ -86,7 +87,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(python -I ffi/release/package.py std --version)
+          version=$(python -I ffi/release/package.py std --version c)
           tag="rust2-std-c-v$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "$tag is published"
@@ -94,5 +95,5 @@ jobs:
           fi
           archive=$(python -I ffi/release/package.py std --out dist)
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "rust2-std $version for C and C++" --latest=false \
-            --notes "rust2-std $version's C and C++ headers, which every rust2 export's C and C++ package requires."
+            --title "rust2-std for C and C++ $version" --latest=false \
+            --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
