@@ -62,15 +62,30 @@ pub fn write(tcx: TyCtxt<'_>, extraction: &Extraction, out: &Path) -> Result<(),
 	Ok(())
 }
 
+/// A span as rustc's diagnostics print it, with the file's path components joined by `/` so
+/// the census reads the same on every platform. `\` is a path separator only on Windows, where
+/// no file name can contain one; elsewhere it is a legitimate filename character and stays.
+fn span_text(tcx: TyCtxt<'_>, span: rustc_span::Span) -> String {
+	let sm = tcx.sess.source_map();
+	let text = sm.span_to_diagnostic_string(span);
+	if !cfg!(windows) {
+		return text;
+	}
+	let file = sm.filename_for_diagnostics(&sm.span_to_filename(span)).to_string();
+	match text.strip_prefix(&file) {
+		Some(rest) => file.replace('\\', "/") + rest,
+		None => text,
+	}
+}
+
 /// Every refusal with its span, then how many reached functions translated.
 pub fn census(tcx: TyCtxt<'_>, extraction: &Extraction) -> String {
-	let sm = tcx.sess.source_map();
 	let mut out = String::new();
 	let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
 	let mut refusals: Vec<_> = extraction.refusals.iter().collect();
 	refusals.sort_by_key(|r| r.span.lo());
 	for refusal in refusals {
-		out += &format!("{}: {}\n", sm.span_to_diagnostic_string(refusal.span), refusal.msg);
+		out += &format!("{}: {}\n", span_text(tcx, refusal.span), refusal.msg);
 		// Group by the message with its quoted parts dropped.
 		let kind = refusal
 			.msg
