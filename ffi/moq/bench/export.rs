@@ -310,7 +310,7 @@ mod rust {
 
 	/// Access bytes already returned with the frame.
 	#[bench(setup = read)]
-	pub fn payload(read: &Read) {
+	pub fn payload_byte(read: &Read) {
 		for _ in 0..CALLS {
 			black_box(black_box(&read.frame).payload[0]);
 		}
@@ -392,7 +392,7 @@ fn round() -> Vec<(String, (f64, f64))> {
 	drop(subscribed);
 
 	let read = rust::read();
-	out.push(("payload".into(), per_call(|| rust::payload(&read))));
+	out.push(("payload-byte".into(), per_call(|| rust::payload_byte(&read))));
 	drop(read);
 
 	for size in SIZES {

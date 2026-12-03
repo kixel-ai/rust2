@@ -337,7 +337,7 @@ fun round(measured: Boolean): Map<String, Span> {
 	val payload = checkNotNull(last).payload
 	start = begin()
 	repeat(N) { sum += payload[0] }
-	out["payload"] = end(start, "payload")
+	out["payload-byte"] = end(start, "payload-byte")
 	track.close()
 	broadcast.close()
 	sink += sum

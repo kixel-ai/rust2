@@ -438,7 +438,7 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	for _ in 0..<n {
 		sum += Int(last.payload[0])
 	}
-	out.append(("payload", end(start, "payload")))
+	out.append(("payload-byte", end(start, "payload-byte")))
 	return (out, sum)
 }
 

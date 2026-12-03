@@ -338,7 +338,7 @@ void round(bool print) {
 	for (int i = 0; i < n; i++) {
 		sum += last_payload[0];
 	}
-	span payload = end(start, "payload");
+	span payload = end(start, "payload-byte");
 
 	span mbps[std::size(sizes)];
 	for (std::size_t i = 0; i < std::size(sizes); i++) {
@@ -347,7 +347,7 @@ void round(bool print) {
 	sink = sum;
 
 	if (print) {
-		const char *names[] = {"call", "getter", "shared:call", "own:call", "shared:getter", "own:getter", "record", "object", "stamped", "write", "ready", "woken", "payload"};
+		const char *names[] = {"call", "getter", "shared:call", "own:call", "shared:getter", "own:getter", "record", "object", "stamped", "write", "ready", "woken", "payload-byte"};
 		span values[] = {call, getter, shared_call, own_call, shared_getter, own_getter, record, object, stamped, write, read, woken, payload};
 		for (std::size_t i = 0; i < std::size(names); i++) {
 			std::printf("%s\t%f\t%f\n", names[i], values[i].wall, values[i].cpu);

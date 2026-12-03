@@ -298,7 +298,7 @@ def round(loop, measured):
 	start = begin()
 	for _ in range(N):
 		last.payload[0]
-	out["payload"] = end(start, b"payload")
+	out["payload-byte"] = end(start, b"payload-byte")
 	return out
 
 

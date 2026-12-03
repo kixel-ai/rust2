@@ -185,10 +185,11 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 	return { wall: 1e3 / ns.wall, cpu: 1e3 / ns.cpu };
 }
 
-/** Read the same cached frame through fresh readers to time the returned payload. */
-async function payload(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
+/** Open a reader, read the cached frame, and close the reader. */
+async function readyRead(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
 	const calls = Math.min(n, Math.max(1000, Math.floor((1 << 30) / size)));
-	using track = createTrack(broadcast, `payload[${size}]`);
+	const name = `ready-read[${size}]`;
+	using track = createTrack(broadcast, name);
 	using group = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array(size))), "appendGroup");
 	using finished = ok(GroupProducer.finish(group), "finish");
 	const start = begin();
@@ -197,7 +198,7 @@ async function payload(broadcast: BroadcastProducer.BroadcastProducer, size: num
 		const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
 		sink += read.payload[0]!;
 	}
-	return end(start, `payload[${size}]`, calls);
+	return end(start, name, calls);
 }
 
 async function round(): Promise<Map<string, Span>> {
@@ -351,9 +352,9 @@ async function round(): Promise<Map<string, Span>> {
 	for (let i = 0; i < n; i++) {
 		sink += last!.payload[0]!;
 	}
-	out.set("payload", end(start, "payload"));
+	out.set("payload-byte", end(start, "payload-byte"));
 
-	for (const size of payloads) out.set(`payload:${size}`, await payload(broadcast, size));
+	for (const size of payloads) out.set(`ready-read:${size}`, await readyRead(broadcast, size));
 	broadcast[Symbol.dispose]();
 	return out;
 }

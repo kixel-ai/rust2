@@ -85,7 +85,7 @@ static class Bench
 	const int Threads = 4;
 	static readonly int[] Sizes = { 100, 1024, 16384, 65536, 1048576 };
 
-	/// The sizes `frame.payload` is read at, as TypeScript's.
+	/// The payload sizes for ready reads, as in TypeScript.
 	static readonly int[] Payloads = { 16, 64, 100, 256, 1024, 4096, 16384, 65536, 262144, 1048576 };
 
 	/// What the loops sum, kept so the JIT cannot drop the calls.
@@ -221,11 +221,11 @@ static class Bench
 		return new Span(1e3 / ns.Wall, 1e3 / ns.Cpu);
 	}
 
-	/// Read the same cached frame through fresh readers to time the returned payload.
-	static async Task<Span> Payload(BroadcastProducer broadcast, int size)
+	/// Open a reader, read the cached frame, and close the reader.
+	static async Task<Span> ReadyRead(BroadcastProducer broadcast, int size)
 	{
 		var calls = Math.Min(N, Math.Max(1000, (1 << 30) / size));
-		var name = $"payload[{size}]";
+		var name = $"ready-read[{size}]";
 		using var track = Track(broadcast, name);
 		using var group = track.AppendGroup(FrameAt(GroupStart(), new byte[size]));
 		using var finished = group.Finish();
@@ -470,11 +470,11 @@ static class Bench
 		{
 			sink += last.Span[0];
 		}
-		out_["payload"] = End(start, "payload");
+		out_["payload-byte"] = End(start, "payload-byte");
 		last.Dispose();
 		foreach (var size in Payloads)
 		{
-			out_[$"payload:{size}"] = await Payload(broadcast, size);
+			out_[$"ready-read:{size}"] = await ReadyRead(broadcast, size);
 		}
 		return out_;
 	}

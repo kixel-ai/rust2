@@ -154,13 +154,18 @@ func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *u
 // race the initial poll. It is never cancelled, so Done still returns nil.
 type pendingContext struct {
 	context.Context
-	parked chan struct{}
-	waits  int
+	parked     chan struct{}
+	permitSent bool
+	waits      int
 }
 
 func (c *pendingContext) Done() <-chan struct{} {
-	c.waits++
-	c.parked <- struct{}{}
+	// Writing the payload can wake the read before the frame is committed.
+	if !c.permitSent {
+		c.parked <- struct{}{}
+		c.permitSent = true
+		c.waits++
+	}
 	return nil
 }
 
@@ -394,6 +399,7 @@ func round(measured bool) []result {
 	for range groups {
 		reader := must(subscriber.RecvGroup(ctx))
 		for range frames {
+			pending.permitSent = false
 			must(reader.ReadFrame(pending))
 		}
 		reader.Close()
@@ -401,7 +407,7 @@ func round(measured bool) []result {
 	}
 	<-done
 	if pending.waits != n {
-		panic("each loop read must pend exactly once")
+		panic("each loop read must send one writer permit")
 	}
 	out = append(out, result{"loop", end(start, "loop", n)})
 	subscriber.Close()
@@ -416,7 +422,7 @@ func round(measured bool) []result {
 	for range n {
 		sink += int(last.Payload.At(0))
 	}
-	out = append(out, result{"payload", end(start, "payload", n)})
+	out = append(out, result{"payload-byte", end(start, "payload-byte", n)})
 	broadcast.Close()
 	return out
 }

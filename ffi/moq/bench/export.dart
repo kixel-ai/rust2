@@ -345,7 +345,7 @@ Future<Map<String, Span>> round() async {
   for (var i = 0; i < n; i++) {
     sink += last!.payload[0];
   }
-  out['payload'] = end(start, 'payload');
+  out['payload-byte'] = end(start, 'payload-byte');
   broadcast.close();
   return out;
 }

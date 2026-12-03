@@ -51,13 +51,13 @@ by linking its LTO object again.
 | woken read | a read started before its frame is written, with `track.append_frame` opening the group before its first payload is written | `await yield_once()`, plus a write |
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
-| payload | read the first byte of the 100 B payload already returned in the `Frame` record | none |
-| payload by size | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript and C# | none |
+| `payload-byte` | read the first byte of the 100 B payload already returned in the `Frame` record | none |
+| `ready-read[size]` | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript and C# | none |
 | throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
 
-The historical payload timings below measured a separate getter. Returning the payload now
-contributes to the frame read in the ready, woken, loop, throughput, and payload-by-size cases.
-The per-size timings also include opening and closing the reader.
+The historical `payload` and `payload[size]` timings below measured a separate getter.
+Returning the payload now contributes to the frame read in the ready, woken, loop, throughput,
+and `ready-read[size]` cases. The per-size timings also include opening and closing the reader.
 
 The four threaded cases start their threads, wait until all are ready, then time each
 making a million calls (Python 100,000), as the single-thread rows do. Wall time is per call

@@ -432,7 +432,7 @@ static void round_(int print) {
 	for (int i = 0; i < N; i++) {
 		sum += last_payload[0];
 	}
-	span payload_ = end(start, N, "payload");
+	span payload_ = end(start, N, "payload-byte");
 	moq_frame_Frame_free(&last);
 
 	span mbps[sizeof sizes / sizeof sizes[0]];
@@ -445,7 +445,7 @@ static void round_(int print) {
 	moq_broadcast_Producer_free(broadcast);
 
 	if (print) {
-		const char *names[] = {"call", "getter", "shared:call", "own:call", "shared:getter", "own:getter", "record", "object", "field", "stamped", "write", "ready", "woken", "payload"};
+		const char *names[] = {"call", "getter", "shared:call", "own:call", "shared:getter", "own:getter", "record", "object", "field", "stamped", "write", "ready", "woken", "payload-byte"};
 		span values[] = {call, getter, shared_call, own_call, shared_getter, own_getter, record, object, field, stamped, write, ready, woken, payload_};
 		for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
 			printf("%s\t%f\t%f\n", names[i], values[i].wall, values[i].cpu);
