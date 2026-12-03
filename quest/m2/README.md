@@ -52,3 +52,5 @@ slice scalarization included. Rejected: only the cheap levers before the gate; a
 after the gate. Its testing finds, [fuzzing](/quest/m3/ts-fuzz.md) and
 [random MIR programs](/quest/m3/ts-rustlantis.md), wait in m3 under the gate rule; better
 source maps were dropped, since debugging ranks below speed and size.
+
+Decided with the maintainer on 2026-12-03 (`/quest-plan` in `rust2`): ✅ [prebuilt `rust2-ts` releases and shared driver packaging](/quest/m2/ts-release/README.md) join m2 regardless of [the gate](/quest/m2/wasm/README.md), overriding the gate rule for this release and ergonomic packaging work only. WASM remains moq's browser route, `rust2-ts` stays a 0.x experiment with no promise of stable output, and non-release translator features still wait in m3 behind the gate. Rejected: waiting for the gate; docs-only `nix run`; dropping it.

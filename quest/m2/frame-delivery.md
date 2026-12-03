@@ -45,8 +45,12 @@ Decided the same day by the maintainer
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260737043)): the batch
 carries moq's own `Frame`, not tuples, and if `Frame` crossing as a handle costs the
 measured gain, the exporter fixes that (rejected: `(Timestamp, Bytes, Instant)` and
-`(Timestamp, Bytes)` tuples). The pinned moq exposes the cache timestamp as `Frame::created`,
-so `Frame` crosses as a record. The API:
+`(Timestamp, Bytes)` tuples). At `1aa86d5e6`, the private `arrived` field required a
+handle per frame. moq renamed it `created` and made it public, so the current pin
+exports `Frame` as a record. [Timestamp rename](https://github.com/moq-dev/moq/pull/9967)
+[Public field](https://github.com/moq-dev/moq/pull/10034)
+
+The maintainer chose the following signatures.
 
 ```rust
 impl group::Consumer {

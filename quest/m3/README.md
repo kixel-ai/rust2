@@ -13,7 +13,8 @@ consumer, and what waits on moq. crabx's GitHub App moved to
 Decided with the maintainer on 2026-11-09, in the quest audit:
 
 - ✅ Until [the gate](/quest/m2/wasm/README.md) reports, translator work is only what the
-  gate needs. The quests here that no consumer calls wait on it:
+  gate needs (except the 2026-12-03 [prebuilt rust2-ts release epic](/quest/m2/ts-release/README.md) in m2).
+  The quests here that no consumer calls wait on it:
   [no `ts.toml`](/quest/m3/ts-configless.md),
   [browser APIs through wasm-bindgen](/quest/m3/ts-wasm-bindgen/README.md), and
   [type-checking with tsrs](/quest/m3/ts-tsrs.md), which the 2026-11-12 audit found
