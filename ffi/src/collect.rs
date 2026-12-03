@@ -4195,12 +4195,14 @@ impl<'tcx> Collector<'tcx> {
 				});
 			held
 		});
-		drop(errs.splice(
-			lifetime_position..lifetime_position,
-			lifetimes
-				.into_iter()
-				.filter(|why| iterator.is_none() || why.construct != "returned object that borrows"),
-		));
+		drop(
+			errs.splice(
+				lifetime_position..lifetime_position,
+				lifetimes
+					.into_iter()
+					.filter(|why| iterator.is_none() || why.construct != "returned object that borrows"),
+			),
+		);
 		if (iterator.is_some() || collect.is_some()) && !self.declared_iterator(def_id, success(declared_output)) {
 			errs.push(why(
 				"Iterator impl unavailable for the declared return",
