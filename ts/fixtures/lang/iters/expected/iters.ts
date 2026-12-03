@@ -11275,7 +11275,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			rs.byteVecPush(_7172.value, x113 ^ 6);
 			rs.refMutRelease(_7172);
 			if (!(x113 === 255)) {
-				return Math.fround(x113);
+				return Math.fround(x113 + 0);
 			}
 			return NaN;
 		};
@@ -11294,7 +11294,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7181.value, x125 ^ 5);
 				rs.refMutRelease(_7181);
 				if (!(x125 === 255)) {
-					return Math.fround(x125);
+					return Math.fround(x125 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.same, true) ? 1 : 0;
@@ -11305,7 +11305,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7180.value, x124 ^ 5);
 				rs.refMutRelease(_7180);
 				if (!(x124 === 255)) {
-					return Math.fround(x124);
+					return Math.fround(x124 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.same, true) ? 1 : 0;
@@ -11316,7 +11316,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7179.value, x123 ^ 5);
 				rs.refMutRelease(_7179);
 				if (!(x123 === 255)) {
-					return Math.fround(x123);
+					return Math.fround(x123 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.f32PartialCmp) === -1 ? 1 : 0;
@@ -11327,7 +11327,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7178.value, x122 ^ 5);
 				rs.refMutRelease(_7178);
 				if (!(x122 === 255)) {
-					return Math.fround(x122);
+					return Math.fround(x122 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.f32PartialCmp);
@@ -11339,7 +11339,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7177.value, x121 ^ 5);
 				rs.refMutRelease(_7177);
 				if (!(x121 === 255)) {
-					return Math.fround(x121);
+					return Math.fround(x121 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.f32PartialCmp) === 1 ? 1 : 0;
@@ -11350,7 +11350,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7176.value, x120 ^ 5);
 				rs.refMutRelease(_7176);
 				if (!(x120 === 255)) {
-					return Math.fround(x120);
+					return Math.fround(x120 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.f32PartialCmp);
@@ -11362,7 +11362,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7175.value, x119 ^ 5);
 				rs.refMutRelease(_7175);
 				if (!(x119 === 255)) {
-					return Math.fround(x119);
+					return Math.fround(x119 + 0);
 				}
 				return NaN;
 			}), rs.vecIntoIter(b), rs.f32PartialCmp);
@@ -11374,7 +11374,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7174.value, x117 ^ 5);
 				rs.refMutRelease(_7174);
 				if (!(x117 === 255)) {
-					return Math.fround(x117);
+					return Math.fround(x117 + 0);
 				}
 				return NaN;
 			});
@@ -11390,7 +11390,7 @@ export function compares(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 				rs.byteVecPush(_7173.value, x115 ^ 5);
 				rs.refMutRelease(_7173);
 				if (!(x115 === 255)) {
-					return Math.fround(x115);
+					return Math.fround(x115 + 0);
 				}
 				return NaN;
 			});

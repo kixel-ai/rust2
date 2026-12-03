@@ -28,6 +28,7 @@ import * as Countdown from "./web/Countdown.ts";
 import * as Digest from "./web/Digest.ts";
 import * as Error_ from "./web/Error_.ts";
 import * as Feed from "./web/Feed.ts";
+import * as IoError from "./web/IoError.ts";
 import type * as Event from "./web/Event.ts";
 import * as Key from "./web/Key.ts";
 import * as Labelled from "./web/Labelled.ts";
@@ -378,10 +379,10 @@ export async function drive(): Promise<void> {
 export function readers(): void {
 	for (const reader of [new BytesReader(enc("hello world")), new Broken()]) {
 		const r = api.tail(reader, 5);
-		print(r.ok ? `tail ${text(r.value[0])} ${dec(r.value[1])}` : `tail error ${r.error}`);
+		print(r.ok ? `tail ${text(r.value[0])} ${dec(r.value[1])}` : `tail error ${IoError.toString(r.error)}`);
 	}
 	const sought = api.seekTo(new Far(), U64_MAX);
-	print(sought.ok ? `sought ${dec(sought.value)}` : `sought error ${sought.error}`);
+	print(sought.ok ? `sought ${dec(sought.value)}` : `sought error ${IoError.toString(sought.error)}`);
 }
 
 /** Streams, each iterated by `for await` through its `values`: to its end, left early, and
@@ -1614,7 +1615,7 @@ export async function broken(which: string): Promise<void> {
 		// is a read of more than it was asked.
 		case "reader threw": {
 			const r = api.tail(new Thrower(), 1);
-			check(!r.ok && r.error === "a seek failed", "a reader's throw is its error");
+			check(!r.ok && IoError.toString(r.error) === "a seek failed", "a reader's throw is its error");
 			api.tail(new Overreader(), 1);
 			break;
 		}

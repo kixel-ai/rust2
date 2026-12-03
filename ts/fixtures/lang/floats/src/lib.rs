@@ -20,5 +20,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("floats::formats", floats::formats),
 		("floats::parses", floats::parses),
 		("floats::mul_adds", floats::mul_adds),
+		("floats::int_zeros", floats::int_zeros),
 	]
 }

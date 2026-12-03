@@ -703,12 +703,54 @@ fn main() {
 	println!("codecs {}", codecs.ids());
 	codecs.list = reversed(codecs.list.clone());
 	println!("codecs reversed {}", codecs.ids());
-	// A standard library value no type maps, in a handle.
+	// An I/O error, read where it was caught and taken back by Rust whole.
 	let failure = api::failure("boom");
 	println!(
-		"failure {} {}",
-		api::failure_message(&failure),
-		api::failure_kind(failure)
+		"failure {} {:?} {:?} {}",
+		failure,
+		failure.kind(),
+		failure.raw_os_error(),
+		api::failure_message(&failure)
+	);
+	println!("failure kind {}", api::failure_kind(failure));
+	// Equal messages of different kinds, which a message alone would not tell apart.
+	match api::attempt_io(0, "gone", false) {
+		Ok(n) => println!("attempt_io {n}"),
+		Err(missing) => match api::attempt_io(0, "gone", true) {
+			Ok(n) => println!("attempt_io {n}"),
+			Err(invalid) => {
+				println!(
+					"attempt_io {} {} {:?} {:?} {}",
+					missing,
+					invalid,
+					missing.kind(),
+					invalid.kind(),
+					missing.kind() == invalid.kind()
+				);
+				println!("attempt_io kind {}", api::failure_kind(invalid));
+			}
+		},
+	}
+	// An OS error's code, read and then taken back.
+	match api::attempt_io(13, "", false) {
+		Ok(n) => println!("attempt_io {n}"),
+		Err(err) => println!("attempt_io os {:?} {:?}", err.raw_os_error(), api::failure_code(err)),
+	}
+	// The same error through a dependency's re-export of `std::io::Result`.
+	match api::attempt_futures_io(13) {
+		Ok(n) => println!("attempt_futures_io {n}"),
+		Err(err) => println!(
+			"attempt_futures_io {:?} {:?}",
+			err.raw_os_error(),
+			api::failure_code(err)
+		),
+	}
+	// A standard library value no type maps, in a handle.
+	let unparsed = api::unparsed("x");
+	println!(
+		"unparsed {} {}",
+		api::unparsed_message(&unparsed),
+		api::unparsed_kind(unparsed)
 	);
 	// Iterators, passed as the arrays of their items.
 	println!("sum_all {}", api::sum_all(vec![1u32, 2, 3].into_iter()));

@@ -776,6 +776,25 @@ export declare function hash(self: Instant): rt.u64;
 export declare function partialCmp(a: Instant, b: Instant): number | undefined;
 export declare function cmp(a: Instant, b: Instant): number;
 
+// IoError.ts
+import * as rt from "./rt.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
+export type IoError = rt.Handle<"IoError">;
+export declare function toString(self: IoError): string;
+export declare function debug(self: IoError): string;
+export declare function kind(self: IoError): IoErrorKind;
+export declare function rawOsError(self: IoError): number | undefined;
+
+// IoErrorKind.ts
+import * as rt from "./rt.ts";
+export type IoErrorKind = rt.Opaque<"IoErrorKind">;
+export declare function toString(self: IoErrorKind): string;
+export declare function debug(self: IoErrorKind): string;
+export declare function eq(a: IoErrorKind, b: IoErrorKind): boolean;
+export declare function hash(self: IoErrorKind): rt.u64;
+export declare function partialCmp(a: IoErrorKind, b: IoErrorKind): number | undefined;
+export declare function cmp(a: IoErrorKind, b: IoErrorKind): number;
+
 // Journal.ts
 import * as rt from "./rt.ts";
 import type { Log } from "./Log.ts";
@@ -1700,9 +1719,9 @@ export declare function eq(a: StartSeekable, b: StartSeekable): boolean;
 export type Status = "Moved" | "Kept";
 export declare function debug(self: Status): string;
 
-// StdIoError.ts
+// StdNumParseIntError.ts
 import * as rt from "./rt.ts";
-export type StdIoError = rt.Handle<"StdIoError">;
+export type StdNumParseIntError = rt.Handle<"StdNumParseIntError">;
 
 // Stretch.ts
 export interface Stretch {
@@ -1990,6 +2009,7 @@ import type { Gauge } from "./Gauge.ts";
 import type { Handle } from "./Handle.ts";
 import type { Hits } from "./Hits.ts";
 import type { InnerU8 } from "./InnerU8.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
 import type { Json } from "./Json.ts";
 import type { JvmField } from "./JvmField.ts";
 import type { JvmStatic } from "./JvmStatic.ts";
@@ -2118,6 +2138,7 @@ export declare const k_Handle: rt.Kind;
 export declare const k_Hasp: rt.Kind;
 export declare const k_Holder: rt.Kind;
 export declare const k_Instant: rt.Kind;
+export declare const k_IoError: rt.Kind;
 export declare const k_Journal: rt.Kind;
 export declare const k_Json: rt.Kind;
 export declare const k_Key: rt.Kind;
@@ -2170,7 +2191,7 @@ export declare const k_clash_Notch_: rt.Kind;
 export declare const k_clash_Reader: rt.Kind;
 export declare const k_clash_Seed: rt.Kind;
 export declare const k_clash_Store: rt.Kind;
-export declare const k_std_io_Error: rt.Kind;
+export declare const k_std_num_ParseIntError: rt.Kind;
 export declare const k_tls_Cert: rt.Kind;
 export declare const k_tls_Codec: rt.Kind;
 export declare const k_tls_Config: rt.Kind;
@@ -2231,6 +2252,7 @@ export declare function r_Error(p: number, o: boolean): Error_;
 export declare function r_Event(p: number, o: boolean): Event;
 export declare function r_Extent(p: number, o: boolean): Extent;
 export declare function r_Hits(p: number, o: boolean): Hits;
+export declare function r_IoErrorKind(p: number, o: boolean): IoErrorKind;
 export declare function r_Knob(p: number, o: boolean): Knob;
 export declare function r_Label(p: number, o: boolean): Label;
 export declare function r_Labelled(p: number, o: boolean): Labelled;
@@ -2307,6 +2329,7 @@ export declare function r_option_Shape(p: number, o: boolean): Shape | undefined
 export declare function r_option_Stamp(p: number, o: boolean): Stamp | undefined;
 export declare function r_option_char(p: number, o: boolean): number | undefined;
 export declare function r_option_duration(p: number, o: boolean): rt.Duration | undefined;
+export declare function r_option_i32(p: number, o: boolean): number | undefined;
 export declare function r_option_non_zero_u64(p: number, o: boolean): rt.u64 | undefined;
 export declare function r_option_polar_Point(p: number, o: boolean): PolarPoint | undefined;
 export declare function r_option_tuple_option_u32(p: number, o: boolean): [number | undefined] | undefined;
@@ -2428,6 +2451,7 @@ export declare function w_Event(p: number, v: Event): void;
 export declare function w_Extent(p: number, v: Extent): void;
 export declare function w_Hits(p: number, v: Hits): void;
 export declare function w_Inner_u8(p: number, v: InnerU8): void;
+export declare function w_IoErrorKind(p: number, v: IoErrorKind): void;
 export declare function w_JvmField(p: number, v: JvmField): void;
 export declare function w_JvmStatic(p: number, v: JvmStatic): void;
 export declare function w_Knob(p: number, v: Knob): void;
@@ -2679,6 +2703,7 @@ import type { Family } from "./Family.ts";
 import type { Fault } from "./Fault.ts";
 import type { Gauge } from "./Gauge.ts";
 import type { Instant } from "./Instant.ts";
+import type { IoError } from "./IoError.ts";
 import type { Json } from "./Json.ts";
 import type { JvmField } from "./JvmField.ts";
 import type { JvmStatic } from "./JvmStatic.ts";
@@ -2724,7 +2749,7 @@ import type { Span } from "./Span.ts";
 import type { Stage } from "./Stage.ts";
 import type { Stamp } from "./Stamp.ts";
 import type { Status } from "./Status.ts";
-import type { StdIoError } from "./StdIoError.ts";
+import type { StdNumParseIntError } from "./StdNumParseIntError.ts";
 import type { Stretch } from "./Stretch.ts";
 import type { Tally } from "./Tally.ts";
 import type { Ticket } from "./Ticket.ts";
@@ -2876,8 +2901,8 @@ export declare function heft(marked: [Mark, Uint8Array], lent: Parcel, moved: [C
 export declare function spend(e: Counter, it: Counter): rt.Result<rt.u64, string>;
 export declare function isKept(status: Status): boolean;
 export declare function attempt(check: () => rt.Result<undefined, string>): rt.Result<undefined, string>;
-export declare function tail(file: rt.Reader, len: rt.u64): rt.Result<[Uint8Array, rt.u64], string>;
-export declare function seekTo(file: rt.Reader, at: rt.u64): rt.Result<rt.u64, string>;
+export declare function tail(file: rt.Reader, len: rt.u64): rt.Result<[Uint8Array, rt.u64], IoError>;
+export declare function seekTo(file: rt.Reader, at: rt.u64): rt.Result<rt.u64, IoError>;
 export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
@@ -2990,9 +3015,15 @@ export declare function parseCert(text: string): rt.Result<number, string>;
 export declare function parseLater(text: string): rt.Call<rt.Result<number, string>>;
 export declare function resolver(name: string): TlsResolver;
 export declare function resolved(resolver: TlsResolver): string;
-export declare function failure(message: string): StdIoError;
-export declare function failureMessage(error: StdIoError): string;
-export declare function failureKind(error: StdIoError): string;
+export declare function failure(message: string): IoError;
+export declare function failureMessage(error: IoError): string;
+export declare function failureKind(error: IoError): string;
+export declare function failureCode(error: IoError): number | undefined;
+export declare function attemptIo(code: number, message: string, invalid: boolean): rt.Result<number, IoError>;
+export declare function attemptFuturesIo(code: number): rt.Result<number, IoError>;
+export declare function unparsed(text: string): StdNumParseIntError;
+export declare function unparsedMessage(error: StdNumParseIntError): string;
+export declare function unparsedKind(error: StdNumParseIntError): string;
 export declare function sumAll(items: number[]): number;
 export declare function weighAllCounter(items: Counter[]): rt.u64;
 export declare function offeredLen(alpns: Uint8Array[]): number;

@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x3e969e2b8ae2713cULL)
+#define MOQ_CONTRACT ((uint64_t)0x1a294f460590d536ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)1)
@@ -91,6 +91,16 @@ typedef struct moq_foreign_future {
 	void (*free)(void *data);
 	void *data;
 } moq_foreign_future;
+typedef struct moq_payload {
+	void *data;
+	void (*free)(void *data);
+} moq_payload;
+typedef struct moq_payload_future {
+	bool (*poll)(void *data, moq_waker waker, moq_payload *out);
+	void (*free)(void *data);
+	void *data;
+} moq_payload_future;
+moq_payload_future moq_payload_future_of(moq_foreign_future future);
 typedef struct moq_foreign_reader {
 	bool (*read)(void *data, uint8_t *buf, size_t len, size_t *n, moq_buf *err);
 	bool (*seek)(void *data, int whence, int64_t offset, uint64_t *position, moq_buf *err);
@@ -537,6 +547,7 @@ typedef struct moq_moq_sock_demux_Pin moq_moq_sock_demux_Pin;
 typedef struct moq_Url moq_Url;
 typedef struct moq_Json moq_Json;
 typedef struct moq_Instant moq_Instant;
+typedef struct moq_IoError moq_IoError;
 typedef struct moq_rustls_ServerConfig moq_rustls_ServerConfig;
 typedef struct moq_rustls_ResolvesClientCert moq_rustls_ResolvesClientCert;
 typedef struct moq_rustls_KeyLog moq_rustls_KeyLog;
@@ -1592,6 +1603,10 @@ typedef struct moq_option_hang_catalog_VideoCodec {
 	bool some;
 	moq_hang_catalog_VideoCodec value;
 } moq_option_hang_catalog_VideoCodec;
+typedef struct moq_option_i32 {
+	bool some;
+	int32_t value;
+} moq_option_i32;
 typedef struct moq_option_i64 {
 	bool some;
 	int64_t value;
@@ -1920,6 +1935,9 @@ typedef struct moq_mux_container_loc_Wire {
 typedef struct moq_rustls_crypto_hpke_HpkePublicKey {
 	moq_buf _0;
 } moq_rustls_crypto_hpke_HpkePublicKey;
+typedef struct moq_IoErrorKind {
+	uint8_t opaque[1];
+} moq_IoErrorKind;
 typedef enum moq_InvalidPattern_tag {
 	MOQ_INVALIDPATTERN_EMPTY_SEGMENT = 0,
 	MOQ_INVALIDPATTERN_INVALID_SEGMENT = 1,
@@ -2795,6 +2813,12 @@ bool moq_rustls_client_TicketRequest_eq(const moq_rustls_client_TicketRequest *a
 MOQ_MUST_USE moq_buf moq_rustls_client_TicketRequest_debug(const moq_rustls_client_TicketRequest *self);
 void moq_rustls_crypto_hpke_HpkePublicKey_free(moq_rustls_crypto_hpke_HpkePublicKey *self);
 MOQ_MUST_USE moq_buf moq_rustls_crypto_hpke_HpkePublicKey_debug(const moq_rustls_crypto_hpke_HpkePublicKey *self);
+bool moq_IoErrorKind_eq(const moq_IoErrorKind *a, const moq_IoErrorKind *b);
+uint64_t moq_IoErrorKind_hash(const moq_IoErrorKind *self);
+int8_t moq_IoErrorKind_partial_cmp(const moq_IoErrorKind *a, const moq_IoErrorKind *b);
+int8_t moq_IoErrorKind_cmp(const moq_IoErrorKind *a, const moq_IoErrorKind *b);
+MOQ_MUST_USE moq_buf moq_IoErrorKind_to_string(const moq_IoErrorKind *self);
+MOQ_MUST_USE moq_buf moq_IoErrorKind_debug(const moq_IoErrorKind *self);
 MOQ_MUST_USE moq_buf moq_EncodeError_to_string(const moq_EncodeError *self);
 MOQ_MUST_USE moq_buf moq_EncodeError_debug(const moq_EncodeError *self);
 void moq_InvalidPattern_free(moq_InvalidPattern *self);
@@ -2999,7 +3023,7 @@ void moq_tokio_listen_Bind_free(moq_tokio_listen_Bind *self);
 bool moq_tokio_listen_Bind_eq(const moq_tokio_listen_Bind *a, const moq_tokio_listen_Bind *b);
 MOQ_MUST_USE moq_buf moq_tokio_listen_Bind_to_string(const moq_tokio_listen_Bind *self);
 MOQ_MUST_USE moq_buf moq_tokio_listen_Bind_debug(const moq_tokio_listen_Bind *self);
-MOQ_MUST_USE bool moq_tokio_listen_Bind_resolve(const moq_tokio_listen_Bind *self, moq_socket_addr *out, moq_buf *err);
+MOQ_MUST_USE bool moq_tokio_listen_Bind_resolve(const moq_tokio_listen_Bind *self, moq_socket_addr *out, moq_IoError **err);
 void moq_transport_memory_Error_free(moq_transport_memory_Error *self);
 MOQ_MUST_USE moq_buf moq_transport_memory_Error_to_string(const moq_transport_memory_Error *self);
 MOQ_MUST_USE moq_buf moq_transport_memory_Error_debug(const moq_transport_memory_Error *self);
@@ -3048,6 +3072,7 @@ uint64_t moq_moq_tokio_accept_Failure_hash(const moq_moq_tokio_accept_Failure *s
 MOQ_MUST_USE moq_buf moq_moq_tokio_accept_Failure_to_string(const moq_moq_tokio_accept_Failure *self);
 MOQ_MUST_USE moq_buf moq_moq_tokio_accept_Failure_debug(const moq_moq_tokio_accept_Failure *self);
 MOQ_MUST_USE moq_vec_moq_tokio_accept_Failure moq_moq_tokio_accept_Failure_ALL(void);
+moq_moq_tokio_accept_Failure moq_moq_tokio_accept_Failure_classify(const moq_IoError *err_);
 MOQ_MUST_USE moq_buf moq_moq_tokio_accept_Failure_as_str(const moq_moq_tokio_accept_Failure *self);
 bool moq_moq_tokio_Redirect_eq(const moq_moq_tokio_Redirect *a, const moq_moq_tokio_Redirect *b);
 MOQ_MUST_USE moq_buf moq_moq_tokio_Redirect_debug(const moq_moq_tokio_Redirect *self);
@@ -8896,6 +8921,7 @@ MOQ_MUST_USE moq_buf moq_moq_tokio_accept_Health_debug(const moq_moq_tokio_accep
 MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_new(moq_buf listener);
 MOQ_MUST_USE moq_buf moq_moq_tokio_accept_Health_listener(const moq_moq_tokio_accept_Health *self);
 void moq_moq_tokio_accept_Health_accepted(const moq_moq_tokio_accept_Health *self);
+moq_option_duration moq_moq_tokio_accept_Health_failed(const moq_moq_tokio_accept_Health *self, const moq_IoError *err_);
 uint64_t moq_moq_tokio_accept_Health_failures(const moq_moq_tokio_accept_Health *self, moq_moq_tokio_accept_Failure failure);
 moq_option_duration moq_moq_tokio_accept_Health_stalled(const moq_moq_tokio_accept_Health *self);
 void moq_moq_json_Timed_Catalog_free(moq_moq_json_Timed_Catalog *self);
@@ -9316,6 +9342,11 @@ uint64_t moq_Instant_hash(const moq_Instant *self);
 int8_t moq_Instant_partial_cmp(const moq_Instant *a, const moq_Instant *b);
 int8_t moq_Instant_cmp(const moq_Instant *a, const moq_Instant *b);
 MOQ_MUST_USE moq_buf moq_Instant_debug(const moq_Instant *self);
+void moq_IoError_free(moq_IoError *self);
+MOQ_MUST_USE moq_buf moq_IoError_to_string(const moq_IoError *self);
+MOQ_MUST_USE moq_buf moq_IoError_debug(const moq_IoError *self);
+moq_IoErrorKind moq_IoError_kind(const moq_IoError *self);
+moq_option_i32 moq_IoError_raw_os_error(const moq_IoError *self);
 void moq_rustls_ServerConfig_free(moq_rustls_ServerConfig *self);
 bool moq_rustls_ServerConfig_borrowed(const moq_rustls_ServerConfig *self);
 MOQ_MUST_USE moq_rustls_ServerConfig *moq_rustls_ServerConfig_clone(const moq_rustls_ServerConfig *self);
@@ -9371,14 +9402,14 @@ MOQ_MUST_USE moq_poll moq_clock_sleep_until_start(moq_clock_Instant at, moq_cloc
 MOQ_MUST_USE moq_poll moq_clock_sleep_until_poll(moq_clock_sleep_until_future *future, moq_waker waker);
 void moq_clock_sleep_until_future_free(moq_clock_sleep_until_future *future);
 typedef struct moq_clock_timeout_future moq_clock_timeout_future;
-MOQ_MUST_USE moq_clock_timeout_future *moq_clock_timeout(moq_duration duration, moq_foreign_future future_);
-MOQ_MUST_USE moq_poll moq_clock_timeout_start(moq_duration duration, moq_foreign_future future_, moq_clock_Elapsed *err, moq_clock_timeout_future **future);
-MOQ_MUST_USE moq_poll moq_clock_timeout_poll(moq_clock_timeout_future *future, moq_waker waker, moq_clock_Elapsed *err);
+MOQ_MUST_USE moq_clock_timeout_future *moq_clock_timeout(moq_duration duration, moq_payload_future future_);
+MOQ_MUST_USE moq_poll moq_clock_timeout_start(moq_duration duration, moq_payload_future future_, moq_payload *out, moq_clock_Elapsed *err, moq_clock_timeout_future **future);
+MOQ_MUST_USE moq_poll moq_clock_timeout_poll(moq_clock_timeout_future *future, moq_waker waker, moq_payload *out, moq_clock_Elapsed *err);
 void moq_clock_timeout_future_free(moq_clock_timeout_future *future);
 typedef struct moq_clock_timeout_at_future moq_clock_timeout_at_future;
-MOQ_MUST_USE moq_clock_timeout_at_future *moq_clock_timeout_at(moq_clock_Instant deadline, moq_foreign_future future_);
-MOQ_MUST_USE moq_poll moq_clock_timeout_at_start(moq_clock_Instant deadline, moq_foreign_future future_, moq_clock_Elapsed *err, moq_clock_timeout_at_future **future);
-MOQ_MUST_USE moq_poll moq_clock_timeout_at_poll(moq_clock_timeout_at_future *future, moq_waker waker, moq_clock_Elapsed *err);
+MOQ_MUST_USE moq_clock_timeout_at_future *moq_clock_timeout_at(moq_clock_Instant deadline, moq_payload_future future_);
+MOQ_MUST_USE moq_poll moq_clock_timeout_at_start(moq_clock_Instant deadline, moq_payload_future future_, moq_payload *out, moq_clock_Elapsed *err, moq_clock_timeout_at_future **future);
+MOQ_MUST_USE moq_poll moq_clock_timeout_at_poll(moq_clock_timeout_at_future *future, moq_waker waker, moq_payload *out, moq_clock_Elapsed *err);
 void moq_clock_timeout_at_future_free(moq_clock_timeout_at_future *future);
 moq_duration moq_server_DEFAULT_TIMEOUT(void);
 typedef struct moq_time_run_Driver_future moq_time_run_Driver_future;

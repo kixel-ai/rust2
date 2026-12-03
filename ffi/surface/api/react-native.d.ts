@@ -800,6 +800,25 @@ export declare function hash(self: Instant): rt.u64;
 export declare function partialCmp(a: Instant, b: Instant): number | undefined;
 export declare function cmp(a: Instant, b: Instant): number;
 
+// IoError.ts
+import * as rt from "./rt.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
+export type IoError = rt.Handle<"IoError">;
+export declare function toString(self: IoError): string;
+export declare function debug(self: IoError): string;
+export declare function kind(self: IoError): IoErrorKind;
+export declare function rawOsError(self: IoError): number | undefined;
+
+// IoErrorKind.ts
+import * as rt from "./rt.ts";
+export type IoErrorKind = rt.Opaque<"IoErrorKind">;
+export declare function toString(self: IoErrorKind): string;
+export declare function debug(self: IoErrorKind): string;
+export declare function eq(a: IoErrorKind, b: IoErrorKind): boolean;
+export declare function hash(self: IoErrorKind): rt.u64;
+export declare function partialCmp(a: IoErrorKind, b: IoErrorKind): number | undefined;
+export declare function cmp(a: IoErrorKind, b: IoErrorKind): number;
+
 // Journal.ts
 import * as rt from "./rt.ts";
 import type { Log } from "./Log.ts";
@@ -1751,9 +1770,9 @@ export declare function eq(a: StartSeekable, b: StartSeekable): boolean;
 export type Status = "Moved" | "Kept";
 export declare function debug(self: Status): string;
 
-// StdIoError.ts
+// StdNumParseIntError.ts
 import * as rt from "./rt.ts";
-export type StdIoError = rt.Handle<"StdIoError">;
+export type StdNumParseIntError = rt.Handle<"StdNumParseIntError">;
 
 // Stretch.ts
 import * as rt from "./rt.ts";
@@ -2025,6 +2044,7 @@ import type { Family } from "./Family.ts";
 import type { Fault } from "./Fault.ts";
 import type { Gauge } from "./Gauge.ts";
 import type { Instant } from "./Instant.ts";
+import type { IoError } from "./IoError.ts";
 import type { Json } from "./Json.ts";
 import type { JvmField } from "./JvmField.ts";
 import type { JvmStatic } from "./JvmStatic.ts";
@@ -2069,7 +2089,7 @@ import type { Span } from "./Span.ts";
 import type { Stage } from "./Stage.ts";
 import type { Stamp } from "./Stamp.ts";
 import type { Status } from "./Status.ts";
-import type { StdIoError } from "./StdIoError.ts";
+import type { StdNumParseIntError } from "./StdNumParseIntError.ts";
 import type { Stretch } from "./Stretch.ts";
 import type { Tally } from "./Tally.ts";
 import type { Ticket } from "./Ticket.ts";
@@ -2221,8 +2241,8 @@ export declare function heft(marked: [Mark, Uint8Array], lent: Parcel, moved: [C
 export declare function spend(e: Counter, it: Counter): rt.Result<rt.u64, string>;
 export declare function isKept(status: Status): boolean;
 export declare function attempt(check: () => rt.Result<undefined, string>): rt.Result<undefined, string>;
-export declare function tail(file: rt.Reader, len: rt.u64): rt.Result<[Uint8Array, rt.u64], string>;
-export declare function seekTo(file: rt.Reader, at: rt.u64): rt.Result<rt.u64, string>;
+export declare function tail(file: rt.Reader, len: rt.u64): rt.Result<[Uint8Array, rt.u64], IoError>;
+export declare function seekTo(file: rt.Reader, at: rt.u64): rt.Result<rt.u64, IoError>;
 export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
@@ -2335,9 +2355,15 @@ export declare function parseCert(text: string): rt.Result<number, string>;
 export declare function parseLater(text: string): rt.Call<rt.Result<number, string>>;
 export declare function resolver(name: string): TlsResolver;
 export declare function resolved(resolver: TlsResolver): string;
-export declare function failure(message: string): StdIoError;
-export declare function failureMessage(error: StdIoError): string;
-export declare function failureKind(error: StdIoError): string;
+export declare function failure(message: string): IoError;
+export declare function failureMessage(error: IoError): string;
+export declare function failureKind(error: IoError): string;
+export declare function failureCode(error: IoError): number | undefined;
+export declare function attemptIo(code: number, message: string, invalid: boolean): rt.Result<number, IoError>;
+export declare function attemptFuturesIo(code: number): rt.Result<number, IoError>;
+export declare function unparsed(text: string): StdNumParseIntError;
+export declare function unparsedMessage(error: StdNumParseIntError): string;
+export declare function unparsedKind(error: StdNumParseIntError): string;
 export declare function sumAll(items: number[]): number;
 export declare function weighAllCounter(items: Counter[]): rt.u64;
 export declare function offeredLen(alpns: Uint8Array[]): rt.u64;

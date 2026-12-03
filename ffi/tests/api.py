@@ -366,12 +366,12 @@ def readers():
 		try:
 			tail, at = api.tail(file, 5)
 			print(f"tail {text(tail)} {at}")
-		except api.StringException as e:
+		except api.IoErrorException as e:
 			print(f"tail error {e}")
 	# A seek from the start reaches the reader whole, past `i64::MAX`, as `Cursor` takes one.
 	try:
 		print(f"sought {api.seek_to(Far(), 2**64 - 1)}")
-	except api.StringException as e:
+	except api.IoErrorException as e:
 		print(f"sought error {e}")
 
 
@@ -827,7 +827,7 @@ def reading():
 	try:
 		api.tail(Seeks(b"abc"), 1)
 		check(False, "a failed seek fails the call")
-	except api.StringException as e:
+	except api.IoErrorException as e:
 		check(str(e) == "no end", "a failed seek's message crosses")
 
 	try:

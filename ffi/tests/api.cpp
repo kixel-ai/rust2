@@ -480,7 +480,7 @@ void tail(R &file) {
 		print("tail ", std::get<0>(*read), "");
 		std::printf(" %llu\n", ull(std::get<1>(*read)));
 	} else {
-		print("tail error ", read.error(), "\n");
+		print("tail error ", read.error().to_string(), "\n");
 	}
 }
 
@@ -496,7 +496,7 @@ void readers() {
 	if (sought) {
 		std::printf("sought %llu\n", ull(*sought));
 	} else {
-		print("sought error ", sought.error(), "\n");
+		print("sought error ", sought.error().to_string(), "\n");
 	}
 }
 
