@@ -36,6 +36,10 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
   write visible in the vector.
 
+Decided 2026-12-04 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7415673950)):
+
+- ✅ A `&mut` container borrows through [Ref and RefMut](/quest/m1/ffi-refs/references.md)'s rules: a `&mut Vec<T>` parameter takes the owned `std.Vec<T>` handle or a `RefMut<Vec<T>>`, a future holds it exclusively for its life, and a returned `&mut [T]` is a `RefMut<[T]>`; this quest keeps its handle types, per-`T` methods, and by-value rule, and builds no borrow machinery of its own (rejected: separate handle-borrow machinery).
+
 Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).

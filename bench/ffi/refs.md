@@ -3,7 +3,7 @@
 A design for runtime-checked `Ref<T>` (`&T`), `RefMut<T>` (`&mut T`), and lazy borrowing
 iterators in rust2-ffi, the rules that make it match Rust's borrow checker, and what it
 costs against today's runtime and the `DRAINED` iterator collection. Measured 2026-12-04
-on an AMD Ryzen 9 5900XT (32 threads) at rust2 `ac38c32d`, Rust 1.98.1, pinned to one core
+on an AMD Ryzen 9 5900XT (32 threads) at rust2 `be7fb8ab`, Rust 1.98.1, pinned to one core
 at a 1-minute load average of 13 to 23: each number is the median of 3 runs, each the
 median of 7 rounds, so read the tables for ratios rather than absolute cost.
 
@@ -11,7 +11,8 @@ median of 7 rounds, so read the tables for ratios rather than absolute cost.
 
 No `Ref<T>` exists yet, so a model stands in for the runtime: the `refs-spike` crate in
 [`be7fb8ab`](https://github.com/kixel-ai/rust2/commit/be7fb8abf59a8d3781469b41778c0ba1d459c0ff)
-(`bench/ffi/refs/`, removed after), which mounts the runtime's own
+(`bench/ffi/refs/`, removed after; [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322)'s
+first commit), which mounts the runtime's own
 [`borrow.rs`](/ffi/runtime/std/borrow.rs) for its locks and adds lender nodes, `Ref`,
 `RefMut`, and a borrowing-struct handle for iterators and guards. Each glue function in it
 stands in for what the exporter would generate for one signature shape, such as
@@ -43,7 +44,8 @@ holds a lock between calls, and neither needs a free.
 
 Each use locks the borrow's roots for the call alone and checks every lender's epoch up
 the chain, failing with `STD_STATUS_OUTLIVED` where a lender moved on. Rust's NLL rules
-fall out of when the epoch moves:
+fall out of when the epoch moves, and each lock's mode follows the referent's own `Sync`,
+not its lender's, since a `Sync` lender such as a `Mutex<T>` lends a `T` that may not be:
 
 | event on a lender | lock for the call | its state |
 |---|---|---|
@@ -52,8 +54,8 @@ fall out of when the epoch moves:
 | a move out, or a close | taken | bump, and the value drops |
 | a call returning `&'a T` lent from it | shared | the `Ref` records the epoch |
 | a call returning `&'a mut T`, or `&'a T` through a `&'a mut` parameter | exclusive | bump, set `LENT_MUT`, the borrow records the epoch |
-| a use of a `Ref` | its roots shared | none |
-| a `&self` call through a `RefMut` | its roots shared | ends a `&mut` reborrowed from the `RefMut` |
+| a use of a `Ref` | its roots shared, or on one thread for a referent that is not `Sync` | none |
+| a `&self` call through a `RefMut` | its roots shared, or on one thread for a referent that is not `Sync` | ends a `&mut` reborrowed from the `RefMut` |
 | a `&mut self` call through a `RefMut` | its roots exclusive | bumps the `RefMut`'s own node, not its lender's |
 
 So a `RefMut` lives until its lender is used directly or lent mutably again, as under NLL,
@@ -76,7 +78,9 @@ call on one checks its lenders as a `Ref` does. One with drop glue (`needs_drop`
 its lenders locked for its whole life, shared, or exclusively for a `&mut` lender or one
 that is not `Sync`, released after its `Drop` runs, so its `Drop` never meets a changed or
 freed lender: today's `Object::close` drops a value its lent handles still point into,
-which only their epoch check makes safe.
+which only their epoch check makes safe. Such a struct, unlike a `Ref`, holds a lock between
+calls, so a binding whose collector finalizes it late keeps its lender locked until then,
+and a caller closes it deterministically (`use`, `with`, `defer`) to free the lender at once.
 
 ## Results
 
@@ -146,12 +150,14 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    - **Reclaiming nodes.** A `RefMut` or join node is dead once a lender moved on; the
      runtime frees it to a free list then, and a value names its node with a generation
      packed in the state word, which each use checks after locking, so a reused node fails
-     a stale value with `Outlived`. A node lives at most until its root's next bump or
-     close, so `iter_mut` over a million items holds a million nodes until then. That
+     a stale value with `Outlived`. A node lives at most until its own lender's next bump
+     or close, a `RefMut`'s for one reborrowed from it, so a long-lived `RefMut` reborrowed
+     every frame frees each child at its next `&mut` call, while `iter_mut` over a million items holds a million nodes until then. That
      protocol wants a loom model beside `ffi/tests/borrow.rs`.
    - **A value's size.** The model's `Ref` is 64 bytes, two lenders inline; the runtime's
      should be three words, the pointer, one lender's node, and its epoch with the kind in
-     its low bit, with a join node for two or more lenders.
+     its low bit, with a join node for two or more lenders. A `Ref<str>` or `Ref<[T]>`
+     also needs its length, a fourth word: where it goes is open in the PR's `## Waiting`.
    - **Owned handles' nodes.** A `Ref` names its lender's node, which must outlive the
      handle, so an `Object`'s borrow state moves into a node of the slab, freed with a
      generation bump when the handle is.
@@ -166,16 +172,21 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      overloads or an implicit conversion in C++ (a `rust2::Ref<T>` made from `const T&`,
      as `const T&` binds either), Swift, Kotlin, and C#; by a union in TypeScript and in
      Python's hints; by an interface Go's and Dart's types implement; and in C by a
-     `std_ref` value, which an owned handle makes with `<T>_as_ref`, its lender null.
+     `std_ref` value, which an owned handle makes with `<T>_as_ref`, its lender null. A
+     null lender means the pointer is the handle itself, checked as the handle on each
+     call, so it lives exactly as the handle does: after `_drop` a call fails with
+     `STD_STATUS_MOVED`, and after `_free` it dangles as the handle does.
    - `.as_ref()` and `.as_mut()` turn an owned object into a `Ref` or `RefMut`, which C
      needs for every call and the others only to keep a borrow. `.clone()` exists on a
      `Ref<T>` only where `T: Clone`, runs Rust's `Clone`, and returns an owned `T`: a
      record's native value or an object's handle. A `Ref<Record>` reads a `Copy` field as
      its value and any other as a `Ref` of it.
    - `T: Copy` never becomes a `Ref`: a `&T` parameter passes the value and a returned
-     `&T` is copied out, which no program Rust accepts can tell apart, since a `Copy` type
-     holds no `UnsafeCell` and so cannot change while shared. This is the epic's "`Copy`
-     only" rule, and only a sized `T` is `Copy`. A `&mut T` of a `Copy` type
+     `&T` is copied out. A `Copy` type holds no `UnsafeCell` and so cannot change while
+     shared, so only an address can tell the copy apart: an export comparing two `&u32`
+     with `ptr::eq` sees two places where Rust's caller may have passed one. This is the
+     epic's "`Copy` only" rule, and only a sized `T` is `Copy`; whether address identity
+     outweighs it is open in the PR's `## Waiting`. A `&mut T` of a `Copy` type
      in a sync call whose borrow does not escape stays today's in-and-out copy; one the
      call returns or a future keeps is a `RefMut<T>`.
    - Because a `Ref` is a value, one may sit inside what a call returns, such as
@@ -200,8 +211,10 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    then fails (tested). A `Guard<'a>` item is itself a borrowing-struct handle. Nothing
    invalidates per step, as `Iterator` cannot lend from the step. No `collect()` is
    synthesized, and a predicate runs only on the items `next()` reached (tested). The
-   cost is the tables' above: 38 to 107 ns an item in Rust where `DRAINED` costs 18 to 24,
-   and one crossing an item in the binding.
+   cost is the tables' above, per item in Rust: 38 to 107 ns lending a `Ref`, 123 to 192
+   lending a `RefMut`, and 18 to 82 copying a `Copy` item, where `DRAINED` costs 18 to 24,
+   and one crossing an item in the binding. A struct with drop glue holding a `&mut` lender
+   for its life blocks its own items until it closes, which is open in the PR's `## Waiting`.
 
 4. **Borrowing structs on `Send + !Sync` lenders.** Decided: (a) **`Send` modulo the
    lender.** The exporter treats a returned struct as `Send` when it would be `Send` with
@@ -216,6 +229,11 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    to another thread, using it, and dropping it there). It needs no `BORROW_HOMES` and
    refuses nothing new; it leaves one loud limit: a `Ref` item of a struct holding a
    `!Sync` lender exclusively for its life fails with `Exclusive` until the struct drops.
+   The lock guards only what came from the lender, though: a field of the lender's
+   lifetime may hold other data, as a leaked `&'static Cell<u32>` shrunk to `&'a Cell<u32>`
+   does, and two such structs from different lenders, moved to two threads, race on it.
+   How the rule tells those apart is open in the PR's `## Waiting`.
+
    Rejected:
 
    - (b) **Scoped callbacks** (`with_iter(|it| ...)`) hold the borrow for the callback
