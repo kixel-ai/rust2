@@ -808,7 +808,7 @@ fn api_go_checked() {
 		api.transcript,
 		"the Go transcript under the race detector and cgocheck2 differs from the native one"
 	);
-	for case in ["futures", "owned", "closed", "bytes", "closures", "checks"] {
+	for case in ["futures", "owned", "closed", "bytes", "closures", "checks", "payloads"] {
 		run(Command::new(&exe).arg(case).envs(env));
 	}
 }
@@ -5355,6 +5355,13 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	run(Command::new(&exe).arg("bytes"));
 	run(Command::new(&exe).arg("closures"));
 	run(Command::new(&exe).arg("checks"));
+	// But for the drop of an input Rust gave up on, which may never have started.
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads.replace("drop late\n", ""),
+		"the Go payloads differ from the native ones"
+	);
 	for (case, message) in [
 		(
 			"lent moved",
