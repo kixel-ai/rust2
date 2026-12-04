@@ -508,7 +508,14 @@ fn references(value: &Value, at: &str, out: &mut Vec<(u64, String)>) {
 		_ => format!("{at}.{step}"),
 	};
 	match value {
-		Value::Array(a) => a.iter().enumerate().for_each(|(i, v)| references(v, &child(&i), out)),
+		Value::Array(a) => {
+			for (i, v) in a.iter().enumerate() {
+				match unordered(at, v) {
+					Some(key) => references(v, &child(&key), out),
+					None => references(v, &child(&i), out),
+				}
+			}
+		}
 		Value::Object(o) => {
 			if o.get("path").is_some_and(Value::is_string)
 				&& let Some(id) = o.get("id").and_then(Value::as_u64)
@@ -526,6 +533,18 @@ fn references(value: &Value, at: &str, out: &mut Vec<(u64, String)>) {
 		}
 		_ => {}
 	}
+}
+
+/// The key of an element of a list whose order means nothing, so reordering it moves no
+/// position: a bound by its trait's path, and a `where` predicate by the generic it bounds.
+fn unordered(at: &str, element: &Value) -> Option<String> {
+	let key = match at.rsplit('.').next()? {
+		"bounds" | "impl_trait" => &element["trait_bound"]["trait"]["path"],
+		"traits" => &element["trait"]["path"],
+		"where_predicates" => &element["bound_predicate"]["type"]["generic"],
+		_ => return None,
+	};
+	key.as_str().map(|k| format!("<{k}>"))
 }
 
 #[cfg(test)]
@@ -593,7 +612,7 @@ mod tests {
 				0,
 				Some("lib"),
 				"public",
-				json!({"module": {"items": [1, 2, 3, 4, 5, 6, 9]}}),
+				json!({"module": {"items": [1, 2, 3, 4, 5, 6, 7, 9]}}),
 			),
 			// pub struct S { pub p: pubdep::P, q: privdep::Q } with a trait impl and a blanket impl.
 			item(
@@ -665,6 +684,16 @@ mod tests {
 				"public",
 				json!({"function": {"sig": {"inputs": [["p", path(100)]]}}}),
 			),
+			// pub fn encode(e: impl traitdep::T + pubdep::P), whose bounds key by trait path.
+			item(
+				7,
+				Some("encode"),
+				"public",
+				json!({"function": {"sig": {"inputs": [["e", {"impl_trait": [
+					{"trait_bound": {"trait": {"path": "traitdep::T", "id": 102}, "generic_params": [], "modifier": "none"}},
+					{"trait_bound": {"trait": {"path": "pubdep::P", "id": 100}, "generic_params": [], "modifier": "none"}},
+				]}]]}}}),
+			),
 			// pub fn merge(dst: pubdep::P, src: pubdep::P), whose two uses count apart.
 			item(
 				6,
@@ -685,6 +714,14 @@ mod tests {
 			("lib::S::<impl T> at trait", "libtraitdep-3.rmeta"),
 			("lib::S::p at resolved_path", "libpubdep-1.rmeta"),
 			("lib::send at sig.inputs.0.1.resolved_path", "libpubdep-1.rmeta"),
+			(
+				"lib::encode at sig.inputs.0.1.impl_trait.<traitdep::T>.trait_bound.trait",
+				"libtraitdep-3.rmeta",
+			),
+			(
+				"lib::encode at sig.inputs.0.1.impl_trait.<pubdep::P>.trait_bound.trait",
+				"libpubdep-1.rmeta",
+			),
 			("lib::merge at sig.inputs.0.1.resolved_path", "libpubdep-1.rmeta"),
 			("lib::merge at sig.inputs.1.1.resolved_path", "libpubdep-1.rmeta"),
 		]
@@ -692,5 +729,30 @@ mod tests {
 		.map(|(item, file)| (item.to_string(), BTreeSet::from([file.to_string()])))
 		.collect();
 		assert_eq!(exposed(&doc).unwrap(), expected);
+	}
+
+	#[test]
+	fn reordered_bounds_keep_their_positions() {
+		let bound = |path: &str, id: u64| json!({"trait_bound": {"trait": {"path": path, "id": id}, "generic_params": [], "modifier": "none"}});
+		let encode = |bounds: Vec<Value>| {
+			exposed(&doc(vec![
+				item(0, Some("lib"), "public", json!({"module": {"items": [1]}})),
+				item(
+					1,
+					Some("f"),
+					"public",
+					json!({"function": {
+						"sig": {"inputs": [["e", {"impl_trait": bounds.clone()}]]},
+						"generics": {"params": [], "where_predicates": [
+							{"bound_predicate": {"type": {"generic": "U"}, "bounds": bounds.clone()}},
+							{"bound_predicate": {"type": {"generic": "T"}, "bounds": bounds}},
+						]},
+					}}),
+				),
+			]))
+			.unwrap()
+		};
+		let (a, b) = (bound("traitdep::T", 102), bound("pubdep::P", 100));
+		assert_eq!(encode(vec![a.clone(), b.clone()]), encode(vec![b, a]));
 	}
 }

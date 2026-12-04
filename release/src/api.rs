@@ -448,7 +448,9 @@ fn dependencies(
 	}
 
 	// The requirements of the declarations that supply an exposed instance, not those of another
-	// line used privately under another name.
+	// line used privately under another name. A declaration supplies one when its requirement
+	// accepts it, not by Cargo's resolution: a private alias whose overlapping requirement
+	// resolves elsewhere also counts, which can only over-report a major (see README).
 	let reqs = |krate: &Crate, package: &str, exposed: &BTreeSet<Instance>| -> Result<Vec<VersionReq>> {
 		let mut out = Vec::new();
 		for dep in krate.deps.iter().filter(|d| d.kind == "normal" && d.package == package) {

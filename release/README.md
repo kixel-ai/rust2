@@ -95,9 +95,15 @@ layout with its own `config.json`. Planning never writes to the repository or it
     matched anywhere in the API). When the
     workspace's own member supplies the item instead, the crate breaks once that member's next
     version leaves the line; when nothing does, the crate breaks now, even if every type keeps its
-    shape and path. A direct requirement on an exposed registry package, among the declarations
-    supplying an exposed version, that no longer accepts a SemVer line it accepted, whether or not
-    that line has a release yet, breaks the crate too.
+    shape and path. Positions inside an unordered list, a trait bound or a `where` predicate, are
+    keyed by the trait or the generic they bound, so reordering one moves nothing. A direct
+    requirement on an exposed registry package, among the declarations supplying an exposed
+    version, that no longer accepts a SemVer line it accepted, whether or not that line has a
+    release yet, breaks the crate too. A declaration counts as supplying an exposed version when
+    its requirement accepts it, not by Cargo's resolution, so a private alias whose overlapping
+    requirement resolves to another line (`>=1, <3` resolving to 2.x beside an exposed 1.x) counts
+    too, and dropping it can report a dropped line. This only ever over-reports a major, which
+    the Release PR gate then checks.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
