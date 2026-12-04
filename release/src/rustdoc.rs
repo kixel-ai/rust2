@@ -553,19 +553,25 @@ fn unordered(at: &str, element: &Value) -> Option<String> {
 	if path["args"].is_null() {
 		return Some(format!("<{name}>"));
 	}
-	// Ids differ between the two sides' builds, so the arguments as written leave them out.
+	// Ids differ between the two sides' builds, and a module path may be respelled with a
+	// dependency's alias, so the arguments as written keep only each path's last segment.
 	let mut args = path["args"].clone();
-	strip_ids(&mut args);
+	as_written(&mut args);
 	let hash = Sha256::digest(args.to_string());
 	Some(format!("<{name}#{:02x}{:02x}{:02x}>", hash[0], hash[1], hash[2]))
 }
 
-fn strip_ids(value: &mut Value) {
+fn as_written(value: &mut Value) {
 	match value {
-		Value::Array(a) => a.iter_mut().for_each(strip_ids),
+		Value::Array(a) => a.iter_mut().for_each(as_written),
 		Value::Object(o) => {
 			o.remove("id");
-			o.values_mut().for_each(strip_ids);
+			if let Some(Value::String(path)) = o.get_mut("path")
+				&& let Some((_, last)) = path.rsplit_once("::")
+			{
+				*path = last.to_string();
+			}
+			o.values_mut().for_each(as_written);
 		}
 		_ => {}
 	}
@@ -795,5 +801,14 @@ mod tests {
 			.count();
 		// Each bound's `P` in the parameter and in both `where` predicates.
 		assert_eq!(pubdep, 6);
+		// An argument respelled through another alias keeps its bound's key.
+		let respelled = |marker: &str, id: u64| {
+			let mut bound = handle(marker, id);
+			bound["trait_bound"]["trait"]["args"]["angle_bracketed"]["args"][1]["type"]["resolved_path"]["path"] =
+				json!("http1::P");
+			bound
+		};
+		let moved = encode(vec![respelled("Destination", 50), handle("Source", 51)]);
+		assert_eq!(moved.keys().collect::<Vec<_>>(), keys.keys().collect::<Vec<_>>());
 	}
 }

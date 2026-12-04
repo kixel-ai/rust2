@@ -473,10 +473,23 @@ fn dependencies(
 		let mut dropped = BTreeSet::new();
 		let mut items = Vec::new();
 		for (key, then) in declarations(baseline, package)? {
-			let Some(now) = now.get(&key) else { continue };
-			let probes = probes([&then, now]);
+			// Its counterpart, or else every declaration of the same rename, as when it moved to
+			// another target's table.
+			let counterparts: Vec<&VersionReq> = match now.get(&key) {
+				Some(req) => vec![req],
+				None => now
+					.iter()
+					.filter(|((r, _), _)| *r == key.0)
+					.map(|(_, req)| req)
+					.collect(),
+			};
+			if counterparts.is_empty() {
+				continue;
+			}
+			let probes = probes(counterparts.iter().copied().chain([&then]));
+			let counterparts: Vec<VersionReq> = counterparts.into_iter().cloned().collect();
 			let lost: Vec<Version> = lines(std::slice::from_ref(&then), &probes)
-				.difference(&lines(std::slice::from_ref(now), &probes))
+				.difference(&lines(&counterparts, &probes))
 				.cloned()
 				.collect();
 			if !lost.is_empty() {
@@ -485,7 +498,8 @@ fn dependencies(
 				if let Some(target) = target {
 					item = format!("{item} ({target})");
 				}
-				items.push(format!("{item} = \"{now}\""));
+				let reqs: Vec<String> = counterparts.iter().map(|r| format!("\"{r}\"")).collect();
+				items.push(format!("{item} = {}", reqs.join(" | ")));
 				dropped.extend(lost);
 			}
 		}
@@ -736,6 +750,13 @@ mod tests {
 			["public API exposes http, whose requirement no longer accepts 2"]
 		);
 		assert_eq!(report.breaks[0].items, ["http (cfg(unix)) = \"^1\""]);
+		// Moved from the Unix table to every target while narrowing: still compared.
+		let moved = declared(&[("^1", None, None)]);
+		let report = dependencies(&workspace, &split, &moved, &before, &after).unwrap();
+		assert_eq!(
+			messages(&report),
+			["public API exposes http, whose requirement no longer accepts 2"]
+		);
 		let widened = krate("lib", "0.4.0", &[("http", ">=0.2, <4", false)]);
 		assert!(
 			check(&widened, &[("lib::f", resolved)], &[("lib::f", resolved)])

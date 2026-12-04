@@ -86,7 +86,7 @@ layout with its own `config.json`. Planning never writes to the repository or it
     them: removing a public feature, or a public feature (`default` included) no longer enabling,
     transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
     counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
-  - **Public dependencies**: each public item (reachable from the crate root through public items,
+  - Public dependencies**: each public item (reachable from the crate root through public items,
     their signatures, fields, variants, and non-blanket impls), at each position of its signature,
     maps the external crates it names to the exact package instance that built the artifact rustdoc
     read, from `cargo doc`'s artifact messages, so renames, re-exports, features, and duplicate
@@ -95,13 +95,15 @@ layout with its own `config.json`. Planning never writes to the repository or it
     names the package, is matched anywhere in the API). When the workspace's own member supplies the
     item instead, the crate breaks once that member's next version leaves the line; when nothing
     does, the crate breaks now, even if every type keeps its shape and path. Positions inside an
-    unordered list, a trait bound or a `where` predicate, are keyed by the trait's path and
-    arguments as written or by the generic they bound, so reordering one moves nothing. Each direct
-    requirement on an exposed registry package, paired across the sides by name, rename, and target,
-    breaks the crate when it no longer accepts a SemVer line it accepted, whether or not that line
-    has a release yet. It need not be the declaration that supplies the exposed version, so a
-    narrowed private alias over-reports a major, which the Release PR gate then checks, while a
-    removed declaration reports nothing.
+    unordered list, a trait bound or a `where` predicate, are keyed by the trait's path and its
+    arguments' last path segments, or by the generic they bound, so reordering one, or respelling an
+    argument's module, moves nothing. Each direct requirement on an exposed registry package, paired
+    across the sides by name, rename, and target (or, with no such pair, against every current
+    declaration of the same rename, as when it moved to another target's table), breaks the crate
+    when it no longer accepts a SemVer line it accepted, whether or not that line has a release yet.
+    It need not be the declaration that supplies the exposed version, so a narrowed private alias
+    over-reports a major, which the Release PR gate then checks, while a removed declaration reports
+    nothing.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
