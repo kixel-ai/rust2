@@ -18,3 +18,13 @@ Decided 2026-12-03 (maintainer, `/quest-plan` in rust2):
 - ✅ Update [AGENTS.md](/AGENTS.md) to state the priority order (safety, exact semantics, and avoiding refusals first, performance second, ergonomics third, since callers are largely agents) and the generic rule to use runtime wrappers for Rust types and behavior other languages cannot express natively.
 - ✅ Closed [kixel-ai/rust2#1282](https://github.com/kixel-ai/rust2/pull/1282) and [kixel-ai/rust2#1314](https://github.com/kixel-ai/rust2/issues/1314), and split the pre-existing `borrow_arc` `!Sync`-lender future soundness bug uncovered during #1282 into [ffi-future-nonsync-lender](/quest/m0/ffi-future-nonsync-lender.md).
 - ✅ Have the spike evaluate `!Sync` shared borrowing structs (`Iter<'a>`, `Guard<'a>`) across exclusive-lock `Send` analysis, scoped callbacks (`with_iter`), and compile-time refusal so the zero-refusal trade-off is settled with evidence before implementation.
+
+Decided 2026-12-04 (maintainer, on the [spike](/bench/ffi/refs.md) in [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7415673950)):
+
+- ✅ `Ref<T>` / `RefMut<T>` are values over type-stable lender nodes (rejected: handles like today's lent `Object`).
+- ✅ Returned `&str`, `&[u8]`, and `&[T: Copy]` are strict `Ref`s that callers copy explicitly, keeping the "`Copy` only" automatic-copy rule above (rejected: copying them into native strings, bytes, or arrays).
+- ✅ Borrowing structs on a `Send + !Sync` lender are `Send` modulo the lender (rejected: scoped callbacks; refusal).
+- ✅ One three-word C `std_ref` for every borrowed parameter and receiver, owned handles passing a null lender (rejected: a `_ref` entry point per method).
+- ✅ Nodes replace `Object::lent`, `Lender`, and `Object::lender_local` outright, since rust2-std has no real users yet; version and ABI follow the crate's rule (rejected: both lending paths under ABI 1).
+- ✅ The spike's Rust-side measurement and rs.md projection suffice (rejected: per-binding iterator programs first).
+- ✅ mut-containers borrows through `RefMut` and requires references; value-gaps keeps write-back for records' non-escaping `&mut self` (rejected: separate container borrow machinery).

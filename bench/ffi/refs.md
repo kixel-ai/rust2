@@ -174,15 +174,20 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      its value and any other as a `Ref` of it.
    - `T: Copy` never becomes a `Ref`: a `&T` parameter passes the value and a returned
      `&T` is copied out, which no program Rust accepts can tell apart, since a `Copy` type
-     holds no `UnsafeCell` and so cannot change while shared. A `&mut T` of a `Copy` type
+     holds no `UnsafeCell` and so cannot change while shared. This is the epic's "`Copy`
+     only" rule, and only a sized `T` is `Copy`. A `&mut T` of a `Copy` type
      in a sync call whose borrow does not escape stays today's in-and-out copy; one the
      call returns or a future keeps is a `RefMut<T>`.
    - Because a `Ref` is a value, one may sit inside what a call returns, such as
      `Option<(&A, &B)>` or `Vec<&T>`, which today's lent handles refuse.
-   - Text and bytes are the open pick: a returned `&str` or `&[u8]` is not `Copy`, but
-     copying its bytes into the language's own string or bytes runs no code of the
-     program's and holds the same bytes as long as Rust would let the borrow live. See
-     `## Waiting` in the spike PR.
+   - Text, bytes, and slices are strict `Ref`s: `str` and `[T]` are not `Copy`, even of a
+     `Copy` `T`, so a returned `&str`, `&[u8]`, or `&[T]` is a `Ref<str>`, `Ref<[u8]>`, or
+     `Ref<[T]>`, and the caller copies it explicitly with Rust's own `.to_string()` or
+     `.to_vec()`, which return what a returned `String` or `Vec<T>` maps to today. Every
+     getter returning one, such as moq's `Path::as_str`, changes shape in every binding,
+     from today's copied buffer to a `Ref`, and such a parameter also takes a `Ref`, as any
+     `&T` one does. A copy would hold the same bytes while Rust lets the borrow live, but
+     the maintainer kept the epic's "`Copy` only" rule rather than widen it to these shapes.
 
 3. **Lazy iterators on top.** A returned iterator is a borrowing-struct handle, and
    `next()` is a `&mut self` call on it that holds its lenders for the call. An owned item
@@ -198,7 +203,7 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    cost is the tables' above: 38 to 107 ns an item in Rust where `DRAINED` costs 18 to 24,
    and one crossing an item in the binding.
 
-4. **Borrowing structs on `Send + !Sync` lenders.** Recommended: (a) **`Send` modulo the
+4. **Borrowing structs on `Send + !Sync` lenders.** Decided: (a) **`Send` modulo the
    lender.** The exporter treats a returned struct as `Send` when it would be `Send` with
    each shared borrow of a lender's lifetime made exclusive: `&'a X` as `&'a mut X`, and a
    shared std iterator of the `DRAINED` list as its mutable twin (`slice::Iter<'a, X>` as
@@ -211,6 +216,8 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    to another thread, using it, and dropping it there). It needs no `BORROW_HOMES` and
    refuses nothing new; it leaves one loud limit: a `Ref` item of a struct holding a
    `!Sync` lender exclusively for its life fails with `Exclusive` until the struct drops.
+   Rejected:
+
    - (b) **Scoped callbacks** (`with_iter(|it| ...)`) hold the borrow for the callback
      alone: an iterator could never be kept, returned, or awaited across, each scope
      costs a callback crossing, and an agent writing a caller gets a shape no binding uses
@@ -237,9 +244,32 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      reached through a `RefMut<Record>` is mutated in place. A `&mut self` method of a
      native record returning a borrow of it has no Rust-side place to lend from and stays
      refused.
-   - **ABI.** `Ref` and `RefMut` add a `#[repr(C)]` `std_ref` value to rust2-std and
-     replace `Object::lent`, `Lender`, and `Object::lender_local` with nodes, a breaking
-     change to the runtime's Rust API, so under its versioning rule they are ABI 2. The
-     status codes stay (`Outlived`, `Exclusive`, `Borrowed`, `Thread`, `Lent`), and a
-     library of ABI 1 beside one of ABI 2 in a process still exchanges buffers, whose
-     `Vtable.abi` says which. See `## Waiting` in the spike PR.
+   - **ABI.** `Ref` and `RefMut` add a `#[repr(C)]` `std_ref` value to rust2-std, every
+     borrowed parameter and receiver's one C shape, and nodes replace `Object::lent`,
+     `Lender`, and `Object::lender_local` outright, leaving no second lending path, since
+     no binding package depends on rust2-std yet. The new item changes
+     [`abi.txt`](/ffi/runtime/std/abi.txt), so the crate's ABI number and minor version
+     move as [`tests/abi.rs`](/ffi/tests/abi.rs) requires. The status codes stay
+     (`Outlived`, `Exclusive`, `Borrowed`, `Thread`, `Lent`).
+
+## Decisions
+
+The maintainer settled the spike's picks in
+[kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7415673950):
+
+1. `Ref<T>` and `RefMut<T>` are values over type-stable lender nodes (rejected: handles, as
+   today's lent `Object` is).
+2. A returned `&str`, `&[u8]`, or `&[T]` of a `Copy` `T` is a strict `Ref`, copied
+   explicitly by the caller, and the epic's "`Copy` only" automatic-copy rule stays
+   (rejected: copying them into the language's own string, bytes, or array).
+3. Borrowing structs on a `Send + !Sync` lender are `Send` modulo the lender (rejected:
+   scoped callbacks; refusal).
+4. Every borrowed parameter and receiver takes one three-word C `std_ref`, an owned handle
+   passing a null lender (rejected: a `_ref` entry point per method).
+5. Nodes replace today's lending outright, with no parallel path, and the version and ABI
+   number follow the crate's rule (rejected: both paths under ABI 1 until a later bump).
+6. The Rust-side measurement and rs.md projection suffice (rejected: per-binding iterator
+   programs before implementation).
+7. mut-containers borrows through `RefMut`'s rules and requires references, while
+   value-gaps keeps write-back for a record's non-escaping `&mut self` (rejected:
+   mut-containers keeping its own handle borrows).
