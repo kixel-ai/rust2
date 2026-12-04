@@ -4,6 +4,31 @@ use std::ops::Deref;
 
 use super::rt;
 
+pub(super) struct OnHome<B> {
+	_home: rt::IteratorHome,
+	borrow: B,
+}
+
+impl<B: Deref> Deref for OnHome<B> {
+	type Target = B::Target;
+
+	fn deref(&self) -> &Self::Target {
+		&self.borrow
+	}
+}
+
+/// Keep the home route until just before its source borrow ends.
+pub(super) unsafe fn on_home<T, B: Deref<Target = T>>(
+	handle: *const std::ffi::c_void,
+	local: bool,
+	what: &str,
+	borrow: B,
+) -> OnHome<B> {
+	// SAFETY: the glue just acquired this borrow of the live handle. The fields drop in order.
+	let home = unsafe { rt::Object::<T>::iterator_home(handle, local, what) };
+	OnHome { _home: home, borrow }
+}
+
 /// Drop the iterator before releasing any objects it borrows.
 pub(super) struct Holding<I, H>(pub(super) I, pub(super) H);
 

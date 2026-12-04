@@ -2881,7 +2881,7 @@ impl<'a> Gen<'a> {
 			}
 			// Called by a twin that runs it on a home, if it makes a value that is not `Send`
 			// from none, as an isolate moves between threads.
-			None => (None, abi.export(function, owner).on_home()),
+			None => (None, abi.export(function, owner).on_moving_thread()),
 		};
 		let function = handed.as_ref().unwrap_or(function);
 		let c_name = export.call.name.clone();

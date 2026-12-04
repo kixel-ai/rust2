@@ -174,12 +174,14 @@ pub(crate) struct Export {
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
 	pub(crate) homed: bool,
+	/// Whether the iterator factory needs a home for a shared source loan.
+	pub(crate) iterator_local: bool,
 }
 
 impl Export {
 	/// The twin of its call that runs it on a home, if it makes a value that is not `Send`.
 	pub(crate) fn homed_call(&self) -> Option<Sig> {
-		self.homed.then(|| self.call.homed())
+		(self.homed || self.iterator_local).then(|| self.call.homed())
 	}
 
 	/// It as a binding with no thread that stays put calls it: by its twins that run on a
@@ -192,6 +194,14 @@ impl Export {
 			}
 		}
 		self
+	}
+
+	/// Go and Dart need a stable home for local iterator loans as well.
+	pub(crate) fn on_moving_thread(mut self) -> Self {
+		if self.iterator_local {
+			self.call = self.call.homed();
+		}
+		self.on_home()
 	}
 
 	/// The twin of its future's start that runs it on a home, as [`Self::homed_call`].
@@ -481,6 +491,8 @@ pub(crate) struct Abi<'a> {
 	pub(crate) held: Vec<bool>,
 	/// Whether each object is not `Send` or may be lent from one: see [`affine`].
 	affine: Vec<bool>,
+	/// Whether a shared borrow can reach a home pinned by an iterator loan.
+	pub(crate) iterator_sources: Vec<bool>,
 	/// Whether each object's chain of lenders has no bound: see [`chained`].
 	chained: Vec<bool>,
 	/// Every C name claimed.
@@ -508,6 +520,13 @@ struct Types {
 impl<'a> Abi<'a> {
 	/// The C ABI of `api`, exported by the library `lib`, which [`prefix`] must name a prefix.
 	pub(crate) fn new(api: &'a Api, lib: &str) -> Self {
+		let has_local_iterators = api
+			.functions
+			.iter()
+			.chain(api.objects.iter().flat_map(|o| &o.methods))
+			.chain(api.records.iter().flat_map(|r| &r.methods))
+			.chain(api.enums.iter().flat_map(|e| &e.methods))
+			.any(|f| f.iterator_local);
 		let mut abi = Self {
 			api,
 			prefix: prefix(lib).expect("the driver refuses a library that names no prefix"),
@@ -520,6 +539,7 @@ impl<'a> Abi<'a> {
 			checked: checked(api),
 			held: held(api),
 			affine: lender_affinity(api, |object| !object.send),
+			iterator_sources: lender_affinity(api, |object| has_local_iterators && !object.sync),
 			chained: chained(api),
 			claims: Vec::new(),
 			renames: HashMap::new(),
@@ -660,6 +680,7 @@ impl<'a> Abi<'a> {
 			checked: self.checked.clone(),
 			held: self.held.clone(),
 			affine: self.affine.clone(),
+			iterator_sources: self.iterator_sources.clone(),
 			chained: self.chained.clone(),
 			links: Default::default(),
 		}
@@ -1473,6 +1494,7 @@ impl<'a> Abi<'a> {
 				}),
 				named,
 				homed: self.homed(function, owner),
+				iterator_local: false,
 			};
 		}
 		let ret = match (&function.err, &function.ok) {
@@ -1495,6 +1517,7 @@ impl<'a> Abi<'a> {
 			future: None,
 			named,
 			homed: self.homed(function, owner),
+			iterator_local: function.iterator_local && !function.jni(),
 		}
 	}
 
@@ -1630,7 +1653,13 @@ impl<'a> Abi<'a> {
 			}
 			_ => false,
 		};
-		shape && function.leaf && !self.affine[*i] && !self.chained[*i] && function.err.is_none() && !function.future
+		shape
+			&& function.leaf
+			&& !self.affine[*i]
+			&& !self.iterator_sources[*i]
+			&& !self.chained[*i]
+			&& function.err.is_none()
+			&& !function.future
 	}
 
 	/// Whether `ty`'s `<T>_eq`, or with `hash` its `<T>_hash`, is a leaf, as [`Self::leaf`]
@@ -1639,7 +1668,10 @@ impl<'a> Abi<'a> {
 	/// with a bound, or as a value, none.
 	pub(crate) fn leaf_trait(&self, ty: &Type, hash: bool) -> bool {
 		let (traits, handles) = match ty {
-			Type::Object(i) => (self.api.objects[*i].traits, self.affine[*i] || self.chained[*i]),
+			Type::Object(i) => (
+				self.api.objects[*i].traits,
+				self.affine[*i] || self.iterator_sources[*i] || self.chained[*i],
+			),
 			Type::Record(i) => (self.api.records[*i].traits, self.holds_handles(ty)),
 			Type::Enum(i) => (self.api.enums[*i].traits, self.holds_handles(ty)),
 			_ => return false,

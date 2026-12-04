@@ -2335,15 +2335,22 @@ impl Gen<'_> {
 			false => "&**",
 		};
 		let param = status.map(|s| format!(", {s}: *mut i32")).unwrap_or_default();
+		let iterator_source = self.abi.iterator_sources[i];
+		let local = !self.abi.api.objects[i].sync;
 		// Each runs on the home of its first handle's value, if that is elsewhere.
-		let away = |function: &str, handles: &[&str]| {
-			if send {
-				return String::new();
-			}
+		let dispatch = |function: &str, handles: &[&str], body: String| {
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: {handle}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
 			let held: Vec<(String, String)> = handles.iter().map(|h| (holder.clone(), h.to_string())).collect();
-			away(function, &params, &held)
+			if !send {
+				return format!("{}{body}", away(function, &params, &held));
+			}
+			let shared: Vec<_> = handles
+				.iter()
+				.filter(|_| iterator_source)
+				.map(|h| shared_home(&holder, h, local))
+				.collect();
+			shared_dispatch(&shared, &[], &body)
 		};
 		if traits.clone {
 			let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
@@ -2355,9 +2362,9 @@ impl Gen<'_> {
 				(false, _) => self.new_object(i, &clone),
 			};
 			let body = wrap(status, handle, &format!("let this = {this};\n\t{clone}"));
-			let away = away(&format!("{stem}_clone"), &["this"]);
+			let body = dispatch(&format!("{stem}_clone"), &["this"], body);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_clone(this: {handle}{param}) -> {handle} {{\n\tlet w = \"{stem}_clone\";\n\t{away}{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_clone(this: {handle}{param}) -> {handle} {{\n\tlet w = \"{stem}_clone\";\n\t{body}\n}}\n"
 			));
 		}
 		if traits.eq {
@@ -2366,9 +2373,9 @@ impl Gen<'_> {
 				"bool",
 				&format!("let a = {a};\n\tlet b = {b};\n\t<{path} as ::std::cmp::PartialEq>::eq({deref}a, {deref}b)"),
 			);
-			let away = away(&format!("{stem}_eq"), &["a", "b"]);
+			let body = dispatch(&format!("{stem}_eq"), &["a", "b"], body);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: {handle}, b: {handle}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{away}{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: {handle}, b: {handle}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{body}\n}}\n"
 			));
 		}
 		if traits.hash {
@@ -2377,9 +2384,9 @@ impl Gen<'_> {
 				"u64",
 				&format!("let this = {this};\n\trt::hash::<{path}>({deref}this)"),
 			);
-			let away = away(&format!("{stem}_hash"), &["this"]);
+			let body = dispatch(&format!("{stem}_hash"), &["this"], body);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: {handle}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{away}{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: {handle}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{body}\n}}\n"
 			));
 		}
 		// Each comparison is the runtime's of the same name, which encodes Rust's `Ordering`.
@@ -2389,9 +2396,9 @@ impl Gen<'_> {
 				"i8",
 				&format!("let a = {a};\n\tlet b = {b};\n\trt::{suffix}::<{path}>({deref}a, {deref}b)"),
 			);
-			let away = away(&format!("{stem}_{suffix}"), &["a", "b"]);
+			let body = dispatch(&format!("{stem}_{suffix}"), &["a", "b"], body);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: {handle}, b: {handle}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{away}{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: {handle}, b: {handle}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{body}\n}}\n"
 			));
 		}
 		if traits.display {
@@ -2400,9 +2407,9 @@ impl Gen<'_> {
 				"rt::Buf",
 				&format!("let this = {this};\n\trt::Buf::string(::std::string::ToString::to_string({deref}this))"),
 			);
-			let away = away(&format!("{stem}_to_string"), &["this"]);
+			let body = dispatch(&format!("{stem}_to_string"), &["this"], body);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: {handle}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{away}{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: {handle}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{body}\n}}\n"
 			));
 		}
 		let variants = &self.abi.api.objects[i].variants;
@@ -2417,9 +2424,9 @@ impl Gen<'_> {
 				"u32",
 				&format!("let this = {this};\n\tmatch {deref}this {{{arms}\n\t\t_ => 0,\n\t}}"),
 			);
-			let away = away(&name, &["this"]);
+			let body = dispatch(&name, &["this"], body);
 			let function = format!(
-				"#[allow(unreachable_patterns, reason = \"an exhaustive enum's wildcard\")]\npub(crate) unsafe fn {name}(this: {handle}{param}) -> u32 {{\n\ttype T = {path};\n\tlet w = \"{name}_variant\";\n\t{away}{body}\n}}\n"
+				"#[allow(unreachable_patterns, reason = \"an exhaustive enum's wildcard\")]\npub(crate) unsafe fn {name}(this: {handle}{param}) -> u32 {{\n\ttype T = {path};\n\tlet w = \"{name}_variant\";\n\t{body}\n}}\n"
 			);
 			let function = match self.cfg(self.on) {
 				None => function,
@@ -2436,9 +2443,9 @@ impl Gen<'_> {
 				"rt::Buf",
 				&format!("let this = {this};\n\trt::Buf::string(format!(\"{{:?}}\", {deref}this))"),
 			);
-			let away = away(&format!("{stem}_debug"), &["this"]);
+			let body = dispatch(&format!("{stem}_debug"), &["this"], body);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: {handle}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{away}{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: {handle}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{body}\n}}\n"
 			));
 		}
 		if traits.default {
@@ -3223,7 +3230,17 @@ impl Gen<'_> {
 		};
 		let acquire = match for_ {
 			BorrowFor::Iterator => {
-				format!("rt::Object::<{ty}>::retainable({c}, w).and_then(|()| {acquire}({c}, w))")
+				let acquire = format!("rt::Object::<{ty}>::retainable({c}, w).and_then(|()| {acquire}({c}, w))");
+				if !exclusive && self.abi.iterator_sources[i] {
+					return (
+						binding,
+						self.checked(&format!(
+							"unsafe {{ {acquire}.map(|borrow| iter::on_home::<{ty}, _>({c}, {}, w, borrow)) }}",
+							!sync,
+						)),
+					);
+				}
+				acquire
 			}
 			_ => format!("{acquire}({c}, w)"),
 		};
@@ -3730,15 +3747,26 @@ impl Gen<'_> {
 		// decides the thread it runs on; a JNI env is its thread's, so a call taking one
 		// stays on that thread.
 		let mut unsent: Vec<(String, String)> = Vec::new();
+		let mut shared = Vec::new();
 		if !function.jni() {
-			if let Some(((_, Type::Object(i)), _)) = &receiver_ty
-				&& !self.abi.api.objects[*i].send
-			{
-				unsent.push((self.object_path(*i), "this".to_string()));
+			if let Some(((_, Type::Object(i)), receiver)) = &receiver_ty {
+				if !self.abi.api.objects[*i].send {
+					unsent.push((self.object_path(*i), "this".to_string()));
+				} else if *receiver == Receiver::Ref {
+					shared.extend(self.shared_home(*i, "this"));
+				}
 			}
 			for (n, param) in function.params.iter().enumerate() {
+				let top = match &param.ty {
+					Type::Option(inner) => inner,
+					ty => ty,
+				};
 				if let Some(i) = self.unsent_object(&param.ty) {
 					unsent.push((self.object_path(i), format!("p{n}")));
+				} else if let Type::Ref(Mutability::Not, inner) = top
+					&& let Type::Object(i) = **inner
+				{
+					shared.extend(self.shared_home(i, &format!("p{n}")));
 				}
 			}
 		}
@@ -3802,7 +3830,7 @@ impl Gen<'_> {
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> *mut rt::Future {{\n\tlet w = \"{name}\";\n\tlet _ = w;\n\t{}{}\n}}\n",
 				make_params.join(", "),
 				away(&name, &make_params),
-				wrap(status, "*mut rt::Future", &make)
+				shared_dispatch(&shared, &unsent, &wrap(status, "*mut rt::Future", &make))
 			));
 			if export.homed {
 				self.export(homed(&name, &make_params, "*mut rt::Future", &unsent, &self.unwind));
@@ -3847,7 +3875,7 @@ impl Gen<'_> {
 				start_params.join(", "),
 				start.name,
 				away(&start.name, &start_params),
-				wrap(status, "i32", &started)
+				shared_dispatch(&shared, &unsent, &wrap(status, "i32", &started))
 			));
 			if export.homed {
 				self.export(homed(&start.name, &start_params, "i32", &unsent, &self.unwind));
@@ -3922,9 +3950,11 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> {ret} {{\n\tlet w = \"{name}\";\n\tlet _ = w;\n\t{}{}\n}}\n",
 			params.join(", "),
 			away(&name, &params),
-			wrap(status, &ret, &format!("{body}{pins}{ending}\n\t{}{ended}{pending}{writes}\n\t{finish}", unwound(&call, &format!("{ended}{writes}"))))
+			shared_dispatch(&shared, &unsent, &wrap(status, &ret, &format!("{body}{pins}{ending}\n\t{}{ended}{pending}{writes}\n\t{finish}", unwound(&call, &format!("{ended}{writes}")))))
 		));
-		if export.homed {
+		if export.iterator_local {
+			self.export(homed_iterator(&name, &params, &ret, &unsent, &shared, &self.unwind));
+		} else if export.homed {
 			self.export(homed(&name, &params, &ret, &unsent, &self.unwind));
 		}
 	}
@@ -3975,6 +4005,10 @@ impl Gen<'_> {
 			_ => None,
 		}
 	}
+
+	fn shared_home(&self, i: usize, handle: &str) -> Option<String> {
+		self.abi.iterator_sources[i].then(|| shared_home(&self.object_path(i), handle, !self.abi.api.objects[i].sync))
+	}
 }
 
 /// The body of a C function returning `ret`, which runs `body`, statements then the value
@@ -4001,10 +4035,57 @@ fn names(params: &[String]) -> String {
 /// The value that is not `Send` the first present of `handles`, each an object's holder
 /// and a handle, stays on: its thread's record, if any is present.
 fn owner(handles: &[(String, String)]) -> String {
-	let homes: Vec<String> = (handles.iter())
-		.map(|(holder, handle)| format!("unsafe {{ rt::Object::<{holder}>::owner({handle}) }}"))
-		.collect();
-	(homes.iter().skip(1)).fold(homes[0].clone(), |chain, next| format!("{chain}.or_else(|| {next})"))
+	first_home(
+		handles
+			.iter()
+			.map(|(holder, handle)| format!("unsafe {{ rt::Object::<{holder}>::owner({handle}) }}")),
+	)
+}
+
+fn first_home(mut homes: impl Iterator<Item = String>) -> String {
+	let first = homes.next().unwrap_or_else(|| "None".to_string());
+	homes.fold(first, |chain, next| format!("{chain}.or_else(|| {next})"))
+}
+
+fn shared_home(holder: &str, handle: &str, local: bool) -> String {
+	format!("unsafe {{ rt::Object::<{holder}>::shared_home({handle}, {local}) }}")
+}
+
+/// A shared call takes one snapshot of the loan's home and runs its body there.
+fn shared_dispatch(shared: &[String], fixed: &[(String, String)], body: &str) -> String {
+	if shared.is_empty() {
+		return body.to_string();
+	}
+	let home = first_home(shared.iter().cloned());
+	let home = if fixed.is_empty() {
+		home
+	} else {
+		format!("if {}.is_some() {{ None }} else {{ {home} }}", owner(fixed))
+	};
+	format!("let home = {home};\n\tunsafe {{ rt::Thread::dispatch(home, move || {{ {body} }}) }}")
+}
+
+/// Go and Dart acquire local iterator loans on a Rust home when a source has none yet.
+fn homed_iterator(
+	name: &str,
+	params: &[String],
+	ret: &str,
+	fixed: &[(String, String)],
+	shared: &[String],
+	unwind: &str,
+) -> String {
+	let stem = crate::abi::stem(name);
+	let args = names(params);
+	let fixed = if fixed.is_empty() {
+		String::new()
+	} else {
+		format!("if {}.is_some() {{ return unsafe {{ f({args}) }}; }}\n\t", owner(fixed))
+	};
+	let home = first_home(shared.iter().cloned());
+	format!(
+		"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_homed({}) -> {ret} {{\n\t#[cfg(feature = \"kotlin\")]\n\tlet f = {unwind}_{name};\n\t#[cfg(not(feature = \"kotlin\"))]\n\tlet f = {name};\n\t{fixed}let home = {home};\n\tunsafe {{ rt::Thread::home_iterator(home, move || f({args})) }}\n}}\n",
+		params.join(", "),
+	)
 }
 
 /// The statement that runs the C function `name` taking `params` on the home that the

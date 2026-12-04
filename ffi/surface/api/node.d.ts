@@ -1047,10 +1047,13 @@ import type { LocalStepsBoxedStoredIterator } from "./LocalStepsBoxedStoredItera
 import type { LocalStepsFilteredIterator } from "./LocalStepsFilteredIterator.ts";
 import type { LocalStepsStoredIterator } from "./LocalStepsStoredIterator.ts";
 import type { StepCursor } from "./StepCursor.ts";
+import type { StepView } from "./StepView.ts";
 import type { StepWords } from "./StepWords.ts";
 export type LocalSteps = rt.Handle<"LocalSteps">;
 export declare function default$(): LocalSteps;
 export declare function pulls(self: LocalSteps): number;
+export declare function threadNumber(self: LocalSteps): rt.u64;
+export declare function view(self: LocalSteps): StepView;
 export declare function filtered(self: LocalSteps): LocalStepsFilteredIterator;
 export declare function cursor(self: LocalSteps): StepCursor;
 export declare function trace(self: LocalSteps): number;
@@ -1904,6 +1907,21 @@ export type StepCursor = rt.Handle<"StepCursor">;
 export declare function next(self: StepCursor): number | undefined;
 export declare function collect(self: StepCursor): Uint32Array;
 
+// StepView.ts
+import * as rt from "./rt.ts";
+import type { StepViewThreadsIterator } from "./StepViewThreadsIterator.ts";
+export type StepView = rt.Handle<"StepView">;
+export declare function default$(): StepView;
+export declare function threadNumber(self: StepView): rt.u64;
+export declare function threads(self: StepView): StepViewThreadsIterator;
+export { default$ as default };
+
+// StepViewThreadsIterator.ts
+import * as rt from "./rt.ts";
+export type StepViewThreadsIterator = rt.Handle<"StepViewThreadsIterator">;
+export declare function next(self: StepViewThreadsIterator): rt.u64 | undefined;
+export declare function collect(self: StepViewThreadsIterator): BigUint64Array;
+
 // StepWords.ts
 import * as rt from "./rt.ts";
 export type StepWords = rt.Handle<"StepWords">;
@@ -1913,6 +1931,7 @@ export declare function collect(self: StepWords): string[];
 // Steps.ts
 import * as rt from "./rt.ts";
 import type { StepCursor } from "./StepCursor.ts";
+import type { StepView } from "./StepView.ts";
 import type { StepWords } from "./StepWords.ts";
 import type { StepsBoxedStoredIterator } from "./StepsBoxedStoredIterator.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
@@ -1921,6 +1940,8 @@ export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
 export declare function withLent(visit: (a0: Steps) => boolean): boolean;
 export declare function pulls(self: Steps): number;
+export declare function threadNumber(self: Steps): rt.u64;
+export declare function view(self: Steps): StepView;
 export declare function filtered(self: Steps): StepsFilteredIterator;
 export declare function cursor(self: Steps): StepCursor;
 export declare function trace(self: Steps): number;
@@ -2467,6 +2488,8 @@ export declare const k_Slot_u8: rt.Kind;
 export declare const k_Spawned: rt.Kind;
 export declare const k_Stack: rt.Kind;
 export declare const k_StepCursor: rt.Kind;
+export declare const k_StepView: rt.Kind;
+export declare const k_StepView_threads_iterator: rt.Kind;
 export declare const k_StepWords: rt.Kind;
 export declare const k_Steps: rt.Kind;
 export declare const k_Steps_boxed_stored_iterator: rt.Kind;

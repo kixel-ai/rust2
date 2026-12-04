@@ -380,10 +380,40 @@ impl Thread {
 	}
 
 	/// This thread's record, if it is a home.
-	fn serving() -> Option<Arc<Thread>> {
+	pub(super) fn serving() -> Option<Arc<Thread>> {
 		HERE.try_with(|here| here.0.get().filter(|thread| thread.home).cloned())
 			.ok()
 			.flatten()
+	}
+
+	/// Run a shared call on its source's home, if it has one.
+	/// # Safety
+	/// What `f` captures may be used on that home while this waits.
+	pub unsafe fn dispatch<R>(home: Option<Arc<Self>>, f: impl FnOnce() -> R) -> R {
+		let Some(home) = home else { return f() };
+		let result = if home.away() {
+			// SAFETY: `away` found a Rust-owned home, and the caller supplies `f`.
+			unsafe { home.run(f) }
+		} else {
+			f()
+		};
+		Self::let_go(home);
+		result
+	}
+
+	/// Acquire an iterator on its source's home, the current home, or a new one.
+	/// # Safety
+	/// What `f` captures may be used on the selected home while this waits.
+	pub unsafe fn home_iterator<R>(home: Option<Arc<Self>>, f: impl FnOnce() -> R) -> R {
+		if let Some(home) = home.or_else(Self::serving) {
+			// SAFETY: the caller's contract.
+			return unsafe { Self::dispatch(Some(home), f) };
+		}
+		let home = Self::home();
+		// SAFETY: the home is Rust-owned and the caller supplies `f`.
+		let result = unsafe { home.run(f) };
+		Self::release(home);
+		result
 	}
 
 	/// Wait until `done`, running each job queued for `home`, this thread, meanwhile:

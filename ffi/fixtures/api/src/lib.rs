@@ -2712,9 +2712,7 @@ impl Local {
 	/// Which thread it lives on, numbered from 1 in the order each first asked.
 	pub fn thread_number(&self) -> u64 {
 		self.here();
-		static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-		thread_local!(static NUMBER: u64 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-		NUMBER.with(|number| *number)
+		thread_number()
 	}
 
 	/// Whether this runs on its own thread, which every use of it must.
@@ -4800,6 +4798,13 @@ pub struct Steps {
 	trace: u32,
 	stored: ValueSteps,
 	words: Vec<String>,
+	view: StepView,
+}
+
+fn thread_number() -> u64 {
+	static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+	thread_local!(static NUMBER: u64 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+	NUMBER.with(|number| *number)
 }
 
 impl Steps {
@@ -4811,6 +4816,16 @@ impl Steps {
 	/// The number of times the filter checked an item.
 	pub fn pulls(&self) -> u32 {
 		self.pulls.get()
+	}
+
+	/// Which Rust thread ran this shared call.
+	pub fn thread_number(&self) -> u64 {
+		thread_number()
+	}
+
+	/// The view this source lends shared.
+	pub fn view(&self) -> &StepView {
+		&self.view
 	}
 
 	/// A filter that checks each item only when the caller asks for it.
@@ -4855,6 +4870,24 @@ impl Steps {
 	pub fn words(&mut self, words: Vec<String>) -> StepWords<'_> {
 		self.words = words;
 		StepWords(self.words.iter())
+	}
+}
+
+/// A view that is itself `Sync` and can be lent by a thread-local source.
+#[derive(Default)]
+pub struct StepView {
+	_private: u8,
+}
+
+impl StepView {
+	/// Which Rust thread ran this shared call.
+	pub fn thread_number(&self) -> u64 {
+		thread_number()
+	}
+
+	/// Each item reports the Rust thread that advanced the iterator.
+	pub fn threads(&self) -> impl Iterator<Item = u64> + '_ {
+		std::iter::once_with(|| self.thread_number())
 	}
 }
 

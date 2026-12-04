@@ -2912,7 +2912,7 @@ impl<'a> Gen<'a> {
 	/// and a receiver, or else a function of the package.
 	fn function(&mut self, function: &Function, owner: Option<&Ty>, owner_ty: Option<&Type>) -> Method {
 		let abi = self.abi;
-		let export = abi.export(function, owner).on_home();
+		let export = abi.export(function, owner).on_moving_thread();
 		let c_name = export.call.name.clone();
 		let owner_c = match owner {
 			Some(Ty::Struct(n) | Ty::Enum(n) | Ty::Handle { name: n, .. }) => Some(n.clone()),

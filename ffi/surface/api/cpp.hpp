@@ -682,6 +682,8 @@ namespace api {
 		static Steps default_();
 		template <class F0> static bool with_lent(F0 &&visit);
 		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
+		RUST2_FFI_CALLABLE ::api::StepView view() const;
 		RUST2_FFI_CALLABLE ::api::Steps_filtered_iterator filtered() const;
 		RUST2_FFI_CALLABLE ::api::StepCursor cursor();
 		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
@@ -690,11 +692,20 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Steps_boxed_stored_iterator boxed_stored();
 		RUST2_FFI_CALLABLE ::api::StepWords words(const ::api::items<::api::view> &words);
 	};
+	class RUST2_FFI_CONSUMABLE StepView {
+		RUST2_FFI_UNCONSUMED StepView(StepView &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		StepView &operator=(StepView &&other) noexcept = default;
+		static StepView default_();
+		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
+		RUST2_FFI_CALLABLE ::api::StepView_threads_iterator threads() const;
+	};
 	class RUST2_FFI_CONSUMABLE LocalSteps {
 		RUST2_FFI_UNCONSUMED LocalSteps(LocalSteps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		LocalSteps &operator=(LocalSteps &&other) noexcept = default;
 		static LocalSteps default_();
 		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
+		RUST2_FFI_CALLABLE ::api::StepView view() const;
 		RUST2_FFI_CALLABLE ::api::LocalSteps_filtered_iterator filtered() const;
 		RUST2_FFI_CALLABLE ::api::StepCursor cursor();
 		RUST2_FFI_CALLABLE ::std::uint32_t trace() const;
@@ -921,6 +932,12 @@ namespace api {
 		Steps_boxed_stored_iterator &operator=(Steps_boxed_stored_iterator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> next();
 		RUST2_FFI_CONSUMES ::std::vector<::std::uint32_t> collect() &&;
+	};
+	class RUST2_FFI_CONSUMABLE StepView_threads_iterator {
+		RUST2_FFI_UNCONSUMED StepView_threads_iterator(StepView_threads_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		StepView_threads_iterator &operator=(StepView_threads_iterator &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::uint64_t> collect() &&;
 	};
 	class RUST2_FFI_CONSUMABLE LocalSteps_filtered_iterator {
 		RUST2_FFI_UNCONSUMED LocalSteps_filtered_iterator(LocalSteps_filtered_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -2795,6 +2812,7 @@ namespace api {
 	class Token;
 	class Stack;
 	class Steps;
+	class StepView;
 	class LocalSteps;
 	class Refusal;
 	class Fault;
@@ -2835,6 +2853,7 @@ namespace api {
 	class Steps_filtered_iterator;
 	class Steps_stored_iterator;
 	class Steps_boxed_stored_iterator;
+	class StepView_threads_iterator;
 	class LocalSteps_filtered_iterator;
 	class LocalSteps_stored_iterator;
 	class LocalSteps_boxed_stored_iterator;

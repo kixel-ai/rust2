@@ -1560,6 +1560,39 @@ func (panicking) Log(uint8, string) bool {
 	panic("a log failed")
 }
 
+func iteratorHome() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	steps := api.StepsDefault()
+	defer func() { ok(steps.Close()) }()
+	caller := must(steps.ThreadNumber())
+	filter := must(steps.Filtered())
+	home := must(steps.ThreadNumber())
+	check(home != caller, "iterator acquisition picked a Rust home")
+	view := must(steps.View())
+	defer func() { ok(view.Close()) }()
+	threads := must(view.Threads())
+
+	done := make(chan struct{})
+	go func() {
+		// The acquiring goroutine still owns its OS thread.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer close(done)
+		item := must(filter.Next())
+		check(item != nil && *item == 1, "iterator advances from a different OS thread")
+		check(must(steps.Pulls()) == 1, "the source sees the iterator's effect")
+		ok(filter.Close())
+		check(must(view.ThreadNumber()) == home, "the derived loan keeps the source home")
+		check(slices.Equal(must(threads.Collect()), []uint64{home}), "collect uses the same Rust home")
+		ok(threads.Close())
+		after := must(steps.ThreadNumber())
+		check(after != home && after != caller, "dispatch returned to the second OS thread")
+	}()
+	<-done
+	check(must(steps.ThreadNumber()) == caller, "dispatch returned to the acquiring OS thread")
+}
+
 func main() {
 	switch {
 	case len(os.Args) < 2:
@@ -1576,6 +1609,8 @@ func main() {
 		closures()
 	case os.Args[1] == "checks":
 		checks()
+	case os.Args[1] == "iterator home":
+		iteratorHome()
 	default:
 		broken(os.Args[1])
 	}

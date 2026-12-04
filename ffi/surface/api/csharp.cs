@@ -2087,6 +2087,8 @@ namespace Api {
 		public static Steps Default();
 		public static bool WithLent(Func<Steps, bool> visit);
 		public uint Pulls();
+		public ulong ThreadNumber();
+		public StepView View();
 		public StepsFilteredIterator Filtered();
 		public StepCursor Cursor();
 		public uint Trace();
@@ -2095,9 +2097,16 @@ namespace Api {
 		public StepsBoxedStoredIterator BoxedStored();
 		public StepWords Words(Str[] words);
 	}
+	public sealed unsafe partial class StepView : RustObject {
+		public static StepView Default();
+		public ulong ThreadNumber();
+		public StepViewThreadsIterator Threads();
+	}
 	public sealed unsafe partial class LocalSteps : RustObject {
 		public static LocalSteps Default();
 		public uint Pulls();
+		public ulong ThreadNumber();
+		public StepView View();
 		public LocalStepsFilteredIterator Filtered();
 		public StepCursor Cursor();
 		public uint Trace();
@@ -2340,6 +2349,10 @@ namespace Api {
 	public sealed unsafe partial class StepsBoxedStoredIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
+	}
+	public sealed unsafe partial class StepViewThreadsIterator : RustObject {
+		public ulong? Next();
+		public ulong[] Collect();
 	}
 	public sealed unsafe partial class LocalStepsFilteredIterator : RustObject {
 		public uint? Next();

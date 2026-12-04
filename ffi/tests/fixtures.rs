@@ -4569,7 +4569,16 @@ fn api_dart() {
 		&[],
 	);
 	run(&mut dart_run(&targets, &[]));
-	for case in ["checks", "futures", "owned", "closed", "bytes", "bounds", "leaf"] {
+	for case in [
+		"checks",
+		"futures",
+		"owned",
+		"closed",
+		"bytes",
+		"bounds",
+		"leaf",
+		"iterator home",
+	] {
 		run(&mut dart_run(&exe, &[case]));
 	}
 	// The protocol scripts, through `tests/protocol.dart`.
@@ -5276,6 +5285,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	run(Command::new(&exe).arg("bytes"));
 	run(Command::new(&exe).arg("closures"));
 	run(Command::new(&exe).arg("checks"));
+	run(Command::new(&exe).arg("iterator home"));
 	for (case, message) in [
 		(
 			"lent moved",

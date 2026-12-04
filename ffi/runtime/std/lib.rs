@@ -29,6 +29,7 @@
 )]
 
 use std::cell::UnsafeCell;
+use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::ops::{Deref, DerefMut};
@@ -1368,6 +1369,7 @@ trait Lends: Send + Sync {
 	fn hold(&self, epoch: usize, local: bool, column: &mut usize, level: u32) -> Result<u64, Status>;
 	/// End what [`Self::hold`] took.
 	fn unhold(&self, local: bool, column: usize, level: u32, listed: u64);
+	fn source(&self) -> Source<'_>;
 }
 
 impl<T: Send> Lends for Object<T> {
@@ -1393,6 +1395,47 @@ impl<T: Send> Lends for Object<T> {
 		match local {
 			true => self.release_local(column, level, listed),
 			false => self.release(column, level, listed),
+		}
+	}
+
+	fn source(&self) -> Source<'_> {
+		Object::source(self)
+	}
+}
+
+struct Source<'a> {
+	borrow: &'a Borrow,
+	owner: Option<&'a Arc<Thread>>,
+	lender: Option<&'a Lender>,
+}
+
+impl Source<'_> {
+	fn address(&self) -> usize {
+		std::ptr::from_ref(self.borrow) as usize
+	}
+}
+
+/// The Rust homes of sources with live local iterator loans, counted by loan.
+static ITERATOR_HOMES: StaticMutex<BTreeMap<usize, (Arc<Thread>, usize)>> = StaticMutex::new(BTreeMap::new());
+
+/// Home routing for a retained shared iterator borrow. Dropped before its borrow guard,
+/// which keeps these source addresses alive.
+pub struct IteratorHome(Vec<usize>);
+
+impl Drop for IteratorHome {
+	fn drop(&mut self) {
+		if self.0.is_empty() {
+			return;
+		}
+		let mut homes = ITERATOR_HOMES.lock().unwrap_or_else(|e| e.into_inner());
+		for address in &self.0 {
+			let std::collections::btree_map::Entry::Occupied(mut entry) = homes.entry(*address) else {
+				unreachable!("the iterator loan registered its source");
+			};
+			entry.get_mut().1 -= 1;
+			if entry.get().1 == 0 {
+				Thread::let_go(entry.remove().0);
+			}
 		}
 	}
 }
@@ -1444,6 +1487,60 @@ unsafe impl<T: Send> Send for Object<T> {}
 unsafe impl<T: Send> Sync for Object<T> {}
 
 impl<T> Object<T> {
+	fn source(&self) -> Source<'_> {
+		Source {
+			borrow: &self.borrow,
+			owner: self.owner.as_ref(),
+			lender: self.lender.as_ref(),
+		}
+	}
+
+	fn sources(&self, local: bool) -> impl Iterator<Item = (Source<'_>, bool)> {
+		std::iter::successors(Some((self.source(), local)), |(source, _)| {
+			source.lender.map(|lender| (lender.handle.source(), lender.local))
+		})
+	}
+
+	/// Route shared calls to the source's own thread or the home of an active iterator loan.
+	/// # Safety
+	/// `handle` is null or a live handle of this type, and `local` is how the glue borrows it.
+	pub unsafe fn shared_home(handle: *const c_void, local: bool) -> Option<Arc<Thread>> {
+		// SAFETY: the caller keeps the handle and its lenders alive.
+		let object = unsafe { handle.cast::<Self>().as_ref() }?;
+		object.sources(local).find_map(|(source, local)| {
+			source.owner.cloned().or_else(|| {
+				if !local || source.borrow.state.load(Ordering::Acquire) == 0 {
+					return None;
+				}
+				let homes = ITERATOR_HOMES.lock().unwrap_or_else(|e| e.into_inner());
+				homes.get(&source.address()).map(|(home, _)| home.clone())
+			})
+		})
+	}
+
+	/// Keep the acquired shared loan on the current Rust home until the iterator ends it.
+	/// # Safety
+	/// `handle` is a live handle of this type, already held by a shared guard that outlives
+	/// the returned guard. `local` is how that shared guard borrowed it.
+	pub unsafe fn iterator_home(handle: *const c_void, local: bool, what: &str) -> IteratorHome {
+		let Some(home) = Thread::serving() else {
+			return IteratorHome(Vec::new());
+		};
+		// SAFETY: the source and its lenders live as long as the shared guard.
+		let object = unsafe { Self::get(handle, what) };
+		let addresses: Vec<_> = object
+			.sources(local)
+			.filter(|(_, local)| *local)
+			.map(|(source, _)| source.address())
+			.collect();
+		let mut homes = ITERATOR_HOMES.lock().unwrap_or_else(|e| e.into_inner());
+		for &address in &addresses {
+			// The existing shared borrow permits local guards only on this thread.
+			homes.entry(address).or_insert_with(|| (home.clone(), 0)).1 += 1;
+		}
+		IteratorHome(addresses)
+	}
+
 	/// A new handle owning `value`, which may outlive any borrow, so `value` holds none.
 	pub fn new(value: T) -> *const c_void
 	where

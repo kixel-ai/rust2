@@ -1471,6 +1471,8 @@ class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
+	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
+	fun view(): api.StepView
 	fun filtered(): api.StepsFilteredIterator
 	fun cursor(): api.StepCursor
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
@@ -1483,9 +1485,19 @@ class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic fun withLent(visit: (api.Steps) -> kotlin.Boolean): kotlin.Boolean
 	}
 }
+class StepView internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
+	fun threads(): api.StepViewThreadsIterator
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.StepView
+	}
+}
 class LocalSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
+	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
+	fun view(): api.StepView
 	fun filtered(): api.LocalStepsFilteredIterator
 	fun cursor(): api.StepCursor
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
@@ -1749,6 +1761,11 @@ class StepsBoxedStoredIterator internal constructor(raw: Long, lent: Boolean = f
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
+class StepViewThreadsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.ULong?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.ULongArray
 }
 class LocalStepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()

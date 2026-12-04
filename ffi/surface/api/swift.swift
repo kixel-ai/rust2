@@ -1499,6 +1499,8 @@ public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Steps
 	@inlinable public static func withLent(_ visit: @Sendable (inout Steps) -> Swift.Bool) -> Swift.Bool
 	@inlinable public func pulls() throws -> Swift.UInt32
+	@inlinable public func threadNumber() throws -> Swift.UInt64
+	@inlinable public func view() throws -> StepView
 	@inlinable public func filtered() throws -> StepsFilteredIterator
 	@inlinable public mutating func cursor() throws -> StepCursor
 	@inlinable public func trace() throws -> Swift.UInt32
@@ -1507,9 +1509,16 @@ public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func boxedStored() throws -> StepsBoxedStoredIterator
 	@inlinable public mutating func words(_ words: [Swift.String]) throws -> StepWords
 }
+public struct StepView: ~Copyable, @unchecked Sendable {
+	@inlinable public static func `default`() -> StepView
+	@inlinable public func threadNumber() throws -> Swift.UInt64
+	@inlinable public func threads() throws -> StepViewThreadsIterator
+}
 public struct LocalSteps: ~Copyable {
 	@inlinable public static func `default`() -> LocalSteps
 	@inlinable public func pulls() throws -> Swift.UInt32
+	@inlinable public func threadNumber() throws -> Swift.UInt64
+	@inlinable public func view() throws -> StepView
 	@inlinable public func filtered() throws -> LocalStepsFilteredIterator
 	@inlinable public mutating func cursor() throws -> StepCursor
 	@inlinable public func trace() throws -> Swift.UInt32
@@ -1728,6 +1737,10 @@ public struct StepsStoredIterator: ~Copyable, @unchecked Sendable {
 public struct StepsBoxedStoredIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
+}
+public struct StepViewThreadsIterator: ~Copyable {
+	@inlinable public mutating func next() throws -> Swift.UInt64?
+	@inlinable public consuming func collect() throws -> [Swift.UInt64]
 }
 public struct LocalStepsFilteredIterator: ~Copyable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?

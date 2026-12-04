@@ -1350,6 +1350,31 @@ void broken(String which) {
   }
 }
 
+void iteratorHome() {
+  final steps = api.Steps.default_();
+  final filter = steps.filtered();
+  final home = steps.threadNumber();
+  final view = steps.view();
+  final threads = view.threads();
+  check(filter.next() == 1, 'the iterator advances on its Rust home');
+  check(steps.pulls() == 1, 'the source sees the iterator effect');
+  filter.close();
+  check(view.threadNumber() == home, 'the derived loan keeps the source home');
+  check(threads.collect().single == home, 'collect uses the same Rust home');
+  threads.close();
+  view.close();
+  steps.close();
+
+  final local = api.LocalSteps.default_();
+  final existing = local.threadNumber();
+  final localView = local.view();
+  final localThreads = localView.threads();
+  check(localThreads.collect().single == existing, 'a lender reuses its existing Rust home');
+  localThreads.close();
+  localView.close();
+  local.close();
+}
+
 Future<void> main(List<String> args) async {
   switch (args) {
     case []:
@@ -1368,6 +1393,8 @@ Future<void> main(List<String> args) async {
       bounds();
     case ['leaf']:
       await leaf();
+    case ['iterator home']:
+      iteratorHome();
     case [final which]:
       broken(which);
     default:

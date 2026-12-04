@@ -1712,6 +1712,8 @@ final class Steps extends _Object {
 	factory Steps.default_();
 	static bool withLent(bool Function(Steps) visit);
 	int pulls();
+	U64 threadNumber();
+	StepView view();
 	StepsFilteredIterator filtered();
 	StepCursor cursor();
 	int trace();
@@ -1720,9 +1722,16 @@ final class Steps extends _Object {
 	StepsBoxedStoredIterator boxedStored();
 	StepWords words(List<String> words);
 }
+final class StepView extends _Object {
+	factory StepView.default_();
+	U64 threadNumber();
+	StepViewThreadsIterator threads();
+}
 final class LocalSteps extends _Object {
 	factory LocalSteps.default_();
 	int pulls();
+	U64 threadNumber();
+	StepView view();
 	LocalStepsFilteredIterator filtered();
 	StepCursor cursor();
 	int trace();
@@ -1944,6 +1953,10 @@ final class StepsStoredIterator extends _Object {
 final class StepsBoxedStoredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
+}
+final class StepViewThreadsIterator extends _Object {
+	U64? next();
+	List<U64> collect();
 }
 final class LocalStepsFilteredIterator extends _Object {
 	int? next();

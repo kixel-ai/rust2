@@ -1391,7 +1391,9 @@ func (self *LocalSteps) Filtered() (*LocalStepsFilteredIterator, error)
 func (self *LocalSteps) Pulls() (uint32, error)
 func (self *LocalSteps) Store(left uint32) error
 func (self *LocalSteps) Stored() (*LocalStepsStoredIterator, error)
+func (self *LocalSteps) ThreadNumber() (uint64, error)
 func (self *LocalSteps) Trace() (uint32, error)
+func (self *LocalSteps) View() (*StepView, error)
 func (self *LocalSteps) Words(words []string) (*StepWords, error)
 type LocalStepsBoxedStoredIterator struct {
 	Handle_ *p_rt.Handle_
@@ -2123,6 +2125,19 @@ type StepCursor struct {
 func (self *StepCursor) Close() error
 func (self *StepCursor) Collect() ([]uint32, error)
 func (self *StepCursor) Next() (*uint32, error)
+type StepView struct {
+	Handle_ *p_rt.Handle_
+}
+func StepViewDefault() *StepView
+func (self *StepView) Close() error
+func (self *StepView) ThreadNumber() (uint64, error)
+func (self *StepView) Threads() (*StepViewThreadsIterator, error)
+type StepViewThreadsIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *StepViewThreadsIterator) Close() error
+func (self *StepViewThreadsIterator) Collect() ([]uint64, error)
+func (self *StepViewThreadsIterator) Next() (*uint64, error)
 type StepWords struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2140,7 +2155,9 @@ func (self *Steps) Filtered() (*StepsFilteredIterator, error)
 func (self *Steps) Pulls() (uint32, error)
 func (self *Steps) Store(left uint32) error
 func (self *Steps) Stored() (*StepsStoredIterator, error)
+func (self *Steps) ThreadNumber() (uint64, error)
 func (self *Steps) Trace() (uint32, error)
+func (self *Steps) View() (*StepView, error)
 func (self *Steps) Words(words []string) (*StepWords, error)
 type StepsBoxedStoredIterator struct {
 	Handle_ *p_rt.Handle_
