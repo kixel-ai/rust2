@@ -22,9 +22,11 @@ import struct
 import sys
 import sysconfig
 import threading
+import typing
 import weakref
 
 import api
+import rust2_std
 
 # A free-threaded CPython runs the module with the GIL off: one that turned it back on to
 # import it would run every thread of `threads` one at a time.
@@ -999,6 +1001,36 @@ async def on_loop():
 	await settle()
 	check(wakes == [1], "wakes on the loop's thread call the waker once")
 	await channel.recv()
+
+	# Another export's `Waker`, whose node this one's extension does not know, wakes through
+	# the C waker its node's `std_waker` gives; anything else with a node is no `Waker`.
+	class Foreign:
+		def __init__(self, node: typing.Any, waker: typing.Any) -> None:
+			self.node, self.waker = node, waker
+
+		def wake(self) -> None:
+			self.node.wake()
+
+		def std_waker(self) -> object:
+			return self.waker(self.node)
+
+	check(api.Waker is rust2_std.Waker and api.Duration is rust2_std.Duration, "the module's std types are rust2_std's")
+	returned = api.Waiter.new(api.Waker(lambda: wakes.append(3))).waker()
+	for node in (api.Waker(lambda: wakes.append(2))._node, returned._node):
+		foreign = object.__new__(rust2_std.Waker)
+		foreign._node = Foreign(node, lambda node: node.std_waker())
+		channel.notify(foreign)
+		channel.send(b"foreign")
+		await channel.recv()
+	await settle()
+	check(sorted(wakes[1:]) == [2, 3], "another export's waker wakes through its own library")
+	node.std_waker()
+	foreign._node = Foreign(node, lambda node: object())
+	try:
+		channel.notify(foreign)
+		check(False, "a node with no C waker is no Waker")
+	except TypeError as e:
+		check("expected Waker" in str(e), str(e))
 
 	# Many receives, each woken once from the loop's thread or another, while both wake.
 	channels = [api.Channel.new() for _ in range(64)]

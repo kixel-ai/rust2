@@ -434,7 +434,7 @@ fn api() -> &'static Api {
 		// which its step finds as it left it.
 		let python_dir = scratch().join("api").join("python");
 		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
-		step::copy(&out.join("python").join("api.py"), &python_dir.join("api.py"));
+		copy_python(&out, "api", &python_dir);
 		// The shared library Kotlin and Dart load.
 		let built = build(&target, "kotlin,dart");
 		let native = String::from_utf8_lossy(&built.stderr)
@@ -2536,8 +2536,16 @@ fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
 	#[cfg(not(windows))]
 	assert_only_entries(&built.join("debug").join(PYTHON_LIB), &["PyModExport__api"]);
 	step::copy(&built.join("debug").join(PYTHON_LIB), &dir.join(PYTHON_LIB));
-	step::copy(&api.out.join("python").join("api.py"), &dir.join("api.py"));
+	copy_python(&api.out, "api", &dir);
 	dir
+}
+
+/// The export `out`'s Python module `name`, copied into `dir` beside the `rust2_std` it
+/// imports, as the export writes them.
+fn copy_python(out: &Path, name: &str, dir: &Path) {
+	let module = format!("{name}.py");
+	step::copy(&out.join("python").join(&module), &dir.join(&module));
+	step::mirror(&out.join("python").join("rust2_std"), &dir.join("rust2_std"));
 }
 
 /// `cmd` without the sysconfig settings a Nix shell exports for its own CPython, so
@@ -2695,6 +2703,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	// refuses to load it.
 	let mismatched = dir.with_file_name(format!("{}-mismatched", dir.file_name().unwrap().display()));
 	step::copy(&dir.join(PYTHON_LIB), &mismatched.join(PYTHON_LIB));
+	step::mirror(&dir.join("rust2_std"), &mismatched.join("rust2_std"));
 	let source = std::fs::read_to_string(dir.join("api.py")).unwrap();
 	let at = source
 		.find("_n.contract() != 0x")
@@ -2849,7 +2858,7 @@ fn api_py_types() {
 	let dir = scratch().join("api").join("python-types");
 	let module = dir.join("api.py");
 	let caller = dir.join("api_types.py");
-	step::copy(&api().out.join("python").join("api.py"), &module);
+	copy_python(&api().out, "api", &dir);
 	step::copy(&manifest_dir().join("tests").join("api_types.py"), &caller);
 	run(
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
@@ -8250,10 +8259,7 @@ fn leaf_profile() {
 		let lib = shared("leaf_profile");
 		let module = package.join("python").join(check);
 		step::copy(&target.join(dir).join(&lib), &module.join(&lib));
-		step::copy(
-			&out.join("python").join("leaf_profile.py"),
-			&module.join("leaf_profile.py"),
-		);
+		copy_python(&out, "leaf_profile", &module);
 		let proven = String::from_utf8_lossy(&built.stdout).lines().any(|line| {
 			let message: serde_json::Value = serde_json::from_str(line).unwrap();
 			message["reason"] == "build-script-executed"

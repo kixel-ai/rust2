@@ -1343,8 +1343,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
-	let module = format!("{name}.py");
-	step::copy(&out.join("python").join(&module), &python.join(&module));
+	super::copy_python(&out, name, &python);
 	let built = build(&target, "kotlin,dart");
 	let native = String::from_utf8_lossy(&built.stderr)
 		.lines()

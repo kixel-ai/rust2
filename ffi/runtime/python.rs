@@ -2784,10 +2784,76 @@ pub fn waker_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::Waker> {
 		// SAFETY: a `Returned`, which holds its waker until deallocated.
 		rt::Waker::lower(unsafe { (*returned_obj(node)).waker.clone() })
 	} else {
-		return expected_named(obj, "Waker");
+		foreign_waker(obj, node)?
 	};
 	s.nodes.push(waker);
 	Ok(waker)
+}
+
+static STD_WAKER_ATTR: Key = Key::new(c"std_waker");
+
+/// The name of the capsule a `Waker`'s node gives from `std_waker()`, which every rust2
+/// export's extension takes: a new C waker of the std ABI they share, which its taker owns.
+const STD_WAKER: &CStr = c"rust2_std.waker";
+
+/// The waker of `node`, another rust2 export's node of the `Waker` `obj`, taken from the
+/// capsule its `std_waker()` gives, so it wakes through that export's library.
+fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
+	// SAFETY: the thread is attached, and `node` is live.
+	let Ok(method) = (unsafe { Obj::new(PyObject_GetAttr(node, STD_WAKER_ATTR.get()?)) }) else {
+		// SAFETY: the thread is attached.
+		unsafe { PyErr_Clear() };
+		return expected_named(obj, "Waker");
+	};
+	let capsule = call_py(method.ptr(), vec![])?;
+	// SAFETY: the thread is attached, and `capsule` is live.
+	let given = unsafe { PyCapsule_GetPointer(capsule.ptr(), STD_WAKER.as_ptr()) }.cast::<rt::Waker>();
+	if given.is_null() {
+		// SAFETY: the thread is attached.
+		unsafe { PyErr_Clear() };
+		return expected_named(obj, "Waker");
+	}
+	// SAFETY: a capsule of this name holds a C waker, which taking leaves without functions, so
+	// its destructor releases nothing.
+	unsafe {
+		let waker = given.read();
+		given.write(rt::Waker {
+			wake: None,
+			drop: None,
+			data: null_mut(),
+		});
+		Ok(waker)
+	}
+}
+
+/// `waker` in a capsule of the name [`STD_WAKER`], which releases it unless another export's
+/// extension takes it first.
+fn std_waker_out(waker: rt::Waker) -> *mut PyObject {
+	let boxed = Box::into_raw(Box::new(waker));
+	// SAFETY: the thread is attached; the capsule owns `boxed`, which its destructor frees.
+	match unsafe { Obj::new(PyCapsule_New(boxed.cast(), STD_WAKER.as_ptr(), Some(std_waker_free))) } {
+		Ok(capsule) => capsule.into_ptr(),
+		Err(Raised) => {
+			// SAFETY: no capsule took it.
+			unsafe { Box::from_raw(boxed).release() };
+			null_mut()
+		}
+	}
+}
+
+unsafe extern "C" fn std_waker_free(capsule: *mut PyObject) {
+	// SAFETY: Python calls it once, on a capsule `std_waker_out` made.
+	unsafe {
+		let boxed = Box::from_raw(PyCapsule_GetPointer(capsule, STD_WAKER.as_ptr()).cast::<rt::Waker>());
+		boxed.release();
+	}
+}
+
+/// `std_waker()`: a new C waker of the node, in a capsule any rust2 export's extension takes.
+unsafe extern "C" fn node_std_waker(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
+	// SAFETY: Python calls it on a `Node`.
+	let node = unsafe { (*node_obj(obj)).node.as_ref() }.expect("a live node");
+	std_waker_out(node.give())
 }
 
 /// What an awaitable Rust polls shares with the callable its task calls once it ends.
@@ -2986,6 +3052,12 @@ pub unsafe fn waker_out(waker: rt::Waker) -> R<Obj> {
 		}
 		Ok(obj)
 	}
+}
+
+/// `std_waker()`: a new C waker of the waker Rust returned, as [`node_std_waker`] gives.
+unsafe extern "C" fn returned_std_waker(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
+	// SAFETY: Python calls it on a live `Returned`.
+	std_waker_out(rt::Waker::lower(unsafe { (*returned_obj(obj)).waker.clone() }))
 }
 
 unsafe extern "C" fn returned_wake(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
@@ -3364,13 +3436,18 @@ static QUEUE_METHODS: Methods<5> = Methods::new([
 	END,
 ]);
 
-static NODE_METHODS: Methods<3> = Methods::new([
+static NODE_METHODS: Methods<4> = Methods::new([
 	noargs(c"token", node_token),
 	noargs(c"wake", node_wake_py),
+	noargs(c"std_waker", node_std_waker),
 	END,
 ]);
 
-static RETURNED_METHODS: Methods<2> = Methods::new([noargs(c"wake", returned_wake), END]);
+static RETURNED_METHODS: Methods<3> = Methods::new([
+	noargs(c"wake", returned_wake),
+	noargs(c"std_waker", returned_std_waker),
+	END,
+]);
 
 static REGISTER: Methods<2> = Methods::new([method(c"_register", register), END]);
 

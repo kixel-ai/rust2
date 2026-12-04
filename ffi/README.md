@@ -1221,7 +1221,13 @@ caller imports it with no ignores.
   error of a `Result`'s `Err`.
 - A **waker** is a `Waker(callback)`, which Rust may wake from any thread, calling
   `callback` on its event loop; `wake()` wakes it from any thread. One Rust returns is a
-  `Waker` too, which wakes through Rust and drops with its last reference.
+  `Waker` too, which wakes through Rust and drops with its last reference. Any export takes
+  another's: its node gives `std_waker()`, a capsule of a new `std_waker`, which wakes and
+  drops through the library that made it.
+- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, and each record's base are
+  the `rust2_std` package's, the PyPI project `rust2-std`, which every export's module
+  imports and re-exports, so two exports in one program agree on them. Its `ABI` is the
+  library's std ABI, and each module refuses another at import with an `ImportError`.
 - **The contract** is checked when the module imports, before any other call: a Python
   file and a library from different builds raise `ImportError`.
 
@@ -1833,7 +1839,8 @@ agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](r
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs),
+[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
+Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include
