@@ -20,7 +20,7 @@ cp -R "$swift/package" "$work/$module"
 (cd "$work/$module" && unzip -q "$swift/${module}FFI.xcframework.zip")
 # The std package as the checkout makes it, never a published one, in the directory whose name
 # SwiftPM gives it, its repository's.
-std=$(python3 -I "$here/package.py" std --out "$work/std" | grep '/swift/')
+std=$(python3 -I "$here/package.py" std --language swift --out "$work/std")
 tar -xzf "$std" -C "$work"
 python3 -I "$here/package.py" swift-local --state "$swift/swift.json" --package "$work/$module" \
     --framework "$work/$module/${module}FFI.xcframework" --std "$work/rust2-std-swift"

@@ -282,4 +282,8 @@ jobs:
           # A rerun whose branch already holds this package, but no tag, commits nothing.
           git diff --cached --quiet || git commit --quiet -m "rust2-std for Swift $version"
           git tag "$version"
-          git push --quiet --atomic origin HEAD:refs/heads/main "refs/tags/$version"
+          # main follows the newest version only: a rerun of an older one pushes just its tag.
+          newest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          refs=("refs/tags/$version")
+          [[ "$newest" != "$version" ]] || refs+=(HEAD:refs/heads/main)
+          git push --quiet --atomic origin "${refs[@]}"

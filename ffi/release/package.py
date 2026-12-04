@@ -1406,7 +1406,7 @@ def std_published(repo):
     this checkout's version up to the next ABI's. One std.yml has not published, as while it is
     queued or after it failed, would leave the export's package uninstallable, so none in range
     fails. A newer one serves, since std.yml's queue may skip a version a later push replaced."""
-    return [std_published_c(repo), std_published_python()]
+    return [std_published_c(repo), std_published_python(), std_published_swift()]
 
 
 def std_published_c(repo):
@@ -1449,6 +1449,18 @@ def std_published_python():
             return f"{STD_PYTHON} {found.group(1)} on PyPI"
     raise SystemExit(f"PyPI holds no {STD_PYTHON} from {version} below {std_requirement(version)[1]}, which this "
                      f"export's wheels require: re-run the failed std.yml run on rust2's main, then this one")
+
+
+def std_published_swift():
+    """The Swift std package's tag in its repository that a tagged export's Package.swift takes."""
+    version = std_version("swift")
+    low, high = (version_key(v) for v in std_requirement(version))
+    listing = output("git", "ls-remote", "--tags", f"https://github.com/{STD_SWIFT_REPO}.git")
+    for tag in sorted({line.split("refs/tags/", 1)[1].removesuffix("^{}") for line in listing.splitlines() if "refs/tags/" in line}):
+        if SEMVER.fullmatch(tag) and low <= version_key(tag) < high:
+            return f"{STD_SWIFT_REPO} {tag}"
+    raise SystemExit(f"{STD_SWIFT_REPO} holds no tag from {version} below {std_requirement(version)[1]}, which this "
+                     f"export's Swift package requires: re-run the failed std.yml run on rust2's main, then this one")
 
 
 def std_pypi(wheel):
@@ -1546,8 +1558,11 @@ def std_swift(out):
             (root / license).write_bytes((ROOT / license).read_bytes().replace(b"\r\n", b"\n"))
         # std.h's module, by the path an export's header includes it at, which SwiftPM adds to
         # the search path of each target depending on the package, so that header shares it.
+        modulemap = (RUNTIME / "module.modulemap").read_text(encoding="utf-8")
+        if '\theader "std.h"\n' not in modulemap:
+            raise SystemExit(f"{RUNTIME / 'module.modulemap'} declares no header \"std.h\" to move under rust2/")
         (root / "Sources/CRust2Std/include/module.modulemap").write_text(
-            "module CRust2Std {\n    header \"rust2/std.h\"\n    export *\n}\n", newline="\n", encoding="utf-8")
+            modulemap.replace('\theader "std.h"\n', '\theader "rust2/std.h"\n'), newline="\n", encoding="utf-8")
         # SwiftPM builds a C target from at least one source.
         (root / "Sources/CRust2Std/std.c").write_text("// std.h declares types alone.\n", newline="\n", encoding="utf-8")
         platforms = ", ".join(f'.{SWIFTPM_PLATFORMS[p]}("{v}")' for p, v in SWIFT_PLATFORMS.items())
@@ -5412,8 +5427,8 @@ def main():
     action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
                         "or published if it holds the recorded files")
     action.add_argument("--version", help="print this language's package's version")
-    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
-                        "Python one, this checkout's exports accept")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, PyPI a "
+                        "Python one, and rust2-std-swift a Swift one, this checkout's exports accept")
     action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
                         "if it hosts the same bytes")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")

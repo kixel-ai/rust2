@@ -1247,6 +1247,22 @@ class Std(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "PyPI holds no rust2-std"):
                     package.std_published_python()
 
+    def test_a_tagged_build_needs_a_swift_tag_in_its_range(self):
+        version = package.std_version("swift")
+        abi, patch = package.std_parts("swift", version)
+
+        def tags(*names):
+            return "".join(f"{'0' * 40}\trefs/tags/{n}\n{'1' * 40}\trefs/tags/{n}^{{}}\n" for n in names)
+
+        newer = f"0.{abi}.{patch + 1}"
+        for listing, found in ((tags(version), version), (tags("v9", newer), newer)):
+            with mock.patch.object(package, "output", return_value=listing):
+                self.assertEqual(package.std_published_swift(), f"{package.STD_SWIFT_REPO} {found}")
+        for listing in ("", tags(f"0.{abi + 1}.0"), tags(f"v{version}"), *([tags(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=listing):
+                with self.assertRaisesRegex(SystemExit, "holds no tag"):
+                    package.std_published_swift()
+
     def test_std_yml_uploads_only_a_wheel_pypi_lacks(self):
         with tempfile.TemporaryDirectory() as tmp:
             wheel = package.std_python(Path(tmp))
@@ -1319,6 +1335,10 @@ class Std(unittest.TestCase):
     def test_std_yml_pushes_the_swift_package_where_exports_resolve_it(self):
         workflow = (package.ROOT / ".github/workflows/std.yml").read_text(encoding="utf-8")
         self.assertIn(f"MIRROR: {package.STD_SWIFT_REPO}\n", workflow)
+        # The App token reaches only the mirror.
+        owner, name = package.STD_SWIFT_REPO.split("/")
+        self.assertIn(f"owner: {owner}\n", workflow)
+        self.assertIn(f"repositories: {name}\n", workflow)
 
 
 class CArchive(unittest.TestCase):
