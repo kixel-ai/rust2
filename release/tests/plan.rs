@@ -1444,7 +1444,7 @@ fn baseline_rustdoc_is_built_once() {
 		.map(|e| e.unwrap().path())
 		.filter(|p| {
 			let name = p.file_name().unwrap().to_str().unwrap();
-			name.starts_with("alpha-0.1.0-") && !name.ends_with(".graph.json")
+			name.starts_with("alpha-0.1.0-") && !name.ends_with(".artifacts.json")
 		})
 		.collect();
 	assert_eq!(cached.len(), 1, "{cached:?}");

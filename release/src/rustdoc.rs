@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
 use semver::Version;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -48,14 +48,23 @@ pub fn private(feature: &str) -> bool {
 	feature.starts_with('_')
 }
 
-/// The packages a crate depends on through normal dependencies, transitively, as resolved:
-/// for each library name rustdoc can report, each package defining it and its highest version.
-pub type Graph = BTreeMap<String, BTreeMap<String, Version>>;
+/// A package instance that built one of a crate's dependencies.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Instance {
+	pub package: String,
+	pub version: Version,
+	/// Built from a local path, as a workspace member is, rather than a registry.
+	pub path: bool,
+}
+
+/// Each artifact a side's build produced, by file name (unique by Cargo's hash), and the
+/// package instance it came from, which is what rustdoc's `external_crates` paths point at.
+pub type Artifacts = BTreeMap<String, Instance>;
 
 /// One crate's documented API.
 pub struct Doc {
 	pub json: PathBuf,
-	pub graph: Graph,
+	pub artifacts: Artifacts,
 }
 
 /// Where and how one side builds.
@@ -66,8 +75,6 @@ pub struct Side<'a> {
 	pub target: PathBuf,
 	/// Build from the lockfile as is.
 	pub locked: bool,
-	/// The host triple, whose dependencies the graph follows.
-	pub host: &'a str,
 }
 
 impl Side<'_> {
@@ -86,19 +93,32 @@ impl Side<'_> {
 }
 
 /// Document `crates` on `side`: one `cargo doc` for every crate building with all features, and
-/// one for each crate keeping its private features off; then read each one's dependency graph.
+/// one for each crate keeping its private features off, recording which package built each artifact.
 pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
+	let artifacts = std::cell::RefCell::new(Artifacts::new());
 	let doc = |packages: &[&Request], features: Option<&[&str]>| -> Result<()> {
-		let mut cargo = side.cargo(&["doc", "--lib", "--no-deps"]);
+		let mut cargo = side.cargo(&["doc", "--lib", "--no-deps", "--message-format=json-render-diagnostics"]);
 		cargo
 			.arg("--target-dir")
 			.arg(&side.target)
 			.env("RUSTC_BOOTSTRAP", "1")
 			.env("RUSTDOCFLAGS", FLAGS)
-			.stdout(Stdio::null());
+			.stdout(Stdio::piped());
 		if !side.locked {
-			// Published code built anew, whose warnings a newer toolchain or `-D warnings` must not fail.
-			cargo.env("RUSTFLAGS", "--cap-lints=allow");
+			// Published code built anew, whose warnings a newer toolchain or `-D warnings` must not
+			// fail. Added to the flags in effect rather than replacing them.
+			if let Some(flags) = std::env::var_os("CARGO_ENCODED_RUSTFLAGS") {
+				let mut flags = flags;
+				flags.push("\u{1f}--cap-lints=allow");
+				cargo.env("CARGO_ENCODED_RUSTFLAGS", flags);
+			} else if let Some(flags) = std::env::var_os("RUSTFLAGS") {
+				let mut flags = flags;
+				flags.push(" --cap-lints=allow");
+				cargo.env("RUSTFLAGS", flags);
+			} else {
+				// Merged with any `build.rustflags` from configuration, as Cargo concatenates arrays.
+				cargo.args(["--config", "build.rustflags=[\"--cap-lints=allow\"]"]);
+			}
 		}
 		for krate in packages {
 			cargo.arg("-p").arg(format!("{}@{}", krate.name, krate.version));
@@ -110,9 +130,21 @@ pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 				.arg("--features")
 				.arg(features.join(",")),
 		};
-		let status = cargo.status().context("running cargo doc")?;
+		let output = cargo.output().context("running cargo doc")?;
 		let names: Vec<&str> = packages.iter().map(|k| k.name).collect();
-		ensure!(status.success(), "cargo doc failed for {}", names.join(", "));
+		ensure!(output.status.success(), "cargo doc failed for {}", names.join(", "));
+		for line in output.stdout.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
+			let message: Message = serde_json::from_slice(line).context("parsing cargo's JSON messages")?;
+			if message.reason != "compiler-artifact" {
+				continue;
+			}
+			let instance = instance(message.package_id.as_deref().context("an artifact names no package")?)?;
+			for file in message.filenames {
+				if let Some(name) = Path::new(&file).file_name().and_then(|n| n.to_str()) {
+					artifacts.borrow_mut().insert(name.to_string(), instance.clone());
+				}
+			}
+		}
 		Ok(())
 	};
 	let shared: Vec<&Request> = crates.iter().filter(|k| k.features().is_none()).collect();
@@ -124,114 +156,57 @@ pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 			doc(&[krate], Some(&features))?;
 		}
 	}
-	let mut graphs = graphs(side, crates)?;
+	let artifacts = artifacts.into_inner();
 	let mut built = BTreeMap::new();
 	for krate in crates {
 		let json = side.target.join("doc").join(format!("{}.json", krate.lib));
 		ensure!(json.is_file(), "cargo doc wrote no {}", json.display());
-		let graph = graphs.remove(krate.name).expect("every crate has a graph");
-		built.insert(krate.name.to_string(), Doc { json, graph });
+		built.insert(
+			krate.name.to_string(),
+			Doc {
+				json,
+				artifacts: artifacts.clone(),
+			},
+		);
 	}
 	Ok(built)
 }
 
 #[derive(Deserialize)]
-struct Resolved {
-	packages: Vec<ResolvedPackage>,
-	workspace_members: Vec<String>,
-	resolve: Resolve,
+struct Message {
+	reason: String,
+	package_id: Option<String>,
+	#[serde(default)]
+	filenames: Vec<String>,
 }
 
-#[derive(Deserialize)]
-struct ResolvedPackage {
-	id: String,
-	name: String,
-	version: Version,
-	targets: Vec<ResolvedTarget>,
-}
-
-#[derive(Deserialize)]
-struct ResolvedTarget {
-	name: String,
-	kind: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Resolve {
-	nodes: Vec<Node>,
-}
-
-#[derive(Deserialize)]
-struct Node {
-	id: String,
-	deps: Vec<NodeDep>,
-}
-
-#[derive(Deserialize)]
-struct NodeDep {
-	pkg: String,
-	dep_kinds: Vec<DepKind>,
-}
-
-#[derive(Deserialize)]
-struct DepKind {
-	kind: Option<String>,
-}
-
-/// Each crate's [`Graph`], from one resolving `cargo metadata` on `side`.
-fn graphs(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Graph>> {
-	let output = side
-		.cargo(&["metadata", "--format-version", "1", "--filter-platform", side.host])
-		.output()
-		.context("running cargo metadata")?;
-	ensure!(
-		output.status.success(),
-		"cargo metadata failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	let resolved: Resolved = serde_json::from_slice(&output.stdout).context("parsing cargo metadata")?;
-	let packages: BTreeMap<&str, &ResolvedPackage> = resolved.packages.iter().map(|p| (p.id.as_str(), p)).collect();
-	let nodes: BTreeMap<&str, &Node> = resolved.resolve.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-	let mut out = BTreeMap::new();
-	for krate in crates {
-		let start = resolved
-			.workspace_members
-			.iter()
-			.find(|id| {
-				packages
-					.get(id.as_str())
-					.is_some_and(|p| p.name == krate.name && p.version == *krate.version)
-			})
-			.with_context(|| format!("cargo metadata lists no {} {}", krate.name, krate.version))?;
-		let mut seen = BTreeSet::from([start.as_str()]);
-		let mut stack = vec![start.as_str()];
-		let mut graph = Graph::new();
-		while let Some(id) = stack.pop() {
-			for dep in nodes.get(id).map_or(&[][..], |n| &n.deps[..]) {
-				// Only normal dependencies reach an API; build scripts and tests do not.
-				if !dep.dep_kinds.iter().any(|k| k.kind.is_none()) || !seen.insert(&dep.pkg) {
-					continue;
-				}
-				stack.push(&dep.pkg);
-				let package = packages[dep.pkg.as_str()];
-				if let Some(lib) = package.targets.iter().find(|t| crate::api::has_api(&t.kind)) {
-					let versions = graph.entry(lib.name.replace('-', "_")).or_default();
-					let version = versions
-						.entry(package.name.clone())
-						.or_insert_with(|| package.version.clone());
-					if package.version > *version {
-						*version = package.version.clone();
-					}
-				}
-			}
-		}
-		out.insert(krate.name.to_string(), graph);
-	}
-	Ok(out)
+/// The package a Cargo package ID names: `<source>#<name>@<version>`, or `<source>#<version>`
+/// when the name is the source's last path segment.
+fn instance(id: &str) -> Result<Instance> {
+	let (source, fragment) = id
+		.rsplit_once('#')
+		.with_context(|| format!("package ID {id} has no fragment"))?;
+	let (name, version) = match fragment.rsplit_once('@') {
+		Some((name, version)) => (name.to_string(), version),
+		None => (
+			source
+				.trim_end_matches('/')
+				.rsplit('/')
+				.next()
+				.with_context(|| format!("package ID {id} names no package"))?
+				.to_string(),
+			fragment,
+		),
+	};
+	Ok(Instance {
+		package: name,
+		version: Version::parse(version).with_context(|| format!("package ID {id}'s version"))?,
+		path: source.starts_with("path+"),
+	})
 }
 
 /// Document each published baseline in the unpacked archives' workspace at `scratch`, whose
-/// members resolve each other through `[patch.crates-io]`, reusing a copy (and its graph)
+/// members resolve each other through `[patch.crates-io]`, reusing a copy (and its artifacts)
 /// cached in `cache` per crate, version, archive, toolchain, and feature set. Cargo still runs
 /// from the workspace root, so both sides build with one toolchain.
 pub fn baselines(
@@ -258,17 +233,16 @@ pub fn baselines(
 		}
 		let key: String = hash.finalize()[..8].iter().map(|b| format!("{b:02x}")).collect();
 		let json = cache.join(format!("{}-{}-{key}.json", krate.name, krate.version));
-		(json.with_extension("graph.json"), json)
+		(json.with_extension("artifacts.json"), json)
 	};
 	let mut out = BTreeMap::new();
 	let mut missing = Vec::new();
 	for krate in crates {
-		let (graph, json) = cached(krate);
-		// The graph is written first, so a JSON present means both are.
-		if json.is_file() {
-			let graph = std::fs::read(&graph).with_context(|| format!("reading {}", graph.display()))?;
-			let graph = serde_json::from_slice(&graph).context("parsing a cached graph")?;
-			out.insert(krate.name.to_string(), Doc { json, graph });
+		let (artifacts, json) = cached(krate);
+		if json.is_file() && artifacts.is_file() {
+			let artifacts = std::fs::read(&artifacts).with_context(|| format!("reading {}", artifacts.display()))?;
+			let artifacts = serde_json::from_slice(&artifacts).context("parsing cached artifacts")?;
+			out.insert(krate.name.to_string(), Doc { json, artifacts });
 		} else {
 			missing.push(krate);
 		}
@@ -304,37 +278,38 @@ pub fn baselines(
 		.collect();
 	let mut built = build(side, &requests)?;
 	for krate in missing {
-		let (graph_path, json) = cached(krate);
+		let (artifacts, json) = cached(krate);
 		let doc = built.remove(krate.name).expect("every crate was built");
 		// Each written aside and renamed, so a concurrent plan never reads half a file.
 		let partial = |path: &Path| path.with_extension(format!("{}.partial", std::process::id()));
-		std::fs::write(partial(&graph_path), serde_json::to_vec(&doc.graph)?)?;
-		std::fs::rename(partial(&graph_path), &graph_path)?;
+		std::fs::write(partial(&artifacts), serde_json::to_vec(&doc.artifacts)?)?;
+		std::fs::rename(partial(&artifacts), &artifacts)?;
 		std::fs::copy(&doc.json, partial(&json)).with_context(|| format!("caching {}", json.display()))?;
 		std::fs::rename(partial(&json), &json)?;
-		out.insert(krate.name.to_string(), Doc { json, graph: doc.graph });
+		out.insert(
+			krate.name.to_string(),
+			Doc {
+				json,
+				artifacts: doc.artifacts,
+			},
+		);
 	}
 	Ok(out)
 }
 
-/// The toolchain `cargo` builds with in `dir`, as `rustc -vV` reports it, and its host triple.
-pub fn toolchain(dir: &Path) -> Result<(String, String)> {
+/// The toolchain `cargo` builds with in `dir`, as `rustc -vV` reports it.
+pub fn toolchain(dir: &Path) -> Result<String> {
 	let output = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
 		.arg("-vV")
 		.current_dir(dir)
 		.output()
 		.context("running rustc -vV")?;
 	ensure!(output.status.success(), "rustc -vV failed");
-	let text = String::from_utf8(output.stdout)?;
-	let host = text
-		.lines()
-		.find_map(|l| l.strip_prefix("host: "))
-		.context("rustc -vV names no host")?
-		.to_string();
-	Ok((text, host))
+	Ok(String::from_utf8(output.stdout)?)
 }
 
-/// The external crates (by their extern name) whose items the crate's public API names:
+/// The external crates whose items the crate's public API names, by the file name of the
+/// artifact rustdoc read each from (see [`Artifacts`]):
 /// reachable from its root through public items, their signatures, fields, variants, trait
 /// items, and every non-blanket impl on them.
 pub fn exposed(doc: &Value) -> Result<BTreeSet<String>> {
@@ -356,16 +331,16 @@ pub fn exposed(doc: &Value) -> Result<BTreeSet<String>> {
 			// An item from another crate: its path summary names the crate.
 			if let Some(krate) = paths.get(&key).and_then(|p| p["crate_id"].as_u64())
 				&& krate != 0
-				&& let Some(name) = crates.get(&krate.to_string()).and_then(|c| c["name"].as_str())
+				&& let Some(name) = artifact(crates, krate)
 			{
-				found.insert(name.to_string());
+				found.insert(name);
 			}
 			continue;
 		};
 		// An item another crate defines, inlined where this crate re-exports it.
 		if let Some(krate) = item["crate_id"].as_u64().filter(|&k| k != 0) {
-			if let Some(name) = crates.get(&krate.to_string()).and_then(|c| c["name"].as_str()) {
-				found.insert(name.to_string());
+			if let Some(name) = artifact(crates, krate) {
+				found.insert(name);
 			}
 			continue;
 		}
@@ -400,6 +375,12 @@ pub fn exposed(doc: &Value) -> Result<BTreeSet<String>> {
 		references(inner, &mut stack);
 	}
 	Ok(found)
+}
+
+/// The file name of the artifact rustdoc read external crate `id` from.
+fn artifact(crates: &serde_json::Map<String, Value>, id: u64) -> Option<String> {
+	let path = crates.get(&id.to_string())?["path"].as_str()?;
+	Some(Path::new(path).file_name()?.to_str()?.to_string())
 }
 
 /// Every integer under `value`, which holds only item ids where this reads it.
@@ -477,10 +458,30 @@ mod tests {
 				"105": {"crate_id": 6, "path": ["hidden", "H"], "kind": "struct"},
 			},
 			"external_crates": {
-				"1": {"name": "pubdep"}, "2": {"name": "privdep"}, "3": {"name": "traitdep"},
-				"4": {"name": "blanket"}, "5": {"name": "reexported"}, "6": {"name": "hidden"},
+				"1": {"name": "pubdep", "path": "/t/deps/libpubdep-1.rmeta"},
+				"2": {"name": "privdep", "path": "/t/deps/libprivdep-2.rmeta"},
+				"3": {"name": "traitdep", "path": "/t/deps/libtraitdep-3.rmeta"},
+				"4": {"name": "blanket", "path": "/t/deps/libblanket-4.rmeta"},
+				"5": {"name": "reexported", "path": "/t/deps/libreexported-5.rmeta"},
+				"6": {"name": "hidden", "path": "/t/deps/libhidden-6.rmeta"},
 			},
 		})
+	}
+
+	#[test]
+	fn reads_package_ids() {
+		let registry = instance("registry+https://github.com/rust-lang/crates.io-index#http@0.2.12").unwrap();
+		assert_eq!(
+			(registry.package.as_str(), registry.version.to_string(), registry.path),
+			("http", "0.2.12".into(), false)
+		);
+		let named = instance("path+file:///w/crates/types#core-types@0.1.0").unwrap();
+		assert_eq!((named.package.as_str(), named.path), ("core-types", true));
+		let implied = instance("path+file:///w/core-types#0.1.0").unwrap();
+		assert_eq!(
+			(implied.package.as_str(), implied.version.to_string()),
+			("core-types", "0.1.0".into())
+		);
 	}
 
 	#[test]
@@ -537,7 +538,15 @@ mod tests {
 		]);
 		assert_eq!(
 			exposed(&doc).unwrap(),
-			BTreeSet::from(["pubdep", "traitdep", "reexported", "hidden"].map(String::from))
+			BTreeSet::from(
+				[
+					"libpubdep-1.rmeta",
+					"libtraitdep-3.rmeta",
+					"libreexported-5.rmeta",
+					"libhidden-6.rmeta"
+				]
+				.map(String::from)
+			)
 		);
 	}
 }

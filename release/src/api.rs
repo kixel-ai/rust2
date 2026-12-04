@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use semver::VersionReq;
+use semver::{Op, Version, VersionReq};
 use serde::Serialize;
 
 use crate::archive::{Baseline, Baselines};
-use crate::rustdoc::{self, Graph, Request};
+use crate::rustdoc::{self, Artifacts, Instance, Request};
 use crate::workspace::{Crate, Workspace};
 
 /// One reason a crate's next release breaks its callers.
@@ -61,7 +61,7 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		.iter()
 		.map(|b| request(&b.krate, Some(&b.cksum)))
 		.collect::<Result<Vec<_>>>()?;
-	let (toolchain, host) = rustdoc::toolchain(&workspace.root)?;
+	let toolchain = rustdoc::toolchain(&workspace.root)?;
 	let cache = workspace.target_dir.join("rust2-release");
 	let dirs: BTreeMap<String, PathBuf> = baselines
 		.crates
@@ -73,14 +73,12 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		manifest: workspace.root.join("Cargo.toml"),
 		target: workspace.target_dir.clone(),
 		locked: true,
-		host: &host,
 	};
 	let base_side = rustdoc::Side {
 		root: &workspace.root,
 		manifest: baselines.root().join("Cargo.toml"),
 		target: cache.join("baseline-target"),
 		locked: false,
-		host: &host,
 	};
 
 	// Each side builds into its own target directory, so the two run at once.
@@ -127,9 +125,9 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 					items: Vec::new(),
 				}),
 		);
-		let mut names = read_exposed(&published.json)?;
-		names.extend(read_exposed(&current.json)?);
-		let mut report = dependencies(workspace, &names, &published.graph, &current.graph);
+		let before = instances(&read_exposed(&published.json)?, &published.artifacts);
+		let after = instances(&read_exposed(&current.json)?, &current.artifacts);
+		let mut report = dependencies(workspace, &base.krate, krate, &before, &after)?;
 		breaks.append(&mut report.breaks);
 		report.breaks = breaks;
 		Ok(report)
@@ -315,37 +313,95 @@ fn features(baseline: &BTreeMap<String, Vec<String>>, current: &BTreeMap<String,
 	breaks
 }
 
-/// Hold each package defining an exposed library to its published line: a publishable
-/// workspace member goes to the solver, which breaks the crate once the member's next version
-/// leaves it; any other breaks the crate now when its resolved version moved to an incompatible one.
-fn dependencies(workspace: &Workspace, names: &BTreeSet<String>, before: &Graph, after: &Graph) -> Report {
+/// The package instances behind the artifacts an API exposes, by package.
+fn instances(exposed: &BTreeSet<String>, artifacts: &Artifacts) -> BTreeMap<String, BTreeSet<Instance>> {
+	let mut out: BTreeMap<String, BTreeSet<Instance>> = BTreeMap::new();
+	for instance in exposed.iter().filter_map(|file| artifacts.get(file)) {
+		out.entry(instance.package.clone())
+			.or_default()
+			.insert(instance.clone());
+	}
+	out
+}
+
+/// The lowest version `req` accepts, near enough to compare SemVer lines.
+fn lowest(req: &VersionReq) -> Version {
+	req.comparators
+		.iter()
+		.filter(|c| !matches!(c.op, Op::Less | Op::LessEq))
+		.map(|c| Version::new(c.major, c.minor.unwrap_or(0), c.patch.unwrap_or(0)))
+		.max()
+		.unwrap_or_else(|| Version::new(0, 0, 0))
+}
+
+/// Hold each package whose items the published API exposed to the version it exposed. When the
+/// current build takes it from the workspace, the solver breaks the crate once that member's
+/// next version leaves it. Otherwise the crate breaks now when no exposed instance stays
+/// compatible with it, or when a direct requirement on it no longer accepts the line it did.
+fn dependencies(
+	workspace: &Workspace,
+	baseline: &Crate,
+	current: &Crate,
+	before: &BTreeMap<String, BTreeSet<Instance>>,
+	after: &BTreeMap<String, BTreeSet<Instance>>,
+) -> Result<Report> {
+	let lowest_req = |krate: &Crate, package: &str| -> Result<Option<Version>> {
+		let mut low: Option<Version> = None;
+		for dep in krate.deps.iter().filter(|d| d.kind == "normal" && d.package == package) {
+			let req =
+				VersionReq::parse(&dep.req).with_context(|| format!("{}'s requirement on {package}", krate.name))?;
+			let version = lowest(&req);
+			low = Some(low.map_or(version.clone(), |l| l.min(version)));
+		}
+		Ok(low)
+	};
 	let mut report = Report::default();
-	for name in names {
-		let (Some(then), Some(now)) = (before.get(name), after.get(name)) else {
-			continue;
-		};
-		for (package, published) in then {
-			if workspace.get(package).is_some_and(|k| k.publish) {
-				let req = VersionReq::parse(&format!("^{published}")).expect("a version is a requirement");
+	for (package, then) in before {
+		let Some(now) = after.get(package) else { continue };
+		let member = workspace.get(package).filter(|k| k.publish);
+		if member.is_some_and(|m| now.iter().any(|i| i.path && i.version == m.version)) {
+			for instance in then {
+				let req = VersionReq::parse(&format!("^{}", instance.version)).expect("a version is a requirement");
 				report.exposes.push((package.clone(), req));
-			} else if let Some(current) = now.get(package)
-				&& crate::solve::incompatible(published, current)
-			{
-				report.breaks.push(Break {
-					source: Source::PublicDependency,
-					id: None,
-					message: format!("public API exposes {package}, which moved from {published} to {current}"),
-					items: Vec::new(),
-				});
 			}
+			continue;
+		}
+		let moved: Vec<String> = then
+			.iter()
+			.filter(|t| now.iter().all(|n| crate::solve::incompatible(&t.version, &n.version)))
+			.map(|t| t.version.to_string())
+			.collect();
+		let mut message = None;
+		if !moved.is_empty() {
+			let now: Vec<String> = now.iter().map(|n| n.version.to_string()).collect();
+			message = Some(format!(
+				"public API exposes {package}, which moved from {} to {}",
+				moved.join(", "),
+				now.join(", ")
+			));
+		} else if let (Some(low_then), Some(low_now)) = (lowest_req(baseline, package)?, lowest_req(current, package)?)
+			&& crate::solve::incompatible(&low_then, &low_now)
+		{
+			message = Some(format!(
+				"public API exposes {package}, whose requirement no longer accepts {low_then}'s line"
+			));
+		}
+		if let Some(message) = message {
+			report.breaks.push(Break {
+				source: Source::PublicDependency,
+				id: None,
+				message,
+				items: Vec::new(),
+			});
 		}
 	}
-	report
+	Ok(report)
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use std::path::PathBuf;
 
 	fn features_of(pairs: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
 		pairs
@@ -395,6 +451,98 @@ mod tests {
 				"feature `server` no longer enables `dep:hyper`",
 			]
 		);
+	}
+
+	fn krate(name: &str, version: &str, deps: &[(&str, &str, bool)]) -> Crate {
+		Crate {
+			name: name.into(),
+			version: Version::parse(version).unwrap(),
+			dir: PathBuf::from("/w").join(name),
+			publish: true,
+			artifact: false,
+			deps: deps
+				.iter()
+				.map(|(package, req, path)| crate::workspace::Dep {
+					package: package.to_string(),
+					rename: None,
+					req: req.to_string(),
+					kind: "normal".into(),
+					optional: false,
+					default_features: true,
+					features: Vec::new(),
+					target: None,
+					path: *path,
+				})
+				.collect(),
+			features: BTreeMap::new(),
+			edition: "2024".into(),
+			rust_version: None,
+			links: None,
+			targets: BTreeSet::new(),
+		}
+	}
+
+	fn exposed(instances: &[(&str, &str, bool)]) -> BTreeMap<String, BTreeSet<Instance>> {
+		let mut out: BTreeMap<String, BTreeSet<Instance>> = BTreeMap::new();
+		for (package, version, path) in instances {
+			out.entry(package.to_string()).or_default().insert(Instance {
+				package: package.to_string(),
+				version: Version::parse(version).unwrap(),
+				path: *path,
+			});
+		}
+		out
+	}
+
+	#[test]
+	fn exposed_instances_hold_their_published_lines() {
+		let workspace = Workspace {
+			root: "/w".into(),
+			target_dir: "/w/target".into(),
+			crates: vec![krate("types", "2.1.0", &[])],
+			config: Default::default(),
+		};
+		let deps = [("http", ">=1, <3", false), ("types", "2.1", true)];
+		let base = krate("lib", "0.4.0", &deps);
+		let check = |current: &Crate, before: &[(&str, &str, bool)], after: &[(&str, &str, bool)]| {
+			dependencies(&workspace, &base, current, &exposed(before), &exposed(after)).unwrap()
+		};
+		let messages = |r: &Report| r.breaks.iter().map(|b| b.message.clone()).collect::<Vec<_>>();
+
+		// Two lines of http resolve; the API exposed 0.2, so moving it to 1 breaks even though 1 was
+		// already in the graph, while still exposing a 0.2 does not.
+		let lines = [("http", "0.2.12", false), ("http", "1.3.0", false)];
+		assert_eq!(
+			messages(&check(&base, &lines, &[("http", "1.3.0", false)])),
+			["public API exposes http, which moved from 0.2.12 to 1.3.0"]
+		);
+		assert!(check(&base, &lines, &lines).breaks.is_empty());
+
+		// A narrowed requirement drops callers on 1.x even when both sides resolved 2.x.
+		let narrowed = krate("lib", "0.4.0", &[("http", "^2", false)]);
+		let resolved = [("http", "2.0.1", false)];
+		assert_eq!(
+			messages(&check(&narrowed, &resolved, &resolved)),
+			["public API exposes http, whose requirement no longer accepts 1.0.0's line"]
+		);
+
+		// The workspace's own types goes to the solver; types 1.x from a registry does not.
+		let member = check(&base, &[("types", "2.0.3", true)], &[("types", "2.1.0", true)]);
+		assert_eq!(
+			member.exposes,
+			[("types".to_string(), VersionReq::parse("^2.0.3").unwrap())]
+		);
+		let registry = check(&base, &[("types", "1.4.0", false)], &[("types", "1.5.0", false)]);
+		assert!(registry.exposes.is_empty() && registry.breaks.is_empty());
+	}
+
+	#[test]
+	fn lowest_accepted_version() {
+		let low = |s: &str| lowest(&VersionReq::parse(s).unwrap()).to_string();
+		assert_eq!(low("0.1"), "0.1.0");
+		assert_eq!(low(">=1, <3"), "1.0.0");
+		assert_eq!(low("=0.0.7"), "0.0.7");
+		assert_eq!(low("*"), "0.0.0");
 	}
 
 	#[test]
