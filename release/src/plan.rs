@@ -212,8 +212,24 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 
 	// Check each changed library's API, then each library depending on one that breaks, until
 	// no break reaches a crate not yet checked.
-	let deps = closure(&inputs);
+	let deps = solve::closure(&inputs);
 	let mut checked = vec![false; inputs.len()];
+	let has_api = |krate: &crate::workspace::Crate| krate.targets.iter().any(|t| api::has_api(&t.kind));
+	// A library dropped since its release breaks every caller; one added breaks none.
+	for (i, krate) in crates.iter().enumerate() {
+		if let Some(base) = baselines.crates.get(&krate.name)
+			&& has_api(&base.krate)
+			&& !has_api(krate)
+		{
+			inputs[i].floors.push((Level::Breaking, "library removed".into()));
+			breaks[i].push(Break {
+				source: Source::Library,
+				id: None,
+				message: "the library target was removed".into(),
+				items: Vec::new(),
+			});
+		}
+	}
 	let outputs = loop {
 		let outputs = solve::solve(&inputs);
 		let breaking: Vec<bool> = inputs
@@ -229,9 +245,9 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		let todo: Vec<usize> = (0..inputs.len())
 			.filter(|&i| {
 				!checked[i]
-					&& baselines.crates.contains_key(&crates[i].name)
-					&& crates[i].targets.iter().any(|t| api::has_api(&t.kind))
-					&& (details[i].1.changed() || deps[i].iter().any(|&j| breaking[j]))
+					&& baselines.crates.get(&crates[i].name).is_some_and(|b| has_api(&b.krate))
+					&& has_api(crates[i])
+					&& (details[i].1.changed() || outputs[i].recheck || deps[i].iter().any(|&j| breaking[j]))
 			})
 			.collect();
 		if todo.is_empty() {
@@ -248,6 +264,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 					Source::Feature => "feature compatibility".into(),
 					Source::PublicDependency => "public dependency moved".into(),
 					Source::External => "check".into(),
+					Source::Library => "library removed".into(),
 				};
 				inputs[i].floors.push((Level::Breaking, why));
 			}
@@ -263,7 +280,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 					source: Source::PublicDependency,
 					id: None,
 					message: format!(
-						"public API exposes {dep}, whose next version {next} leaves the published requirement {req}"
+						"public API exposes {dep}, whose next version {next} is outside the published API's {req}"
 					),
 					items: Vec::new(),
 				});
@@ -325,29 +342,6 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major)),
 		crates: plans,
 	})
-}
-
-/// Each crate's workspace dependencies, transitively.
-fn closure(inputs: &[Input]) -> Vec<Vec<usize>> {
-	(0..inputs.len())
-		.map(|start| {
-			let mut seen = std::collections::BTreeSet::new();
-			let mut stack = vec![start];
-			while let Some(i) = stack.pop() {
-				for (dep, _) in &inputs[i].deps {
-					let j = inputs
-						.iter()
-						.position(|input| &input.name == dep)
-						.expect("a workspace crate");
-					if seen.insert(j) {
-						stack.push(j);
-					}
-				}
-			}
-			seen.remove(&start);
-			seen.into_iter().collect()
-		})
-		.collect()
 }
 
 impl Plan {

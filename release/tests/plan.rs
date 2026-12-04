@@ -1442,7 +1442,10 @@ fn baseline_rustdoc_is_built_once() {
 	let cached: Vec<PathBuf> = std::fs::read_dir(&cache)
 		.unwrap()
 		.map(|e| e.unwrap().path())
-		.filter(|p| p.file_name().unwrap().to_str().unwrap().starts_with("alpha-0.1.0-"))
+		.filter(|p| {
+			let name = p.file_name().unwrap().to_str().unwrap();
+			name.starts_with("alpha-0.1.0-") && !name.ends_with(".graph.json")
+		})
 		.collect();
 	assert_eq!(cached.len(), 1, "{cached:?}");
 	// The next plan reads the cached baseline rather than rebuilding it: one that already
@@ -1499,4 +1502,77 @@ fn check_command_reports_breaks_as_json() {
 			.unwrap_err()
 			.contains("names nope, which is not a published workspace crate")
 	);
+}
+
+#[test]
+fn exposure_follows_renames_and_reexports() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("core-types", "0.1.0", ""),
+			(
+				"renamed",
+				"0.3.0",
+				"[dependencies]\nct = { package = \"core-types\", path = \"../core-types\", version = \"0.1.0\" }\n",
+			),
+			(
+				"middle",
+				"0.5.0",
+				"[dependencies]\ncore-types = { path = \"../core-types\", version = \"0.1.0\" }\n",
+			),
+			(
+				"outer",
+				"0.7.0",
+				"[dependencies]\nmiddle = { path = \"../middle\", version = \"0.5.0\" }\n",
+			),
+		],
+	);
+	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\n");
+	fixture.edit("renamed/src/lib.rs", "pub fn grant(_: ct::Patterns) {}\n");
+	fixture.edit("middle/src/lib.rs", "pub use core_types::Patterns;\n");
+	// outer names core-types' type only through middle's re-export.
+	fixture.edit("outer/src/lib.rs", "pub fn grant(_: middle::Patterns) {}\n");
+	fixture.commit("feat: grants", "");
+	fixture.publish();
+
+	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\npub fn g() {}\n");
+	fixture.commit("feat(core-types)!: new matching semantics", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("core-types", "0.2.0", "minor"),
+			("middle", "0.6.0", "minor"),
+			("outer", "0.8.0", "minor"),
+			("renamed", "0.4.0", "minor"),
+		],
+	);
+	for name in ["middle", "outer", "renamed"] {
+		assert!(
+			krate(&plan, name)["reasons"]
+				.as_array()
+				.unwrap()
+				.contains(&json!("exposes core-types 0.2.0")),
+			"{name}: {plan:#}"
+		);
+	}
+}
+
+#[test]
+fn library_targets_added_and_removed() {
+	let fixture = Fixture::new("", &[("tool", "0.4.0", ""), ("both", "1.0.0", "")]);
+	std::fs::remove_file(fixture.root.join("tool/src/lib.rs")).unwrap();
+	fixture.edit("tool/src/main.rs", "fn main() {}\n");
+	fixture.edit("both/src/main.rs", "fn main() {}\n");
+	fixture.commit("feat: binaries", "");
+	fixture.publish();
+
+	// A binary gaining a library adds API; a crate losing its library breaks its callers.
+	fixture.edit("tool/src/lib.rs", "pub fn f() {}\n");
+	std::fs::remove_file(fixture.root.join("both/src/lib.rs")).unwrap();
+	fixture.commit("feat: move the library", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("both", "2.0.0", "major"), ("tool", "0.4.1", "patch")]);
+	assert_eq!(krate(&plan, "tool")["api_checked"], false);
+	assert_eq!(krate(&plan, "both")["breaks"][0]["source"], "library");
 }

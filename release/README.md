@@ -65,29 +65,35 @@ layout with its own `config.json`. Planning never writes to the repository or it
   workspace crate it depends on, transitively, moves. A library whose requirements still accept its
   dependencies' next versions does not.
 
-- **API checks**: a publishable library that changed, or depends (transitively) on a workspace
-  crate taking an incompatible bump, is checked against its published baseline, and any break
-  floors it at an incompatible bump. The checks run on rustdoc JSON from one `cargo doc` per side:
-  the workspace's (`--locked`, into its target directory), and the unpacked archives', whose
-  members resolve each other through `[patch.crates-io]` (into
-  `<target-dir>/rust2-release/baseline-target`). Each baseline's JSON is cached in
-  `<target-dir>/rust2-release/rustdoc` by crate, version, `rustc -vV`, and feature set, so the
-  published side builds once per release. Both sides build with every feature, except that a crate
-  defining a private `_` feature builds alone with every other feature, so neither its own private
-  items nor feature unification with its siblings reach the API.
-  - `cargo-semver-checks` (on `PATH`; the dev shell and the Nix package provide it) runs on every
-    checked crate at once, as if the release were compatible, so each lint needing an incompatible
-    one is a break.
+- **API checks**: a publishable library that changed, needs a requirement raised, or depends
+  (transitively) on a workspace crate taking an incompatible bump is checked against its published
+  baseline, and any break floors it at an incompatible bump. A library dropped since its release
+  is a break; one added since is not. The checks run on rustdoc JSON from one `cargo doc` per
+  side, both run from the workspace root so they share its toolchain: the workspace's
+  (`--locked`, into its target directory), and the unpacked archives', whose members resolve each
+  other through `[patch.crates-io]` and whose lints are capped (into
+  `<target-dir>/rust2-release/baseline-target`; it resolves their dependencies from crates.io,
+  the one step that needs the network beyond the index). Each baseline's JSON and dependency
+  graph are cached in `<target-dir>/rust2-release/rustdoc` by crate, version, archive checksum,
+  `rustc -vV`, and feature set, so the published side builds once per release. Both sides build
+  with every feature, except that a crate defining a private `_` feature builds alone with every
+  other feature, so neither its own private items nor feature unification with its siblings
+  reach the API.
+  - `cargo-semver-checks` (on `PATH`; the dev shell and the Nix package provide it) runs on the
+    checked crates, one per core at a time, as if the release were compatible, so each lint
+    needing an incompatible one is a break.
   - **Features**, from each side's manifest, since rustdoc built with every feature cannot see
     them: removing a public feature, or a public feature (`default` included) no longer enabling,
-    transitively, a public feature, `dep:` dependency, or dependency feature it did, is a break.
-  - **Public dependencies**: a dependency whose items the public API names (reachable from the
-    crate root through public items, their signatures, fields, variants, and non-blanket impls,
-    on either side) breaks callers when it moves to an incompatible version, even if every type
-    keeps its shape and path. A workspace dependency breaks the crate once its next version leaves
-    the crate's published requirement; another breaks it when its requirement moved to an
-    incompatible line. A type re-exported through an intermediate crate is attributed to the crate
-    defining it, so it counts only when that crate is a direct dependency.
+    transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
+    counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
+  - **Public dependencies**: a library the public API names (reachable from the crate root
+    through public items, their signatures, fields, variants, and non-blanket impls, on either
+    side) breaks callers when the package defining it moves to an incompatible version, even if
+    every type keeps its shape and path. Each side's resolved graph of normal dependencies maps the
+    library to its package, so a renamed dependency or a type re-exported through another crate
+    counts too. A workspace member breaks the crate once its next version is incompatible with the
+    version the published side resolved; any other package breaks it when its resolved version
+    moved to an incompatible one.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or
@@ -154,8 +160,9 @@ publishes as is). `requirement_updates` lists `{dependency, req, version}`. `api
 API checks ran on the crate, and `breaks` lists each break they or `check` found as
 `{source, id, message, items}`: `source` is `cargo-semver-checks` (with the lint's `id`, its
 title as `message`, and each `items` entry naming an item and its file and line, relative to the
-crate), `feature`, `public-dependency`, or `external`. Each commit's `pr` is
-the pull request its subject names as `(#N)`. Planning stays offline and credential-free, so it
-never reads a pull request: the step that writes release notes or `MIGRATE.md` fetches each
+crate), `feature`, `public-dependency`, `library` (the library target was removed), or
+`external`. Each commit's `pr` is
+the pull request its subject names as `(#N)`. Planning stays credential-free, so it never reads a
+pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.

@@ -138,6 +138,31 @@ fn versions(inputs: &[Input], levels: &[Level]) -> Vec<Version> {
 	next
 }
 
+/// Each crate's workspace dependencies, transitively, by index.
+pub fn closure(inputs: &[Input]) -> Vec<BTreeSet<usize>> {
+	let index: BTreeMap<&str, usize> = inputs
+		.iter()
+		.enumerate()
+		.map(|(i, input)| (input.name.as_str(), i))
+		.collect();
+	(0..inputs.len())
+		.map(|start| {
+			let mut seen = BTreeSet::new();
+			let mut stack = vec![start];
+			while let Some(i) = stack.pop() {
+				for (dep, _) in &inputs[i].deps {
+					let j = index[dep.as_str()];
+					if seen.insert(j) {
+						stack.push(j);
+					}
+				}
+			}
+			seen.remove(&start);
+			seen
+		})
+		.collect()
+}
+
 /// Solve every crate's next version; the result is a fixed point, so solving it again changes nothing.
 pub fn solve(inputs: &[Input]) -> Vec<Output> {
 	let index: BTreeMap<&str, usize> = inputs
@@ -173,22 +198,7 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 		}
 	}
 	// Each crate's workspace dependencies, transitively, for the artifact cascade.
-	let closure: Vec<BTreeSet<usize>> = (0..inputs.len())
-		.map(|start| {
-			let mut seen = BTreeSet::new();
-			let mut stack = vec![start];
-			while let Some(i) = stack.pop() {
-				for (dep, _) in &inputs[i].deps {
-					let j = index[dep.as_str()];
-					if seen.insert(j) {
-						stack.push(j);
-					}
-				}
-			}
-			seen.remove(&start);
-			seen
-		})
-		.collect();
+	let closure = closure(inputs);
 
 	loop {
 		let next = versions(inputs, &levels);

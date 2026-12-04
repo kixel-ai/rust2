@@ -28,6 +28,8 @@ pub struct Baseline {
 	pub files: BTreeSet<String>,
 	/// Where the archive is unpacked.
 	pub dir: PathBuf,
+	/// The archive's verified SHA-256, in hex.
+	pub cksum: String,
 }
 
 /// The unpacked baselines, which live as long as this does.
@@ -92,12 +94,18 @@ pub fn load(index: &Index, cache: &Path, published: &[(String, Entry)]) -> Resul
 		let (dir, listed) = files
 			.remove(&krate.name)
 			.context("cargo metadata named a crate no archive holds")?;
+		let cksum = published
+			.iter()
+			.find(|(name, _)| *name == krate.name)
+			.map(|(_, entry)| entry.cksum.clone())
+			.expect("every baseline was published");
 		baselines.insert(
 			krate.name.clone(),
 			Baseline {
 				krate,
 				files: listed,
 				dir: scratch.path().join(dir),
+				cksum,
 			},
 		);
 	}

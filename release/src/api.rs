@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use semver::{Op, Version, VersionReq};
+use semver::VersionReq;
 use serde::Serialize;
 
-use crate::archive::Baselines;
-use crate::rustdoc::{self, Request};
-use crate::workspace::{Crate, Dep, Workspace};
+use crate::archive::{Baseline, Baselines};
+use crate::rustdoc::{self, Graph, Request};
+use crate::workspace::{Crate, Workspace};
 
 /// One reason a crate's next release breaks its callers.
 #[derive(Clone, Debug, Serialize)]
@@ -31,6 +31,8 @@ pub enum Source {
 	Feature,
 	PublicDependency,
 	External,
+	/// The crate no longer ships a library.
+	Library,
 }
 
 /// One crate's verdict.
@@ -43,46 +45,57 @@ pub struct Report {
 }
 
 /// Check each of `crates` against its baseline: one shared rustdoc build per side, then
-/// `cargo-semver-checks` on every crate at once.
+/// `cargo-semver-checks` on every crate, as many at once as the host has cores.
 pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) -> Result<BTreeMap<String, Report>> {
-	let base: Vec<&Crate> = crates
+	let base: Vec<&Baseline> = crates
 		.iter()
 		.map(|k| {
 			baselines
 				.crates
 				.get(&k.name)
-				.map(|b| &b.krate)
 				.with_context(|| format!("{} has no baseline", k.name))
 		})
 		.collect::<Result<_>>()?;
-	let current_requests = crates.iter().map(|k| request(k)).collect::<Result<Vec<_>>>()?;
-	let base_requests = base.iter().map(|k| request(k)).collect::<Result<Vec<_>>>()?;
-	let toolchain = rustdoc::toolchain(&workspace.root)?;
+	let current_requests = crates.iter().map(|k| request(k, None)).collect::<Result<Vec<_>>>()?;
+	let base_requests = base
+		.iter()
+		.map(|b| request(&b.krate, Some(&b.cksum)))
+		.collect::<Result<Vec<_>>>()?;
+	let (toolchain, host) = rustdoc::toolchain(&workspace.root)?;
 	let cache = workspace.target_dir.join("rust2-release");
 	let dirs: BTreeMap<String, PathBuf> = baselines
 		.crates
 		.iter()
 		.map(|(name, b)| (name.clone(), b.dir.clone()))
 		.collect();
+	let current_side = rustdoc::Side {
+		root: &workspace.root,
+		manifest: workspace.root.join("Cargo.toml"),
+		target: workspace.target_dir.clone(),
+		locked: true,
+		host: &host,
+	};
+	let base_side = rustdoc::Side {
+		root: &workspace.root,
+		manifest: baselines.root().join("Cargo.toml"),
+		target: cache.join("baseline-target"),
+		locked: false,
+		host: &host,
+	};
 
 	// Each side builds into its own target directory, so the two run at once.
 	let (current, published) = std::thread::scope(|scope| {
 		let published = scope.spawn(|| {
 			rustdoc::baselines(
+				&base_side,
 				baselines.root(),
 				&dirs,
-				&cache.join("baseline-target"),
 				&cache.join("rustdoc"),
 				&toolchain,
 				&base_requests,
 			)
 		});
-		let current = rustdoc::build(
-			&workspace.root.join("Cargo.toml"),
-			&workspace.target_dir,
-			true,
-			&current_requests,
-		);
+		let current = rustdoc::build(&current_side, &current_requests);
 		(current, published.join().expect("the baseline build panicked"))
 	});
 	let (current, published) = (
@@ -90,57 +103,59 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		published.context("documenting the published baselines")?,
 	);
 
-	let reports: Vec<Result<Report>> = std::thread::scope(|scope| {
-		let handles: Vec<_> = crates
-			.iter()
-			.zip(&base)
-			.map(|(krate, base)| {
-				let (current, published) = (&current[&krate.name], &published[&krate.name]);
-				scope.spawn(move || -> Result<Report> {
-					let mut breaks = semver_checks(published, current)
-						.with_context(|| format!("running cargo-semver-checks on {}", krate.name))?;
-					// Spans name files from each side's workspace root; make them crate-relative.
-					let prefixes = [
-						baselines.crates[&krate.name].dir.strip_prefix(baselines.root()).ok(),
-						krate.dir.strip_prefix(&workspace.root).ok(),
-					];
-					for item in breaks.iter_mut().flat_map(|b| &mut b.items) {
-						for prefix in prefixes.iter().flatten().filter(|p| !p.as_os_str().is_empty()) {
-							*item = item.replace(&format!(" {}/", prefix.display()), " ");
-						}
-					}
-					breaks.extend(
-						features(&base.features, &krate.features)
-							.into_iter()
-							.map(|message| Break {
-								source: Source::Feature,
-								id: None,
-								message,
-								items: Vec::new(),
-							}),
-					);
-					let mut names = read_exposed(published)?;
-					names.extend(read_exposed(current)?);
-					let mut report = dependencies(workspace, base, krate, &names)?;
-					breaks.append(&mut report.breaks);
-					report.breaks = breaks;
-					Ok(report)
-				})
-			})
-			.collect();
-		handles
-			.into_iter()
-			.map(|h| h.join().expect("a check thread panicked"))
-			.collect()
-	});
-	crates
-		.iter()
-		.zip(reports)
-		.map(|(krate, report)| Ok((krate.name.clone(), report?)))
-		.collect()
+	let one = |krate: &Crate, base: &Baseline| -> Result<Report> {
+		let (current, published) = (&current[&krate.name], &published[&krate.name]);
+		let mut breaks = semver_checks(&published.json, &current.json)
+			.with_context(|| format!("running cargo-semver-checks on {}", krate.name))?;
+		// Spans name files from each side's workspace root; make them crate-relative.
+		let prefixes = [
+			base.dir.strip_prefix(baselines.root()).ok(),
+			krate.dir.strip_prefix(&workspace.root).ok(),
+		];
+		for item in breaks.iter_mut().flat_map(|b| &mut b.items) {
+			for prefix in prefixes.iter().flatten().filter(|p| !p.as_os_str().is_empty()) {
+				*item = item.replace(&format!(" {}/", prefix.display()), " ");
+			}
+		}
+		breaks.extend(
+			features(&base.krate.features, &krate.features)
+				.into_iter()
+				.map(|message| Break {
+					source: Source::Feature,
+					id: None,
+					message,
+					items: Vec::new(),
+				}),
+		);
+		let mut names = read_exposed(&published.json)?;
+		names.extend(read_exposed(&current.json)?);
+		let mut report = dependencies(workspace, &names, &published.graph, &current.graph);
+		breaks.append(&mut report.breaks);
+		report.breaks = breaks;
+		Ok(report)
+	};
+	// Each check holds two whole rustdoc JSON files, so at most one per core runs at once.
+	let width = std::thread::available_parallelism().map_or(1, |n| n.get());
+	let mut reports = BTreeMap::new();
+	for chunk in crates.iter().zip(&base).collect::<Vec<_>>().chunks(width) {
+		let done: Vec<Result<Report>> = std::thread::scope(|scope| {
+			let handles: Vec<_> = chunk
+				.iter()
+				.map(|(krate, base)| scope.spawn(|| one(krate, base)))
+				.collect();
+			handles
+				.into_iter()
+				.map(|h| h.join().expect("a check thread panicked"))
+				.collect()
+		});
+		for ((krate, _), report) in chunk.iter().zip(done) {
+			reports.insert(krate.name.clone(), report?);
+		}
+	}
+	Ok(reports)
 }
 
-fn request(krate: &Crate) -> Result<Request<'_>> {
+fn request<'a>(krate: &'a Crate, cksum: Option<&'a str>) -> Result<Request<'a>> {
 	let target = krate
 		.targets
 		.iter()
@@ -151,6 +166,7 @@ fn request(krate: &Crate) -> Result<Request<'_>> {
 		version: &krate.version,
 		lib: target.name.replace('-', "_"),
 		features: &krate.features,
+		cksum,
 	})
 }
 
@@ -242,20 +258,28 @@ fn parse(stdout: &str) -> Vec<Break> {
 	breaks
 }
 
-/// What enabling a feature turns on, transitively: features, `dep:` dependencies, and
-/// dependency features, each as Cargo spells it.
+/// What enabling a feature turns on, transitively: features, dependencies (`dep:x`), and
+/// dependency features (`x?/f`, active once `x` is). `x/f` is both `dep:x` and `x?/f`, so each
+/// spelling of one activation compares equal.
 fn closure(features: &BTreeMap<String, Vec<String>>, start: &str) -> BTreeSet<String> {
 	let mut out = BTreeSet::new();
 	let mut stack = vec![start.to_string()];
 	while let Some(atom) = stack.pop() {
-		if !out.insert(atom.clone()) {
+		if let Some((dep, feature)) = atom.split_once('/') {
+			if let Some(dep) = dep.strip_suffix('?') {
+				out.insert(format!("{dep}?/{feature}"));
+			} else {
+				out.insert(format!("{dep}?/{feature}"));
+				out.insert(format!("dep:{dep}"));
+				// It also turns on a feature named for the dependency, implicit or not.
+				if features.contains_key(dep) {
+					stack.push(dep.to_string());
+				}
+			}
 			continue;
 		}
-		// `dep/feat` enables the dependency `dep` too, through its implicit feature if it has one.
-		if let Some((dep, _)) = atom.split_once('/')
-			&& !dep.ends_with('?')
-		{
-			stack.push(dep.to_string());
+		if !out.insert(atom.clone()) {
+			continue;
 		}
 		if let Some(implied) = features.get(&atom) {
 			stack.extend(implied.iter().cloned());
@@ -291,67 +315,32 @@ fn features(baseline: &BTreeMap<String, Vec<String>>, current: &BTreeMap<String,
 	breaks
 }
 
-/// The extern name a dependency's items carry in rustdoc JSON.
-fn extern_name(workspace: &Workspace, dep: &Dep) -> String {
-	let name = match &dep.rename {
-		Some(rename) => rename.clone(),
-		None => workspace
-			.get(&dep.package)
-			.and_then(|k| k.targets.iter().find(|t| has_api(&t.kind)))
-			.map_or_else(|| dep.package.clone(), |t| t.name.clone()),
-	};
-	name.replace('-', "_")
-}
-
-/// The lowest version `req` accepts, near enough to compare SemVer lines.
-fn lowest(req: &VersionReq) -> Version {
-	req.comparators
-		.iter()
-		.filter(|c| !matches!(c.op, Op::Less | Op::LessEq))
-		.map(|c| Version::new(c.major, c.minor.unwrap_or(0), c.patch.unwrap_or(0)))
-		.max()
-		.unwrap_or_else(|| Version::new(0, 0, 0))
-}
-
-/// Sort the dependencies whose extern names appear in the public API: a publishable
-/// workspace member goes to the solver with its published requirement; any other whose
-/// requirement moved to an incompatible line breaks now.
-fn dependencies(workspace: &Workspace, baseline: &Crate, current: &Crate, names: &BTreeSet<String>) -> Result<Report> {
-	let reqs = |krate: &Crate| -> Result<BTreeMap<String, (VersionReq, bool)>> {
-		let mut out: BTreeMap<String, (VersionReq, bool)> = BTreeMap::new();
-		for dep in &krate.deps {
-			if dep.kind != "normal" || !names.contains(&extern_name(workspace, dep)) {
-				continue;
+/// Hold each package defining an exposed library to its published line: a publishable
+/// workspace member goes to the solver, which breaks the crate once the member's next version
+/// leaves it; any other breaks the crate now when its resolved version moved to an incompatible one.
+fn dependencies(workspace: &Workspace, names: &BTreeSet<String>, before: &Graph, after: &Graph) -> Report {
+	let mut report = Report::default();
+	for name in names {
+		let (Some(then), Some(now)) = (before.get(name), after.get(name)) else {
+			continue;
+		};
+		for (package, published) in then {
+			if workspace.get(package).is_some_and(|k| k.publish) {
+				let req = VersionReq::parse(&format!("^{published}")).expect("a version is a requirement");
+				report.exposes.push((package.clone(), req));
+			} else if let Some(current) = now.get(package)
+				&& crate::solve::incompatible(published, current)
+			{
+				report.breaks.push(Break {
+					source: Source::PublicDependency,
+					id: None,
+					message: format!("public API exposes {package}, which moved from {published} to {current}"),
+					items: Vec::new(),
+				});
 			}
-			let req = VersionReq::parse(&dep.req)
-				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
-			// Target-specific entries may differ; the highest line is what a caller can get.
-			match out.get(&dep.package) {
-				Some((have, _)) if lowest(have) >= lowest(&req) => {}
-				_ => {
-					out.insert(dep.package.clone(), (req, dep.path));
-				}
-			}
-		}
-		Ok(out)
-	};
-	let (before, after) = (reqs(baseline)?, reqs(current)?);
-	let mut exposes = Vec::new();
-	let mut breaks = Vec::new();
-	for (package, (now, path)) in &after {
-		let Some((then, _)) = before.get(package) else { continue };
-		if *path && workspace.get(package).is_some_and(|k| k.publish) {
-			exposes.push((package.clone(), then.clone()));
-		} else if crate::solve::incompatible(&lowest(then), &lowest(now)) {
-			breaks.push(Break {
-				source: Source::PublicDependency,
-				id: None,
-				message: format!("public API exposes {package}, whose requirement moved from {then} to {now}"),
-				items: Vec::new(),
-			});
 		}
 	}
-	Ok(Report { breaks, exposes })
+	report
 }
 
 #[cfg(test)]
@@ -373,15 +362,18 @@ mod tests {
 			("server", &["_internal"]),
 			("_internal", &["dep:hyper"]),
 			("full", &["tokio/full"]),
+			("serve", &["dep:tokio", "tokio/net"]),
 			("gone", &[]),
 			("_scratch", &[]),
 		]);
-		// Refactored without loss: `server` reaches hyper directly, and `_scratch` may go.
+		// Refactored without loss: `server` reaches hyper directly, `serve` spells tokio once, and
+		// `_scratch` may go.
 		let same = features_of(&[
 			("default", &["client", "server"]),
 			("client", &["dep:reqwest"]),
 			("server", &["dep:hyper"]),
 			("full", &["tokio/full", "tokio/extra"]),
+			("serve", &["tokio/net"]),
 			("gone", &[]),
 		]);
 		assert_eq!(features(&base, &same), Vec::<String>::new());
@@ -391,13 +383,15 @@ mod tests {
 			("server", &["_internal"]),
 			("_internal", &[]),
 			("full", &["tokio?/full"]),
+			("serve", &["tokio?/net"]),
 		]);
 		assert_eq!(
 			features(&base, &broken),
 			[
 				"feature `default` no longer enables `client`, `dep:hyper`, `dep:reqwest`",
-				"feature `full` no longer enables `tokio`, `tokio/full`",
+				"feature `full` no longer enables `dep:tokio`",
 				"feature `gone` removed",
+				"feature `serve` no longer enables `dep:tokio`",
 				"feature `server` no longer enables `dep:hyper`",
 			]
 		);
@@ -432,14 +426,5 @@ Failed in:
 				"function x::h, previously in file src/lib.rs:2"
 			]
 		);
-	}
-
-	#[test]
-	fn lowest_accepted_version() {
-		let low = |s: &str| lowest(&VersionReq::parse(s).unwrap()).to_string();
-		assert_eq!(low("0.1"), "0.1.0");
-		assert_eq!(low(">=1.2, <2"), "1.2.0");
-		assert_eq!(low("=0.0.7"), "0.0.7");
-		assert_eq!(low("*"), "0.0.0");
 	}
 }
