@@ -22,10 +22,15 @@ func Area(size p_dep.Size) uint64
 func AreaScaledPoint(self *p_dep.Area, by Point) (uint64, error)
 func Assert(holds bool) bool
 func Attempt(check func() error) error
+func AttemptFuturesIo(code int32) (uint32, error)
+func AttemptIo(code int32, message string, invalid bool) (uint32, error)
+func Awaited(ctx context.Context, future func(context.Context)) error
+func AwaitedSend(ctx context.Context, future func(context.Context)) error
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
 func BoothCount(booth Booth) (uint64, error)
+func Both(ctx context.Context, first func(context.Context), second func(context.Context)) error
 func BoxedFloats(items []float64) []float64
 func BoxedName(boxed *Counter) (*string, error)
 func BoxedTuple(bytes p_rt.Bytes) p_rt.Bytes
@@ -66,6 +71,7 @@ func ClashStoreTake(ticket Ticket) uint32
 func ClashUnderscoredNext(underscored ClashUnderscored, change ClashChange) (ClashUnderscored, ClashChange)
 func ClashUnderscored_(underscored ClashUnderscored, op ClashOp, change ClashChange) uint32
 func ClashWaited(source ClashSource) uint8
+func Consume(ctx context.Context, future func(context.Context)) (uint32, error)
 func Coordinates(point *Point) int32
 func Corner(unit bool) (p_rt.Tuple2[uint32, uint32], error)
 func CornerLater(ctx context.Context) (p_rt.Tuple2[uint32, uint32], error)
@@ -102,6 +108,7 @@ func Errno() int32
 func Excuse(note p_rt.Bytes, entry p_rt.Tuple2[p_rt.Bytes, *Refusal]) (uint, error)
 func Extended(duration p_rt.Duration, by p_rt.Duration) *p_rt.Duration
 func Failure(message string) (*p_core.IoError, error)
+func FailureCode(error_ *p_core.IoError) (*int32, error)
 func FailureKind(error_ *p_core.IoError) (string, error)
 func FailureMessage(error_ *p_core.IoError) (string, error)
 func FartherHop(hops PairNonZeroU16) (uint16, error)
@@ -250,6 +257,8 @@ func Spell(filter *p_tracingcore.Level) string
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
+func Started(ctx context.Context, future func(context.Context)) error
+func Starts() uint32
 func Stored(receipt *Receipt) (uint32, error)
 func StoredText(stored string) (string, error)
 func Stray() string
@@ -280,6 +289,9 @@ func Unescaped(text string) (string, error)
 func UnescapedLater(ctx context.Context, text string) (string, error)
 func UnescapedMaybe(ctx context.Context, text *string) (*string, error)
 func Unhook() error
+func Unparsed(text string) (*p_core.NumParseIntError, error)
+func UnparsedKind(error_ *p_core.NumParseIntError) (string, error)
+func UnparsedMessage(error_ *p_core.NumParseIntError) (string, error)
 func Unwound() uint32
 func Unzeroed(bytes p_rt.Bytes) p_rt.Bytes
 func Verify(cert *p_tls.Cert) (uint32, error)
@@ -298,6 +310,7 @@ func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
 func Within(ctx context.Context, polls uint32, future func(context.Context)) error
+func WithinAt(ctx context.Context, now Stamp, deadline Stamp, future func(context.Context)) error
 func Words(text string) ([]string, error)
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
@@ -2160,6 +2173,24 @@ type IoError struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *IoError) Close() error
+func (self *IoError) Error() string
+func (self *IoError) GoString() string
+func (self *IoError) Kind() (IoErrorKind, error)
+func (self *IoError) RawOsError() (*int32, error)
+func (self *IoError) String() string
+type IoErrorKind struct {
+	Bytes_ [1]uint8
+	Made_ bool
+}
+func (self IoErrorKind) Compare(other IoErrorKind) int
+func (self IoErrorKind) Equal(other IoErrorKind) bool
+func (self IoErrorKind) GoString() string
+func (self IoErrorKind) PartialCompare(other IoErrorKind) (int, bool)
+func (self IoErrorKind) String() string
+type NumParseIntError struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *NumParseIntError) Close() error
 
 package dep // import "api/dep"
 
@@ -2329,6 +2360,8 @@ type U32Error struct {
 	Value uint32
 }
 func (e U32Error) Error() string
+
+package rust2 // import "api/rt/rust2"
 
 package serdejson // import "api/serdejson"
 

@@ -10,9 +10,12 @@
 import * as api from "./web/index.ts";
 import * as BroadcastInfo from "./web/BroadcastInfo.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
-import * as FrameFrame from "./web/FrameFrame.ts";
+import * as ClockInstant from "./web/ClockInstant.ts";
+import type { FrameFrame } from "./web/FrameFrame.ts";
+import * as FrameProducer from "./web/FrameProducer.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
 import * as GroupDemand from "./web/GroupDemand.ts";
+import * as GroupFinished from "./web/GroupFinished.ts";
 import * as GroupProducer from "./web/GroupProducer.ts";
 import * as Timescale from "./web/Timescale.ts";
 import * as Timestamp from "./web/Timestamp.ts";
@@ -38,7 +41,7 @@ let groups = 10000;
 const frames = 100;
 let n = groups * frames;
 const sizes = [100, 1024, 16384, 65536, 1048576];
-/** The payload rows' sizes: those of throughput, and between them, where a copy's cost turns. */
+/** Ready frame reads, across the payload sizes used in previous runs. */
 const payloads = [16, 64, 100, 256, 1024, 4096, 16384, 65536, 262144, 1048576];
 
 /** Wall and CPU nanoseconds: a point, or a span per call. */
@@ -109,9 +112,8 @@ function next(): Timestamp.Timestamp {
 	return ok(Timestamp.fromMicros(micros++), "fromMicros");
 }
 
-/** A group of `track` starting at `at`. */
-function append(track: TrackProducer.TrackProducer, at: Timestamp.Timestamp): GroupProducer.GroupProducer {
-	return ok(TrackProducer.appendGroup(track, at), "appendGroup");
+function frameAt(timestamp: Timestamp.Timestamp, payload: Uint8Array): FrameFrame {
+	return { timestamp, payload, created };
 }
 
 /** Permits one side gives and the other waits for, as Dart's stream of them. */
@@ -142,8 +144,8 @@ class Permits {
  * case's frames at a time instead of every case's, about 2 GB.
  */
 function createTrack(broadcast: BroadcastProducer.BroadcastProducer, name: string): TrackProducer.TrackProducer {
-	const info = TrackInfo.withTimescale(TrackInfo.default(), Timescale.MICRO());
-	return ok(BroadcastProducer.createTrack(broadcast, name, info), "createTrack");
+	const info = TrackInfo.withMaxAge(TrackInfo.withTimescale(TrackInfo.default(), Timescale.MICRO()), undefined);
+	return some(BroadcastProducer.createTrack(broadcast, name, info), "createTrack");
 }
 
 /** A subscriber to `track`. */
@@ -166,15 +168,13 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 	const start = begin();
 	for (let g = 0; g < count; g++) {
 		const at = next();
-		const group = append(track, at);
+		const value = frameAt(at, frame);
+		const group = ok(TrackProducer.appendGroup(track, value), "appendGroup");
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
-			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
+			if (f !== 0) ok(GroupProducer.writeFrame(group, value), "writeFrame");
 			const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
-			const bytes = FrameFrame.payloadGet(read);
-			sink += bytes.at(0)!;
-			bytes[Symbol.dispose]();
-			read[Symbol.dispose]();
+			sink += read.payload[0]!;
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -185,30 +185,20 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 	return { wall: 1e3 / ns.wall, cpu: 1e3 / ns.cpu };
 }
 
-/** `frame.payload` of one frame of `size` bytes, read many times, a byte of each touched. */
-async function payload(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
-	// A call a frame, at most a GiB of them copied.
+/** Open a reader, read the cached frame, and close the reader. */
+async function readyRead(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
 	const calls = Math.min(n, Math.max(1000, Math.floor((1 << 30) / size)));
-	const track = createTrack(broadcast, `payload[${size}]`);
-	const subscriber = await subscribe(track);
-	const at = next();
-	const group = append(track, at);
-	const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-	ok(GroupProducer.writeFrame(group, at, new Uint8Array(size)), "writeFrame");
-	const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
-	reader[Symbol.dispose]();
-	finish(group);
-	subscriber[Symbol.dispose]();
-	track[Symbol.dispose]();
+	const name = `ready-read[${size}]`;
+	using track = createTrack(broadcast, name);
+	using group = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array(size))), "appendGroup");
+	using finished = ok(GroupProducer.finish(group), "finish");
 	const start = begin();
 	for (let i = 0; i < calls; i++) {
-		const bytes = FrameFrame.payloadGet(read);
-		sink += bytes.at(0)!;
-		bytes[Symbol.dispose]();
+		using reader = GroupFinished.consume(finished);
+		const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
+		sink += read.payload[0]!;
 	}
-	const ns = end(start, `payload[${size}]`, calls);
-	read[Symbol.dispose]();
-	return ns;
+	return end(start, name, calls);
 }
 
 async function round(): Promise<Map<string, Span>> {
@@ -224,7 +214,7 @@ async function round(): Promise<Map<string, Span>> {
 	}
 	out.set("call", end(start, "call"));
 
-	const demanded = append(track, next());
+	const demanded = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array())), "appendGroup");
 	const demand = GroupProducer.demand(demanded);
 	start = begin();
 	for (let i = 0; i < n; i++) {
@@ -251,9 +241,9 @@ async function round(): Promise<Map<string, Span>> {
 	track = createTrack(broadcast, "stamped");
 	start = begin();
 	for (let g = 0; g < groups; g++) {
-		const group = append(track, ok(Timestamp.fromMicros(micros), "fromMicros"));
-		for (let f = 0; f < frames; f++) {
-			ok(GroupProducer.writeFrame(group, next(), frame), "writeFrame");
+		const group = ok(TrackProducer.appendGroup(track, frameAt(next(), frame)), "appendGroup");
+		for (let f = 1; f < frames; f++) {
+			ok(GroupProducer.writeFrame(group, frameAt(next(), frame)), "writeFrame");
 		}
 		finish(group);
 	}
@@ -264,10 +254,10 @@ async function round(): Promise<Map<string, Span>> {
 	track = createTrack(broadcast, "write");
 	start = begin();
 	for (let g = 0; g < groups; g++) {
-		const at = next();
-		const group = append(track, at);
-		for (let f = 0; f < frames; f++) {
-			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
+		const value = frameAt(next(), frame);
+		const group = ok(TrackProducer.appendGroup(track, value), "appendGroup");
+		for (let f = 1; f < frames; f++) {
+			ok(GroupProducer.writeFrame(group, value), "writeFrame");
 		}
 		finish(group);
 	}
@@ -278,15 +268,14 @@ async function round(): Promise<Map<string, Span>> {
 	track[Symbol.dispose]();
 	track = createTrack(broadcast, "ready");
 	let subscriber = await subscribe(track);
-	let last: FrameFrame.FrameFrame | undefined;
+	let last: FrameFrame | undefined;
 	start = begin();
 	for (let g = 0; g < groups; g++) {
-		const at = next();
-		const group = append(track, at);
+		const value = frameAt(next(), frame);
+		const group = ok(TrackProducer.appendGroup(track, value), "appendGroup");
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
-			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
-			last?.[Symbol.dispose]();
+			if (f !== 0) ok(GroupProducer.writeFrame(group, value), "writeFrame");
 			last = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
 		}
 		reader[Symbol.dispose]();
@@ -302,13 +291,17 @@ async function round(): Promise<Map<string, Span>> {
 	subscriber = await subscribe(track);
 	start = begin();
 	for (let g = 0; g < groups; g++) {
-		const at = next();
-		const group = append(track, at);
+		const value = frameAt(next(), frame);
+		using first = ok(TrackProducer.appendFrame(track, { size: frame.length, timestamp: value.timestamp }), "appendFrame");
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
-		for (let f = 0; f < frames; f++) {
+		const pending = GroupConsumer.readFrame(reader);
+		ok(FrameProducer.write(first, frame), "write");
+		const group = ok(FrameProducer.finish(first), "finish");
+		some(ok(await pending, "readFrame"), "readFrame");
+		for (let f = 1; f < frames; f++) {
 			const pending = GroupConsumer.readFrame(reader);
-			ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
-			some(ok(await pending, "readFrame"), "readFrame")[Symbol.dispose]();
+			ok(GroupProducer.writeFrame(group, value), "writeFrame");
+			some(ok(await pending, "readFrame"), "readFrame");
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -324,11 +317,14 @@ async function round(): Promise<Map<string, Span>> {
 	const permits = new Permits();
 	const writer = (async () => {
 		for (let g = 0; g < groups; g++) {
-			const at = next();
-			const group = append(track, at);
-			for (let f = 0; f < frames; f++) {
+			const value = frameAt(next(), frame);
+			using first = ok(TrackProducer.appendFrame(track, { size: frame.length, timestamp: value.timestamp }), "appendFrame");
+			await permits.take();
+			ok(FrameProducer.write(first, frame), "write");
+			const group = ok(FrameProducer.finish(first), "finish");
+			for (let f = 1; f < frames; f++) {
 				await permits.take();
-				ok(GroupProducer.writeFrame(group, at, frame), "writeFrame");
+				ok(GroupProducer.writeFrame(group, value), "writeFrame");
 			}
 			// The reader's acknowledgement of the group, before the next.
 			await permits.take();
@@ -339,7 +335,7 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			permits.give();
-			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame")[Symbol.dispose]();
+			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
 		}
 		reader[Symbol.dispose]();
 		permits.give();
@@ -351,17 +347,14 @@ async function round(): Promise<Map<string, Span>> {
 
 	for (const size of sizes) out.set(`mbps:${size}`, await throughput(broadcast, size));
 
-	// The last frame's 100 bytes, handed to JavaScript, one of them read, and disposed.
+	// One byte from the payload already returned with the last frame.
 	start = begin();
 	for (let i = 0; i < n; i++) {
-		const bytes = FrameFrame.payloadGet(last!);
-		sink += bytes.at(0)!;
-		bytes[Symbol.dispose]();
+		sink += last!.payload[0]!;
 	}
-	out.set("payload", end(start, "payload"));
-	last![Symbol.dispose]();
+	out.set("payload-byte", end(start, "payload-byte"));
 
-	for (const size of payloads) out.set(`payload:${size}`, await payload(broadcast, size));
+	for (const size of payloads) out.set(`ready-read:${size}`, await readyRead(broadcast, size));
 	broadcast[Symbol.dispose]();
 	return out;
 }
@@ -397,6 +390,7 @@ measured = hooks?.init("ffi/moq/bench/export.ts::ts") ?? false;
 if (measured) replay();
 const { readFileSync } = process.getBuiltinModule("node:fs");
 await api.load(readFileSync(process.argv[2]!));
+const created = ClockInstant.ZERO();
 if (measured) {
 	if (gc === undefined) throw new Error("under Valgrind, Node runs with --expose-gc");
 	groups /= 10;

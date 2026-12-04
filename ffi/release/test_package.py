@@ -31,29 +31,32 @@ def info(root, **overrides):
         "license": "MIT OR Apache-2.0", "license_file": None, "repository": "https://github.com/moq-dev/moq",
         "homepage": None, "readme": None, "authors": [], "lib": "moq", "dir": str(root), "workspace": str(root),
         "examples": [],
-        "epoch": 1_700_000_000, "sbom": b"{}\n",
+        "epoch": 1_700_000_000, "sbom": b"{}\n", "std": "1.2.0",
     }
     return {**base, **overrides}
 
 
 def export(root, floor="311"):
-    """The parts of an export a wheel and a digest read."""
+    """The parts of an export a wheel and a digest read, as bytes the exporter writes on every host."""
     (root / "python").mkdir(parents=True)
     (root / "swift").mkdir()
     (root / "include").mkdir()
-    (root / "python/moq.py").write_text("PENDING = 0\n")
-    (root / "include/moq.h").write_text("int moq_contract(void);\n")
-    (root / "swift/moq.swift").write_text("import MoqFFI\n")
-    (root / "Cargo.toml").write_text(f'[features]\npython = ["pyo3-ffi/abi3-py{floor}"]\n'
-                                     'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n')
+    (root / "python/moq.py").write_bytes(b"PENDING = 0\n")
+    (root / "include/moq.h").write_bytes(b"int moq_contract(void);\n")
+    (root / "swift/moq.swift").write_bytes(b"import MoqFFI\n")
+    (root / "Cargo.toml").write_bytes(f'[features]\npython = ["pyo3-ffi/abi3-py{floor}"]\n'
+                                      'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n'.encode())
     (root / "go/rt").mkdir(parents=True)
-    (root / "go/go.mod").write_text("module moq.dev/moq-ffi\n\ngo 1.24\n")
-    lines = "".join(f"#cgo {p.replace('_', ',')} LDFLAGS: ${{SRCDIR}}/libmoq_{p}.a -lgcc_s -lc\n"
-                    for p in package.GO_TARGETS.values())
-    (root / "go/rt/rt.go").write_text(f"package rt\n\n/*\n{lines}*/\nimport \"C\"\n")
+    (root / "go/go.mod").write_bytes(b"module moq.dev/moq-ffi\n\ngo 1.24\n")
+    lines = ""
+    for platform in package.GO_TARGETS.values():
+        os_name, arch = platform.split("_")
+        except_os = {"linux": ",!android", "darwin": ",!ios"}.get(os_name, "")
+        lines += f"#cgo {os_name}{except_os},{arch} LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc\n"
+    (root / "go/rt/rt.go").write_bytes(f"package rt\n\n/*\n{lines}*/\nimport \"C\"\n".encode())
     (root / "kotlin").mkdir()
-    (root / "kotlin/moq.kt").write_text("package moq\n")
-    (root / "kotlin/moq.pro").write_text("-keep class moq._Native { *; }\n")
+    (root / "kotlin/moq.kt").write_bytes(b"package moq\n")
+    (root / "kotlin/moq.pro").write_bytes(b"-keep class moq._Native { *; }\n")
     return root
 
 
@@ -477,9 +480,11 @@ class Reproducible(unittest.TestCase):
             flags = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
             # Cargo splits on whitespace alone, so a Windows path keeps its backslash.
             self.assertEqual(flags[:3], ["-C", "target-cpu=native", "-Lnative=C:\\deps"])
-            self.assertIn(f"--remap-path-prefix={tmp}/export=/export", flags)
+            # rustc and cc see the host's own spelling of each directory.
+            nested = Path(tmp) / "export"
+            self.assertIn(f"--remap-path-prefix={nested}=/export", flags)
             # The deeper directory comes last, as rustc prefers the last match.
-            self.assertLess(flags.index(f"--remap-path-prefix={tmp}=/source"), flags.index(f"--remap-path-prefix={tmp}/export=/export"))
+            self.assertLess(flags.index(f"--remap-path-prefix={tmp}=/source"), flags.index(f"--remap-path-prefix={nested}=/export"))
             self.assertEqual(env["SOURCE_DATE_EPOCH"], "1700000000")
             self.assertIn(f"-ffile-prefix-map={tmp}=/source", env["CFLAGS"])
             self.assertIn(f"-ffile-prefix-map={tmp}=/source", env["CXXFLAGS"])
@@ -588,14 +593,14 @@ class Reproducible(unittest.TestCase):
             roots = [Path(tmp) / "a", Path(tmp) / "b"]
             for root in roots:
                 (root / "static/aarch64-apple-ios").mkdir(parents=True)
-                (root / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"same")
+                (root / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"!<arch>\n")
                 (root / "wheels").mkdir()
             first = self.wheel(roots[0])
             second = self.wheel(roots[1])
             for root, wheel in zip(roots, (first, second)):
                 wheel.replace(root / "wheels" / wheel.name)
             package.same(roots[0], roots[1])
-            (roots[1] / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"other")
+            (roots[1] / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"!<arch>\nother\n")
             with self.assertRaisesRegex(SystemExit, "static/aarch64-apple-ios/libmoq.a"):
                 package.same(roots[0], roots[1])
 
@@ -646,7 +651,7 @@ class Sbom(unittest.TestCase):
             subprocess.run([*git, "init", "-q"], check=True)
             subprocess.run([*git, "add", "."], check=True)
             subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
-            manifest = crate.read_text().replace("[build-dependencies]", f'forked = {{ package = "dep", git = "file://{fork}" }}\n[build-dependencies]')
+            manifest = crate.read_text().replace("[build-dependencies]", f'forked = {{ package = "dep", git = "{fork.as_uri()}" }}\n[build-dependencies]')
             crate.write_text(manifest)
             # A local repository, which cargo fetches without a network.
             subprocess.run(["cargo", "generate-lockfile", "--manifest-path", crate], check=True, capture_output=True)
@@ -736,10 +741,10 @@ class Digest(unittest.TestCase):
             (second / "python/moq.py").write_bytes(b"PENDING = 0\r\n")
             self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
             (second / "python/moq.py").write_bytes(b"PENDING = 0\n")
-            (second / "go/rt/rt.go").write_text("package rt\n")
+            (second / "go/rt/rt.go").write_bytes(b"package rt\n")
             self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
-            (second / "go/rt/rt.go").write_text((first / "go/rt/rt.go").read_text())
-            (second / "kotlin/moq.pro").write_text("")
+            (second / "go/rt/rt.go").write_bytes((first / "go/rt/rt.go").read_bytes())
+            (second / "kotlin/moq.pro").write_bytes(b"")
             self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
 
 
@@ -786,26 +791,52 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            archive = package.go_module(info(root), built, go_libs(root), root / "proxy")
-            versions = root / "proxy/moq.dev/moq-ffi/@v"
-            self.assertEqual(archive, versions / "v0.4.12.zip")
-            self.assertEqual((versions / "v0.4.12.mod").read_text(), "module moq.dev/moq-ffi\n\ngo 1.24\n")
-            self.assertEqual(json.loads((versions / "v0.4.12.info").read_text()), {"Version": "v0.4.12"})
-            self.assertEqual((versions / "list").read_text(), "v0.4.12\n")
-            with zipfile.ZipFile(versions / "v0.4.12.zip") as z:
-                self.assertEqual(sorted(z.namelist()), [f"moq.dev/moq-ffi@v0.4.12/{n}" for n in [
-                    "LICENSE-MIT", "go.mod", "rt/libmoq_android_amd64.a", "rt/libmoq_android_arm64.a",
-                    "rt/libmoq_darwin_amd64.a", "rt/libmoq_darwin_arm64.a", "rt/libmoq_ios_arm64.a",
-                    "rt/libmoq_linux_amd64.a", "rt/libmoq_linux_arm64.a", "rt/libmoq_windows_amd64.a", "rt/rt.go"]])
+            (built / "go/go.mod").write_text("module moq.dev/moq-ffi/v2\n\ngo 1.24\n")
+            facts = info(root, version="2.0.1")
+            proxy = root / "proxy"
+            main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
+            version = "v2.0.1"
+            module = "moq.dev/moq-ffi/v2"
+            self.assertEqual(main, proxy / module / "@v" / f"{version}.zip")
+            self.assertEqual(json.loads(main.with_suffix(".info").read_text()), {"Version": version})
+            self.assertEqual(main.with_name("list").read_text(), version + "\n")
+            self.assertEqual(len(archives), len(package.GO_TARGETS))
+            with zipfile.ZipFile(main) as z:
+                prefix = f"{module}@{version}/"
+                self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
+                self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
+                self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
+                self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
+                                 '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
+                                 'import _ "moq.dev/moq-ffi/internal/darwin_arm64/v2"\n')
+            for platform in package.GO_TARGETS.values():
+                native = f"moq.dev/moq-ffi/internal/{platform}/v2"
+                with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
+                    prefix = f"{native}@{version}/"
+                    self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
+                                     {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
+                    self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+
+            # A normal consumer resolves requirements through the proxy, across all tags.
+            consumer = root / "consumer"
+            consumer.mkdir()
+            (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {version}\n")
+            (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n')
+            env = {**os.environ, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
+                   "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GONOPROXY": "none"}
+            subprocess.run(["go", "mod", "tidy"], cwd=consumer, env=env, check=True, capture_output=True)
+            for archive in archives:
+                self.assertTrue((root / "cache/cache/download" / archive.relative_to(proxy)).is_file(), archive)
+
             # The module ships exactly the libraries the runtime links.
             (root / "libs/libmoq_linux_arm64.a").unlink()
             with self.assertRaises(SystemExit):
-                package.go_module(info(root), built, root / "libs", root / "other")
+                package.go_modules(facts, built, root / "libs", root / "other")
             (root / "libs/libmoq_linux_arm64.a").write_bytes(b"!<arch>\n")
             rt = built / "go/rt/rt.go"
             rt.write_text(rt.read_text().replace("#cgo ios,arm64", "// none"))
             with self.assertRaises(SystemExit):
-                package.go_module(info(root), built, root / "libs", root / "third")
+                package.go_modules(facts, built, root / "libs", root / "third")
 
     def test_refuses_names_a_case_folds_together(self):
         with tempfile.TemporaryDirectory() as root:
@@ -816,7 +847,7 @@ class Go(unittest.TestCase):
             if len(list((built / "go").glob("[Rr][Tt].go"))) != 2:
                 self.skipTest("a case-insensitive file system holds one of the two names")
             with self.assertRaises(SystemExit):
-                package.go_files(info(root), built, go_libs(root))
+                package.go_modules(info(root), built, go_libs(root), root / "proxy")
 
 
 class Swift(unittest.TestCase):
@@ -956,6 +987,158 @@ public final class rust2.check.Check extends android.app.Instrumentation {
         self.assertIn('dependencies: ["MoqFFI", "MoqPrivacy", .product(name: "BasicContainers", package: "swift-collections")]', text)
 
 
+class Std(unittest.TestCase):
+    def test_each_package_is_on_the_abi_line_its_header_declares(self):
+        abi = package.std_abi(package.STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+        self.assertEqual(package.std_parts("c", package.std_version("c"))[0], abi)
+        with tempfile.TemporaryDirectory() as tmp:
+            versions = Path(tmp) / "std.json"
+            versions.write_text(json.dumps({"c": f"0.{abi + 1}.0"}))
+            with mock.patch.object(package, "STD_VERSIONS", versions):
+                with self.assertRaisesRegex(SystemExit, f"not on std ABI {abi}'s line"):
+                    package.std_version("c")
+        for version in ("1.1.0", "0.1", "0.01.0", "0.1.0-rc.1"):
+            with self.assertRaises(SystemExit, msg=version):
+                package.std_parts("c", version)
+
+    def test_an_export_takes_its_std_versions_abi_line(self):
+        self.assertEqual(package.std_requirement("0.1.4"), ("0.1.4", "0.2.0"))
+        self.assertEqual(package.std_requirement("0.0.3"), ("0.0.3", "0.0.4"))
+        self.assertEqual(package.std_requirement("2.3.0"), ("2.3.0", "3.0.0"))
+
+    def test_a_changed_package_needs_its_next_patch_against_the_base(self):
+        # In a repository of its own holding the builder, as `just ci` runs it against the merge base,
+        # whose builder writes the base's package to compare.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
+                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(package.ROOT / path, root / path)
+            versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
+            version = package.std_version("c")
+            abi, patch = package.std_parts("c", version)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ())):
+                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                # Bytes, so a Windows checkout's line endings stay as they are.
+                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                    original = changed.read_bytes()
+                    changed.write_bytes(original + b"\n")
+                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                        package.std_check("HEAD")
+                    self.assertEqual(package.std_check(), {"c": version})
+                    changed.write_bytes(original)
+                # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
+                original = license.read_bytes()
+                license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                license.write_bytes(original)
+                header.write_bytes(header.read_bytes() + b"\n")
+                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
+                git("commit", "-qam", "next")
+                versions.write_text(json.dumps({"c": version}))
+                with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
+                    package.std_check("HEAD")
+
+    def test_a_changed_web_package_needs_its_next_patch_against_the_base(self):
+        # The base's record of what npm's package holds stands in for the package its exporter wrote.
+        read = b"export declare function bytesRead(n: number): number;\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = root / "ffi/release/std"
+            record.mkdir(parents=True)
+            (record / "web.d.ts").write_bytes(read)
+            (record / "web.json").write_bytes(b'{"std.js": "0"}\n')
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            with mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record):
+                package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                (record / "web.json").write_bytes(b'{"std.js": "1"}\n')
+                with self.assertRaisesRegex(SystemExit, r"changes since HEAD \(web\.json\) under its version there"):
+                    package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                for decl, compatible in [
+                    (b"export {};\n", False),
+                    (read.replace(b"n: number", b"n: string"), False),
+                    (read + b"export declare const added: number;\n", True),
+                    (read.replace(b"n: number", b"n: number, end?: number"), True),
+                ]:
+                    with self.subTest(decl=decl):
+                        (record / "web.d.ts").write_bytes(decl)
+                        if compatible:
+                            package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "bytesRead"):
+                                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                # A new ABI may break its callers.
+                package.std_web_check("HEAD", "0.2.0", "0.1.0")
+
+    def test_web_callers_use_the_replacement_class_and_brand(self):
+        previous = (b"declare const brand: unique symbol;\n"
+                    b"export type Offset = number & { readonly [brand]: true };\n"
+                    b"export declare class Bytes { #private; private constructor(); at(index: number): number; }\n"
+                    b"export declare function bytesRead(b: Bytes, offset: Offset): number;\n")
+        package.std_web_compatible(previous, previous.replace(b"offset: Offset)", b"offset: Offset, end?: number)"), "0.1.2", "0.1.1")
+        with self.assertRaisesRegex(SystemExit, r"index|number"):
+            package.std_web_compatible(previous, previous.replace(b"at(index: number)", b"at(index: 1)"), "0.1.2", "0.1.1")
+
+    def test_web_callers_can_still_name_construct_and_mutate_types(self):
+        previous = b"export type Place<T = number> = { v: T, label?: string };"
+        for candidate in (previous.replace(b"v: T", b"readonly v: T"), previous.replace(b", label?: string", b""),
+                          previous.replace(b" = number", b""), previous.replace(b"export type", b"type")):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(SystemExit, "Place"):
+                package.std_web_compatible(previous, candidate, "0.1.2", "0.1.1")
+
+    def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):
+        version = package.std_version("c")
+        abi, patch = package.std_parts("c", version)
+
+        def releases(*tags, asset=True):
+            return json.dumps([[{"tag_name": t, "draft": False,
+                                 "assets": [{"name": f"rust2-std-{t.removeprefix('rust2-std-c-v')}.tar.gz"}] if asset else []}
+                                for t in tags]])
+
+        newer = f"rust2-std-c-v0.{abi}.{patch + 1}"
+        for found, published in ((releases(f"rust2-std-c-v{version}"), f"rust2-std-c-v{version}"),
+                                 (releases("moq-v1.0.0", newer), newer)):
+            with mock.patch.object(package, "output", return_value=found):
+                self.assertEqual(package.std_published("kixel-ai/rust2"), published)
+        for found in (releases(), releases(f"rust2-std-c-v0.{abi + 1}.0"), releases(f"rust2-std-c-v{version}", asset=False),
+                      *([releases(f"rust2-std-c-v0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=found):
+                with self.assertRaisesRegex(SystemExit, "has released no C std package"):
+                    package.std_published("kixel-ai/rust2")
+
+    def test_the_c_package_is_the_headers_found_three_ways(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = package.std_c(Path(tmp))
+            again = package.std_c(Path(tmp) / "again")
+            self.assertEqual(archive.read_bytes(), again.read_bytes())
+            with tarfile.open(archive) as tar:
+                names = set(tar.getnames())
+            root = f"rust2-std-{package.std_version('c')}"
+            for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
+                         "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
+                self.assertIn(f"{root}/{path}", names)
+
+
 class CArchive(unittest.TestCase):
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
@@ -992,17 +1175,22 @@ class CArchive(unittest.TestCase):
         files = package.c_files("moq", "aarch64-apple-darwin", "0.4.12")
         pc = package.pkg_config(info("/src"), natives)
         self.assertIn("Libs: -L${libdir} -lmoq\nLibs.private: -framework Security -liconv\n", pc)
+        self.assertIn("Requires: rust2_std >= 1.2.0, rust2_std < 2.0.0\n", pc)
         self.assertIn("Description: Media over QUIC, bindings\n", pc)
         config = package.cmake_config(info("/src"), "aarch64-apple-darwin", files, natives)
         self.assertIn("add_library(moq::moq STATIC IMPORTED)", config)
         self.assertIn("add_library(moq::moq_shared SHARED IMPORTED)", config)
         self.assertIn('IMPORTED_LOCATION "${_moq_prefix}/lib/libmoq.0.4.12.dylib"', config)
-        self.assertIn("INTERFACE_LINK_LIBRARIES [==[-framework Security;iconv]==]", config)
+        self.assertIn("INTERFACE_LINK_LIBRARIES [==[rust2_std::rust2_std;-framework Security;iconv]==]", config)
+        self.assertIn("find_dependency(rust2_std 1.2.0...<2.0.0)", config)
+        self.assertIn("INTERFACE_LINK_LIBRARIES rust2_std::rust2_std\n", config)
         self.assertEqual(config.count('INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"'), 2)
         self.assertIn('VERSION_LESS "0.4.0"', package.cmake_version(info("/src")))
         cps = json.loads(package.cps(info("/src"), files, natives))
         self.assertEqual((cps["name"], cps["version"], cps["compat_version"]), ("moq", "0.4.12", "0.4.0"))
         self.assertEqual(cps["default_components"], ["moq"])
+        self.assertEqual(cps["requires"], {"rust2_std": {"version": "1.2.0"}})
+        self.assertEqual(cps["components"]["moq_shared"]["requires"], ["rust2_std:rust2_std"])
         self.assertEqual(cps["components"]["moq"]["link_libraries"], ["-framework Security", "iconv"])
         self.assertEqual(cps["components"]["moq_shared"]["location"], "@prefix@/lib/libmoq.0.4.12.dylib")
         self.assertEqual(cps["website"], "https://github.com/moq-dev/moq")
@@ -1102,19 +1290,36 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "moq-ffi-0.4.12-x86_64-unknown-linux-gnu"
             (root / "lib").mkdir(parents=True)
+            # Host modes the other way round, which the archive ignores, as Windows reports none.
             (root / "lib/libmoq.so.0.4.12").write_bytes(b"\x7fELF")
-            (root / "lib/libmoq.so.0.4.12").chmod(0o700)
+            (root / "lib/libmoq.so.0.4.12").chmod(0o600)
             (root / "lib/libmoq.so").symlink_to("libmoq.so.0.4.12")
             (root / "lib/libmoq.a").write_bytes(b"!<arch>\n")
-            (root / "lib/libmoq.a").chmod(0o600)
-            path = package.pack(root, Path(tmp) / "out.tar.gz", 1_700_000_000)
+            (root / "lib/libmoq.a").chmod(0o700)
+            path = package.pack(root, Path(tmp) / "out.tar.gz", 1_700_000_000, {"lib/libmoq.so.0.4.12"})
             with tarfile.open(path) as archive:
                 members = {m.name.split("/", 1)[-1]: m for m in archive.getmembers()}
             self.assertEqual(members["lib/libmoq.so.0.4.12"].mode, 0o755)
             self.assertEqual(members["lib/libmoq.a"].mode, 0o644)
-            self.assertEqual(members["lib/libmoq.so"].linkname, "libmoq.so.0.4.12")
+            self.assertEqual(members["lib"].mode, 0o755)
+            self.assertEqual((members["lib/libmoq.so"].linkname, members["lib/libmoq.so"].mode), ("libmoq.so.0.4.12", 0o777))
             self.assertEqual({(m.uid, m.uname) for m in members.values()}, {(0, "")})
             self.assertEqual({m.mtime for m in members.values()}, {1_700_000_000})
+            with self.assertRaises(SystemExit):
+                package.pack(root, Path(tmp) / "out.tar.gz", 1_700_000_000, {"lib/libmoq.so"})
+
+    def test_zip_marks_the_named_library_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "moq-ffi-0.4.12-x86_64-pc-windows-msvc"
+            (root / "bin").mkdir(parents=True)
+            (root / "bin/moq.dll").write_bytes(b"MZ")
+            (root / "bin/moq.dll").chmod(0o600)
+            (root / "LICENSE-MIT").write_bytes(b"MIT\n")
+            (root / "LICENSE-MIT").chmod(0o700)
+            path = package.pack(root, Path(tmp) / "out.zip", 1_700_000_000, {"bin/moq.dll"})
+            with zipfile.ZipFile(path) as archive:
+                modes = {e.filename.split("/", 1)[1]: e.external_attr >> 16 for e in archive.infolist()}
+            self.assertEqual(modes, {"": 0o040755, "bin/": 0o040755, "bin/moq.dll": 0o100755, "LICENSE-MIT": 0o100644})
 
     def test_archives_are_the_same_bytes_whenever_and_wherever_packed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1127,7 +1332,7 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
                     (root / name).write_text(name)
                     os.utime(root / name, (touch, touch))
                 (root / "lib/a.txt").chmod(0o640 if n % 2 else 0o600)
-                made.append(package.pack(root, Path(tmp) / f"out{n}{suffix}", 1_700_000_000).read_bytes())
+                made.append(package.pack(root, Path(tmp) / f"out{n}{suffix}", 1_700_000_000, {"z.txt"}).read_bytes())
             self.assertEqual(made[0], made[1])
             self.assertEqual(made[2], made[3])
 
@@ -1396,18 +1601,29 @@ class Sdist(unittest.TestCase):
     def test_archive_and_its_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            # A path may hold any line break but LF, which ends each record of rust2/executables.
             files = {"PKG-INFO": (b"Metadata-Version: 2.4\nName: moq-ffi\nVersion: 0.4.12rc1\n\n", False),
-                     "sources/kio/configure": (b"#!/bin/sh\n", True), "binding/Cargo.toml": (b"[package]\n", False)}
+                     "sources/kio/configure": (b"#!/bin/sh\n", True), "binding/Cargo.toml": (b"[package]\n", False),
+                     "sources/kio/odd\u2028\x85name.sh": (b"#!/bin/sh\n", True)}
             path = backend.write_sdist(root, "moq-ffi", "0.4.12rc1", files, 1700000000)
             self.assertEqual(path.name, "moq_ffi-0.4.12rc1.tar.gz")
             with tarfile.open(path) as tar:
                 members = tar.getmembers()
-                self.assertEqual([m.name for m in members], [f"moq_ffi-0.4.12rc1/{n}" for n in sorted(files)])
+                self.assertEqual([m.name for m in members],
+                                 [f"moq_ffi-0.4.12rc1/{n}" for n in sorted([*files, "rust2/executables"])])
                 self.assertEqual({m.name.split("/", 1)[1]: (m.mode, m.mtime) for m in members},
                                  {"PKG-INFO": (0o644, 1700000000), "binding/Cargo.toml": (0o644, 1700000000),
-                                  "sources/kio/configure": (0o755, 1700000000)})
+                                  "rust2/executables": (0o644, 1700000000), "sources/kio/configure": (0o755, 1700000000),
+                                  "sources/kio/odd\u2028\x85name.sh": (0o755, 1700000000)})
+                self.assertEqual(tar.extractfile("moq_ffi-0.4.12rc1/rust2/executables").read(),
+                                 "sources/kio/configure\nsources/kio/odd\u2028\x85name.sh\n".encode())
                 tar.extractall(root / "tree", filter="data")
             tree = root / "tree" / "moq_ffi-0.4.12rc1"
+            # Modes the other way round, as a Windows extraction can leave them: the rebuild
+            # reads the list instead.
+            (tree / "sources" / "kio" / "configure").chmod(0o644)
+            (tree / "sources" / "kio" / "odd\u2028\x85name.sh").chmod(0o644)
+            (tree / "PKG-INFO").chmod(0o755)
             # What a build wrote is no source.
             (tree / "binding" / "target" / "release").mkdir(parents=True)
             (tree / "binding" / "target" / "release" / "libmoq.so").write_bytes(b"\x7fELF")
@@ -1419,6 +1635,53 @@ class Sdist(unittest.TestCase):
                 (tree / "dist" / backend.build_sdist(tree / "dist")).replace(root / "again.tar.gz")
             # The same bytes, stamped with the time the sdist's files carry.
             self.assertEqual((root / "again.tar.gz").read_bytes(), path.read_bytes())
+            # A list naming what the sdist lacks is no sdist of ours.
+            (tree / "rust2" / "executables").write_text("sources/kio/gone\n")
+            with mock.patch.object(Path, "cwd", return_value=tree), self.assertRaises(SystemExit):
+                backend.build_sdist(tree / "dist")
+            with self.assertRaises(SystemExit):
+                backend.write_sdist(root, "moq-ffi", "0.4.12rc1", {"rust2/executables": (b"", False)}, 1700000000)
+
+    def test_records_end_at_lf_alone(self):
+        self.assertEqual(backend.lines("a\u2028b\x85c\rd\n\ne\n", "list"), ["a\u2028b\x85c\rd", "", "e"])
+        self.assertEqual(backend.lines("", "list"), [])
+        with self.assertRaises(SystemExit):
+            backend.lines("a\nb", "list")
+
+    def test_executables_from_gits_index(self):
+        # What a Windows checkout keeps of an exec bit, which its file system drops: a link's
+        # is its target's, as a Unix file system reads it.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            git = ["git", "-C", repo, "-c", "core.symlinks=true"]
+            subprocess.run(["git", "init", "-q", repo], check=True)
+            crate = repo / "crates" / "kio"
+            (crate / "src").mkdir(parents=True)
+            (repo / "tools").mkdir()
+            for name in ("crates/kio/configure", "crates/kio/src/lib.rs", "tools/run.sh", "tools/data.txt"):
+                (repo / name).write_bytes(b"#!/bin/sh\n")
+            (crate / "run.sh").symlink_to("../../tools/run.sh")
+            (crate / "tools").symlink_to("../../tools", target_is_directory=True)
+            (Path(tmp) / "elsewhere.sh").write_bytes(b"#!/bin/sh\n")
+            (crate / "elsewhere.sh").symlink_to(Path(tmp) / "elsewhere.sh")
+            subprocess.run([*git, "add", "."], check=True)
+            subprocess.run([*git, "update-index", "--chmod=+x", "crates/kio/configure", "tools/run.sh"], check=True)
+            # A link Git tracks that a checkout without core.symlinks holds as a file of its target's name.
+            blob = subprocess.run([*git, "hash-object", "-w", "--stdin"], input=b"../../tools/run.sh", capture_output=True,
+                                  check=True).stdout.decode().strip()
+            (crate / "flat.sh").write_bytes(b"../../tools/run.sh")
+            subprocess.run([*git, "update-index", "--add", "--cacheinfo", f"120000,{blob},crates/kio/flat.sh"], check=True)
+            index = package.git_index(crate)
+            self.assertEqual(index[0], Path(os.path.realpath(repo)))
+            for name, executable in [("configure", True), ("src/lib.rs", False), ("run.sh", True), ("tools/run.sh", True),
+                                     ("tools/data.txt", False)]:
+                self.assertEqual(package.git_executable(crate, name, index), executable, name)
+            for name in ("flat.sh", "elsewhere.sh"):
+                with self.assertRaises(SystemExit):
+                    package.git_executable(crate, name, index)
+        # A path dependency unpacked from an archive, outside any work tree.
+        with tempfile.TemporaryDirectory() as outside:
+            self.assertIsNone(package.git_index(outside))
 
 
 class Backend(unittest.TestCase):
@@ -1699,6 +1962,29 @@ class Web(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, refusal):
                     package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
 
+    def test_only_jsr_wasm_loses_the_name_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = web_export(root / "export")
+            wasm = root / "export/moq.wasm"
+            # An empty type vector, a module name, and another custom section with a
+            # multibyte length whose name starts with the same four bytes.
+            core = wasm.read_bytes() + b"\1\1\0"
+            names = b"\0\11\4name\0\2\1m"
+            other = b"\0\x80\1\10name-ext" + b"x" * 119
+            wasm.write_bytes(core + names + other)
+            npm, jsr = package.web_package(info(root), web, wasm, "moq", root / "out")
+            self.assertEqual((npm / "moq.wasm").read_bytes(), core + names + other)
+            self.assertEqual((jsr / "moq.wasm").read_bytes(), core + other)
+            self.assertEqual(wasm.read_bytes(), core + names + other)
+
+    def test_refuses_truncated_wasm_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wasm = Path(tmp) / "moq.wasm"
+            wasm.write_bytes(b"\0asm\1\0\0\0\0\1\4")
+            with self.assertRaisesRegex(SystemExit, "truncated WebAssembly custom section name at byte 11"):
+                package.wasm_without_names(wasm)
+
     def test_names_a_lone_license_file_for_jsr(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1931,8 +2217,21 @@ class SizeReport(unittest.TestCase):
             with mock.patch.dict(package.SIZE_LIMITS, {"go": limit, "npm": limit}):
                 report, over = package.size_report("Go", [module], "go")
                 self.assertEqual(package.size_report("npm", [module], "npm")[1], [])
-            self.assertEqual(over, [f"v1.0.0.zip's files are 4096 bytes unpacked, over go's {limit}"])
-            self.assertIn(f"| `v1.0.0.zip` | {package.mib(module.stat().st_size)} | {package.mib(4096)} |", report)
+            self.assertEqual(over, [f"m@v1.0.0 is 4096 bytes unpacked, {4096 / limit:.2%} of go's {package.mib(limit)} cap, "
+                                    f"over the 100% threshold of {limit} bytes"])
+            self.assertIn(f"| `m@v1.0.0` | {package.mib(module.stat().st_size)} | {package.mib(4096)} | {4096 / limit:.2%} |",
+                          report)
+
+    def test_alert_threshold_uses_exact_bytes_and_defaults_to_the_cap(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(package.SIZE_LIMITS, {"github": 1000}):
+            asset = Path(root) / "a"
+            asset.write_bytes(bytes(900))
+            self.assertEqual(package.size_report("Assets", [asset], "github", 90)[1], [])
+            asset.write_bytes(bytes(901))
+            table, over = package.size_report("Assets", [asset], "github", 90)
+            self.assertIn("90.10%", table)
+            self.assertEqual(over, ["a is 901 bytes, 90.10% of github's 0.00 MiB cap, over the 90% threshold of 900 bytes"])
+            self.assertEqual(package.size_report("Assets", [asset], "github")[1], [])
 
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):

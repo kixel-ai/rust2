@@ -99,7 +99,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"foreign_future",
 		"foreign_reader",
 	] {
-		let _ = writeln!(out, "using c_{t} = ::{p}_{t};");
+		let _ = writeln!(out, "using c_{t} = ::std_{t};");
 	}
 	let _ = write!(
 		out,
@@ -279,7 +279,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		\x20 s.authors = package[\"author\"] || \"rust2-ffi\"\n\
 		\x20 s.platforms = {{ :ios => min_ios_version_supported }}\n\
 		\x20 s.source = {{ :git => s.homepage, :tag => s.version.to_s }}\n\
-		\x20 s.source_files = \"cpp/*.{{h,cpp}}\", \"ios/*.mm\", \"include/*.h\"\n\
+		\x20 s.source_files = \"cpp/*.{{h,cpp}}\", \"ios/*.mm\", \"include/*.h\", \"include/rust2/*.h\"\n\
+		\x20 # include/<prefix>.h includes \"rust2/std.h\", which CocoaPods' flattened header links\n\
+		\x20 # lose, so the pod's own include/ is on its search path; install_modules_dependencies\n\
+		\x20 # adds React Native's to it.\n\
+		\x20 s.pod_target_xcconfig = {{ \"HEADER_SEARCH_PATHS\" => \"\\\"$(PODS_TARGET_SRCROOT)/include\\\"\" }}\n\
 		\x20 s.vendored_frameworks = \"libs/ios/{p}.xcframework\"\n\
 		\x20 install_modules_dependencies(s)\n\
 		end\n"
@@ -1134,6 +1138,15 @@ impl Gen<'_> {
 					call.gives.push(format!("{} = f.future({v});", self.decl(c, &a)));
 					call.args.push(a);
 				}
+				// A promise of nothing, as the empty payload's future.
+				// Made in the call itself, once every argument converted: the frame frees only the
+				// future it staged.
+				(Type::PayloadFuture(_), _) => {
+					let of = abi.rt("payload_future_of");
+					call.gives
+						.push(format!("{} = f.future({v});", self.decl(&Ty::ForeignFuture, &a)));
+					call.args.push(format!("::{of}({a})"));
+				}
 				(ty, c) => {
 					call.lines.push(format!("{}{{}};", self.decl(c, &a)));
 					// Rust takes `Bytes` by value: a `std.Bytes` passes a second owner of its
@@ -1153,7 +1166,11 @@ impl Gen<'_> {
 		}
 		let argc = k;
 		let rest: Vec<(String, Ty)> = c_params.cloned().collect();
-		let ok = strip_refs(&function.ok);
+		// The empty payload of a promise of nothing JavaScript passed returns nothing.
+		let ok = match strip_refs(&function.ok) {
+			Type::Payload => Type::Unit,
+			ok => ok,
+		};
 		let err = function.err.as_ref().map(strip_refs);
 		let mut lines = std::mem::take(&mut call.lines);
 		// What the call gives Rust is staged in the frame until each argument is converted,

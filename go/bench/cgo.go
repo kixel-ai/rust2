@@ -14,7 +14,7 @@ import "unsafe"
 // native runs the workload through cgo: the input passed as a view, and the output
 // copied into Go memory and freed, as a Go user of the export does.
 func native(input []uint8) []uint8 {
-	view := C.codec_buf{ptr: (*C.uint8_t)(unsafe.SliceData(input)), len: C.size_t(len(input))}
+	view := C.std_buf{ptr: (*C.uint8_t)(unsafe.SliceData(input)), len: C.size_t(len(input))}
 	out := C.codec_bench_run(view)
 	defer C.codec_buf_free(out)
 	return C.GoBytes(unsafe.Pointer(out.ptr), C.int(out.len))

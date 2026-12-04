@@ -703,12 +703,54 @@ fn main() {
 	println!("codecs {}", codecs.ids());
 	codecs.list = reversed(codecs.list.clone());
 	println!("codecs reversed {}", codecs.ids());
-	// A standard library value no type maps, in a handle.
+	// An I/O error, read where it was caught and taken back by Rust whole.
 	let failure = api::failure("boom");
 	println!(
-		"failure {} {}",
-		api::failure_message(&failure),
-		api::failure_kind(failure)
+		"failure {} {:?} {:?} {}",
+		failure,
+		failure.kind(),
+		failure.raw_os_error(),
+		api::failure_message(&failure)
+	);
+	println!("failure kind {}", api::failure_kind(failure));
+	// Equal messages of different kinds, which a message alone would not tell apart.
+	match api::attempt_io(0, "gone", false) {
+		Ok(n) => println!("attempt_io {n}"),
+		Err(missing) => match api::attempt_io(0, "gone", true) {
+			Ok(n) => println!("attempt_io {n}"),
+			Err(invalid) => {
+				println!(
+					"attempt_io {} {} {:?} {:?} {}",
+					missing,
+					invalid,
+					missing.kind(),
+					invalid.kind(),
+					missing.kind() == invalid.kind()
+				);
+				println!("attempt_io kind {}", api::failure_kind(invalid));
+			}
+		},
+	}
+	// An OS error's code, read and then taken back.
+	match api::attempt_io(13, "", false) {
+		Ok(n) => println!("attempt_io {n}"),
+		Err(err) => println!("attempt_io os {:?} {:?}", err.raw_os_error(), api::failure_code(err)),
+	}
+	// The same error through a dependency's re-export of `std::io::Result`.
+	match api::attempt_futures_io(13) {
+		Ok(n) => println!("attempt_futures_io {n}"),
+		Err(err) => println!(
+			"attempt_futures_io {:?} {:?}",
+			err.raw_os_error(),
+			api::failure_code(err)
+		),
+	}
+	// A standard library value no type maps, in a handle.
+	let unparsed = api::unparsed("x");
+	println!(
+		"unparsed {} {}",
+		api::unparsed_message(&unparsed),
+		api::unparsed_kind(unparsed)
 	);
 	// Iterators, passed as the arrays of their items.
 	println!("sum_all {}", api::sum_all(vec![1u32, 2, 3].into_iter()));
@@ -1203,6 +1245,7 @@ impl Wake for Count {
 
 /// A channel's futures, polled by hand: what each language says with its own futures.
 fn channel() {
+	timeout_output();
 	let channel = Channel::new();
 	let count = Arc::new(Count(AtomicUsize::new(0)));
 	let waker = Waker::from(count.clone());
@@ -1279,6 +1322,71 @@ fn channel() {
 	waiter.waker().clone().wake();
 	waiter.context().waker().clone().wake();
 	println!("woken {}", count.0.load(Ordering::Relaxed));
+}
+
+/// The native ownership checks for a timeout wrapping a value-producing input.
+fn timeout_output() {
+	use std::future::{pending, ready};
+	use std::sync::mpsc;
+
+	let mut cx = Context::from_waker(Waker::noop());
+	let before = api::dropped();
+	let mut success = Box::pin(api::within(0, ready(api::Token::new(u32::MAX))));
+	let Poll::Ready(Ok(token)) = success.as_mut().poll(&mut cx) else {
+		panic!("a ready input wins at the deadline");
+	};
+	drop(success);
+	assert_eq!(token.id, u32::MAX);
+	assert_eq!(api::dropped(), before);
+	drop(token);
+	assert_eq!(api::dropped(), before + 1);
+
+	let now = Stamp::from_millis(u64::MAX);
+	let past = Stamp::from_millis(1);
+	let mut at = pin!(api::within_at(now, past, ready(u64::MAX)));
+	assert!(matches!(at.as_mut().poll(&mut cx), Poll::Ready(Ok(u64::MAX))));
+	let mut at = pin!(api::within_at(now, past, pending::<u64>()));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Err(api::Error::Overflow))
+	));
+	let input = ready(Err::<u64, _>(api::Error::Overflow));
+	let mut at = pin!(api::within_at(now, past, input));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Ok(Err(api::Error::Overflow)))
+	));
+
+	let held = api::Token::new(1);
+	let unpolled = api::within(1, async move {
+		pending::<()>().await;
+		held
+	});
+	drop(unpolled);
+	assert_eq!(api::dropped(), before + 2);
+
+	// A producer that finishes after the timeout still owns the undelivered output.
+	let (send, receive) = mpsc::channel::<api::Token>();
+	let input = std::future::poll_fn(move |_| match receive.try_recv() {
+		Ok(token) => Poll::Ready(token),
+		Err(mpsc::TryRecvError::Empty) => Poll::Pending,
+		Err(mpsc::TryRecvError::Disconnected) => panic!("producer dropped before the timeout"),
+	});
+	let timeout = api::within(0, input);
+	{
+		let mut timeout = pin!(timeout);
+		assert!(matches!(
+			timeout.as_mut().poll(&mut cx),
+			Poll::Ready(Err(api::Error::Overflow))
+		));
+	}
+	let late = send
+		.send(api::Token::new(2))
+		.expect_err("timeout dropped the receiver")
+		.0;
+	assert_eq!(api::dropped(), before + 2);
+	drop(late);
+	assert_eq!(api::dropped(), before + 3);
 }
 
 /// A kept closure: called again at the instant it asks for, then once its waiter wakes.

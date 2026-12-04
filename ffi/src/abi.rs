@@ -16,7 +16,7 @@
 //! `MOQ_STATUS_MOVED` is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. Only the names that
 //! clash change.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rustc_span::Span;
 
@@ -93,6 +93,10 @@ pub(crate) enum Ty {
 	Waker,
 	/// `<prefix>_foreign_future`: a future C implements, which Rust polls and frees.
 	ForeignFuture,
+	/// `<prefix>_payload_future`: a future C implements whose output is a payload.
+	PayloadFuture,
+	/// `<prefix>_payload`: what a payload future produced, which Rust holds and hands back.
+	Payload,
 	/// `<prefix>_foreign_reader`: a reader C implements, which Rust reads and seeks.
 	ForeignReader,
 	/// `<prefix>_poll`
@@ -123,6 +127,20 @@ pub(crate) struct Sig {
 }
 
 impl Sig {
+	/// The poll member of a future C implements: it writes its output, if any, through
+	/// `out` once it returns true.
+	pub(crate) fn foreign_poll(ok: Ty) -> Self {
+		let mut params = vec![("data".to_string(), Ty::Data), ("waker".to_string(), Ty::Waker)];
+		if ok != Ty::Void {
+			params.push(("out".to_string(), Ty::Out(Box::new(ok))));
+		}
+		Self {
+			name: "(*poll)".to_string(),
+			params,
+			ret: Ty::Bool,
+		}
+	}
+
 	/// Its twin that runs it on a home: `<name>_homed`, of the same signature.
 	pub(crate) fn homed(&self) -> Sig {
 		Sig {
@@ -152,6 +170,26 @@ pub(crate) fn addr(socket: bool, family: Family) -> &'static str {
 		(false, Family::V4) => "ipv4_addr",
 		(false, Family::V6) => "ipv6_addr",
 	}
+}
+
+/// The C name `rust2/std.h` gives the runtime type `name`, which every export's header
+/// shares: `buf` is `std_buf`.
+pub(crate) fn std_c(name: &str) -> String {
+	format!("std_{name}")
+}
+
+/// `rust2_std::ABI`, the number of the std ABI this exporter's runtime has, which its
+/// `rust2/std.h` defines as `STD_ABI`.
+pub(crate) fn std_abi() -> u32 {
+	let runtime = include_str!("../runtime/std/lib.rs");
+	(runtime.lines())
+		.find_map(|line| {
+			line.strip_prefix("pub const ABI: u32 = ")?
+				.strip_suffix(';')?
+				.parse()
+				.ok()
+		})
+		.expect("rust2-std defines its ABI")
 }
 
 /// Whether `ty` is a `status` parameter's.
@@ -1281,6 +1319,8 @@ impl<'a> Abi<'a> {
 			Type::IpAddr(family) => Ty::IpAddr(*family),
 			Type::Waker => Ty::Waker,
 			Type::Future => Ty::ForeignFuture,
+			Type::PayloadFuture(_) => Ty::PayloadFuture,
+			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),
 			Type::List(_, inner) => Ty::Struct(self.list(inner)),
@@ -1812,6 +1852,12 @@ impl<'a> Abi<'a> {
 		] {
 			self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
 		}
+		// The payload's, which C declares only for an export that takes a payload future.
+		if api.payloads() {
+			for runtime in ["payload", "payload_future", "payload_future_of"] {
+				self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
+			}
+		}
 		// C++'s namespace, which shares the global scope with C's declarations.
 		let namespace = crate::cpp::namespace(&self.prefix);
 		self.claim(namespace, "the runtime".to_string(), crate_span, None);
@@ -1829,6 +1875,12 @@ impl<'a> Abi<'a> {
 		for (status, _) in STATUSES {
 			let name = format!("{}_STATUS_{}", self.prefix.to_uppercase(), status.to_uppercase());
 			self.claim(name, "the runtime".to_string(), crate_span, None);
+		}
+		// rust2-std's own global names, which every export's header includes: a library whose
+		// prefix is `std` would otherwise define `STD_ABI` again.
+		let claimed: HashSet<String> = self.claims.iter().map(|claim| claim.name.clone()).collect();
+		for name in crate::c::std_names().filter(|name| !claimed.contains(*name)) {
+			self.claim(name.to_string(), "the runtime".to_string(), crate_span, None);
 		}
 		let mut types: Vec<&Type> = Vec::new();
 		// Each function, with its type's C name and segments if it is a method.

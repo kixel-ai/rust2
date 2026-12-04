@@ -14,7 +14,9 @@ rev=512e3d95a54c7c9cb8940ec3d1fc3948b5fa2159
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-work=$driver/target/lean-moq
+# The nightly workspace's target directory, where cargo builds rust2-lean.
+target=$(cd "$driver/.." && pwd)/target
+work=$target/lean-moq
 moq=$work/moq
 net=$moq/rs/moq-net
 mkdir -p "$work"
@@ -38,13 +40,17 @@ timed() {
 }
 
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
+# Build the clone beside it, as fixture.sh does: an mbx `target` link inside the clone can dangle
+# after reclamation, unrepaired since rust2-lean resolves the clone's path and this script doesn't.
+# rust2-lean gets its own directory, as it would by default, since it cleans the package it checks.
+export CARGO_TARGET_DIR=$work/target
 rm -rf "$work/out"
 # The functions the route algebra's proof binds (moq-net's route/tests/algebra.rs),
 # `debounce`, the reader's time arithmetic, `Path`'s model and the methods that read it, which
 # reach moq-pattern's segment walk, the lookups by prefix, and the clock arithmetic of kio's `Instant`, which
 # translates from kio's own source.
 instant=kio::clock::instant::Instant
-timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
+CARGO_TARGET_DIR=$work/target/rust2-lean timed "$target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
 	--start-from 'crate::route::relay::Offer' \
 	--start-from 'crate::route::relay::Here' \
 	--start-from 'crate::route::relay::order' \
@@ -75,15 +81,12 @@ for module in MoqNet MoqPattern Kio; do
 done
 
 # Check the proof before building the native Rust tests.
-(
-	cd "$work/out"
-	cp "$here/DeadHop.lean" .
-	export LEAN_PATH=.
-	for module in Rust Kio MoqPattern MoqNet; do
-		timed lean -o "$module.olean" "$module.lean"
-	done
-	timed lean -DwarningAsError=true DeadHop.lean
-)
+# Keep Lake's build graph outside out/ so regenerating the sources preserves it.
+cd "$work"
+cp "$here/lakefile.toml" .
+cp "$here/DeadHop.lean" out/
+timed lake build Translation
+timed lake env lean -DwarningAsError=true out/DeadHop.lean
 
 # Native Rust's outcomes, from tests in moq-net's route::tests, since what they call is
 # crate-private; the test profile keeps the overflow checks the translation keeps.
@@ -105,8 +108,7 @@ LEAN_DIFF_OUT=$work/out/cases.txt LEAN_VECTORS_OUT=$work/out/vectors.txt timed c
 	--manifest-path "$moq/Cargo.toml" -p moq-net --lib route::tests::lean_ -- --ignored --test-threads 1 --nocapture
 unhook
 
-cd "$work/out"
-cp "$here/MoqDiff.lean" .
-export LEAN_PATH=.
-timed lean --run MoqDiff.lean cases.txt
-timed lean --run MoqDiff.lean vectors.txt
+cp "$here/MoqDiff.lean" out/
+timed lake build moqDiff
+timed .lake/build/bin/moqDiff out/cases.txt
+timed .lake/build/bin/moqDiff out/vectors.txt

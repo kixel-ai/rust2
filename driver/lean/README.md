@@ -10,7 +10,7 @@ just driver lean --out lean --start-from 'kio::clock::instant::Instant::checked_
 ```
 
 `--out` writes `Rust.lean`, the runtime every translation imports ([lean/Rust.lean](lean/Rust.lean)), and a `<Crate>.lean` for each crate reached: every function a `--start-from` path names or prefixes, and every function and type they reach outside the sysroot.
-A path starts with `crate::` for the package and with a dependency's name for that dependency.
+A path starts with `crate::` for the package and with a dependency's name for that dependency, and a prefix names only functions with a body: a trait's required method or an `extern` function is named only by its whole path, which refuses it at its span as having no body to translate.
 A dependency's functions are translated from its MIR under the same subset, so its own code stands in for a hand model; the sysroot's `std`, `core`, and `alloc` keep the models below.
 Its file imports the files of the crates it calls, and names their items under the crate's name from the root namespace, as `_root_.kio.clock.instant.Instant`, so a module of the same name never hides them.
 The translation builds every crate in its own target directory, `target/rust2-lean`, with `-Zmir-opt-level=0` and `-Zalways-encode-mir` set on the cargo profile the arguments after `--` pick, `dev` by default, so a dependency's MIR is there and a cached build without it is rebuilt. A dependency only a `--start-from` path names is loaded as if the source named it.
@@ -120,6 +120,9 @@ Verus measured on one 32-core x86_64 Linux host. The rust2-lean and Aeneas colum
 - [compare/DeadHop.lean](compare/DeadHop.lean) proves that recording newly dead path hops leaves `Here.arrive` unchanged when their adjacent relay pairs already have covering session floors.
 - [compare/moq_diff.rs](compare/moq_diff.rs), copied into moq-net's `route::tests` since what it calls is crate-private, records native Rust's outcomes on random offers, claims, and ports, with costs and path lengths at the bounds `route-algebra/`'s vectors probe, on `Path`'s order, equality, and the methods that read its model on random paths of escaped and multi-byte segments, which reach moq-pattern's segment walk ([compare/MoqPattern.lean](compare/MoqPattern.lean)), on `below` and `within_set` over random path-keyed maps and sets, and on kio's own `Instant` methods, which it translates from kio to [compare/Kio.lean](compare/Kio.lean). [compare/MoqDiff.lean](compare/MoqDiff.lean) replays them, with an `Item` impl whose `lowered` overflows, and fails on any difference.
 - [compare/moq_vectors.rs](compare/moq_vectors.rs), appended to a copy of `algebra.rs` whose algebra calls are renamed to recording ones, checks that its generators still write the proof's checked-in `Vectors.agda` and `ClaimVectors.agda` exactly, and records every algebra call behind them, which `MoqDiff.lean` replays too.
+
+The comparison regenerates the Lean sources and Rust outcomes on every run. Lake tracks
+the modules' contents and imports and builds one native replay executable for both inputs.
 
 The census of everything `crate::route::relay` reaches in the `Router` at that revision translates 129 of 153 functions.
 Of its 12 refusals, one is `tier`'s `impl Iterator` parameter; the rest are writing a variant's field in place (4), `vec!`'s `Box::new_uninit` (2), two promoted constants, a closure that may panic over a flat map's items that may panic, one recursion, and a lookup in a set of references by a value.

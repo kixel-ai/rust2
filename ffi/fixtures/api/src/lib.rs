@@ -1825,20 +1825,68 @@ pub async fn after(first: impl Future<Output = ()> + Send, value: u32) -> u32 {
 	value * 2
 }
 
+/// What `future` produces, awaited: an infallible `async fn` whose output is its input's.
+pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+	future.await
+}
+
+/// As `awaited`, with a bound restating what `IntoFuture` holds of the future `future`
+/// becomes, besides that it is `Send`.
+pub async fn awaited_send<F: IntoFuture>(future: F) -> F::Output
+where
+	F::IntoFuture: Future<Output = F::Output> + Send,
+{
+	future.await
+}
+
+static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// `future`, counted in `starts` as the call is made, before any poll: a function that is
+/// not `async` starting work the caller cannot take back.
+pub fn started<F: IntoFuture>(future: F) -> impl Future<Output = F::Output> {
+	STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+	future.into_future()
+}
+
+/// How many calls of `started` were made.
+pub fn starts() -> u32 {
+	STARTS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
+/// outputs of their own.
+pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
+	first.await;
+	second.await
+}
+
+/// How many futures ran: one, taking `fallback` of the same output, so the future produces
+/// what Rust also takes from the caller.
+pub async fn consume<F: Future>(future: F, fallback: F::Output) -> u32 {
+	drop(fallback);
+	future.await;
+	1
+}
+
 /// Runs `future` until it pends more than `polls` times, which fails with `Overflow`: a
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.
 pub fn within<F: IntoFuture>(polls: u32, future: F) -> Within<F::IntoFuture> {
+	within_at(Stamp::from_millis(0), Stamp::from_millis(u64::from(polls)), future)
+}
+
+/// Run the input until the deadline on a test clock that advances one millisecond per pending poll.
+pub fn within_at<F: IntoFuture>(now: Stamp, deadline: Stamp, future: F) -> Within<F::IntoFuture> {
 	Within {
 		future: Box::pin(future.into_future()),
-		left: polls,
+		left: deadline.millis.saturating_sub(now.millis),
 	}
 }
 
 /// The future [`within`] returns.
 pub struct Within<F> {
 	future: std::pin::Pin<Box<F>>,
-	left: u32,
+	left: u64,
 }
 
 impl<F: Future> Future for Within<F> {
@@ -4216,7 +4264,7 @@ impl Default for Codecs {
 	}
 }
 
-/// A standard library value no exported type maps: an opaque handle held by value.
+/// An I/O error, which `IoError` maps by its role.
 pub fn failure(message: &str) -> std::io::Error {
 	std::io::Error::other(message.to_string())
 }
@@ -4228,6 +4276,43 @@ pub fn failure_message(error: &std::io::Error) -> String {
 
 /// The failure's kind, taken back by value.
 pub fn failure_kind(error: std::io::Error) -> String {
+	format!("{:?}", error.kind())
+}
+
+/// The failure's OS code, if any, taken back by value.
+pub fn failure_code(error: std::io::Error) -> Option<i32> {
+	error.raw_os_error()
+}
+
+/// Fails as an OS call does with `code`, or else, when `code` is 0, with `message` of
+/// the kind `invalid` picks, so equal messages may carry different kinds.
+pub fn attempt_io(code: i32, message: &str, invalid: bool) -> std::io::Result<u32> {
+	use std::io::{Error, ErrorKind};
+	match (code, invalid) {
+		(0, true) => Err(Error::new(ErrorKind::InvalidData, message.to_string())),
+		(0, false) => Err(Error::new(ErrorKind::NotFound, message.to_string())),
+		(code, _) => Err(Error::from_raw_os_error(code)),
+	}
+}
+
+/// [`attempt_io`] through `futures-io`'s re-export of `std::io::Result`, which a
+/// dependency's own path must not name in the glue.
+pub fn attempt_futures_io(code: i32) -> futures_io::Result<u32> {
+	Err(futures_io::Error::from_raw_os_error(code))
+}
+
+/// A standard library value no exported type maps: an opaque handle held by value.
+pub fn unparsed(text: &str) -> std::num::ParseIntError {
+	text.parse::<u8>().expect_err("not a u8")
+}
+
+/// The parse error's message, borrowed from its handle.
+pub fn unparsed_message(error: &std::num::ParseIntError) -> String {
+	error.to_string()
+}
+
+/// The parse error's kind, taken back by value.
+pub fn unparsed_kind(error: std::num::ParseIntError) -> String {
 	format!("{:?}", error.kind())
 }
 

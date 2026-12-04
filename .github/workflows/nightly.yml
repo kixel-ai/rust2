@@ -25,6 +25,8 @@ jobs:
   bindings:
     name: Binding packages
     uses: ./.github/workflows/bindings-test.yml
+    with:
+      size-limit-percent: 90
 
   # The api fixture's C# test as a Unity player with IL2CPP, which the gate proves only by
   # compiling it at Unity's language level. Only its job reads the Unity account's secrets,
@@ -65,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh release driver kla]
+        modules: [ffi, ts, lint quest sh package release driver kla]
 
     steps:
       - name: Checkout
@@ -156,11 +158,6 @@ jobs:
         shell: bash
 
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - name: Symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -309,7 +306,7 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
-        run: cat ffi/target/tmp/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # The api fixture's web test in headless Chromium, Firefox, and WebKit, which only the bench shell
   # carries: a job of its own, so a browser's failure hides no other result.
@@ -367,11 +364,6 @@ jobs:
         shell: bash
 
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - name: Symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -383,18 +375,6 @@ jobs:
         uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
         with:
           tool: just,cargo-nextest
-
-      # What a developer prompt sets for cl. VCINSTALLDIR stays unset, so rustc still finds
-      # its linker itself rather than Git's link.exe on PATH.
-      - name: MSVC
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          foreach ($name in 'INCLUDE', 'LIB', 'LIBPATH', 'PATH') {
-            "$name=$((Get-Item "env:$name").Value)" >> $env:GITHUB_ENV
-          }
 
       - name: Test
         run: just ffi test cpp

@@ -110,7 +110,8 @@ that crate. The glue depends on that crate directly, as the facade resolves it; 
 another of its name shares, the facade's root names, or another registry serves is not
 reached. A crate only signatures reach keeps the roles of one no export is: its error in a
 `Result` crosses as its message, and its type behind an `Arc` as an opaque handle, refused
-bare. Its errors, the types implementing `std::error::Error`, are never reached, so an
+bare. std's `io::Error` is the exception, crossing whole as `<prefix>_IoError` wherever it
+appears, as the table says. Its errors, the types implementing `std::error::Error`, are never reached, so an
 exported error holding one is an object, as it was. A type it cannot reach, such as one no
 public path names, or an error taken by value, is held by value as an opaque handle instead.
 
@@ -125,35 +126,38 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a `pub` field of an object or opaque value | a getter returning a copy, and a setter assigning in place, as `x.field = value` does; a `repr(packed)` struct's field that may lie unaligned, which rustc lets no reference point at, is copied out if `Copy`, else read unaligned into a `ManuallyDrop`, which the struct still owns and drops, so one that must be lent instead, a field that is not `Clone`, is refused unless aligned within the packing, as is one holding an atomic or `Cell` inline, whose unaligned copy would race a write through `&self` |
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
 | a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
-| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets, as kio's `clock::timeout` takes, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `<prefix>_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
-| a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `<prefix>_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
+| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output; `<prefix>_payload_future_of` makes one of a `std_foreign_future`, with an empty payload. C and C++ carry any output through it, and the other bindings pass a future of nothing |
+| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
+| a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `std_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
 | `fn` and inherent `pub` methods | functions named through their type |
 | an object's `Deref` to an exported type, followed as far as the chain reaches | the target's `pub` methods and fields, a record's too, on the object, as auto-deref finds them: a method the object or a nearer target has, exported or not, hides a method, and a field a field; a `&mut self` method or a setter only while every `Deref` on the way is a `DerefMut`; and the census names each by the object's path |
 | a `()` parameter of a function, not of a callback's method | nothing: C passes no argument for it |
-| `Result<T, E>` | `bool f(..., T *out, E *err)`; an `E` of another crate that implements `Display`, such as `anyhow::Error` or `io::Error`, is `String`, its message; a `()` error, as once_cell's `race::OnceBool::set` returns, is refused, having no value to raise |
+| `Result<T, E>` | `bool f(..., T *out, E *err)`; an `E` of another crate that implements `Display`, such as `anyhow::Error`, is `String`, its message, but std's `io::Error`, which crosses whole as `<prefix>_IoError`; a `()` error, as once_cell's `race::OnceBool::set` returns, is refused, having no value to raise |
 | a returned tuple `(A, B)` | one out pointer each: `void f(..., A *out0, B *out1)` |
 | a tuple inside another type, or as a field or parameter | `<prefix>_tuple_<A>_<B>`: a struct of fields `_0`, `_1`, and so on; of references only returned |
 | `async fn`, or a return that implements `Future` | a future: `f` makes it, `f_poll` polls it, `f_future_free` drops it, and `f_start` makes it and polls it once, returning a handle only if it pends; a function that is not `async` runs at the call, as in Rust, and when its future borrows the arguments, the future owns them as an `async fn`'s does, holding each in place until it drops |
 | a function returning `Poll<T>` that polls through a `&Context`, a `&mut Context`, or a reference to an object exactly one associated function makes from a `Waker` alone, of a type with no generic parameters, such as kio's `Waiter`, which may be the method's own `&self`, as `Waiter::poll_future`'s is | a future of `T`, as an `async fn`'s: each poll calls the function again with the poll's context, or with an object made from its waker and kept until the next poll, so what it registers stays registered; each other parameter taken by value must be `Copy`; a method polling through its own `&self` is a function without one |
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
-| `u128` | `<prefix>_u128`: its low and high 64 bits |
+| `u128` | `std_u128`: its low and high 64 bits |
 | `NonZero<T>` of an integer but 128-bit | `T`, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++, and Kotlin, Python, Go, and Dart check it first and raise their error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T`, returned or a constant's value | `Vec<T>` of its `N` items; taken, it is refused |
-| `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `<prefix>_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
-| `&Path`, `PathBuf` | `<prefix>_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
-| `Duration` | `<prefix>_duration`: its seconds and nanoseconds; a billion nanoseconds or more passed in aborts |
-| `SocketAddrV4`, `SocketAddrV6` | `<prefix>_socket_addr_v4`, `<prefix>_socket_addr_v6`: its IP, port, and for IPv6 its flow label and scope, so each holds its family alone |
-| `SocketAddr` | `<prefix>_socket_addr`: `v6`, and a union `addr` of the two |
-| `Ipv4Addr`, `Ipv6Addr` | `<prefix>_ipv4_addr`, `<prefix>_ipv6_addr`: its bytes in network order |
-| `IpAddr` | `<prefix>_ip_addr`: `v6`, and a union `ip` of the two |
+| `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
+| `&Path`, `PathBuf` | `std_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
+| `Duration` | `std_duration`: its seconds and nanoseconds; a billion nanoseconds or more passed in aborts |
+| `SocketAddrV4`, `SocketAddrV6` | `std_socket_addr_v4`, `std_socket_addr_v6`: its IP, port, and for IPv6 its flow label and scope, so each holds its family alone |
+| `SocketAddr` | `std_socket_addr`: `v6`, and a union `addr` of the two |
+| `Ipv4Addr`, `Ipv6Addr` | `std_ipv4_addr`, `std_ipv6_addr`: its bytes in network order |
+| `IpAddr` | `std_ip_addr`: `v6`, and a union `ip` of the two |
 | `url::Url` | an object `<prefix>_Url`, made by `<prefix>_Url_parse`, which fails with the parse error's message, and printed by `_to_string` |
 | `Arc<T>` of another crate's `Send` and `Sync` type that no other rule maps, such as `Arc<rustls::ServerConfig>`, or `Arc<dyn Trait>` and `&'static dyn Trait` of another crate's trait without generic arguments, whose auto traits are `Send` and `Sync` but those the trait implies, borrowing nothing C lends, as rustls's `Arc<dyn ResolvesServerCert>` | an opaque object named by `T`'s crate and name, such as `<prefix>_rustls_ServerConfig`, with `_clone` and `_free` and none of `T`'s API: it only passes back to Rust |
-| another crate's `Send` and `Sync` type taken or returned by value or lent, with no type parameters, that no other rule maps, that is no iterator or future, and that is not reached by its public path, such as one only a `#[doc(hidden)]` module names, or a standard library type no other rule maps, such as `io::Error`, named by its full path, `<prefix>_std_io_Error` | an opaque object named as the `Arc` form is, with `_free` and none of `T`'s API, holding the value: Rust takes it back by value, or borrows it; a type also named behind an `Arc` is that form, and refused by value |
+| another crate's `Send` and `Sync` type taken or returned by value or lent, with no type parameters, that no other rule maps, that is no iterator or future, and that is not reached by its public path, such as one only a `#[doc(hidden)]` module names, or a standard library type no other rule maps, such as `num::ParseIntError`, named by its full path, `<prefix>_std_num_ParseIntError` | an opaque object named as the `Arc` form is, with `_free` and none of `T`'s API, holding the value: Rust takes it back by value, or borrows it; a type also named behind an `Arc` is that form, and refused by value |
 | a type implementing `PartialEq` and `Hash` | beside `<T>_eq`, `uint64_t <T>_hash`, its `Hash` through std's hasher with its fixed keys, so equal values hash alike in every binding |
 | a type implementing `PartialOrd` with itself | `int8_t <T>_partial_cmp(a, b)`: -1, 0, or 1 as `a` is less than, equal to, or greater than `b`, or 2 when the two are unordered; with `Ord`, `int8_t <T>_cmp(a, b)` too, -1, 0, or 1. Every binding's `<` and its kin call `_partial_cmp`, as Rust's do, and its total order, where it has one, `_cmp` |
 | `std::time::Instant` | an object `<prefix>_Instant`, which only Rust makes, copied into each call that takes it and compared by `_eq` and ordered by `_cmp`, with none of its methods |
+| `std::io::Error` | an object `<prefix>_IoError`, which only Rust makes, and Rust takes back or borrows whole: its `kind`, its `raw_os_error`, an `int32_t` the OS reported if any, and its message and `Debug` text; none of its other methods |
+| `std::io::ErrorKind` | an opaque value `<prefix>_IoErrorKind`, which only Rust makes, compared by `_eq`, ordered by `_cmp`, and named by its `Debug` text, as `NotFound`, which tells every kind apart, or its message |
 | `tracing::Level` | `<prefix>_Level`: a C enum of its five levels, `ERROR` (0) to `TRACE` (4), numbered in tracing's `Ord`, the more verbose after the less, so every language's own order of it agrees with Rust's |
 | `tracing::level_filters::LevelFilter` | `Option<tracing::Level>`, whose `None` is `OFF` |
 | `serde_json::Value` | an object `<prefix>_Json`, made by `<prefix>_Json_parse` from JSON text, which fails with serde_json's message, and read back by `_to_text`; its contents are the caller's JSON library's to read |
@@ -161,10 +165,10 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `BTreeSet<T>`, `BTreeMap<K, V>`, and `serde_json::Map` | as `Vec<T>`, `Vec<(K, V)>`, and `Vec<(String, serde_json::Value)>`: its items in order, from which Rust builds it, keeping the last of a key |
 | a returned iterator, such as `slice::Iter` or an `impl Iterator`, that no other rule maps, outside a future, made of core's and alloc's iterators over a slice, string, `Option`, `Result`, or collection, or serde_json's `map::Iter`, `IntoIter`, `Keys`, or `Values`, through `rev`, `chain`, `flatten`, `fuse`, `enumerate`, `peekable`, `copied`, `cloned`, or `filter`, with no trait object inside; a closure or function inside, such as `filter`'s predicate or `split`'s pattern, must drop nothing, and a `filter` only items whose drop runs nothing | what `collect::<Vec<_>>()` makes of it: every item, taken at the call, so a closure inside runs on every item, not only those a caller stopping early would reach |
 | a returned `impl Trait`, or one a returned future outputs or a collected iterator yields, other than that future or iterator itself, whose hidden type is an object | that object's handle, which keeps the `impl Trait` itself, so every lifetime it captures must be `'static`: one capturing a borrow, as `impl Clone + '_` does, is refused, and `+ use<>` captures none; one hiding any other type, such as an `Option`, is refused, since the glue cannot name it |
-| `Waker`, taken by value | `<prefix>_waker`, as a future's poll takes it |
-| a returned `Waker` or `&Waker`, or a returned `Context`, which is only a waker lent for a call | `<prefix>_waker` of a clone of the waker, or the context's: the caller's, to wake through Rust and drop once |
-| `&Context` or `&mut Context` of a function returning no `Poll` and no future | `<prefix>_waker`, which the context is made of for the call |
-| `Range<T>`, `Bound<T>` of an integer | `<prefix>_range_<T>`, `<prefix>_bound_<T>`: a `<prefix>_bound` kind and a value |
+| `Waker`, taken by value | `std_waker`, as a future's poll takes it |
+| a returned `Waker` or `&Waker`, or a returned `Context`, which is only a waker lent for a call | `std_waker` of a clone of the waker, or the context's: the caller's, to wake through Rust and drop once |
+| `&Context` or `&mut Context` of a function returning no `Poll` and no future | `std_waker`, which the context is made of for the call |
+| `Range<T>`, `Bound<T>` of an integer | `<prefix>_range_<T>`, `<prefix>_bound_<T>`: a `std_bound` kind and a value |
 | `impl RangeBounds<T>` of an integer | `<prefix>_bounds_<T>`: its start and end bounds |
 | `Option<T>` | a null handle or buffer, or `<prefix>_option_<T>` |
 | a `pub const` | a `#define` if a `bool` or integer, else a function returning it |
@@ -378,6 +382,12 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+in the generated glue crate. Add `--release` for its release profile. On native Linux,
+pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
+to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
+in the [generation benchmark](../bench/generation/README.md).
+
 - **Handles** are `Arc`s, and a call borrows the value as Rust's receiver or parameter
   does, checked at run time: shared for `&T`, exclusive for `&mut T`, and moved out for
   `T`, after which the handle is only freed. A `Copy` object, one whose bytes its value
@@ -387,8 +397,8 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   future, which may be polled on any thread. A borrow Rust would refuse at compile time,
   or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
   and frees each buffer the caller handed it, as a call that ran would:
-  a function whose handles can fail a check takes a trailing `<prefix>_status *status`,
-  through which it writes the `<PREFIX>_STATUS_*` that failed, returning a zeroed value,
+  a function whose handles can fail a check takes a trailing `std_status *status`,
+  through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
   and `<prefix>_status_message` names it. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
   the function, as C++ passes; each other binding raises its language's own error, as
@@ -396,9 +406,9 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   not `Sync`, or that an export borrows as `&mut`, moves out, or lends a closure; a call
   borrowing none of those takes no `status`, and neither does `_free`. A checked type also
   has `_drop`, which drops the value at once, as a move out would, and leaves the handle to
-  `_free`: a later call fails with `<PREFIX>_STATUS_MOVED`, a second drop does nothing,
+  `_free`: a later call fails with `STD_STATUS_MOVED`, a second drop does nothing,
   and one while a call or future borrows the value fails with
-  `<PREFIX>_STATUS_BORROWED`. A record's or data enum's `_eq`, `_to_string`, and `_debug`
+  `STD_STATUS_BORROWED`. A record's or data enum's `_eq`, `_to_string`, and `_debug`
   take a `status` too when it holds a checked handle. A setter borrows as `&mut T` and takes
   its value as `T`, so it writes the value the handle holds, or the one Rust lent it,
   while a getter's copy is C's own: a nested field is got, set, and set back. A type
@@ -408,7 +418,7 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   made it, which alone borrows, moves, polls, or drops it. A future is such a value if it
   holds one, as a poll function's holds its receiver and parameters, or makes one, as its
   output, which its last poll makes on its thread. A call or poll on another
-  fails with `<PREFIX>_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
+  fails with `STD_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
   takes a trailing `status` too. A `_free` or `_drop` elsewhere drops nothing there: it
   queues the drop to the value's thread, which runs it at its next check of one of its
   values or as it exits. A thread running a loop that may call nothing for a while
@@ -424,7 +434,7 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   `Option`, sends it to that value's home, if it lives on one; a value made on a thread
   the caller owns is not sent, so a call on it from another thread fails its check. Values from different homes, or one
   nested in a list or a record, are not sent: the call runs on the first's home, where
-  any other fails its check with `<PREFIX>_STATUS_NOT_SEND`. A home waiting on a call into
+  any other fails its check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
   Dart, or on another home, runs meanwhile what that call asks of its own values. A
   binding whose threads move calls the twins: Go and Dart for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
@@ -453,17 +463,17 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   assigned what Rust wrote; Kotlin, Python, and Dart take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
-  shared and fails with `<PREFIX>_STATUS_OUTLIVED` once it was since borrowed exclusively,
+  shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
   moved out, or freed, which Rust's borrow checker would refuse. Borrowing a lent handle
-  exclusively, or moving it out, fails with `<PREFIX>_STATUS_LENT`, as Rust lent it.
+  exclusively, or moving it out, fails with `STD_STATUS_LENT`, as Rust lent it.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
   `commit(self)` does, which gives the borrow back once the call returns. Until then the
-  receiver fails each call with `<PREFIX>_STATUS_EXCLUSIVE` or `<PREFIX>_STATUS_BORROWED`,
+  receiver fails each call with `STD_STATUS_EXCLUSIVE` or `STD_STATUS_BORROWED`,
   and its `_free` leaves the value to the lend. A clone shares the borrow, which the last
   copy gives back. A call that could keep the value past it or carry its borrow out fails
-  with `<PREFIX>_STATUS_LENT`, as does a move into anything but a plain call: one taking an
+  with `STD_STATUS_LENT`, as does a move into anything but a plain call: one taking an
   object whose lifetime is `'static`, or ties it to another argument or the return, itself
   or through the signature's bounds, and a field's getter or setter where the field holds
   what borrows.
@@ -479,7 +489,7 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   an empty array.
 - **Values** are copied in from the caller's memory, which Rust never frees, and lowered
   into memory the caller frees once with the type's `_free`.
-- **Futures** run no runtime: C polls with a `<prefix>_waker` and polls again when woken.
+- **Futures** run no runtime: C polls with a `std_waker` and polls again when woken.
   A poll that finishes writes the result through the poll's own out pointers, so a
   cancelled read never loses a value. The future reuses the last waker when given the same
   one again, and owns what it borrowed: the handle it was called on stays borrowed until
@@ -495,10 +505,15 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   thread any number of times, then drop it once, or pass it back into Rust, which wraps
   it as any waker.
 - **Foreign futures** are a `poll`, a `free`, and their `data`. Rust calls `poll` from any
-  thread, one call at a time, with a `<prefix>_waker` of its own each time, which C owns
+  thread, one call at a time, with a `std_waker` of its own each time, which C owns
   and drops once, until it returns true; C wakes the latest waker once the future can
   progress. Rust calls `free` once it drops the future, done or not, which may be before
-  any poll. A null `poll` aborts.
+  any poll. A null `poll` aborts. A payload future's `poll` writes its payload as it
+  returns true. Rust releases a payload it never hands back, once, from any thread; one it
+  hands back is the caller's to release. A payload's `tag`, which Rust only carries, lets
+  its producer tell its own payloads from others' without reading `data`: C++ aborts on one
+  whose tag is not the one its call's module gave its output type, as one Rust kept from
+  another call or producer is, wherever the call's future is polled.
 - **Callbacks** are a struct of a table and its data. Rust calls `free` once it drops the
   implementation, and may call the others from any thread. A callback takes scalars and
   buffers lent for the call, and returns a scalar. Each method is its table's member by
@@ -535,6 +550,17 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   So a buffer one library returned passes into another's function as is: the other takes
   it without a copy, after one pointer comparison finds it is not its own, and frees it
   through that vtable once its last `Bytes` drops. A vtable of another number aborts.
+- **rust2-std's C types** are the same in every export's header, whatever its prefix:
+  [`runtime/std.h`](runtime/std.h), which the export writes as `include/rust2/std.h` and
+  each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
+  `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
+  `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
+  of. So two exports' headers in one translation unit declare each type once, and a
+  `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding
+  C11 compiles them; the functions stay each export's, `<prefix>_buf_free` and the rest,
+  and any library's frees any buffer through its owner. The C and C++ package holds it apart,
+  as [the release builder's std packages](release/README.md#std-packages) say.
 - **Panics** abort, as an `extern "C"` function's do.
 - **Must-use returns**: a function returning a handle, a buffer, a waker, a value holding
   any of those or a `Vec`, such as a record with a `String` field, a poll, or a fallible
@@ -568,8 +594,8 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
   type's `_free`, steps along its name's `x_`, `x_2`, `x_3`, ..., as do the names made from
   it: `audio::encoder_finish` and `audio_encoder::finish` are `moq_audio_encoder_finish` and
   `moq_audio_encoder_finish_`. As `x_` makes the names `x` does, an item whose made name
-  clashed steps on: an enum `Status`, whose variant `Moved` would be the runtime's
-  `MOQ_STATUS_MOVED`, is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. The runtime's names keep
+  clashed steps on: an enum `Status`, whose variant `Moved` would be `MOQ_STATUS_MOVED`, a
+  name the runtime reserves, is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. The runtime's names keep
   theirs first, then names made from an item, then items' own as Rust spells them, then
   those a join or a step respelled, each by its kind and Rust path. A name depends on every
   item exported, so one an upstream change adds can lengthen another's.
@@ -612,10 +638,12 @@ glue depends on the version the exporter ships, so on any release of that ABI at
 which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
-The runtime's `bytes` is the glue's, at least 1.9, whose `Bytes::from_owner` takes a buffer
-another library owns: a facade's `bytes` from a path or git patches crates.io's in the glue's
+The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
+another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
+The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
+than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
 [`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
 trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
@@ -660,16 +688,25 @@ language's spelling, runtime, and tests.
 ## C++
 
 `<prefix>.hpp` is header-only C++ over the C header, for C++17, 20, and 23, with
-exceptions and RTTI on or off: it throws nothing and reads no type information. It
+exceptions and RTTI on or off: it throws nothing of its own, only rethrowing an exception a
+C++ input future raised, and reads no type information. It
 includes a header per crate whose items the facade exports, `<prefix>/<crate>.hpp`, which
 a translation unit may include alone to pay only for that crate and those it names: moq's
 `#include "moq/net.hpp"` parses in under half the memory of `moq.hpp`. A crate's header is
 named as [its Go package](#go) is, so none is the shared `rt`. Each includes the shared
-`<prefix>/rt.hpp`, which holds the runtime and declares every type, so a class declares a
+`<prefix>/rt.hpp`, which includes the runtime and declares every type, so a class declares a
 method that belongs to a later crate, as an instance naming that crate's type does, and
 that crate's header defines it; and the headers of the crates its items name, each before
 it in Cargo's order, so none includes another in a cycle. An item's crate is the one Go's
 packages place it in.
+
+The runtime is rust2-std's, the same for every export: [`runtime/std.hpp`](runtime/std.hpp),
+which the export writes as `include/rust2/std.hpp` beside `std.h`, in the namespace `rs`,
+since C++ reserves `std`. `<prefix>/rt.hpp` brings `rs` into the export's namespace, so
+`moq::buf` is `rs::buf`, as is any other export's: a `buf` one returns passes to another's
+function as is. It names no export's C function: a buffer frees and shares through its
+owner's vtable, a copy C++ hands Rust is owned through a vtable of its own, and each future's
+operations carry what the executor needs of its library's threads.
 
 - **Names** are the C names without the prefix, in a namespace of it, escaped as a name
   is (`class_` for a library `class`), which C claims as the runtime's names, since its
@@ -787,9 +824,13 @@ packages place it in.
   on the executor. An executor is any callable taking a `void()` job to run once, later, on any
   thread: never inline, since a wake may come from inside Rust. Each wake that lands while
   the future polls polls it again, and a future has one poller at a time, since awaiting
-  it moves it.
-- A **future C++ implements** is any value with `bool poll(const api::waker &)`, such as a
-  binding's `future` of `void`, which Rust takes by value, polls from any thread until it
+  it moves it. A future whose output is its input's, as `within` returns, rethrows an
+  exception the input raised from `poll`, `get`, and `co_await`; when the input's poll may
+  throw, it takes `then(exec, on_value, on_error)`, which calls `on_error` with that
+  exception's `std::exception_ptr` instead, while a Rust error still reaches `on_value`.
+- A **future C++ implements** is any value with `bool poll(const api::waker &)`, or
+  `std::optional<T> poll(const api::waker &)` for a function generic over its output, such
+  as a binding's `future` of `void`, which Rust takes by value, polls from any thread until it
   returns true, and destroys once done with it. One a poll borrows pinned, as
   `Waiter::poll_future` does, the future that poll makes owns.
 - A **waker** is a shared callable, which Rust may call from any thread. One Rust returns
@@ -1170,8 +1211,10 @@ caller imports it with no ignores.
   as a coroutine is. Futures and wakers run on asyncio's event loop alone: an await or a
   `Waker` where none runs, as under trio, raises `RuntimeError` saying so.
 - An **awaitable Python implements** is an `Awaitable[None]`, such as a coroutine, passed
-  on a running event loop, where Rust's first poll runs it as a task. Rust dropping it
-  cancels the task, or closes a coroutine it never started. One that raises, or that
+  on a running event loop, where Rust's first poll runs it as a task, or, for a future
+  already done, finishes within that poll. Rust dropping it cancels the task or a supplied
+  future, started or not, or closes a coroutine it never started; a call that fails before
+  Rust takes it closes a coroutine and leaves a supplied future alone. One that raises, or that
   anything but Rust cancels, prints its traceback and aborts. A value that is not
   awaitable, or a future of another loop, raises at the call. A poll lent one pinned,
   as `Waiter.poll_future`, is an `async def` taking it, whose future owns it.
@@ -1788,8 +1831,8 @@ names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
 [`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), [`src/dart.rs`](src/dart.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
-agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the one the C++
-header includes [`runtime/rt.hpp`](runtime/rt.hpp), the ones Kotlin and its JNI glue
+agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
+and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 [`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs),
@@ -1847,8 +1890,9 @@ import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); eac
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
 to a call into another export's library throws, as that library cannot read the memory of
-the one that lent it; a copy crosses. It takes its version from [the runtime crate](runtime/std/Cargo.toml).
-Versions are `0.<ABI>.<patch>`; a compatible change bumps the patch.
+the one that lent it; a copy crosses. Its version, `0.<ABI>.<patch>`, is its own, in
+[`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
+compatible change bumps the patch ([std packages](release/README.md#std-packages)).
 rust2 publishes each version once, from main, through
 [`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
 `<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
@@ -2293,8 +2337,9 @@ staged API from other sources. Nightly stages every target moq ships a binding t
 host on the host with its C toolchain, Android's in the Android shell from the runner's NDK,
 and runs `just ffi moq` on Linux over all of them, so an item two targets define
 differently fails it. `moq/moq.c` publishes and subscribes to a moq-net
-track in one process, polling each read, scopes an origin to moq-pattern's patterns and
-hands it to a client to publish, polls its driver until the origin's last owner drops, reads an OpusHead into hang's catalog through moq-mux,
+track in one process, polling each read and checking the returned `Frame` record's timestamp,
+payload, and creation time. It scopes an origin to a set of path prefixes and hands it to a
+client to publish, polls its driver until the origin's last owner drops, reads an OpusHead into hang's catalog through moq-mux,
 sets and reads a field of the catalog lent to C through `catalog::Producer::mutate`, and
 serves a broadcast from a moq-tokio server bound to port 0 to a client that reads it over
 QUIC, both on moq-tokio's fallback runtime, whose threads wake C's. `moq/moq.cpp` does the
@@ -2314,8 +2359,10 @@ loop, polling the origin's driver from it on each wake and at its deadline's `se
 and awaiting each read, whose wakes from moq-tokio's threads post to that loop.
 
 The C++ builds take `CXX`, or `c++`, with every warning an error and `-Wshadow`, which
-stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`
-from a developer environment, at `/W4` with `/permissive-`, and `/std:c++latest` for 23.
+stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`,
+at `/W4` with `/permissive-`, and `/std:c++latest` for 23. From a regular Windows Git Bash
+session, the C++ checks discover the installed x64 MSVC tools and Windows SDK. They use
+the active toolchain when run from a developer prompt.
 They link what rustc prints a program linking the library needs. Nightly runs
 `just ffi test cpp` and `just ffi moq-cpp` with Clang on Linux and macOS and with MSVC on
 Windows.

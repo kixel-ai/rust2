@@ -524,6 +524,35 @@ def pyproject(targets):
             f"targets = [\n{listed}]\n")
 
 
+def git_index(directory):
+    """The Git work tree holding `directory`: its root and its index's mode of each path relative to it, or None outside one."""
+    probe = subprocess.run(["git", "-C", str(directory), "rev-parse", "--show-toplevel"], capture_output=True,
+                           encoding="utf-8", env={**os.environ, "LC_ALL": "C"})
+    if probe.returncode and "not a git repository" in probe.stderr:
+        return None
+    if probe.returncode or not probe.stdout.strip():
+        raise SystemExit(f"git cannot read the index of {directory}: {probe.stderr.strip() or probe.stdout.strip()}")
+    top = Path(os.path.realpath(probe.stdout.strip()))
+    entries = output("git", "-C", top, "ls-files", "--stage", "-z").split("\0")
+    return top, {name: meta.split(" ", 1)[0] for meta, name in (e.split("\t", 1) for e in entries if e)}
+
+
+def git_executable(directory, name, index):
+    """Whether `index`, from `git_index`, marks executable the file `name` lists under `directory`, through any symlink
+    to it or to a directory above it, as a Unix file system reads its target's exec bit."""
+    top, modes = index
+    listed = Path(os.path.realpath(directory)) / name
+    real = Path(os.path.realpath(listed))
+    if real == listed:
+        if link := next((p for p in [listed, *listed.parents] if p.is_relative_to(top)
+                         and modes.get(p.relative_to(top).as_posix()) == "120000"), None):
+            raise SystemExit(f"Git tracks {link} as a symlink, which this checkout holds as a file of its target's "
+                             "name: clone with core.symlinks=true")
+    if not real.is_relative_to(top):
+        raise SystemExit(f"{listed} resolves to {real}, outside the Git work tree {top}, whose index holds its mode")
+    return modes.get(real.relative_to(top).as_posix()) == "100755"
+
+
 def sdist(info, manifest, export, out):
     """The sdist: the export's crate in binding/, every local package it builds with in sources/,
     laid out as they lie relative to each other, with their workspace roots, and the backend."""
@@ -549,10 +578,17 @@ def sdist(info, manifest, export, out):
         # a package, such as Cargo.toml.orig, is on no disk.
         listed = output("cargo", "package", "--list", "--allow-dirty", "--manifest-path", directory / "Cargo.toml",
                         cwd=directory)
-        for name in listed.splitlines():
-            path = directory / name
+        # The owner's exec bit, as cargo reads it; on Windows, which keeps none, Git's index,
+        # and outside one, none, as cargo packs there.
+        index = git_index(directory) if os.name == "nt" else None
+        for name in backend.lines(listed, f"cargo package --list of {directory}"):
+            path, name = directory / name, Path(name).as_posix()
             if path.is_file():
-                files[f"{at}/{name}"] = (path.read_bytes(), os.access(path, os.X_OK))
+                if os.name != "nt":
+                    executable = bool(path.stat().st_mode & 0o100)
+                else:
+                    executable = index is not None and git_executable(directory, name, index)
+                files[f"{at}/{name}"] = (path.read_bytes(), executable)
         # Relative paths hold, as the packages keep their places; absolute ones move with them.
         manifest = relocate((directory / "Cargo.toml").read_text(encoding="utf-8"), moves(at))
         files[f"{at}/Cargo.toml"] = (manifest.encode(), False)
@@ -815,6 +851,9 @@ def swift(info, export, libs, natives, out):
     headers = out / "headers"
     headers.mkdir(parents=True)
     shutil.copy(export / "include" / f"{lib}.h", headers)
+    # Until Swift has a std package (quest/m1/ffi-rs/std-packages/swift.md), the header it includes.
+    (headers / "rust2").mkdir()
+    shutil.copy(export / "include/rust2/std.h", headers / "rust2")
     shutil.copy(export / "swift" / f"{lib}_atomics.h", headers)
     modulemap = (export / "swift/module.modulemap").read_text(encoding="utf-8")
     if f"../include/{lib}.h" not in modulemap:
@@ -968,7 +1007,9 @@ def pkg_config(info, natives):
     url = info["homepage"] or info["repository"]
     if url:
         lines.append(f"URL: {url}")
-    lines += [f"Libs: -L${{libdir}} -l{info['lib']}", f"Libs.private: {private}", "Cflags: -I${includedir}"]
+    low, high = std_requirement(info["std"])
+    lines += [f"Requires: {STD_C} >= {low}, {STD_C} < {high}", f"Libs: -L${{libdir}} -l{info['lib']}",
+              f"Libs.private: {private}", "Cflags: -I${includedir}"]
     return "\n".join(lines) + "\n"
 
 
@@ -989,11 +1030,16 @@ def cmake_config(info, target, files, natives):
     if files["implib"]:
         shared.append(f'IMPORTED_IMPLIB "{prefix}/{files["implib"]}"')
     shared_props = "\n        ".join(shared)
+    low, high = std_requirement(info["std"])
     return f"""# find_package({lib}): {info['name']} {info['version']}'s C and C++ binding for {target}.
 # {lib}::{lib} links the static library and what it needs of the system; {lib}::{lib}_shared links the
 # shared library. Generated by rust2-ffi's release builder.
 
 get_filename_component(_{lib}_prefix "${{CMAKE_CURRENT_LIST_DIR}}/../../.." ABSOLUTE)
+
+# rust2-std's headers, which the headers include, within the line of the ABI they were built with.
+include(CMakeFindDependencyMacro)
+find_dependency({STD_C} {low}...<{high})
 
 if(NOT TARGET {lib}::{lib})
     add_library({lib}::{lib} STATIC IMPORTED)
@@ -1002,7 +1048,7 @@ if(NOT TARGET {lib}::{lib})
         IMPORTED_LINK_INTERFACE_LANGUAGES C
         INTERFACE_INCLUDE_DIRECTORIES "{prefix}/include"
         INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"
-        INTERFACE_LINK_LIBRARIES {cmake_quote(';'.join(libs))}
+        INTERFACE_LINK_LIBRARIES {cmake_quote(';'.join([f"{STD_C}::{STD_C}", *libs]))}
         INTERFACE_LINK_OPTIONS {cmake_quote(';'.join(options))}
     )
 endif()
@@ -1013,6 +1059,7 @@ if(NOT TARGET {lib}::{lib}_shared)
         {shared_props}
         INTERFACE_INCLUDE_DIRECTORIES "{prefix}/include"
         INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"
+        INTERFACE_LINK_LIBRARIES {STD_C}::{STD_C}
     )
 endif()
 
@@ -1072,6 +1119,7 @@ def cps(info, files, natives):
         "includes": ["@prefix@/include"],
         "compile_features": ["c11", "c++17"],
         "link_languages": ["c"],
+        "requires": [f"{STD_C}:{STD_C}"],
     }
     libs = [name if kind == "lib" else f"-framework {name}" for kind, name in natives if kind != "flag"]
     flags = [name for kind, name in natives if kind == "flag"]
@@ -1080,7 +1128,7 @@ def cps(info, files, natives):
     if flags:
         static["link_flags"] = flags
     shared = {"type": "dylib", "location": f"@prefix@/{files['shared']}", "includes": ["@prefix@/include"],
-              "compile_features": ["c11", "c++17"]}
+              "compile_features": ["c11", "c++17"], "requires": [f"{STD_C}:{STD_C}"]}
     if files["implib"]:
         shared["link_location"] = f"@prefix@/{files['implib']}"
     description = {
@@ -1094,6 +1142,9 @@ def cps(info, files, natives):
         # `<lib>_shared` is never `<lib>`, whatever the library is named.
         "components": {lib: static, f"{lib}_shared": shared},
         "default_components": [lib],
+        # rust2-std's headers, which the headers include: from the version they were built with
+        # within its ABI's line, which its compat_version bounds.
+        "requires": {STD_C: {"version": info["std"]}},
     }
     if info["description"]:
         description["description"] = " ".join(info["description"].split())
@@ -1102,6 +1153,242 @@ def cps(info, files, natives):
     if info["homepage"] or info["repository"]:
         description["website"] = info["homepage"] or info["repository"]
     return json.dumps(description, indent=2) + "\n"
+
+
+# rust2-std's binding packages, the same for every export: each language's files by their path in
+# its package, from this checkout's runtime. Each language's package has its own version on the
+# std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
+# (README.md's std packages).
+RUNTIME = ROOT / "ffi" / "runtime"
+STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
+STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
+
+
+def std_abi(header):
+    """The std ABI's number that `std.h`'s text defines as `STD_ABI`."""
+    match = re.search(r"^#define STD_ABI ([0-9]+)$", header, re.M)
+    if match is None:
+        raise SystemExit("std.h defines no STD_ABI")
+    return int(match.group(1))
+
+
+def std_parts(language, version):
+    """The ABI and patch of a std package's version, `0.<ABI>.<patch>`."""
+    match = re.fullmatch(r"0\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})", version)
+    if match is None:
+        raise SystemExit(f"the {language} std package's version, {version}, is not 0.<ABI>.<patch>")
+    return tuple(map(int, match.groups()))
+
+
+def std_version(language="c"):
+    """The version of `language`'s std package in this checkout, which its exports' packages
+    require at least, once it is on the line of the std ABI its files declare."""
+    version = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))[language]
+    abi, _ = std_parts(language, version)
+    declared = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+    if abi != declared:
+        raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
+                         f"0.{declared}.x: set it in {STD_VERSIONS}")
+    return version
+
+
+def std_check(base=None):
+    """Each std package's version, which fails off its ABI's line, and, given a git `base`, as
+    `just ci` passes the merge base, below the base's version, or at it with a package other than
+    the base's builder makes, which may already be published: a change to what a package ships,
+    its files, licenses, or metadata, needs its next patch version."""
+    versions = {language: std_version(language) for language in [*STD_FILES, *STD_EXPORTED]}
+    if base is None:
+        return versions
+    found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
+                           capture_output=True)
+    before = json.loads(found.stdout) if found.returncode == 0 else {}
+    for language in versions:
+        if language not in before:
+            continue
+        version, previous = versions[language], before[language]
+        if std_parts(language, version) < std_parts(language, previous):
+            raise SystemExit(f"the {language} std package's version, {version}, is older than {previous} at {base}")
+        if language == "web":
+            std_web_check(base, version, previous)
+            continue
+        if version != previous:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
+            if ours.read_bytes() != theirs.read_bytes():
+                changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
+                raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
+                                 f"its version there, {version}: bump its patch in {STD_VERSIONS}")
+    return versions
+
+
+# What `@rust2/std`, which `rust2-ffi --std` compiles, packs for npm, as the api_web_package
+# fixture records it from the checkout's build: its declarations whole, which old callers are
+# type-checked against, and the SHA-256 of each other file. The base's record stands in for its
+# package, which only the base's own exporter could write again.
+STD_WEB = ROOT / "ffi" / "release" / "std"
+STD_WEB_RECORD = ("web.d.ts", "web.json")
+# The std packages the exporter writes, rather than this builder from the runtime's files.
+STD_EXPORTED = ("web",)
+
+
+def std_web_check(base, version, previous):
+    """Fail if `@rust2/std` at `version` packs other files than the base's record of `previous`,
+    its version at `base`, under that version, or if its declarations break a caller of the
+    base's on the same ABI line, which a new patch may not."""
+    ours = {name: (STD_WEB / name).read_bytes() for name in STD_WEB_RECORD}
+    theirs = {}
+    for name in STD_WEB_RECORD:
+        path = (STD_WEB / name).relative_to(ROOT).as_posix()
+        found = subprocess.run(["git", "show", f"{base}:{path}"], cwd=ROOT, capture_output=True)
+        if found.returncode != 0:
+            raise SystemExit(f"{base} names the web std package's version, {previous}, without its record {path}")
+        theirs[name] = found.stdout
+    if version == previous and ours != theirs:
+        changed = sorted(name for name in STD_WEB_RECORD if ours[name] != theirs[name])
+        raise SystemExit(f"the web std package changes since {base} ({', '.join(changed)}) under its version there, "
+                         f"{version}: bump its patch in {STD_VERSIONS}")
+    if std_parts("web", version)[0] == std_parts("web", previous)[0] and ours["web.d.ts"] != theirs["web.d.ts"]:
+        std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
+                           f"{previous}'s at {base}")
+
+
+def std_web_compatible(previous, declarations, what, before):
+    """Fail unless each use of `previous`'s declarations that TypeScript accepted still type-checks
+    against `declarations`: `web_abi.mjs` writes those uses as checks inside the new module, so a
+    brand or private class keeps the identity a recompiled caller would see."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "previous.d.ts").write_bytes(previous)
+        script = Path(__file__).with_name("web_abi.mjs")
+        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
+                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+                                cwd=root, check=True, stdout=subprocess.PIPE).stdout
+        (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
+        (root / "deno.json").write_text(json.dumps({"compilerOptions": {
+            "strict": True, "exactOptionalPropertyTypes": True, "lib": ["esnext", "dom"],
+        }}), encoding="utf-8")
+        result = subprocess.run(["deno", "check", "--config=deno.json", "--no-remote", "--no-npm", "candidate.ts"],
+                                cwd=root, capture_output=True)
+        if result.returncode:
+            raise SystemExit(f"{what} breaks the declarations of {before}, on its ABI's line:\n"
+                             + (result.stdout + result.stderr).decode())
+
+
+def std_built_at(base, language, tmp):
+    """`language`'s std package as the builder at git ref `base` writes it from that tree."""
+    tree = tmp / "base"
+    tree.mkdir()
+    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
+                         capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+        archive.extractall(tree, filter="data")
+    built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
+                           capture_output=True, encoding="utf-8")
+    if built.returncode != 0:
+        raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
+    return Path(built.stdout.strip())
+
+
+def archive_members(a, b):
+    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+    def members(path):
+        with tarfile.open(path) as tar:
+            return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+    a, b = members(a), members(b)
+    return {path: (a.get(path), b.get(path)) for path in a.keys() | b.keys()}
+
+
+def std_published(repo):
+    """A C std package release in `repo` within the range a tagged export's C archive requires:
+    this checkout's version up to the next ABI's. One std.yml has not published, as while it is
+    queued or after it failed, would leave the archive uninstallable, so none in range fails. A
+    newer one serves, since std.yml's queue may skip a version a later push replaced."""
+    low, high = std_requirement(std_version("c"))
+    low, high = version_key(low), version_key(high)
+    releases = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases"))
+    for release in (r for page in releases for r in page if not r["draft"]):
+        version = release["tag_name"].removeprefix("rust2-std-c-v")
+        if version == release["tag_name"] or SEMVER.fullmatch(version) is None:
+            continue
+        if low <= version_key(version) < high and f"rust2-std-{version}.tar.gz" in {a["name"] for a in release["assets"]}:
+            return release["tag_name"]
+    raise SystemExit(f"{repo} has released no C std package from {std_version('c')} below {std_requirement(std_version('c'))[1]}, "
+                     f"which this export's C archive requires: re-run the failed std.yml run on {repo}'s main, then this one")
+
+
+STD_C = "rust2_std"
+
+
+def std_c(out):
+    """The C and C++ std package, `rust2-std-<version>.tar.gz`: rust2-std's headers, for every target,
+    found as the CMake package and CPS and pkg-config name `rust2_std`."""
+    version = std_version("c")
+    url = "https://github.com/kixel-ai/rust2"
+    name = f"rust2-std-{version}"
+    with tempfile.TemporaryDirectory() as raw:
+        root = Path(raw) / name
+        for path, source in STD_FILES["c"].items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source, root / path)
+        # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+        for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+            (root / license).write_bytes((ROOT / license).read_bytes().replace(b"\r\n", b"\n"))
+        cmake = root / "lib/cmake" / STD_C
+        cmake.mkdir(parents=True)
+        (cmake / f"{STD_C}-config.cmake").write_text(f"""# find_package({STD_C}): rust2-std's C and C++ headers, {version}, which every rust2 export's
+# headers include. {STD_C}::{STD_C} adds them. Generated by rust2-ffi's release builder.
+
+get_filename_component(_{STD_C}_prefix "${{CMAKE_CURRENT_LIST_DIR}}/../../.." ABSOLUTE)
+
+if(NOT TARGET {STD_C}::{STD_C})
+    add_library({STD_C}::{STD_C} INTERFACE IMPORTED)
+    set_target_properties({STD_C}::{STD_C} PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${{_{STD_C}_prefix}}/include"
+        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"
+    )
+endif()
+
+unset(_{STD_C}_prefix)
+""", newline="\n", encoding="utf-8")
+        (cmake / f"{STD_C}-config-version.cmake").write_text(cmake_version({"lib": STD_C, "version": version}), newline="\n",
+                                                              encoding="utf-8")
+        (root / "lib/cps").mkdir(parents=True)
+        (root / f"lib/cps/{STD_C}.cps").write_text(json.dumps({
+            "cps_version": CPS_VERSION,
+            "name": STD_C,
+            "version": version,
+            "compat_version": compat_version(version),
+            "cps_path": "@prefix@/lib/cps",
+            "version_schema": "simple",
+            "components": {STD_C: {"type": "interface", "includes": ["@prefix@/include"], "compile_features": ["c11", "c++17"]}},
+            "default_components": [STD_C],
+            "description": "rust2-std's C and C++ headers, which every rust2 export's headers include",
+            "license": "MIT OR Apache-2.0",
+            "website": url,
+        }, indent=2) + "\n", newline="\n", encoding="utf-8")
+        (root / "lib/pkgconfig").mkdir(parents=True)
+        (root / f"lib/pkgconfig/{STD_C}.pc").write_text("\n".join([
+            "prefix=${pcfiledir}/../..",
+            "includedir=${prefix}/include",
+            "",
+            f"Name: {STD_C}",
+            "Description: rust2-std's C and C++ headers, which every rust2 export's headers include",
+            f"Version: {version}",
+            f"URL: {url}",
+            "Cflags: -I${includedir}",
+        ]) + "\n", newline="\n", encoding="utf-8")
+        (out / "c").mkdir(parents=True, exist_ok=True)
+        return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
+
+
+def std_requirement(version):
+    """The std versions an export's package takes: `version`'s, up to the end of its line by Cargo's
+    compatibility, which is its ABI's: a std package's versions are `0.<ABI>.<patch>`."""
+    major, minor, patch = (int(part) for part in compat_version(version).split("-")[0].split("."))
+    return version, f"{major + 1}.0.0" if major else f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
 
 
 def nm_symbols(listing):
@@ -1256,7 +1543,7 @@ def coexist(archive, include, lib, native, manifest, target, work):
     theirs = work / "target" / target / "release" / "libother.a"
     main = work / "main.c"
     main.write_text(f'#include <stdio.h>\n#include "{lib}.h"\n\nint64_t rust2_other_sum(int64_t a, int64_t b);\n\n'
-                    f"int main(void) {{\n\t{lib}_buf buf = {lib}_buf_copy(({lib}_buf){{.ptr = (const uint8_t *)\"hi\", .len = 2}});\n"
+                    f"int main(void) {{\n\tstd_buf buf = {lib}_buf_copy((std_buf){{.ptr = (const uint8_t *)\"hi\", .len = 2}});\n"
                     f'\tprintf("%zu %lld\\n", buf.len, (long long)rust2_other_sum(40, 1));\n\t{lib}_buf_free(buf);\n\treturn 0;\n}}\n',
                     encoding="utf-8")
     host = re.search(r"^host: (\S+)$", version, re.M).group(1)
@@ -1287,8 +1574,15 @@ def check_soname(shared, soname, target):
         raise SystemExit(f"{shared} names itself {found}, not {want}")
 
 
+def wheel_host_timings(target):
+    """Record Cargo's per-crate timings for each target built on the two slowest wheel hosts."""
+    return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
+
+
 def c_archive(info, manifest, export_dir, target, out):
-    """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files."""
+    """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files,
+    each requiring at least the C std package of this checkout's version for rust2-std's headers."""
+    info = {**info, "std": std_version("c")}
     lib, version = info["lib"], info["version"]
     files = c_files(lib, target, version)
     soname = Path(files["shared"]).name
@@ -1309,7 +1603,8 @@ def c_archive(info, manifest, export_dir, target, out):
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
     target_dir = export_dir / SHARED_DIR
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
-                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir, *config,
+                "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir,
+                *wheel_host_timings(target), *config,
                 "--lib", "--crate-type", "staticlib,cdylib", "--", "--print=native-static-libs", *link_args,
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -1322,7 +1617,12 @@ def c_archive(info, manifest, export_dir, target, out):
     with tempfile.TemporaryDirectory() as raw:
         raw = Path(raw)
         root = raw / name
-        shutil.copytree(export_dir / "include", root / "include")
+        # rust2-std's headers are the std package's, which every export's shares.
+        std_headers = {export_dir / path for path in STD_FILES["c"]}
+        shutil.copytree(export_dir / "include", root / "include",
+                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_headers])
+        with contextlib.suppress(OSError):
+            (root / "include/rust2").rmdir()
         for path in licenses(info):
             shutil.copy(path, root)
         for key in ("static", "shared", "implib"):
@@ -1359,24 +1659,36 @@ def c_archive(info, manifest, export_dir, target, out):
         (root / "lib/cps").mkdir(parents=True)
         (root / f"lib/cps/{lib}.cps").write_text(cps(info, files, natives), newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
-        return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"])
+        return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"],
+                    {files["shared"]})
 
 
-def pack(root, path, stamp):
-    """`root` as a ZIP or gzipped tarball under its own name, owned by no one, readable by all, stamped `stamp`, and the same bytes whoever packs it."""
+def pack(root, path, stamp, executable):
+    """`root` as a ZIP or gzipped tarball under its own name, owned by no one, readable by all, stamped `stamp`, and the same bytes whoever packs it.
+
+    `executable` names the files, relative to `root`, that take 0755; every other file takes
+    0644, whatever its host mode, which Windows reports for no DLL."""
     found = sorted(root.rglob("*"), key=lambda p: p.relative_to(root.parent).as_posix())
+    files = {p.relative_to(root).as_posix() for p in found if p.is_file() and not p.is_symlink()}
+    if missing := set(executable) - files:
+        raise SystemExit(f"{root} holds no file {sorted(missing)} to mark executable")
+
+    def mode(rel, directory):
+        return 0o755 if directory or rel in executable else 0o644
+
     if path.suffix == ".zip":
         write_zip(path, [(f"{root.name}/", b"", 0o755)] + [
             (p.relative_to(root.parent).as_posix() + ("/" if p.is_dir() else ""), b"" if p.is_dir() else p.read_bytes(),
-             0o755 if p.is_dir() or p.stat().st_mode & 0o111 else 0o644) for p in found], stamp)
+             mode(p.relative_to(root).as_posix(), p.is_dir())) for p in found], stamp)
         return path
 
     def owned(member):
         member.uid = member.gid = 0
         member.uname = member.gname = ""
         member.mtime = stamp
-        if not member.issym():
-            member.mode = 0o755 if member.isdir() or member.mode & 0o100 else 0o644
+        # A symlink too: macOS keeps the umask in a link's mode, which nothing reads.
+        member.mode = 0o777 if member.issym() else mode(member.name.split("/", 1)[1] if "/" in member.name else "",
+                                                         member.isdir())
         return member
 
     # No name or time in gzip's header, and the members in order rather than the file system's.
@@ -1404,7 +1716,7 @@ def c_check(lib, check, work):
         return check_program_in(work / "check", ("check.c", "check.cpp", "check.cc", "check.cxx"))
     source = work / "smoke.cpp"
     source.write_text(f'#include "{lib}.h"\n#include "{lib}.hpp"\n\n'
-                      f"int main() {{\n\tvoid (*volatile fn)({lib}_buf) = {lib}_buf_free;\n"
+                      f"int main() {{\n\tvoid (*volatile fn)(std_buf) = {lib}_buf_free;\n"
                       f"\treturn fn == nullptr;\n}}\n", encoding="utf-8")
     return source
 
@@ -1447,6 +1759,9 @@ def consume_c_in(work, archive, check, native):
     else:
         shutil.unpack_archive(archive, work / "unpacked", filter="data")
     (prefix,) = (work / "unpacked").iterdir()
+    # The std package the archive requires, as this checkout makes it, in a prefix of its own.
+    shutil.unpack_archive(std_c(work / "std"), work / "std-unpacked", filter="data")
+    (std_prefix,) = (work / "std-unpacked").iterdir()
     (cps_file,) = (prefix / "lib/cps").glob("*.cps")
     description = json.loads(cps_file.read_text(encoding="utf-8"))
     lib, version = description["name"], description["version"]
@@ -1478,7 +1793,7 @@ add_executable(check-shared {cmake_quote(source.as_posix())})
 target_link_libraries(check-shared PRIVATE {lib}::{lib}_shared)
 """, encoding="utf-8")
         build = project / "build"
-        run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_PREFIX_PATH={prefix}",
+        run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_PREFIX_PATH={prefix};{std_prefix}",
             "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF")
         run("cmake", "--build", build, "--config", "Release")
         for linkage in ("static", "shared"):
@@ -1497,7 +1812,8 @@ target_link_libraries(check-shared PRIVATE {lib}::{lib}_shared)
         if path.name.startswith(f"lib{lib}.so") or path.suffix == ".dylib":
             path.unlink()
     for linkage, root, flags in (("shared", prefix, []), ("static", static_prefix, ["--static"])):
-        env = {**os.environ, "PKG_CONFIG_PATH": "", "PKG_CONFIG_LIBDIR": str(root / "lib/pkgconfig")}
+        env = {**os.environ, "PKG_CONFIG_PATH": "",
+               "PKG_CONFIG_LIBDIR": os.pathsep.join(str(r / "lib/pkgconfig") for r in (root, std_prefix))}
         cflags = shlex.split(output("pkg-config", "--cflags", *flags, lib, env=env))
         libs = shlex.split(output("pkg-config", "--libs", *flags, lib, env=env))
         exe = work / f"pkg-config-{linkage}"
@@ -1561,8 +1877,9 @@ def rust2_ffi(*args, env=None):
 
 
 # The npm package every web and React Native binding imports what each export shares from,
-# which rust2 publishes at the runtime crate's version. A JSR package imports it
-# from npm too, so a Deno app holds one copy of it whichever registry each binding came from.
+# which rust2 publishes at its own version in `std.json` (README.md's std packages). A JSR
+# package imports it from npm too, so a Deno app holds one copy of it whichever registry each
+# binding came from.
 STD_NAME = "@rust2/std"
 
 
@@ -1580,8 +1897,8 @@ def std_package(out):
     shutil.copytree(written / "web", npm)
     shutil.rmtree(written)
     manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
-    if manifest["name"] != STD_NAME:
-        raise SystemExit(f"rust2-ffi --std wrote {manifest['name']}, not {STD_NAME}")
+    if manifest["name"] != STD_NAME or manifest["version"] != std_version("web"):
+        raise SystemExit(f"rust2-ffi --std wrote {manifest['name']} {manifest['version']}, not {STD_NAME} {std_version('web')}")
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
@@ -2149,7 +2466,8 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     # Uncolored, so the note below reads as written whatever the caller's terminal.
     built = run(*(["cargo-zigbuild"] if linux else ["cargo"]), "rustc", "--color", "never", "--locked", "--release",
                 "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                "--target-dir", target_dir, *config, "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
+                "--target-dir", target_dir, *wheel_host_timings(target), *config,
+                "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **(env or {})},
                 capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -2159,14 +2477,17 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     return target_dir / target / "release" / f"lib{lib}.a", notes[0].strip()
 
 
+GO_LINK = re.compile(r"^#cgo (?P<tags>\S+) LDFLAGS: \$\{SRCDIR\}/(?P<archive>\S+\.a)(?P<libs>[^\n]*)$", re.M)
+
+
 def go_links(export, lib, target):
     """The system libraries the export's Go links beside `target`'s library, from its #cgo line."""
     platform = GO_TARGETS[target]
     rt = (Path(export) / "go" / "rt" / "rt.go").read_text(encoding="utf-8")
-    match = re.search(rf"^#cgo \S+ LDFLAGS: \$\{{SRCDIR\}}/lib{lib}_{platform}\.a(.*)$", rt, re.M)
-    if match is None:
-        raise SystemExit(f"the export's Go links no library for {target}")
-    return match.group(1).strip()
+    flags = [m["libs"].strip() for m in GO_LINK.finditer(rt) if m["archive"] == f"lib{lib}_{platform}.a"]
+    if len(flags) != 1:
+        raise SystemExit(f"the export's Go must link exactly one library for {target}")
+    return flags[0]
 
 
 def llvm_tool(manifest, name):
@@ -2239,7 +2560,8 @@ def build(args):
                     # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
                     built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
                                   "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                                  "--target-dir", through / SHARED_DIR, "--features", feature, env=env)
+                                  "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
+                                  "--features", feature, env=env)
                     sys.stderr.write(built.stderr)
                     library = through / SHARED_DIR / target / "release" / library_name(lib, target)
                     with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
@@ -2360,38 +2682,15 @@ def escape(module):
     return re.sub(r"[A-Z]", lambda m: "!" + m.group(0).lower(), module)
 
 
-def go_files(info, export, libs):
-    """The module's files by path: the export's Go, each library its runtime links from the
-    directory `libs` beside it, and the license files, at the root where
-    pkg.go.dev looks for them."""
-    root = Path(export) / "go"
-    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
-    # Exactly the libraries the runtime's #cgo lines name.
-    want = set(re.findall(r"^#cgo \S+ LDFLAGS: \$\{SRCDIR\}/(\S+\.a)", files["rt/rt.go"].decode(), re.M))
-    if want != {f"lib{info['lib']}_{platform}.a" for platform in GO_TARGETS.values()}:
-        raise SystemExit(f"the export's Go links {sorted(want)}, not each of {sorted(GO_TARGETS)}")
-    found = {p.name for p in Path(libs).iterdir()}
-    if found != want:
-        raise SystemExit(f"the Go module links {sorted(want)}, given {sorted(found)}")
-    for name in sorted(want):
-        files[f"rt/{name}"] = (Path(libs) / name).read_bytes()
-    for path in licenses(info):
-        files[path.name] = path.read_bytes()
+def write_go_module(module, version, files, out, epoch):
+    """Write a module's .info, .mod, .zip and version list under its GOPROXY path."""
+    if len(files["go.mod"]) > GO_MOD_MAX:
+        raise SystemExit(f"{module}'s go.mod is {len(files['go.mod'])} bytes, over Go's {GO_MOD_MAX}")
     # Two files a case-insensitive file system would make one, which the go command refuses.
     folded = {}
     for name in files:
         if folded.setdefault(name.lower(), name) != name:
             raise SystemExit(f"the Go module holds both {folded[name.lower()]} and {name}")
-    return files
-
-
-def go_module(info, export, libs, out):
-    """The module's .info, .mod, and .zip, laid out as a GOPROXY serves them, under `out`, and the zip's path."""
-    module, version = go_module_path(export), go_version(info["version"])
-    check_major(module, version)
-    files = go_files(info, export, libs)
-    if len(files["go.mod"]) > GO_MOD_MAX:
-        raise SystemExit(f"go.mod is {len(files['go.mod'])} bytes, over Go's {GO_MOD_MAX}")
     versions = Path(out) / escape(module) / "@v"
     versions.mkdir(parents=True)
     (versions / f"{version}.info").write_text(json.dumps({"Version": version}) + "\n", encoding="utf-8")
@@ -2401,8 +2700,45 @@ def go_module(info, export, libs, out):
     (versions / "list").write_text(version + "\n", encoding="utf-8")
     archive = versions / f"{version}.zip"
     # Stamped as every other ZIP here, so the zip is a function of its files and the commit.
-    write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], info["epoch"])
+    write_zip(archive, [(f"{module}@{version}/{name}", data, 0o644) for name, data in files.items()], epoch)
     return archive
+
+
+def go_modules(info, export, libs, out):
+    """Write the binding module and each platform's archive module to a GOPROXY tree."""
+    module, version = go_module_path(export), go_version(info["version"])
+    check_major(module, version)
+    major = re.search(r"/v[0-9]+$", module)
+    base, suffix = (module[:major.start()], major[0]) if major else (module, "")
+    root = Path(export) / "go"
+    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+    notices = {p.name: p.read_bytes() for p in licenses(info)}
+    rt = files["rt/rt.go"].decode()
+    matches = list(GO_LINK.finditer(rt))
+    links = {m["archive"]: m for m in matches}
+    platforms = {f"lib{info['lib']}_{platform}.a": platform for platform in GO_TARGETS.values()}
+    if links.keys() != platforms.keys() or len(matches) != len(platforms):
+        raise SystemExit(f"the export's Go must link each of {sorted(platforms)} exactly once, got {sorted(m['archive'] for m in matches)}")
+    libs = Path(libs)
+    found = {p.name for p in libs.iterdir()}
+    if found != links.keys():
+        raise SystemExit(f"the Go module links {sorted(links)}, given {sorted(found)}")
+
+    files["rt/rt.go"] = GO_LINK.sub("", rt).encode()
+    requires, archives = [], []
+    for archive, platform in sorted(platforms.items()):
+        link = links[archive]
+        native = f"{base}/internal/{platform}{suffix}"
+        requires.append(f"\t{native} {version}\n")
+        constraint = " && ".join(link["tags"].split(","))
+        files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
+        source = f'package archive\n\n// #cgo LDFLAGS: ${{SRCDIR}}/{archive}{link["libs"]}\nimport "C"\n'
+        native_files = {**notices, "go.mod": f"module {native}\n\ngo 1.24\n".encode(), "archive.go": source.encode(),
+                        archive: (libs / archive).read_bytes()}
+        archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
+    # Each archive module is a direct dependency, released at the binding's version.
+    files["go.mod"] = files["go.mod"].rstrip() + ("\n\nrequire (\n" + "".join(requires) + ")\n").encode()
+    return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 
 
 def zip_root(name):
@@ -2417,14 +2753,21 @@ def consume_go(proxy, check, native):
     """Build and run a check program, or else an import of the runtime, against the module
     unpacked from its zip, in a new module of its own: no checkout, Rust, or CGO_LDFLAGS.
     The check's directory is the program's package, `check.go` beside the files it reads."""
-    zips = list(Path(proxy).rglob("*.zip"))
-    if len(zips) != 1:
-        raise SystemExit(f"expected one module zip in {proxy}, found {zips}")
-    with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(zips[0]) as z:
+    with tempfile.TemporaryDirectory() as work:
         work = Path(work)
-        module, version = zip_root(z.namelist()[0])
-        prefix = f"{module}@{version}"
-        z.extractall(work / "mod")
+        bindings, modules = [], {}
+        for archive in sorted(Path(proxy).rglob("*.zip")):
+            with zipfile.ZipFile(archive) as z:
+                name, version = zip_root(z.namelist()[0])
+                if name in modules:
+                    raise SystemExit(f"{proxy} holds multiple zips for {name}")
+                modules[name] = version
+                if f"{name}@{version}/rt/rt.go" in z.namelist():
+                    bindings.append(name)
+                z.extractall(work / "mod")
+        if len(bindings) != 1:
+            raise SystemExit(f"expected one Go binding module in {proxy}, found {bindings}")
+        module = bindings[0]
         consumer = work / "consumer"
         consumer.mkdir()
         if check:
@@ -2433,11 +2776,13 @@ def consume_go(proxy, check, native):
         else:
             (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n', encoding="utf-8")
         # After the check's files, which hold no module of their own.
-        (consumer / "go.mod").write_text(
-            f"module consumer\n\ngo 1.24\n\nrequire {module} {version}\n\nreplace {module} => ../mod/{prefix}\n",
-            encoding="utf-8")
+        # Exports such as the api fixture use a bare module path, which Go accepts only locally.
+        replacements = "".join(f"replace {name} => ../mod/{name}@{version}\n" for name, version in modules.items())
+        (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {modules[module]}\n\n{replacements}",
+                                         encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CGO_") or k == "CGO_ENABLED"}
-        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
+        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOMODCACHE=str(work / "cache"), GONOPROXY="none",
+                   GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
         run("go", "vet", f"{module}/...", ".", cwd=consumer, env=env)
         exe = consumer / ("check.exe" if sys.platform == "win32" else "check")
         run("go", "build", "-o", exe, ".", cwd=consumer, env=env)
@@ -2474,7 +2819,8 @@ def dart_library(info, manifest, export_dir, target, out):
     target_dir = export_dir / ("target-dart" if "apple" in target and floor is not None else SHARED_DIR)
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
                 "--target", f"{target}.{GLIBC}" if glibc else target, "--target-dir", target_dir,
-                "--lib", "--crate-type", "cdylib", "--features", "dart", cwd=Path(manifest).resolve().parent,
+                *wheel_host_timings(target), "--lib", "--crate-type", "cdylib", "--features", "dart",
+                cwd=Path(manifest).resolve().parent,
                 env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
     dest = out / "dart" / dart_file(info, target)
@@ -2983,6 +3329,42 @@ def package_name(info, scope):
     return name
 
 
+def wasm_without_names(path):
+    """Remove the Wasm custom name section without rewriting any other bytes."""
+    data = memoryview(path.read_bytes())
+    if data[:8] != b"\0asm\1\0\0\0":
+        raise SystemExit(f"{path}: invalid WebAssembly header at byte 0")
+
+    def u32(start, end):
+        value = 0
+        for shift, offset in enumerate(range(start, min(start + 5, end))):
+            byte = data[offset]
+            if shift == 4 and byte > 0x0f:
+                break
+            value |= (byte & 0x7f) << (7 * shift)
+            if byte < 0x80:
+                return value, offset + 1
+        raise SystemExit(f"{path}: invalid WebAssembly u32 at byte {start}")
+
+    stripped = bytearray(data[:8])
+    start = 8
+    while start < len(data):
+        size, payload = u32(start + 1, len(data))
+        end = payload + size
+        if end > len(data):
+            raise SystemExit(f"{path}: truncated WebAssembly section at byte {start}")
+        if data[start] == 0:
+            length, name = u32(payload, end)
+            if name + length > end:
+                raise SystemExit(f"{path}: truncated WebAssembly custom section name at byte {name}")
+            if data[name:name + length] == b"name":
+                start = end
+                continue
+        stripped.extend(data[start:end])
+        start = end
+    return stripped
+
+
 def web_package(info, web_dir, wasm, scope, out):
     """The npm package, the JavaScript and declarations, and the JSR package, the TypeScript,
     each with the module beside them where `load` finds it and the license files."""
@@ -2991,6 +3373,7 @@ def web_package(info, web_dir, wasm, scope, out):
     manifest = json.loads((web_dir / "package.json").read_text(encoding="utf-8"))
     if manifest["version"] != info["version"]:
         raise SystemExit(f"the export's package.json is {manifest['version']}, not the crate's {info['version']}")
+    jsr_wasm = wasm_without_names(wasm)
     npm, jsr = out / "npm", out / "jsr"
     # A tarball of an earlier build, which `consume-web` would find beside this one.
     for tarball in out.glob("*.tgz") if out.exists() else []:
@@ -3007,9 +3390,11 @@ def web_package(info, web_dir, wasm, scope, out):
         if part.exists():
             shutil.rmtree(part)
         part.mkdir(parents=True)
-        shutil.copy(wasm, part / f"{lib}.wasm")
         for path in files:
             shutil.copy(path, part / (jsr_names[path] if part == jsr else path.name))
+    # The npm copy in the same artifact retains the function names for symbolized debugging.
+    shutil.copy(wasm, npm / f"{lib}.wasm")
+    (jsr / f"{lib}.wasm").write_bytes(jsr_wasm)
     if manifest.get("dependencies"):
         raise SystemExit(f"the export's package.json depends on {sorted(manifest['dependencies'])}: a web package has peers alone")
     dependencies = manifest.get("peerDependencies", {})
@@ -3165,7 +3550,7 @@ def jvm_library(info, manifest, export_dir, target, out):
     linux = "linux" in target
     built = cargo(manifest, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
                   "--manifest-path", export_dir / "Cargo.toml", "--target", f"{target}.{GLIBC}" if linux else target,
-                  "--target-dir", export_dir / SHARED_DIR, "--features", "kotlin", env=env)
+                  "--target-dir", export_dir / SHARED_DIR, *wheel_host_timings(target), "--features", "kotlin", env=env)
     sys.stderr.write(built.stderr)
     dest = out / "jvm" / target
     dest.mkdir(parents=True)
@@ -3958,8 +4343,8 @@ def web(args):
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
-    report_sizes("Web npm package", [out / packed], "npm")
-    report_sizes("Web JSR package", [out / "jsr"], "jsr")
+    report_sizes("Web npm package", [out / packed], "npm", args.size_limit_percent)
+    report_sizes("Web JSR package", [out / "jsr"], "jsr", args.size_limit_percent)
     shutil.rmtree(export_dir)
     if args.example:
         if args.example not in info["examples"]:
@@ -3992,8 +4377,8 @@ def check_program(check, name, binding="web"):
 
 def consume_web(dist, check, native, chrome):
     """Install the npm tarball into a new project, as an app would, and run the check, or else
-    a load, on Node, Deno, and Bun and in Vite and webpack's bundles over HTTP; and check
-    the JSR package as publishing it would."""
+    a load, on Node, Deno, and Bun and in Vite and webpack's bundles over HTTP. Run the
+    check against the JSR package in Deno and validate the package as publishing it would."""
     executable = shutil.which(chrome)
     if not executable:
         raise SystemExit(f"Chrome executable {chrome!r} not found; pass --chrome with its path")
@@ -4060,21 +4445,27 @@ try {{
         if expected is not None:
             for consumer, transcript in json.loads(browser.stdout).items():
                 compare(expected, transcript.encode("utf-8"), f"{consumer}'s installed package")
+        jsr = dist / "jsr"
+        config = json.loads((jsr / "jsr.json").read_text(encoding="utf-8"))
+        imports = {config["name"] + export[1:]: (jsr / path).as_uri() for export, path in config["exports"].items()}
+        (clean / "import-map.json").write_text(json.dumps({"imports": imports}), encoding="utf-8")
+        deno = ["deno", "run", "--allow-read", "--allow-env"]
         consumers = {
             "Node": ["node", "check.ts"],
-            "Deno": ["deno", "run", "--allow-read", "--allow-env", "check.ts"],
+            "Deno": [*deno, "check.ts"],
+            "Deno (JSR)": [*deno, "--import-map", "import-map.json", "check.ts"],
             "Bun": ["bun", "check.ts"],
         }
         # JSR's own checks of the TypeScript package, its types against Deno's included, in a
         # workspace whose node_modules, which Deno reads its `npm:` imports from, holds the
         # `@rust2/std` its build packed.
-        jsr = clean / "jsr"
-        shutil.copytree(dist / "jsr", jsr / "binding")
-        (jsr / "deno.json").write_text('{ "nodeModulesDir": "manual", "workspace": ["./binding"] }\n', encoding="utf-8")
-        (jsr / "package.json").write_text(json.dumps({"private": True, "dependencies": {STD_NAME: f"file:{std}"}}) + "\n",
-                                          encoding="utf-8")
-        run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=jsr, capture_output=True)
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
+        workspace = clean / "jsr"
+        shutil.copytree(jsr, workspace / "binding")
+        (workspace / "deno.json").write_text('{ "nodeModulesDir": "manual", "workspace": ["./binding"] }\n', encoding="utf-8")
+        (workspace / "package.json").write_text(json.dumps({"private": True, "dependencies": {STD_NAME: f"file:{std}"}}) + "\n",
+                                                encoding="utf-8")
+        run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=workspace, capture_output=True)
+        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=workspace, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,
@@ -4603,21 +4994,30 @@ def unpacked(path):
     return path.stat().st_size
 
 
-def size_report(title, paths, registry=None):
+def size_report(title, paths, registry=None, limit_percent=100):
     """A Markdown table of each package in `paths`, a file or a directory counted whole, packed
     and unpacked, with their total, and each native library they hold, raw and compressed;
-    and those over `registry`'s limit."""
+    and those over `limit_percent` percent of the registry cap."""
     limit = SIZE_LIMITS[registry] if registry else None
     packages, libraries = [], []
     for path in map(Path, paths):
         if path.is_dir():
             files = sorted(p for p in path.rglob("*") if p.is_file())
             size = sum(p.stat().st_size for p in files)
-            packages.append((path.name, size, size))
+            name = path.name
+            if registry == "jsr" and (path / "jsr.json").is_file():
+                manifest = json.loads((path / "jsr.json").read_text(encoding="utf-8"))
+                name = f"{manifest['name']}@{manifest['version']}"
+            packages.append((name, size, size))
             for p in files:
                 libraries += bundled_libraries(p, f"{path.name}/{p.relative_to(path).as_posix()}")
         elif path.is_file():
-            packages.append((path.name, path.stat().st_size, unpacked(path)))
+            name = path.name
+            if registry == "go" and path.suffix == ".zip":
+                with zipfile.ZipFile(path) as z:
+                    module, version = zip_root(z.namelist()[0])
+                name = f"{module}@{version}"
+            packages.append((name, path.stat().st_size, unpacked(path)))
             libraries += bundled_libraries(path, path.name)
         else:
             raise SystemExit(f"{path} is no package to report the size of")
@@ -4627,29 +5027,42 @@ def size_report(title, paths, registry=None):
     if limit:
         lines += [f"Each against {registry}'s limit of {mib(limit)}"
                   f"{', packed and unpacked' if registry in UNPACKED_LIMITS else ''}.", ""]
-    lines += ["| Package | Size | Unpacked |", "| --- | ---: | ---: |",
-              *(f"| `{n}` | {mib(s)} | {mib(u)} |" for n, s, u in packages)]
+    share_header = " Share of cap |" if limit else ""
+    share_align = " ---: |" if limit else ""
+    lines += [f"| Package | Size | Unpacked |{share_header}", f"| --- | ---: | ---: |{share_align}"]
+    over = []
+    for name, packed, raw in packages:
+        used = max(packed, raw) if registry in UNPACKED_LIMITS else packed
+        share = f"{used / limit:.2%}" if limit else ""
+        lines.append(f"| `{name}` | {mib(packed)} | {mib(raw)} |" + (f" {share} |" if limit else ""))
+        if limit and used * 100 > limit * limit_percent:
+            measure = " unpacked" if used > packed else ""
+            over.append(f"{name} is {used} bytes{measure}, {share} of {registry}'s {mib(limit)} cap, "
+                        f"over the {limit_percent}% threshold of {limit * limit_percent // 100} bytes")
     if len(packages) > 1:
-        lines.append(f"| **Total** | **{mib(sum(p[1] for p in packages))}** | **{mib(sum(p[2] for p in packages))}** |")
+        lines.append(f"| **Total** | **{mib(sum(p[1] for p in packages))}** | **{mib(sum(p[2] for p in packages))}** |"
+                     + (" |" if limit else ""))
     if libraries:
         lines += ["", "| Native library | Raw | Compressed |", "| --- | ---: | ---: |",
                   *(f"| `{n}` | {mib(raw)} | {mib(packed)} |" for n, raw, packed in libraries)]
-    over = []
-    for n, s, u in packages if limit else []:
-        if s > limit:
-            over.append(f"{n} is {s} bytes, over {registry}'s {limit}")
-        if registry in UNPACKED_LIMITS and u > limit:
-            over.append(f"{n}'s files are {u} bytes unpacked, over {registry}'s {limit}")
     return "\n".join(lines) + "\n", over
 
 
-def report_sizes(title, paths, registry=None):
-    """Print `size_report`'s table, then fail if a package is over `registry`'s limit, so a
+def report_sizes(title, paths, registry=None, limit_percent=100):
+    """Print `size_report`'s table, then fail if a package is over the threshold, so a
     run's summary shows what is."""
-    report, over = size_report(title, paths, registry)
+    report, over = size_report(title, paths, registry, limit_percent)
     print(report, flush=True)
     if over:
         raise SystemExit("\n".join(over))
+
+
+def size_limit_percent(value):
+    """The percentage of the registry cap that a package may use."""
+    percent = int(value)
+    if not 1 <= percent <= 100:
+        raise argparse.ArgumentTypeError("the size limit percentage must be between 1 and 100")
+    return percent
 
 
 def main():
@@ -4697,8 +5110,6 @@ def main():
     p.add_argument("--version", default="", help="the release's version, which the crate's must equal")
     p.add_argument("--example", default="")
     p.add_argument("--out", required=True)
-    p = sub.add_parser("std", help="pack @rust2/std, which every web and React Native binding imports, for npm")
-    p.add_argument("--out", required=True)
     p = sub.add_parser("consume-web", help="run a check program, or a load, on the installed npm package")
     p.add_argument("--dist", required=True, help="what `web` wrote")
     p.add_argument("--chrome", default="google-chrome", help="path or command name of the installed Chrome")
@@ -4737,7 +5148,7 @@ def main():
     p = sub.add_parser("privacy-check", help="fail unless a manifest declares each required-reason API a linked binary imports")
     p.add_argument("--manifest", required=True, help="the PrivacyInfo.xcprivacy the app bundles")
     p.add_argument("binary")
-    p = sub.add_parser("go", help="write the Go module as a GOPROXY serves it")
+    p = sub.add_parser("go", help="write the Go binding and archive modules as a GOPROXY serves them")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
     p.add_argument("--libs", required=True, help="a directory of every Go target's library, as build names them")
@@ -4768,6 +5179,15 @@ def main():
     group.add_argument("--check")
     group.add_argument("--import", dest="module")
     p.add_argument("--native")
+    p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
+    action = p.add_mutually_exclusive_group(required=True)
+    action.add_argument("--out", help="the directory each language's package goes under")
+    action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
+    action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
+                        "for npm under OUT, with this checkout's exporter")
+    action.add_argument("--version", help="print this language's package's version")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
+    p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -4800,6 +5220,9 @@ def main():
     p.add_argument("--title", required=True)
     p.add_argument("--registry", choices=sorted(SIZE_LIMITS), help="the registry or host whose limit on each package to check")
     p.add_argument("paths", nargs="+", help="each package, a file or a directory counted whole")
+    for command in ("sizes", "go", "web"):
+        sub.choices[command].add_argument("--size-limit-percent", type=size_limit_percent, default=100, metavar="PERCENT",
+                                          help="fail past this percentage of each registry's package cap (default: 100)")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -4843,9 +5266,6 @@ def main():
             print("## API\n\nThe first release.\n", end="")
     elif args.command == "web":
         web(args)
-    elif args.command == "std":
-        std = std_package(args.out)
-        report_sizes(f"{STD_NAME} npm package", [std], "npm")
     elif args.command == "consume-web":
         consume_web(args.dist, args.check, args.native, args.chrome)
     elif args.command == "react-native":
@@ -4866,7 +5286,8 @@ def main():
     elif args.command == "swift-local":
         local_manifest(args.state, args.package, args.framework)
     elif args.command == "go":
-        report_sizes("Go module", [go_module(facts(args.manifest_path), args.export, args.libs, args.out)], "go")
+        report_sizes("Go modules", go_modules(facts(args.manifest_path), args.export, args.libs, args.out), "go",
+                     args.size_limit_percent)
     elif args.command == "consume-go":
         consume_go(args.proxy, args.check, args.native)
     elif args.command == "maven":
@@ -4877,6 +5298,20 @@ def main():
         consume_jvm(args.repo, args.check, args.native)
     elif args.command == "consume-python":
         consume_python(args.check, args.native, args.module)
+    elif args.command == "std":
+        if args.base and not args.check:
+            raise SystemExit("--base goes with --check")
+        if args.out:
+            print(std_c(Path(args.out)))
+        elif args.web:
+            report_sizes(f"{STD_NAME} npm package", [std_package(args.web)], "npm")
+        elif args.check:
+            for language, version in std_check(args.base).items():
+                print(f"{language} {version}")
+        elif args.published:
+            print(std_published(args.published))
+        else:
+            print(std_version(args.version))
     elif args.command == "consume-c":
         consume_c(args.archive, args.check, args.native)
     elif args.command == "pub":
@@ -4892,7 +5327,7 @@ def main():
     elif args.command == "init":
         init(args)
     elif args.command == "sizes":
-        report_sizes(args.title, args.paths, args.registry)
+        report_sizes(args.title, args.paths, args.registry, args.size_limit_percent)
 
 
 if __name__ == "__main__":

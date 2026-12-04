@@ -28,3 +28,7 @@ Public API: none, unless the translator drops its `tsc` requirement.
 ## Required
 
 - [rust2-wasm](/quest/m2/wasm/README.md) - the gate decides whether translation continues, and this is translator work the gate does not need
+
+## Related
+
+- [Config-optional rust2-ts CLI, --version, and optional tsc without [bind]](/quest/m2/ts-release/cli-ergonomics.md) - makes `tsc` optional when `[bind]` is empty; `tsrs` removes the remaining external `tsc` dependency for `[bind]` and `--check` once stable

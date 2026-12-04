@@ -82,8 +82,7 @@ impl Translate {
 }
 
 impl Callbacks for Translate {
-	fn after_expansion<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-		tcx.ensure_ok().analysis(());
+	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if tcx.dcx().has_errors().is_some() {
 			return Compilation::Stop;
 		}

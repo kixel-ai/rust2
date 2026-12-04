@@ -821,6 +821,26 @@ export declare function hash(self: Instant): std.u64;
 export declare function partialCmp(a: Instant, b: Instant): number | undefined;
 export declare function cmp(a: Instant, b: Instant): number;
 
+// IoError.ts
+import * as rt from "./rt.ts";
+import type { IoErrorKind } from "./IoErrorKind.ts";
+export type IoError = rt.Handle<"IoError">;
+export declare function toString(self: IoError): string;
+export declare function debug(self: IoError): string;
+export declare function kind(self: IoError): IoErrorKind;
+export declare function rawOsError(self: IoError): number | undefined;
+
+// IoErrorKind.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type IoErrorKind = rt.Opaque<"IoErrorKind">;
+export declare function toString(self: IoErrorKind): string;
+export declare function debug(self: IoErrorKind): string;
+export declare function eq(a: IoErrorKind, b: IoErrorKind): boolean;
+export declare function hash(self: IoErrorKind): std.u64;
+export declare function partialCmp(a: IoErrorKind, b: IoErrorKind): number | undefined;
+export declare function cmp(a: IoErrorKind, b: IoErrorKind): number;
+
 // Journal.ts
 import * as rt from "./rt.ts";
 import type { Log } from "./Log.ts";
@@ -1794,9 +1814,9 @@ export declare function eq(a: StartSeekable, b: StartSeekable): boolean;
 export type Status = "Moved" | "Kept";
 export declare function debug(self: Status): string;
 
-// StdIoError.ts
+// StdNumParseIntError.ts
 import * as rt from "./rt.ts";
-export type StdIoError = rt.Handle<"StdIoError">;
+export type StdNumParseIntError = rt.Handle<"StdNumParseIntError">;
 
 // Stretch.ts
 import * as std from "@rust2/std";
@@ -2075,6 +2095,7 @@ import type { Family } from "./Family.ts";
 import type { Fault } from "./Fault.ts";
 import type { Gauge } from "./Gauge.ts";
 import type { Instant } from "./Instant.ts";
+import type { IoError } from "./IoError.ts";
 import type { Json } from "./Json.ts";
 import type { JvmField } from "./JvmField.ts";
 import type { JvmStatic } from "./JvmStatic.ts";
@@ -2119,7 +2140,7 @@ import type { Span } from "./Span.ts";
 import type { Stage } from "./Stage.ts";
 import type { Stamp } from "./Stamp.ts";
 import type { Status } from "./Status.ts";
-import type { StdIoError } from "./StdIoError.ts";
+import type { StdNumParseIntError } from "./StdNumParseIntError.ts";
 import type { Stretch } from "./Stretch.ts";
 import type { Tally } from "./Tally.ts";
 import type { Ticket } from "./Ticket.ts";
@@ -2271,12 +2292,19 @@ export declare function heft(marked: [Mark, Uint8Array], lent: Parcel, moved: [C
 export declare function spend(e: Counter, it: Counter): std.Result<std.u64, string>;
 export declare function isKept(status: Status): boolean;
 export declare function attempt(check: () => std.Result<undefined, string>): std.Result<undefined, string>;
-export declare function tail(file: std.Reader, len: std.u64): std.Result<[Uint8Array, std.u64], string>;
-export declare function seekTo(file: std.Reader, at: std.u64): std.Result<std.u64, string>;
+export declare function tail(file: std.Reader, len: std.u64): std.Result<[Uint8Array, std.u64], IoError>;
+export declare function seekTo(file: std.Reader, at: std.u64): std.Result<std.u64, IoError>;
 export declare function halved(n: number): std.Call<number | undefined>;
 export declare function yielded(value: number): std.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): std.Call<number>;
+export declare function awaited(future: Promise<unknown>): std.Call<void>;
+export declare function awaitedSend(future: Promise<unknown>): std.Call<void>;
+export declare function started(future: Promise<unknown>): std.Call<void>;
+export declare function starts(): number;
+export declare function both(first: Promise<unknown>, second: Promise<unknown>): std.Call<void>;
+export declare function consume(future: Promise<unknown>): std.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
+export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): std.Result<Stamp, Stamp>;
 export declare function odd(n: number): std.Result<number, number>;
 export declare function momentAt(ticks: std.u64, rate: std.u64): std.Result<Moment, string>;
@@ -2384,9 +2412,15 @@ export declare function parseCert(text: string): std.Result<number, string>;
 export declare function parseLater(text: string): std.Call<std.Result<number, string>>;
 export declare function resolver(name: string): TlsResolver;
 export declare function resolved(resolver: TlsResolver): string;
-export declare function failure(message: string): StdIoError;
-export declare function failureMessage(error: StdIoError): string;
-export declare function failureKind(error: StdIoError): string;
+export declare function failure(message: string): IoError;
+export declare function failureMessage(error: IoError): string;
+export declare function failureKind(error: IoError): string;
+export declare function failureCode(error: IoError): number | undefined;
+export declare function attemptIo(code: number, message: string, invalid: boolean): std.Result<number, IoError>;
+export declare function attemptFuturesIo(code: number): std.Result<number, IoError>;
+export declare function unparsed(text: string): StdNumParseIntError;
+export declare function unparsedMessage(error: StdNumParseIntError): string;
+export declare function unparsedKind(error: StdNumParseIntError): string;
 export declare function sumAll(items: number[]): number;
 export declare function weighAllCounter(items: Counter[]): std.u64;
 export declare function offeredLen(alpns: Uint8Array[]): std.u64;

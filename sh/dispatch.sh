@@ -2,8 +2,9 @@
 # Run `just check`, `just test`, or `just ci` over the modules the branch changed
 # since BASE: the queue's explicit argument, the fixer's QUEST_LAND_BASE, or origin/main.
 # --all runs every module, and --only=MODULE,... the named ones, as sh/coverage.py runs
-# one module at a time. --paths takes the changed paths on stdin, one per line,
-# as sh/coverage.py asks of one path. --query prints the selected modules instead.
+# one module at a time. --paths takes the changed paths on stdin, one per line, each a
+# modification or, led by `A` or `D` and a tab, an addition or deletion, as sh/coverage.py
+# asks of one path. --query prints the selected modules instead.
 set -euo pipefail
 
 usage="usage: sh/dispatch.sh check|test|ci [BASE|--all|--only=MODULE,...|--paths] [--query]"
@@ -23,7 +24,12 @@ cd "$(git rev-parse --show-toplevel)"
 
 # What every `just` reads as it loads the root justfile: each module's justfile, and
 # the manifest ts's reads its moq pin from.
-justs='(ffi|go|ts|driver|kla)/justfile$|ts/fixtures/model/Cargo\.toml$'
+justs='(ffi|go|ts|driver|kla|release)/justfile$|ts/fixtures/model/Cargo\.toml$'
+# The nightly workspace's own files: its manifest, lockfile, toolchain, and nextest's config,
+# which every module on it reads. go, parked, still runs on its own diff only.
+nightly='Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.config/nextest\.toml$'
+# Paths a module claims that every module reads too: kla's toolchain is the dev shell's stable.
+everyone='^kla/rust-toolchain\.toml$'
 # The impact map: a module runs when a changed path matches its pattern. An
 # empty pattern runs on every diff.
 declare -A scope=(
@@ -31,21 +37,26 @@ declare -A scope=(
     # quest check reads the quest skills' stubs, the docs, and every path a quest links to,
     # which any diff can move, in about a second.
     [quest]=''
-    [sh]='^sh/(dispatch|coverage)\.test\.py'
-    # The release builder's scripts, which only their own tests and the release run, and
-    # rust2-std, which std.py checks against crates.io, with the licenses it ships.
-    [release]='^(ffi/(release/|runtime/std/)|LICENSE-)'
+    # dispatch's tests copy the root manifest, whose globbed members it reads.
+    [sh]='^(sh/(dispatch|coverage)\.test\.py|Cargo\.toml$)'
+    # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
+    # packages' files beside it (`runtime/std.h`, `std.hpp`), whose versions it checks.
+    [package]='^(ffi/(release/|runtime/std)|LICENSE-)'
+    # rust2-release, the workspace release planner, on the repo's stable toolchain.
+    [release]="^(release/|$justs)"
     # The model checker, on the repo's stable toolchain.
     [kla]="^(kla/|$justs)"
-    # The driver and ffi link ts's toolchain, and both of the others build on
-    # the driver's front end.
-    [driver]="^(driver/|ts/rust-toolchain\\.toml$|$justs)"
-    [ffi]="^(LICENSE-|ffi/|driver/|ts/rust-toolchain\\.toml$|$justs)"
+    # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
+    # front end.
+    [driver]="^(driver/|$nightly|$justs)"
+    # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
+    # and `--std` packs the licenses.
+    [ffi]="^(LICENSE-|ffi/|driver/|$nightly|$justs)"
     # The parked go translator runs on its own diff only; its shared inputs
     # (the driver, ts's toolchain and codec fixture) reach it in the nightly's
     # `just gate`, whose failure issue reports a break.
     [go]='^go/'
-    [ts]="^((ts|driver)/|$justs)"
+    [ts]="^((ts|driver)/|$nightly|$justs)"
     # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
     # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
     # nightly's `just gate`, as they reach go.
@@ -53,17 +64,13 @@ declare -A scope=(
 )
 # The modules only their own diff, or `just gate`, selects.
 own='^(go|lean)$'
-# A path a module's pattern matches that it never reads, since another module owns it.
-declare -A except=(
-    [ffi]='^ffi/release/'
-)
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh release kla driver ffi go ts lean)
+modules=(lint quest sh package release kla driver ffi go ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$|ffi/(FACADE|release/README)\.md$)'
+lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
 selected=()
 if [[ "$base" == --all ]]; then
@@ -86,7 +93,7 @@ elif [[ "$base" == --only=* ]]; then
     done
 else
     if [[ "$base" == --paths ]]; then
-        changed=$(grep . | sort -u || true)
+        diff=$(grep . | sed -E '/^[ADM]\t/!s/^/M\t/' || true)
     else
         base=${base:-${QUEST_LAND_BASE:-origin/main}}
         merge_base=$(git merge-base "$base" HEAD) || {
@@ -96,13 +103,17 @@ else
         echo "$action: changes since $base" >&2
         # Untracked files count, so a new file selects its module, and a rename
         # lists both sides, since a reader of the old path is affected too.
-        changed=$({
-            git diff --name-only --no-renames "$merge_base"
-            git ls-files --others --exclude-standard
-        } | sort -u)
+        diff=$({
+            git diff --name-status --no-renames "$merge_base"
+            git ls-files --others --exclude-standard | sed 's/^/A\t/'
+        })
     fi
+    # Each changed path, and those added or removed, whose existence alone a module may read.
+    changed=$(cut -f2- <<<"$diff" | sort -u)
+    added=$(grep -E '^[AD]'$'\t' <<<"$diff" | cut -f2- | sort -u || true)
     # What only the modules every diff runs read selects no other.
     changed=$(grep -vE "$lints" <<<"$changed" || true)
+    added=$(grep -vE "$lints" <<<"$added" || true)
 
     # A path no module claims is a shared input, such as the flake, a
     # toolchain, the root justfile, .github, or this map, so it selects
@@ -112,7 +123,10 @@ else
     for module in "${modules[@]}"; do
         [[ -z "${scope[$module]}" ]] || claimed+="${claimed:+|}${scope[$module]}"
     done
-    shared=$(grep -vE "$claimed" <<<"$changed" | grep . || true)
+    shared=$({
+        grep -vE "$claimed" <<<"$changed"
+        grep -E "$everyone" <<<"$changed"
+    } | grep . || true)
     if [[ -n "$shared" ]]; then
         echo "$action: running everything but go and lean for $(paste -sd ' ' <<<"$shared")" >&2
         for module in "${modules[@]}"; do
@@ -121,20 +135,34 @@ else
             fi
         done
     else
-        # Keep Cargo's workspace member discovery inputs, including crate roots and src/bin.
-        # The driver module owns formatting and compiling the member implementations.
-        driver_inputs=$(awk '
-            !/^driver\/(lean|pub)\/(compare|lean|src)\// ||
-            /^driver\/(lean|pub)\/src\/(bin(\/|$)|(lib|main)\.rs$)/
-        ' <<<"$changed")
+        # Cargo loads every member of the nightly workspace to build any one: it reads each
+        # member's manifest and looks for its targets and README, so a manifest's diff, or one
+        # of those files added or removed, reaches every module on it. go, parked, still runs on
+        # its own diff. Members include the path dependencies cargo adds unlisted, so every
+        # crate under the modules counts but one in a standalone workspace, whose own manifest
+        # has `[workspace]`, such as a fixture with its own lockfile.
+        standalone=$(git ls-files --cached --others --exclude-standard -- '*/Cargo.toml' |
+            grep -E '^(driver|ffi|go|ts)/' | while read -r manifest; do
+            [[ ! -f "$manifest" ]] || ! grep -q '^\[workspace\]' "$manifest" || dirname "$manifest"
+        done | sed 's/\./\\./g' | paste -sd '|' || true)
+        # A directory the root manifest's members name by glob is listed too, so anything
+        # added beside its members is a member cargo may find.
+        globs=$(sed -nE 's#^ *"(.+)/\*",?$#\1#p' Cargo.toml 2>/dev/null | paste -sd '|' || true)
+        members=$({
+            grep -E '^(driver|ffi|go|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
+            [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
+            grep -E '^(driver|ffi|go|ts)/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)$' <<<"$added"
+        } | { if [[ -n "$standalone" ]]; then grep -vE "^($standalone)/"; else cat; fi; } | grep . || true)
+        # ffi and ts build the driver front end, not rust2-lean or rust2-pub beside it.
+        front=$(grep -vE '^driver/(lean|pub)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
             if [[ "$module" == ffi || "$module" == ts ]]; then
-                ours=$driver_inputs
+                ours=$front
             fi
-            [[ -z "${except[$module]+set}" ]] || ours=$(grep -vE "${except[$module]}" <<<"$ours" || true)
-            if [[ -z "$pattern" ]] || grep -qE "$pattern" <<<"$ours"; then
+            if [[ -z "$pattern" ]] || grep -qE "$pattern" <<<"$ours" ||
+                [[ "$module" =~ ^(driver|ffi|ts)$ && -n "$members" ]]; then
                 selected+=("$module")
             fi
         done
@@ -154,30 +182,47 @@ check_lint() {
     shfmt -d "${scripts[@]}"
     taplo format --check
     nixfmt --check flake.nix
+    # The nightly workspace's manifests, every member's at once, which reads no source's types.
+    cargo shear
+    cargo sort --workspace --check --no-format
 }
 check_quest() { quest check; }
+# rust2-std, its own workspace on moq's stable toolchain, which the dev shell's PATH holds.
+check_package() {
+    local std=ffi/runtime/std
+    cargo clippy --locked --manifest-path "$std/Cargo.toml" --all-targets --all-features -- -D warnings
+    cargo fmt --check --manifest-path "$std/Cargo.toml"
+    cargo shear "$std"
+    cargo sort --check --no-format "$std"
+}
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_go() { just go "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
     python3 -I sh/dispatch.test.py
     python3 -I sh/coverage.test.py
 }
-test_release() {
+test_package() {
     python3 -I ffi/release/test_package.py
     python3 -I ffi/release/test_std.py
 }
-# rust2-std's version against crates.io's and the merge base's: a change to the crate needs a new one.
-test_release_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
+# rust2-std's version against crates.io's and the merge base's, and each std package's against
+# the merge base's: a change to the crate, or to a package's files, needs a new one.
+test_package_std() {
+    python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}
+    python3 -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}
+}
+test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
-# surface files lock on x86_64 Linux, the queue's runner. They write target/export,
-# target/surface, target/moq-c-*, and .work, apart from the tests' target/tmp, so they run
-# beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
+# surface files lock on x86_64 Linux, the queue's runner. They write ffi/target/export,
+# ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the tests' target/tmp, so
+# they run beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
 # --bin` and nextest resolve it alike, so neither relinks the binary the other runs.
 test_ffi_exports() {
     python3 -I ffi/surface/test_surface.py
@@ -199,8 +244,8 @@ test_ts() {
 }
 
 # rust2-lean's comparisons, each in the Lean shell, which the binary cache substitutes. Each
-# builds rust2-lean, which cargo's lock on driver/target builds once, then works in its own
-# driver/target/lean-* directory.
+# builds rust2-lean, which cargo's lock on the workspace's target builds once, then works in
+# its own target/lean-* directory.
 in_lean() { nix develop .#lean --command just driver "$@"; }
 test_lean_kio() { in_lean lean-kio; }
 test_lean_moq() { in_lean lean-moq; }

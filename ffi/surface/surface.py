@@ -968,12 +968,16 @@ def files(export, std=None):
     """The surface files of `export`, by name, each rendered when called."""
     surfaces = {}
     include = export / "include"
-    headers = sorted(include.glob("*.h"))
+    # rust2-std's headers, which every export's include, last, by their path.
+    runtime = include / "rust2"
+    def shown(source):
+        return source.relative_to(include).as_posix() if source.parent == runtime else source.name
+    headers = sorted(include.glob("*.h")) + sorted(runtime.glob("*.h"))
     if headers:
-        surfaces["c.h"] = lambda: joined(headers, c_header, "/* {} */")
-    hpp = sorted(include.glob("*/*.hpp"))
+        surfaces["c.h"] = lambda: joined(headers, c_header, "/* {} */", shown)
+    hpp = sorted(p for p in include.glob("*/*.hpp") if p.parent != runtime) + sorted(runtime.glob("*.hpp"))
     if hpp:
-        surfaces["cpp.hpp"] = lambda: joined(hpp, lambda t: braced(t, "cpp"), "// {}")
+        surfaces["cpp.hpp"] = lambda: joined(hpp, lambda t: braced(t, "cpp"), "// {}", shown)
     for lang, glob, name, outline, label in [
         ("kotlin", "kotlin/*.kt", "kotlin.kt", lambda t: indented(t, "kotlin"), "// {}"),
         ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
@@ -995,14 +999,14 @@ def files(export, std=None):
     return surfaces
 
 
-def joined(sources, outline, label):
+def joined(sources, outline, label, name=lambda source: source.name):
     parts = []
     for source in sources:
         try:
             text = outline(source.read_text(encoding="utf-8"))
         except Malformed as err:
             raise SystemExit(f"{source}: {err}") from None
-        parts.append(label.format(source.name) + "\n" + text)
+        parts.append(label.format(name(source)) + "\n" + text)
     return "\n".join(parts)
 
 

@@ -1,6 +1,11 @@
 {
   description = "rust2: Rust to other languages and faster builds";
 
+  nixConfig = {
+    extra-substituters = [ "https://nix.kixel.quest" ];
+    extra-trusted-public-keys = [ "nix.kixel.quest-2:VxG5pPqlpBKsAoH+pudaBvTehL5DRBbkMtblKZnK8qY=" ];
+  };
+
   inputs = {
     # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx
     # shares build scripts, proc-macros, and the crates built on them across repositories.
@@ -70,7 +75,7 @@
               })
             ];
           };
-          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./kla/rust-toolchain.toml;
           # Playwright's WPE build of WebKit, headless over Mesa's software EGL, so a host
           # with no GPU or display runs it: `webkit-headless <url>`. Its tip-of-tree engine
           # stands in for Safari, which has no Linux build.
@@ -127,9 +132,39 @@
           nightly = pkgs.rust-bin.nightly."2026-10-22".minimal.override {
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
-          # The TypeScript driver's own nightly, kept off PATH so the other projects keep
-          # the repo toolchain. ts/justfile puts it first for its recipes.
-          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./ts/rust-toolchain.toml;
+          # The nightly workspace's toolchain, kept off PATH so kla and rust2-std keep the
+          # stable one. The drivers' justfiles put it first for their recipes.
+          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          # A driver's source: the nightly workspace's manifest and lockfile, every member's
+          # manifest, which cargo loads to build any one member, and `dirs`, what the driver
+          # builds. postPatch gives each member left out an empty crate root, so editing it
+          # leaves the package's derivation alone.
+          workspaceSrc =
+            dirs:
+            pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions (
+                [
+                  ./Cargo.toml
+                  ./Cargo.lock
+                ]
+                ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
+                  ./driver
+                  ./ffi
+                  ./go
+                  ./ts
+                ]
+                ++ dirs
+              );
+            };
+          workspaceStubs = ''
+            for manifest in $(find driver ffi go ts -name Cargo.toml); do
+              dir=''${manifest%/Cargo.toml}
+              if [ ! -e "$dir/src/lib.rs" ] && [ ! -e "$dir/src/main.rs" ]; then
+                mkdir -p "$dir/src" && touch "$dir/src/lib.rs"
+              fi
+            done
+          '';
           # What a driver links beside rustc's own driver, which takes `-lz`, a library
           # nixpkgs' macOS SDK omits.
           driverLibs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.zlib;
@@ -172,16 +207,13 @@
                 pname = "rust2-ts";
                 version = "0.0.0";
                 # With the driver front end it shares, which it depends on by path.
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./ts
-                    ./driver
-                  ];
-                };
+                src = workspaceSrc [
+                  ./ts
+                  ./driver
+                ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "ts";
-                cargoRoot = "ts";
-                cargoLock.lockFile = ./ts/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ts"
@@ -207,13 +239,14 @@
               {
                 pname = "rust2-pub";
                 version = "0.0.0";
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = ./driver;
-                };
+                src = workspaceSrc [ ./driver ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "driver/pub";
-                cargoRoot = "driver";
-                cargoLock.lockFile = ./driver/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
+                cargoBuildFlags = [
+                  "--package"
+                  "rust2-pub"
+                ];
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 buildInputs = driverLibs;
@@ -227,6 +260,32 @@
                 # The tests run cargo on a fixture workspace: `just driver test` runs them.
                 doCheck = false;
               };
+          # The workspace release planner, on the repo's stable toolchain. It runs the
+          # caller's cargo, which matches the workspace it plans, and git from here if none.
+          rust2-release =
+            (pkgs.makeRustPlatform {
+              cargo = toolchain;
+              rustc = toolchain;
+            }).buildRustPackage
+              {
+                pname = "rust2-release";
+                version = "0.0.0";
+                src = pkgs.lib.fileset.toSource {
+                  root = ./release;
+                  fileset = pkgs.lib.fileset.unions [
+                    ./release/Cargo.toml
+                    ./release/Cargo.lock
+                    ./release/src
+                  ];
+                };
+                cargoLock.lockFile = ./release/Cargo.lock;
+                nativeBuildInputs = [ pkgs.makeWrapper ];
+                postInstall = ''
+                  wrapProgram $out/bin/rust2-release --suffix PATH : ${pkgs.git}/bin
+                '';
+                # The tests build scratch workspaces with git and cargo: `just release test` runs them.
+                doCheck = false;
+              };
           # The exporter, on the drivers' nightly, run by cargo as rustc under the caller's
           # cargo, whose rustc the glue builds with.
           rust2-ffi =
@@ -237,20 +296,16 @@
               {
                 pname = "rust2-ffi";
                 version = "0.0.0";
-                # With its fixtures, its workspace's members, the front end it shares, and
-                # the licenses `--std` packs.
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./ffi
-                    ./driver
-                    ./LICENSE-MIT
-                    ./LICENSE-APACHE
-                  ];
-                };
+                # With the front end it shares, and the licenses `--std` packs.
+                src = workspaceSrc [
+                  ./ffi
+                  ./driver
+                  ./LICENSE-MIT
+                  ./LICENSE-APACHE
+                ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "ffi";
-                cargoRoot = "ffi";
-                cargoLock.lockFile = ./ffi/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ffi"
@@ -295,6 +350,7 @@
             ts = rust2-ts;
             pub = rust2-pub;
             ffi = rust2-ffi;
+            release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
             inherit hermes;
           };
@@ -404,6 +460,17 @@
               if [ "$(git config --local core.hooksPath 2>/dev/null || true)" = .githooks ]; then
                 git config --local --unset core.hooksPath
               fi
+              # Each driver's recipes write scratch into a plain target/ beside them, which no
+              # cargo build owns since the nightly workspace's is the root's. A link there is
+              # mbx's, from a build of that directory as a workspace of its own, which mbx
+              # evicts as abandoned: drop it, so the scratch lands in the checkout.
+              root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+              for dir in driver ffi go ts; do
+                if [ -n "$root" ] && [ -L "$root/$dir/target" ]; then
+                  rm "$root/$dir/target"
+                fi
+              done
+              unset root dir
             '';
           };
           # `just ts bench` adds Chrome and Firefox as engines, and `just ffi browsers` runs the
@@ -461,11 +528,9 @@
               })
             }/bin/python3.15t";
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              extensions =
-                (builtins.fromTOML (builtins.readFile ./ts/rust-toolchain.toml)).toolchain.components
-                ++ [
-                  "miri"
-                ];
+              extensions = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.components ++ [
+                "miri"
+              ];
             };
           });
           # `just ffi android` builds the Kotlin's library for an Android device, with the NDK
@@ -475,7 +540,7 @@
           devShells.android = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cargo-ndk ];
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              targets = (builtins.fromTOML (builtins.readFile ./ts/rust-toolchain.toml)).toolchain.targets ++ [
+              targets = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.targets ++ [
                 "aarch64-linux-android"
                 "armv7-linux-androideabi"
                 "i686-linux-android"

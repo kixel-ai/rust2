@@ -811,6 +811,18 @@ final class TlsPolicyLifetime {
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
+final class IoErrorKind implements Comparable<IoErrorKind> {
+	@override String toString();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	int? partialCompareTo(IoErrorKind other);
+	bool operator <(IoErrorKind other);
+	bool operator <=(IoErrorKind other);
+	bool operator >(IoErrorKind other);
+	bool operator >=(IoErrorKind other);
+	@override int compareTo(IoErrorKind other);
+}
 final class Core {
 	final int id;
 	const Core({required this.id});
@@ -1781,7 +1793,13 @@ final class Instant extends _Object implements Comparable<Instant> {
 	bool operator >=(Instant other);
 	@override int compareTo(Instant other);
 }
-final class StdIoError extends _Object {
+final class IoError extends _Object implements Exception {
+	@override String toString();
+	String debug();
+	IoErrorKind kind();
+	int? rawOsError();
+}
+final class StdNumParseIntError extends _Object {
 }
 final class TlsConfig extends _Object {
 	TlsConfig clone();
@@ -1979,7 +1997,14 @@ U64 seekTo(SeekableReader file, U64 at);
 Cancelable<int?> halved(int n);
 Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
+Cancelable<void> awaited(Future<void> future);
+Cancelable<void> awaitedSend(Future<void> future);
+Cancelable<void> started(Future<void> future);
+int starts();
+Cancelable<void> both(Future<void> first, Future<void> second);
+Cancelable<int> consume(Future<void> future);
 Cancelable<void> within(int polls, Future<void> future);
+Cancelable<void> withinAt(Stamp now, Stamp deadline, Future<void> future);
 Stamp past(Stamp at, Stamp deadline);
 int odd(int n);
 Moment momentAt(U64 ticks, U64 rate);
@@ -2087,9 +2112,15 @@ int parseCert(String text);
 Cancelable<int> parseLater(String text);
 TlsResolver resolver(String name);
 String resolved(TlsResolver resolver);
-StdIoError failure(String message);
-String failureMessage(StdIoError error);
-String failureKind(StdIoError error);
+IoError failure(String message);
+String failureMessage(IoError error);
+String failureKind(IoError error);
+int? failureCode(IoError error);
+int attemptIo(int code, String message, bool invalid);
+int attemptFuturesIo(int code);
+StdNumParseIntError unparsed(String text);
+String unparsedMessage(StdNumParseIntError error);
+String unparsedKind(StdNumParseIntError error);
 int sumAll(List<int> items);
 U64 weighAllCounter(List<Counter> items);
 U64 offeredLen(List<typed.Uint8List> alpns);

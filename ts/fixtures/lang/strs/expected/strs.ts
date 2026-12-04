@@ -1657,6 +1657,44 @@ export function gets(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 }
 
 /**
+ * `str::split_at_checked` at byte offsets `data` picks, on a `&str` and a `String`'s deref,
+ * of the text or of none: up to two past the end, or `usize::MAX` for 0xff. Both halves are
+ * put, or 0xfe if it gave none, as it does for an offset past the end or inside a char.
+ */
+export function splitAts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	let text!: string;
+	let a!: rs.usize;
+	let found!: [string, string] | undefined;
+	if ((kind & 1) === 0) {
+		text = "aébࠀc😀d";
+	} else {
+		text = "";
+	}
+	const _7: rs.u8 | undefined = rs.byteSliceFirst(data);
+	if (_7 === undefined) {
+		a = 0;
+	} else if (_7 === 255) {
+		a = 4294967295;
+	} else {
+		a = rs.usizeRem(_7 as rs.usize, rs.usizeAdd(rs.stringLen(text), 3));
+	}
+	const string: rs.String = rs.stringFrom(text);
+	if (rs.u8Rem(rs.u8Div(kind, 2), 2) === 0) {
+		found = rs.strSplitAtChecked(text, a);
+	} else {
+		found = rs.strSplitAtChecked(string.v, a);
+	}
+	if (found === undefined) {
+		rs.byteVecPush(out, 254);
+	} else {
+		const head: string = found[0];
+		const tail: string = found[1];
+		put(out, head);
+		put(out, tail);
+	}
+}
+
+/**
  * An iterator's size hint, and then each item it yields with its `Display` and size hint
  * before it, and what a clone and its consumers read partway.
  */

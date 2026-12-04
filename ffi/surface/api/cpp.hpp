@@ -1838,12 +1838,19 @@ namespace api {
 	inline ::api::result<::std::uint64_t, ::api::buf> spend(::api::Counter e, ::api::Counter it);
 	inline bool is_kept(::api::Status_2 status);
 	template <class F0> inline ::api::result<void, ::api::buf> attempt(F0 &&check);
-	template <class F0> inline ::api::result<::std::tuple<::api::buf, ::std::uint64_t>, ::api::buf> tail(F0 &file, ::std::uint64_t len);
-	template <class F0> inline ::api::result<::std::uint64_t, ::api::buf> seek_to(F0 &file, ::std::uint64_t at);
+	template <class F0> inline ::api::result<::std::tuple<::api::buf, ::std::uint64_t>, ::api::IoError> tail(F0 &file, ::std::uint64_t len);
+	template <class F0> inline ::api::result<::std::uint64_t, ::api::IoError> seek_to(F0 &file, ::std::uint64_t at);
 	inline ::api::halved_future halved(::std::uint32_t n);
 	inline ::api::yielded_future yielded(::std::uint32_t value);
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
-	template <class F0> inline ::api::within_future within(::std::uint32_t polls, F0 future_);
+	template <class F0> inline ::api::awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited(F0 future_);
+	template <class F0> inline ::api::awaited_send_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited_send(F0 future_);
+	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
+	inline ::std::uint32_t starts();
+	template <class F0, class F1> inline ::api::both_future<::api::detail::payload_t<F1>, (::api::detail::payload_throws<F1>)> both(F0 first, F1 second);
+	template <class F0> inline ::api::consume_future consume(F0 future_);
+	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
+	template <class F0> inline ::api::within_at_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within_at(const ::api::Stamp &now, const ::api::Stamp &deadline, F0 future_);
 	inline ::api::result<::api::Stamp, ::api::Stamp> past(const ::api::Stamp &at, const ::api::Stamp &deadline);
 	inline ::api::result<::std::uint32_t, ::std::uint32_t> odd(::std::uint32_t n);
 	inline ::api::result<::api::Moment, ::api::buf> moment_at(::std::uint64_t ticks, ::std::uint64_t rate);
@@ -1951,9 +1958,15 @@ namespace api {
 	inline ::api::parse_later_future parse_later(::api::input text);
 	inline ::api::tls_Resolver resolver(::api::input name);
 	inline ::api::buf resolved(::api::tls_Resolver resolver);
-	inline ::api::std_io_Error failure(::api::input message);
-	inline ::api::buf failure_message(const ::api::std_io_Error &error);
-	inline ::api::buf failure_kind(::api::std_io_Error error);
+	inline ::api::IoError failure(::api::input message);
+	inline ::api::buf failure_message(const ::api::IoError &error);
+	inline ::api::buf failure_kind(::api::IoError error);
+	inline ::std::optional<::std::int32_t> failure_code(::api::IoError error);
+	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_io(::std::int32_t code, ::api::input message, bool invalid);
+	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_futures_io(::std::int32_t code);
+	inline ::api::std_num_ParseIntError unparsed(::api::input text);
+	inline ::api::buf unparsed_message(const ::api::std_num_ParseIntError &error);
+	inline ::api::buf unparsed_kind(::api::std_num_ParseIntError error);
 	inline ::std::uint32_t sum_all(const ::std::vector<::std::uint32_t> &items_);
 	inline ::std::uint64_t weigh_all_Counter(::std::vector<::api::Counter> items_);
 	inline ::std::size_t offered_len(const ::api::items<::api::view> &alpns);
@@ -2142,10 +2155,36 @@ namespace std {
 #endif
 #include "rt.hpp"
 namespace api {
-	class RUST2_FFI_CONSUMABLE std_io_Error {
-		RUST2_FFI_UNCONSUMED std_io_Error(std_io_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		std_io_Error &operator=(std_io_Error &&other) noexcept = default;
+	class RUST2_FFI_CONSUMABLE IoError {
+		RUST2_FFI_UNCONSUMED IoError(IoError &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		IoError &operator=(IoError &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf to_string() const;
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		RUST2_FFI_CALLABLE ::api::IoErrorKind kind() const;
+		RUST2_FFI_CALLABLE ::std::optional<::std::int32_t> raw_os_error() const;
 	};
+	class RUST2_FFI_CONSUMABLE std_num_ParseIntError {
+		RUST2_FFI_UNCONSUMED std_num_ParseIntError(std_num_ParseIntError &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		std_num_ParseIntError &operator=(std_num_ParseIntError &&other) noexcept = default;
+	};
+	class IoErrorKind {
+		friend bool operator==(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator!=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator<(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		::api::buf to_string() const;
+		::api::buf debug() const;
+	};
+	inline bool operator==(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator<(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
+	inline bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(const IoErrorKind &a_2, const IoErrorKind &b_);
+	#endif
 }
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
@@ -2204,200 +2243,10 @@ namespace api {
 #pragma warning(disable : 4996)
 #endif
 #include "../api.h"
-#include <array>
-#include <atomic>
-#include <condition_variable>
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <functional>
-#include <initializer_list>
-#include <ios>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <string_view>
-#include <thread>
-#include <tuple>
-#include <type_traits>
-#include <utility>
-#include <variant>
-#include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
-#include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
-#include <compare>
-#endif
+#include "rust2/std.hpp"
 namespace api {
-	#if defined(__clang__)
-	#define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
-	#define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-	#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
-	#define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
-	#define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
-	#define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
-	#define RUST2_FFI_UNCONSUMED [[clang::return_typestate(unconsumed)]]
-	#define RUST2_FFI_MOVED_FROM [[clang::return_typestate(consumed)]]
-	#else
-	#define RUST2_FFI_OWNER(T)
-	#define RUST2_FFI_POINTER(T)
-	#define RUST2_FFI_LIFETIMEBOUND
-	#define RUST2_FFI_CONSUMABLE
-	#define RUST2_FFI_CALLABLE
-	#define RUST2_FFI_CONSUMES
-	#define RUST2_FFI_UNCONSUMED
-	#define RUST2_FFI_MOVED_FROM
-	#endif
-	class buf;
-	class input;
-	template <class T> class borrow {
-		explicit borrow(T &object) noexcept : object_(object);
-		borrow(const borrow &) = delete;
-		borrow &operator=(const borrow &) = delete;
-		T *operator->() const noexcept;
-	};
-	class RUST2_FFI_POINTER(::std::uint8_t) view {
-		view() noexcept : data_(detail::bytes(nullptr, 0)), size_(0);
-		view(const void *data, ::std::size_t size) noexcept : data_(detail::bytes(data, size)), size_(size);
-		view(const char *text) noexcept : view(text, ::std::strlen(text));
-		template <class R, class = ::std::enable_if_t<sizeof(*::std::declval<const R &>().data()) == 1 && !::std::is_pointer_v<::std::decay_t<R>>>, class = decltype(::std::declval<const R &>().size())> view(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : view(range.data(), range.size());
-		const ::std::uint8_t *data() const noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-		const ::std::uint8_t *begin() const noexcept;
-		const ::std::uint8_t *end() const noexcept;
-		::std::string_view str() const noexcept;
-	};
-	#if defined(__GNUC__) && !defined(__clang__)
-	#pragma GCC diagnostic push
-	#pragma GCC diagnostic ignored "-Winit-list-lifetime"
-	#endif
-	template <class T> class RUST2_FFI_POINTER(T) slice {
-		slice() noexcept : data_(nullptr), size_(0);
-		slice(const T *data, ::std::size_t size) noexcept : data_(data), size_(size);
-		template <::std::size_t N> slice(const T (&array RUST2_FFI_LIFETIMEBOUND)[N]) noexcept : data_(array), size_(N);
-		slice(::std::initializer_list<T> list RUST2_FFI_LIFETIMEBOUND) noexcept : data_(list.begin()), size_(list.size());
-		template <class R, class = ::std::enable_if_t<::std::is_same_v< ::std::remove_cv_t<::std::remove_pointer_t<decltype(::std::declval<const R &>().data())>>, T>>, class = decltype(::std::declval<const R &>().size())> slice(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : data_(range.data()), size_(range.size());
-		const T *data() const noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-		const T *begin() const noexcept;
-		const T *end() const noexcept;
-	};
-	#if defined(__GNUC__) && !defined(__clang__)
-	#pragma GCC diagnostic pop
-	#endif
-	class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
-		buf() noexcept;
-		explicit buf(view bytes) : buf();
-		buf(const buf &other) : buf();
-		buf(buf &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr}));
-		buf &operator=(const buf &other);
-		buf &operator=(buf &&other) noexcept;
-		~buf();
-		const ::std::uint8_t *data() const noexcept RUST2_FFI_LIFETIMEBOUND;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-		const ::std::uint8_t *begin() const noexcept;
-		const ::std::uint8_t *end() const noexcept;
-		::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND;
-	};
-	class input {
-		input(const char *text) noexcept : input(view(text));
-		template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> && !::std::is_pointer_v<::std::decay_t<R>>>> input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
-		input(buf &&bytes) noexcept;
-		input(input &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr})), held_(::std::move(other.held_));
-		input(const input &) = delete;
-		input &operator=(const input &) = delete;
-		input &operator=(input &&) = delete;
-		~input();
-	};
-	template <class T> class RUST2_FFI_POINTER(T) items {
-		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept : data_(vector.data()), size_(vector.size());
-		items(::std::initializer_list<T> list) : converted_(list), data_(converted_.data()), size_(converted_.size());
-		template <class R, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<R>, ::std::vector<T>> && !::std::is_same_v<::std::decay_t<R>, items> && detail::lasting<const R, T> && ::std::is_convertible_v<decltype(*::std::begin(::std::declval<const R &>())), T>>> items(const R &range RUST2_FFI_LIFETIMEBOUND);
-		template <class U, class = ::std::enable_if_t<!::std::is_same_v<U, T> && ::std::is_convertible_v<U &&, T>>> items(::std::vector<U> &&vector RUST2_FFI_LIFETIMEBOUND);
-		items(const items &) = delete;
-		items &operator=(const items &) = delete;
-		items(items &&other) noexcept = default;
-		const T *begin() const noexcept;
-		const T *end() const noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-	};
-	template <class T> class taken {
-		taken() noexcept = default;
-		taken(::std::vector<T> &&vector) noexcept : items_(::std::move(vector));
-		template <class R, class = ::std::enable_if_t<!::std::is_reference_v<R> && !::std::is_same_v<R, ::std::vector<T>> && !::std::is_same_v<R, taken> && detail::lasting<R, T> && ::std::is_convertible_v<decltype(::std::move(*::std::begin(::std::declval<R &>()))), T>>> taken(R &&range RUST2_FFI_LIFETIMEBOUND);
-		T *begin() noexcept;
-		T *end() noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-	};
-	template <class T, class E> class [[nodiscard]] result {
-		static result ok(T value);
-		static result err(E error);
-		bool has_value() const noexcept;
-		explicit operator bool() const noexcept;
-		T &value() &;
-		const T &value() const &;
-		T &&value() &&;
-		T &operator*() &;
-		const T &operator*() const &;
-		T &&operator*() &&;
-		T *operator->();
-		const T *operator->() const;
-		E &error() &;
-		const E &error() const &;
-		E &&error() &&;
-	};
-	template <class E> class [[nodiscard]] result<void, E> {
-		static result ok();
-		static result err(E error);
-		bool has_value() const noexcept;
-		explicit operator bool() const noexcept;
-		void value() const noexcept;
-		E &error() &;
-		const E &error() const &;
-		E &&error() &&;
-	};
-	class waker {
-		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));
-		waker(const waker &other) noexcept : node_(other.node_);
-		waker &operator=(const waker &other) noexcept;
-		~waker();
-		void wake() const noexcept;
-	};
-	template <class T> using poll_t = ::std::conditional_t<::std::is_void_v<T>, bool, ::std::optional<T>>;
-	class task;
-	class [[nodiscard]] task {
-		task() noexcept = default;
-		task(task &&other) noexcept : node_(::std::exchange(other.node_, nullptr));
-		task &operator=(task &&other) noexcept;
-		~task();
-	};
-	template <class Op> class [[nodiscard]] future {
-		using output = typename Op::output;
-		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
-		future &operator=(future &&other) noexcept;
-		~future();
-		poll_t<output> poll(const waker &w);
-		output get() &&;
-		template <class Exec, class F> task then(Exec exec, F f) &&;
-		template <class Exec> auto via(Exec exec) &&;
-	};
-	using u128 = ::api_u128;
-	using duration = ::api_duration;
-	using socket_addr = ::api_socket_addr;
-	using socket_addr_v4 = ::api_socket_addr_v4;
-	using socket_addr_v6 = ::api_socket_addr_v6;
-	using ip_addr = ::api_ip_addr;
-	using ipv4_addr = ::api_ipv4_addr;
-	using ipv6_addr = ::api_ipv6_addr;
-	using bound = ::api_bound;
+	using namespace ::rs;
+	using bound = ::std_bound;
 	using bound_u64 = ::api_bound_u64;
 	using bounds_u64 = ::api_bounds_u64;
 	using range_u64 = ::api_range_u64;
@@ -2486,6 +2335,7 @@ namespace api {
 	struct clash_Escaped;
 	struct clash_Underscored;
 	struct tls_policy_Lifetime;
+	class IoErrorKind;
 	struct Core;
 	class Board;
 	class Tab;
@@ -2565,7 +2415,8 @@ namespace api {
 	class Url;
 	class Json;
 	class Instant;
-	class std_io_Error;
+	class IoError;
+	class std_num_ParseIntError;
 	class tls_Config;
 	class tls_Cert;
 	class tls_Resolver;
@@ -2683,7 +2534,13 @@ namespace api {
 	using halved_future = ::api::future<detail::halved_future_op>;
 	using yielded_future = ::api::future<detail::yielded_future_op>;
 	using after_future = ::api::future<detail::after_future_op>;
-	using within_future = ::api::future<detail::within_future_op>;
+	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using awaited_send_future = ::api::future<detail::awaited_send_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;
+	using consume_future = ::api::future<detail::consume_future_op>;
+	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using within_at_future = ::api::future<detail::within_at_future_op<T, Throws>>;
 	using counted_future = ::api::future<detail::counted_future_op>;
 	using log_later_future = ::api::future<detail::log_later_future_op>;
 	using local_or_new_later_future = ::api::future<detail::local_or_new_later_future_op>;
@@ -2906,4 +2763,206 @@ namespace std {
 #elif defined(_MSC_VER)
 #pragma warning(pop)
 #endif
+#endif
+
+// rust2/std.hpp
+#ifndef RUST2_STD_HPP_
+#define RUST2_STD_HPP_
+#include "std.h"
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <functional>
+#include <initializer_list>
+#include <ios>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string_view>
+#include <thread>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
+#include <coroutine>
+#endif
+#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
+#include <compare>
+#endif
+#if defined(__clang__)
+#define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
+#define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
+#define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
+#define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
+#define RUST2_FFI_UNCONSUMED [[clang::return_typestate(unconsumed)]]
+#define RUST2_FFI_MOVED_FROM [[clang::return_typestate(consumed)]]
+#else
+#define RUST2_FFI_OWNER(T)
+#define RUST2_FFI_POINTER(T)
+#define RUST2_FFI_LIFETIMEBOUND
+#define RUST2_FFI_CONSUMABLE
+#define RUST2_FFI_CALLABLE
+#define RUST2_FFI_CONSUMES
+#define RUST2_FFI_UNCONSUMED
+#define RUST2_FFI_MOVED_FROM
+#endif
+namespace rs {
+	using u128 = ::std_u128;
+	using duration = ::std_duration;
+	using ipv4_addr = ::std_ipv4_addr;
+	using ipv6_addr = ::std_ipv6_addr;
+	using ip_addr = ::std_ip_addr;
+	using socket_addr_v4 = ::std_socket_addr_v4;
+	using socket_addr_v6 = ::std_socket_addr_v6;
+	using socket_addr = ::std_socket_addr;
+	class buf;
+	class input;
+	template <class T> class borrow {
+		explicit borrow(T &object) noexcept : object_(object);
+		borrow(const borrow &) = delete;
+		borrow &operator=(const borrow &) = delete;
+		T *operator->() const noexcept;
+	};
+	class RUST2_FFI_POINTER(::std::uint8_t) view {
+		view() noexcept : data_(detail::bytes(nullptr, 0)), size_(0);
+		view(const void *data, ::std::size_t size) noexcept : data_(detail::bytes(data, size)), size_(size);
+		view(const char *text) noexcept : view(text, ::std::strlen(text));
+		template <class R, class = ::std::enable_if_t<sizeof(*::std::declval<const R &>().data()) == 1 && !::std::is_pointer_v<::std::decay_t<R>>>, class = decltype(::std::declval<const R &>().size())> view(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : view(range.data(), range.size());
+		const ::std::uint8_t *data() const noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+		const ::std::uint8_t *begin() const noexcept;
+		const ::std::uint8_t *end() const noexcept;
+		::std::string_view str() const noexcept;
+	};
+	#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic push
+	#pragma GCC diagnostic ignored "-Winit-list-lifetime"
+	#endif
+	template <class T> class RUST2_FFI_POINTER(T) slice {
+		slice() noexcept : data_(nullptr), size_(0);
+		slice(const T *data, ::std::size_t size) noexcept : data_(data), size_(size);
+		template <::std::size_t N> slice(const T (&array RUST2_FFI_LIFETIMEBOUND)[N]) noexcept : data_(array), size_(N);
+		slice(::std::initializer_list<T> list RUST2_FFI_LIFETIMEBOUND) noexcept : data_(list.begin()), size_(list.size());
+		template <class R, class = ::std::enable_if_t<::std::is_same_v< ::std::remove_cv_t<::std::remove_pointer_t<decltype(::std::declval<const R &>().data())>>, T>>, class = decltype(::std::declval<const R &>().size())> slice(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : data_(range.data()), size_(range.size());
+		const T *data() const noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+		const T *begin() const noexcept;
+		const T *end() const noexcept;
+	};
+	#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic pop
+	#endif
+	class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
+		buf() noexcept;
+		explicit buf(view bytes) : buf();
+		buf(const buf &other) : buf();
+		buf(buf &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr}));
+		buf &operator=(const buf &other);
+		buf &operator=(buf &&other) noexcept;
+		~buf();
+		const ::std::uint8_t *data() const noexcept RUST2_FFI_LIFETIMEBOUND;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+		const ::std::uint8_t *begin() const noexcept;
+		const ::std::uint8_t *end() const noexcept;
+		::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND;
+	};
+	class input {
+		input(const char *text) noexcept : input(view(text));
+		template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> && !::std::is_pointer_v<::std::decay_t<R>>>> input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
+		input(buf &&bytes) noexcept;
+		input(input &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr})), held_(::std::move(other.held_));
+		input(const input &) = delete;
+		input &operator=(const input &) = delete;
+		input &operator=(input &&) = delete;
+		~input();
+	};
+	template <class T> class RUST2_FFI_POINTER(T) items {
+		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept : data_(vector.data()), size_(vector.size());
+		items(::std::initializer_list<T> list) : converted_(list), data_(converted_.data()), size_(converted_.size());
+		template <class R, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<R>, ::std::vector<T>> && !::std::is_same_v<::std::decay_t<R>, items> && detail::lasting<const R, T> && ::std::is_convertible_v<decltype(*::std::begin(::std::declval<const R &>())), T>>> items(const R &range RUST2_FFI_LIFETIMEBOUND);
+		template <class U, class = ::std::enable_if_t<!::std::is_same_v<U, T> && ::std::is_convertible_v<U &&, T>>> items(::std::vector<U> &&vector RUST2_FFI_LIFETIMEBOUND);
+		items(const items &) = delete;
+		items &operator=(const items &) = delete;
+		items(items &&other) noexcept = default;
+		const T *begin() const noexcept;
+		const T *end() const noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+	};
+	template <class T> class taken {
+		taken() noexcept = default;
+		taken(::std::vector<T> &&vector) noexcept : items_(::std::move(vector));
+		template <class R, class = ::std::enable_if_t<!::std::is_reference_v<R> && !::std::is_same_v<R, ::std::vector<T>> && !::std::is_same_v<R, taken> && detail::lasting<R, T> && ::std::is_convertible_v<decltype(::std::move(*::std::begin(::std::declval<R &>()))), T>>> taken(R &&range RUST2_FFI_LIFETIMEBOUND);
+		T *begin() noexcept;
+		T *end() noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+	};
+	template <class T, class E> class [[nodiscard]] result {
+		static result ok(T value);
+		static result err(E error);
+		bool has_value() const noexcept;
+		explicit operator bool() const noexcept;
+		T &value() &;
+		const T &value() const &;
+		T &&value() &&;
+		T &operator*() &;
+		const T &operator*() const &;
+		T &&operator*() &&;
+		T *operator->();
+		const T *operator->() const;
+		E &error() &;
+		const E &error() const &;
+		E &&error() &&;
+	};
+	template <class E> class [[nodiscard]] result<void, E> {
+		static result ok();
+		static result err(E error);
+		bool has_value() const noexcept;
+		explicit operator bool() const noexcept;
+		void value() const noexcept;
+		E &error() &;
+		const E &error() const &;
+		E &&error() &&;
+	};
+	class waker {
+		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));
+		waker(const waker &other) noexcept : node_(other.node_);
+		waker &operator=(const waker &other) noexcept;
+		~waker();
+		void wake() const noexcept;
+	};
+	template <class T> using poll_t = ::std::conditional_t<::std::is_void_v<T>, bool, ::std::optional<T>>;
+	class task;
+	class [[nodiscard]] task {
+		task() noexcept = default;
+		task(task &&other) noexcept : node_(::std::exchange(other.node_, nullptr));
+		task &operator=(task &&other) noexcept;
+		~task();
+	};
+	template <class Op> class [[nodiscard]] future {
+		using output = typename Op::output;
+		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
+		future &operator=(future &&other) noexcept;
+		~future();
+		poll_t<output> poll(const waker &w);
+		output get() &&;
+		template <class Exec, class F> task then(Exec exec, F f) &&;
+		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
+		template <class Exec> auto via(Exec exec) &&;
+	};
+}
 #endif

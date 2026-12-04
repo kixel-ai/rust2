@@ -42,3 +42,13 @@ Decided 2026-11-29 (maintainer, `/quest-plan` in rust2): ✅ the [rs.* std wrapp
 join m1, with implementation quests gated on the spike reports, so `moq` can decide before cutting its
 first `rust2-ffi` public API whether to adopt `rs.*` wrappers (superseding [kixel-ai/rust2#1112](https://github.com/kixel-ai/rust2/pull/1112)'s `future-mut-value`)
 and split `moq-ffi` into separate packages (`moq-net`, `moq-video`, `moq-audio`). Rejected: everything in m2; spikes and full implementation both in m1; `rs.*` only; multi-package only; drop.
+
+Decided 2026-12-02 (maintainer, `/quest-plan` in rust2): ✅ [rust2-release](/quest/m1/release/README.md)
+joins m1, replacing `release-plz` for `moq` and the rest of the fleet with shared-build `cargo-semver-checks`,
+shared-minor/independent-patch groups, OIDC publishing, zero Release PRs for patches (direct App push on `stable`),
+one gated Release PR on `stable` for minor/major cuts (with `quest` generating `MIGRATE.md` from `plan --json` and
+per-crate `CHANGELOG.md` deleted). Cross-repo adoption is tracked in [kixel-ai/quest#1296](https://github.com/kixel-ai/quest/issues/1296)
+and [moq-dev/moq#10400](https://github.com/moq-dev/moq/issues/10400) after `quest`'s `rind` stable-branch spike lands.
+Rejected: building in `quest` in TypeScript; keeping stock `release-plz`; blocking `quest`'s `rind` spike; deferring to m3; drop.
+
+Decided 2026-12-03 (maintainer, `/quest-plan` in rust2): ✅ [runtime-checked references and lazy iterators](/quest/m1/ffi-refs/README.md) join m1 as a spike-first epic replacing `quest/m1/ffi-iterator-laziness.md` (closed [kixel-ai/rust2#1282](https://github.com/kixel-ai/rust2/pull/1282) and [kixel-ai/rust2#1314](https://github.com/kixel-ai/rust2/issues/1314)), alongside [ffi-future-nonsync-lender](/quest/m0/ffi-future-nonsync-lender.md) in m0 for the pre-existing published `borrow_arc` `!Sync`-lender data race on `main`. Rejected: keeping PR #1282's pull handles and `collect()`; implementing `Ref<T>`/`RefMut<T>` without a spike; drop.

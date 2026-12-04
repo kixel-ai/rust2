@@ -622,7 +622,9 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("_list[{}]", self.py_ty(inner)),
 			Type::Waker => "Waker".to_string(),
 			Type::Reader => "ForeignReader".to_string(),
-			Type::Future => "_typing.Awaitable[None]".to_string(),
+			// Python's futures produce nothing, so it passes and gets back the empty payload.
+			Type::Future | Type::PayloadFuture(_) => "_typing.Awaitable[None]".to_string(),
+			Type::Payload => "None".to_string(),
 			Type::Option(inner) => format!("{} | None", self.py_ty(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.py_ty(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
@@ -743,10 +745,11 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!("rt::waker_in({o}, s)"),
 			Type::Reader => format!("rt::reader_in({o})"),
 			Type::Future => format!("rt::future_in({o}, s)"),
+			Type::PayloadFuture(_) => format!("rt::payload_future_in({o}, s)"),
 			Type::Range(int) => format!("rt::range_in::<{}>({o})", int.rust()),
 			Type::Bound(_) | Type::Bounds(_) => format!("r_{}({o}, s)", abi.range(ty)),
 			Type::Tuple(_) => format!("r_{}({o}, s, {t})", self.converter(ty)),
-			Type::Unit | Type::Closure(..) => unreachable!("{ty:?} is no value Python passes"),
+			Type::Unit | Type::Payload | Type::Closure(..) => unreachable!("{ty:?} is no value Python passes"),
 		}
 	}
 
@@ -806,7 +809,9 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!(
 				"/* SAFETY: a waker the C function returned, which this call now owns. */ unsafe {{ rt::waker_out({v}) }}"
 			),
-			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::Reader => {
+			// The empty payload its own future produced, which owns nothing.
+			Type::Payload => "rt::none()".to_string(),
+			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
 		}

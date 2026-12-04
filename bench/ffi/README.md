@@ -31,7 +31,9 @@ the run's summary; nothing fails on a number. [Instruction counts](#instruction-
 count each single-threaded case nightly on main for Kixel Quest.
 [rs.* std wrappers](rs.md) times handle-backed standard-library types against today's
 copied values in these programs. [Multi-package exports](multi-package.md) measures
-splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime.
+splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime. [Caller
+size](caller-size.md) measures the web module cut to what one caller names, by metadce and
+by linking its LTO object again.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
@@ -43,15 +45,19 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 | object return | `track.info()`: a new handle, freed | none |
 | field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, Python, and Dart alone | none |
 | hop call, hop field | Dart's handle call and field read while Rust holds a closure of the isolate | none |
-| write | `group.write_frame(at, frame)` with one `Timestamp` a group and 100 B, copied into Rust | `write_frame` |
+| write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
-| woken read | a read started before its frame is written, as the language starts work concurrently, so it suspends and the write's wake resumes it | `await yield_once()`, plus a write |
+| woken read | a read started before its frame is written, with `track.append_frame` opening the group before its first payload is written | `await yield_once()`, plus a write |
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
-| payload | `frame.payload` of 100 B, handed to the language | none |
-| payload by size | the same from 16 B to 1 MiB, TypeScript only, where it finds where lending beats a copy | none |
-| throughput | groups of 100 frames written and read, each payload's first byte touched, about 64 MiB | throughput |
+| `payload-byte` | read the first byte of the 100 B payload already returned in the `Frame` record | none |
+| `ready-read[size]` | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript and C# | none |
+| throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
+
+The historical `payload` and `payload[size]` timings below measured a separate getter.
+Returning the payload now contributes to the frame read in the ready, woken, loop, throughput,
+and `ready-read[size]` cases. The per-size timings also include opening and closing the reader.
 
 The four threaded cases start their threads, wait until all are ready, then time each
 making a million calls (Python 100,000), as the single-thread rows do. Wall time is per call
@@ -563,8 +569,8 @@ already written costs 9 ns more a call than `read_frame` in Rust and 11 in C. A 
 suspends wakes as `read_frame`'s does, which no row here times. The prototype drops each
 frame's `arrived`, which a batch the bindings ship must carry. The export takes both calls
 unchanged, and their tuples cross by value: a C caller passes the batch as an array of
-views and frees what it reads in one call. The decided batch carries moq's `Frame`
-instead, which crosses by value only once item 4's quest lands.
+views and frees what it reads in one call. The chosen batch API carries moq's `Frame`.
+The current moq pin exposes `Frame::created`, so the binding already exports that type by value.
 
 What limits each shape:
 
@@ -587,10 +593,10 @@ What limits each shape:
    each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
    `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
    100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
-4. **`Frame` is a handle.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
-   cross as a handle a frame and pay item 2's ownership in every language; the prototype's
-   tuples cross by value. [A struct with private fields by
-   value](../../quest/m2/private-field-value.md) plans crossing `Frame` by value.
+4. **`Frame` was a handle at the measured pin.** Its private `arrived` kept it from being a
+   record, and its `Bytes` kept it from being an opaque value. A `Vec<Frame>` would cross as
+   a handle per frame and pay item 2's ownership cost in every language. The prototype's
+   tuples crossed by value.
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
@@ -791,7 +797,7 @@ revision later, on the same host and load (1 and 3 rounds).
 | the npm package's JavaScript and declarations | 5,670 KiB | 1,454 KiB | 1,226 KiB |
 | `export.ts` bundled by esbuild, minified | 23 KiB | 7 KiB | 7 KiB |
 
-The stand-in exports all of moq-net, kio, and moq-pattern, and hang, moq-mux, and
+The stand-in measured here exported moq-net, kio, moq-pattern, hang, moq-mux, and
 moq-tokio's session side, far more than moq-ffi's UniFFI interface, so its sizes do not
 compare with the fork's 653 / 914 / 684 KiB below. "Rust glue" is the generated crate's
 source each binding builds with: the C ABI's `src/lib.rs` and runtime, which every binding
@@ -809,7 +815,8 @@ section, its names among them; each file is compressed alone, gzip at level 6 an
 gzipped, and 2,135 KiB brotli'd. A caller pays for what it imports: `export.ts`, the
 TypeScript benchmark, names 13 of the 684 modules, and esbuild's bundle of it and the
 binding is 23 KiB, against 4.5 MiB of TypeScript. JSR caps a version at 20 MiB, which the
-TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits.
+TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits. The module, though,
+loads whole: [Caller size](caller-size.md) cuts it to what one caller names.
 
 ### What a call spends
 
@@ -1678,7 +1685,28 @@ Before the size work, `jni/x86_64/libmoq.so` held 28.47 MiB of `.text` in 45,038
 - **The other packages are unchanged.** None omits its C ABI, and the shared codegen and
   linker levers failed the throughput gate ([above](#glue-size-levers)). Web's 17 KB rise
   is the owner vtable and ABI number of the `rust2-std` runtime.
-- **Go's module is the nearest to a cap**: unpacked, it holds 453 of Go's 500 MiB.
+- Go's module reached 90.54% of its cap at 452.72 MiB unpacked.
+
+The 90% gate also caught the original JSR package at 18.53 MiB (92.67%).
+The branch nightly remeasured the published payloads after splitting the Go module
+and removing the Wasm custom `name` section from JSR. Each percentage uses the largest
+individual package against its registry cap. [Nightly artifacts](https://github.com/kixel-ai/rust2/actions/runs/46681932596/attempts/2)
+
+| Package | Measured payload | Largest share of a cap |
+|---|---|---:|
+| Maven | 80.11 MiB over three JARs and an AAR | |
+| Android debug symbols | 136.87 MiB ZIP | 6.68% |
+| Swift | 281.03 MiB XCFramework ZIP | 13.72% |
+| Python | Eight wheels up to 16.38 MiB, 8.29 MiB source distribution | 16.38% |
+| C | Four archives up to 36.82 MiB | 1.80% |
+| React Native | 94.82 MiB npm tarball | 49.39% |
+| Dart | 6.55 MiB package, ten GitHub Release libraries up to 43.94 MiB each | 2.15% |
+| Go, split | 1.23 MiB binding ZIP, largest archive 16.05 MiB packed and 68.63 MiB unpacked | 13.73% |
+| Web npm | 4.54 MiB tarball | 2.36% |
+| Web JSR | 16.04 MiB of package files | 80.20% |
+
+The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
+uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
 
 ## BoltFFI comparison
 

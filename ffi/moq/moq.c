@@ -1,6 +1,6 @@
 /* moq's exported C API against the real library: a broadcast's track, published and
  * subscribed to in one process, with every read polled as a future, and an origin.
- * moq-pattern, kio, moq-tokio, hang, and moq-mux export into the same library, and
+ * moq-net, kio, moq-tokio, hang, and moq-mux export into the same library, and
  * each names the others' types, the catalog is lent to C for a call, and a session's
  * config is filled in field by field.
  *
@@ -29,12 +29,12 @@ static int failures = 0;
 		}                                                                                                              \
 	} while (0)
 
-static moq_buf str(const char *s) {
-	return (moq_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
+static std_buf str(const char *s) {
+	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
 
 /* Whether a returned buffer holds `s`, freeing it. */
-static int is(moq_buf buf, const char *s) {
+static int is(std_buf buf, const char *s) {
 	int same = buf.len == strlen(s) && memcmp(buf.ptr, s, buf.len) == 0;
 	if (!same) {
 		fprintf(stderr, "got \"%.*s\", want \"%s\"\n", (int)buf.len, (const char *)buf.ptr, s);
@@ -60,7 +60,7 @@ static void lists_stats(void *data, moq_hang_Catalog_Extra *catalog) {
 }
 
 /* Whether `buf` holds `s` anywhere. */
-static int contains(moq_buf buf, const char *s) {
+static int contains(std_buf buf, const char *s) {
 	size_t len = strlen(s);
 	for (size_t i = 0; i + len <= buf.len; i++) {
 		if (memcmp(buf.ptr + i, s, len) == 0) {
@@ -72,30 +72,30 @@ static int contains(moq_buf buf, const char *s) {
 
 /* Sets the lent catalog's `app` section to the JSON document in data, in place. */
 static void sets_app(void *data, moq_hang_Catalog_Extra *catalog) {
-	moq_mux_catalog_hang_Extra *sections = moq_hang_Catalog_Extra_ext_get(catalog, NULL);
-	moq_mux_Error *err = NULL;
-	CHECK(moq_mux_catalog_hang_Extra_set(sections, str("app"), data, &err, NULL));
+	moq_hang_catalog_Extra *sections = moq_hang_Catalog_Extra_ext_get(catalog, NULL);
+	moq_hang_Error *err = NULL;
+	CHECK(moq_hang_catalog_Extra_set(sections, str("app"), data, &err, NULL));
 	moq_hang_Catalog_Extra_ext_set(catalog, sections, NULL);
-	moq_mux_catalog_hang_Extra_free(sections);
+	moq_hang_catalog_Extra_free(sections);
 }
 
 /* What C reads back from the lent catalog: its JSON, and its `app` section as text. */
 struct readback {
-	moq_buf json;
-	moq_buf app;
+	std_buf json;
+	std_buf app;
 };
 
 static void reads_back(void *data, moq_hang_Catalog_Extra *catalog) {
 	struct readback *back = data;
 	moq_hang_Error *hang_err = NULL;
 	CHECK(moq_hang_Catalog_Extra_to_json(catalog, &back->json, &hang_err, NULL));
-	moq_mux_catalog_hang_Extra *sections = moq_hang_Catalog_Extra_ext_get(catalog, NULL);
-	moq_Json *app = moq_mux_catalog_hang_Extra_get(sections, str("app"), NULL);
+	moq_hang_catalog_Extra *sections = moq_hang_Catalog_Extra_ext_get(catalog, NULL);
+	moq_Json *app = moq_hang_catalog_Extra_get(sections, str("app"), NULL);
 	if (app != NULL) {
 		back->app = moq_Json_to_text(app, NULL);
 		moq_Json_free(app);
 	}
-	moq_mux_catalog_hang_Extra_free(sections);
+	moq_hang_catalog_Extra_free(sections);
 }
 
 static int wakes = 0;
@@ -119,7 +119,7 @@ static void wake_session(void *data) {
 	pthread_mutex_unlock(&woken_lock);
 }
 
-static const moq_waker session_waker = {.wake = wake_session};
+static const std_waker session_waker = {.wake = wake_session};
 
 static unsigned long wakes_so_far(void) {
 	pthread_mutex_lock(&woken_lock);
@@ -151,18 +151,18 @@ static moq_tokio_Server_serve_publish_future *serving = NULL;
 	for (;;) {                                                                                                         \
 		unsigned long seen = wakes_so_far();                                                                           \
 		moq_tokio_Error *serve_err = NULL;                                                                             \
-		if (moq_tokio_Server_serve_publish_poll(serving, session_waker, &serve_err) == MOQ_POLL_READY) {             \
+		if (moq_tokio_Server_serve_publish_poll(serving, session_waker, &serve_err) == STD_POLL_READY) {             \
 			fprintf(stderr, "%s:%d: the server stopped\n", __FILE__, __LINE__);                                        \
 			abort();                                                                                                   \
 		}                                                                                                              \
-		if ((poll) == MOQ_POLL_READY) {                                                                                \
+		if ((poll) == STD_POLL_READY) {                                                                                \
 			break;                                                                                                     \
 		}                                                                                                              \
 		wait_wake(seen);                                                                                               \
 	}
 
 int main(void) {
-	moq_waker waker = {.wake = wake};
+	std_waker waker = {.wake = wake};
 	moq_Error *err = NULL;
 	CHECK(moq_contract() == MOQ_CONTRACT);
 	CHECK(moq_std_abi() == MOQ_STD_ABI);
@@ -171,51 +171,50 @@ int main(void) {
 	moq_broadcast_Producer *broadcast = moq_broadcast_Info_produce(info, NULL);
 	moq_broadcast_Info_free(info);
 
-	moq_track_Producer *track = NULL;
-	CHECK(moq_broadcast_Producer_create_track(broadcast, str("video"), NULL, &track, &err, NULL));
+	moq_track_Producer *track = moq_broadcast_Producer_create_track(broadcast, str("video"), NULL, NULL);
+	CHECK(track != NULL);
 	CHECK(is(moq_track_Producer_name(track, NULL), "video"));
 
-	/* A second track of the same name is an error, printed as Rust prints it. */
-	moq_track_Producer *duplicate = NULL;
-	CHECK(!moq_broadcast_Producer_create_track(broadcast, str("video"), NULL, &duplicate, &err, NULL));
-	CHECK(err != NULL && is(moq_Error_to_string(err, NULL), "duplicate"));
-	moq_Error_free(err);
+	CHECK(moq_broadcast_Producer_create_track(broadcast, str("video"), NULL, NULL) == NULL);
 
 	moq_track_Consumer *consumer = moq_track_Producer_consume(track, NULL);
 	moq_track_Consumer_subscribe_future *subscribing = moq_track_Consumer_subscribe(consumer, NULL, NULL);
 	moq_track_Subscriber *subscriber = NULL;
-	CHECK(moq_track_Consumer_subscribe_poll(subscribing, waker, &subscriber, &err) == MOQ_POLL_READY);
+	CHECK(moq_track_Consumer_subscribe_poll(subscribing, waker, &subscriber, &err) == STD_POLL_READY);
 	moq_track_Consumer_subscribe_future_free(subscribing);
 
 	/* A group's arrival wakes the subscriber's pending receive. */
 	moq_track_Subscriber_recv_group_future *receiving = moq_track_Subscriber_recv_group(subscriber, NULL);
 	moq_group_Consumer *group = NULL;
-	CHECK(moq_track_Subscriber_recv_group_poll(receiving, waker, &group, &err) == MOQ_POLL_PENDING);
+	CHECK(moq_track_Subscriber_recv_group_poll(receiving, waker, &group, &err) == STD_POLL_PENDING);
 	/* The track is untimed, so its group's start is a bare key, which frames reuse. */
 	moq_Timestamp key = moq_Timestamp_unscaled(0);
-	moq_group_Producer *writer = NULL;
-	CHECK(moq_track_Producer_append_group(track, key, &writer, &err, NULL));
+	moq_frame_Producer *first_frame = NULL;
+	CHECK(moq_track_Producer_append_frame(track, (moq_frame_Info){.size = 5, .timestamp = key}, &first_frame, &err, NULL));
 	CHECK(wakes == 1);
-	CHECK(moq_track_Subscriber_recv_group_poll(receiving, waker, &group, &err) == MOQ_POLL_READY);
+	CHECK(moq_track_Subscriber_recv_group_poll(receiving, waker, &group, &err) == STD_POLL_READY);
 	moq_track_Subscriber_recv_group_future_free(receiving);
 	CHECK(group != NULL && moq_group_Consumer_index(group, NULL) == 0);
 
 	/* So does a frame's. */
 	moq_group_Consumer_read_frame_future *reading = moq_group_Consumer_read_frame(group, NULL);
-	moq_frame_Frame *frame = NULL;
-	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_PENDING);
-	CHECK(moq_group_Producer_write_frame(writer, key, str("hello"), &err, NULL));
+	moq_option_frame_Frame frame = {0};
+	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == STD_POLL_PENDING);
+	moq_clock_Instant before_write = moq_clock_now();
+	CHECK(moq_frame_Producer_write(first_frame, str("hello"), &err, NULL));
+	moq_group_Producer *writer = NULL;
+	CHECK(moq_frame_Producer_finish(first_frame, &writer, &err, NULL));
+	moq_frame_Producer_free(first_frame);
 	CHECK(wakes == 2);
-	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_READY);
+	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == STD_POLL_READY);
 	moq_group_Consumer_read_frame_future_free(reading);
-	CHECK(frame != NULL && is(moq_frame_Frame_payload_get(frame, NULL), "hello"));
-	moq_Timestamp stamp = moq_frame_Frame_timestamp_get(frame, NULL);
-	CHECK(!moq_Timestamp_scale(&stamp).some);
-	/* When it arrived: kio's clock's `Instant`, from kio's own export. */
-	moq_clock_Instant arrived = moq_frame_Frame_arrived(frame, NULL);
+	CHECK(frame.some && is(frame.value.payload, "hello"));
+	CHECK(!moq_Timestamp_scale(&frame.value.timestamp).some);
+	CHECK(moq_Timestamp_value(&frame.value.timestamp) == 0);
+	/* Finishing the streamed frame commits it and stamps its creation time. */
 	moq_clock_Instant now = moq_clock_now();
-	CHECK(moq_clock_Instant_checked_duration_since(&now, arrived).some);
-	moq_frame_Frame_free(frame);
+	CHECK(moq_clock_Instant_checked_duration_since(&frame.value.created, before_write).some);
+	CHECK(moq_clock_Instant_checked_duration_since(&now, frame.value.created).some);
 
 	/* A timestamp is copied into a call, which leaves C's as it was. The track is untimed,
 	 * so a timed frame is refused. */
@@ -230,26 +229,25 @@ int main(void) {
 	CHECK(moq_Timestamp_partial_cmp(&second, &at) == -1);
 	CHECK(moq_Timestamp_partial_cmp(&at, &second) == 1);
 	CHECK(moq_Timestamp_partial_cmp(&key, &at) == 2);
-	CHECK(!moq_group_Producer_write_frame(writer, at, str("late"), &err, NULL));
+	CHECK(!moq_group_Producer_write_frame(writer, moq_frame_Frame_new(at, str("late")), &err, NULL));
 	CHECK(err != NULL && is(moq_Error_to_string(err, NULL), "frame timestamp doesn't fit its track"));
 	moq_Error_free(err);
 	secs = 0;
 	CHECK(moq_Timestamp_as_secs(&at, &secs, &overflow) && secs == 1);
 
 	/* The last frame, bytes that are not UTF-8, then the group's end, which reads as None. */
-	CHECK(moq_group_Producer_write_frame(writer, key, str("\xffworld"), &err, NULL));
+	CHECK(moq_group_Producer_write_frame(writer, moq_frame_Frame_new(key, str("\xffworld")), &err, NULL));
 	moq_group_Finished *finished = NULL;
 	CHECK(moq_group_Producer_finish(writer, &finished, &err, NULL));
 	moq_group_Finished_free(finished);
 	reading = moq_group_Consumer_read_frame(group, NULL);
-	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_READY);
+	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == STD_POLL_READY);
 	moq_group_Consumer_read_frame_future_free(reading);
-	CHECK(frame != NULL && is(moq_frame_Frame_payload_get(frame, NULL), "\xffworld"));
-	moq_frame_Frame_free(frame);
+	CHECK(frame.some && is(frame.value.payload, "\xffworld"));
 	reading = moq_group_Consumer_read_frame(group, NULL);
-	frame = (moq_frame_Frame *)1;
-	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == MOQ_POLL_READY);
-	CHECK(frame == NULL);
+	frame.some = true;
+	CHECK(moq_group_Consumer_read_frame_poll(reading, waker, &frame, &err) == STD_POLL_READY);
+	CHECK(!frame.some);
 	moq_group_Consumer_read_frame_future_free(reading);
 
 	moq_group_Consumer_free(group);
@@ -271,16 +269,18 @@ int main(void) {
 	CHECK(is(moq_Path_as_str(root, NULL), ""));
 	moq_Path_free(root);
 
-	/* Scoped beneath a root to patterns, which moq-pattern's own export builds. */
-	moq_Pattern *alice = NULL;
-	moq_InvalidPattern invalid;
-	CHECK(moq_Pattern_subtree(str("alice"), &alice, &invalid));
-	moq_Patterns *patterns = moq_Patterns_new();
-	CHECK(moq_Patterns_insert(patterns, alice, NULL));
-	moq_Pattern_free(alice);
+	/* Scoped beneath a root to a set of path prefixes. */
+	moq_Prefix *all = moq_Prefix_all();
+	moq_Prefix *alice = NULL;
+	moq_InvalidPrefix invalid;
+	CHECK(moq_Prefix_rooted(all, str("alice"), &alice, &invalid, NULL));
+	moq_Prefix_free(all);
+	moq_Prefixes *prefixes = moq_Prefixes_new();
+	CHECK(moq_Prefixes_insert(prefixes, alice, NULL));
+	moq_Prefix_free(alice);
 	moq_origin_Producer *scoped = NULL;
-	CHECK(moq_origin_Producer_scope(origin, str("room"), patterns, &scoped, &err, NULL));
-	moq_Patterns_free(patterns);
+	CHECK(moq_origin_Producer_scope(origin, str("room"), prefixes, &scoped, &err, NULL));
+	moq_Prefixes_free(prefixes);
 	root = moq_origin_Producer_root(scoped, NULL);
 	CHECK(is(moq_Path_as_str(root, NULL), "room"));
 	moq_Path_free(root);
@@ -288,10 +288,10 @@ int main(void) {
 	CHECK(moq_origin_Producer_absolute(scoped, str("alice"), &absolute, &err, NULL));
 	CHECK(is(moq_Path_as_str(absolute, NULL), "room/alice"));
 	moq_Path_free(absolute);
-	moq_Patterns *allowed = moq_origin_Producer_allowed(scoped, NULL);
-	CHECK(moq_Patterns_matches(allowed, str("alice/cam"), NULL));
-	CHECK(!moq_Patterns_matches(allowed, str("bob"), NULL));
-	moq_Patterns_free(allowed);
+	moq_Prefixes *allowed = moq_origin_Producer_allowed(scoped, NULL);
+	CHECK(moq_Prefixes_matches(allowed, str("alice/cam"), NULL));
+	CHECK(!moq_Prefixes_matches(allowed, str("bob"), NULL));
+	moq_Prefixes_free(allowed);
 	moq_origin_Consumer *reader = moq_origin_Producer_consume(scoped, NULL);
 	CHECK(moq_origin_Consumer_absolute(reader, str("bob"), &absolute, &err, NULL));
 	CHECK(is(moq_Path_as_str(absolute, NULL), "room/bob"));
@@ -367,20 +367,20 @@ int main(void) {
 	static const uint8_t head[] = {'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 2, 0x38, 0x01, 0x44, 0xac, 0, 0, 0, 0, 0};
 	moq_hang_catalog_AudioConfig *audio = NULL;
 	moq_mux_Error *mux_err = NULL;
-	CHECK(moq_mux_codec_opus_config((moq_buf){.ptr = head, .len = sizeof head}, &audio, &mux_err));
+	CHECK(moq_mux_codec_opus_config((std_buf){.ptr = head, .len = sizeof head}, &audio, &mux_err));
 	CHECK(moq_hang_catalog_AudioConfig_sample_rate_get(audio, NULL) == 48000);
 	CHECK(moq_hang_catalog_AudioConfig_channel_count_get(audio, NULL) == 2);
 	moq_hang_catalog_AudioCodec codec = moq_hang_catalog_AudioConfig_codec_get(audio, NULL);
 	CHECK(codec.tag == MOQ_HANG_CATALOG_AUDIOCODEC_OPUS);
 	moq_hang_catalog_AudioCodec_free(&codec);
-	moq_buf description = moq_hang_catalog_AudioConfig_description_get(audio, NULL);
+	std_buf description = moq_hang_catalog_AudioConfig_description_get(audio, NULL);
 	CHECK(description.len == sizeof head && memcmp(description.ptr, head, sizeof head) == 0);
 	moq_buf_free(description);
 	moq_hang_catalog_AudioConfig_free(audio);
 	/* A truncated head is moq-mux's error. */
-	CHECK(!moq_mux_codec_opus_config((moq_buf){.ptr = head, .len = 8}, &audio, &mux_err));
+	CHECK(!moq_mux_codec_opus_config((std_buf){.ptr = head, .len = 8}, &audio, &mux_err));
 	CHECK(mux_err != NULL);
-	moq_buf message = moq_mux_Error_to_string(mux_err);
+	std_buf message = moq_mux_Error_to_string(mux_err);
 	CHECK(message.len > 0);
 	moq_buf_free(message);
 	moq_mux_Error_free(mux_err);
@@ -388,9 +388,10 @@ int main(void) {
 
 	/* A subscription's ranges, from any iterable of them: an array, copied in. */
 	moq_track_Range ranges[] = {
-	    moq_track_Range_live(),
-	    {.start = {.tag = MOQ_TRACK_ANCHOR_TIME, .time = {._0 = 2}},
-	     .end = {.some = true, .value = {.tag = MOQ_TRACK_ANCHOR_TIME, .time = {._0 = 6}}}},
+	    moq_track_Range_default(),
+	    {.start = {.tag = MOQ_TRACK_START_TIME, .time = {._0 = 2}},
+	     .end = {.some = true, .value = 6},
+	     .order = MOQ_TRACK_ORDER_ASCENDING},
 	};
 	moq_track_Subscription *unranged = moq_track_Subscription_default();
 	moq_track_Subscription *ranged =
@@ -398,9 +399,8 @@ int main(void) {
 	moq_track_Subscription_free(unranged);
 	moq_vec_track_Range got = moq_track_Subscription_ranges_get(ranged, NULL);
 	CHECK(got.len == 2 && moq_track_Range_eq(&got.ptr[0], &ranges[0]));
-	CHECK(got.len == 2 && got.ptr[1].start.tag == MOQ_TRACK_ANCHOR_TIME && got.ptr[1].start.time._0 == 2);
-	CHECK(got.len == 2 && got.ptr[1].end.some && got.ptr[1].end.value.tag == MOQ_TRACK_ANCHOR_TIME &&
-	      got.ptr[1].end.value.time._0 == 6);
+	CHECK(got.len == 2 && got.ptr[1].start.tag == MOQ_TRACK_START_TIME && got.ptr[1].start.time._0 == 2);
+	CHECK(got.len == 2 && got.ptr[1].end.some && got.ptr[1].end.value == 6);
 	moq_vec_track_Range_free(got);
 	moq_track_Range_free(&ranges[0]);
 	moq_track_Range_free(&ranges[1]);
@@ -423,42 +423,48 @@ int main(void) {
 	CHECK(!moq_mux_catalog_Producer_Extra_is_claimed_BinaryConfig(catalog, str("state"), NULL));
 	/* A field of the lent catalog, set in place: the next call reads it. */
 	moq_hang_catalog_Stats *stats = moq_hang_catalog_Stats_new(str("stats"));
-	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, sets_stats, stats, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, sets_stats, stats,
+	                                          moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL), &mux_err, NULL));
 	moq_hang_catalog_Stats_free(stats);
 	int listed_stats = 0;
-	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats,
+	                                          moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL), &mux_err, NULL));
 	CHECK(listed_stats == 1);
 	/* The same field through `modify`'s guard, a handle holding the catalog borrowed
 	 * exclusively until the guard commits or drops: a call on the catalog meanwhile fails
 	 * before any Rust code runs. A commit publishes the cleared field, and a drop the
 	 * restored one. */
 	moq_mux_catalog_Guard_Extra *guard = NULL;
-	CHECK(moq_mux_catalog_Producer_Extra_modify(catalog, &guard, &mux_err, NULL));
+	moq_Timestamp edit_at = moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL);
+	CHECK(moq_mux_catalog_Producer_Extra_modify(catalog, edit_at, &guard, &mux_err, NULL));
 	moq_hang_catalog_Stats *guarded = moq_mux_catalog_Guard_Extra_stats_get(guard, NULL);
 	moq_hang_catalog_Stats *want = moq_hang_catalog_Stats_new(str("stats"));
 	CHECK(guarded != NULL && moq_hang_catalog_Stats_eq(guarded, want, NULL));
 	moq_hang_catalog_Stats_free(guarded);
-	moq_status held = 0;
-	CHECK(!moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats, &mux_err, &held));
-	CHECK(held == MOQ_STATUS_BORROWED);
+	std_status held = 0;
+	CHECK(!moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats, edit_at, &mux_err, &held));
+	CHECK(held == STD_STATUS_BORROWED);
 	moq_mux_catalog_Guard_Extra_stats_set(guard, NULL, NULL);
 	CHECK(moq_mux_catalog_Guard_Extra_commit(guard, &mux_err, NULL));
 	moq_mux_catalog_Guard_Extra_free(guard);
-	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats,
+	                                          moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL), &mux_err, NULL));
 	CHECK(listed_stats == 1);
-	CHECK(moq_mux_catalog_Producer_Extra_modify(catalog, &guard, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_modify(catalog, moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL),
+	                                          &guard, &mux_err, NULL));
 	moq_mux_catalog_Guard_Extra_stats_set(guard, want, NULL);
 	moq_hang_catalog_Stats_free(want);
 	moq_mux_catalog_Guard_Extra_free(guard);
-	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, lists_stats, &listed_stats,
+	                                          moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL), &mux_err, NULL));
 	CHECK(listed_stats == 2);
 	/* A JSON track the catalog lists, published through moq-mux's generic `json_snapshot`
 	 * at a JSON document, and a section C parses from text, set in the lent catalog and
 	 * read back as text. Its track has a timescale, since every write is stamped. */
 	moq_track_Info *status_info =
 		moq_track_Info_with_timescale(moq_track_Info_default(), (moq_option_Timescale){.some = true, .value = moq_Timescale_MILLI()}, NULL);
-	moq_track_Producer *status = NULL;
-	CHECK(moq_broadcast_Producer_create_track(publisher, str("status"), status_info, &status, &err, NULL));
+	moq_track_Producer *status = moq_broadcast_Producer_create_track(publisher, str("status"), status_info, NULL);
+	CHECK(status != NULL);
 	moq_mux_json_Config *json_config = moq_mux_json_Config_default();
 	moq_mux_json_Options *json_options = moq_mux_json_Options_default();
 	moq_mux_json_Snapshot_Json *status_snapshot = NULL;
@@ -472,7 +478,7 @@ int main(void) {
 	/* A value C parses is published as the track's latest, which a subscriber reads back
 	 * as JSON text. */
 	moq_Json *latest = NULL;
-	moq_buf json_err;
+	std_buf json_err;
 	CHECK(moq_Json_parse(str("{\"on\": true}"), &latest, &json_err));
 	moq_Timestamp updated;
 	CHECK(moq_Timestamp_from_millis(1, &updated, &overflow));
@@ -481,38 +487,39 @@ int main(void) {
 	moq_track_Subscriber *status_subscriber = moq_mux_json_Snapshot_Json_consume(status_snapshot, NULL);
 	moq_track_Subscriber_recv_group_future *status_receiving = moq_track_Subscriber_recv_group(status_subscriber, NULL);
 	moq_group_Consumer *status_group = NULL;
-	CHECK(moq_track_Subscriber_recv_group_poll(status_receiving, waker, &status_group, &err) == MOQ_POLL_READY);
+	CHECK(moq_track_Subscriber_recv_group_poll(status_receiving, waker, &status_group, &err) == STD_POLL_READY);
 	moq_track_Subscriber_recv_group_future_free(status_receiving);
-	moq_frame_Frame *status_frame = NULL;
+	moq_option_frame_Frame status_frame = {0};
 	if (status_group != NULL) {
 		moq_group_Consumer_read_frame_future *status_reading = moq_group_Consumer_read_frame(status_group, NULL);
-		CHECK(moq_group_Consumer_read_frame_poll(status_reading, waker, &status_frame, &err) == MOQ_POLL_READY);
+		CHECK(moq_group_Consumer_read_frame_poll(status_reading, waker, &status_frame, &err) == STD_POLL_READY);
 		moq_group_Consumer_read_frame_future_free(status_reading);
 		moq_group_Consumer_free(status_group);
 	}
-	CHECK(status_frame != NULL && is(moq_frame_Frame_payload_get(status_frame, NULL), "{\"on\":true}"));
-	moq_frame_Frame_free(status_frame);
+	CHECK(status_frame.some && is(status_frame.value.payload, "{\"on\":true}"));
 	moq_track_Subscriber_free(status_subscriber);
 	moq_Json *app = NULL;
 	CHECK(moq_Json_parse(str("{\"v\": [1, true]}"), &app, &json_err));
-	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, sets_app, app, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, sets_app, app,
+	                                          moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL), &mux_err, NULL));
 	moq_Json_free(app);
 	struct readback back = {0};
-	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, reads_back, &back, &mux_err, NULL));
+	CHECK(moq_mux_catalog_Producer_Extra_mutate(catalog, reads_back, &back,
+	                                          moq_mux_catalog_Producer_Extra_next_timestamp(catalog, NULL), &mux_err, NULL));
 	CHECK(contains(back.json, "\"status\""));
 	moq_buf_free(back.json);
 	CHECK(is(back.app, "{\"v\":[1,true]}"));
-	/* Malformed text fails to parse, and a reserved section is moq-mux's error. */
+	/* Malformed text fails to parse, and a reserved section is hang's error. */
 	CHECK(!moq_Json_parse(str("{\"v\":"), &app, &json_err));
 	CHECK(is(json_err, "EOF while parsing a value at line 1 column 5"));
-	moq_mux_catalog_hang_Extra *sections = moq_mux_catalog_hang_Extra_default();
+	moq_hang_catalog_Extra *sections = moq_hang_catalog_Extra_default();
+	moq_hang_Error *reserved = NULL;
 	CHECK(moq_Json_parse(str("1"), &app, &json_err));
-	CHECK(!moq_mux_catalog_hang_Extra_set(sections, str("json"), app, &mux_err, NULL));
-	CHECK(mux_err != NULL && is(moq_mux_Error_to_string(mux_err), "reserved catalog section: json"));
-	moq_mux_Error_free(mux_err);
-	mux_err = NULL;
+	CHECK(!moq_hang_catalog_Extra_set(sections, str("json"), app, &reserved, NULL));
+	CHECK(reserved != NULL && is(moq_hang_Error_to_string(reserved), "reserved catalog section: json"));
+	moq_hang_Error_free(reserved);
 	moq_Json_free(app);
-	moq_mux_catalog_hang_Extra_free(sections);
+	moq_hang_catalog_Extra_free(sections);
 	moq_mux_json_Snapshot_Json_free(status_snapshot);
 	moq_mux_catalog_Producer_Extra_free(catalog);
 	moq_broadcast_Producer_free(publisher);
@@ -541,14 +548,14 @@ int main(void) {
 	moq_tokio_tls_Connect_insecure_set(tls, (moq_option_bool){.some = true, .value = true}, NULL);
 	moq_tokio_tls_Connect_host_name_set(tls, str("relay.example"), NULL);
 	/* A `Vec<String>`, an array of buffers C keeps. */
-	moq_buf pins[] = {str("ab:cd")};
+	std_buf pins[] = {str("ab:cd")};
 	moq_tokio_tls_Connect_fingerprint_set(tls, (moq_vec_string){.ptr = pins, .len = 1}, NULL);
 	moq_tokio_connect_Config_tls_set(connect, tls, NULL);
 	moq_tokio_tls_Connect_free(tls);
 	moq_tokio_connect_Config_implementation_set(connect, str("moq.c"), NULL);
 	/* A URL, parsed from text, failing with why, and moved in. */
 	moq_Url *url = NULL;
-	moq_buf parse_err;
+	std_buf parse_err;
 	CHECK(!moq_Url_parse(str("relay.example"), &url, &parse_err));
 	CHECK(is(parse_err, "relative URL without a base"));
 	CHECK(moq_Url_parse(str("https://relay.example:4443/demo"), &url, &parse_err));
@@ -576,7 +583,7 @@ int main(void) {
 	/* A backoff's fields are settings left unset, and the methods of their names resolve them. */
 	moq_tokio_Backoff *backoff = moq_tokio_Backoff_default();
 	CHECK(moq_tokio_Backoff_initial_get(backoff, NULL) == NULL);
-	moq_duration initial = moq_tokio_Backoff_initial(backoff, NULL);
+	std_duration initial = moq_tokio_Backoff_initial(backoff, NULL);
 	CHECK(initial.secs == 1 && initial.nanos == 0);
 	moq_tokio_Backoff_free(backoff);
 
@@ -600,7 +607,7 @@ int main(void) {
 	CHECK(bound.some && moq_tokio_listen_Bind_eq(&bound.value, &bind));
 	moq_tokio_listen_Bind_free(&bound.value);
 	/* The preferred address of each family, which takes only that family. */
-	moq_socket_addr_v4 preferred = {.ip.octets = {10, 0, 0, 1}, .port = 4443};
+	std_socket_addr_v4 preferred = {.ip.octets = {10, 0, 0, 1}, .port = 4443};
 	moq_tokio_listen_Config_preferred_v4_set(listen, (moq_option_socket_addr_v4){.some = true, .value = preferred}, NULL);
 	moq_option_socket_addr_v4 preferred_v4 = moq_tokio_listen_Config_preferred_v4_get(listen, NULL);
 	CHECK(preferred_v4.some && preferred_v4.value.ip.octets[0] == 10 && preferred_v4.value.port == 4443);
@@ -618,23 +625,17 @@ int main(void) {
 	moq_origin_Route *live = NULL;
 	CHECK(moq_origin_Producer_route(served, str("live"), moq_origin_RouteOptions_default(), &live, &err, NULL));
 	moq_broadcast_Producer *live_broadcast = moq_origin_Route_broadcast(live);
-	moq_track_Producer *live_track = NULL;
-	CHECK(moq_broadcast_Producer_create_track(live_broadcast, str("video"), NULL, &live_track, &err, NULL));
+	moq_track_Producer *live_track = moq_broadcast_Producer_create_track(live_broadcast, str("video"), NULL, NULL);
+	CHECK(live_track != NULL);
 	moq_Timestamp live_key = moq_Timestamp_unscaled(0);
-	moq_group_Producer *live_group = NULL;
-	CHECK(moq_track_Producer_append_group(live_track, live_key, &live_group, &err, NULL));
-	CHECK(moq_group_Producer_write_frame(live_group, live_key, str("hello"), &err, NULL));
-	moq_group_Finished *live_finished = NULL;
-	CHECK(moq_group_Producer_finish(live_group, &live_finished, &err, NULL));
-	moq_group_Finished_free(live_finished);
-	moq_group_Producer_free(live_group);
+	CHECK(moq_track_Producer_write_frame(live_track, moq_frame_Frame_new(live_key, str("hello")), &err, NULL));
 
 	moq_tokio_server_Config *server_config = moq_tokio_server_Config_default();
 	moq_tokio_listen_Config *listen_config = moq_tokio_server_Config_listen_get(server_config, NULL);
 	moq_tokio_listen_Bind any = {.tag = MOQ_TOKIO_LISTEN_BIND_ADDR, .addr = {._0 = {.v6 = true}}};
 	moq_tokio_listen_Config_bind_set(listen_config, (moq_option_tokio_listen_Bind){.some = true, .value = any}, NULL);
 	moq_tokio_tls_Listen *tls_listen = moq_tokio_tls_Listen_default();
-	moq_buf names[] = {str("localhost")};
+	std_buf names[] = {str("localhost")};
 	moq_tokio_tls_Listen_generate_set(tls_listen, (moq_vec_string){.ptr = names, .len = 1}, NULL);
 	moq_tokio_listen_Config_tls_set(listen_config, tls_listen, NULL);
 	moq_tokio_tls_Listen_free(tls_listen);
@@ -643,16 +644,15 @@ int main(void) {
 	moq_tokio_Server *server = NULL;
 	CHECK(moq_tokio_server_Config_init(server_config, &server, &tokio_err, NULL));
 	moq_tokio_server_Config_free(server_config);
-	moq_socket_addr local;
-	CHECK(moq_tokio_Server_local_addr(server, &local, &tokio_err, NULL));
-	CHECK(local.v6 && local.addr.v6.port != 0);
+	moq_option_socket_addr local = moq_tokio_Server_local_addr(server, NULL);
+	CHECK(local.some && local.value.v6 && local.value.addr.v6.port != 0);
 	moq_origin_Consumer *published = moq_origin_Producer_consume(served, NULL);
 	serving = moq_tokio_Server_serve_publish(server, published, NULL);
 	moq_tokio_Server_free(server);
 	moq_origin_Consumer_free(published);
 
 	char address[32];
-	snprintf(address, sizeof address, "moqt://localhost:%u", (unsigned)local.addr.v6.port);
+	snprintf(address, sizeof address, "moqt://localhost:%u", (unsigned)local.value.addr.v6.port);
 	moq_tokio_connect_Config *dialing = moq_tokio_connect_Config_default();
 	CHECK(moq_Url_parse(str(address), &url, &parse_err));
 	moq_tokio_connect_Config_url_set(dialing, url, NULL);
@@ -672,16 +672,15 @@ int main(void) {
 	moq_tokio_Client_free(dialer_copy);
 	moq_origin_Producer *received = moq_tokio_origin_spawn();
 	moq_origin_Consumer *remote = moq_origin_Producer_consume(received, NULL);
-	moq_tokio_Connection *connection = moq_tokio_Client_consume(once, received, NULL);
+	moq_tokio_Connecting *connection = moq_tokio_Client_consume(once, received, NULL);
 	moq_tokio_Client_free(once);
 	moq_origin_Producer_free(received);
 	CHECK(connection != NULL);
-
-	moq_tokio_Connection_established_future *establishing = moq_tokio_Connection_established(connection, NULL);
-	moq_tokio_Connection_free(connection);
+	moq_tokio_Connecting_poll_established_future *establishing = moq_tokio_Connecting_poll_established(connection);
+	moq_tokio_Connecting_free(connection);
 	moq_tokio_Connection *established = NULL;
-	AWAIT(moq_tokio_Connection_established_poll(establishing, session_waker, &established, &tokio_err));
-	moq_tokio_Connection_established_future_free(establishing);
+	AWAIT(moq_tokio_Connecting_poll_established_poll(establishing, session_waker, &established, &tokio_err));
+	moq_tokio_Connecting_poll_established_future_free(establishing);
 	CHECK(established != NULL);
 
 	moq_origin_Consumer_request_future *requesting = moq_origin_Consumer_request(remote, str("live"), NULL, NULL);
@@ -701,11 +700,9 @@ int main(void) {
 	moq_track_Subscriber_recv_group_future_free(receiving);
 	CHECK(group != NULL);
 	reading = moq_group_Consumer_read_frame(group, NULL);
-	frame = NULL;
 	AWAIT(moq_group_Consumer_read_frame_poll(reading, session_waker, &frame, &err));
 	moq_group_Consumer_read_frame_future_free(reading);
-	CHECK(frame != NULL && is(moq_frame_Frame_payload_get(frame, NULL), "hello"));
-	moq_frame_Frame_free(frame);
+	CHECK(frame.some && is(frame.value.payload, "hello"));
 	moq_group_Consumer_free(group);
 	moq_track_Subscriber_free(subscriber);
 	moq_track_Consumer_free(remote_track);

@@ -1,7 +1,7 @@
 [package]
 name = "kla"
 description = "An exhaustive model checker for pure Rust state machines"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
@@ -11,12 +11,16 @@ categories = ["development-tools::testing"]
 exclude = ["/bench"]
 
 [workspace]
-# Its own workspace on the repo's stable toolchain, apart from the translators' nightly.
+# Its own workspace on moq's stable toolchain, rust-toolchain.toml here, apart from the drivers' nightly.
 resolver = "3"
 
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
+
+[dependencies]
+hashbrown = { version = "0.17.2", default-features = false }
+siphasher = { version = "1.0.4", default-features = false }
 
 [lints]
 workspace = true

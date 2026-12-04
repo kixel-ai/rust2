@@ -15,9 +15,9 @@ a cancelled future's partial changes included.
 
 The [rs.* spike](/bench/ffi/rs.md) measured a handle against today's copy and writeback in
 every `just ffi bench` binding: a fill of 100 items costs 1.4 to 7 times less as one handle
-call in every managed binding, and 6 to 7 ns more in C and C++; reading the contents costs
-a native list's price only through one bulk copy, while a call per element costs 10 to 280
-ns; and per-`T` glue costs about 15 KiB a library, for the two element types moq needs.
+call in every managed binding, and 6 to 7 ns more in C and C++; reading the contents nears
+a native list's price only through one bulk copy of a long vector (within 40% at 10,000
+items, up to 2.4 times at 100), while a call per element costs 10 to 280 ns; and per-`T` glue costs about 15 KiB a library, for the two element types moq needs.
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-ai/rust2/pull/1121) pick):
 
@@ -47,6 +47,7 @@ Decided 2026-11-30 (maintainer, /quest-run):
 ## Required
 
 - [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where the `std.*` container handles live
+- [Ref and iterator spike](/quest/m1/ffi-refs/spike.md) - reconciles `&mut` container handles with general `RefMut<T>`
 
 ## Related
 

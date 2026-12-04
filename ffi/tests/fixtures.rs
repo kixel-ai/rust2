@@ -31,8 +31,16 @@ fn manifest_dir() -> PathBuf {
 	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The nightly workspace's root, whose manifest, lockfile, and toolchain the fixtures share.
+fn workspace_dir() -> PathBuf {
+	manifest_dir().parent().unwrap().to_path_buf()
+}
+
+/// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	std::fs::create_dir_all(&dir).unwrap();
+	dir
 }
 
 /// The host's target, which rustc builds for by default.
@@ -139,16 +147,15 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 }
 
 /// What an export of a fixture into `out` reads besides its program and arguments: the
-/// fixtures and their workspace, cargo's config wherever cargo reads it, which is from the
-/// fixture's directory up and in its home, the `go.mod` of any Go module above `out`, which
-/// holds the export's Go packages, and `inputs`, the files its arguments name, such as a
-/// baseline.
+/// fixtures and their workspace's manifest, lockfile, and toolchain, cargo's config wherever
+/// cargo reads it, which is from the fixture's directory up and in its home, the `go.mod` of
+/// any Go module above `out`, which holds the export's Go packages, and `inputs`, the files
+/// its arguments name, such as a baseline.
 fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 	let dir = manifest_dir();
-	let mut reads: Vec<PathBuf> = ["fixtures", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
-		.iter()
-		.map(|file| dir.join(file))
-		.collect();
+	let workspace = workspace_dir();
+	let mut reads: Vec<PathBuf> = vec![dir.join("fixtures")];
+	reads.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].map(|file| workspace.join(file)));
 	reads.extend(cargo_config(&dir));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
@@ -292,6 +299,9 @@ struct Api {
 	native: Vec<String>,
 	/// The fixture's script, run natively.
 	transcript: String,
+	/// `within` over futures of several outputs, run natively, which C++'s `payloads` case
+	/// prints too.
+	payloads: String,
 }
 
 impl Api {
@@ -443,24 +453,28 @@ fn api() -> &'static Api {
 			.split_whitespace()
 			.map(str::to_string)
 			.collect();
-		let transcript = run(cargo()
-			.args([
-				"run",
-				"--quiet",
-				"--locked",
-				"--package",
-				"api-fixture",
-				"--example",
-				"transcript",
-			])
-			.args(features)
-			.current_dir(manifest_dir()));
+		let example = |name: &str| {
+			let ran = run(cargo()
+				.args([
+					"run",
+					"--quiet",
+					"--locked",
+					"--package",
+					"api-fixture",
+					"--example",
+					name,
+				])
+				.args(features)
+				.current_dir(manifest_dir()));
+			String::from_utf8_lossy(&ran.stdout).into_owned()
+		};
 		Api {
 			out,
 			python: python_dir,
 			lib: target.join("debug"),
 			native,
-			transcript: String::from_utf8_lossy(&transcript.stdout).into_owned(),
+			transcript: example("transcript"),
+			payloads: example("payloads"),
 		}
 	})
 }
@@ -1029,6 +1043,29 @@ fn api_cpp() {
 	step::parallel(jobs);
 }
 
+/// Two exports in one translation unit share rust2-std: each header includes its own copy of
+/// `rust2/std.h` and `rust2/std.hpp`, the same files, so each type is declared once and
+/// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes.
+#[test]
+fn two_exports_share_std() {
+	let api = api();
+	let out = scratch().join("edge").join("std");
+	export("edge", &out, &[], &[]);
+	let src = out.join("both.cpp");
+	step::write(
+		&src,
+		"#include \"api.hpp\"\n#include \"edge.hpp\"\n\n#include <type_traits>\n\n\
+		static_assert(std::is_same_v<api::buf, edge::buf>, \"one rs::buf\");\n\
+		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
+		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
+	);
+	let link = Link {
+		generated: Some(out.join("include")),
+		..api.link()
+	};
+	run(&mut cxx_command(&link, 17, true, &src, &out.join("both.o"), false));
+}
+
 /// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
 /// matches the native one, and each broken contract aborts with its message.
 fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
@@ -1047,6 +1084,23 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		"the C++{standard} transcript differs from the native one"
 	);
 	native_case(&exe, Some("futures"), true);
+	// Without exceptions, it prints all but what an input's exception reaches, which ends it.
+	let payloads = native_case(&exe, Some("payloads"), true);
+	let payloads = String::from_utf8_lossy(&payloads.stdout);
+	match plain {
+		true => assert!(
+			api.payloads.starts_with(&*payloads) && api.payloads[payloads.len()..].starts_with("drop failed\n"),
+			"the C++{standard} payloads differ from the native ones:\n{payloads}"
+		),
+		false => assert_eq!(
+			payloads, api.payloads,
+			"the C++{standard} payloads differ from the native ones"
+		),
+	}
+	// Each allocation of a call that is not `async` fails before Rust starts it.
+	if !plain {
+		native_case(&exe, Some("eager"), true);
+	}
 	native_case(&exe, Some("lifetimes"), true);
 	native_case(&exe, Some("checks"), true);
 	let rehomed = native_case(&exe, Some("rehomed"), true);
@@ -1055,6 +1109,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
+		("payload moved from", "api_awaited_poll: a future is null"),
 		(
 			"shared moved out",
 			"api_Gauge_into_level: a handle's value was moved out",
@@ -1276,13 +1331,46 @@ fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
 	step.run(&mut cxx_command(link, standard, plain, src, exe, true));
 }
 
+/// Use the compiler from an explicit developer environment, or discover the installed x64 tools.
+fn msvc() -> Command {
+	if let Some(cxx) = std::env::var_os("CXX") {
+		return Command::new(cxx);
+	}
+	if ["INCLUDE", "LIB"]
+		.iter()
+		.all(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+	{
+		return Command::new("cl");
+	}
+
+	static MSVC: OnceLock<[String; 5]> = OnceLock::new();
+	let [cl, path, include, lib, libpath] = MSVC.get_or_init(|| {
+		let output = run(Command::new("powershell.exe").args([
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			include_str!("../msvc.ps1"),
+		]));
+		String::from_utf8(output.stdout)
+			.expect("MSVC settings are UTF-8")
+			.lines()
+			.map(str::to_owned)
+			.collect::<Vec<_>>()
+			.try_into()
+			.expect("MSVC discovery must return the compiler path and four environment variables")
+	});
+	let mut cmd = Command::new(cl);
+	cmd.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)]);
+	cmd
+}
+
 /// The C++ compile of `src` against `link` into `exe`, linked or, for a library
 /// whose host lacks the symbols it calls, compiled to an object nothing links.
 fn cxx_command(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path, linked: bool) -> Command {
 	let include = &link.include;
 	if cfg!(target_env = "msvc") {
-		// cl from a developer environment. Its C++23 is `c++latest`; its objects go beside `exe`.
-		let mut cmd = Command::new(std::env::var_os("CXX").unwrap_or_else(|| "cl".into()));
+		// MSVC's C++23 is `c++latest`; its objects go beside `exe`.
+		let mut cmd = msvc();
 		let standard = match standard {
 			23 => "c++latest".to_string(),
 			n => format!("c++{n}"),
@@ -1387,30 +1475,22 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 fn api_kotlin() {
 	let api = api();
 	let classes = kotlin_classes(api);
-	let jar = PathBuf::from(coroutines());
-	let java = |classpath: &[&Path], args: &[&str]| {
-		let mut cmd = Command::new("kotlin");
-		cmd.arg("-J-Xcheck:jni")
-			.arg(format!("-Djava.library.path={}", api.lib.display()))
-			.arg("-cp")
-			.arg(std::env::join_paths(classpath.iter().copied().chain([jar.as_path()])).unwrap())
-			.arg("ApiKt")
-			.args(args);
-		cmd
-	};
+	let java = |classpath: &[&Path], args: &[&str]| kotlin_vm(&api.lib, classpath, args);
 	// Each run replays while what the JVM loads of the binding is unchanged.
-	let reads = kotlin_reads(api, &classes);
+	let reads = kotlin_reads(&api.lib, &classes);
 	let reads = reads.each_ref().map(PathBuf::as_path);
 	kotlin(
 		&api.transcript,
 		&|args| java(&[&classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
 	);
+	#[cfg(target_os = "linux")]
+	kotlin_replay_follows_locale(api, &classes);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),
 		&protocol::scripts(0, KOTLIN_PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::KOTLIN),
-		&kotlin_reads(api, &classes).each_ref().map(PathBuf::as_path),
+		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
 		|| protocol_kotlin(api, &classes),
 	);
 
@@ -1780,14 +1860,87 @@ fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
 	cmd
 }
 
+/// The JVM running the api fixture's Kotlin from `classpath` with `args`.
+fn kotlin_vm(lib: &Path, classpath: &[&Path], args: &[&str]) -> Command {
+	let jar = PathBuf::from(coroutines());
+	let mut cmd = Command::new("kotlin");
+	cmd.arg("-J-Xcheck:jni")
+		.arg(format!("-Djava.library.path={}", lib.display()))
+		.arg("-cp")
+		.arg(std::env::join_paths(classpath.iter().copied().chain([jar.as_path()])).unwrap())
+		.arg("ApiKt")
+		.args(args);
+	cmd
+}
+
+/// A stored Kotlin transcript is replayed only in the locale it ran in, as the JVM encodes
+/// its stdout by the locale: the same classes and replay stamp run under C, then UTF-8, must
+/// print what a run that replays nothing prints, which is the native transcript.
+///
+/// Each run is a child of this test binary, as the replay key reads the environment once a
+/// process. The child is given the parent's classes and library, not its own: the locale is
+/// in every step's key, so a child building them would rebuild each in its locale and, with
+/// no nextest to share the api setup, run it again. It runs inside `api_kotlin`, which owns
+/// the classes' build: a test of its own would race it, each removing the classes the other
+/// runs. Linux only: the JVM there encodes by the locale, as it need not elsewhere.
+#[cfg(target_os = "linux")]
+fn kotlin_replay_follows_locale(api: &Api, classes: &Path) {
+	let exe = std::env::current_exe().unwrap();
+	let out = scratch().join("api").join("locale");
+	std::fs::create_dir_all(&out).unwrap();
+	let replay = |locale: &str| {
+		let file = out.join(locale);
+		run(Command::new(&exe)
+			.args(["--ignored", "--exact", "kotlin_locale_replay", "--nocapture"])
+			.env("LC_ALL", locale)
+			.env_remove("LC_CTYPE")
+			.env_remove("LANG")
+			.env("RUST2_LOCALE_OUT", &file)
+			.env("RUST2_LOCALE_CLASSES", classes)
+			.env("RUST2_LOCALE_LIB", &api.lib));
+		std::fs::read(file).unwrap()
+	};
+	let ascii = replay("C");
+	let replayed = replay("C.UTF-8");
+	assert_ne!(
+		ascii, replayed,
+		"the C and UTF-8 runs print the same: a replay ignores the locale, or the JVM does"
+	);
+	let fresh = run(kotlin_vm(&api.lib, &[classes], &[])
+		.env("LC_ALL", "C.UTF-8")
+		.env_remove("LC_CTYPE")
+		.env_remove("LANG"));
+	assert_eq!(replayed, fresh.stdout, "the replay differs from a fresh run");
+	assert_eq!(
+		String::from_utf8_lossy(&replayed),
+		api.transcript,
+		"the replay differs from the native transcript"
+	);
+}
+
+/// One replayed run of the Kotlin transcript, whose stdout goes to `RUST2_LOCALE_OUT`, for
+/// [`kotlin_replay_follows_locale`] to run in each locale.
+#[test]
+#[ignore = "run by api_kotlin"]
+fn kotlin_locale_replay() {
+	let var = |name| PathBuf::from(std::env::var_os(name).unwrap_or_else(|| panic!("{name} is set by api_kotlin")));
+	let (classes, lib) = (var("RUST2_LOCALE_CLASSES"), var("RUST2_LOCALE_LIB"));
+	let reads = kotlin_reads(&lib, &classes);
+	let reads = reads.each_ref().map(PathBuf::as_path);
+	let output = replayed(
+		"kotlin/locale",
+		&reads,
+		&mut kotlin_vm(&lib, &[&classes], &[]),
+		true,
+		false,
+	);
+	std::fs::write(var("RUST2_LOCALE_OUT"), output.stdout).unwrap();
+}
+
 /// What the JVM loads of the api fixture's Kotlin besides its runtime: the classes, the
 /// coroutines jar, and the library.
-fn kotlin_reads(api: &Api, classes: &Path) -> [PathBuf; 3] {
-	[
-		classes.to_path_buf(),
-		PathBuf::from(coroutines()),
-		api.lib.join(PYTHON_LIB),
-	]
+fn kotlin_reads(lib: &Path, classes: &Path) -> [PathBuf; 3] {
+	[classes.to_path_buf(), PathBuf::from(coroutines()), lib.join(PYTHON_LIB)]
 }
 
 /// Longer Kotlin protocol scripts from other seeds, as the nightly runs them.
@@ -1799,7 +1952,7 @@ fn api_kotlin_protocol_nightly() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::KOTLIN),
-		&kotlin_reads(api, &classes).each_ref().map(PathBuf::as_path),
+		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
 		|| protocol_kotlin(api, &classes),
 	);
 }

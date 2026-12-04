@@ -1196,6 +1196,21 @@ namespace Api {
 		public static bool operator !=(TlsPolicyLifetime a, TlsPolicyLifetime b);
 		public string Debug();
 	}
+	public unsafe partial struct IoErrorKind : IEquatable<IoErrorKind>, IComparable<IoErrorKind> {
+		public bool Equals(IoErrorKind other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(IoErrorKind a, IoErrorKind b);
+		public static bool operator !=(IoErrorKind a, IoErrorKind b);
+		public int? PartialCompareTo(IoErrorKind other);
+		public static bool operator <(IoErrorKind a, IoErrorKind b);
+		public static bool operator <=(IoErrorKind a, IoErrorKind b);
+		public static bool operator >(IoErrorKind a, IoErrorKind b);
+		public static bool operator >=(IoErrorKind a, IoErrorKind b);
+		public int CompareTo(IoErrorKind other);
+		public override string ToString();
+		public string Debug();
+	}
 	public unsafe partial struct Core {
 		public uint Id;
 		public Core(uint id);
@@ -2178,7 +2193,13 @@ namespace Api {
 		public int CompareTo(Instant? other);
 		public string Debug();
 	}
-	public sealed unsafe partial class StdIoError : RustObject {
+	public sealed unsafe partial class IoError : RustObject {
+		public override string ToString();
+		public string Debug();
+		public IoErrorKind Kind();
+		public int? RawOsError();
+	}
+	public sealed unsafe partial class StdNumParseIntError : RustObject {
 	}
 	public sealed unsafe partial class TlsConfig : RustObject {
 		public TlsConfig Clone();
@@ -2294,6 +2315,10 @@ namespace Api {
 		public Fault Error { get; }
 		public FaultException(Fault error);
 	}
+	public sealed class IoErrorException : RustException {
+		public IoError Error { get; }
+		public IoErrorException(IoError error);
+	}
 	public sealed class RefusalException : RustException {
 		public Refusal Error { get; }
 		public RefusalException(Refusal error);
@@ -2388,7 +2413,14 @@ namespace Api {
 		public static ValueTask<uint?> Halved(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Yielded(uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
+		public static ValueTask Awaited(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask AwaitedSend(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask Started(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static uint Starts();
+		public static ValueTask Both(Func<CancellationToken, Task> first, Func<CancellationToken, Task> second, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> Consume(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static ValueTask Within(uint polls, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask WithinAt(Stamp now, Stamp deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static Stamp Past(Stamp at, Stamp deadline);
 		public static uint Odd(uint n);
 		public static Moment MomentAt(ulong ticks, ulong rate);
@@ -2496,9 +2528,15 @@ namespace Api {
 		public static ValueTask<uint> ParseLater(Str text, CancellationToken cancellationToken = default);
 		public static TlsResolver Resolver(Str name);
 		public static Str Resolved(TlsResolver resolver);
-		public static StdIoError Failure(Str message);
-		public static Str FailureMessage(StdIoError error);
-		public static Str FailureKind(StdIoError error);
+		public static IoError Failure(Str message);
+		public static Str FailureMessage(IoError error);
+		public static Str FailureKind(IoError error);
+		public static int? FailureCode(IoError error);
+		public static uint AttemptIo(int code, Str message, bool invalid);
+		public static uint AttemptFuturesIo(int code);
+		public static StdNumParseIntError Unparsed(Str text);
+		public static Str UnparsedMessage(StdNumParseIntError error);
+		public static Str UnparsedKind(StdNumParseIntError error);
 		public static uint SumAll(uint[] items);
 		public static ulong WeighAllCounter(Counter[] items);
 		public static nuint OfferedLen(Bytes[] alpns);

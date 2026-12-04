@@ -59,6 +59,13 @@ class Check(unittest.TestCase):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.assertEqual(std.check(), "published")
 
+    def test_lockfile_and_build_output_are_not_contents(self):
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        (std.CRATE / "Cargo.lock").write_bytes(b"# resolved here\n")
+        (std.CRATE / "target" / "debug").mkdir(parents=True)
+        (std.CRATE / "target" / "debug" / "out").write_bytes(b"built\n")
+        self.assertEqual(std.check(), "published")
+
     def test_changed_contents_need_a_version(self):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.write("0.1.0", lib=b"// changed\n")
@@ -81,49 +88,6 @@ class Check(unittest.TestCase):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
-
-    def test_web_declarations_on_the_same_abi(self):
-        read = "export declare function bytesRead(n: number): number;\n"
-        path = std.CRATE / "web.d.ts"
-        base = {**self.write("0.1.1"), path.name: read.encode()}
-        self.write("0.1.2")
-        for source in ("main", "crates.io"):
-            std.at = lambda ref: base
-            self.crates = {"0.1.1": crate("0.1.1", base)} if source == "crates.io" else {}
-            for decl, compatible in [
-                ("export {};\n", False),
-                (read.replace("n: number", "n: string"), False),
-                (read + "export declare const added: number;\n", True),
-                (read.replace("n: number", "n: number, end?: number"), True),
-            ]:
-                with self.subTest(source=source, decl=decl):
-                    path.write_text(decl, encoding="utf-8")
-                    ref = "main" if source == "main" else None
-                    if compatible:
-                        self.assertEqual(std.check(ref), "new")
-                    else:
-                        with self.assertRaisesRegex(SystemExit, "bytesRead"):
-                            std.check(ref)
-
-    def test_web_consumers_use_the_replacement_class_and_brand(self):
-        previous = (b"declare const brand: unique symbol;\n"
-                    b"export type Offset = number & { readonly [brand]: true };\n"
-                    b"export declare class Bytes { #private; private constructor(); at(index: number): number; }\n"
-                    b"export declare function bytesRead(b: Bytes, offset: Offset): number;\n")
-        before = {"abi.txt": b"abi", "web.d.ts": previous}
-        after = {**before, "web.d.ts": previous.replace(b"offset: Offset)", b"offset: Offset, end?: number)")}
-        std.check_line(after, before, "0.1.2", "0.1.1")
-        after["web.d.ts"] = previous.replace(b"at(index: number)", b"at(index: 1)")
-        with self.assertRaisesRegex(SystemExit, r"index|number"):
-            std.check_line(after, before, "0.1.2", "0.1.1")
-
-    def test_web_consumers_can_still_name_construct_and_mutate_types(self):
-        previous = b"export type Place<T = number> = { v: T, label?: string };"
-        before = {"abi.txt": b"abi", "web.d.ts": previous}
-        for candidate in (previous.replace(b"v: T", b"readonly v: T"), previous.replace(b", label?: string", b""),
-                          previous.replace(b" = number", b""), previous.replace(b"export type", b"type")):
-            with self.subTest(candidate=candidate), self.assertRaisesRegex(SystemExit, "Place"):
-                std.check_line({**before, "web.d.ts": candidate}, before, "0.1.2", "0.1.1")
 
     def test_changed_contents_need_a_version_past_the_bases(self):
         # The base's version, which its publish may not have reached crates.io with yet.

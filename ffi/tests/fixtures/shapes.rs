@@ -87,6 +87,14 @@ const COVERED: &[(&str, &str)] = &[
 	("List", "Vec, Set, Map, and JsonMap"),
 	("Waker", "none: a waker holds no value"),
 	("Future", "none: a foreign future is of (), which holds no value"),
+	(
+		"PayloadFuture",
+		"none: a foreign future of a payload, which `within` in the api fixture and its payloads example prove",
+	),
+	(
+		"Payload",
+		"none: what a foreign future produced, which only a future returns and the api fixture's `within` proves",
+	),
 	("Reader", "none: a foreign reader is lent for a call and holds no value"),
 	("Jni", "none: lent for a Kotlin call, which api.kt passes"),
 	("Option", "Option"),
@@ -989,7 +997,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
 	// The api fixture's versions, resolved offline.
-	let lock = manifest_dir().join("Cargo.lock");
+	let lock = super::workspace_dir().join("Cargo.lock");
 	// The census reads every item from a crate of its own, so the crate's own source is
 	// written only when what it keeps changes, and cargo finds its builds fresh.
 	let all = scratch().join(format!("{name}-census"));
@@ -1805,7 +1813,7 @@ fn c(built: &Built, calls: &[Call]) -> String {
 					let (ret, _) = proto(Item::Made, n).pointer("f");
 					let made = make.call(&fname(Item::Make), &["seed".into()], &ret, "v", None);
 					// A buffer C hands Rust is one buf_copy made.
-					let value = match ret == format!("{name}_buf") {
+					let value = match ret == "std_buf" {
 						true => format!("{name}_buf_copy(v)"),
 						false => "v".into(),
 					};
@@ -1829,10 +1837,10 @@ fn c(built: &Built, calls: &[Call]) -> String {
 				block += &make.call(&fname(Item::Make), &[format!("{seed}u")], later.param("v"), "a", None);
 				let _ = writeln!(block, "\t\t{future} *f = {}(a{});", fname(Item::Later), later.tail());
 				// Ready at once: an async fn that awaits nothing.
-				let ready = format!("{}_POLL_READY", name.to_uppercase());
+				let ready = "STD_POLL_READY".to_string();
 				let polled = poll.call(
 					&format!("{}_poll", fname(Item::Later)),
-					&["f".into(), format!("({name}_waker){{0}}")],
+					&["f".into(), "(std_waker){0}".into()],
 					&digested,
 					"b",
 					Some(&ready),

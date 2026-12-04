@@ -42,15 +42,18 @@ pub(crate) struct Why {
 	pub(crate) note: Option<(Span, String)>,
 }
 
-/// Types of crates that are no export, by crate and name, each exported as an object where
+/// Types of crates that are no export, by crate and path, each exported as an object where
 /// some crate builds with it, and named at the facade's root by its role: `url::Url` as
 /// `Url` and `serde_json::Value`, which a `Serialize` or `Deserialize` parameter takes, as
-/// `Json`, each made by parsing its text; and `std::time::Instant` as `Instant`, a value
-/// only Rust makes, which C holds as its bytes and compares.
-const FOREIGN: [(&str, &str, &str); 3] = [
+/// `Json`, each made by parsing its text; `std::time::Instant` as `Instant`, a value
+/// only Rust makes, which C holds as its bytes and compares; and `std::io::Error` as
+/// `IoError`, which a `Result` raises whole, with its kind, `IoErrorKind`, and OS code.
+const FOREIGN: [(&str, &str, &str); 5] = [
 	("url", "Url", "Url"),
 	("serde_json", "Value", "Json"),
-	("std", "Instant", "Instant"),
+	("std", "time::Instant", "Instant"),
+	("std", "io::ErrorKind", "IoErrorKind"),
+	("std", "io::Error", "IoError"),
 ];
 
 /// The construct of another crate's type named both by value and in an `Arc`, whose handle
@@ -289,6 +292,8 @@ struct Collector<'tcx> {
 	/// The standard library's crates, `core`, `alloc`, and `std`, known by what each
 	/// defines, since the facade or another crate may share their names.
 	sysroot: Vec<CrateNum>,
+	/// Each type in [`FOREIGN`] that some crate builds with, and its role.
+	roles: Vec<(DefId, &'static str)>,
 	/// Each type in [`FOREIGN`] that some crate builds with and no export is, and each other
 	/// crate's type a signature names behind an `Arc` or by value, and the object it exports as.
 	foreign: Vec<(DefId, usize)>,
@@ -400,13 +405,20 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 	.flatten()
 	.map(|def_id| def_id.krate)
 	.collect();
-	// std's is a diagnostic item, as `std::time` holds it below the crate's root.
-	let foreign: Vec<DefId> = (FOREIGN.iter())
-		.filter_map(|&(krate, name, _)| match krate {
-			"std" => tcx.get_diagnostic_item(rustc_span::Symbol::intern(name)),
-			_ => root(krate, name),
+	// By the path its crate names it at, which for std's may be a re-export of core's.
+	let roles: Vec<(DefId, &'static str)> = (FOREIGN.iter())
+		.filter_map(|&(krate, path, role)| {
+			let mut segments = path.split("::");
+			let mut did = root(krate, segments.next()?)?;
+			for segment in segments {
+				did = (tcx.module_children(did).iter())
+					.find(|child| child.ident.as_str() == segment)
+					.and_then(|child| child.res.opt_def_id())?;
+			}
+			Some((did, role))
 		})
 		.collect();
+	let foreign: Vec<DefId> = roles.iter().map(|&(did, _)| did).collect();
 	let level = root("tracing_core", "Level").zip(root("tracing_core", "LevelFilter"));
 	let range_bounds = tcx.get_diagnostic_item(rustc_span::Symbol::intern("RangeBounds"));
 	// `RangeBounds::start_bound` returns a `Bound`, which has no diagnostic item of its own.
@@ -467,6 +479,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 			vec_iter,
 			json_map,
 			sysroot: sysroot.clone(),
+			roles: roles.clone(),
 			foreign: Vec::new(),
 			owned: Vec::new(),
 			both: Vec::new(),
@@ -1123,11 +1136,14 @@ impl<'tcx> Collector<'tcx> {
 	/// Whether a foreign type exports as an opaque handle rather than by its role in
 	/// [`FOREIGN`].
 	fn opaque(&self, did: DefId) -> bool {
-		let tcx = self.tcx;
-		let (krate, name) = (tcx.crate_name(did.krate), tcx.item_name(did));
-		!FOREIGN
-			.iter()
-			.any(|&(k, n, _)| k == krate.as_str() && n == name.as_str())
+		self.role(did).is_none()
+	}
+
+	/// The name a type in [`FOREIGN`] shows by at the facade's root.
+	fn role(&self, did: DefId) -> Option<&'static str> {
+		(self.roles.iter())
+			.find(|&&(other, _)| other == did)
+			.map(|&(_, role)| role)
 	}
 
 	/// Whether the foreign type `did` is a value C holds as its bytes, as a `Copy` one is.
@@ -2090,8 +2106,8 @@ impl<'tcx> Collector<'tcx> {
 					"`Arc<{held}>`: a handle to another crate's value, which Rust takes back, with none of its API."
 				),
 			};
-			// The standard library's is named through its module, as `std::io::Error`, since its
-			// names repeat across modules.
+			// The standard library's is named through its module, as `std::num::ParseIntError`,
+			// since its names repeat across modules.
 			let path: Path = match self.sysroot.contains(&def_id.krate) {
 				true => tcx.def_path_str(def_id).split("::").map(str::to_string).collect(),
 				false => vec![krate.to_string(), name.to_string()],
@@ -2128,129 +2144,147 @@ impl<'tcx> Collector<'tcx> {
 				}),
 			};
 		}
-		let role = (FOREIGN.iter())
-			.find(|&&(k, n, _)| k == krate.as_str() && n == name.as_str())
-			.map(|&(_, _, role)| role)
-			.expect("a foreign type is in FOREIGN");
-		let segments = |first: &str, second: &str, rest: &str| -> Path {
-			[first, second, rest]
-				.iter()
-				.filter(|s| !s.is_empty())
-				.map(|s| s.to_string())
-				.collect()
-		};
-		// Its path is its own crate's, which the glue names it by; it shows at the facade's
-		// root, which names it in every language.
-		let path = |rest: &str| segments(krate.as_str(), name.as_str(), rest);
-		let shown = |rest: &str| segments(&self.report.root, role, rest);
-		let parse = |docs: &str| Function {
-			path: path("parse"),
-			shown: shown("parse"),
-			span,
-			on: On::ALL,
-			docs: docs.to_string(),
-			deprecated: None,
-			receiver: None,
-			params: vec![Param {
+		let role = self.role(def_id).expect("a foreign type is in FOREIGN");
+		// Its path is the one `FOREIGN` names it by in its own crate, which the glue names it
+		// by: never `def_path_str`'s, which may pick a dependency's re-export, as
+		// `futures_io::Error` is std's. It shows at the facade's root, which names it in every
+		// language.
+		let own: Path = (FOREIGN.iter())
+			.find(|&&(_, _, other)| other == role)
+			.map(|&(krate, path, _)| {
+				std::iter::once(krate)
+					.chain(path.split("::"))
+					.map(str::to_string)
+					.collect()
+			})
+			.expect("a role is in FOREIGN");
+		let path = |name: &str| -> Path { [&own[..], &[name.to_string()]].concat() };
+		let shown = |name: &str| -> Path { vec![self.report.root.clone(), role.to_string(), name.to_string()] };
+		let method =
+			|name: &str, docs: &str, receiver: Option<Receiver>, params: Vec<Param>, ok: Type, access: Access| {
+				Function {
+					path: path(name),
+					shown: shown(name),
+					span,
+					on: On::ALL,
+					docs: docs.to_string(),
+					deprecated: None,
+					receiver,
+					params,
+					units: Vec::new(),
+					ok,
+					err: (access == Access::Parse).then_some(Type::String),
+					future: false,
+					eager: false,
+					holds: false,
+					task: None,
+					send: true,
+					collect: false,
+					lends: false,
+					lends_mut: false,
+					derefs: 0,
+					leaf: false,
+					ties: false,
+					access,
+					instance: None,
+					home: Home::default(),
+				}
+			};
+		let parse = |docs: &str| {
+			let input = Param {
 				name: "input".to_string(),
 				ty: Type::Ref(Mutability::Not, Box::new(Type::Str)),
 				interned: false,
-			}],
-			units: Vec::new(),
-			ok: ty.clone(),
-			err: Some(Type::String),
-			future: false,
-			eager: false,
-			holds: false,
-			task: None,
-			send: true,
-			collect: false,
-			lends: false,
-			lends_mut: false,
-			derefs: 0,
-			leaf: false,
-			ties: false,
-			access: Access::Parse,
-			instance: None,
-			home: Home::default(),
+			};
+			method("parse", docs, None, vec![input], ty.clone(), Access::Parse)
 		};
-		let (docs, methods, traits) = match krate.as_str() {
-			// Made only by Rust, as its clock is the process's own.
-			"std" => (
+		// Each made only by Rust, which C reads and compares.
+		let read = Traits {
+			clone: true,
+			eq: true,
+			hash: true,
+			ord: Order::Total,
+			debug: true,
+			..Traits::default()
+		};
+		let (docs, methods, traits) = match role {
+			// Its clock is the process's own.
+			"Instant" => (
 				"`std::time::Instant`: a moment on the process's monotonic clock, which only Rust makes.",
 				Vec::new(),
-				Traits {
-					clone: true,
-					eq: true,
-					hash: true,
-					ord: Order::Total,
-					debug: true,
-					..Traits::default()
-				},
+				read,
 			),
-			"url" => (
+			"IoError" => {
+				// Mapped before it, as `FOREIGN` lists it first.
+				let kind = (self.roles.iter())
+					.find(|&&(_, role)| role == "IoErrorKind")
+					.and_then(|&(kind, _)| {
+						self.ty(tcx.type_of(kind).instantiate_identity().skip_norm_wip(), Pos::Return)
+							.ok()
+					})
+					.expect("std's io::ErrorKind maps");
+				(
+					"`std::io::Error`: an I/O error, which only Rust makes, and Rust takes back whole.",
+					vec![
+						method(
+							"kind",
+							"The error's kind, as Rust's `io::Error::kind` reads it.",
+							Some(Receiver::Ref),
+							Vec::new(),
+							kind,
+							Access::Call,
+						),
+						method(
+							"raw_os_error",
+							"The OS's code of the error, if the OS reported it.",
+							Some(Receiver::Ref),
+							Vec::new(),
+							Type::Option(Box::new(Type::Int(Int::I32))),
+							Access::Call,
+						),
+					],
+					Traits {
+						display: true,
+						debug: true,
+						..Traits::default()
+					},
+				)
+			}
+			"IoErrorKind" => (
+				"`std::io::ErrorKind`: what kind of failure an `IoError` is, which only Rust makes.",
+				Vec::new(),
+				Traits { display: true, ..read },
+			),
+			"Url" => (
 				"`url::Url`: a URL, made by parsing its text.",
 				vec![parse("Parse an absolute URL, failing with why it is not one.")],
-				Traits {
-					clone: true,
-					eq: true,
-					hash: true,
-					ord: Order::Total,
-					display: true,
-					debug: true,
-					default: false,
-					..Traits::default()
-				},
+				Traits { display: true, ..read },
 			),
 			// Its contents are the caller's JSON library's to read, from its text.
 			_ => (
 				"`serde_json::Value`: a JSON document, made by parsing its text and read back as text.",
 				vec![
 					parse("Parse a JSON document, failing with why it is not one."),
-					Function {
-						path: path("to_text"),
-						shown: shown("to_text"),
-						span,
-						on: On::ALL,
-						docs: "The document as JSON text.".to_string(),
-						deprecated: None,
-						receiver: Some(Receiver::Ref),
-						params: Vec::new(),
-						units: Vec::new(),
-						ok: Type::String,
-						err: None,
-						future: false,
-						eager: false,
-						holds: false,
-						task: None,
-						send: true,
-						collect: false,
-						lends: false,
-						lends_mut: false,
-						derefs: 0,
-						leaf: false,
-						ties: false,
-						access: Access::Text,
-						instance: None,
-						home: Home::default(),
-					},
+					method(
+						"to_text",
+						"The document as JSON text.",
+						Some(Receiver::Ref),
+						Vec::new(),
+						Type::String,
+						Access::Text,
+					),
 				],
 				Traits::default(),
 			),
 		};
 		let self_ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
-		// std's is named through its module, which the glue names it by.
-		let path = match krate.as_str() {
-			"std" => tcx.def_path_str(def_id).split("::").map(str::to_string).collect(),
-			_ => path(""),
-		};
 		Object {
-			path,
+			path: own,
 			home: Home {
 				krate: self.keys[&def_id.krate].clone(),
 				outside: 1,
 			},
-			shown: shown(""),
+			shown: vec![self.report.root.clone(), role.to_string()],
 			args: Vec::new(),
 			span,
 			on: On::ALL,
@@ -3847,6 +3881,9 @@ impl<'tcx> Collector<'tcx> {
 		}
 		let mut params = Vec::new();
 		let mut units = Vec::new();
+		// Each parameter at the item's own type parameters, which tell a future whose output
+		// the call returns from one it only drops.
+		let generic = self.generic_sig(def_id);
 		for (i, ty) in inputs {
 			// C passes nothing for `()`, the one value of its type. A callback's stays
 			// refused: the glue's implementation of its trait names every parameter.
@@ -3929,6 +3966,26 @@ impl<'tcx> Collector<'tcx> {
 					errs.push(why("reference inside a parameter", ty.to_string()));
 				}
 				Ok(mapped) => {
+					let mapped = match mapped {
+						Type::PayloadFuture(false)
+							if generic.inputs().get(i).is_some_and(|&input| {
+								matches!(input.kind(), ty::Param(_)) && self.passes_output(def_id, input)
+							}) =>
+						{
+							Type::PayloadFuture(true)
+						}
+						mapped => mapped,
+					};
+					// Only a type parameter's instance leaves the output to the payload: a
+					// boxed future the signature spells has a boxed `Any` Rust may inspect.
+					if matches!(mapped, Type::PayloadFuture(_))
+						&& !generic
+							.inputs()
+							.get(i)
+							.is_some_and(|input| matches!(input.kind(), ty::Param(_)))
+					{
+						errs.push(why("Box<dyn Any> but as a foreign future's output", ty.to_string()));
+					}
 					// Rust writes back what the call left in a value C passes, which a
 					// future, a callback, or a null pointer for `None` would complicate
 					// with no use for it.
@@ -4072,10 +4129,10 @@ impl<'tcx> Collector<'tcx> {
 		let (ok, err) = match output.kind() {
 			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
 				let error = args.type_at(1);
-				// Another crate's error, such as `anyhow::Error` or `io::Error`, crosses as
-				// its message, as an exported error's `Display` already reads, even where a
-				// signature reaches its crate. One a handle holds by value is its message too,
-				// held or not.
+				// Another crate's error, such as `anyhow::Error`, crosses as its message, as an
+				// exported error's `Display` already reads, even where a signature reaches its
+				// crate. One a handle holds by value is its message too, held or not. std's
+				// `io::Error` maps by its role, so it crosses whole.
 				// A `()` error has no value for a language to raise or return.
 				let err = match error.is_unit() {
 					true => Err(why("unit error", output.to_string())),
@@ -4169,6 +4226,20 @@ impl<'tcx> Collector<'tcx> {
 			}
 			None => None,
 		};
+		// A foreign future's payload crosses only as what a future returns whole, or its
+		// `Result`'s value, which every binding reads as the output its input produced.
+		let nested = |ty: &Type| {
+			let mut found = false;
+			crate::ir::each(ty, &mut |t| found |= *t == Type::Payload);
+			found
+		};
+		let returns_payload = ok.as_ref().is_some_and(|ok| *ok == Type::Payload);
+		if (returns_payload && !(future && params.iter().any(|p| p.ty == Type::PayloadFuture(true))))
+			|| ok.as_ref().is_some_and(|ok| !returns_payload && nested(ok))
+			|| err.as_ref().is_some_and(nested)
+		{
+			errs.push(why("Box<dyn Any> but as a foreign future's output", output.to_string()));
+		}
 		// What interning costs, which the caller cannot see from the parameter's type.
 		let mut docs = self.docs(def_id);
 		for param in params.iter().filter(|p| p.interned) {
@@ -4489,7 +4560,30 @@ impl<'tcx> Collector<'tcx> {
 			} else if serde(tcx, tr) {
 				candidates.extend(self.json().map(|ty| (ty, None)));
 			} else if Some(tr) == tcx.lang_items().future_trait() || tcx.is_diagnostic_item(sym::IntoFuture, tr) {
-				// A future the foreign side implements, which Rust polls until done.
+				// A future the foreign side implements, which Rust polls until done: of a
+				// payload Rust passes through where the bounds leave its output free, and the
+				// future is no poll's pinned loan.
+				if self.shares_output(def_id, param) {
+					return Err(why(
+						"future whose output another future's bound names",
+						param.to_string(),
+					));
+				}
+				// A boxed `Any` the bounds fix, which Rust may inspect, unlike a payload it only
+				// holds.
+				let payload = self.payload();
+				let fixed = (self.generic_clauses(def_id).into_iter())
+					.filter_map(|clause| clause.as_projection_clause())
+					.map(|pred| pred.skip_binder())
+					.filter(|pred| self.own(pred.projection_term.self_ty()) == param && self.is_output(pred.def_id()))
+					.filter_map(|pred| pred.term.as_type())
+					.find(|ty| (ty.walk().filter_map(|arg| arg.as_type())).any(|ty| self.same(payload, ty)));
+				if let Some(fixed) = fixed {
+					return Err(why("Box<dyn Any> but as a foreign future's output", fixed.to_string()));
+				}
+				if !self.lends_pinned(def_id, param) && self.payload_output(def_id, param) {
+					candidates.extend(self.payload_future().map(|ty| (ty, None)));
+				}
 				candidates.extend(self.foreign_future().map(|ty| (ty, None)));
 			}
 		}
@@ -5195,6 +5289,35 @@ impl<'tcx> Collector<'tcx> {
 
 	/// `Pin<Box<dyn Future<Output = ()> + Send>>`: what Rust takes a foreign future as.
 	fn foreign_future(&self) -> Option<Ty<'tcx>> {
+		self.foreign_future_of(self.tcx.types.unit)
+	}
+
+	/// `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`: what Rust takes a
+	/// foreign future as where a type parameter leaves its output free, which it passes
+	/// through as the foreign side's payload.
+	fn payload_future(&self) -> Option<Ty<'tcx>> {
+		self.foreign_future_of(self.payload()?)
+	}
+
+	/// `Box<dyn Any + Send + Sync>`: what a [`Self::payload_future`] produces, which the glue
+	/// holds the foreign side's payload in.
+	fn payload(&self) -> Option<Ty<'tcx>> {
+		let tcx = self.tcx;
+		let any = ty::ExistentialTraitRef::new(
+			tcx,
+			tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
+			ty::List::<ty::GenericArg<'tcx>>::empty(),
+		);
+		let preds = tcx.mk_poly_existential_predicates(&[
+			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
+		]);
+		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
+	}
+
+	/// `Pin<Box<dyn Future<Output = output> + Send>>`.
+	fn foreign_future_of(&self, output: Ty<'tcx>) -> Option<Ty<'tcx>> {
 		let tcx = self.tcx;
 		let lang = tcx.lang_items();
 		let future = ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
@@ -5202,7 +5325,7 @@ impl<'tcx> Collector<'tcx> {
 			tcx,
 			lang.future_output()?,
 			ty::List::<ty::GenericArg<'tcx>>::empty(),
-			tcx.types.unit.into(),
+			output.into(),
 		);
 		let preds = tcx.mk_poly_existential_predicates(&[
 			ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
@@ -5223,14 +5346,167 @@ impl<'tcx> Collector<'tcx> {
 		let tcx = self.tcx;
 		matches!(ty.kind(), ty::Adt(adt, args)
 			if tcx.lang_items().pin_type() == Some(adt.did())
-				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.is_foreign_future(*inner)))
+				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.same(self.foreign_future(), *inner)))
 	}
 
-	/// Whether `ty` is [`Self::foreign_future`], whatever its lifetime.
+	/// Whether `ty` is a future C implements, [`Self::foreign_future`] or
+	/// [`Self::payload_future`], whatever its lifetime.
 	fn is_foreign_future(&self, ty: Ty<'tcx>) -> bool {
+		self.same(self.foreign_future(), ty) || self.same(self.payload_future(), ty)
+	}
+
+	/// Whether `ty` is `expected`, whatever their lifetimes.
+	fn same(&self, expected: Option<Ty<'tcx>>, ty: Ty<'tcx>) -> bool {
 		let tcx = self.tcx;
-		self.foreign_future()
-			.is_some_and(|future| tcx.erase_and_anonymize_regions(future) == tcx.erase_and_anonymize_regions(ty))
+		expected
+			.is_some_and(|expected| tcx.erase_and_anonymize_regions(expected) == tcx.erase_and_anonymize_regions(ty))
+	}
+
+	/// Whether the future `def_id` returns produces what its future parameter `param`
+	/// produces, bare or as its `Result`'s value, as `timeout` does: Rust then hands the
+	/// payload back.
+	fn passes_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let Some(output) = self.generic_output(def_id) else {
+			return false;
+		};
+		let ok = match output.kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+			_ => output,
+		};
+		self.output_of(ok) == Some(param)
+	}
+
+	/// The type whose future output `ty` is: `F` of `<F as Future>::Output` or
+	/// `<F as IntoFuture>::Output`, and of `<F::IntoFuture as Future>::Output`, its own
+	/// future's.
+	fn output_of(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+		let (item, of) = self.projection(ty)?;
+		self.is_output(item).then(|| self.own(of))
+	}
+
+	/// `F` of `<F as IntoFuture>::IntoFuture`, the future `F` becomes, else `ty`.
+	fn own(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
+		let tcx = self.tcx;
+		match self.projection(ty) {
+			Some((item, of))
+				if tcx.is_diagnostic_item(sym::IntoFuture, tcx.parent(item))
+					&& tcx.item_name(item) == sym::IntoFuture =>
+			{
+				of
+			}
+			_ => ty,
+		}
+	}
+
+	/// The associated type and self type of `ty`, a projection.
+	fn projection(&self, ty: Ty<'tcx>) -> Option<(DefId, Ty<'tcx>)> {
+		let ty::Alias(_, alias) = ty.kind() else {
+			return None;
+		};
+		let ty::AliasTyKind::Projection { def_id } = alias.kind else {
+			return None;
+		};
+		Some((def_id, alias.self_ty()))
+	}
+
+	/// Whether `item` is `Future::Output` or `IntoFuture::Output`.
+	fn is_output(&self, item: DefId) -> bool {
+		let tcx = self.tcx;
+		tcx.lang_items().future_output() == Some(item)
+			|| (tcx.is_diagnostic_item(sym::IntoFuture, tcx.parent(item)) && tcx.item_name(item) == sym::Output)
+	}
+
+	/// Whether a bound of `def_id` equates its future parameter `param`'s output with another
+	/// future's, as `B: Future<Output = A::Output>` does, either way round.
+	fn shares_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let outputs = |ty: Ty<'tcx>| (ty.walk().filter_map(|arg| arg.as_type())).filter_map(|ty| self.output_of(ty));
+		(self.generic_clauses(def_id).into_iter()).any(|clause| {
+			let Some(pred) = clause.as_projection_clause().map(|pred| pred.skip_binder()) else {
+				return false;
+			};
+			let term = pred.projection_term;
+			let Some(value) = pred.term.as_type() else {
+				return false;
+			};
+			// A bound on `param`'s own future, as `F::IntoFuture: Future<Output = F::Output>`
+			// restates, is `param`'s.
+			self.is_output(pred.def_id())
+				&& match self.own(term.self_ty()) == param {
+					true => outputs(value).any(|of| of != param && matches!(of.kind(), ty::Param(_))),
+					false => outputs(value).any(|of| of == param),
+				}
+		})
+	}
+
+	/// Whether `def_id`'s future parameter `param` is a future of a payload: one whose output
+	/// the call passes back whole, or one whose output nothing it returns names, which Rust
+	/// only drops. Any other, such as one a returned handle's output names, is a future of
+	/// `()`, as is one whose output a bound fixes, another parameter's type names, or another
+	/// type's bound names, which each see the output as Rust's own.
+	fn payload_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let names = |ty: Ty<'tcx>| ty.walk().any(|arg| arg.as_type() == Some(param));
+		let sig = self.generic_sig(def_id);
+		let named = match self.generic_output(def_id) {
+			Some(output) => names(output),
+			None => names(sig.output()),
+		};
+		let taken = sig.inputs().iter().any(|&input| input != param && names(input));
+		// A bound on `param` or its output, such as `F::Output: Send`, leaves it free unless it
+		// fixes the output; any other naming either is another type's.
+		let subject = |ty: Ty<'tcx>| self.own(ty) == param || self.output_of(ty) == Some(param);
+		let arg_names = |arg: ty::GenericArg<'tcx>| arg.walk().any(|arg| arg.as_type() == Some(param));
+		let bound = (self.generic_clauses(def_id).into_iter()).any(|clause| match clause.kind().skip_binder() {
+			ty::ClauseKind::Trait(pred) => {
+				let args = pred.trait_ref.args;
+				(!subject(pred.self_ty()) && args.iter().any(arg_names)) || args.iter().skip(1).any(arg_names)
+			}
+			ty::ClauseKind::Projection(pred) => {
+				let term = pred.projection_term;
+				let own = self.own(term.self_ty()) == param && self.is_output(pred.def_id());
+				// `F::IntoFuture: Future<Output = F::Output>` restates what `IntoFuture` holds.
+				let restated = own && pred.term.as_type().is_some_and(|ty| self.output_of(ty) == Some(param));
+				!restated
+					&& (own
+						|| (!subject(term.self_ty()) && term.args.iter().any(arg_names))
+						|| term.args.iter().skip(1).any(arg_names)
+						|| pred.term.as_type().is_some_and(names))
+			}
+			_ => false,
+		});
+		!taken && !bound && (!named || self.passes_output(def_id, param))
+	}
+
+	/// `def_id`'s bounds at its own parameters, with each they imply.
+	fn generic_clauses(&self, def_id: DefId) -> Vec<ty::Clause<'tcx>> {
+		self.implied(def_id, ty::GenericArgs::identity_for_item(self.tcx, def_id).as_slice())
+	}
+
+	/// `def_id`'s signature at its own parameters.
+	fn generic_sig(&self, def_id: DefId) -> ty::FnSig<'tcx> {
+		let tcx = self.tcx;
+		tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip())
+	}
+
+	/// What the future `def_id` returns produces, at its own parameters, if it returns one.
+	fn generic_output(&self, def_id: DefId) -> Option<Ty<'tcx>> {
+		self.future_output(
+			self.generic_sig(def_id).output(),
+			TypingEnv::post_analysis(self.tcx, def_id),
+		)
+	}
+
+	/// Whether `def_id` takes its type parameter `param` only lent pinned, as `Pin<&mut F>`,
+	/// which a poll of a future does.
+	fn lends_pinned(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let pin = tcx.lang_items().pin_type();
+		let sig = tcx.fn_sig(def_id).skip_binder().skip_binder();
+		sig.inputs().iter().any(|input| {
+			matches!(input.kind(), ty::Adt(adt, args)
+				if Some(adt.did()) == pin
+					&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, _) if *inner == param))
+		})
 	}
 
 	/// `Vec<item>`.
@@ -6446,7 +6722,8 @@ impl<'tcx> Collector<'tcx> {
 					}
 				} else if tcx.lang_items().pin_type() == Some(did) {
 					match pos {
-						Pos::Param if self.is_foreign_future(ty) => Type::Future,
+						Pos::Param if self.same(self.foreign_future(), ty) => Type::Future,
+						Pos::Param if self.same(self.payload_future(), ty) => Type::PayloadFuture(false),
 						_ => return Err(why("Pin", ty.to_string())),
 					}
 				} else if let Some(level) = self.level.filter(|l| l.level == did || l.filter == did) {
@@ -6488,6 +6765,11 @@ impl<'tcx> Collector<'tcx> {
 					Type::Option(Box::new(inner))
 				} else if tcx.is_diagnostic_item(sym::Result, did) {
 					return Err(why("Result outside a return", ""));
+				} else if self.same(self.payload(), ty) {
+					match pos {
+						Pos::Return => Type::Payload,
+						_ => return Err(why("Box<dyn Any> but as a foreign future's output", ty.to_string())),
+					}
 				} else if adt.is_box() {
 					let inner = args.type_at(0);
 					match inner.kind() {

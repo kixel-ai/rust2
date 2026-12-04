@@ -42,10 +42,21 @@ const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
 const NODE_RUNTIME: &str = include_str!("../runtime/rt.node.ts");
 const STD: &str = include_str!("../runtime/std.ts");
 const STD_PACKAGE: &str = include_str!("../runtime/std.json");
+const STD_VERSIONS: &str = include_str!("../release/std.json");
 
 /// The npm package every binding's runtime imports what each export shares from, by its
 /// name: `@rust2/std`, of [`STD`].
 pub(crate) const STD_NAME: &str = "@rust2/std";
+
+/// `@rust2/std`'s version, `0.<ABI>.<patch>`, its own on the std ABI's line, as
+/// `ffi/release/std.json` holds it for the release builder to check and publish.
+fn std_version() -> String {
+	let versions: serde_json::Value = serde_json::from_str(STD_VERSIONS).expect("std.json is JSON");
+	let version = versions["web"]
+		.as_str()
+		.expect("std.json names the web package's version");
+	version.to_string()
+}
 
 /// The Rust runtime the crate's `web` feature builds.
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/web.rs");
@@ -665,8 +676,8 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	// By hand, since a condition's order is its precedence: `types` before `default`.
 	let json = |s: &str| serde_json::Value::from(s).to_string();
 	let module = |path: &str| format!("{{ \"types\": \"./{path}.d.ts\", \"default\": \"./{path}.js\" }}");
-	// The runtime's `@rust2/std`, of any version of this one's ABI as new as it.
-	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", crate::glue::runtime("version"))));
+	// The `@rust2/std` this rust2 holds, or any later one of its ABI.
+	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", std_version())));
 	if mode == Mode::Node {
 		return format!(
 			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
@@ -742,7 +753,7 @@ fn std_import() -> String {
 pub(crate) fn write_std(dir: &std::path::Path) -> Result<(), String> {
 	let (js, dts) = crate::js::emit("std.ts", STD)?;
 	// Keep the template's export conditions in order: TypeScript needs `types` before `default`.
-	let manifest = STD_PACKAGE.replace("$RUST2_STD_VERSION", &crate::glue::runtime("version"));
+	let manifest = STD_PACKAGE.replace("$RUST2_STD_VERSION", &std_version());
 	let files = [
 		("package.json", manifest.as_str()),
 		("std.ts", STD),
@@ -993,7 +1004,9 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
-			Type::Unit => "void".to_string(),
+			// A payload crosses TypeScript as nothing: it passes promises of nothing, whose payload
+			// is empty.
+			Type::Unit | Type::Payload => "void".to_string(),
 			Type::Bool => "boolean".to_string(),
 			Type::Int(Int::U64) | Type::NonZero(Int::U64) => "std.u64".to_string(),
 			Type::Int(Int::I64) | Type::NonZero(Int::I64) => "std.i64".to_string(),
@@ -1024,7 +1037,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => "() => void".to_string(),
 			Type::Reader => "std.Reader".to_string(),
-			Type::Future => "Promise<unknown>".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "Promise<unknown>".to_string(),
 			Type::Option(inner) => {
 				let none = match undefinable(inner) {
 					true => "std.None",
@@ -1097,7 +1110,9 @@ impl<'a> Gen<'a> {
 			| Ty::Fn(..)
 			| Ty::Data
 			| Ty::Jni(_) => l(word, word),
-			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::ForeignReader => l(3 * word, word),
+			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::PayloadFuture | Ty::Payload | Ty::ForeignReader => {
+				l(3 * word, word)
+			}
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),
@@ -1256,7 +1271,14 @@ impl<'a> Gen<'a> {
 			| Ty::Fn(..)
 			| Ty::Data
 			| Ty::Jni(_) => Some(Wasm::I32),
-			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::ForeignReader | Ty::Duration | Ty::U128 => None,
+			Ty::Buf
+			| Ty::Waker
+			| Ty::ForeignFuture
+			| Ty::PayloadFuture
+			| Ty::Payload
+			| Ty::ForeignReader
+			| Ty::Duration
+			| Ty::U128 => None,
 			Ty::IpAddr(_) | Ty::SocketAddr(_) => None,
 			Ty::Struct(name) => match self.shape(name) {
 				Shape::Bytes(1) => Some(Wasm::I32),
@@ -1339,6 +1361,8 @@ impl<'a> Gen<'a> {
 				| Ty::Struct(_)
 				| Ty::Waker
 				| Ty::ForeignFuture
+				| Ty::PayloadFuture
+				| Ty::Payload
 				| Ty::ForeignReader
 		)
 	}
@@ -2288,7 +2312,12 @@ impl Gen<'_> {
 	/// Statements calling `sig`'s C function with `args`, into `lines`: a struct it returns is
 	/// written through a pointer passed first, and with a status, a check it fails throws once
 	/// it returns. Node's addon throws that itself, and counts the call's handles' holds.
-	fn invoke(&mut self, sig: &Sig, mut args: Vec<String>, lines: &mut Vec<String>) -> Ret {
+	fn invoke(&mut self, sig: &Sig, args: Vec<String>, lines: &mut Vec<String>) -> Ret {
+		self.invoke_at(sig, args, lines, "rp$")
+	}
+
+	/// [`Self::invoke`], naming the place a struct it returns is written `at`.
+	fn invoke_at(&mut self, sig: &Sig, mut args: Vec<String>, lines: &mut Vec<String>, at: &str) -> Ret {
 		let (name, ret, status) = (&sig.name, &sig.ret, sig.status().is_some());
 		if status && !self.node {
 			lines.push("const s$ = rt.alloc(4, 4);\nrt.dv().setInt32(s$, 0, true);".to_string());
@@ -2306,8 +2335,8 @@ impl Gen<'_> {
 		let sret = !Self::plain(ret) && self.scalar(ret).is_none();
 		if sret {
 			let l = self.layout(ret);
-			lines.push(format!("const rp$ = rt.alloc({}, {});", l.size, l.align));
-			args.insert(0, "rp$".to_string());
+			lines.push(format!("const {at} = rt.alloc({}, {});", l.size, l.align));
+			args.insert(0, at.to_string());
 		}
 		let call = format!("rt.w.{callee}({})", args.join(", "));
 		let ret = match ret {
@@ -2317,7 +2346,7 @@ impl Gen<'_> {
 			}
 			_ if sret => {
 				lines.push(format!("{count}{call};{uncount}"));
-				Ret::At("rp$".to_string())
+				Ret::At(at.to_string())
 			}
 			ret if Self::plain(ret) => {
 				lines.push(format!("{count}const r$ = {call};{uncount}"));
@@ -2329,12 +2358,12 @@ impl Gen<'_> {
 				let l = self.layout(ret);
 				let w = self.scalar(ret).expect("a struct of one scalar");
 				lines.push(format!(
-					"{count}const r$ = {call};{uncount}\nconst rp$ = rt.alloc({}, {});\nrt.dv().set{}(rp$, r$, true);",
+					"{count}const r$ = {call};{uncount}\nconst {at} = rt.alloc({}, {});\nrt.dv().set{}({at}, r$, true);",
 					l.size.max(8),
 					l.align.max(4),
 					Self::word(w).0
 				));
-				Ret::At("rp$".to_string())
+				Ret::At(at.to_string())
 			}
 		};
 		if status && !self.node {
@@ -3744,6 +3773,27 @@ impl Gen<'_> {
 					gives.push(format!("const {a} = rt.alloc({}, {});\n{put}", l.size, l.align));
 					args.push(a);
 				}
+				// A promise of nothing, as the empty payload's future.
+				(Type::PayloadFuture(_), _) => {
+					let l = self.layout(&Ty::ForeignFuture);
+					let f = format!("f{k}$");
+					let put = if self.node {
+						lines.push(format!("const fp{k}$ = rt.futurePrepare({name});"));
+						format!("rt.futurePut({f}, fp{k}$);")
+					} else {
+						format!("rt.futureOf({f}, {name});")
+					};
+					gives.push(format!("const {f} = rt.alloc({}, {});\n{put}", l.size, l.align));
+					let of = Sig {
+						name: abi.rt("payload_future_of"),
+						params: vec![("future".to_string(), Ty::ForeignFuture)],
+						ret: Ty::PayloadFuture,
+					};
+					let Ret::At(at) = self.invoke_at(&of, vec![f], &mut gives, &a) else {
+						unreachable!("a payload future returns through a pointer")
+					};
+					args.push(at);
+				}
 				(ty, c) => {
 					let line = self.pass(ty, c, name, &a);
 					match self.holding && matches!(c, Ty::Handle { .. }) {
@@ -3764,7 +3814,11 @@ impl Gen<'_> {
 		lines.extend(gives);
 		self.holding = false;
 
-		let ok = strip_refs(&function.ok);
+		// The empty payload of a promise of nothing TypeScript passed returns nothing.
+		let ok = match strip_refs(&function.ok) {
+			Type::Payload => Type::Unit,
+			ok => ok,
+		};
 		let err = function.err.as_ref().map(strip_refs);
 		let ok_t = self.returned_t(&ok);
 		let value_t = match &err {
@@ -3982,6 +4036,14 @@ fn out_decl(g: &Gen<'_>, name: &str, ty: &Ty) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// The bindings' peer range, `^0.<ABI>.<patch>`, admits only the runtime's ABI.
+	#[test]
+	fn std_version_is_on_the_abi_line() {
+		let version = std_version();
+		let minor = version.strip_prefix("0.").and_then(|rest| rest.split('.').next());
+		assert_eq!(minor, Some(crate::glue::STD_ABI.to_string().as_str()), "{version}");
+	}
 
 	/// A field or parameter named as a namespace imports nothing; a member read imports it.
 	#[test]

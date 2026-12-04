@@ -341,7 +341,7 @@ public struct ClockWall: Sendable, CustomDebugStringConvertible, Hashable, Compa
 	@inlinable public static func >= (a: ClockWall, b: ClockWall) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var UNIXEPOCH: ClockWall { get }
-	@inlinable public static var MOQEPOCH: ClockWall { get }
+	@inlinable public static func fromUnixSecs(_ secs: Swift.UInt64) -> ClockWall
 	@inlinable public static func now() -> ClockWall
 	@inlinable public func checkedDurationSince(_ earlier: ClockWall) -> RustDuration?
 	@inlinable public func saturatingDurationSince(_ earlier: ClockWall) -> RustDuration
@@ -355,13 +355,6 @@ public struct SetupToken: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(kind: Swift.UInt64, value: Bytes)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: SetupToken, b: SetupToken) -> Swift.Bool
-}
-public struct SessionLimits: Sendable, CustomDebugStringConvertible, Equatable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: SessionLimits, b: SessionLimits) -> Swift.Bool
-	@inlinable public static func `default`() -> SessionLimits
-	@inlinable public var announcesGet: Swift.UInt { get }
-	@inlinable public mutating func announcesSet(_ value: Swift.UInt)
 }
 public struct StatsContent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -437,10 +430,23 @@ public struct StatsPresence: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public mutating func wireTxSet(_ value: Swift.UInt64)
 	@inlinable public var wireRxGet: Swift.UInt64 { get }
 	@inlinable public mutating func wireRxSet(_ value: Swift.UInt64)
-	@inlinable public var routesRefusedGet: Swift.UInt64 { get }
-	@inlinable public mutating func routesRefusedSet(_ value: Swift.UInt64)
+	@inlinable public var wireLostGet: Swift.UInt64 { get }
+	@inlinable public mutating func wireLostSet(_ value: Swift.UInt64)
+	@inlinable public var creditStallsGet: Swift.UInt64 { get }
+	@inlinable public mutating func creditStallsSet(_ value: Swift.UInt64)
+	@inlinable public var creditStalledUsGet: Swift.UInt64 { get }
+	@inlinable public mutating func creditStalledUsSet(_ value: Swift.UInt64)
+	@inlinable public var creditHeldReadersUsGet: Swift.UInt64 { get }
+	@inlinable public mutating func creditHeldReadersUsSet(_ value: Swift.UInt64)
+	@inlinable public var creditHeldEvictedUsGet: Swift.UInt64 { get }
+	@inlinable public mutating func creditHeldEvictedUsSet(_ value: Swift.UInt64)
+	@inlinable public var cwndBlockedUsGet: Swift.UInt64 { get }
+	@inlinable public mutating func cwndBlockedUsSet(_ value: Swift.UInt64)
+	@inlinable public var pacingBlockedUsGet: Swift.UInt64 { get }
+	@inlinable public mutating func pacingBlockedUsSet(_ value: Swift.UInt64)
 	@inlinable public var routesGet: StatsRoutes { get }
 	@inlinable public mutating func routesSet(_ value: StatsRoutes)
+	@inlinable public mutating func rebaseWire(_ start: StatsPresence)
 	@inlinable public mutating func add(_ other: StatsPresence)
 	@inlinable public func active() -> Swift.UInt64
 }
@@ -516,8 +522,6 @@ public struct StatsRouteCloses: Sendable, CustomDebugStringConvertible, Equatabl
 	@inlinable public mutating func roleSet(_ value: Swift.UInt64)
 	@inlinable public var unaskedGet: Swift.UInt64 { get }
 	@inlinable public mutating func unaskedSet(_ value: Swift.UInt64)
-	@inlinable public var regressedGet: Swift.UInt64 { get }
-	@inlinable public mutating func regressedSet(_ value: Swift.UInt64)
 	@inlinable public var otherGet: Swift.UInt64 { get }
 	@inlinable public mutating func otherSet(_ value: Swift.UInt64)
 	@inlinable public func count(_ kind: StatsRouteClose) -> Swift.UInt64
@@ -606,18 +610,26 @@ public struct BandwidthRate: Sendable, CustomDebugStringConvertible, Hashable, C
 	@inlinable public func absDiff(_ other: BandwidthRate) -> BandwidthRate
 }
 public struct DatagramDatagram: Sendable, CustomDebugStringConvertible, Equatable {
-	public var sequence: Swift.UInt64
 	public var timestamp: Timestamp
 	public var payload: Bytes
-	@inlinable public init(sequence: Swift.UInt64, timestamp: Timestamp, payload: Bytes)
+	@inlinable public init(timestamp: Timestamp, payload: Bytes)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: DatagramDatagram, b: DatagramDatagram) -> Swift.Bool
+	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing Swift.Span<Swift.UInt8>) -> DatagramDatagram
 }
 public struct FrameInfo: Sendable, CustomDebugStringConvertible {
 	public var size: Swift.UInt64
 	public var timestamp: Timestamp
 	@inlinable public init(size: Swift.UInt64, timestamp: Timestamp)
 	@inlinable public var debugDescription: Swift.String { get }
+}
+public struct FrameFrame: Sendable, CustomDebugStringConvertible {
+	public var timestamp: Timestamp
+	public var payload: Bytes
+	public var created: ClockInstant
+	@inlinable public init(timestamp: Timestamp, payload: Bytes, created: ClockInstant)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing Swift.Span<Swift.UInt8>) -> FrameFrame
 }
 public struct GroupInfo: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	public var start: Swift.UInt64
@@ -629,16 +641,6 @@ public struct GroupInfo: Sendable, CustomDebugStringConvertible, Hashable, Compa
 	@inlinable public static func > (a: GroupInfo, b: GroupInfo) -> Swift.Bool
 	@inlinable public static func >= (a: GroupInfo, b: GroupInfo) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-}
-public struct TrackDelay: Sendable, CustomDebugStringConvertible, Equatable {
-	public var min: RustDuration?
-	public var max: RustDuration?
-	@inlinable public init(min: RustDuration?, max: RustDuration?)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: TrackDelay, b: TrackDelay) -> Swift.Bool
-	@inlinable public static func `default`() -> TrackDelay
-	@inlinable public func withMin(_ min: RustDuration?) -> TrackDelay
-	@inlinable public func withMax(_ max: RustDuration?) -> TrackDelay
 }
 public struct TrackPosition: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -657,9 +659,11 @@ public struct TrackPosition: Sendable, CustomDebugStringConvertible, Hashable, C
 	@inlinable public static func group(_ group: Swift.UInt64) -> TrackPosition
 }
 public struct TrackRange: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
-	public var start: TrackAnchor
-	public var end: TrackAnchor?
-	@inlinable public init(start: TrackAnchor, end: TrackAnchor?)
+	public var start: TrackStart
+	public var end: Swift.UInt64?
+	public var priority: Swift.Int8
+	public var order: TrackOrder
+	@inlinable public init(start: TrackStart, end: Swift.UInt64?, priority: Swift.Int8, order: TrackOrder)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: TrackRange, b: TrackRange) -> Swift.Bool
 	@inlinable public static func < (a: TrackRange, b: TrackRange) -> Swift.Bool
@@ -667,8 +671,10 @@ public struct TrackRange: Sendable, CustomDebugStringConvertible, Hashable, Comp
 	@inlinable public static func > (a: TrackRange, b: TrackRange) -> Swift.Bool
 	@inlinable public static func >= (a: TrackRange, b: TrackRange) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func live() -> TrackRange
-	@inlinable public static func oldest() -> TrackRange
+	@inlinable public static func `default`() -> TrackRange
+	@inlinable public func withPriority(_ priority: Swift.Int8) -> TrackRange
+	@inlinable public func withOrder(_ order: TrackOrder) -> TrackRange
+	@inlinable public static var ALL: TrackRange { get }
 }
 public struct OriginCost: Sendable, CustomDebugStringConvertible, Equatable, Comparable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -693,6 +699,20 @@ public struct OriginPriority: Sendable, CustomDebugStringConvertible, Hashable, 
 	@inlinable public static func new(_ priority: Swift.Int8) -> OriginPriority
 	@inlinable public func value() -> Swift.Int8
 }
+public struct HangHealthLimitsF64: Sendable, CustomDebugStringConvertible, Equatable {
+	public var degraded: Swift.Double
+	public var unhealthy: Swift.Double
+	@inlinable public init(degraded: Swift.Double, unhealthy: Swift.Double)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangHealthLimitsF64, b: HangHealthLimitsF64) -> Swift.Bool
+}
+public struct HangHealthLimitsDuration: Sendable, CustomDebugStringConvertible, Equatable {
+	public var degraded: RustDuration
+	public var unhealthy: RustDuration
+	@inlinable public init(degraded: RustDuration, unhealthy: RustDuration)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangHealthLimitsDuration, b: HangHealthLimitsDuration) -> Swift.Bool
+}
 public struct HangCatalogAac: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	public var profile: Swift.UInt8
 	@inlinable public init(profile: Swift.UInt8)
@@ -703,9 +723,8 @@ public struct HangCatalogAac: Sendable, CustomStringConvertible, CustomDebugStri
 public struct HangCatalogClock: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: HangCatalogClock, b: HangCatalogClock) -> Swift.Bool
-	@inlinable public var wallGet: Timestamp { get }
-	@inlinable public mutating func wallSet(_ value: Timestamp)
 	@inlinable public static func new(_ wall: Timestamp) throws -> HangCatalogClock
+	@inlinable public func wall() -> Timestamp
 	@inlinable public func wallClock(_ pts: Timestamp) throws -> ClockWall
 }
 public struct HangCatalogPriorities: Sendable, CustomDebugStringConvertible, Equatable {
@@ -821,10 +840,11 @@ public struct HangContainerFrame: Sendable, CustomDebugStringConvertible {
 }
 public struct MuxContainerFrame: Sendable, CustomDebugStringConvertible {
 	public var timestamp: Timestamp
+	public var decode: Timestamp?
 	public var duration: Timestamp?
 	public var payload: Bytes
 	public var keyframe: Swift.Bool
-	@inlinable public init(timestamp: Timestamp, duration: Timestamp?, payload: Bytes, keyframe: Swift.Bool)
+	@inlinable public init(timestamp: Timestamp, decode: Timestamp?, duration: Timestamp?, payload: Bytes, keyframe: Swift.Bool)
 	@inlinable public var debugDescription: Swift.String { get }
 }
 public struct MuxContainerTimestampRewind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
@@ -835,19 +855,33 @@ public struct MuxContainerTimestampRewind: Sendable, CustomStringConvertible, Cu
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: MuxContainerTimestampRewind, b: MuxContainerTimestampRewind) -> Swift.Bool
 }
+public struct MuxContainerDelay: Sendable, CustomDebugStringConvertible, Equatable {
+	public var min: RustDuration?
+	public var max: RustDuration?
+	@inlinable public init(min: RustDuration?, max: RustDuration?)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: MuxContainerDelay, b: MuxContainerDelay) -> Swift.Bool
+	@inlinable public static func `default`() -> MuxContainerDelay
+	@inlinable public func withMin(_ min: RustDuration?) -> MuxContainerDelay
+	@inlinable public func withMax(_ max: RustDuration?) -> MuxContainerDelay
+	@inlinable public func subscription(_ subscription: consuming TrackSubscription) throws -> TrackSubscription
+	@inlinable public func update(_ current: borrowing TrackSubscription, _ subscription: consuming TrackSubscription) throws -> TrackSubscription
+}
 public struct MuxContainerPlayout: Sendable, CustomDebugStringConvertible, Equatable {
-	public var delay: TrackDelay
+	public var delay: MuxContainerDelay
 	public var warmup: RustDuration
-	@inlinable public init(delay: TrackDelay, warmup: RustDuration)
+	@inlinable public init(delay: MuxContainerDelay, warmup: RustDuration)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: MuxContainerPlayout, b: MuxContainerPlayout) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerPlayout
-	@inlinable public static func new(_ delay: TrackDelay, _ warmup: RustDuration) -> MuxContainerPlayout
+	@inlinable public static func new(_ delay: MuxContainerDelay, _ warmup: RustDuration) -> MuxContainerPlayout
 	@inlinable public func subscription(_ subscription: consuming TrackSubscription) throws -> TrackSubscription
-	@inlinable public func consumerContainer(_ track: consuming TrackSubscriber, _ format: consuming MuxCatalogHangContainer) throws -> MuxContainerConsumerContainer
+	@inlinable public func consumerHangWire(_ track: consuming TrackSubscriber, _ format: consuming MuxCatalogHangWire) throws -> MuxContainerConsumerHangWire
+	@inlinable public func consumerCtsWire(_ track: consuming TrackSubscriber, _ format: MuxContainerCtsWire) throws -> MuxContainerConsumerCtsWire
 	@inlinable public func consumerFmp4Wire(_ track: consuming TrackSubscriber, _ format: consuming MuxContainerFmp4Wire) throws -> MuxContainerConsumerFmp4Wire
 	@inlinable public func consumerLegacyWire(_ track: consuming TrackSubscriber, _ format: MuxContainerLegacyWire) throws -> MuxContainerConsumerLegacyWire
 	@inlinable public func consumerLocWire(_ track: consuming TrackSubscriber, _ format: MuxContainerLocWire) throws -> MuxContainerConsumerLocWire
+	@inlinable public func consumerRawWire(_ track: consuming TrackSubscriber, _ format: MuxContainerRawWire) throws -> MuxContainerConsumerRawWire
 }
 public struct MuxCodecFlacConfig: Sendable, CustomDebugStringConvertible, Equatable {
 	public var minBlockSize: Swift.UInt16
@@ -877,15 +911,6 @@ public struct MuxCodecH264Sps: Sendable, CustomDebugStringConvertible {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func parse(_ nal: borrowing Swift.Span<Swift.UInt8>) throws -> MuxCodecH264Sps
 }
-public struct MuxCodecH265VideoSignal: Sendable, CustomDebugStringConvertible, Equatable {
-	public var primaries: Swift.UInt8
-	public var transfer: Swift.UInt8
-	public var matrix: Swift.UInt8
-	public var fullRange: Swift.Bool
-	@inlinable public init(primaries: Swift.UInt8, transfer: Swift.UInt8, matrix: Swift.UInt8, fullRange: Swift.Bool)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MuxCodecH265VideoSignal, b: MuxCodecH265VideoSignal) -> Swift.Bool
-}
 public struct MuxCodecMp3Config: Sendable {
 	public var sampleRate: Swift.UInt32
 	public var channelCount: Swift.UInt32
@@ -900,6 +925,10 @@ public struct MuxCodecOpusMapping: Sendable, CustomDebugStringConvertible, Equat
 	@inlinable public func coupled() -> Swift.UInt8
 	@inlinable public func table() -> Bytes
 }
+public struct MuxContainerCtsWire: Sendable {
+	public var _0: MuxContainerKind
+	@inlinable public init(_ _0: MuxContainerKind)
+}
 public struct MuxContainerFmp4Fragment: Sendable, CustomDebugStringConvertible {
 	public var data: Bytes
 	public var independent: Swift.Bool
@@ -912,6 +941,17 @@ public struct MuxContainerLegacyWire: Sendable {
 	@inlinable public init(_ _0: MuxContainerKind)
 }
 public struct MuxContainerLocWire: Sendable {
+	public var _0: MuxContainerKind
+	@inlinable public init(_ _0: MuxContainerKind)
+}
+public struct MuxContainerMp4Chapter: Sendable, CustomDebugStringConvertible, Equatable {
+	public var time: Timestamp
+	public var title: Swift.String
+	@inlinable public init(time: Timestamp, title: Swift.String)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: MuxContainerMp4Chapter, b: MuxContainerMp4Chapter) -> Swift.Bool
+}
+public struct MuxContainerRawWire: Sendable {
 	public var _0: MuxContainerKind
 	@inlinable public init(_ _0: MuxContainerKind)
 }
@@ -934,6 +974,16 @@ public struct RustlsCryptoHpkeHpkePublicKey: Sendable, CustomDebugStringConverti
 	@inlinable public init(_ _0: Bytes)
 	@inlinable public var debugDescription: Swift.String { get }
 }
+public struct IoErrorKind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable, Comparable {
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func < (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func <= (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func > (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public static func >= (a: IoErrorKind, b: IoErrorKind) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
 public enum EncodeError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	case boundsExceeded
 	case tooLarge
@@ -945,14 +995,14 @@ public enum EncodeError: Sendable, CustomStringConvertible, CustomDebugStringCon
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
-public enum InvalidPattern: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
+public enum InvalidPrefix: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
+	case wildcard(Swift.String)
 	case emptySegment
 	case invalidSegment(Swift.String)
-	case multipleGlobstars
 	case tooManySegments
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: InvalidPattern, b: InvalidPattern) -> Swift.Bool
+	@inlinable public static func == (a: InvalidPrefix, b: InvalidPrefix) -> Swift.Bool
 }
 public enum SessionError: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case cancel
@@ -979,6 +1029,7 @@ public enum StreamError: Sendable, CustomStringConvertible, CustomDebugStringCon
 	case `internal`
 	case cancel
 	case deliveryTimeout
+	case notSupported
 	case controlTimeout
 	case goingAway
 	case tooFarBehind
@@ -991,6 +1042,7 @@ public enum StreamError: Sendable, CustomStringConvertible, CustomDebugStringCon
 	case frameTooLarge
 	case groupTooLarge
 	case timestampMismatch
+	case skip
 	case unauthorized
 	case app(Swift.UInt16)
 	case unknown(Swift.UInt32)
@@ -1006,22 +1058,6 @@ public enum Retry: Sendable, CustomDebugStringConvertible, Equatable {
 	case never
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Retry, b: Retry) -> Swift.Bool
-}
-public enum IntersectionError: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
-	case tooManyPatterns
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: IntersectionError, b: IntersectionError) -> Swift.Bool
-}
-public enum Segment: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
-	case literal(Swift.String)
-	case wildcard
-	case partial(prefix: Swift.String, suffix: Swift.String)
-	case globstar
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: Segment, b: Segment) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
 public enum ClockMissedTickBehavior: Sendable, CustomDebugStringConvertible, Equatable {
 	case burst
@@ -1046,13 +1082,6 @@ public enum TokioRestart: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func == (a: TokioRestart, b: TokioRestart) -> Swift.Bool
 	@inlinable public static func `default`() -> TokioRestart
 }
-public enum TokioStatus: Sendable, CustomDebugStringConvertible, Equatable {
-	case connected
-	case disconnected
-	case migrating
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: TokioStatus, b: TokioStatus) -> Swift.Bool
-}
 public enum TokioTransport: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	case quic
 	case webSocket
@@ -1070,6 +1099,7 @@ public enum PathError: Sendable, CustomStringConvertible, CustomDebugStringConve
 	case tooLong
 	case emptySegment
 	case invalidEscape
+	case tooDeep
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: PathError, b: PathError) -> Swift.Bool
@@ -1154,7 +1184,6 @@ public enum StatsRouteClose: Sendable, CustomDebugStringConvertible, Equatable {
 	case malformed
 	case role
 	case unasked
-	case regressed
 	case other
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: StatsRouteClose, b: StatsRouteClose) -> Swift.Bool
@@ -1191,6 +1220,13 @@ public enum TransportLimitsError: Sendable, CustomStringConvertible, CustomDebug
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: TransportLimitsError, b: TransportLimitsError) -> Swift.Bool
 }
+public enum TransportLiveness: Sendable, CustomDebugStringConvertible, Equatable {
+	case live
+	case stale
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: TransportLiveness, b: TransportLiveness) -> Swift.Bool
+	@inlinable public static func `default`() -> TransportLiveness
+}
 public enum TransportCloseKind: Sendable, CustomDebugStringConvertible, Equatable {
 	case transport
 	case idleTimeout
@@ -1215,25 +1251,30 @@ public enum TrackCompression: Sendable, CustomDebugStringConvertible, Hashable {
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> TrackCompression
 }
-public enum TrackAnchor: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
-	case relative(Swift.UInt64)
-	case oldest
-	case time(Swift.UInt64)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: TrackAnchor, b: TrackAnchor) -> Swift.Bool
-	@inlinable public static func < (a: TrackAnchor, b: TrackAnchor) -> Swift.Bool
-	@inlinable public static func <= (a: TrackAnchor, b: TrackAnchor) -> Swift.Bool
-	@inlinable public static func > (a: TrackAnchor, b: TrackAnchor) -> Swift.Bool
-	@inlinable public static func >= (a: TrackAnchor, b: TrackAnchor) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
-}
-public enum TrackOrder: Sendable, CustomDebugStringConvertible, Hashable {
+public enum TrackOrder: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	case ascending
 	case descending
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: TrackOrder, b: TrackOrder) -> Swift.Bool
+	@inlinable public static func < (a: TrackOrder, b: TrackOrder) -> Swift.Bool
+	@inlinable public static func <= (a: TrackOrder, b: TrackOrder) -> Swift.Bool
+	@inlinable public static func > (a: TrackOrder, b: TrackOrder) -> Swift.Bool
+	@inlinable public static func >= (a: TrackOrder, b: TrackOrder) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> TrackOrder
+}
+public enum TrackStart: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
+	case oldest
+	case time(Swift.UInt64)
+	case live(min: RustDuration?, max: RustDuration?)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: TrackStart, b: TrackStart) -> Swift.Bool
+	@inlinable public static func < (a: TrackStart, b: TrackStart) -> Swift.Bool
+	@inlinable public static func <= (a: TrackStart, b: TrackStart) -> Swift.Bool
+	@inlinable public static func > (a: TrackStart, b: TrackStart) -> Swift.Bool
+	@inlinable public static func >= (a: TrackStart, b: TrackStart) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public static var LATEST: TrackStart { get }
 }
 public enum OriginLink: Sendable, CustomDebugStringConvertible, Hashable {
 	case local
@@ -1252,6 +1293,46 @@ public enum OriginRouteKind: Sendable, CustomDebugStringConvertible, Equatable {
 	case restart
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: OriginRouteKind, b: OriginRouteKind) -> Swift.Bool
+}
+public enum HangHealthVerdict: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
+	case unknown
+	case healthy
+	case degraded
+	case unhealthy
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangHealthVerdict, b: HangHealthVerdict) -> Swift.Bool
+	@inlinable public static func < (a: HangHealthVerdict, b: HangHealthVerdict) -> Swift.Bool
+	@inlinable public static func <= (a: HangHealthVerdict, b: HangHealthVerdict) -> Swift.Bool
+	@inlinable public static func > (a: HangHealthVerdict, b: HangHealthVerdict) -> Swift.Bool
+	@inlinable public static func >= (a: HangHealthVerdict, b: HangHealthVerdict) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public static func `default`() -> HangHealthVerdict
+}
+public enum HangHealthRole: Sendable, CustomDebugStringConvertible, Hashable {
+	case publisher
+	case viewer
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangHealthRole, b: HangHealthRole) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
+public enum HangHealthReset: Sendable, CustomDebugStringConvertible, Hashable {
+	case decrease
+	case replaced
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangHealthReset, b: HangHealthReset) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
+public enum HangHealthInput: Sendable, CustomDebugStringConvertible, Hashable {
+	case rtt
+	case loss
+	case headroom
+	case skipped
+	case late
+	case errors
+	case stalled
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangHealthInput, b: HangHealthInput) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
 public enum HangCatalogAudioCodec: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case aac(HangCatalogAac)
@@ -1354,6 +1435,14 @@ public enum HangCatalogStereo: Sendable, CustomStringConvertible, CustomDebugStr
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: HangCatalogStereo, b: HangCatalogStereo) -> Swift.Bool
 }
+public enum HangCatalogOrientation: Sendable, CustomDebugStringConvertible, Hashable {
+	case landscape
+	case portrait
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: HangCatalogOrientation, b: HangCatalogOrientation) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public static func of(_ width: Swift.UInt32, _ height: Swift.UInt32) -> HangCatalogOrientation?
+}
 public enum MuxCatalogCatalogFormat: Sendable, CustomDebugStringConvertible, Hashable {
 	case hang
 	case msf
@@ -1371,12 +1460,6 @@ public enum MuxContainerKind: Sendable, CustomDebugStringConvertible, Equatable 
 	case data
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: MuxContainerKind, b: MuxContainerKind) -> Swift.Bool
-}
-public enum MuxContainerRead: Sendable, CustomDebugStringConvertible {
-	case frame(group: Swift.UInt64, frame: MuxContainerFrame)
-	case gap(timestamp: Timestamp, duration: Timestamp)
-	case end(group: Swift.UInt64, end: Timestamp)
-	@inlinable public var debugDescription: Swift.String { get }
 }
 public enum MuxContainerReorderError: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case depth(reorder: Swift.UInt8, max: Swift.UInt32, codec: Swift.String)
@@ -1398,6 +1481,7 @@ public enum MuxImportAudioFormat: Sendable, CustomStringConvertible, CustomDebug
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: MuxImportAudioFormat, b: MuxImportAudioFormat) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func trackSuffix() -> Swift.String
 }
 public enum MuxImportContainerFormat: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	case fmp4
@@ -1430,9 +1514,9 @@ public enum MuxImportKind: Sendable, CustomDebugStringConvertible, Hashable {
 }
 public enum MuxImportVideoFormat: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	case avc1
-	case avc3
+	case h264
 	case hvc1
-	case hev1
+	case h265
 	case av01
 	case vp8
 	case vp9
@@ -1440,6 +1524,7 @@ public enum MuxImportVideoFormat: Sendable, CustomStringConvertible, CustomDebug
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: MuxImportVideoFormat, b: MuxImportVideoFormat) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func trackSuffix() -> Swift.String
 }
 public enum MuxRateTarget: Sendable, CustomDebugStringConvertible, Equatable {
 	case enabled(BandwidthRate)
@@ -1462,13 +1547,6 @@ public enum TransportMemoryError: Sendable, CustomStringConvertible, CustomDebug
 	case closed
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-}
-public enum TransportPollAcked: Sendable, CustomDebugStringConvertible, Equatable {
-	case delivered
-	case unsupported
-	case sent
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: TransportPollAcked, b: TransportPollAcked) -> Swift.Bool
 }
 public enum MuxCatalogMsfError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	case unresolvableNamespace(name: Swift.String, namespace: Swift.String)
@@ -1499,6 +1577,29 @@ public enum MuxCodecFlacError: Sendable, CustomStringConvertible, CustomDebugStr
 	case short
 	case invalidMarker
 	case missingStreamInfo
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+}
+public enum MuxCodecLegacyError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+	case ac3HeaderTooShort
+	case ac3MissingSyncWord
+	case ac3InvalidFrameSizeCode
+	case ac3UnsupportedBsid(Swift.UInt8)
+	case ac3ReservedSampleRate
+	case eac3HeaderTooShort
+	case eac3MissingSyncWord
+	case eac3NotEac3Bsid(Swift.UInt8)
+	case eac3ReservedStreamType
+	case eac3DependentSubstream
+	case eac3AdditionalSubstream(Swift.UInt8)
+	case eac3FrameShorterThanHeader(Swift.UInt)
+	case eac3ReservedSampleRate
+	case mp2HeaderTooShort
+	case mp2MissingSync
+	case mp2ReservedVersion
+	case mp2NotLayerIi
+	case mp2ReservedSampleRate
+	case mp2InvalidBitrate
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
@@ -1601,6 +1702,7 @@ public enum MoqTokioAcceptFailure: Sendable, CustomStringConvertible, CustomDebu
 	@inlinable public static func == (a: MoqTokioAcceptFailure, b: MoqTokioAcceptFailure) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var ALL: [MoqTokioAcceptFailure] { get }
+	@inlinable public static func classify(_ err: IoError) -> MoqTokioAcceptFailure
 	@inlinable public func asStr() -> Swift.String
 }
 public enum MoqTokioRedirect: Sendable, CustomDebugStringConvertible, Equatable {
@@ -1611,11 +1713,11 @@ public enum MoqTokioRedirect: Sendable, CustomDebugStringConvertible, Equatable 
 	@inlinable public static func == (a: MoqTokioRedirect, b: MoqTokioRedirect) -> Swift.Bool
 	@inlinable public static func `default`() -> MoqTokioRedirect
 }
-public enum MoqQuicRate: Sendable, CustomDebugStringConvertible, Equatable {
+public enum KuicRate: Sendable, CustomDebugStringConvertible, Equatable {
 	case unlimited
 	case bytesPerSecond(NonZero<Swift.UInt64>)
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MoqQuicRate, b: MoqQuicRate) -> Swift.Bool
+	@inlinable public static func == (a: KuicRate, b: KuicRate) -> Swift.Bool
 }
 public enum MoqTokioConnectError: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case emptyAddresses
@@ -1648,35 +1750,23 @@ public enum RustlsClientTls12Resumption: Sendable, CustomDebugStringConvertible,
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: RustlsClientTls12Resumption, b: RustlsClientTls12Resumption) -> Swift.Bool
 }
-public enum MoqQuicConnectionMuxVersion: Sendable, CustomDebugStringConvertible, Hashable {
-	case qMux00
-	case qMux01
-	case qMux02
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MoqQuicConnectionMuxVersion, b: MoqQuicConnectionMuxVersion) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static var ALL: [MoqQuicConnectionMuxVersion] { get }
-	@inlinable public func usesRecords() -> Swift.Bool
-	@inlinable public func alpn() -> Swift.String
-	@inlinable public func prefix() -> Swift.String
-}
-public enum MoqSockDemuxDiscard: Sendable, CustomDebugStringConvertible, Equatable {
+public enum KuicSockDemuxDiscard: Sendable, CustomDebugStringConvertible, Equatable {
 	case stun
 	case unknown
 	case unclaimed
 	case overflow
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MoqSockDemuxDiscard, b: MoqSockDemuxDiscard) -> Swift.Bool
-	@inlinable public static var ALL: [MoqSockDemuxDiscard] { get }
+	@inlinable public static func == (a: KuicSockDemuxDiscard, b: KuicSockDemuxDiscard) -> Swift.Bool
+	@inlinable public static var ALL: [KuicSockDemuxDiscard] { get }
 	@inlinable public func asStr() -> Swift.String
 }
-public enum MoqSockUdpEcnCodepoint: Sendable, CustomDebugStringConvertible, Equatable {
+public enum KuicSockUdpEcnCodepoint: Sendable, CustomDebugStringConvertible, Equatable {
 	case ect0
 	case ect1
 	case ce
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MoqSockUdpEcnCodepoint, b: MoqSockUdpEcnCodepoint) -> Swift.Bool
-	@inlinable public static func fromBits(_ x: Swift.UInt8) -> MoqSockUdpEcnCodepoint?
+	@inlinable public static func == (a: KuicSockUdpEcnCodepoint, b: KuicSockUdpEcnCodepoint) -> Swift.Bool
+	@inlinable public static func fromBits(_ x: Swift.UInt8) -> KuicSockUdpEcnCodepoint?
 }
 public enum Level: Sendable, CustomStringConvertible, Hashable, Comparable {
 	case error
@@ -1703,6 +1793,7 @@ public struct Waiter: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> Waiter
 	@inlinable public static func new(_ waker: @escaping @Sendable () -> Void) -> Waiter
 	@inlinable public static func noop() -> Waiter
+	@inlinable public func isNoop() throws -> Swift.Bool
 	@inlinable public func register(_ list: inout WaiterList) throws
 	@inlinable public func waker() throws -> @Sendable () -> Void
 	@inlinable public func context() throws -> @Sendable () -> Void
@@ -1727,17 +1818,17 @@ public struct Driver: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public mutating func poll(_ now: ClockInstant, _ waiter: borrowing Waiter) throws -> ClockInstant?
 }
-public struct Instance: ~Copyable, @unchecked Sendable {
+public struct Identity: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Instance
-	@inlinable public static func == (a: borrowing Instance, b: borrowing Instance) throws -> Swift.Bool
-	@inlinable public static func < (a: borrowing Instance, b: borrowing Instance) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Instance, b: borrowing Instance) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing Instance, b: borrowing Instance) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Instance, b: borrowing Instance) throws -> Swift.Bool
+	@inlinable public func clone() throws -> Identity
+	@inlinable public static func == (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
-	@inlinable public static func random() -> Instance
+	@inlinable public static func random() -> Identity
 	@inlinable public func asStr() throws -> Swift.String
 	@inlinable public func isMinted() throws -> Swift.Bool
 }
@@ -1766,52 +1857,41 @@ public struct Path: ~Copyable, @unchecked Sendable {
 	@inlinable public func tryResolve(_ rel: borrowing PathRelative) throws -> Path?
 	@inlinable public func relative(_ base: borrowing Path) throws -> PathRelative?
 }
-public struct Pattern: ~Copyable, @unchecked Sendable {
+public struct Prefix: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Pattern
-	@inlinable public static func == (a: borrowing Pattern, b: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public static func < (a: borrowing Pattern, b: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Pattern, b: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing Pattern, b: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Pattern, b: borrowing Pattern) throws -> Swift.Bool
+	@inlinable public func clone() throws -> Prefix
+	@inlinable public static func == (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
-	@inlinable public static func `default`() -> Pattern
-	@inlinable public static func new(_ segments: [Segment]) throws -> Pattern
-	@inlinable public static func all() -> Pattern
-	@inlinable public static func literal(_ path: Swift.String) throws -> Pattern
-	@inlinable public static func subtree(_ path: Swift.String) throws -> Pattern
+	@inlinable public static func `default`() -> Prefix
+	@inlinable public static func all() -> Prefix
 	@inlinable public func asStr() throws -> Swift.String
-	@inlinable public func segments() throws -> [Segment]
-	@inlinable public func head() throws -> Swift.String
-	@inlinable public func isLiteral() throws -> Swift.Bool
-	@inlinable public func asPrefix() throws -> Swift.String?
-	@inlinable public func hasGlobstar() throws -> Swift.Bool
+	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public func matches(_ path: Swift.String) throws -> Swift.Bool
-	@inlinable public func contains(_ other: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public func overlaps(_ other: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public func specificity() throws -> Specificity
-	@inlinable public func rebase(_ root: Swift.String) throws -> Patterns
-	@inlinable public func intersect(_ other: borrowing Pattern) throws -> Patterns
-	@inlinable public func captures(_ matched: borrowing Pattern) throws -> UniqueArray<Pattern>?
-	@inlinable public func rooted(_ root: Swift.String) throws -> Pattern
+	@inlinable public func overlaps(_ path: Swift.String) throws -> Swift.Bool
+	@inlinable public func rooted(_ root: Swift.String) throws -> Prefix
+	@inlinable public func rebase(_ root: Swift.String) throws -> Prefix?
 }
-public struct Patterns: ~Copyable, @unchecked Sendable {
+public struct Prefixes: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Patterns
-	@inlinable public static func == (a: borrowing Patterns, b: borrowing Patterns) throws -> Swift.Bool
+	@inlinable public func clone() throws -> Prefixes
+	@inlinable public static func == (a: borrowing Prefixes, b: borrowing Prefixes) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
-	@inlinable public static func `default`() -> Patterns
-	@inlinable public static func new() -> Patterns
-	@inlinable public mutating func insert(_ pattern: consuming Pattern) throws -> Swift.Bool
+	@inlinable public static func `default`() -> Prefixes
+	@inlinable public static func new() -> Prefixes
+	@inlinable public static func all() -> Prefixes
+	@inlinable public mutating func insert(_ prefix: consuming Prefix) throws -> Swift.Bool
 	@inlinable public func matches(_ path: Swift.String) throws -> Swift.Bool
-	@inlinable public func contains(_ pattern: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public func covers(_ other: borrowing Patterns) throws -> Swift.Bool
-	@inlinable public func overlaps(_ pattern: borrowing Pattern) throws -> Swift.Bool
-	@inlinable public func intersect(_ other: borrowing Patterns) throws -> Patterns
-	@inlinable public func rebase(_ root: Swift.String) throws -> Patterns
-	@inlinable public func rooted(_ root: Swift.String) throws -> Patterns
-	@inlinable public func iter() throws -> UniqueArray<Pattern>
+	@inlinable public func covers(_ other: borrowing Prefixes) throws -> Swift.Bool
+	@inlinable public func overlaps(_ path: Swift.String) throws -> Swift.Bool
+	@inlinable public func intersect(_ other: borrowing Prefixes) throws -> Prefixes
+	@inlinable public func rebase(_ root: Swift.String) throws -> Prefixes
+	@inlinable public func rooted(_ root: Swift.String) throws -> Prefixes
+	@inlinable public func iter() throws -> UniqueArray<Prefix>
 	@inlinable public func len() throws -> Swift.UInt
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
@@ -1830,10 +1910,9 @@ public struct Server: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withTimeout(_ timeout: RustDuration?) throws -> Server
 	@inlinable public func deadline(_ arrived: ClockInstant) throws -> ClockInstant?
 	@inlinable public consuming func withReceiveWindow(_ window: NonZero<Swift.UInt64>) throws -> Server
-	@inlinable nonisolated(nonsending) public func acceptMemorySession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
-	@inlinable nonisolated(nonsending) public func acceptQmuxSession(_ now: ClockInstant, _ session: consuming QmuxSession) async throws -> TupleSessionDriver
-	@inlinable nonisolated(nonsending) public func handshakeMemorySession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> ServerHandshake
-	@inlinable nonisolated(nonsending) public func handshakeQmuxSession(_ now: ClockInstant, _ session: consuming QmuxSession) async throws -> ServerHandshake
+	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> Server
+	@inlinable nonisolated(nonsending) public func acceptSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
+	@inlinable nonisolated(nonsending) public func handshakeSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> ServerHandshake
 }
 public struct Session: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1851,6 +1930,9 @@ public struct Session: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public func closed() async throws -> Error
 	@inlinable public func goaway(_ goaway: consuming GoawayGoaway) throws
 	@inlinable public func draining() throws -> GoawayConsumer
+	@inlinable nonisolated(nonsending) public func idle() async throws
+	@inlinable public func liveness() throws -> TransportLiveness?
+	@inlinable nonisolated(nonsending) public func livenessChanged(_ last: TransportLiveness) async throws -> TransportLiveness?
 	@inlinable public func auth() throws -> AuthHandle
 }
 public struct Client: ~Copyable, @unchecked Sendable {
@@ -1872,8 +1954,7 @@ public struct Client: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withImplementation(_ implementation: Swift.String) throws -> Client
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> Client
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws -> Client
-	@inlinable nonisolated(nonsending) public func connectMemorySession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
-	@inlinable nonisolated(nonsending) public func connectQmuxSession(_ now: ClockInstant, _ session: consuming QmuxSession) async throws -> TupleSessionDriver
+	@inlinable nonisolated(nonsending) public func connectSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
 }
 public final class Error: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
@@ -1901,22 +1982,11 @@ public struct Versions: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Versions
 	@inlinable public static func `default`() -> Versions
-	@inlinable public static func all() -> Versions
 	@inlinable public func alpns() throws -> [Swift.String]
 	@inlinable public func filter(_ other: borrowing Versions) throws -> Versions?
 	@inlinable public func select(_ version: Version) throws -> Version?
 	@inlinable public func contains(_ version: Version) throws -> Swift.Bool
 	@inlinable public func iter() throws -> [Version]
-}
-public final class Specificity: @unchecked Sendable, CustomDebugStringConvertible, Hashable, Comparable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Specificity
-	@inlinable public static func == (a: Specificity, b: Specificity) -> Swift.Bool
-	@inlinable public static func < (a: Specificity, b: Specificity) -> Swift.Bool
-	@inlinable public static func <= (a: Specificity, b: Specificity) -> Swift.Bool
-	@inlinable public static func > (a: Specificity, b: Specificity) -> Swift.Bool
-	@inlinable public static func >= (a: Specificity, b: Specificity) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
 public struct ClockClock: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1925,6 +1995,7 @@ public struct ClockClock: ~Copyable, @unchecked Sendable {
 	@inlinable public static func current() -> ClockClock
 	@inlinable public func now() -> ClockInstant
 	@inlinable public func wall() -> ClockWall
+	@inlinable public func suspended() -> RustDuration
 }
 #if compiler(>=6.4)
 extension ClockClock: Equatable {}
@@ -1957,8 +2028,11 @@ public struct ClockManual: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> ClockManual
 	@inlinable public func now() throws -> ClockInstant
 	@inlinable public func wall() throws -> ClockWall
+	@inlinable public func suspended() throws -> RustDuration
 	@inlinable public mutating func advance(_ duration: RustDuration) throws
 	@inlinable public mutating func stepWall(_ wall: ClockWall) throws
+	@inlinable public mutating func setDrift(_ ppm: Swift.Int32) throws
+	@inlinable public mutating func suspend(_ duration: RustDuration) throws
 }
 public struct ClockRng: ~Copyable {}
 public struct ClockInterval: ~Copyable, @unchecked Sendable {
@@ -2016,11 +2090,11 @@ public struct HangCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public func toVec() throws -> Bytes
 	@inlinable public func toWriter(_ writer: Bytes) throws
 }
-public struct HangCatalogExtra: ~Copyable, @unchecked Sendable {
+public struct HangCatalog_Extra: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> HangCatalogExtra
-	@inlinable public static func == (a: borrowing HangCatalogExtra, b: borrowing HangCatalogExtra) throws -> Swift.Bool
-	@inlinable public static func `default`() -> HangCatalogExtra
+	@inlinable public func clone() throws -> HangCatalog_Extra
+	@inlinable public static func == (a: borrowing HangCatalog_Extra, b: borrowing HangCatalog_Extra) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangCatalog_Extra
 	@inlinable public func videoGet() throws -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws
 	@inlinable public func audioGet() throws -> HangCatalogAudio
@@ -2039,14 +2113,14 @@ public struct HangCatalogExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
 	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
 	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
-	@inlinable public func extGet() throws -> MuxCatalogHangExtra
-	@inlinable public mutating func extSet(_ value: consuming MuxCatalogHangExtra) throws
+	@inlinable public func extGet() throws -> HangCatalog_Extra_
+	@inlinable public mutating func extSet(_ value: consuming HangCatalog_Extra_) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws
 	@inlinable public func checkRenditions() throws
 	@inlinable public func withoutExt() throws -> HangCatalog
-	@inlinable public static func fromSlice(_ v: borrowing Swift.Span<Swift.UInt8>) throws -> HangCatalogExtra
-	@inlinable public static func fromReader(_ reader: borrowing Swift.Span<Swift.UInt8>) throws -> HangCatalogExtra
+	@inlinable public static func fromSlice(_ v: borrowing Swift.Span<Swift.UInt8>) throws -> HangCatalog_Extra
+	@inlinable public static func fromReader(_ reader: borrowing Swift.Span<Swift.UInt8>) throws -> HangCatalog_Extra
 	@inlinable public func toJson() throws -> Swift.String
 	@inlinable public func toVec() throws -> Bytes
 	@inlinable public func toWriter(_ writer: Bytes) throws
@@ -2149,20 +2223,12 @@ public struct MuxSource: ~Copyable, @unchecked Sendable {
 	@inlinable public func resolveReference(rel: borrowing PathRelative) throws -> Path?
 	@inlinable nonisolated(nonsending) public func resolve() async throws -> BroadcastConsumer
 	@inlinable nonisolated(nonsending) public func resolve(rel: borrowing PathRelative) async throws -> BroadcastConsumer
-	@inlinable nonisolated(nonsending) public func resolve(instance: borrowing Instance) async throws -> BroadcastConsumer
-	@inlinable nonisolated(nonsending) public func resolve(rel: borrowing PathRelative, instance: borrowing Instance) async throws -> BroadcastConsumer
 	@inlinable public func bind() throws -> MuxBinding
 	@inlinable public func bind(rel: borrowing PathRelative) throws -> MuxBinding
-	@inlinable public func bind(instance: borrowing Instance) throws -> MuxBinding
-	@inlinable public func bind(rel: borrowing PathRelative, instance: borrowing Instance) throws -> MuxBinding
 	@inlinable nonisolated(nonsending) public func subscribeTrack(_ name: Swift.String) async throws -> TrackSubscriber
 	@inlinable nonisolated(nonsending) public func subscribeTrack(rel: borrowing PathRelative, _ name: Swift.String) async throws -> TrackSubscriber
-	@inlinable nonisolated(nonsending) public func subscribeTrack(instance: borrowing Instance, _ name: Swift.String) async throws -> TrackSubscriber
-	@inlinable nonisolated(nonsending) public func subscribeTrack(rel: borrowing PathRelative, instance: borrowing Instance, _ name: Swift.String) async throws -> TrackSubscriber
-	@inlinable public func follow() throws -> MuxFollowInstances
-	@inlinable public func follow(rel: borrowing PathRelative) throws -> MuxFollowInstances
-	@inlinable public func follow(instance: borrowing Instance) throws -> MuxFollowInstances
-	@inlinable public func follow(rel: borrowing PathRelative, instance: borrowing Instance) throws -> MuxFollowInstances
+	@inlinable public func follow() throws -> MuxFollowIdentities
+	@inlinable public func follow(rel: borrowing PathRelative) throws -> MuxFollowIdentities
 }
 public final class MuxError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
@@ -2207,22 +2273,38 @@ public struct TokioClient: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withSubscriber(_ subscribe: consuming OriginProducer) throws -> TokioClient
 	@inlinable public consuming func withLimits(_ limits: SessionLimits) throws -> TokioClient
 	@inlinable public consuming func withStats(_ stats: consuming StatsSession) throws -> TokioClient
-	@inlinable public consuming func withCost(_ cost: Swift.UInt64) throws -> TokioClient
+	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> TokioClient
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws -> TokioClient
 	@inlinable public consuming func withToken(_ token: SetupToken) throws -> TokioClient
+	@inlinable public consuming func withTokens(_ tokens: consuming UniqueArray<AuthToken>) throws -> TokioClient
+	@inlinable public consuming func withDials(_ dials: consuming ReconnectDialsError) throws -> TokioClient
 	@inlinable public consuming func withReconnect(_ reconnect: Swift.Bool) throws -> TokioClient
 	@inlinable public consuming func withRestart(_ restart: TokioRestart) throws -> TokioClient
-	@inlinable public func connect(_ addrs: consuming MoqTokioAddrs) throws -> TokioConnection
+	@inlinable public func connect(_ addrs: consuming MoqTokioAddrs) throws -> TokioConnecting
 	@inlinable nonisolated(nonsending) public consuming func close() async throws
-	@inlinable public consuming func publish(_ origin: consuming OriginConsumer) throws -> TokioConnection?
-	@inlinable public consuming func consume(_ origin: consuming OriginProducer) throws -> TokioConnection?
+	@inlinable public consuming func publish(_ origin: consuming OriginConsumer) throws -> TokioConnecting?
+	@inlinable public consuming func consume(_ origin: consuming OriginProducer) throws -> TokioConnecting?
+}
+public struct TokioConnecting: ~Copyable, @unchecked Sendable {
+	@inlinable public func clone() -> TokioConnecting
+	@inlinable nonisolated(nonsending) public func pollEstablished() async throws -> TokioConnection
+	@inlinable public func abort(_ err: Error) throws
+	@inlinable nonisolated(nonsending) public func close() async throws
+	@inlinable public func monitor() -> TokioConnectionMonitor
+	@inlinable public func allocator() -> BandwidthAllocator
+	@inlinable public func sendBandwidth() -> BandwidthConsumer
+	@inlinable public func recvBandwidth() -> BandwidthConsumer
+	@inlinable public func viewers() -> BandwidthViewers
+	@inlinable public func tokens() -> AuthTokens
+	@inlinable public func auth() -> AuthHandle
 }
 public struct TokioConnection: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> TokioConnection
 	@inlinable public func abort(_ err: Error) throws
 	@inlinable nonisolated(nonsending) public consuming func close() async throws
-	@inlinable nonisolated(nonsending) public consuming func established() async throws -> TokioConnection
-	@inlinable nonisolated(nonsending) public mutating func status() async throws -> TokioStatus
+	@inlinable public func hold() throws -> MoqTokioHold
+	@inlinable nonisolated(nonsending) public consuming func drain(_ timeout: RustDuration) async throws
 	@inlinable public func connected() throws -> Swift.Bool
 	@inlinable public func connects() throws -> Swift.UInt64
 	@inlinable public func version() throws -> Version?
@@ -2237,13 +2319,13 @@ public struct TokioConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public func tokens() throws -> AuthTokens
 	@inlinable public func monitor() throws -> TokioConnectionMonitor
 }
-public final class TokioError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class TokioError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioError
-	@inlinable public func connectError() -> TokioConnectError?
-	@inlinable public func isAuth() -> Swift.Bool
-	@inlinable public func status() -> Swift.UInt16?
+	@inlinable public func clone() throws -> TokioError
+	@inlinable public func connectError() throws -> TokioConnectError?
+	@inlinable public func isAuth() throws -> Swift.Bool
+	@inlinable public func status() throws -> Swift.UInt16?
 }
 public struct TokioLog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2263,7 +2345,7 @@ public struct TokioServer: ~Copyable, @unchecked Sendable {
 	@inlinable public func acceptHealth() throws -> UniqueArray<MoqTokioAcceptHealth>
 	@inlinable nonisolated(nonsending) public consuming func bind() async throws -> TokioServerListener
 	@inlinable nonisolated(nonsending) public consuming func listen() async throws -> TokioServerListener
-	@inlinable public func localAddr() throws -> SocketAddr
+	@inlinable public func localAddr() throws -> SocketAddr?
 	@inlinable public func websocketLocalAddr() throws -> SocketAddr?
 }
 public struct AuthWatch: ~Copyable, @unchecked Sendable {
@@ -2289,12 +2371,12 @@ public struct AuthGrant: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> AuthGrant
 	@inlinable public static func == (a: borrowing AuthGrant, b: borrowing AuthGrant) throws -> Swift.Bool
 	@inlinable public static func `default`() -> AuthGrant
-	@inlinable public func publishGet() throws -> Patterns
-	@inlinable public mutating func publishSet(_ value: consuming Patterns) throws
-	@inlinable public func subscribeGet() throws -> Patterns
-	@inlinable public mutating func subscribeSet(_ value: consuming Patterns) throws
-	@inlinable public var expiresGet: ClockInstant? { get }
-	@inlinable public mutating func expiresSet(_ value: ClockInstant?) throws
+	@inlinable public func publishGet() throws -> Prefixes
+	@inlinable public mutating func publishSet(_ value: consuming Prefixes) throws
+	@inlinable public func subscribeGet() throws -> Prefixes
+	@inlinable public mutating func subscribeSet(_ value: consuming Prefixes) throws
+	@inlinable public var expiresGet: ClockWall? { get }
+	@inlinable public mutating func expiresSet(_ value: ClockWall?) throws
 	@inlinable public static func all() -> AuthGrant
 }
 public struct AuthHandle: ~Copyable, @unchecked Sendable {
@@ -2399,6 +2481,19 @@ public final class ReconnectConfig: @unchecked Sendable {
 	@inlinable public var pinnedGet: Swift.Bool { get }
 	@inlinable public func pinnedSet(_ value: Swift.Bool) throws
 }
+public struct ReconnectDialError: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func url() throws -> Url
+	@inlinable public func failure() throws -> TokioError?
+	@inlinable public consuming func present(_ tokens: consuming UniqueArray<AuthToken>) throws
+	@inlinable public consuming func fail(_ err: TokioError) throws
+}
+public struct ReconnectDialsError: ~Copyable, @unchecked Sendable {
+	@inlinable public func clone() throws -> ReconnectDialsError
+	@inlinable public static func `default`() -> ReconnectDialsError
+	@inlinable public static func new() -> ReconnectDialsError
+	@inlinable nonisolated(nonsending) public func next() async throws -> ReconnectDialError?
+}
 public struct ServerHandshake: ~Copyable, @unchecked Sendable {
 	@inlinable public func path() throws -> Swift.String
 	@inlinable public func role() throws -> SetupRole?
@@ -2413,21 +2508,11 @@ public struct ServerHandshake: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws -> ServerHandshake
 	@inlinable public consuming func withStats(_ stats: consuming StatsSession) throws -> ServerHandshake
 	@inlinable public consuming func withLimits(_ limits: SessionLimits) throws -> ServerHandshake
+	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> ServerHandshake
 	@inlinable public consuming func withReceiveWindow(_ window: NonZero<Swift.UInt64>) throws -> ServerHandshake
 	@inlinable nonisolated(nonsending) public mutating func expired() async throws
 	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> TupleSessionDriver
 	@inlinable public consuming func close(_ err: Error) throws
-}
-public struct ServerAdmission: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> ServerAdmission
-	@inlinable public static func `default`() -> ServerAdmission
-	@inlinable public func enter() throws -> ServerAdmitted?
-	@inlinable public func drain() throws
-	@inlinable nonisolated(nonsending) public func close() async throws -> ClockInstant
-}
-public struct ServerAdmitted: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
 }
 public final class SessionStats: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2452,8 +2537,24 @@ public final class SessionStats: @unchecked Sendable {
 	@inlinable public func packetsLostSet(_ value: Swift.UInt64?) throws
 	@inlinable public var streamsEvictedGet: Swift.UInt64? { get }
 	@inlinable public func streamsEvictedSet(_ value: Swift.UInt64?) throws
+	@inlinable public var creditStallsGet: Swift.UInt64? { get }
+	@inlinable public func creditStallsSet(_ value: Swift.UInt64?) throws
+	@inlinable public var creditStalledGet: RustDuration? { get }
+	@inlinable public func creditStalledSet(_ value: RustDuration?) throws
+	@inlinable public var ageGet: RustDuration? { get }
+	@inlinable public func ageSet(_ value: RustDuration?) throws
 	@inlinable public var datagramsUnroutedGet: Swift.UInt64? { get }
 	@inlinable public func datagramsUnroutedSet(_ value: Swift.UInt64?) throws
+}
+public final class SessionLimits: @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> SessionLimits
+	@inlinable public static func == (a: SessionLimits, b: SessionLimits) throws -> Swift.Bool
+	@inlinable public static func `default`() -> SessionLimits
+	@inlinable public var announcesGet: Swift.UInt { get }
+	@inlinable public func announcesSet(_ value: Swift.UInt) throws
+	@inlinable public var liveEdgesGet: Swift.UInt64? { get }
+	@inlinable public func liveEdgesSet(_ value: Swift.UInt64?) throws
 }
 public struct StatsTier: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
@@ -2499,14 +2600,28 @@ public struct StatsTrafficEntry: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func publisherSet(_ value: StatsTraffic) throws
 	@inlinable public var subscriberGet: StatsTraffic { get }
 	@inlinable public mutating func subscriberSet(_ value: StatsTraffic) throws
+	@inlinable public var announcedGet: StatsAnnounced { get }
+	@inlinable public mutating func announcedSet(_ value: StatsAnnounced) throws
 	@inlinable public var closedGet: Swift.Bool { get }
 	@inlinable public mutating func closedSet(_ value: Swift.Bool) throws
+}
+public final class StatsAnnounced: @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> StatsAnnounced
+	@inlinable public static func == (a: StatsAnnounced, b: StatsAnnounced) throws -> Swift.Bool
+	@inlinable public static func `default`() -> StatsAnnounced
+	@inlinable public var publisherGet: ClockWall? { get }
+	@inlinable public func publisherSet(_ value: ClockWall?) throws
+	@inlinable public var subscriberGet: ClockWall? { get }
+	@inlinable public func subscriberSet(_ value: ClockWall?) throws
 }
 public struct StatsSessionEntry: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> StatsSessionEntry
 	@inlinable public func tierGet() throws -> StatsTier
 	@inlinable public mutating func tierSet(_ value: consuming StatsTier) throws
+	@inlinable public func rootGet() throws -> Path
+	@inlinable public mutating func rootSet(_ value: consuming Path) throws
 	@inlinable public func labelGet() throws -> Path
 	@inlinable public mutating func labelSet(_ value: consuming Path) throws
 	@inlinable public var presenceGet: StatsPresence { get }
@@ -2518,10 +2633,13 @@ public struct StatsConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> StatsConfig
 	@inlinable public static func `default`() -> StatsConfig
-	@inlinable public func excludeGet() throws -> Patterns
-	@inlinable public mutating func excludeSet(_ value: consuming Patterns) throws
+	@inlinable public func excludeGet() throws -> Prefixes
+	@inlinable public mutating func excludeSet(_ value: consuming Prefixes) throws
+	@inlinable public func excludeRootedGet() throws -> Prefixes
+	@inlinable public mutating func excludeRootedSet(_ value: consuming Prefixes) throws
 	@inlinable public static func new() -> StatsConfig
-	@inlinable public consuming func withExclude(_ pattern: consuming Pattern) throws -> StatsConfig
+	@inlinable public consuming func withExclude(_ prefix: consuming Prefix) throws -> StatsConfig
+	@inlinable public consuming func withExcludeRooted(_ prefix: consuming Prefix) throws -> StatsConfig
 }
 public struct StatsRegistry: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> StatsRegistry
@@ -2538,7 +2656,7 @@ public struct StatsHandle: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> StatsHandle
 	@inlinable public func refuse(_ refusal: consuming StatsRefusal) throws
 	@inlinable public func session(_ session: consuming StatsSessionInfo) throws -> StatsSession
-	@inlinable public func request(_ label: consuming Path) throws -> StatsSession
+	@inlinable public func request(_ request: consuming StatsSessionInfo) throws -> StatsSession
 }
 public struct StatsRefusal: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2554,7 +2672,10 @@ public struct StatsSessionInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> StatsSessionInfo
 	@inlinable public func labelGet() throws -> Path
 	@inlinable public mutating func labelSet(_ value: consuming Path) throws
+	@inlinable public func rootGet() throws -> Path
+	@inlinable public mutating func rootSet(_ value: consuming Path) throws
 	@inlinable public static func new(_ label: consuming Path) throws -> StatsSessionInfo
+	@inlinable public consuming func withRoot(_ root: consuming Path) throws -> StatsSessionInfo
 }
 public struct StatsWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> StatsWire
@@ -2580,6 +2701,17 @@ public struct TransportWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func receivedBytes() throws -> Swift.UInt64
 	@inlinable public func setSentBytes(_ total: Swift.UInt64) throws
 	@inlinable public func setReceivedBytes(_ total: Swift.UInt64) throws
+	@inlinable public func lostBytes() throws -> Swift.UInt64
+	@inlinable public func setLostBytes(_ total: Swift.UInt64) throws
+	@inlinable public func cwndBlocked() throws -> RustDuration
+	@inlinable public func pacingBlocked() throws -> RustDuration
+	@inlinable public func setCongestionBlocked(_ cwnd: RustDuration, _ pacing: RustDuration) throws
+	@inlinable public func creditStalls() throws -> Swift.UInt64
+	@inlinable public func creditStalled() throws -> RustDuration
+	@inlinable public func setCreditStalls(_ stalls: Swift.UInt64, _ stalled: RustDuration) throws
+	@inlinable public func creditHeldReaders() throws -> RustDuration
+	@inlinable public func creditHeldEvicted() throws -> RustDuration
+	@inlinable public func setCreditHeld(_ readers: RustDuration, _ evicted: RustDuration) throws
 }
 public struct TransportProbe: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2671,6 +2803,7 @@ public struct BroadcastConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func tracks() throws -> BroadcastTracks
 	@inlinable public func info() throws -> BroadcastInfo
 	@inlinable public func track(_ name: Swift.String) throws -> TrackConsumer
+	@inlinable public func meta(_ name: Swift.String) throws -> MetaConsumer
 	@inlinable public func datagrams(_ name: Swift.String) throws -> DatagramConsumer
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable nonisolated(nonsending) public func closed() async throws
@@ -2691,8 +2824,8 @@ public struct BroadcastInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func cacheDurationSet(_ value: RustDuration?) throws
 	@inlinable public func pathGet() throws -> Path
 	@inlinable public mutating func pathSet(_ value: consuming Path) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
+	@inlinable public func identityGet() throws -> Identity?
+	@inlinable public mutating func identitySet(_ value: consuming Identity?) throws
 	@inlinable public static func new() -> BroadcastInfo
 	@inlinable public consuming func produce() throws -> BroadcastProducer
 }
@@ -2701,10 +2834,10 @@ public struct BroadcastProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ info: consuming BroadcastInfo) throws -> BroadcastProducer
 	@inlinable public func info() throws -> BroadcastInfo
 	@inlinable public func demand() throws -> BroadcastDemand
-	@inlinable public func createTrack(_ name: Swift.String, _ info: consuming TrackInfo?) throws -> TrackProducer
-	@inlinable public func createDatagrams(_ name: Swift.String, _ info: DatagramInfo) throws -> DatagramProducer
-	@inlinable public func reserveTrack(_ name: Swift.String) throws -> TrackRequest
-	@inlinable public func reserveUnlistedTrack(_ name: Swift.String) throws -> TrackRequest
+	@inlinable public func createTrack(_ name: Swift.String, _ info: consuming TrackInfo?) throws -> TrackProducer?
+	@inlinable public func createDatagrams(_ name: Swift.String, _ info: DatagramInfo) throws -> DatagramProducer?
+	@inlinable public func reserveTrack(_ name: Swift.String) throws -> TrackRequest?
+	@inlinable public func reserveUnlistedTrack(_ name: Swift.String) throws -> TrackRequest?
 	@inlinable public func uniqueTrack(_ suffix: Swift.String, _ info: consuming TrackInfo?) throws -> TrackProducer
 	@inlinable public func uniqueName(_ suffix: Swift.String) throws -> Swift.String
 	@inlinable public func requests() throws -> BroadcastRequests
@@ -2756,6 +2889,7 @@ public struct CachePool: ~Copyable, @unchecked Sendable {
 	@inlinable public static func unbounded() -> CachePool
 	@inlinable public func capacity() throws -> Swift.UInt64?
 	@inlinable public func used() throws -> Swift.UInt64
+	@inlinable public func pinned() throws -> Swift.UInt64
 	@inlinable public func resize(_ capacity: Swift.UInt64?) throws
 	@inlinable public func expiry() throws -> RustDuration?
 	@inlinable public func poll(_ now: ClockInstant, _ waiter: borrowing Waiter) throws -> ClockInstant?
@@ -2770,8 +2904,7 @@ public struct DatagramProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> DatagramProducer
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func info() throws -> DatagramInfo
-	@inlinable public mutating func append(_ timestamp: Timestamp, _ payload: borrowing Swift.Span<Swift.UInt8>) throws -> Swift.UInt64
-	@inlinable public mutating func insert(_ datagram: DatagramDatagram) throws
+	@inlinable public mutating func write(_ datagram: DatagramDatagram) throws
 	@inlinable public func consume() throws -> DatagramConsumer
 	@inlinable public consuming func finish() throws
 	@inlinable public consuming func abort(_ err: Error) throws
@@ -2810,19 +2943,9 @@ public struct FrameProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func remaining() throws -> Swift.UInt
 	@inlinable public mutating func write(_ chunk: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> GroupProducer
-	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public consuming func abort() throws
 	@inlinable public var sizeGet: Swift.UInt64 { get }
 	@inlinable public var timestampGet: Timestamp { get }
-}
-public struct FrameFrame: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> FrameFrame
-	@inlinable public var timestampGet: Timestamp { get }
-	@inlinable public mutating func timestampSet(_ value: Timestamp) throws
-	@inlinable public var payloadGet: Bytes { get }
-	@inlinable public mutating func payloadSet(_ value: Bytes) throws
-	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing Swift.Span<Swift.UInt8>) -> FrameFrame
-	@inlinable public func arrived() throws -> ClockInstant
 }
 public struct FrameConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> FrameConsumer
@@ -2833,23 +2956,23 @@ public struct FrameConsumer: ~Copyable, @unchecked Sendable {
 }
 public struct GroupProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func timescale() throws -> Timescale?
-	@inlinable public mutating func startAt(_ index: Swift.UInt64) throws
-	@inlinable public mutating func writeFrame(_ timestamp: Timestamp, _ data: borrowing Swift.Span<Swift.UInt8>) throws
+	@inlinable public mutating func writeFrame(_ frame: FrameFrame) throws
 	@inlinable public consuming func createFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public consuming func finishAt(_ end: Swift.UInt64) throws -> GroupFinished
 	@inlinable public consuming func finish() throws -> GroupFinished
-	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public consuming func abort() throws
+	@inlinable public consuming func skip() throws
 	@inlinable nonisolated(nonsending) public func ready(_ frame: FrameInfo) async throws
 	@inlinable public func frameCount() throws -> Swift.UInt
+	@inlinable public func latest() throws -> Timestamp?
 	@inlinable public func consume() throws -> GroupConsumer
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func demand() throws -> GroupDemand
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupFinished: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func abort(_ err: Error) throws
-	@inlinable public func frameCount() throws -> Swift.UInt
-	@inlinable public func consume() throws -> GroupConsumer
+	@inlinable public func frameCount() -> Swift.UInt
+	@inlinable public func consume() -> GroupConsumer
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupDemand: ~Copyable, @unchecked Sendable {
@@ -2862,7 +2985,7 @@ public struct GroupDemand: ~Copyable, @unchecked Sendable {
 public struct GroupConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> GroupConsumer
 	@inlinable public func timescale() throws -> Timescale?
-	@inlinable public func arrived() throws -> ClockInstant
+	@inlinable public func created() throws -> ClockInstant
 	@inlinable public func index() throws -> Swift.UInt64
 	@inlinable public consuming func withRange(_ frames: BoundsU64) throws -> GroupConsumer
 	@inlinable public mutating func skipTo(_ index: Swift.UInt64) throws
@@ -2879,17 +3002,34 @@ public struct GroupFetch: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> GroupFetch
 	@inlinable public var priorityGet: Swift.Int8 { get }
 	@inlinable public mutating func prioritySet(_ value: Swift.Int8) throws
-	@inlinable public var maxDelayGet: RustDuration? { get }
-	@inlinable public mutating func maxDelaySet(_ value: RustDuration?) throws
 	@inlinable public consuming func withPriority(_ priority: Swift.Int8) throws -> GroupFetch
-	@inlinable public consuming func withMaxDelay(_ maxDelay: RustDuration) throws -> GroupFetch
+}
+public struct MetaSubscriber: ~Copyable, @unchecked Sendable {
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func control() throws -> TrackControl
+	@inlinable nonisolated(nonsending) public mutating func recvGroup() async throws -> MetaGroup?
+	@inlinable nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
+	@inlinable public mutating func update(_ subscription: consuming TrackSubscription) throws
+}
+public struct MetaGroup: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func index() throws -> Swift.UInt64
+	@inlinable nonisolated(nonsending) public mutating func nextHeader() async throws -> FrameInfo?
+	@inlinable public var startGet: Swift.UInt64 { get }
+}
+public struct MetaConsumer: ~Copyable, @unchecked Sendable {
+	@inlinable public func clone() -> MetaConsumer
+	@inlinable public func name() -> Swift.String
+	@inlinable public func broadcast() -> BroadcastInfo
+	@inlinable nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> MetaSubscriber
 }
 public struct TrackFinished: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
 	@inlinable public func requests() throws -> TrackRequests
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func consume() throws -> TrackConsumer
@@ -2898,8 +3038,14 @@ public struct TrackFinished: ~Copyable, @unchecked Sendable {
 public struct TrackRequests: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> TrackRequests
 	@inlinable public func name() -> Swift.String
-	@inlinable nonisolated(nonsending) public func requestedFill() async throws -> TrackFill
+	@inlinable nonisolated(nonsending) public func requestedFill() async throws -> TrackFillGroups
 	@inlinable public func demand() -> TrackDemand
+	@inlinable public func createGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func claimGroup(_ frame: FrameFrame) throws -> GroupProducer?
+	@inlinable public func createFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func hasGroup(_ start: Swift.UInt64) -> Swift.Bool
+	@inlinable public func dropGroups(_ groups: RangeU64)
+	@inlinable public func skipGroups(_ groups: RangeU64)
 }
 public struct TrackDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TrackDemand
@@ -2918,22 +3064,22 @@ public struct TrackSubscriber: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func recvGroup() async throws -> GroupConsumer?
 	@inlinable public consuming func ordered() throws -> TrackOrdered
 	@inlinable public func isClone(_ other: borrowing TrackSubscriber) throws -> Swift.Bool
-	@inlinable nonisolated(nonsending) public mutating func start() async throws -> Swift.UInt64?
 	@inlinable public func floor() throws -> Swift.UInt64?
-	@inlinable public func nextInRange(_ from: Swift.UInt64) throws -> Swift.UInt64?
 	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
 	@inlinable nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
 	@inlinable public consuming func withRange(_ groups: BoundsU64) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription
 	@inlinable public mutating func update(_ subscription: consuming TrackSubscription) throws
 	@inlinable nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public mutating func newestGroup() async throws -> GroupConsumer?
 	@inlinable nonisolated(nonsending) public func refresh() async throws
 }
 public struct TrackOrdered: ~Copyable, @unchecked Sendable {
 	@inlinable public func info() throws -> TrackInfo
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func broadcast() throws -> BroadcastInfo
-	@inlinable nonisolated(nonsending) public mutating func nextGroup() async throws -> TrackItem?
+	@inlinable nonisolated(nonsending) public mutating func nextGroup() async throws -> GroupConsumer?
+	@inlinable nonisolated(nonsending) public mutating func nextItem() async throws -> TrackItem?
 	@inlinable public func control() throws -> TrackControl
 	@inlinable nonisolated(nonsending) public func refresh() async throws
 	@inlinable public func subscription() throws -> TrackSubscription
@@ -2943,9 +3089,7 @@ public struct TrackOrdered: ~Copyable, @unchecked Sendable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
 	@inlinable public func isClone(_ other: borrowing TrackOrdered) throws -> Swift.Bool
 }
-public struct TrackItem: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func group() throws -> GroupConsumer?
-}
+public struct TrackItem: ~Copyable, @unchecked Sendable {}
 public struct TrackRequest: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func consume() throws -> TrackConsumer
@@ -2992,32 +3136,30 @@ public final class TrackRefresh: @unchecked Sendable {
 	@inlinable public func withRatio(_ ratio: Swift.UInt32?) throws -> TrackRefresh
 	@inlinable public func withInterval(_ interval: RustDuration?) throws -> TrackRefresh
 }
-public final class TrackProducer: @unchecked Sendable {
+public struct TrackProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TrackProducer
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func writeFrame(_ timestamp: Timestamp, _ frame: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public func finish() throws -> TrackFinished
-	@inlinable public func fail(_ err: Error) throws -> TrackFinished
-	@inlinable public func finishAt(_ end: TrackPosition) throws
-	@inlinable public func startAt(_ key: Swift.UInt64?) throws
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public mutating func writeFrame(_ frame: FrameFrame) throws
+	@inlinable public consuming func finish() throws -> TrackFinished
+	@inlinable public consuming func fail(_ err: Error) throws -> TrackFinished
+	@inlinable public mutating func finishAt(_ end: TrackPosition) throws
 	@inlinable public func finished() throws -> TrackPosition?
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public consuming func abandon() throws
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func consume() throws -> TrackConsumer
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
-	@inlinable nonisolated(nonsending) public func subscriptionChanged() async throws -> TrackSubscription?
+	@inlinable nonisolated(nonsending) public mutating func subscriptionChanged() async throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
 public struct TrackAbortHandle: ~Copyable, @unchecked Sendable {
@@ -3046,26 +3188,33 @@ public struct TrackSubscription: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TrackSubscription
 	@inlinable public static func == (a: borrowing TrackSubscription, b: borrowing TrackSubscription) throws -> Swift.Bool
 	@inlinable public static func `default`() -> TrackSubscription
-	@inlinable public var priorityGet: Swift.Int8 { get }
-	@inlinable public mutating func prioritySet(_ value: Swift.Int8) throws
-	@inlinable public var delayGet: TrackDelay { get }
-	@inlinable public mutating func delaySet(_ value: TrackDelay) throws
 	@inlinable public var rangesGet: [TrackRange] { get }
 	@inlinable public mutating func rangesSet(_ value: [TrackRange]) throws
-	@inlinable public var orderGet: TrackOrder { get }
-	@inlinable public mutating func orderSet(_ value: TrackOrder) throws
-	@inlinable public consuming func withPriority(_ priority: Swift.Int8) throws -> TrackSubscription
-	@inlinable public consuming func withDelay(_ delay: TrackDelay) throws -> TrackSubscription
 	@inlinable public consuming func withRanges(_ ranges: [TrackRange]) throws -> TrackSubscription
-	@inlinable public consuming func withOrder(_ order: TrackOrder) throws -> TrackSubscription
 }
-public struct TrackFill: ~Copyable, @unchecked Sendable {}
+public struct TrackFillGroups: ~Copyable, @unchecked Sendable {
+	@inlinable public func clone() throws -> TrackFillGroups
+	@inlinable public func start() throws -> TrackPosition
+	@inlinable public func floor() throws -> Swift.UInt64
+	@inlinable public func isTimeStart() throws -> Swift.Bool
+	@inlinable public func frameStart(_ key: Swift.UInt64) throws -> Swift.UInt64
+	@inlinable public func end() throws -> Swift.UInt64
+	@inlinable public func priority() throws -> Swift.Int8
+	@inlinable public func order() throws -> TrackOrder
+	@inlinable public func accept(_ key: Swift.UInt64, _ info: consuming TrackInfo?) throws -> GroupProducer?
+	@inlinable public func dropGroups(_ groups: RangeU64) throws
+	@inlinable public func refuseGroups(_ groups: RangeU64, _ err: Error) throws
+	@inlinable public func isWanted(_ key: Swift.UInt64) throws -> Swift.Bool
+	@inlinable nonisolated(nonsending) public func unwanted(_ key: Swift.UInt64) async throws
+	@inlinable public func wanted() throws -> Swift.UInt64?
+	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.UInt64?
+}
 public struct OriginFollowing: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func available() async throws -> BroadcastConsumer?
 }
 public struct OriginClaim: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> OriginClaim
-	@inlinable public func instance() -> Instance
+	@inlinable public func identity() -> Identity
 	@inlinable public func announce() throws
 	@inlinable public func withdraw()
 	@inlinable public func isAnnounced() -> Swift.Bool
@@ -3077,19 +3226,19 @@ public struct OriginConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> OriginConfig
 	@inlinable public static func `default`() -> OriginConfig
-	@inlinable public var nodeGet: NonZero<Swift.UInt64> { get }
-	@inlinable public mutating func nodeSet(_ value: NonZero<Swift.UInt64>) throws
 	@inlinable public var maxHopsGet: NonZero<Swift.UInt> { get }
 	@inlinable public mutating func maxHopsSet(_ value: NonZero<Swift.UInt>) throws
 	@inlinable public func poolGet() throws -> CachePool
 	@inlinable public mutating func poolSet(_ value: consuming CachePool) throws
 	@inlinable public var cacheDurationGet: RustDuration? { get }
 	@inlinable public mutating func cacheDurationSet(_ value: RustDuration?) throws
-	@inlinable public static func new(_ node: NonZero<Swift.UInt64>) -> OriginConfig
+	@inlinable public var proxyGet: Swift.Bool { get }
+	@inlinable public mutating func proxySet(_ value: Swift.Bool) throws
 }
 public struct OriginConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> OriginConsumer
 	@inlinable public func node() throws -> NonZero<Swift.UInt64>
+	@inlinable public consuming func local() throws -> OriginConsumer
 	@inlinable public consuming func withHidden(_ hidden: Swift.Bool) throws -> OriginConsumer
 	@inlinable public consuming func covering() throws -> OriginConsumer
 	@inlinable public func exclude(_ prefix: Swift.String) throws -> OriginConsumer
@@ -3097,11 +3246,11 @@ public struct OriginConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func announced() throws -> AnnounceConsumer
 	@inlinable public func routes() throws -> OriginRoutes
 	@inlinable public func consume() throws -> OriginConsumer
-	@inlinable public func follow(_ path: Swift.String, _ instance: consuming Instance?) throws -> OriginFollowing
-	@inlinable public func scope(_ root: Swift.String, _ patterns: borrowing Patterns) throws -> OriginConsumer
-	@inlinable nonisolated(nonsending) public func request(_ path: Swift.String, _ instance: consuming Instance?) async throws -> BroadcastConsumer
+	@inlinable public func follow(_ path: Swift.String, _ identity: consuming Identity?) throws -> OriginFollowing
+	@inlinable public func scope(_ root: Swift.String, _ prefixes: borrowing Prefixes) throws -> OriginConsumer
+	@inlinable nonisolated(nonsending) public func request(_ path: Swift.String, _ identity: consuming Identity?) async throws -> BroadcastConsumer
 	@inlinable public func root() throws -> Path
-	@inlinable public func allowed() throws -> Patterns
+	@inlinable public func allowed() throws -> Prefixes
 	@inlinable public func absolute(_ path: Swift.String) throws -> Path
 }
 public struct OriginDriver: ~Copyable, @unchecked Sendable {
@@ -3113,18 +3262,17 @@ public struct OriginProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withStats(_ session: consuming StatsSession) throws -> OriginProducer
 	@inlinable public consuming func withLink(_ link: OriginLink) throws -> OriginProducer
 	@inlinable public consuming func withPriority(_ priority: OriginPriority) throws -> OriginProducer
-	@inlinable public consuming func withProxy(_ proxy: Swift.Bool) throws -> OriginProducer
 	@inlinable public func config() throws -> OriginConfig
 	@inlinable public func node() throws -> NonZero<Swift.UInt64>
 	@inlinable public func isOwn(_ id: NonZero<Swift.UInt64>) throws -> Swift.Bool
 	@inlinable public func route(_ path: Swift.String, _ options: consuming OriginRouteOptions) throws -> OriginRoute
 	@inlinable public func claim(_ prefix: Swift.String, _ options: consuming OriginRouteOptions) throws -> OriginClaim
-	@inlinable public func scope(_ root: Swift.String, _ patterns: borrowing Patterns) throws -> OriginProducer
+	@inlinable public func scope(_ root: Swift.String, _ prefixes: borrowing Prefixes) throws -> OriginProducer
 	@inlinable public func exclude(_ prefix: Swift.String) throws -> OriginProducer
 	@inlinable public func mount(_ at: Swift.String, _ target: Swift.String) throws -> OriginProducer
 	@inlinable public func consume() throws -> OriginConsumer
 	@inlinable public func root() throws -> Path
-	@inlinable public func allowed() throws -> Patterns
+	@inlinable public func allowed() throws -> Prefixes
 	@inlinable public func absolute(_ path: Swift.String) throws -> Path
 }
 public struct OriginRequest: ~Copyable, @unchecked Sendable {
@@ -3133,11 +3281,12 @@ public struct OriginRequest: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func serveProducer(_ broadcast: borrowing BroadcastProducer) throws
 	@inlinable public consuming func serveConsumer(_ broadcast: borrowing BroadcastConsumer) throws
 	@inlinable public consuming func reject(_ err: Error) throws
+	@inlinable nonisolated(nonsending) public func unwanted() async throws
 }
 public struct OriginRoute: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> OriginRoute
 	@inlinable public func broadcast() -> BroadcastProducer
-	@inlinable public func instance() -> Instance
+	@inlinable public func identity() -> Identity
 	@inlinable public func announce() throws
 	@inlinable public func withdraw()
 	@inlinable public func isAnnounced() -> Swift.Bool
@@ -3148,9 +3297,10 @@ public struct OriginRouteInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> OriginRouteInfo
 	@inlinable public static func == (a: borrowing OriginRouteInfo, b: borrowing OriginRouteInfo) throws -> Swift.Bool
-	@inlinable public func instance() throws -> Instance
+	@inlinable public func identity() throws -> Identity
 	@inlinable public func cost() throws -> OriginCost
 	@inlinable public func available() throws -> Swift.Bool
+	@inlinable public func draining() throws -> Swift.Bool
 }
 public struct OriginRouteOptions: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3159,7 +3309,7 @@ public struct OriginRouteOptions: ~Copyable, @unchecked Sendable {
 	@inlinable public static func hidden() -> OriginRouteOptions
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> OriginRouteOptions
 	@inlinable public consuming func withAuth(_ auth: consuming AuthCredential) throws -> OriginRouteOptions
-	@inlinable public consuming func withInstance(_ instance: consuming Instance, _ epoch: Swift.UInt64) throws -> OriginRouteOptions
+	@inlinable public consuming func withIdentity(_ identity: consuming Identity, _ epoch: Swift.UInt64) throws -> OriginRouteOptions
 }
 public struct OriginRouteEvent: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3194,8 +3344,6 @@ public struct AnnounceAnnounce: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> AnnounceAnnounce
 	@inlinable public func prefixGet() throws -> Path
 	@inlinable public mutating func prefixSet(_ value: consuming Path) throws
-	@inlinable public func capturesGet() throws -> UniqueArray<Pattern>?
-	@inlinable public mutating func capturesSet(_ value: consuming UniqueArray<Pattern>?) throws
 	@inlinable public func routeGet() throws -> OriginRouteInfo
 	@inlinable public mutating func routeSet(_ value: consuming OriginRouteInfo) throws
 }
@@ -3208,6 +3356,18 @@ public struct HangStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangStatsRendition>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangStatsRendition>) throws
+}
+public struct HangStatsSnapshotString: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangStatsSnapshotString
+	@inlinable public static func == (a: borrowing HangStatsSnapshotString, b: borrowing HangStatsSnapshotString) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangStatsSnapshotString
+	@inlinable public func transportGet() throws -> HangStatsTransport
+	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangStatsRendition>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangStatsRendition>) throws
+	@inlinable public var extGet: Swift.String { get }
+	@inlinable public mutating func extSet(_ value: Swift.String) throws
 }
 public struct HangStatsRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3238,6 +3398,10 @@ public struct HangStatsTransport: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func lostBytesSet(_ value: Swift.UInt64?) throws
 	@inlinable public var lostPacketsGet: Swift.UInt64? { get }
 	@inlinable public mutating func lostPacketsSet(_ value: Swift.UInt64?) throws
+	@inlinable public var sentBytesGet: Swift.UInt64? { get }
+	@inlinable public mutating func sentBytesSet(_ value: Swift.UInt64?) throws
+	@inlinable public var uptimeGet: RustDuration? { get }
+	@inlinable public mutating func uptimeSet(_ value: RustDuration?) throws
 	@inlinable public var ageGet: RustDuration? { get }
 	@inlinable public mutating func ageSet(_ value: RustDuration?) throws
 }
@@ -3250,6 +3414,18 @@ public struct HangEchoSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangEchoRendition>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangEchoRendition>) throws
+}
+public struct HangEchoSnapshotString: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangEchoSnapshotString
+	@inlinable public static func == (a: borrowing HangEchoSnapshotString, b: borrowing HangEchoSnapshotString) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangEchoSnapshotString
+	@inlinable public func transportGet() throws -> HangStatsTransport
+	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangEchoRendition>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangEchoRendition>) throws
+	@inlinable public var extGet: Swift.String { get }
+	@inlinable public mutating func extSet(_ value: Swift.String) throws
 }
 public struct HangEchoRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3285,6 +3461,134 @@ public struct HangEchoArrival: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func wallSet(_ value: ClockWall) throws
 	@inlinable public static func new(_ timestamp: Timestamp, _ wall: ClockWall) -> HangEchoArrival
 }
+public struct HangHealthObserver: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthObserver
+	@inlinable public static func == (a: borrowing HangHealthObserver, b: borrowing HangHealthObserver) throws -> Swift.Bool
+	@inlinable public func pathGet() throws -> Path
+	@inlinable public mutating func pathSet(_ value: consuming Path) throws
+	@inlinable public func identityGet() throws -> Identity?
+	@inlinable public mutating func identitySet(_ value: consuming Identity?) throws
+	@inlinable public static func new(_ path: consuming Path, _ identity: consuming Identity?) throws -> HangHealthObserver
+}
+public struct HangHealthReportEchoSnapshotString: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthReportEchoSnapshotString
+	@inlinable public static func == (a: borrowing HangHealthReportEchoSnapshotString, b: borrowing HangHealthReportEchoSnapshotString) throws -> Swift.Bool
+	@inlinable public func observerGet() throws -> HangHealthObserver
+	@inlinable public mutating func observerSet(_ value: consuming HangHealthObserver) throws
+	@inlinable public func snapshotGet() throws -> HangEchoSnapshotString
+	@inlinable public mutating func snapshotSet(_ value: consuming HangEchoSnapshotString) throws
+	@inlinable public static func new(_ observer: consuming HangHealthObserver, _ snapshot: consuming HangEchoSnapshotString) throws -> HangHealthReportEchoSnapshotString
+}
+public struct HangHealthReportStatsSnapshotString: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthReportStatsSnapshotString
+	@inlinable public static func == (a: borrowing HangHealthReportStatsSnapshotString, b: borrowing HangHealthReportStatsSnapshotString) throws -> Swift.Bool
+	@inlinable public func observerGet() throws -> HangHealthObserver
+	@inlinable public mutating func observerSet(_ value: consuming HangHealthObserver) throws
+	@inlinable public func snapshotGet() throws -> HangStatsSnapshotString
+	@inlinable public mutating func snapshotSet(_ value: consuming HangStatsSnapshotString) throws
+	@inlinable public static func new(_ observer: consuming HangHealthObserver, _ snapshot: consuming HangStatsSnapshotString) throws -> HangHealthReportStatsSnapshotString
+}
+public struct HangHealthThresholds: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthThresholds
+	@inlinable public static func == (a: borrowing HangHealthThresholds, b: borrowing HangHealthThresholds) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangHealthThresholds
+	@inlinable public var staleGet: RustDuration { get }
+	@inlinable public mutating func staleSet(_ value: RustDuration) throws
+	@inlinable public func transportGet() throws -> HangHealthTransportThresholds
+	@inlinable public mutating func transportSet(_ value: consuming HangHealthTransportThresholds) throws
+	@inlinable public func publisherGet() throws -> HangHealthPublisherThresholds
+	@inlinable public mutating func publisherSet(_ value: consuming HangHealthPublisherThresholds) throws
+	@inlinable public func viewerGet() throws -> HangHealthViewerThresholds
+	@inlinable public mutating func viewerSet(_ value: consuming HangHealthViewerThresholds) throws
+}
+public struct HangHealthTransportThresholds: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthTransportThresholds
+	@inlinable public static func == (a: borrowing HangHealthTransportThresholds, b: borrowing HangHealthTransportThresholds) throws -> Swift.Bool
+	@inlinable public var rttGet: HangHealthLimitsDuration { get }
+	@inlinable public mutating func rttSet(_ value: HangHealthLimitsDuration) throws
+	@inlinable public var lossGet: HangHealthLimitsF64 { get }
+	@inlinable public mutating func lossSet(_ value: HangHealthLimitsF64) throws
+	@inlinable public var headroomGet: HangHealthLimitsF64 { get }
+	@inlinable public mutating func headroomSet(_ value: HangHealthLimitsF64) throws
+}
+public struct HangHealthPublisherThresholds: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthPublisherThresholds
+	@inlinable public static func == (a: borrowing HangHealthPublisherThresholds, b: borrowing HangHealthPublisherThresholds) throws -> Swift.Bool
+	@inlinable public var skippedGet: HangHealthLimitsF64 { get }
+	@inlinable public mutating func skippedSet(_ value: HangHealthLimitsF64) throws
+}
+public struct HangHealthViewerThresholds: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthViewerThresholds
+	@inlinable public static func == (a: borrowing HangHealthViewerThresholds, b: borrowing HangHealthViewerThresholds) throws -> Swift.Bool
+	@inlinable public var lateGet: HangHealthLimitsF64 { get }
+	@inlinable public mutating func lateSet(_ value: HangHealthLimitsF64) throws
+	@inlinable public var errorsGet: HangHealthLimitsF64 { get }
+	@inlinable public mutating func errorsSet(_ value: HangHealthLimitsF64) throws
+	@inlinable public var stalledGet: HangHealthLimitsF64 { get }
+	@inlinable public mutating func stalledSet(_ value: HangHealthLimitsF64) throws
+}
+public struct HangHealthEvidence: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthEvidence
+	@inlinable public static func == (a: borrowing HangHealthEvidence, b: borrowing HangHealthEvidence) throws -> Swift.Bool
+	@inlinable public var inputGet: HangHealthInput { get }
+	@inlinable public mutating func inputSet(_ value: HangHealthInput) throws
+	@inlinable public var valueGet: Swift.Double? { get }
+	@inlinable public mutating func valueSet(_ value: Swift.Double?) throws
+	@inlinable public var verdictGet: HangHealthVerdict { get }
+	@inlinable public mutating func verdictSet(_ value: HangHealthVerdict) throws
+}
+public struct HangHealthConnection: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthConnection
+	@inlinable public static func == (a: borrowing HangHealthConnection, b: borrowing HangHealthConnection) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangHealthConnection
+	@inlinable public var verdictGet: HangHealthVerdict { get }
+	@inlinable public mutating func verdictSet(_ value: HangHealthVerdict) throws
+	@inlinable public func evidenceGet() throws -> UniqueArray<HangHealthEvidence>
+	@inlinable public mutating func evidenceSet(_ value: consuming UniqueArray<HangHealthEvidence>) throws
+	@inlinable public var staleGet: Swift.Bool { get }
+	@inlinable public mutating func staleSet(_ value: Swift.Bool) throws
+	@inlinable public var lostBytesGet: Swift.UInt64? { get }
+	@inlinable public mutating func lostBytesSet(_ value: Swift.UInt64?) throws
+	@inlinable public var lostPacketsGet: Swift.UInt64? { get }
+	@inlinable public mutating func lostPacketsSet(_ value: Swift.UInt64?) throws
+}
+public struct HangHealthRendition: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangHealthRendition
+	@inlinable public static func == (a: borrowing HangHealthRendition, b: borrowing HangHealthRendition) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangHealthRendition
+	@inlinable public var verdictGet: HangHealthVerdict { get }
+	@inlinable public mutating func verdictSet(_ value: HangHealthVerdict) throws
+	@inlinable public func evidenceGet() throws -> UniqueArray<HangHealthEvidence>
+	@inlinable public mutating func evidenceSet(_ value: consuming UniqueArray<HangHealthEvidence>) throws
+	@inlinable public var framesGet: Swift.UInt64? { get }
+	@inlinable public mutating func framesSet(_ value: Swift.UInt64?) throws
+	@inlinable public var bytesGet: Swift.UInt64? { get }
+	@inlinable public mutating func bytesSet(_ value: Swift.UInt64?) throws
+	@inlinable public var bitrateGet: Swift.UInt64? { get }
+	@inlinable public mutating func bitrateSet(_ value: Swift.UInt64?) throws
+}
+public struct HangCatalog_Extra_: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> HangCatalog_Extra_
+	@inlinable public static func == (a: borrowing HangCatalog_Extra_, b: borrowing HangCatalog_Extra_) throws -> Swift.Bool
+	@inlinable public static func `default`() -> HangCatalog_Extra_
+	@inlinable public func get(_ name: Swift.String) throws -> Json?
+	@inlinable public func iter() throws -> UniqueArray<TupleStringJson>
+	@inlinable public func len() throws -> Swift.UInt
+	@inlinable public func isEmpty() throws -> Swift.Bool
+	@inlinable public mutating func set(_ name: Swift.String, _ value: consuming Json) throws
+	@inlinable public mutating func remove(_ name: Swift.String) throws -> Json?
+}
 public struct HangCatalogSkipped: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogSkipped
@@ -3307,6 +3611,7 @@ public struct HangCatalogSkipped: ~Copyable, @unchecked Sendable {
 }
 public struct HangCatalogConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer, _ delay: RustDuration) throws -> HangCatalogConsumer
+	@inlinable nonisolated(nonsending) public mutating func pollInfo() async throws -> TrackInfo
 	@inlinable nonisolated(nonsending) public mutating func pollNext() async throws -> MoqJsonTimedCatalog?
 }
 public struct HangCatalogAudio: ~Copyable, @unchecked Sendable {
@@ -3330,8 +3635,6 @@ public struct HangCatalogAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var labelGet: Swift.String? { get }
 	@inlinable public mutating func labelSet(_ value: Swift.String?) throws
 	@inlinable public var codecGet: HangCatalogAudioCodec { get }
@@ -3378,8 +3681,6 @@ public struct HangCatalogBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var modeGet: HangCatalogMode { get }
 	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws
 	@inlinable public var mimeGet: Swift.String? { get }
@@ -3414,8 +3715,6 @@ public struct HangCatalogInclude: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing HangCatalogInclude, b: borrowing HangCatalogInclude) throws -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public static func new(_ broadcast: consuming PathRelative) throws -> HangCatalogInclude
 }
 public struct HangCatalogJson: ~Copyable, @unchecked Sendable {
@@ -3437,8 +3736,6 @@ public struct HangCatalogJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var modeGet: HangCatalogMode { get }
 	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws
 	@inlinable public var schemaGet: Swift.String? { get }
@@ -3480,8 +3777,6 @@ public struct HangCatalogTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var formatGet: HangCatalogTextFormat { get }
 	@inlinable public mutating func formatSet(_ value: HangCatalogTextFormat) throws
 	@inlinable public var roleGet: HangCatalogTextRole { get }
@@ -3551,6 +3846,7 @@ public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public func enabled() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
 	@inlinable public func ranked() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
+	@inlinable public func orientation(_ config: borrowing HangCatalogVideoConfig) throws -> HangCatalogOrientation?
 	@inlinable public mutating func setProperties(_ properties: consuming HangCatalogVideoProperties) throws
 }
 public struct HangCatalogVideoProperties: ~Copyable, @unchecked Sendable {
@@ -3573,8 +3869,6 @@ public struct HangCatalogVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var labelGet: Swift.String? { get }
 	@inlinable public mutating func labelSet(_ value: Swift.String?) throws
 	@inlinable public var codecGet: HangCatalogVideoCodec { get }
@@ -3648,7 +3942,7 @@ public struct MuxCatalogEstimate: ~Copyable, @unchecked Sendable {
 public struct MuxCatalogConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogConfig
 	@inlinable public static func `default`() -> MuxCatalogConfig
-	@inlinable public consuming func withCatalogExtra(_ catalog: consuming HangCatalogExtra) throws -> MuxCatalogConfigExtra
+	@inlinable public consuming func withCatalogExtra(_ catalog: consuming HangCatalog_Extra) throws -> MuxCatalogConfigExtra
 	@inlinable public consuming func withCatalogExt(_ catalog: consuming HangCatalogExt) throws -> MuxCatalogConfigExt
 	@inlinable public consuming func withCatalogUnit(_ catalog: consuming HangCatalog) throws -> MuxCatalogConfig
 	@inlinable public consuming func withClock(_ clock: consuming MuxClock) throws -> MuxCatalogConfig
@@ -3657,7 +3951,7 @@ public struct MuxCatalogConfig: ~Copyable, @unchecked Sendable {
 }
 public struct MuxCatalogConfigExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogConfigExtra
-	@inlinable public consuming func withCatalogExtra(_ catalog: consuming HangCatalogExtra) throws -> MuxCatalogConfigExtra
+	@inlinable public consuming func withCatalogExtra(_ catalog: consuming HangCatalog_Extra) throws -> MuxCatalogConfigExtra
 	@inlinable public consuming func withCatalogExt(_ catalog: consuming HangCatalogExt) throws -> MuxCatalogConfigExt
 	@inlinable public consuming func withCatalogUnit(_ catalog: consuming HangCatalog) throws -> MuxCatalogConfig
 	@inlinable public consuming func withClock(_ clock: consuming MuxClock) throws -> MuxCatalogConfigExtra
@@ -3666,7 +3960,7 @@ public struct MuxCatalogConfigExtra: ~Copyable, @unchecked Sendable {
 }
 public struct MuxCatalogConfigExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogConfigExt
-	@inlinable public consuming func withCatalogExtra(_ catalog: consuming HangCatalogExtra) throws -> MuxCatalogConfigExtra
+	@inlinable public consuming func withCatalogExtra(_ catalog: consuming HangCatalog_Extra) throws -> MuxCatalogConfigExtra
 	@inlinable public consuming func withCatalogExt(_ catalog: consuming HangCatalogExt) throws -> MuxCatalogConfigExt
 	@inlinable public consuming func withCatalogUnit(_ catalog: consuming HangCatalog) throws -> MuxCatalogConfig
 	@inlinable public consuming func withClock(_ clock: consuming MuxClock) throws -> MuxCatalogConfigExt
@@ -3723,8 +4017,8 @@ public struct MuxCatalogGuardExtra: ~Copyable {
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
 	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
 	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
-	@inlinable public func extGet() throws -> MuxCatalogHangExtra
-	@inlinable public mutating func extSet(_ value: consuming MuxCatalogHangExtra) throws
+	@inlinable public func extGet() throws -> HangCatalog_Extra_
+	@inlinable public mutating func extSet(_ value: consuming HangCatalog_Extra_) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws
 	@inlinable public func checkRenditions() throws
@@ -3768,54 +4062,71 @@ public struct MuxCatalogProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: inout BroadcastProducer, _ config: consuming MuxCatalogConfig) throws -> MuxCatalogProducer
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws -> TrackInfo
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
-	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalog) -> Void) throws
-	@inlinable public mutating func modify() throws -> MuxCatalogGuard
+	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalog) -> Void, _ timestamp: Timestamp) throws
+	@inlinable public mutating func modify(_ timestamp: Timestamp) throws -> MuxCatalogGuard
+	@inlinable public func nextTimestamp() throws -> Timestamp
 	@inlinable public func snapshot() throws -> HangCatalog
 	@inlinable public func clock() throws -> MuxClock
 	@inlinable public func timebase() throws -> MuxCatalogTimebase
 	@inlinable public func reserve() throws -> MuxCatalogReserved
-	@inlinable public func videoContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func videoFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func videoLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func videoLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func audioContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func audioFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func audioLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func audioLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func textContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func textFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func textLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func textLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func trackContainerJsonConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func trackContainerBinaryConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func trackContainerVideoConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func trackContainerAudioConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func trackContainerTextConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func trackFmp4WireJsonConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func trackFmp4WireVideoConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func trackFmp4WireAudioConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func trackFmp4WireTextConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func trackLegacyWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func trackLegacyWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func trackLegacyWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func trackLegacyWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func trackLocWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func trackLocWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func trackLocWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func trackLocWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func trackLocWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
 	@inlinable public func isClaimedJsonConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedBinaryConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedVideoConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedAudioConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedTextConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func stats() throws -> UniqueArray<TupleStringHangStatsRendition>
-	@inlinable public func jsonSnapshotConfig(_ track: TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
-	@inlinable public func jsonSnapshotJsonConfig(_ track: TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
-	@inlinable public func jsonStreamConfig(_ track: TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
-	@inlinable public func jsonStreamJsonConfig(_ track: TrackProducer, _ config: consuming HangCatalogJsonConfig) throws -> MuxJsonStreamJson
+	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
+	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
+	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
+	@inlinable public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws -> MuxJsonStreamJson
 	@inlinable public func consume() throws -> MuxCatalogHangConsumer
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public mutating func finish() throws
@@ -3825,54 +4136,71 @@ public struct MuxCatalogProducerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: inout BroadcastProducer, _ config: consuming MuxCatalogConfigExtra) throws -> MuxCatalogProducerExtra
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws -> TrackInfo
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
-	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalogExtra) -> Void) throws
-	@inlinable public mutating func modify() throws -> MuxCatalogGuardExtra
-	@inlinable public func snapshot() throws -> HangCatalogExtra
+	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalog_Extra) -> Void, _ timestamp: Timestamp) throws
+	@inlinable public mutating func modify(_ timestamp: Timestamp) throws -> MuxCatalogGuardExtra
+	@inlinable public func nextTimestamp() throws -> Timestamp
+	@inlinable public func snapshot() throws -> HangCatalog_Extra
 	@inlinable public func clock() throws -> MuxClock
 	@inlinable public func timebase() throws -> MuxCatalogTimebaseExtra
 	@inlinable public func reserve() throws -> MuxCatalogReservedExtra
-	@inlinable public func videoContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func videoFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func videoLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func videoLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func audioContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func audioFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func audioLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func audioLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func textContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func textFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func textLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func textLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func trackContainerJsonConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func trackContainerBinaryConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func trackContainerVideoConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func trackContainerAudioConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func trackContainerTextConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func trackFmp4WireJsonConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func trackFmp4WireVideoConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func trackFmp4WireAudioConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func trackFmp4WireTextConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func trackLegacyWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func trackLegacyWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func trackLegacyWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func trackLegacyWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func trackLocWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func trackLocWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func trackLocWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func trackLocWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func trackLocWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
 	@inlinable public func isClaimedJsonConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedBinaryConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedVideoConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedAudioConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedTextConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func stats() throws -> UniqueArray<TupleStringHangStatsRendition>
-	@inlinable public func jsonSnapshotConfig(_ track: TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
-	@inlinable public func jsonSnapshotJsonConfig(_ track: TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
-	@inlinable public func jsonStreamConfig(_ track: TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
-	@inlinable public func jsonStreamJsonConfig(_ track: TrackProducer, _ config: consuming HangCatalogJsonConfig) throws -> MuxJsonStreamJson
+	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
+	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
+	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
+	@inlinable public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws -> MuxJsonStreamJson
 	@inlinable public func consume() throws -> MuxCatalogHangConsumerExtra
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public mutating func finish() throws
@@ -3882,185 +4210,250 @@ public struct MuxCatalogProducerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: inout BroadcastProducer, _ config: consuming MuxCatalogConfigExt) throws -> MuxCatalogProducerExt
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws -> TrackInfo
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
-	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalogExt) -> Void) throws
-	@inlinable public mutating func modify() throws -> MuxCatalogGuardExt
+	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalogExt) -> Void, _ timestamp: Timestamp) throws
+	@inlinable public mutating func modify(_ timestamp: Timestamp) throws -> MuxCatalogGuardExt
+	@inlinable public func nextTimestamp() throws -> Timestamp
 	@inlinable public func snapshot() throws -> HangCatalogExt
 	@inlinable public func clock() throws -> MuxClock
 	@inlinable public func timebase() throws -> MuxCatalogTimebaseExt
 	@inlinable public func reserve() throws -> MuxCatalogReservedExt
-	@inlinable public func videoContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func videoFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func videoLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func videoLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func audioContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func audioFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func audioLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func audioLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func textContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func textFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func textLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func textLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func trackContainerJsonConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func trackContainerBinaryConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func trackContainerVideoConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func trackContainerAudioConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func trackContainerTextConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func trackFmp4WireJsonConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func trackFmp4WireVideoConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func trackFmp4WireAudioConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func trackFmp4WireTextConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func trackLegacyWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func trackLegacyWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func trackLegacyWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func trackLegacyWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func trackLocWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func trackLocWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func trackLocWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func trackLocWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func trackLocWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
 	@inlinable public func isClaimedJsonConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedBinaryConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedVideoConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedAudioConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedTextConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func stats() throws -> UniqueArray<TupleStringHangStatsRendition>
-	@inlinable public func jsonSnapshotConfig(_ track: TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
-	@inlinable public func jsonSnapshotJsonConfig(_ track: TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
-	@inlinable public func jsonStreamConfig(_ track: TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
-	@inlinable public func jsonStreamJsonConfig(_ track: TrackProducer, _ config: consuming HangCatalogJsonConfig) throws -> MuxJsonStreamJson
+	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
+	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
+	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
+	@inlinable public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws -> MuxJsonStreamJson
 	@inlinable public func consume() throws -> MuxCatalogHangConsumerExt
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public mutating func finish() throws
 }
 public struct MuxCatalogTimebase: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MuxCatalogTimebase
-	@inlinable public func reserve() -> MuxCatalogReserved
+	@inlinable public func clone() throws -> MuxCatalogTimebase
 	@inlinable public func place(_ pts: Timestamp, _ wall: ClockWall) throws
+	@inlinable public func shift(_ pts: Timestamp) throws -> Timestamp
 }
 public struct MuxCatalogTimebaseExtra: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MuxCatalogTimebaseExtra
-	@inlinable public func reserve() -> MuxCatalogReservedExtra
+	@inlinable public func clone() throws -> MuxCatalogTimebaseExtra
 	@inlinable public func place(_ pts: Timestamp, _ wall: ClockWall) throws
+	@inlinable public func shift(_ pts: Timestamp) throws -> Timestamp
 }
 public struct MuxCatalogTimebaseExt: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MuxCatalogTimebaseExt
-	@inlinable public func reserve() -> MuxCatalogReservedExt
+	@inlinable public func clone() throws -> MuxCatalogTimebaseExt
 	@inlinable public func place(_ pts: Timestamp, _ wall: ClockWall) throws
+	@inlinable public func shift(_ pts: Timestamp) throws -> Timestamp
 }
 public struct MuxCatalogReserved: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogReserved
 	@inlinable public consuming func withInterval(_ interval: RustDuration?) throws -> MuxCatalogReserved
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws -> TrackInfo
-	@inlinable public func videoContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func videoFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func videoLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func videoLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func audioContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func audioFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func audioLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func audioLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func textContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func textFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func textLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func textLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func trackContainerJsonConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func trackContainerBinaryConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func trackContainerVideoConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func trackContainerAudioConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func trackContainerTextConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func trackFmp4WireJsonConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func trackFmp4WireVideoConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func trackFmp4WireAudioConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func trackFmp4WireTextConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func trackLegacyWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func trackLegacyWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func trackLegacyWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func trackLegacyWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func trackLocWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func trackLocWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func trackLocWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func trackLocWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func trackLocWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 }
 public struct MuxCatalogReservedExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogReservedExtra
 	@inlinable public consuming func withInterval(_ interval: RustDuration?) throws -> MuxCatalogReservedExtra
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws -> TrackInfo
-	@inlinable public func videoContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func videoFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func videoLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func videoLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func audioContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func audioFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func audioLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func audioLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func textContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func textFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func textLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func textLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func trackContainerJsonConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func trackContainerBinaryConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func trackContainerVideoConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func trackContainerAudioConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func trackContainerTextConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func trackFmp4WireJsonConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func trackFmp4WireVideoConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func trackFmp4WireAudioConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func trackFmp4WireTextConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func trackLegacyWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func trackLegacyWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func trackLegacyWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func trackLegacyWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func trackLocWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func trackLocWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func trackLocWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func trackLocWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func trackLocWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 }
 public struct MuxCatalogReservedExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogReservedExt
 	@inlinable public consuming func withInterval(_ interval: RustDuration?) throws -> MuxCatalogReservedExt
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws -> TrackInfo
-	@inlinable public func videoContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func videoFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func videoLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func videoLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func audioContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func audioFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func audioLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func audioLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func textContainer(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func textFmp4Wire(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func textLegacyWire(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func textLocWire(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func trackContainerJsonConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func trackContainerBinaryConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func trackContainerVideoConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func trackContainerAudioConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func trackContainerTextConfig(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func trackFmp4WireJsonConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func trackFmp4WireVideoConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func trackFmp4WireAudioConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func trackFmp4WireTextConfig(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func trackLegacyWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func trackLegacyWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func trackLegacyWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func trackLegacyWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func trackLocWireJsonConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func trackLocWireBinaryConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func trackLocWireVideoConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func trackLocWireAudioConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func trackLocWireTextConfig(_ track: TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws -> MuxContainerProducerRawWireTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 }
 public struct MuxCatalogVideoHint: ~Copyable, @unchecked Sendable {
@@ -4098,14 +4491,25 @@ public struct MuxCatalogVideoHint: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func preferenceSet(_ value: Swift.Int32) throws
 	@inlinable public func apply(_ config: inout HangCatalogVideoConfig) throws
 }
-public struct MuxContainerConsumerContainer: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: consuming MuxCatalogHangContainer) throws -> MuxContainerConsumerContainer
+public struct MuxContainerRead: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() -> MuxContainerRead
+}
+public struct MuxContainerConsumerHangWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: consuming MuxCatalogHangWire) throws -> MuxContainerConsumerHangWire
 	@inlinable public func arrival() throws -> ClockInstant?
 	@inlinable public func backlog() throws -> ClockInstant?
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
-	@inlinable public mutating func setDelay(_ delay: TrackDelay) throws
-	@inlinable public mutating func setPlayhead(_ playhead: consuming MuxSyncConsumer) throws
+	@inlinable public mutating func setDelay(_ delay: MuxContainerDelay) throws
+}
+public struct MuxContainerConsumerCtsWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: MuxContainerCtsWire) throws -> MuxContainerConsumerCtsWire
+	@inlinable public func arrival() throws -> ClockInstant?
+	@inlinable public func backlog() throws -> ClockInstant?
+	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
+	@inlinable public mutating func setDelay(_ delay: MuxContainerDelay) throws
 }
 public struct MuxContainerConsumerFmp4Wire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: consuming MuxContainerFmp4Wire) throws -> MuxContainerConsumerFmp4Wire
@@ -4113,8 +4517,7 @@ public struct MuxContainerConsumerFmp4Wire: ~Copyable, @unchecked Sendable {
 	@inlinable public func backlog() throws -> ClockInstant?
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
-	@inlinable public mutating func setDelay(_ delay: TrackDelay) throws
-	@inlinable public mutating func setPlayhead(_ playhead: consuming MuxSyncConsumer) throws
+	@inlinable public mutating func setDelay(_ delay: MuxContainerDelay) throws
 }
 public struct MuxContainerConsumerLegacyWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: MuxContainerLegacyWire) throws -> MuxContainerConsumerLegacyWire
@@ -4122,8 +4525,7 @@ public struct MuxContainerConsumerLegacyWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func backlog() throws -> ClockInstant?
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
-	@inlinable public mutating func setDelay(_ delay: TrackDelay) throws
-	@inlinable public mutating func setPlayhead(_ playhead: consuming MuxSyncConsumer) throws
+	@inlinable public mutating func setDelay(_ delay: MuxContainerDelay) throws
 }
 public struct MuxContainerConsumerLocWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: MuxContainerLocWire) throws -> MuxContainerConsumerLocWire
@@ -4131,11 +4533,23 @@ public struct MuxContainerConsumerLocWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func backlog() throws -> ClockInstant?
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
-	@inlinable public mutating func setDelay(_ delay: TrackDelay) throws
-	@inlinable public mutating func setPlayhead(_ playhead: consuming MuxSyncConsumer) throws
+	@inlinable public mutating func setDelay(_ delay: MuxContainerDelay) throws
 }
-public struct MuxContainerGroupConsumerContainer: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: consuming MuxCatalogHangContainer) throws -> MuxContainerGroupConsumerContainer
+public struct MuxContainerConsumerRawWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: MuxContainerRawWire) throws -> MuxContainerConsumerRawWire
+	@inlinable public func arrival() throws -> ClockInstant?
+	@inlinable public func backlog() throws -> ClockInstant?
+	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	@inlinable public func isSkipped(_ groups: RangeU64) throws -> Swift.Bool
+	@inlinable public mutating func setDelay(_ delay: MuxContainerDelay) throws
+}
+public struct MuxContainerGroupConsumerHangWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: consuming MuxCatalogHangWire) throws -> MuxContainerGroupConsumerHangWire
+	@inlinable public func start() throws -> Swift.UInt64
+	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+}
+public struct MuxContainerGroupConsumerCtsWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: MuxContainerCtsWire) throws -> MuxContainerGroupConsumerCtsWire
 	@inlinable public func start() throws -> Swift.UInt64
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
@@ -4154,7 +4568,23 @@ public struct MuxContainerGroupConsumerLocWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func start() throws -> Swift.UInt64
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
-public struct MuxContainerFinishedContainerAudioConfig: ~Copyable, @unchecked Sendable {
+public struct MuxContainerGroupConsumerRawWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: MuxContainerRawWire) throws -> MuxContainerGroupConsumerRawWire
+	@inlinable public func start() throws -> Swift.UInt64
+	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+}
+public final class MuxContainerJoin: @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> MuxContainerJoin
+	@inlinable public static func `default`() -> MuxContainerJoin
+	@inlinable public static var DEFAULT: RustDuration { get }
+	@inlinable public static func new(_ span: RustDuration) -> MuxContainerJoin
+	@inlinable public func fill(_ start: Timestamp, _ end: Timestamp) throws -> Timestamp?
+	@inlinable public func opens(_ start: Timestamp) throws -> Swift.Bool
+	@inlinable public func full(_ start: Timestamp, _ end: Timestamp) throws -> Swift.Bool
+	@inlinable public func reset() throws
+}
+public struct MuxContainerFinishedHangWireAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func info() throws -> TrackInfo
@@ -4162,7 +4592,7 @@ public struct MuxContainerFinishedContainerAudioConfig: ~Copyable, @unchecked Se
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
 	@inlinable public consuming func abort(_ err: Error) throws
 }
-public struct MuxContainerFinishedContainerBinaryConfig: ~Copyable, @unchecked Sendable {
+public struct MuxContainerFinishedHangWireBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func info() throws -> TrackInfo
@@ -4170,7 +4600,7 @@ public struct MuxContainerFinishedContainerBinaryConfig: ~Copyable, @unchecked S
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
 	@inlinable public consuming func abort(_ err: Error) throws
 }
-public struct MuxContainerFinishedContainerJsonConfig: ~Copyable, @unchecked Sendable {
+public struct MuxContainerFinishedHangWireJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func info() throws -> TrackInfo
@@ -4178,7 +4608,7 @@ public struct MuxContainerFinishedContainerJsonConfig: ~Copyable, @unchecked Sen
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
 	@inlinable public consuming func abort(_ err: Error) throws
 }
-public struct MuxContainerFinishedContainerTextConfig: ~Copyable, @unchecked Sendable {
+public struct MuxContainerFinishedHangWireTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func info() throws -> TrackInfo
@@ -4186,7 +4616,7 @@ public struct MuxContainerFinishedContainerTextConfig: ~Copyable, @unchecked Sen
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
 	@inlinable public consuming func abort(_ err: Error) throws
 }
-public struct MuxContainerFinishedContainerVideoConfig: ~Copyable, @unchecked Sendable {
+public struct MuxContainerFinishedHangWireVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func info() throws -> TrackInfo
@@ -4194,7 +4624,55 @@ public struct MuxContainerFinishedContainerVideoConfig: ~Copyable, @unchecked Se
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
 	@inlinable public consuming func abort(_ err: Error) throws
 }
-public struct MuxContainerFinishedContainer: ~Copyable, @unchecked Sendable {
+public struct MuxContainerFinishedHangWire: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedCtsWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedCtsWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedCtsWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedCtsWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedCtsWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedCtsWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func info() throws -> TrackInfo
@@ -4346,6 +4824,54 @@ public struct MuxContainerFinishedLocWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
 	@inlinable public consuming func abort(_ err: Error) throws
 }
+public struct MuxContainerFinishedRawWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedRawWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedRawWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedRawWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedRawWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
+public struct MuxContainerFinishedRawWire: ~Copyable, @unchecked Sendable {
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public consuming func abort(_ err: Error) throws
+}
 public struct MuxContainerGuardUnit: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func commit() throws
 }
@@ -4355,8 +4881,6 @@ public struct MuxContainerGuardAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var labelGet: Swift.String? { get }
 	@inlinable public mutating func labelSet(_ value: Swift.String?) throws
 	@inlinable public var codecGet: HangCatalogAudioCodec { get }
@@ -4389,8 +4913,6 @@ public struct MuxContainerGuardBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var modeGet: HangCatalogMode { get }
 	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws
 	@inlinable public var mimeGet: Swift.String? { get }
@@ -4410,8 +4932,6 @@ public struct MuxContainerGuardJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var modeGet: HangCatalogMode { get }
 	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws
 	@inlinable public var schemaGet: Swift.String? { get }
@@ -4431,8 +4951,6 @@ public struct MuxContainerGuardTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var formatGet: HangCatalogTextFormat { get }
 	@inlinable public mutating func formatSet(_ value: HangCatalogTextFormat) throws
 	@inlinable public var roleGet: HangCatalogTextRole { get }
@@ -4454,8 +4972,6 @@ public struct MuxContainerGuardVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws
-	@inlinable public func instanceGet() throws -> Instance?
-	@inlinable public mutating func instanceSet(_ value: consuming Instance?) throws
 	@inlinable public var labelGet: Swift.String? { get }
 	@inlinable public mutating func labelSet(_ value: Swift.String?) throws
 	@inlinable public var codecGet: HangCatalogVideoCodec { get }
@@ -4498,1020 +5014,1403 @@ public struct MuxContainerGuardVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws
 	@inlinable public func sameIdentity(_ other: borrowing HangCatalogVideoConfig) throws -> Swift.Bool
 }
-public final class MuxContainerProducerContainerAudioConfig {
-	@inlinable public func set(_ config: consuming HangCatalogAudioConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardAudioConfig
+public struct MuxContainerProducerHangWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardAudioConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerContainerAudioConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerContainerAudioConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerHangWireAudioConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerHangWireAudioConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerAudioConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedContainerAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireAudioConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedHangWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerContainerBinaryConfig {
-	@inlinable public func set(_ config: consuming HangCatalogBinaryConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardBinaryConfig
+public struct MuxContainerProducerHangWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardBinaryConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerContainerBinaryConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerContainerBinaryConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerHangWireBinaryConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerHangWireBinaryConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerBinaryConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedContainerBinaryConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireBinaryConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedHangWireBinaryConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerContainerJsonConfig {
-	@inlinable public func set(_ config: consuming HangCatalogJsonConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardJsonConfig
+public struct MuxContainerProducerHangWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardJsonConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerContainerJsonConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerContainerJsonConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerHangWireJsonConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerHangWireJsonConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerJsonConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedContainerJsonConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireJsonConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedHangWireJsonConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerContainerTextConfig {
-	@inlinable public func set(_ config: consuming HangCatalogTextConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardTextConfig
+public struct MuxContainerProducerHangWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerContainerTextConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerContainerTextConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerHangWireTextConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerHangWireTextConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerTextConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedContainerTextConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireTextConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedHangWireTextConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerContainerVideoConfig {
-	@inlinable public func set(_ config: consuming HangCatalogVideoConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardVideoConfig
+public struct MuxContainerProducerHangWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardVideoConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerContainerVideoConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerContainerVideoConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerHangWireVideoConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerHangWireVideoConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerContainer {
-	@inlinable public static func new(_ track: TrackProducer, _ container: consuming MuxCatalogHangContainer) throws -> MuxContainerProducerContainer
-	@inlinable public func set() throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardUnit
+public struct MuxContainerProducerHangWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire) throws -> MuxContainerProducerHangWire
+	@inlinable public mutating func set() throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardUnit
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerContainer
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerContainer
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerHangWire
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerHangWire
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedContainer
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedContainer
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWire
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedHangWire
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerFmp4WireAudioConfig {
-	@inlinable public func set(_ config: consuming HangCatalogAudioConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardAudioConfig
+public struct MuxContainerProducerCtsWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardAudioConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerCtsWireAudioConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerCtsWireAudioConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedFmp4WireAudioConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedCtsWireAudioConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedCtsWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerFmp4WireBinaryConfig {
-	@inlinable public func set(_ config: consuming HangCatalogBinaryConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardBinaryConfig
+public struct MuxContainerProducerCtsWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardBinaryConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerCtsWireBinaryConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerCtsWireBinaryConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedFmp4WireBinaryConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireBinaryConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedCtsWireBinaryConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedCtsWireBinaryConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerFmp4WireJsonConfig {
-	@inlinable public func set(_ config: consuming HangCatalogJsonConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardJsonConfig
+public struct MuxContainerProducerCtsWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardJsonConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerCtsWireJsonConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerCtsWireJsonConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedFmp4WireJsonConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireJsonConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedCtsWireJsonConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedCtsWireJsonConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerFmp4WireTextConfig {
-	@inlinable public func set(_ config: consuming HangCatalogTextConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardTextConfig
+public struct MuxContainerProducerCtsWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerCtsWireTextConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerCtsWireTextConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedFmp4WireTextConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireTextConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedCtsWireTextConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedCtsWireTextConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerFmp4WireVideoConfig {
-	@inlinable public func set(_ config: consuming HangCatalogVideoConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardVideoConfig
+public struct MuxContainerProducerCtsWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardVideoConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerCtsWireVideoConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerCtsWireVideoConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedFmp4WireVideoConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedCtsWireVideoConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedCtsWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerFmp4Wire {
-	@inlinable public static func new(_ track: TrackProducer, _ container: consuming MuxContainerFmp4Wire) throws -> MuxContainerProducerFmp4Wire
-	@inlinable public func set() throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardUnit
+public struct MuxContainerProducerCtsWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire) throws -> MuxContainerProducerCtsWire
+	@inlinable public mutating func set() throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardUnit
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4Wire
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4Wire
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerCtsWire
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerCtsWire
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedFmp4Wire
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedFmp4Wire
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedCtsWire
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedCtsWire
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLegacyWireAudioConfig {
-	@inlinable public func set(_ config: consuming HangCatalogAudioConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardAudioConfig
+public struct MuxContainerProducerFmp4WireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardAudioConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireAudioConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireAudioConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLegacyWireAudioConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedFmp4WireAudioConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLegacyWireBinaryConfig {
-	@inlinable public func set(_ config: consuming HangCatalogBinaryConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardBinaryConfig
+public struct MuxContainerProducerFmp4WireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardBinaryConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireBinaryConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireBinaryConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLegacyWireBinaryConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireBinaryConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedFmp4WireBinaryConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireBinaryConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLegacyWireJsonConfig {
-	@inlinable public func set(_ config: consuming HangCatalogJsonConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardJsonConfig
+public struct MuxContainerProducerFmp4WireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardJsonConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireJsonConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireJsonConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLegacyWireJsonConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireJsonConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedFmp4WireJsonConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireJsonConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLegacyWireTextConfig {
-	@inlinable public func set(_ config: consuming HangCatalogTextConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardTextConfig
+public struct MuxContainerProducerFmp4WireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireTextConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireTextConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLegacyWireTextConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireTextConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedFmp4WireTextConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireTextConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLegacyWireVideoConfig {
-	@inlinable public func set(_ config: consuming HangCatalogVideoConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardVideoConfig
+public struct MuxContainerProducerFmp4WireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardVideoConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4WireVideoConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4WireVideoConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLegacyWireVideoConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedFmp4WireVideoConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedFmp4WireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLegacyWire {
-	@inlinable public static func new(_ track: TrackProducer, _ container: MuxContainerLegacyWire) throws -> MuxContainerProducerLegacyWire
-	@inlinable public func set() throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardUnit
+public struct MuxContainerProducerFmp4Wire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire) throws -> MuxContainerProducerFmp4Wire
+	@inlinable public mutating func set() throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardUnit
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWire
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWire
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerFmp4Wire
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerFmp4Wire
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLegacyWire
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWire
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedFmp4Wire
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedFmp4Wire
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLocWireAudioConfig {
-	@inlinable public func set(_ config: consuming HangCatalogAudioConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardAudioConfig
+public struct MuxContainerProducerLegacyWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardAudioConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireAudioConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireAudioConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLocWireAudioConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLocWireAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLegacyWireAudioConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLocWireBinaryConfig {
-	@inlinable public func set(_ config: consuming HangCatalogBinaryConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardBinaryConfig
+public struct MuxContainerProducerLegacyWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardBinaryConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireBinaryConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireBinaryConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLocWireBinaryConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLocWireBinaryConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLegacyWireBinaryConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireBinaryConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLocWireJsonConfig {
-	@inlinable public func set(_ config: consuming HangCatalogJsonConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardJsonConfig
+public struct MuxContainerProducerLegacyWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardJsonConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireJsonConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireJsonConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLocWireJsonConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLocWireJsonConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLegacyWireJsonConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireJsonConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLocWireTextConfig {
-	@inlinable public func set(_ config: consuming HangCatalogTextConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardTextConfig
+public struct MuxContainerProducerLegacyWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardTextConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireTextConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireTextConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireTextConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLocWireTextConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLocWireTextConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLegacyWireTextConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireTextConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLocWireVideoConfig {
-	@inlinable public func set(_ config: consuming HangCatalogVideoConfig) throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardVideoConfig
+public struct MuxContainerProducerLegacyWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardVideoConfig
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWireVideoConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWireVideoConfig
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLocWireVideoConfig
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLocWireVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLegacyWireVideoConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public final class MuxContainerProducerLocWire {
-	@inlinable public static func new(_ track: TrackProducer, _ container: MuxContainerLocWire) throws -> MuxContainerProducerLocWire
-	@inlinable public func set() throws
-	@inlinable public func setBitrate(_ bitrate: Swift.UInt64) throws
-	@inlinable public func modify() throws -> MuxContainerGuardUnit
+public struct MuxContainerProducerLegacyWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire) throws -> MuxContainerProducerLegacyWire
+	@inlinable public mutating func set() throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardUnit
 	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func estimate() throws -> MuxCatalogEstimate
-	@inlinable public func reorder(_ delay: Timestamp) throws
-	@inlinable public func history(_ until: Timestamp) throws
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
 	@inlinable public func needsKeyframe() throws -> Swift.Bool
-	@inlinable public func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWire
-	@inlinable public func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWire
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLegacyWire
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLegacyWire
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
 	@inlinable public func track() throws -> TrackProducer
 	@inlinable public func liveEdge() throws -> Timestamp?
-	@inlinable public func write(_ frame: MuxContainerFrame) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func finish() throws -> MuxContainerFinishedLocWire
-	@inlinable public func fail(_ err: Error) throws -> MuxContainerFinishedLocWire
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLegacyWire
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLegacyWire
+	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable public func info() throws -> TrackInfo
-	@inlinable public func createGroup(_ group: GroupInfo) throws -> GroupProducer
-	@inlinable public func appendGroup(_ start: Timestamp) throws -> GroupProducer
-	@inlinable public func skipGroups(_ groups: RangeU64) throws
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
 	@inlinable public func finished() throws -> TrackPosition?
 	@inlinable nonisolated(nonsending) public func closed() async throws
 	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func largest() throws -> TrackPosition?
-	@inlinable public func isClone(_ other: TrackProducer) throws -> Swift.Bool
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
 	@inlinable public func abortHandle() throws -> TrackAbortHandle
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 	@inlinable public func subscription() throws -> TrackSubscription?
 	@inlinable public func requests() throws -> TrackRequests
 }
-public struct MuxFollowInstances: ~Copyable, @unchecked Sendable {
+public struct MuxContainerProducerLocWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardAudioConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireAudioConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLocWireAudioConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLocWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerLocWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardBinaryConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireBinaryConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLocWireBinaryConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLocWireBinaryConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerLocWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardJsonConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireJsonConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLocWireJsonConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLocWireJsonConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerLocWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardTextConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireTextConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLocWireTextConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLocWireTextConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerLocWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardVideoConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWireVideoConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLocWireVideoConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLocWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerLocWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerLocWire) throws -> MuxContainerProducerLocWire
+	@inlinable public mutating func set() throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardUnit
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerLocWire
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerLocWire
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedLocWire
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedLocWire
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerRawWireAudioConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardAudioConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerRawWireAudioConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedRawWireAudioConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedRawWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerRawWireBinaryConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardBinaryConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerRawWireBinaryConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedRawWireBinaryConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedRawWireBinaryConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerRawWireJsonConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardJsonConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerRawWireJsonConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedRawWireJsonConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedRawWireJsonConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerRawWireTextConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardTextConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerRawWireTextConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedRawWireTextConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedRawWireTextConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerRawWireVideoConfig: ~Copyable, @unchecked Sendable {
+	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardVideoConfig
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerRawWireVideoConfig
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedRawWireVideoConfig
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedRawWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxContainerProducerRawWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerRawWire) throws -> MuxContainerProducerRawWire
+	@inlinable public mutating func set() throws
+	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws
+	@inlinable public mutating func modify() throws -> MuxContainerGuardUnit
+	@inlinable public func timestamp(_ hint: Timestamp?) throws -> Timestamp
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func demand() throws -> TrackDemand
+	@inlinable public func estimate() throws -> MuxCatalogEstimate
+	@inlinable public mutating func reorder(_ delay: RustDuration) throws
+	@inlinable public mutating func history(_ until: Timestamp) throws
+	@inlinable public func needsKeyframe() throws -> Swift.Bool
+	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws -> MuxContainerProducerRawWire
+	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws -> MuxContainerProducerRawWire
+	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
+	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
+	@inlinable public func track() throws -> TrackProducer
+	@inlinable public func liveEdge() throws -> Timestamp?
+	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedRawWire
+	@inlinable public consuming func fail(_ err: Error) throws -> MuxContainerFinishedRawWire
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public func consume() throws -> TrackSubscriber
+	@inlinable public func broadcast() throws -> BroadcastInfo
+	@inlinable public func info() throws -> TrackInfo
+	@inlinable public func appendGroup(_ frame: FrameFrame) throws -> GroupProducer
+	@inlinable public func appendFrame(_ frame: FrameInfo) throws -> FrameProducer
+	@inlinable public func finished() throws -> TrackPosition?
+	@inlinable nonisolated(nonsending) public func closed() async throws
+	@inlinable public func isClosed() throws -> Swift.Bool
+	@inlinable public func largest() throws -> TrackPosition?
+	@inlinable public func isClone(_ other: borrowing TrackProducer) throws -> Swift.Bool
+	@inlinable public func abortHandle() throws -> TrackAbortHandle
+	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
+	@inlinable public func subscription() throws -> TrackSubscription?
+	@inlinable public func requests() throws -> TrackRequests
+}
+public struct MuxFollowIdentities: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func next() async throws -> BroadcastConsumer?
 }
-public struct MuxImportContainer: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved, _ `init`: borrowing MuxImportContainerInit) throws -> MuxImportContainer
+public struct MuxImportDemuxer: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved, _ `init`: borrowing MuxImportContainerInit) throws -> MuxImportDemuxer
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> MuxImportContainerFinished
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public mutating func cut() throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 }
-public struct MuxImportContainerExtra: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: borrowing MuxImportContainerInit) throws -> MuxImportContainerExtra
+public struct MuxImportDemuxerExtra: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: borrowing MuxImportContainerInitExtra) throws -> MuxImportDemuxerExtra
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> MuxImportContainerFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public mutating func cut() throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 }
-public struct MuxImportContainerExt: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt, _ `init`: borrowing MuxImportContainerInit) throws -> MuxImportContainerExt
+public struct MuxImportDemuxerExt: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt, _ `init`: borrowing MuxImportContainerInitExt) throws -> MuxImportDemuxerExt
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> MuxImportContainerFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws
 	@inlinable public mutating func cut() throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 }
 public struct MuxImportAudioInit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -5532,12 +6431,38 @@ public struct MuxImportAudioInit: ~Copyable, @unchecked Sendable {
 public struct MuxImportContainerInit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxImportContainerInit
-	@inlinable public static func == (a: borrowing MuxImportContainerInit, b: borrowing MuxImportContainerInit) throws -> Swift.Bool
 	@inlinable public var formatGet: MuxImportContainerFormat { get }
 	@inlinable public mutating func formatSet(_ value: MuxImportContainerFormat) throws
 	@inlinable public var dataGet: Bytes { get }
 	@inlinable public mutating func dataSet(_ value: Bytes) throws
+	@inlinable public func timebaseGet() throws -> MuxCatalogTimebase?
+	@inlinable public mutating func timebaseSet(_ value: consuming MuxCatalogTimebase?) throws
 	@inlinable public static func new(_ format: MuxImportContainerFormat, _ data: Bytes) -> MuxImportContainerInit
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase?) throws -> MuxImportContainerInit
+}
+public struct MuxImportContainerInitExtra: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> MuxImportContainerInitExtra
+	@inlinable public var formatGet: MuxImportContainerFormat { get }
+	@inlinable public mutating func formatSet(_ value: MuxImportContainerFormat) throws
+	@inlinable public var dataGet: Bytes { get }
+	@inlinable public mutating func dataSet(_ value: Bytes) throws
+	@inlinable public func timebaseGet() throws -> MuxCatalogTimebaseExtra?
+	@inlinable public mutating func timebaseSet(_ value: consuming MuxCatalogTimebaseExtra?) throws
+	@inlinable public static func new(_ format: MuxImportContainerFormat, _ data: Bytes) -> MuxImportContainerInitExtra
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra?) throws -> MuxImportContainerInitExtra
+}
+public struct MuxImportContainerInitExt: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> MuxImportContainerInitExt
+	@inlinable public var formatGet: MuxImportContainerFormat { get }
+	@inlinable public mutating func formatSet(_ value: MuxImportContainerFormat) throws
+	@inlinable public var dataGet: Bytes { get }
+	@inlinable public mutating func dataSet(_ value: Bytes) throws
+	@inlinable public func timebaseGet() throws -> MuxCatalogTimebaseExt?
+	@inlinable public mutating func timebaseSet(_ value: consuming MuxCatalogTimebaseExt?) throws
+	@inlinable public static func new(_ format: MuxImportContainerFormat, _ data: Bytes) -> MuxImportContainerInitExt
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt?) throws -> MuxImportContainerInitExt
 }
 public struct MuxImportVideoInit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -5555,57 +6480,51 @@ public struct MuxImportVideoInit: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func prioritySet(_ value: Swift.Int8) throws
 	@inlinable public static func new(_ format: MuxImportVideoFormat, _ data: Bytes) -> MuxImportVideoInit
 }
-public final class MuxImportTrack {
+public struct MuxImportTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public static func audioExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportAudioInit) throws -> MuxImportTrack
 	@inlinable public static func audioExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportAudioInit) throws -> MuxImportTrack
 	@inlinable public static func audioUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportAudioInit) throws -> MuxImportTrack
 	@inlinable public static func videoExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportVideoInit) throws -> MuxImportTrack
 	@inlinable public static func videoExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportVideoInit) throws -> MuxImportTrack
 	@inlinable public static func videoUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportVideoInit) throws -> MuxImportTrack
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
-	@inlinable public func finish() throws -> MuxImportTrackFinished
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+	@inlinable public consuming func finish() throws -> MuxImportTrackFinished
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func name() throws -> Swift.String
 }
-public final class MuxImportTrackStream {
+public struct MuxImportTrackStream: ~Copyable, @unchecked Sendable {
 	@inlinable public static func videoExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportVideoInit) throws -> MuxImportTrackStream
 	@inlinable public static func videoExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportVideoInit) throws -> MuxImportTrackStream
 	@inlinable public static func videoUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportVideoInit) throws -> MuxImportTrackStream
-	@inlinable public func initialize(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public func finish() throws -> MuxImportTrackFinished
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
+	@inlinable public mutating func initialize(_ data: borrowing Swift.Span<Swift.UInt8>) throws
+	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
+	@inlinable public consuming func finish() throws -> MuxImportTrackFinished
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func name() throws -> Swift.String
 }
-public final class MuxJsonSnapshotJson: @unchecked Sendable {
+public struct MuxJsonSnapshotJson: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable nonisolated(nonsending) public func refresh() async throws
-	@inlinable public func update(_ value: borrowing Json, _ timestamp: Timestamp) throws
-	@inlinable public func finish() throws
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func update(_ value: borrowing Json, _ timestamp: Timestamp) throws
+	@inlinable public consuming func finish() throws
+	@inlinable public consuming func abort(_ err: Error) throws
 }
-public final class MuxJsonStreamJson: @unchecked Sendable {
+public struct MuxJsonStreamJson: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func consume() throws -> TrackSubscriber
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func append(_ value: borrowing Json, _ timestamp: Timestamp) throws
-	@inlinable public func finish() throws
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
+	@inlinable public mutating func append(_ value: borrowing Json, _ timestamp: Timestamp) throws
+	@inlinable public consuming func finish() throws
+	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxJsonConsumerJson: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public static func fromTrack(_ track: consuming TrackConsumer, _ config: borrowing HangCatalogJsonConfig) async throws -> MuxJsonConsumerJson
@@ -5665,7 +6584,7 @@ public struct MuxSelectBroadcast: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func audio(_ audio: consuming MuxSelectAudio) throws -> MuxSelectBroadcast
 	@inlinable public func hasVideo() throws -> Swift.Bool
 	@inlinable public func hasAudio() throws -> Swift.Bool
-	@inlinable public func retainExtra(_ catalog: inout HangCatalogExtra) throws
+	@inlinable public func retainExtra(_ catalog: inout HangCatalog_Extra) throws
 	@inlinable public func retainExt(_ catalog: inout HangCatalogExt) throws
 	@inlinable public func retainUnit(_ catalog: inout HangCatalog) throws
 }
@@ -5705,13 +6624,13 @@ public struct MuxSyncProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
 }
 public struct MuxSyncConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> MuxSyncConsumer
-	@inlinable public func delay() throws -> RustDuration
-	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
-	@inlinable public func position(_ at: ClockInstant) throws -> RustDuration?
-	@inlinable public func schedule() throws -> MuxSyncSchedule
+	@inlinable public func clone() -> MuxSyncConsumer
+	@inlinable public func delay() -> RustDuration
+	@inlinable public func due(_ timestamp: Timestamp) -> ClockInstant?
+	@inlinable public func position(_ at: ClockInstant) -> RustDuration?
+	@inlinable public func schedule() -> MuxSyncSchedule
 	@inlinable nonisolated(nonsending) public func changed(_ seen: MuxSyncSchedule) async throws -> MuxSyncSchedule
-	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) throws -> Swift.UInt?
+	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) -> Swift.UInt?
 }
 public final class TokioTlsError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
@@ -5758,6 +6677,8 @@ public struct TokioTlsListen: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func generateSet(_ value: [Swift.String]) throws
 	@inlinable public func identityGet() throws -> TokioTlsIdentity?
 	@inlinable public mutating func identitySet(_ value: consuming TokioTlsIdentity?) throws
+	@inlinable public var requireGet: Swift.Bool { get }
+	@inlinable public mutating func requireSet(_ value: Swift.Bool) throws
 	@inlinable public var rootGet: [PathBuf] { get }
 	@inlinable public mutating func rootSet(_ value: [PathBuf]) throws
 	@inlinable public func load() throws -> TokioTlsServe
@@ -5816,8 +6737,8 @@ public struct TokioConnectConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func raceSet(_ value: TokioDuration?) throws
 	@inlinable public var resolutionDelayGet: TokioDuration? { get }
 	@inlinable public mutating func resolutionDelaySet(_ value: TokioDuration?) throws
-	@inlinable public var timeoutGet: TokioDuration? { get }
-	@inlinable public mutating func timeoutSet(_ value: TokioDuration?) throws
+	@inlinable public var timeoutGet: MoqTokioCliBound? { get }
+	@inlinable public mutating func timeoutSet(_ value: MoqTokioCliBound?) throws
 	@inlinable public var versionGet: [Version] { get }
 	@inlinable public mutating func versionSet(_ value: [Version]) throws
 	@inlinable public var implementationGet: Swift.String? { get }
@@ -5860,8 +6781,8 @@ public struct TokioListenConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func versionSet(_ value: [Version]) throws
 	@inlinable public var implementationGet: Swift.String? { get }
 	@inlinable public mutating func implementationSet(_ value: Swift.String?) throws
-	@inlinable public var timeoutGet: TokioDuration? { get }
-	@inlinable public mutating func timeoutSet(_ value: TokioDuration?) throws
+	@inlinable public var timeoutGet: MoqTokioCliBound? { get }
+	@inlinable public mutating func timeoutSet(_ value: MoqTokioCliBound?) throws
 	@inlinable public func tlsGet() throws -> TokioTlsListen
 	@inlinable public mutating func tlsSet(_ value: consuming TokioTlsListen) throws
 	@inlinable public var preferredV4Get: SocketAddrV4? { get }
@@ -5890,10 +6811,10 @@ public struct TokioQuicConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func maxStreamsSet(_ value: Swift.UInt64?) throws
 	@inlinable public var gsoGet: Swift.Bool? { get }
 	@inlinable public mutating func gsoSet(_ value: Swift.Bool?) throws
-	@inlinable public var idleTimeoutGet: TokioDuration? { get }
-	@inlinable public mutating func idleTimeoutSet(_ value: TokioDuration?) throws
-	@inlinable public var keepAliveGet: TokioDuration? { get }
-	@inlinable public mutating func keepAliveSet(_ value: TokioDuration?) throws
+	@inlinable public var idleTimeoutGet: MoqTokioCliBound? { get }
+	@inlinable public mutating func idleTimeoutSet(_ value: MoqTokioCliBound?) throws
+	@inlinable public var pingIntervalGet: TokioDuration? { get }
+	@inlinable public mutating func pingIntervalSet(_ value: TokioDuration?) throws
 	@inlinable public var mtuDiscoveryGet: Swift.Bool? { get }
 	@inlinable public mutating func mtuDiscoverySet(_ value: Swift.Bool?) throws
 	@inlinable public var congestionControlGet: MoqTokioQuicCongestionControl? { get }
@@ -5916,8 +6837,8 @@ public struct TokioServerConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> TokioServerConfig
 	@inlinable public func tlsGet() throws -> TokioTlsServe?
 	@inlinable public mutating func tlsSet(_ value: consuming TokioTlsServe?) throws
-	@inlinable public func admissionGet() throws -> ServerAdmission
-	@inlinable public mutating func admissionSet(_ value: consuming ServerAdmission) throws
+	@inlinable public func admissionGet() throws -> KuicSockAdmissionAdmission
+	@inlinable public mutating func admissionSet(_ value: consuming KuicSockAdmissionAdmission) throws
 	@inlinable public func listenGet() throws -> TokioListenConfig
 	@inlinable public mutating func listenSet(_ value: consuming TokioListenConfig) throws
 	@inlinable public func quicGet() throws -> TokioQuicConfig
@@ -5941,14 +6862,14 @@ public struct TokioServerListener: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func accept() async throws -> TokioServerRequest
 	@inlinable nonisolated(nonsending) public consuming func close() async throws
 	@inlinable nonisolated(nonsending) public mutating func closeStreams() async throws
-	@inlinable public func localAddr() throws -> SocketAddr
+	@inlinable public func localAddr() throws -> SocketAddr?
 	@inlinable public func websocketLocalAddr() throws -> SocketAddr?
 	@inlinable public func tcpLocalAddr() throws -> SocketAddr?
 	@inlinable public func certificates() throws -> TokioTlsCertificates
 	@inlinable public func acceptHealth() throws -> UniqueArray<MoqTokioAcceptHealth>
 }
 public struct TokioServerRequest: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public consuming func reject(_ code: SessionError) async throws
+	@inlinable public consuming func reject(_ code: SessionError) throws
 	@inlinable public consuming func withPublisherProducer(_ publish: borrowing OriginProducer) throws -> TokioServerRequest
 	@inlinable public consuming func withPublisherConsumer(_ publish: borrowing OriginConsumer) throws -> TokioServerRequest
 	@inlinable public consuming func withSubscriber(_ subscribe: consuming OriginProducer) throws -> TokioServerRequest
@@ -5956,7 +6877,7 @@ public struct TokioServerRequest: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withStats(_ stats: consuming StatsSession) throws -> TokioServerRequest
 	@inlinable public consuming func withLimits(_ limits: SessionLimits) throws -> TokioServerRequest
 	@inlinable public func quicLimits() throws -> MoqTokioServerQuicLimits?
-	@inlinable public consuming func withQuicLimits(_ limits: MoqQuicLimits) throws -> TokioServerRequest
+	@inlinable public consuming func withQuicLimits(_ limits: KuicLimits) throws -> TokioServerRequest
 	@inlinable nonisolated(nonsending) public mutating func expired() async throws
 	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> Session
 	@inlinable public func transport() throws -> TokioTransport
@@ -6002,42 +6923,38 @@ public struct TransportMemoryCloser: ~Copyable, @unchecked Sendable {
 }
 public struct MuxCatalogHangConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws -> MuxCatalogHangConsumer
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> HangCatalog?
+	@inlinable nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
+	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalog?
 }
 public struct MuxCatalogHangConsumerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws -> MuxCatalogHangConsumerExtra
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> HangCatalogExtra?
+	@inlinable nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
+	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExtra?
 }
 public struct MuxCatalogHangConsumerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws -> MuxCatalogHangConsumerExt
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> HangCatalogExt?
+	@inlinable nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
+	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExt?
 }
-public struct MuxCatalogHangContainer: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ container: borrowing HangCatalogContainer, _ kind: MuxContainerKind) throws -> MuxCatalogHangContainer
-}
-public struct MuxCatalogHangExtra: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> MuxCatalogHangExtra
-	@inlinable public static func == (a: borrowing MuxCatalogHangExtra, b: borrowing MuxCatalogHangExtra) throws -> Swift.Bool
-	@inlinable public static func `default`() -> MuxCatalogHangExtra
-	@inlinable public func get(_ name: Swift.String) throws -> Json?
-	@inlinable public func iter() throws -> UniqueArray<TupleStringJson>
-	@inlinable public func len() throws -> Swift.UInt
-	@inlinable public func isEmpty() throws -> Swift.Bool
-	@inlinable public mutating func set(_ name: Swift.String, _ value: consuming Json) throws
-	@inlinable public mutating func remove(_ name: Swift.String) throws -> Json?
+public struct MuxCatalogHangWire: ~Copyable, @unchecked Sendable {
+	@inlinable public static func legacy(_ kind: MuxContainerKind) -> MuxCatalogHangWire
+	@inlinable public static func cmaf(_ wire: consuming MuxContainerFmp4Wire) throws -> MuxCatalogHangWire
+	@inlinable public static func loc(_ kind: MuxContainerKind) -> MuxCatalogHangWire
+	@inlinable public static func raw(_ kind: MuxContainerKind) -> MuxCatalogHangWire
+	@inlinable public static func cts(_ kind: MuxContainerKind) -> MuxCatalogHangWire
+	@inlinable public static func new(_ container: borrowing HangCatalogContainer, _ kind: MuxContainerKind) throws -> MuxCatalogHangWire
 }
 public struct MuxCatalogMsfConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber) throws -> MuxCatalogMsfConsumer
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> HangCatalog?
+	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalog?
 }
 public struct MuxCatalogMsfConsumerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber) throws -> MuxCatalogMsfConsumerExtra
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> HangCatalogExtra?
+	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExtra?
 }
 public struct MuxCatalogMsfConsumerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber) throws -> MuxCatalogMsfConsumerExt
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> HangCatalogExt?
+	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExt?
 }
 public struct MuxCodecAacConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var profileGet: Swift.UInt8 { get }
@@ -6055,39 +6972,35 @@ public final class MuxCodecAacError: @unchecked Sendable, CustomStringConvertibl
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() -> MuxCodecAacError
 }
-public final class MuxCodecAacImport {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
+public struct MuxCodecAacImport: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 }
 public final class MuxCodecAnnexbError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() -> MuxCodecAnnexbError
 }
-public final class MuxCodecAv1Import {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
-	@inlinable public func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
+public struct MuxCodecAv1Import: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
+	@inlinable public mutating func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func decode(_ frames: [MuxContainerFrame]) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
+	@inlinable public mutating func decode(_ frames: [MuxContainerFrame]) throws
 }
 public struct MuxCodecAv1Split: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxCodecAv1Split
@@ -6096,18 +7009,16 @@ public struct MuxCodecAv1Split: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func flush(_ pts: Timestamp?) throws -> [MuxContainerFrame]
 	@inlinable public mutating func reset() throws
 }
-public final class MuxCodecFlacImport {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecFlacImport
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecFlacImport
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecFlacImport
+public struct MuxCodecFlacImport: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecFlacImport
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecFlacImport
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecFlacImport
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 }
 public struct MuxCodecH264Avc1: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxCodecH264Avc1
@@ -6141,25 +7052,23 @@ public struct MuxCodecH264Avcc: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func codedHeightSet(_ value: Swift.UInt32?) throws
 	@inlinable public static func parse(_ avcc: borrowing Swift.Span<Swift.UInt8>) throws -> MuxCodecH264Avcc
 }
-public final class MuxCodecH264Import {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH264Import
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH264Import
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH264Import
-	@inlinable public func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
+public struct MuxCodecH264Import: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH264Import
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH264Import
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH264Import
+	@inlinable public mutating func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func track() throws -> TrackProducer
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func observeReorder(_ reorder: Timestamp) throws
-	@inlinable public func decode(_ frames: [MuxContainerFrame]) throws
+	@inlinable public mutating func observeReorder(_ reorder: RustDuration) throws
+	@inlinable public mutating func decode(_ frames: [MuxContainerFrame]) throws
 }
 public struct MuxCodecH264Split: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxCodecH264Split
@@ -6192,32 +7101,23 @@ public struct MuxCodecH265Hvcc: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func ppsSet(_ value: [Bytes]) throws
 	@inlinable public static func parse(_ hvcc: borrowing Swift.Span<Swift.UInt8>) throws -> MuxCodecH265Hvcc
 }
-public struct MuxCodecH265Sps: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecH265Sps
-	@inlinable public static func parse(_ nal: borrowing Swift.Span<Swift.UInt8>) throws -> MuxCodecH265Sps
-	@inlinable public func size() -> (Swift.UInt32, Swift.UInt32)
-	@inlinable public func videoSignal() -> MuxCodecH265VideoSignal?
-}
-public final class MuxCodecH265Import {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH265Import
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH265Import
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH265Import
-	@inlinable public func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
+public struct MuxCodecH265Import: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH265Import
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH265Import
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecH265Import
+	@inlinable public mutating func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func track() throws -> TrackProducer
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func observeReorder(_ reorder: Timestamp) throws
-	@inlinable public func decode(_ frames: [MuxContainerFrame]) throws
+	@inlinable public mutating func observeReorder(_ reorder: RustDuration) throws
+	@inlinable public mutating func decode(_ frames: [MuxContainerFrame]) throws
 }
 public struct MuxCodecH265Split: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxCodecH265Split
@@ -6226,18 +7126,16 @@ public struct MuxCodecH265Split: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func flush(_ pts: Timestamp?) throws -> [MuxContainerFrame]
 	@inlinable public mutating func reset() throws
 }
-public final class MuxCodecMp3Import {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecMp3Import
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecMp3Import
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecMp3Import
+public struct MuxCodecMp3Import: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecMp3Import
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecMp3Import
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecMp3Import
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 }
 public final class MuxCodecOpusConfig: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -6258,71 +7156,65 @@ public final class MuxCodecOpusConfig: @unchecked Sendable {
 	@inlinable public static func parse(_ buf: inout Bytes) throws -> MuxCodecOpusConfig
 	@inlinable public func encode() throws -> Bytes
 }
-public final class MuxCodecOpusImport {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecOpusImport
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecOpusImport
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecOpusImport
+public struct MuxCodecOpusImport: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecOpusImport
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecOpusImport
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecOpusImport
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerAudioConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireAudioConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 }
-public final class MuxCodecVp8Import {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp8Import
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp8Import
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp8Import
-	@inlinable public func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+public struct MuxCodecVp8Import: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp8Import
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp8Import
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp8Import
+	@inlinable public mutating func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
 }
-public final class MuxCodecVp9Import {
-	@inlinable public static func newExtra(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp9Import
-	@inlinable public static func newExt(_ track: TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp9Import
-	@inlinable public static func newUnit(_ track: TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp9Import
-	@inlinable public func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
+public struct MuxCodecVp9Import: ~Copyable, @unchecked Sendable {
+	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp9Import
+	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp9Import
+	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecVp9Import
+	@inlinable public mutating func initialize(_ buf: borrowing Swift.Span<Swift.UInt8>) throws
+	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 	@inlinable public func demand() throws -> TrackDemand
-	@inlinable public func finish() throws -> MuxContainerFinishedContainerVideoConfig
-	@inlinable public func abort(_ err: Error) throws
-	@inlinable public func abortUnwanted(_ err: Error) throws
-	@inlinable public func cut(_ end: Timestamp?) throws
-	@inlinable public func discontinuity() throws
-	@inlinable public func setEnabled(_ enabled: Swift.Bool) throws
-	@inlinable public func seek(_ start: Swift.UInt64) throws
+	@inlinable public consuming func finish() throws -> MuxContainerFinishedHangWireVideoConfig
+	@inlinable public consuming func abort(_ err: Error) throws
+	@inlinable public mutating func cut(_ end: Timestamp?) throws
+	@inlinable public mutating func discontinuity() throws
+	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws
 }
 public struct MuxContainerFlvImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerFlvImport
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws -> MuxContainerFlvImport
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerFlvImport
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerFlvFinished
 	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxContainerFlvImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws -> MuxContainerFlvImportExtra
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws -> MuxContainerFlvImportExtra
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerFlvImportExtra
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerFlvFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxContainerFlvImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws -> MuxContainerFlvImportExt
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws -> MuxContainerFlvImportExt
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerFlvImportExt
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerFlvFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws
 }
@@ -6346,36 +7238,36 @@ public final class MuxContainerFmp4Error: @unchecked Sendable, CustomStringConve
 public struct MuxContainerFmp4Import: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerFmp4Import
 	@inlinable public mutating func cut() throws
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws -> MuxContainerFmp4Import
 	@inlinable public consuming func withSelect(_ select: consuming MuxSelectBroadcast) throws -> MuxContainerFmp4Import
 	@inlinable public consuming func withCmaf(_ cmaf: Swift.Bool) throws -> MuxContainerFmp4Import
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> MuxContainerFmp4Finished
 	@inlinable public consuming func abort(_ err: Error) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public mutating func rejoin() throws
 	@inlinable public mutating func discontinuity() throws
 }
 public struct MuxContainerFmp4ImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws -> MuxContainerFmp4ImportExtra
 	@inlinable public mutating func cut() throws
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws -> MuxContainerFmp4ImportExtra
 	@inlinable public consuming func withSelect(_ select: consuming MuxSelectBroadcast) throws -> MuxContainerFmp4ImportExtra
 	@inlinable public consuming func withCmaf(_ cmaf: Swift.Bool) throws -> MuxContainerFmp4ImportExtra
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> MuxContainerFmp4FinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public mutating func rejoin() throws
 	@inlinable public mutating func discontinuity() throws
 }
 public struct MuxContainerFmp4ImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws -> MuxContainerFmp4ImportExt
 	@inlinable public mutating func cut() throws
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws -> MuxContainerFmp4ImportExt
 	@inlinable public consuming func withSelect(_ select: consuming MuxSelectBroadcast) throws -> MuxContainerFmp4ImportExt
 	@inlinable public consuming func withCmaf(_ cmaf: Swift.Bool) throws -> MuxContainerFmp4ImportExt
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
 	@inlinable public consuming func finish() throws -> MuxContainerFmp4FinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public mutating func rejoin() throws
 	@inlinable public mutating func discontinuity() throws
 }
@@ -6398,34 +7290,27 @@ public struct MuxContainerFmp4Muxer: ~Copyable, @unchecked Sendable {
 	@inlinable public func init_() throws -> Bytes?
 	@inlinable public func fragment(_ sequence: Swift.UInt32, _ frames: [MuxContainerFrame], _ end: Timestamp?) throws -> Bytes
 }
-public final class MuxContainerLegacyAudio: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerLegacyAudio
-	@inlinable public static func == (a: MuxContainerLegacyAudio, b: MuxContainerLegacyAudio) -> Swift.Bool
-	@inlinable public static func new(_ config: borrowing HangCatalogAudioConfig) throws -> MuxContainerLegacyAudio?
-	@inlinable public func duration(_ payload: borrowing Swift.Span<Swift.UInt8>) -> Timestamp?
-}
 public struct MuxContainerMkvImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerMkvImport
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws -> MuxContainerMkvImport
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerMkvImport
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerMkvFinished
 	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxContainerMkvImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws -> MuxContainerMkvImportExtra
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws -> MuxContainerMkvImportExtra
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerMkvImportExtra
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerMkvFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxContainerMkvImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws -> MuxContainerMkvImportExt
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws -> MuxContainerMkvImportExt
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerMkvImportExt
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ start: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerMkvFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws
 }
@@ -6476,6 +7361,8 @@ public struct MuxContainerTsPassthroughTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing MuxContainerTsPassthroughTrack, b: borrowing MuxContainerTsPassthroughTrack) throws -> Swift.Bool
 	@inlinable public var trackGet: Swift.String { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String) throws
+	@inlinable public var pcrPidGet: Swift.UInt16? { get }
+	@inlinable public mutating func pcrPidSet(_ value: Swift.UInt16?) throws
 	@inlinable public var randomAccessGet: Swift.Bool { get }
 	@inlinable public mutating func randomAccessSet(_ value: Swift.Bool) throws
 	@inlinable public static func new(_ track: Swift.String) -> MuxContainerTsPassthroughTrack
@@ -6542,44 +7429,6 @@ public final class MuxContainerTsError: @unchecked Sendable, CustomStringConvert
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() -> MuxContainerTsError
 }
-public final class MuxContainerTsExportConsumerExtraStream: Swift.AsyncSequence {
-	public typealias Element = MuxContainerFrame
-	public typealias Failure = any Swift.Error
-	@inlinable public func makeAsyncIterator() -> AsyncIterator
-	@inlinable nonisolated(nonsending) public func next() async throws -> MuxContainerFrame?
-	public struct AsyncIterator: Swift.AsyncIteratorProtocol {
-		@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-		@inlinable public mutating func next(isolation actor: isolated (any Swift.Actor)?) async throws -> MuxContainerFrame?
-	}
-}
-public struct MuxContainerTsExportConsumerExtra: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ source: consuming MuxSource, _ catalog: consuming MuxCatalogConsumerExtra, _ delay: RustDuration) throws -> MuxContainerTsExportConsumerExtra
-	@inlinable public consuming func withMuxRate(_ muxRate: Swift.UInt64) throws -> MuxContainerTsExportConsumerExtra
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-	@inlinable public func stats() throws -> MuxContainerTsStatsExport
-	@inlinable public func discontinuity() throws -> Swift.UInt64
-	@inlinable public consuming func follow(_ broadcast: consuming BroadcastConsumer, _ catalog: consuming MuxCatalogConsumerExtra) throws -> MuxContainerTsExportConsumerExtra
-	@inlinable public consuming func stream() -> MuxContainerTsExportConsumerExtraStream
-}
-public final class MuxContainerTsExportConsumerExtStream: Swift.AsyncSequence {
-	public typealias Element = MuxContainerFrame
-	public typealias Failure = any Swift.Error
-	@inlinable public func makeAsyncIterator() -> AsyncIterator
-	@inlinable nonisolated(nonsending) public func next() async throws -> MuxContainerFrame?
-	public struct AsyncIterator: Swift.AsyncIteratorProtocol {
-		@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-		@inlinable public mutating func next(isolation actor: isolated (any Swift.Actor)?) async throws -> MuxContainerFrame?
-	}
-}
-public struct MuxContainerTsExportConsumerExt: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ source: consuming MuxSource, _ catalog: consuming MuxCatalogConsumerExt, _ delay: RustDuration) throws -> MuxContainerTsExportConsumerExt
-	@inlinable public consuming func withMuxRate(_ muxRate: Swift.UInt64) throws -> MuxContainerTsExportConsumerExt
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-	@inlinable public func stats() throws -> MuxContainerTsStatsExport
-	@inlinable public func discontinuity() throws -> Swift.UInt64
-	@inlinable public consuming func follow(_ broadcast: consuming BroadcastConsumer, _ catalog: consuming MuxCatalogConsumerExt) throws -> MuxContainerTsExportConsumerExt
-	@inlinable public consuming func stream() -> MuxContainerTsExportConsumerExtStream
-}
 public final class MuxContainerTsExportConsumerStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
 	public typealias Failure = any Swift.Error
@@ -6617,7 +7466,7 @@ public struct MuxContainerTsFollower: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
 	@inlinable public consuming func stream() -> MuxContainerTsFollowerStream
 }
-public final class MuxContainerTsFollowerExtraStream: Swift.AsyncSequence {
+public final class MuxContainerTsFollowerReleaseStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
 	public typealias Failure = any Swift.Error
 	@inlinable public func makeAsyncIterator() -> AsyncIterator
@@ -6627,34 +7476,17 @@ public final class MuxContainerTsFollowerExtraStream: Swift.AsyncSequence {
 		@inlinable public mutating func next(isolation actor: isolated (any Swift.Actor)?) async throws -> MuxContainerFrame?
 	}
 }
-public struct MuxContainerTsFollowerExtra: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ export: consuming MuxContainerTsExportConsumerExtra) throws -> MuxContainerTsFollowerExtra
-	@inlinable public consuming func withFollow(_ follow: RustDuration) throws -> MuxContainerTsFollowerExtra
-	@inlinable public consuming func withStitch(_ stitch: Swift.Bool) throws -> MuxContainerTsFollowerExtra
-	@inlinable public func export() throws -> MuxContainerTsExportConsumerExtra
+public struct MuxContainerTsFollowerRelease: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ export: consuming MuxContainerTsRelease) throws -> MuxContainerTsFollowerRelease
+	@inlinable public consuming func withFollow(_ follow: RustDuration) throws -> MuxContainerTsFollowerRelease
+	@inlinable public consuming func withStitch(_ stitch: Swift.Bool) throws -> MuxContainerTsFollowerRelease
+	@inlinable public func export() throws -> MuxContainerTsRelease
 	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-	@inlinable public consuming func stream() -> MuxContainerTsFollowerExtraStream
-}
-public final class MuxContainerTsFollowerExtStream: Swift.AsyncSequence {
-	public typealias Element = MuxContainerFrame
-	public typealias Failure = any Swift.Error
-	@inlinable public func makeAsyncIterator() -> AsyncIterator
-	@inlinable nonisolated(nonsending) public func next() async throws -> MuxContainerFrame?
-	public struct AsyncIterator: Swift.AsyncIteratorProtocol {
-		@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-		@inlinable public mutating func next(isolation actor: isolated (any Swift.Actor)?) async throws -> MuxContainerFrame?
-	}
-}
-public struct MuxContainerTsFollowerExt: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ export: consuming MuxContainerTsExportConsumerExt) throws -> MuxContainerTsFollowerExt
-	@inlinable public consuming func withFollow(_ follow: RustDuration) throws -> MuxContainerTsFollowerExt
-	@inlinable public consuming func withStitch(_ stitch: Swift.Bool) throws -> MuxContainerTsFollowerExt
-	@inlinable public func export() throws -> MuxContainerTsExportConsumerExt
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
-	@inlinable public consuming func stream() -> MuxContainerTsFollowerExtStream
+	@inlinable public consuming func stream() -> MuxContainerTsFollowerReleaseStream
 }
 public struct MuxContainerTsPassthrough: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws -> MuxContainerTsPassthrough
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws -> MuxContainerTsPassthrough
 	@inlinable public consuming func withPcrPid(_ pid: Swift.UInt16) throws -> MuxContainerTsPassthrough
 	@inlinable public func track() throws -> Swift.String
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
@@ -6663,6 +7495,7 @@ public struct MuxContainerTsPassthrough: ~Copyable, @unchecked Sendable {
 }
 public struct MuxContainerTsPassthroughUnit: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerTsPassthroughUnit
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws -> MuxContainerTsPassthroughUnit
 	@inlinable public consuming func withPcrPid(_ pid: Swift.UInt16) throws -> MuxContainerTsPassthroughUnit
 	@inlinable public func track() throws -> Swift.String
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
@@ -6671,6 +7504,7 @@ public struct MuxContainerTsPassthroughUnit: ~Copyable, @unchecked Sendable {
 }
 public struct MuxContainerTsPassthroughExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws -> MuxContainerTsPassthroughExtra
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws -> MuxContainerTsPassthroughExtra
 	@inlinable public consuming func withPcrPid(_ pid: Swift.UInt16) throws -> MuxContainerTsPassthroughExtra
 	@inlinable public func track() throws -> Swift.String
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
@@ -6704,11 +7538,11 @@ public struct MuxContainerTsRelease: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func stream() -> MuxContainerTsReleaseStream
 }
 public struct MuxContainerTsRepublish: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ origin: consuming OriginProducer, _ name: consuming Path, _ instance: consuming Instance, _ config: consuming MuxCatalogConfig) throws -> MuxContainerTsRepublish
+	@inlinable public static func new(_ origin: consuming OriginProducer, _ name: consuming Path, _ identity: consuming Identity, _ config: consuming MuxCatalogConfig) throws -> MuxContainerTsRepublish
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws -> MuxContainerTsRepublish
 	@inlinable public func broadcast() throws -> BroadcastProducer
 	@inlinable public func catalog() throws -> MuxCatalogProducerExt
-	@inlinable public func instance() throws -> Instance
+	@inlinable public func identity() throws -> Identity
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws -> MuxContainerTsRepublished?
 	@inlinable public func stats() throws -> MuxContainerTsStatsSnapshot
 	@inlinable public consuming func finish() throws -> MuxContainerTsRepublishFinished
@@ -6724,30 +7558,30 @@ public struct MuxContainerTsRepublished: ~Copyable, @unchecked Sendable {
 }
 public struct MuxContainerTsImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerTsImport
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws -> MuxContainerTsImport
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws -> MuxContainerTsImport
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerTsImport
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ sequence: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerTsFinished
 	@inlinable public func stats() throws -> MuxContainerTsStatsSnapshot
 	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxContainerTsImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws -> MuxContainerTsImportExtra
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws -> MuxContainerTsImportExtra
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws -> MuxContainerTsImportExtra
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerTsImportExtra
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ sequence: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerTsFinishedExtra
 	@inlinable public func stats() throws -> MuxContainerTsStatsSnapshot
 	@inlinable public consuming func abort(_ err: Error) throws
 }
 public struct MuxContainerTsImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws -> MuxContainerTsImportExt
+	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws -> MuxContainerTsImportExt
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws -> MuxContainerTsImportExt
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws -> MuxContainerTsImportExt
 	@inlinable public mutating func decode(_ data: borrowing Swift.Span<Swift.UInt8>) throws
-	@inlinable public mutating func seek(_ sequence: Swift.UInt64) throws
 	@inlinable public consuming func finish() throws -> MuxContainerTsFinishedExt
 	@inlinable public func stats() throws -> MuxContainerTsStatsSnapshot
 	@inlinable public consuming func abort(_ err: Error) throws
@@ -6949,6 +7783,7 @@ public final class MoqTokioCliBound: @unchecked Sendable, CustomStringConvertibl
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var NONE: MoqTokioCliBound { get }
 }
+public struct MoqTokioHold: ~Copyable, @unchecked Sendable {}
 public struct MoqTokioTcpTlsAcceptor: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> MoqTokioTcpTlsAcceptor
 	@inlinable public func config() -> RustlsServerConfig
@@ -6960,8 +7795,29 @@ public struct MoqTokioAcceptHealth: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ listener: Swift.String) -> MoqTokioAcceptHealth
 	@inlinable public func listener() -> Swift.String
 	@inlinable public func accepted()
+	@inlinable public func failed(_ err: IoError) -> RustDuration?
 	@inlinable public func failures(_ failure: MoqTokioAcceptFailure) -> Swift.UInt64
 	@inlinable public func stalled() -> RustDuration?
+}
+public struct MoqJsonTimedCatalogExtra: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> MoqJsonTimedCatalogExtra
+	@inlinable public static func == (a: borrowing MoqJsonTimedCatalogExtra, b: borrowing MoqJsonTimedCatalogExtra) throws -> Swift.Bool
+	@inlinable public func valueGet() throws -> HangCatalog_Extra
+	@inlinable public mutating func valueSet(_ value: consuming HangCatalog_Extra) throws
+	@inlinable public var atGet: Timestamp { get }
+	@inlinable public mutating func atSet(_ value: Timestamp) throws
+	@inlinable public static func new(_ value: consuming HangCatalog_Extra, _ at: Timestamp) throws -> MoqJsonTimedCatalogExtra
+}
+public struct MoqJsonTimedCatalogExt: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> MoqJsonTimedCatalogExt
+	@inlinable public static func == (a: borrowing MoqJsonTimedCatalogExt, b: borrowing MoqJsonTimedCatalogExt) throws -> Swift.Bool
+	@inlinable public func valueGet() throws -> HangCatalogExt
+	@inlinable public mutating func valueSet(_ value: consuming HangCatalogExt) throws
+	@inlinable public var atGet: Timestamp { get }
+	@inlinable public mutating func atSet(_ value: Timestamp) throws
+	@inlinable public static func new(_ value: consuming HangCatalogExt, _ at: Timestamp) throws -> MoqJsonTimedCatalogExt
 }
 public struct MoqJsonTimedCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7157,8 +8013,8 @@ public struct MoqTokioQuicResolved: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func gsoSet(_ value: Swift.Bool?) throws
 	@inlinable public var idleTimeoutGet: RustDuration? { get }
 	@inlinable public mutating func idleTimeoutSet(_ value: RustDuration?) throws
-	@inlinable public var keepAliveGet: RustDuration? { get }
-	@inlinable public mutating func keepAliveSet(_ value: RustDuration?) throws
+	@inlinable public var pingIntervalGet: RustDuration? { get }
+	@inlinable public mutating func pingIntervalSet(_ value: RustDuration?) throws
 	@inlinable public var mtuDiscoveryGet: Swift.Bool { get }
 	@inlinable public mutating func mtuDiscoverySet(_ value: Swift.Bool) throws
 	@inlinable public var congestionControlGet: MoqTokioQuicCongestionControl { get }
@@ -7173,8 +8029,15 @@ public struct MoqTokioQuicResolved: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func qlogSet(_ value: PathBuf?) throws
 	@inlinable public var keylogGet: PathBuf? { get }
 	@inlinable public mutating func keylogSet(_ value: PathBuf?) throws
-	@inlinable public func keepAliveInterval() throws -> RustDuration
-	@inlinable public func limits() throws -> MoqQuicLimits
+	@inlinable public func limits() throws -> KuicLimits
+}
+public struct KuicSockAdmissionAdmission: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> KuicSockAdmissionAdmission
+	@inlinable public static func `default`() -> KuicSockAdmissionAdmission
+	@inlinable public func enter() throws -> KuicSockAdmissionAdmitted?
+	@inlinable public func drain() throws
+	@inlinable nonisolated(nonsending) public func close() async throws -> ClockInstant
 }
 public struct MoqTokioWebsocketListener: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public static func bind(_ addr: SocketAddr) async throws -> MoqTokioWebsocketListener
@@ -7182,13 +8045,12 @@ public struct MoqTokioWebsocketListener: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withQuic(_ quic: borrowing MoqTokioQuicResolved) throws -> MoqTokioWebsocketListener
 	@inlinable public func localAddr() throws -> SocketAddr
 	@inlinable public func acceptHealth() throws -> MoqTokioAcceptHealth
-	@inlinable nonisolated(nonsending) public func accept() async throws -> QmuxSession
 }
 public struct MoqTokioQuicDemuxDemux: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioQuicDemuxDemux
 	@inlinable public static func `default`() -> MoqTokioQuicDemuxDemux
-	@inlinable public func counters() throws -> MoqSockDemuxCounters
+	@inlinable public func counters() throws -> KuicSockDemuxCounters
 	@inlinable public func webrtc() throws -> MoqTokioQuicDemuxWebRtc
 }
 public struct MoqTokioServerStreams: ~Copyable, @unchecked Sendable {
@@ -7198,13 +8060,13 @@ public struct MoqTokioServerStreams: ~Copyable, @unchecked Sendable {
 public struct MoqTokioServerQuicLimits: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() -> MoqTokioServerQuicLimits
-	@inlinable public func set(_ limits: MoqQuicLimits) throws
+	@inlinable public func set(_ limits: KuicLimits) throws
 }
-public final class MoqQuicLimits: @unchecked Sendable {
+public final class KuicLimits: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> MoqQuicLimits
-	@inlinable public static func == (a: MoqQuicLimits, b: MoqQuicLimits) throws -> Swift.Bool
-	@inlinable public static func `default`() -> MoqQuicLimits
+	@inlinable public func clone() throws -> KuicLimits
+	@inlinable public static func == (a: KuicLimits, b: KuicLimits) throws -> Swift.Bool
+	@inlinable public static func `default`() -> KuicLimits
 	@inlinable public var maxStreamsGet: NonZero<Swift.UInt64>? { get }
 	@inlinable public func maxStreamsSet(_ value: NonZero<Swift.UInt64>?) throws
 	@inlinable public var receiveWindowGet: NonZero<Swift.UInt64>? { get }
@@ -7213,10 +8075,12 @@ public final class MoqQuicLimits: @unchecked Sendable {
 	@inlinable public func streamReceiveWindowSet(_ value: NonZero<Swift.UInt64>?) throws
 	@inlinable public var sendWindowGet: NonZero<Swift.UInt64>? { get }
 	@inlinable public func sendWindowSet(_ value: NonZero<Swift.UInt64>?) throws
-	@inlinable public var receiveRateGet: MoqQuicRate? { get }
-	@inlinable public func receiveRateSet(_ value: MoqQuicRate?) throws
-	@inlinable public var sendRateGet: MoqQuicRate? { get }
-	@inlinable public func sendRateSet(_ value: MoqQuicRate?) throws
+	@inlinable public var receiveRateGet: KuicRate? { get }
+	@inlinable public func receiveRateSet(_ value: KuicRate?) throws
+	@inlinable public var sendRateGet: KuicRate? { get }
+	@inlinable public func sendRateSet(_ value: KuicRate?) throws
+	@inlinable public var pingIntervalGet: RustDuration? { get }
+	@inlinable public func pingIntervalSet(_ value: RustDuration?) throws
 	@inlinable public func validate() throws
 }
 public struct MoqTokioConnectAddr: ~Copyable, @unchecked Sendable {
@@ -7298,30 +8162,24 @@ public struct MoqTokioUnixAllow: ~Copyable, @unchecked Sendable {
 	@inlinable public var pidGet: [Swift.Int32] { get }
 	@inlinable public mutating func pidSet(_ value: [Swift.Int32]) throws
 }
+public struct KuicSockAdmissionAdmitted: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+}
 public final class MoqTokioWebsocketError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
-public struct QmuxSession: ~Copyable, @unchecked Sendable {
+public struct KuicSockDemuxCounters: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> QmuxSession
-	@inlinable public func `protocol`() throws -> Swift.String?
-	@inlinable public func version() throws -> MoqQuicConnectionMuxVersion
-	@inlinable public func setLimits(_ limits: MoqQuicLimits) throws
-	@inlinable public func peerCertificates() throws -> UniqueArray<RustlsPkiTypesCertificateDer>?
-	@inlinable public func serverName() throws -> Swift.String?
-}
-public struct MoqSockDemuxCounters: ~Copyable, @unchecked Sendable {
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqSockDemuxCounters
-	@inlinable public static func `default`() -> MoqSockDemuxCounters
-	@inlinable public func discard(_ reason: MoqSockDemuxDiscard)
-	@inlinable public func get(_ reason: MoqSockDemuxDiscard) -> Swift.UInt64
+	@inlinable public func clone() -> KuicSockDemuxCounters
+	@inlinable public static func `default`() -> KuicSockDemuxCounters
+	@inlinable public func discard(_ reason: KuicSockDemuxDiscard)
+	@inlinable public func get(_ reason: KuicSockDemuxDiscard) -> Swift.UInt64
 }
 public struct MoqTokioQuicDemuxWebRtc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable nonisolated(nonsending) public func recv() async throws -> MoqTokioQuicDemuxDatagram?
-	@inlinable public func pin(_ remote: SocketAddr) -> MoqSockDemuxPin
+	@inlinable public func pin(_ remote: SocketAddr) -> KuicSockDemuxPin
 }
 public struct RustlsPkiTypesDer: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7340,7 +8198,7 @@ public struct MoqTokioQuicDemuxDatagram: ~Copyable, @unchecked Sendable {
 	@inlinable public var dataGet: Bytes { get }
 	@inlinable public mutating func dataSet(_ value: Bytes) throws
 }
-public struct MoqSockDemuxPin: ~Copyable, @unchecked Sendable {
+public struct KuicSockDemuxPin: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 public struct Url: ~Copyable, @unchecked Sendable {
@@ -7368,6 +8226,12 @@ public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, H
 	@inlinable public static func > (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public static func >= (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
+public final class IoError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+	@inlinable public var description: Swift.String { get }
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func kind() -> IoErrorKind
+	@inlinable public func rawOsError() -> Swift.Int32?
 }
 public struct RustlsServerConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() -> RustlsServerConfig
@@ -7400,75 +8264,33 @@ extension DecodeError: Swift.Error {}
 extension EncodeError: Swift.Error {}
 extension Error: Swift.Error {}
 extension HangError: Swift.Error {}
-extension IntersectionError: Swift.Error {}
-extension InvalidPattern: Swift.Error {}
+extension InvalidPrefix: Swift.Error {}
+extension IoError: Swift.Error {}
 extension MoqTokioConnectError: Swift.Error {}
 extension MoqTokioWebsocketError: Swift.Error {}
 extension MuxCodecAacAdtsError: Swift.Error {}
 extension MuxCodecAacError: Swift.Error {}
-extension MuxCodecAacImport: Swift.Error, @unchecked Sendable {}
 extension MuxCodecAnnexbError: Swift.Error {}
-extension MuxCodecAv1Import: Swift.Error, @unchecked Sendable {}
 extension MuxCodecFlacError: Swift.Error {}
-extension MuxCodecFlacImport: Swift.Error, @unchecked Sendable {}
 extension MuxCodecH264Error: Swift.Error {}
-extension MuxCodecH264Import: Swift.Error, @unchecked Sendable {}
 extension MuxCodecH265Error: Swift.Error {}
-extension MuxCodecH265Import: Swift.Error, @unchecked Sendable {}
 extension MuxCodecMp3Error: Swift.Error {}
-extension MuxCodecMp3Import: Swift.Error, @unchecked Sendable {}
 extension MuxCodecOpusError: Swift.Error {}
-extension MuxCodecOpusImport: Swift.Error, @unchecked Sendable {}
-extension MuxCodecVp8Import: Swift.Error, @unchecked Sendable {}
-extension MuxCodecVp9Import: Swift.Error, @unchecked Sendable {}
 extension MuxContainerFmp4Error: Swift.Error {}
-extension MuxContainerProducerContainer: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerContainerAudioConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerContainerBinaryConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerContainerJsonConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerContainerTextConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerContainerVideoConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerFmp4Wire: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerFmp4WireAudioConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerFmp4WireBinaryConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerFmp4WireJsonConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerFmp4WireTextConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerFmp4WireVideoConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLegacyWire: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLegacyWireAudioConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLegacyWireBinaryConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLegacyWireJsonConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLegacyWireTextConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLegacyWireVideoConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLocWire: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLocWireAudioConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLocWireBinaryConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLocWireJsonConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLocWireTextConfig: Swift.Error, @unchecked Sendable {}
-extension MuxContainerProducerLocWireVideoConfig: Swift.Error, @unchecked Sendable {}
 extension MuxContainerTsError: Swift.Error {}
 extension MuxError: Swift.Error {}
-extension MuxImportTrack: Swift.Error, @unchecked Sendable {}
-extension MuxImportTrackStream: Swift.Error, @unchecked Sendable {}
-extension MuxJsonSnapshotJson: Swift.Error {}
-extension MuxJsonStreamJson: Swift.Error {}
 extension PathError: Swift.Error {}
 extension TimeOverflow: Swift.Error {}
 extension TokioError: Swift.Error {}
 extension TokioTlsError: Swift.Error {}
-extension TrackProducer: Swift.Error {}
 public let PATH_MAX_PARTS: Swift.UInt
 public let PATH_MAX_BYTES: Swift.UInt
-public let PATTERN_MAX_SEGMENTS: Swift.UInt
-public let PATTERN_MAX_INTERSECTIONS: Swift.UInt
 public let SETUP_TOKEN_OUT_OF_BAND: Swift.UInt64
 public let TRANSPORT_MIN_RECEIVE_WINDOW: Swift.UInt64
 public let TRANSPORT_SETUP_RECEIVE_WINDOW: Swift.UInt64
 public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable public var IMPLEMENTATION: Swift.String { get }
 @inlinable public var ALPNS: [Swift.String] { get }
-@inlinable public func escape(_ content: Swift.String) -> Swift.String
-@inlinable public func unescape(_ segment: Swift.String) -> Swift.String
 @inlinable public func clockNow() -> ClockInstant
 @inlinable public func clockWall() -> ClockWall
 @inlinable public func clockOrigin() -> (ClockInstant, ClockWall)
@@ -7482,9 +8304,9 @@ public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable nonisolated(nonsending) public func clockSleepUntil(_ at: ClockInstant) async throws
 @inlinable nonisolated(nonsending) public func clockTimeout(_ duration: RustDuration, _ future: @escaping @Sendable () async -> Void) async throws
 @inlinable nonisolated(nonsending) public func clockTimeoutAt(_ deadline: ClockInstant, _ future: @escaping @Sendable () async -> Void) async throws
+@inlinable public func pathEscape(_ content: Swift.String) -> Swift.String
+@inlinable public func pathUnescape(_ segment: Swift.String) -> Swift.String
 @inlinable public var SERVERDEFAULTTIMEOUT: RustDuration { get }
-@inlinable nonisolated(nonsending) public func timeRunDriver(_ driver: consuming Driver) async throws -> Error
-@inlinable nonisolated(nonsending) public func timeRunOriginDriver(_ driver: consuming OriginDriver) async throws -> Error
 @inlinable public func varintDecodeQuic(_ r: inout Bytes) throws -> Swift.UInt64
 @inlinable public func varintEncodeQuic(_ value: Swift.UInt64, _ w: inout Bytes) throws
 @inlinable public var CACHEDEFAULTEXPIRY: RustDuration { get }
@@ -7514,4 +8336,4 @@ public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable public var MUXCODECOPUSWARMUP: RustDuration { get }
 @inlinable public func muxCodecOpusPacketSamples(_ packet: borrowing Swift.Span<Swift.UInt8>) -> Swift.UInt32?
 @inlinable public func muxCodecOpusConfig(_ `init`: borrowing Swift.Span<Swift.UInt8>) throws -> HangCatalogAudioConfig
-@inlinable public func muxContainerMp4Repair(_ file: inout some SeekableReader) throws -> MuxContainerMp4Finish?
+@inlinable public func muxContainerMp4Repair(_ file: inout some SeekableReader, _ chapters: [MuxContainerMp4Chapter]) throws -> MuxContainerMp4Finish?

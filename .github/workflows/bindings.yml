@@ -88,6 +88,10 @@ on:
         description: An artifact of the caller's run unpacked over its checkout before the checks are read, for checks it generates
         default: ''
         type: string
+      size-limit-percent:
+        description: Fail when a package passes this percentage of its registry's cap
+        default: 100
+        type: number
     outputs:
       version:
         description: The package's Cargo version
@@ -118,6 +122,7 @@ env:
   CARGO_TERM_COLOR: always
   MANIFEST: ${{ inputs.manifest-path }}
   FEATURES: ${{ inputs.features }}
+  SIZE_LIMIT_PERCENT: ${{ inputs.size-limit-percent }}
   # The NDK the Android libraries build with: the Android Gradle Plugin's and Flutter's default.
   NDK: 28.2.13676358
 
@@ -234,9 +239,6 @@ jobs:
       run:
         shell: bash
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source
@@ -339,8 +341,6 @@ jobs:
       run:
         shell: bash
     steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source
@@ -425,6 +425,13 @@ jobs:
           if [[ -n "$GROUP" ]]; then kotlin=(--kotlin); fi
           if [[ -n "$SCOPE" ]]; then kotlin+=(--react-native); fi
           python -I rust2/ffi/release/package.py build --manifest-path "source/$MANIFEST" --features "$FEATURES" --export export --out dist --example "$EXAMPLE" "${kotlin[@]}" "${targets[@]}"
+      - name: Wheel host build timings
+        if: matrix.host == 'apple-darwin' || matrix.host == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-timings-${{ matrix.host }}
+          path: export/target-*/cargo-timings/cargo-timing-*.html
+          if-no-files-found: error
       # One host's: the sources are the same on every host, as `agree` checks their binding.
       - name: Source distribution
         if: matrix.host == 'linux-x64'
@@ -511,7 +518,7 @@ jobs:
           shopt -s nullglob
           sizes() {
             if (( $# > 2 )); then
-              python -I rust2/ffi/release/package.py sizes --title "$1, $HOST" --registry "$2" "${@:3}" >> "$GITHUB_STEP_SUMMARY"
+              python -I rust2/ffi/release/package.py sizes --title "$1, $HOST" --registry "$2" --size-limit-percent "$SIZE_LIMIT_PERCENT" "${@:3}" >> "$GITHUB_STEP_SUMMARY"
             fi
           }
           sizes "Python" pypi dist/wheels/*.whl dist/sdist/*
@@ -623,7 +630,7 @@ jobs:
           done
           cd source
           python3 -I ../rust2/ffi/release/package.py swift --manifest-path "$MANIFEST" --export ../apple/export "${args[@]}" --url "$URL" --out ../swift
-          python3 -I ../rust2/ffi/release/package.py sizes --title "Swift XCFramework" --registry github ../swift/*.zip >> "$GITHUB_STEP_SUMMARY"
+          python3 -I ../rust2/ffi/release/package.py sizes --title "Swift XCFramework" --registry github --size-limit-percent "$SIZE_LIMIT_PERCENT" ../swift/*.zip >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-swift
@@ -853,7 +860,10 @@ jobs:
           repository: ${{ needs.facts.outputs.rust2 }}
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
-          sparse-checkout: ffi/release
+          # The std package consume-c installs beside the archive is made from the runtime.
+          sparse-checkout: |
+            ffi/release
+            ffi/runtime
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -863,6 +873,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      # A tagged release's archive requires a C std package from its rust2 checkout's version
+      # to the next ABI's, which std.yml publishes from rust2's main: fail here rather than
+      # upload one no one can install while that publish is queued or failed.
+      - name: Std package
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUST2: ${{ needs.facts.outputs.rust2 }}
+        run: python -I rust2/ffi/release/package.py std --published "$RUST2"
       - name: Consume
         run: |
           python -m pip install cmake==4.4.5
@@ -945,7 +964,7 @@ jobs:
           else
             features=$WEB_FEATURES example=$WEB_EXAMPLE
           fi
-          python3 -I rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT" >> "$GITHUB_STEP_SUMMARY"
           # A directory whole, or a file copied into one as check.ts.
           if [[ -n "$WEB_CHECK" && -d "source/$WEB_CHECK" ]]; then
             cp -R "source/$WEB_CHECK" web/check
@@ -955,7 +974,7 @@ jobs:
           # The build again, from the second checkout, which must pack the same tarball.
           if [[ "$REPRODUCE" == true ]]; then
             cd again
-            python3 -I ../rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "" --out web
+            python3 -I ../rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
             python3 -I ../rust2/ffi/release/package.py same ../web web
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -998,8 +1017,7 @@ jobs:
           if [[ -f web/native.txt ]]; then args+=(--native web/native.txt); fi
           python3 -I rust2/ffi/release/package.py consume-web --dist web --chrome "$(command -v google-chrome)" "${args[@]}"
 
-  # The module as a GOPROXY serves it: the export's packages, and each Go target's library
-  # beside the runtime that links it.
+  # The export's binding module and one archive module per target, as a GOPROXY serves them.
   go:
     needs: [facts, build, agree]
     runs-on: ubuntu-24.04
@@ -1039,15 +1057,15 @@ jobs:
           mkdir libs
           cp builds/*/go/*.a libs/
           cd source
-          python3 -I ../rust2/ffi/release/package.py go --manifest-path "$MANIFEST" --export "../builds/$NAME-build-linux-x64/export" --libs ../libs --out ../proxy >> "$GITHUB_STEP_SUMMARY"
+          python3 -I ../rust2/ffi/release/package.py go --manifest-path "$MANIFEST" --export "../builds/$NAME-build-linux-x64/export" --libs ../libs --out ../proxy --size-limit-percent "$SIZE_LIMIT_PERCENT" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-go
           path: proxy
           if-no-files-found: error
 
-  # A new module whose only requirement is the built one, unpacked from its zip, as `go get`
-  # unpacks it: built and run on each platform with no checkout, Rust, or CGO_LDFLAGS.
+  # A new consumer requires the binding, with its dependencies unpacked as Go unpacks them,
+  # built and run on each platform with no checkout, Rust, or CGO_LDFLAGS.
   go-consumer:
     needs: [facts, go]
     strategy:
@@ -1176,7 +1194,7 @@ jobs:
           # The jars and the AAR, which are nearly all of what Central's monthly quota counts.
           find dist/maven \( -name '*.jar' -o -name '*.aar' \) -print0 | sort -z |
             xargs -0 -r python3 -I rust2/ffi/release/package.py sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"
-          python3 -I rust2/ffi/release/package.py sizes --title "Android native debug symbols" --registry github dist/symbols/*.zip >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py sizes --title "Android native debug symbols" --registry github --size-limit-percent "$SIZE_LIMIT_PERCENT" dist/symbols/*.zip >> "$GITHUB_STEP_SUMMARY"
           if [[ "$REPRODUCE" == true ]]; then
             mkdir -p again/deeper
             cp -R "builds/$NAME-build-linux-x64/export" again/deeper/
@@ -1548,7 +1566,7 @@ jobs:
             (cd source && python3 -I ../rust2/ffi/release/package.py react-native --manifest-path "$MANIFEST" --export ../android/export --android ../android/react-native "${args[@]}" --scope "$SCOPE" --sbom ../android/react-native.cdx.json --std ../android/std --out "$1")
           }
           package ../react-native
-          python3 -I rust2/ffi/release/package.py sizes --title "React Native npm package" --registry npm react-native/*.tgz >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py sizes --title "React Native npm package" --registry npm --size-limit-percent "$SIZE_LIMIT_PERCENT" react-native/*.tgz >> "$GITHUB_STEP_SUMMARY"
           # The package again, which must be the same tarball, as a rerun of the release must pack.
           if [[ "$REPRODUCE" == true ]]; then
             package ../again

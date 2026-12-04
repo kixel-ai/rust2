@@ -1,4 +1,4 @@
-# Scheduled CI on main passes every run
+# [XS] Scheduled CI on main passes every run
 
 ## Goal
 
@@ -28,7 +28,9 @@ root cause:
 |---|---|---|---|
 | Packages (fixtures without the sysroot) | 2026-11-14 | a trait object's auto traits are named in an order std's build decides | fixed by [#1165](https://github.com/kixel-ai/rust2/pull/1165) |
 | Shapes in every language | 2026-11-20 | the C, C++, Go, and Swift drivers each called every shape from one function, whose compile ran the runner out of memory | fixed by [#1164](https://github.com/kixel-ai/rust2/pull/1164) |
-| Dispatch coverage (ffi) | 2026-12-01 | rust2-ffi's cold build lists `ffi/release/`, outside its dispatch scope | [ffi's cold build scope](/quest/m0/nightly-green/coverage-ffi-release.md) |
+| Dispatch coverage (ffi) | 2026-12-01 | rust2-ffi's cold build lists `ffi/release/`, outside its dispatch scope | fixed by [#1242](https://github.com/kixel-ai/rust2/pull/1242) |
+| Packages (Encoder in Chromium) | 2026-11-29 | its snapshot predates [#1110](https://github.com/kixel-ai/rust2/pull/1110)'s `fmtDebugFields` lowering, and only this nightly-only step compares it | fixed by [#1303](https://github.com/kixel-ai/rust2/pull/1303) |
+| Export moq-net to C++ (MSVC) | 2026-12-03, behind an earlier failure | `ffi/tests/protocol.py` wrote its transcript in Windows' text mode, as CRLF | fixed by [#1303](https://github.com/kixel-ai/rust2/pull/1303) |
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the
@@ -47,8 +49,16 @@ the merge queue became the only CI build on 2026-11-28
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
 finishes when scheduled runs on `main` pass every job of both suites: one Nightly run and
-one Valgrind run, each passing. Nightly's Report job closes
-[#766](https://github.com/kixel-ai/rust2/issues/766), "The nightly fails", on a Nightly pass
-alone, so check Valgrind's run separately. If [nightly-batch](/quest/m0/nightly-batch.md)
-resumes and lands first, Valgrind's own schedule is gone and it is one Nightly run whose
-Valgrind call passed too.
+one Valgrind run, each passing. Nightly's Report job closes the open "The nightly fails"
+issue, now [#1222](https://github.com/kixel-ai/rust2/issues/1222), on a Nightly pass alone,
+so check Valgrind's run separately. Leave the issue for the Report job:
+[#766](https://github.com/kixel-ai/rust2/issues/766) was closed by hand on 2026-12-01 while
+the suite was still red, and the next scheduled run opened #1222. Its first run, at
+`1895a65b`, failed only jobs this table owns or that have since been fixed
+([#1163](https://github.com/kixel-ai/rust2/pull/1163) for MSVC's `api_cpp`). If
+[nightly-batch](/quest/m0/nightly-batch.md) resumes and lands first, Valgrind's own schedule
+is gone and it is one Nightly run whose Valgrind call passed too.
+
+## Closes
+
+- [#1222](https://github.com/kixel-ai/rust2/issues/1222)
