@@ -2,9 +2,8 @@
 
 ## Goal
 
-The nightly every driver here links (`ts/rust-toolchain.toml`, which `driver/`, `ffi/`,
-and `go/` each hold an identical copy of) moves to a current one, with `flake.lock`'s rust-overlay bumped to name
-it. This quest recurs: the PR that finishes a run creates the next.
+The nightly every driver here links (the root `rust-toolchain.toml`, the nightly workspace's)
+moves to a current one, with `flake.lock`'s rust-overlay bumped to name it. This quest recurs: the PR that finishes a run creates the next.
 
 ## Plan
 
@@ -12,8 +11,7 @@ Decided with the maintainer on 2026-11-12, in the quest audit: ✅ a recurring b
 every six weeks, one Rust release cycle. Nothing ends the recurrence while a driver here
 links `rustc_private`. The period is the maintainer's to change.
 
-- Each run: bump every copy of the toolchain file (`sh/canary.sh` rewrites them all, and
-  the lint module fails on a copy that drifts from `ts/`'s) and the overlay, port every driver to rustc's changed
+- Each run: bump the toolchain file and the overlay, port every driver to rustc's changed
   internals and std's changed behavior, and pass `just gate`. Differential output must
   not change. A code snapshot that moves is a finding to explain in the PR, by its cause,
   before it is regenerated.
