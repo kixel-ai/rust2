@@ -37,7 +37,8 @@ either, the lines that would are written commented out. Then, outside the reposi
   tags may deploy to;
 - serve the build's `<crate>-go` artifact, the binding and archive modules laid out as a GOPROXY serves them, from a
   module proxy: on a host you control, a `go-import` tag of type `mod` names it, but Go
-  resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy. No
+  resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy, then
+  Go's default, `https://proxy.golang.org,direct`, which serves rust2-std's Go module. No
   job publishes it: a git mirror holds no library over GitHub's 100 MiB, and a proxy is the
   caller's to run.
 - for the Dart package, publish its first version by hand, the `<crate>-pub` artifact's
@@ -258,6 +259,9 @@ the builder unpacks over its checkout before reading the checks.
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
    on Windows cannot also link a Rust static library another toolchain built. Each archive
    module has the binding's version, under `internal/<goos>_<goarch>` before any `/vN` suffix.
+   The binding also requires rust2-std's Go module ([std packages](#std-packages)), which a
+   tagged build checks std.yml has tagged (`package.py std --published <rust2> --language go`),
+   and which the consumer check takes from the builder's checkout.
    Each module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
    serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
@@ -434,7 +438,10 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A
-  language's package goes where its exports' packages are found.
+  language's package goes where its exports' packages are found, but Go's: an export's Go
+  modules are on a proxy its caller runs, while the std module is this public repository's,
+  tagged, which Go's module mirror serves, so a consumer's `GOPROXY` lists the caller's proxy
+  before Go's default.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
@@ -442,13 +449,15 @@ each language, published once by rust2, so two exports in one program share it: 
   (`package.py std --published`), since its publish may still be queued, or have failed.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive
-  `package.py std` writes beside the export's, and the export writes the runtime's headers
-  under `include/rust2/` for rust2's tests and for the packages that carry them until their
-  language has a std package (Swift, Go, React Native).
+  `package.py std` writes beside the export's, the Go consumer replaces the Go module with the
+  checkout's directory, and the export writes the runtime's headers under `include/rust2/`
+  for rust2's tests and for the packages that carry them until their language has a std
+  package (Swift, React Native), or whose cgo includes them (Go).
 
 | Language | Package | Where |
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
+| Go | `github.com/kixel-ai/rust2/ffi/runtime/go/std/abi<ABI>`, the pure-Go package `std`, a module whose path names the ABI, since `go.mod` sets only a floor | this repository's directory of that path, at the tag `ffi/runtime/go/std/abi<ABI>/v<version>`, which Go's module mirror serves; `package.py std --check` also holds its `go.mod`, its `ABI`, and its license copies to what that tag must publish |
 
 ## Sizes
 

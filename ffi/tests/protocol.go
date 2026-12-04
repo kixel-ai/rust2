@@ -15,7 +15,8 @@ import (
 	"strings"
 
 	"api/api"
-	"api/rt"
+
+	std "github.com/kixel-ai/rust2/ffi/runtime/go/std/abi1"
 )
 
 // A failed check's message, after the function's name, and the status it names.
@@ -35,7 +36,7 @@ func outcome(value string, err error) string {
 	if err == nil {
 		return value
 	}
-	if !errors.Is(err, rt.ErrClosed) && !errors.Is(err, rt.ErrBorrowed) {
+	if !errors.Is(err, std.ErrClosed) && !errors.Is(err, std.ErrBorrowed) {
 		return "error"
 	}
 	for _, status := range statuses {
@@ -43,7 +44,7 @@ func outcome(value string, err error) string {
 			return status.name
 		}
 	}
-	if errors.Is(err, rt.ErrClosed) {
+	if errors.Is(err, std.ErrClosed) {
 		return "moved"
 	}
 	panic(err)

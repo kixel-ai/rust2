@@ -887,16 +887,23 @@ def stub(body, level, out, aliased):
 # Go: `go doc -all` of each package, without its documentation.
 
 
+# rust2-std's Go module in this checkout, which every export's packages import, last.
+GO_STD = Path(__file__).resolve().parent.parent / "runtime" / "go" / "std" / "abi1"
+
+
 def go_doc(root):
     packages = sorted({p.parent for p in root.rglob("*.go")})
     parts = []
-    for package in packages:
-        rel = package.relative_to(root).as_posix()
-        result = subprocess.run(["go", "doc", "-all", f"./{rel}"], cwd=root, capture_output=True, text=True,
-                                env={**os.environ, "GOFLAGS": "-mod=mod", "GOWORK": "off"})
-        if result.returncode != 0:
-            raise Malformed(f"go doc ./{rel}: {result.stderr.strip()}")
-        parts.append(undocumented(result.stdout))
+    with tempfile.TemporaryDirectory() as tmp:
+        # A workspace with the checkout's std module, which the proxy may not hold yet.
+        work = Path(tmp) / "go.work"
+        work.write_text(f"go 1.24\n\nuse (\n\t{root.resolve()}\n\t{GO_STD}\n)\n", encoding="utf-8")
+        for cwd, package in [(root, f"./{p.relative_to(root).as_posix()}") for p in packages] + [(GO_STD, ".")]:
+            result = subprocess.run(["go", "doc", "-all", package], cwd=cwd, capture_output=True, text=True,
+                                    env={**os.environ, "GOWORK": str(work), "GOTOOLCHAIN": "local"})
+            if result.returncode != 0:
+                raise Malformed(f"go doc {package}: {result.stderr.strip()}")
+            parts.append(undocumented(result.stdout))
     return "".join(parts)
 
 

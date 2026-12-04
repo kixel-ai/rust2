@@ -542,6 +542,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			Command::new("go")
 				.args(["vet", "./..."])
 				.current_dir(&go)
+				.env("GOWORK", super::go_work(&go))
 				.env("CGO_ENABLED", "1")
 				.env("GOFLAGS", "-buildvcs=false")
 				.env("GOTOOLCHAIN", "local"),

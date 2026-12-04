@@ -29,6 +29,8 @@ import (
 	"moq/serdejson"
 	"moq/tokio"
 	"moq/url"
+
+	std "github.com/kixel-ai/rust2/ffi/runtime/go/std/abi1"
 )
 
 var failures = 0
@@ -152,7 +154,7 @@ func script() {
 	waitFrame := newPending()
 	frame := result(func() *net.FrameFrame { return must(first.ReadFrame(waitFrame)) })
 	<-waitFrame.waiting
-	check(firstFrame.Write(rt.NewBytes([]byte("hello"))))
+	check(firstFrame.Write(std.NewBytes([]byte("hello"))))
 	writer := must(firstFrame.Finish())
 	hello := within(frame, "a frame's arrival wakes the read")
 	expect(string(hello.Payload.Copy()) == "hello", "a frame has its payload")
@@ -170,13 +172,13 @@ func script() {
 	expect(ordered && order == -1, "1 s is before 1500 ms")
 	_, ordered = key.PartialCompare(at)
 	expect(!ordered, "an unscaled key is unordered against a time")
-	err := writer.WriteFrame(net.NewFrameFrame(at, rt.NewBytes([]byte("late"))))
+	err := writer.WriteFrame(net.NewFrameFrame(at, std.NewBytes([]byte("late"))))
 	expect(errors.As(err, &merr) && err.Error() == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
 	expect(must(at.AsSecs()) == 1, "a copied timestamp stays usable")
 
 	// The last frame, bytes that are not UTF-8, then the group's end, which reads as nil.
 	world := append([]byte{0xff}, "world"...)
-	expect(writer.WriteFrame(net.NewFrameFrame(key, rt.NewBytes(world))) == nil, "the last frame writes")
+	expect(writer.WriteFrame(net.NewFrameFrame(key, std.NewBytes(world))) == nil, "the last frame writes")
 	// Finishing takes the writer, and closing the finished group it returns leaves it
 	// finished.
 	must(writer.Finish()).Close()
@@ -258,14 +260,14 @@ func script() {
 	// moq-mux reads an OpusHead into hang's catalog config: 44.1 kHz in, stereo, which the
 	// catalog lists at the decoder's 48 kHz, keeping the head as its description.
 	head := append([]byte("OpusHead"), 1, 2, 0x38, 0x01, 0x44, 0xac, 0, 0, 0, 0, 0)
-	audio := must(mux.CodecOpusConfig_(rt.NewBytes(head)))
+	audio := must(mux.CodecOpusConfig_(std.NewBytes(head)))
 	expect(must(audio.SampleRateGet()) == 48000, "Opus decodes at 48 kHz")
 	expect(must(audio.ChannelCountGet()) == 2, "the head is stereo")
 	expect(must(audio.CodecGet()) == hang.CatalogAudioCodecOpus{}, "the codec is Opus")
 	description := must(audio.DescriptionGet())
 	expect(description != nil && bytes.Equal(description.Copy(), head), "the head is the description")
 	// A truncated head is moq-mux's error.
-	_, err = mux.CodecOpusConfig_(rt.NewBytes(head[:8]))
+	_, err = mux.CodecOpusConfig_(std.NewBytes(head[:8]))
 	var muxErr *mux.Error
 	expect(errors.As(err, &muxErr) && err.Error() != "", "a truncated head's error has a message")
 
@@ -360,10 +362,10 @@ func script() {
 	expect(len(alpns) > 0 && !slices.Contains(alpns, ""), "each version has an ALPN")
 	versions.Close()
 	// A socket address, crossing in a listener's bind.
-	bind := tokio.Bind(tokio.BindAddr{V0: must(rt.SocketAddrOf(netip.MustParseAddrPort("[::1]:4443")))})
+	bind := tokio.Bind(tokio.BindAddr{V0: must(std.SocketAddrOf(netip.MustParseAddrPort("[::1]:4443")))})
 	expect(fmt.Sprint(bind) == "[::1]:4443", "an IPv6 bind prints as Rust's")
-	v4 := must(rt.SocketAddrV4Of(netip.MustParseAddrPort("127.0.0.1:0")))
-	expect(tokio.BindAddr{V0: rt.SocketAddrFromV4(v4)}.String() == "127.0.0.1:0", "an IPv4 bind prints as Rust's")
+	v4 := must(std.SocketAddrV4Of(netip.MustParseAddrPort("127.0.0.1:0")))
+	expect(tokio.BindAddr{V0: std.SocketAddrFromV4(v4)}.String() == "127.0.0.1:0", "an IPv4 bind prints as Rust's")
 	listen := tokio.ListenConfigDefault()
 	check(listen.BindSet(&bind))
 	// The preferred address of each family, which takes only that family.
@@ -392,11 +394,11 @@ func session() {
 	served := tokio.Spawn()
 	live := must(served.Route("live", net.OriginRouteOptionsDefault()))
 	liveTrack := must(must(live.Broadcast()).CreateTrack("video", nil))
-	check(liveTrack.WriteFrame(net.NewFrameFrame(net.TimestampUnscaled(0), rt.NewBytes([]byte("hello")))))
+	check(liveTrack.WriteFrame(net.NewFrameFrame(net.TimestampUnscaled(0), std.NewBytes([]byte("hello")))))
 
 	serverConfig := tokio.ServerConfigDefault()
 	listen := must(serverConfig.ListenGet())
-	var bind tokio.Bind = tokio.BindAddr{V0: rt.SocketAddrFromV6(rt.SocketAddrV6{})}
+	var bind tokio.Bind = tokio.BindAddr{V0: std.SocketAddrFromV6(std.SocketAddrV6{})}
 	check(listen.BindSet(&bind))
 	tls := must(listen.TlsGet())
 	check(tls.GenerateSet([]string{"localhost"}))

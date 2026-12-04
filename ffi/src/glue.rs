@@ -1298,17 +1298,19 @@ pub(crate) struct GoModule {
 
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
 /// its own, which the export keeps as it is, or one above it; or else the module `prefix`,
-/// with the `go.mod` declaring it there. The `go.mod` to write in `go/` comes with it.
+/// with the `go.mod` declaring it there and requiring rust2-std's Go module. The `go.mod` to write in `go/` comes with it.
 pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
-	let default = format!("module {prefix}\n\ngo 1.24\n");
+	// rust2-std's Go module, which the packages import, at least at this checkout's version.
+	let require = format!("\nrequire {} {}\n", crate::go::std_module(), crate::go::std_version());
+	let default = format!("module {prefix}\n\ngo 1.24\n{require}");
 	let own = out.join("go").join("go.mod");
 	if own.is_file() {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
 		// go command to read.
 		let plain = (text.strip_prefix("module "))
-			.and_then(|rest| rest.strip_suffix("\n\ngo 1.24\n"))
+			.and_then(|rest| rest.strip_suffix(&require).unwrap_or(rest).strip_suffix("\n\ngo 1.24\n"))
 			.filter(|path| {
 				!path.is_empty()
 					&& !path.contains("//")

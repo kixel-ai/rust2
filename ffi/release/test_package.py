@@ -804,6 +804,8 @@ class Go(unittest.TestCase):
             with zipfile.ZipFile(main) as z:
                 prefix = f"{module}@{version}/"
                 self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
+                # rust2-std's Go module, from this checkout's version, beside the archives.
+                self.assertIn(f"\t{package.STD_GO} v{package.std_version('go')}\n", z.read(prefix + "go.mod").decode())
                 self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
                 self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
                 self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
@@ -1070,6 +1072,61 @@ class Std(unittest.TestCase):
             with mock.patch.object(package, "output", return_value=found):
                 with self.assertRaisesRegex(SystemExit, "has released no C std package"):
                     package.std_published("kixel-ai/rust2")
+
+    def test_a_changed_go_module_needs_its_next_patch_against_the_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("ffi/release/std.json", "ffi/runtime/std.h", "LICENSE-APACHE", "LICENSE-MIT",
+                         *(f"{package.STD_GO_DIR}/{name}" for name in package.STD_FILES["go"])):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(package.ROOT / path, root / path)
+            versions, module = root / "ffi/release/std.json", root / package.STD_GO_DIR
+            version = package.std_version("go")
+            abi, patch = package.std_parts("go", version)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            files = {"c": {"include/rust2/std.h": root / "ffi/runtime/std.h"},
+                     "go": {p.name: p for p in sorted(module.iterdir())}}
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "std_built_at",
+                                                                                    lambda *_: package.std_c(root / "c"))):
+                self.assertEqual(package.std_check("HEAD")["go"], version)
+                source = module / "std.go"
+                original = source.read_bytes()
+                source.write_bytes(original + b"\n")
+                with self.assertRaisesRegex(SystemExit, r"go std package changes since HEAD \(std.go\)"):
+                    package.std_check("HEAD")
+                versions.write_text(json.dumps({**json.loads(versions.read_text()), "go": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD")["go"], f"0.{abi}.{patch + 1}")
+                # What a tag publishes must be the module the exports import, of std.h's ABI.
+                source.write_bytes(original.replace(f"const ABI = {abi}\n".encode(), f"const ABI = {abi + 1}\n".encode()))
+                with self.assertRaisesRegex(SystemExit, "must declare const ABI"):
+                    package.std_check()
+                source.write_bytes(original)
+                (module / "LICENSE-MIT").write_text("other\n")
+                with self.assertRaisesRegex(SystemExit, "LICENSE-MIT must be a copy"):
+                    package.std_check()
+
+    def test_a_tagged_build_needs_a_tagged_go_module_in_its_range(self):
+        version = package.std_version("go")
+        abi, patch = package.std_parts("go", version)
+
+        def refs(*versions):
+            return json.dumps([[{"ref": f"refs/tags/{package.STD_GO_DIR}/v{v}"} for v in versions]])
+
+        for found, published in ((refs(version), version), (refs(f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
+            with mock.patch.object(package, "output", return_value=found):
+                self.assertEqual(package.std_published_go("kixel-ai/rust2"), package.std_go_tag(published))
+        for found in (refs(), refs(f"0.{abi + 1}.0"), *([refs(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=found):
+                with self.assertRaisesRegex(SystemExit, "has tagged no Go std module"):
+                    package.std_published_go("kixel-ai/rust2")
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
