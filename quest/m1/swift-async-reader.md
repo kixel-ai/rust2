@@ -29,4 +29,7 @@ Public API: added conformances in Swift.
 
 - swiftlang/swift: a Swift or swift-async-algorithms release whose async iteration takes a
   `~Copyable` element; check by compiling a `for try await` over a noncopyable element
-  with the dev shell's swiftc after each Swift or swift-async-algorithms bump
+  with the dev shell's swiftc after each Swift or swift-async-algorithms bump. Rechecked
+  2026-12-04: swiftc 6.4 (swift-6.4-RELEASE) still refuses a `~Copyable` `Element`;
+  swift-async-algorithms 1.1.7 ships `AsyncStreaming` (with `AsyncReader`) but only behind
+  its opt-in `UnstableAsyncStreaming` trait, documented as source unstable
