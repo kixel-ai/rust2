@@ -4,7 +4,7 @@ What [rust2-ffi](../../ffi/README.md)'s bindings cost over Rust, per language, o
 stand-in `just ffi bench` exports, against BoltFFI's numbers below as targets.
 
 ```bash
-mbx setup  # once: the warm export rows build through mbx's Cargo shim, 1.31 or later
+mbx setup  # once: use mbx 1.32 or later for the warm export rows
 nix develop .#bench --command just ffi bench  # build, run 3 rounds, and write ffi/target/bench/report.md
 nix develop .#bench --command just ffi bench-run 5  # rerun what `bench` built, 5 rounds
 nix develop .#android --command just ffi bench-android  # the Kotlin rows on HotSpot and on the Android device adb reaches
@@ -1144,9 +1144,9 @@ only when it models every flag on its command line, which from 1.31 includes the
 `-Zalways-encode-mir`, `-Zmir-opt-level=1`, and the web target's `-Zinline-mir=no`
 ([jdx/mr-boxington#1003](https://github.com/jdx/mr-boxington/issues/1003)), and only when
 it can name every path it reads by a root it maps, such as the workspace, the target, a
-package's own directory, or cargo's registry. It maps none under `/nix/store` ("absolute
-path has no stable cache mapping"), where the dev shell's MIR sysroot and the toolchain's
-std sources live.
+package's own directory, or cargo's registry. Since 1.32.0 it keys `/nix/store` paths,
+including the dev shell's MIR sysroot and the toolchain's std sources.
+[Upstream change](https://github.com/jdx/mr-boxington/pull/1028).
 
 `bench-run`'s Build table times each export cold, uncached, and warm, through mbx from a
 store one export filled. Measured 2026-11-25 on **desktop** at rust2 `79b9ee89` with mbx
@@ -1184,6 +1184,20 @@ warm run's `mbx explain --last`:
   10.6 outside the workspace, both 332 hits (medians of 2 rounds, 1 cold each, 25 and 24 s).
   `mbx explain --last` still counts 17 workspace-wrapper bypasses: each sibling's call to the
   wrapper, before the hit the wrapper's own call makes.
+
+On 2026-12-04 on **nixos** at rust2 `b4b17edb8`, the release exporter checked the same
+wasm32-wasip1 stand-in through mbx 1.32.0. Each mode ran once to fill an empty local store
+and once through that warm store. Both passes started with empty Cargo targets and used
+`measure.py`. The 1-minute load average ranged from 16 to 49.
+
+| wasm32 export | cold wall s | cold CPU s | warm wall s | warm CPU s | warm facade check hits |
+|---|---:|---:|---:|---:|---:|
+| std from the dev shell's MIR sysroot | 73.5 | 143.1 | 49.8 | 31.4 | 174 |
+| `-Zbuild-std` (`RUST2_TS_SYSROOT=`) | 121.2 | 209.4 | 115.4 | 57.0 | 205 |
+
+Both warm runs had zero misses. The facade, the glue build script, and the glue library
+still compiled, and the glue check restored four additional units. Each warm export
+generated the same files as its cold run.
 
 A cache serves a path dependency outside the workspace only at the path it was filled at:
 cargo hashes such a package's absolute path into its `-C metadata`, so the same moq at
