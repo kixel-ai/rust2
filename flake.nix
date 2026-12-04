@@ -296,10 +296,12 @@
               {
                 pname = "rust2-ffi";
                 version = "0.0.0";
-                # With the front end it shares.
+                # With the front end it shares, and the licenses `--std` packs.
                 src = workspaceSrc [
                   ./ffi
                   ./driver
+                  ./LICENSE-MIT
+                  ./LICENSE-APACHE
                 ];
                 postPatch = workspaceStubs;
                 buildAndTestSubdir = "ffi";

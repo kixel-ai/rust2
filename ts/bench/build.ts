@@ -121,6 +121,13 @@ export async function build(name: string, translated: string, tools: Tools): Pro
 	return built;
 }
 
+/** `@rust2/std` as `ffi` writes it into `dir`, whose `web/std.js` the bindings import. */
+export function writeStd(ffi: string, dir: string): void {
+	const env = { ...process.env, [libpath]: join(sysroot, "lib") };
+	const proc = Bun.spawnSync([ffi, "--std", dir], { env, stdout: "inherit", stderr: "inherit" });
+	if (proc.exitCode !== 0) throw new Error(`rust2-ffi --std exited ${proc.exitCode}`);
+}
+
 /** Wall and CPU seconds of `cmd` in `cwd`, from an emptied `scratch` target, uncached. */
 async function timed(cmd: string[], cwd: string, scratch: string): Promise<Omit<Step, "step">> {
 	// Removed, not emptied: cargo cleans only a target directory it made.

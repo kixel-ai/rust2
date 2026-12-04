@@ -26,6 +26,7 @@ roots = [
 "model::clock::now" = "bind/clock.ts"
 "model::clock::wall" = "bind/clock.ts"
 "model::clock::anchor" = "bind/clock.ts"
+"kio::clock::wall" = "bind/kio-clock.ts"
 # Boxed futures, which JS runs as promises.
 "util::Tasks" = { file = "bind/tasks.ts", drop = true }
 "util::TasksWeak" = "bind/tasks-weak.ts"
