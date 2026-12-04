@@ -204,8 +204,12 @@ impl Export {
 
 	/// It as a binding with no thread that stays put calls it: by its twins that run on a
 	/// home, if it has them.
-	pub(crate) fn on_home(mut self) -> Self {
-		if self.homed {
+	pub(crate) fn on_home(self) -> Self {
+		self.select_home(false)
+	}
+
+	fn select_home(mut self, shared_loans: bool) -> Self {
+		if self.homed || (shared_loans && self.borrow_home) {
 			self.call = self.call.homed();
 			if let Some(future) = &mut self.future {
 				future.start = future.start.homed();
@@ -215,18 +219,15 @@ impl Export {
 	}
 
 	/// Go and Dart need a stable home for local iterator loans and their callers as well.
-	pub(crate) fn on_moving_thread(mut self) -> Self {
-		if self.borrow_home {
-			self.call = self.call.homed();
-			self
-		} else {
-			self.on_home()
-		}
+	pub(crate) fn on_moving_thread(self) -> Self {
+		self.select_home(true)
 	}
 
 	/// The twin of its future's start that runs it on a home, as [`Self::homed_call`].
 	pub(crate) fn homed_start(&self) -> Option<Sig> {
-		(self.future.as_ref()).and_then(|future| self.homed.then(|| future.start.homed()))
+		self.future
+			.as_ref()
+			.and_then(|future| (self.homed || self.borrow_home).then(|| future.start.homed()))
 	}
 }
 
@@ -1470,6 +1471,7 @@ impl<'a> Abi<'a> {
 			let status = beside(function, &[], "status".to_string());
 			(status, Ty::Out(Box::new(Ty::Status)))
 		});
+		let borrow_home = !function.jni() && (function.iterator_local || self.shared_borrow_home(function, owner));
 		if function.future {
 			let handle = join(&name, "future");
 			let mut poll_params = vec![
@@ -1516,7 +1518,7 @@ impl<'a> Abi<'a> {
 				}),
 				named,
 				homed: self.homed(function, owner),
-				borrow_home: false,
+				borrow_home,
 			};
 		}
 		let ret = match (&function.err, &function.ok) {
@@ -1539,31 +1541,43 @@ impl<'a> Abi<'a> {
 			future: None,
 			named,
 			homed: self.homed(function, owner),
-			borrow_home: !function.jni() && (function.iterator_local || self.callback_borrow(function, owner)),
+			borrow_home,
 		}
 	}
 
 	/// A callback can reenter a factory on any shared source held by the outer call.
-	fn callback_borrow(&self, function: &Function, owner: Option<&Ty>) -> bool {
+	/// A future that retains a shared view must also keep its lender on the borrow's thread.
+	fn shared_borrow_home(&self, function: &Function, owner: Option<&Ty>) -> bool {
+		let holds_args = function.holds_args();
 		let callback = function.params.iter().any(|p| {
 			matches!(
 				p.ty.base(),
-				Type::Closure(_) | Type::Callback(..) | Type::Reader | Type::Waker | Type::Future
+				Type::Closure(_)
+					| Type::Callback(..)
+					| Type::Reader
+					| Type::Waker
+					| Type::Future
+					| Type::PayloadFuture(_)
 			)
 		});
+		if !holds_args && !callback {
+			return false;
+		}
+		// A future that retains its arguments borrows a !Sync handle exclusively. A Sync
+		// handle can still hold a shared loan on a !Sync lender.
+		let shared = |i: usize| self.iterator_sources[i] && (!holds_args || self.api.objects[i].sync);
 		let receiver = match (function.receiver, owner) {
 			(Some(Receiver::Ref), Some(Ty::Handle { name, .. })) => self
 				.types_named(name)
 				.iter()
-				.any(|ty| matches!(ty, Type::Object(i) if self.iterator_sources[*i])),
+				.any(|ty| matches!(ty, Type::Object(i) if shared(*i))),
 			_ => false,
 		};
-		callback
-			&& (receiver
-				|| function
-					.params
-					.iter()
-					.any(|p| self.shared_iterator_source(&p.ty).is_some()))
+		receiver
+			|| function
+				.params
+				.iter()
+				.any(|p| self.shared_iterator_source(&p.ty).is_some_and(shared))
 	}
 
 	/// A directly shared handle, possibly optional, whose loan can reach an iterator source.

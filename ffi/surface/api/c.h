@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x6f97ed5cfa332848ULL)
+#define API_CONTRACT ((uint64_t)0xab8162e7e8543025ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2396,6 +2396,13 @@ API_MUST_USE api_Steps *api_Steps_default(void);
 bool api_Steps_with_lent(bool (*visit)(void *data, api_Steps *), void *visit_data);
 uint32_t api_Steps_visit(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
 uint32_t api_Steps_visit_homed(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+typedef struct api_Steps_visit_ready_future api_Steps_visit_ready_future;
+API_MUST_USE api_Steps_visit_ready_future *api_Steps_visit_ready(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+API_MUST_USE api_poll api_Steps_visit_ready_start(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, uint32_t *out, api_Steps_visit_ready_future **future, api_status *status);
+API_MUST_USE api_poll api_Steps_visit_ready_poll(api_Steps_visit_ready_future *future, api_waker waker, uint32_t *out);
+void api_Steps_visit_ready_future_free(api_Steps_visit_ready_future *future);
+API_MUST_USE api_Steps_visit_ready_future *api_Steps_visit_ready_homed(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+API_MUST_USE api_poll api_Steps_visit_ready_start_homed(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, uint32_t *out, api_Steps_visit_ready_future **future, api_status *status);
 uint32_t api_Steps_pulls(const api_Steps *self, api_status *status);
 uint64_t api_Steps_thread_number(const api_Steps *self, api_status *status);
 API_MUST_USE api_StepView *api_Steps_view(const api_Steps *self, api_status *status);
@@ -2413,12 +2420,26 @@ API_MUST_USE api_StepView *api_StepView_default(void);
 uint64_t api_StepView_thread_number(const api_StepView *self, api_status *status);
 API_MUST_USE api_StepView_threads_iterator *api_StepView_threads(const api_StepView *self, api_status *status);
 API_MUST_USE api_StepView_threads_iterator *api_StepView_threads_homed(const api_StepView *self, api_status *status);
+typedef struct api_StepView_visit_later_future api_StepView_visit_later_future;
+API_MUST_USE api_StepView_visit_later_future *api_StepView_visit_later(const api_StepView *self, uint32_t (*before)(void *data, uint64_t), void *before_data, void (*before_free)(void *data), uint32_t (*after)(void *data, uint64_t), void *after_data, void (*after_free)(void *data), api_status *status);
+API_MUST_USE api_poll api_StepView_visit_later_start(const api_StepView *self, uint32_t (*before)(void *data, uint64_t), void *before_data, void (*before_free)(void *data), uint32_t (*after)(void *data, uint64_t), void *after_data, void (*after_free)(void *data), uint32_t *out, api_StepView_visit_later_future **future, api_status *status);
+API_MUST_USE api_poll api_StepView_visit_later_poll(api_StepView_visit_later_future *future, api_waker waker, uint32_t *out);
+void api_StepView_visit_later_future_free(api_StepView_visit_later_future *future);
+API_MUST_USE api_StepView_visit_later_future *api_StepView_visit_later_homed(const api_StepView *self, uint32_t (*before)(void *data, uint64_t), void *before_data, void (*before_free)(void *data), uint32_t (*after)(void *data, uint64_t), void *after_data, void (*after_free)(void *data), api_status *status);
+API_MUST_USE api_poll api_StepView_visit_later_start_homed(const api_StepView *self, uint32_t (*before)(void *data, uint64_t), void *before_data, void (*before_free)(void *data), uint32_t (*after)(void *data, uint64_t), void *after_data, void (*after_free)(void *data), uint32_t *out, api_StepView_visit_later_future **future, api_status *status);
 void api_LocalSteps_free(api_LocalSteps *self);
 void api_LocalSteps_drop(api_LocalSteps *self, api_status *status);
 API_MUST_USE api_LocalSteps *api_LocalSteps_default(void);
 API_MUST_USE api_LocalSteps *api_LocalSteps_default_homed(void);
 uint32_t api_LocalSteps_visit(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
 uint32_t api_LocalSteps_visit_homed(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+typedef struct api_LocalSteps_visit_ready_future api_LocalSteps_visit_ready_future;
+API_MUST_USE api_LocalSteps_visit_ready_future *api_LocalSteps_visit_ready(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+API_MUST_USE api_poll api_LocalSteps_visit_ready_start(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, uint32_t *out, api_LocalSteps_visit_ready_future **future, api_status *status);
+API_MUST_USE api_poll api_LocalSteps_visit_ready_poll(api_LocalSteps_visit_ready_future *future, api_waker waker, uint32_t *out);
+void api_LocalSteps_visit_ready_future_free(api_LocalSteps_visit_ready_future *future);
+API_MUST_USE api_LocalSteps_visit_ready_future *api_LocalSteps_visit_ready_homed(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+API_MUST_USE api_poll api_LocalSteps_visit_ready_start_homed(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, uint32_t *out, api_LocalSteps_visit_ready_future **future, api_status *status);
 uint32_t api_LocalSteps_pulls(const api_LocalSteps *self, api_status *status);
 uint64_t api_LocalSteps_thread_number(const api_LocalSteps *self, api_status *status);
 API_MUST_USE api_StepView *api_LocalSteps_view(const api_LocalSteps *self, api_status *status);

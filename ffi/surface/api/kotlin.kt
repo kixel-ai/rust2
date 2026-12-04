@@ -1471,6 +1471,7 @@ class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("visit") fun visit(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
+	@kotlin.jvm.JvmName("visitReady") suspend fun visitReady(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
 	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
 	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
 	fun view(): api.StepView
@@ -1490,6 +1491,7 @@ class StepView internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	override fun close()
 	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
 	fun threads(): api.StepViewThreadsIterator
+	@kotlin.jvm.JvmName("visitLater") suspend fun visitLater(before: (kotlin.ULong) -> kotlin.UInt, after: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.StepView
 	}
@@ -1497,6 +1499,7 @@ class StepView internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 class LocalSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("visit") fun visit(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
+	@kotlin.jvm.JvmName("visitReady") suspend fun visitReady(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
 	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
 	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
 	fun view(): api.StepView

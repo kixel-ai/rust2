@@ -452,9 +452,10 @@ in the [generation benchmark](../bench/generation/README.md).
   where possible. While the iterator holds the borrow, shared calls through the source
   or a lent handle run there too. Collection or drop releases the borrow, and a movable
   source resumes ordinary dispatch once it has no loan routed to a home.
-  A synchronous call taking a callback and sharing one of those sources holds the
-  same kind of route while it runs. A callback that opens an iterator on that owned
-  source can reuse the outer call's home.
+  A call taking a callback and sharing one of those sources holds the same kind of
+  route while it runs, including while making an eager future. A callback that opens
+  an iterator on that owned source can reuse the outer call's home. If the future
+  keeps a shared loan through a lent view, it also polls and drops on that home.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
   as any struct, and passes `&self` as a `const <T> *` and `&mut self`, a field's setter

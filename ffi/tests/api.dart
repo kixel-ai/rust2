@@ -1350,7 +1350,7 @@ void broken(String which) {
   }
 }
 
-void iteratorHome() {
+Future<void> iteratorHome() async {
   final steps = api.Steps.default_();
   final filter = steps.filtered();
   final home = steps.threadNumber();
@@ -1362,6 +1362,32 @@ void iteratorHome() {
   check(view.threadNumber() == home, 'the derived loan keeps the source home');
   check(threads.collect().single == home, 'collect uses the same Rust home');
   threads.close();
+
+  api.U64? seen;
+  int visitLentView(api.U64 outer) {
+    check(seen == null || seen == outer, 'the future poll reuses the factory home');
+    seen = outer;
+    final inner = view.threads();
+    check(inner.collect().single == outer, 'the callback collects a shared iterator');
+    inner.close();
+    check(steps.threadNumber() == outer, 'the future still holds its lender on that home');
+    return 1;
+  }
+
+  final later = view.visitLater(visitLentView, visitLentView);
+  check(seen != null, 'the eager callback ran before the future was returned');
+  check(steps.threadNumber() == seen, 'the pending future keeps its lender on that home');
+  check(await later == 2, 'both future callbacks ran');
+
+  seen = null;
+  final cancelled = view.visitLater(visitLentView, (_) => throw StateError('polled after cancellation'));
+  cancelled.cancel();
+  try {
+    await cancelled;
+    check(false, 'the pending future was cancelled');
+  } on api.Cancelled {
+    steps.store(0);
+  }
   view.close();
   steps.close();
 
@@ -1374,17 +1400,21 @@ void iteratorHome() {
   localView.close();
   local.close();
 
-  final reentrant = api.Steps.default_();
-  final yielded = reentrant.visit((outer) {
-    final filter = reentrant.filtered();
-    final item = filter.next();
-    check(reentrant.threadNumber() == outer, 'the callback shares the source on the outer home');
-    filter.close();
-    check(reentrant.threadNumber() == outer, 'the outer call still holds the home');
-    return item!;
-  });
-  check(yielded == 1, 'the reentrant iterator yields the Rust value');
-  reentrant.close();
+  for (final eager in [false, true]) {
+    final reentrant = api.Steps.default_();
+    int visit(api.U64 outer) {
+      final filter = reentrant.filtered();
+      final item = filter.next();
+      check(reentrant.threadNumber() == outer, 'the callback shares the source on the outer home');
+      filter.close();
+      check(reentrant.threadNumber() == outer, 'the outer call still holds the home');
+      return item!;
+    }
+
+    final yielded = eager ? await reentrant.visitReady(visit) : reentrant.visit(visit);
+    check(yielded == 1, 'the reentrant iterator yields the Rust value');
+    reentrant.close();
+  }
 }
 
 Future<void> main(List<String> args) async {
@@ -1406,7 +1436,7 @@ Future<void> main(List<String> args) async {
     case ['leaf']:
       await leaf();
     case ['iterator home']:
-      iteratorHome();
+      await iteratorHome();
     case [final which]:
       broken(which);
     default:

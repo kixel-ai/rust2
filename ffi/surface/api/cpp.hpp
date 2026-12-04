@@ -682,6 +682,7 @@ namespace api {
 		static Steps default_();
 		template <class F0> static bool with_lent(F0 &&visit);
 		template <class F0> RUST2_FFI_CALLABLE ::std::uint32_t visit(F0 &&visit) const;
+		template <class F0> RUST2_FFI_CALLABLE ::api::Steps_visit_ready_future visit_ready(F0 &&visit) const;
 		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
 		RUST2_FFI_CALLABLE ::api::StepView view() const;
@@ -699,12 +700,14 @@ namespace api {
 		static StepView default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
 		RUST2_FFI_CALLABLE ::api::StepView_threads_iterator threads() const;
+		template <class F0, class F1> RUST2_FFI_CALLABLE ::api::StepView_visit_later_future visit_later(F0 &&before, F1 &&after) const;
 	};
 	class RUST2_FFI_CONSUMABLE LocalSteps {
 		RUST2_FFI_UNCONSUMED LocalSteps(LocalSteps &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		LocalSteps &operator=(LocalSteps &&other) noexcept = default;
 		static LocalSteps default_();
 		template <class F0> RUST2_FFI_CALLABLE ::std::uint32_t visit(F0 &&visit) const;
+		template <class F0> RUST2_FFI_CALLABLE ::api::LocalSteps_visit_ready_future visit_ready(F0 &&visit) const;
 		RUST2_FFI_CALLABLE ::std::uint32_t pulls() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
 		RUST2_FFI_CALLABLE ::api::StepView view() const;
@@ -2976,6 +2979,9 @@ namespace api {
 	using Tally_bump_later_future = ::api::future<detail::Tally_bump_later_future_op>;
 	using Gauge_later_future = ::api::future<detail::Gauge_later_future_op>;
 	using Gauge_reaches_future = ::api::future<detail::Gauge_reaches_future_op>;
+	using Steps_visit_ready_future = ::api::future<detail::Steps_visit_ready_future_op>;
+	using StepView_visit_later_future = ::api::future<detail::StepView_visit_later_future_op>;
+	using LocalSteps_visit_ready_future = ::api::future<detail::LocalSteps_visit_ready_future_op>;
 	using after_counter_future = ::api::future<detail::after_counter_future_op>;
 	using corner_later_future = ::api::future<detail::corner_later_future_op>;
 	using fill_4_future = ::api::future<detail::fill_4_future_op>;

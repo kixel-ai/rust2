@@ -1052,6 +1052,7 @@ import type { StepWords } from "./StepWords.ts";
 export type LocalSteps = rt.Handle<"LocalSteps">;
 export declare function default$(): LocalSteps;
 export declare function visit(self: LocalSteps, visit: (a0: rt.u64) => number): number;
+export declare function visitReady(self: LocalSteps, visit: (a0: rt.u64) => number): rt.Call<number>;
 export declare function pulls(self: LocalSteps): number;
 export declare function threadNumber(self: LocalSteps): rt.u64;
 export declare function view(self: LocalSteps): StepView;
@@ -1915,6 +1916,7 @@ export type StepView = rt.Handle<"StepView">;
 export declare function default$(): StepView;
 export declare function threadNumber(self: StepView): rt.u64;
 export declare function threads(self: StepView): StepViewThreadsIterator;
+export declare function visitLater(self: StepView, before: (a0: rt.u64) => number, after: (a0: rt.u64) => number): rt.Call<number>;
 export { default$ as default };
 
 // StepViewThreadsIterator.ts
@@ -1941,6 +1943,7 @@ export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
 export declare function withLent(visit: (a0: Steps) => boolean): boolean;
 export declare function visit(self: Steps, visit: (a0: rt.u64) => number): number;
+export declare function visitReady(self: Steps, visit: (a0: rt.u64) => number): rt.Call<number>;
 export declare function pulls(self: Steps): number;
 export declare function threadNumber(self: Steps): rt.u64;
 export declare function view(self: Steps): StepView;

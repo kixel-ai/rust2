@@ -1402,6 +1402,7 @@ func (self *LocalSteps) ThreadNumber() (uint64, error)
 func (self *LocalSteps) Trace() (uint32, error)
 func (self *LocalSteps) View() (*StepView, error)
 func (self *LocalSteps) Visit(visit func(uint64) uint32) (uint32, error)
+func (self *LocalSteps) VisitReady(ctx context.Context, visit func(uint64) uint32) (uint32, error)
 func (self *LocalSteps) Words(words []string) (*StepWords, error)
 type LocalStepsBoxedStoredIterator struct {
 	Handle_ *p_rt.Handle_
@@ -2140,6 +2141,7 @@ func StepViewDefault() *StepView
 func (self *StepView) Close() error
 func (self *StepView) ThreadNumber() (uint64, error)
 func (self *StepView) Threads() (*StepViewThreadsIterator, error)
+func (self *StepView) VisitLater(ctx context.Context, before func(uint64) uint32, after func(uint64) uint32) (uint32, error)
 type StepViewThreadsIterator struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2167,6 +2169,7 @@ func (self *Steps) ThreadNumber() (uint64, error)
 func (self *Steps) Trace() (uint32, error)
 func (self *Steps) View() (*StepView, error)
 func (self *Steps) Visit(visit func(uint64) uint32) (uint32, error)
+func (self *Steps) VisitReady(ctx context.Context, visit func(uint64) uint32) (uint32, error)
 func (self *Steps) Words(words []string) (*StepWords, error)
 type StepsBoxedStoredIterator struct {
 	Handle_ *p_rt.Handle_

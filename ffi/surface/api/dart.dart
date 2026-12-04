@@ -1712,6 +1712,7 @@ final class Steps extends _Object {
 	factory Steps.default_();
 	static bool withLent(bool Function(Steps) visit);
 	int visit(int Function(U64) visit);
+	Cancelable<int> visitReady(int Function(U64) visit);
 	int pulls();
 	U64 threadNumber();
 	StepView view();
@@ -1727,10 +1728,12 @@ final class StepView extends _Object {
 	factory StepView.default_();
 	U64 threadNumber();
 	StepViewThreadsIterator threads();
+	Cancelable<int> visitLater(int Function(U64) before, int Function(U64) after);
 }
 final class LocalSteps extends _Object {
 	factory LocalSteps.default_();
 	int visit(int Function(U64) visit);
+	Cancelable<int> visitReady(int Function(U64) visit);
 	int pulls();
 	U64 threadNumber();
 	StepView view();

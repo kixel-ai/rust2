@@ -708,6 +708,11 @@ impl Function {
 		self.params.iter().any(|p| matches!(p.ty, Type::Jni(_)))
 	}
 
+	/// Whether a future owns the arguments the glue lends to Rust.
+	pub(crate) fn holds_args(&self) -> bool {
+		self.future && (!self.eager || self.holds)
+	}
+
 	/// What it yields as a stream, if it is one: a method `next` of `&self` or `&mut self`,
 	/// taking nothing else, whose future outputs `Option<T>` or `Result<Option<T>, E>`. Each
 	/// binding adds an adapter iterating it in its language's own protocol, beside it.

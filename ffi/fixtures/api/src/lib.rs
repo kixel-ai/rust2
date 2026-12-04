@@ -4868,6 +4868,11 @@ impl Steps {
 		yielded
 	}
 
+	/// Call back before returning a ready future.
+	pub fn visit_ready(&self, visit: impl FnOnce(u64) -> u32) -> std::future::Ready<u32> {
+		std::future::ready(self.visit(visit))
+	}
+
 	/// The number of times the filter checked an item.
 	pub fn pulls(&self) -> u32 {
 		self.pulls.get()
@@ -4943,6 +4948,16 @@ impl StepView {
 	/// Each item reports the Rust thread that advanced the iterator.
 	pub fn threads(&self) -> impl Iterator<Item = u64> + '_ {
 		std::iter::once_with(|| self.thread_number())
+	}
+
+	/// Call back before creation and after a pending poll while sharing this view.
+	pub fn visit_later(
+		&self,
+		before: impl FnOnce(u64) -> u32 + 'static,
+		after: impl FnOnce(u64) -> u32 + Send + 'static,
+	) -> impl Future<Output = u32> + Send + '_ {
+		let before = before(self.thread_number());
+		async move { yielded(before).await + after(self.thread_number()) }
 	}
 }
 

@@ -1499,6 +1499,7 @@ public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Steps
 	@inlinable public static func withLent(_ visit: @Sendable (inout Steps) -> Swift.Bool) -> Swift.Bool
 	@inlinable public func visit(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) throws -> Swift.UInt32
+	@inlinable nonisolated(nonsending) public func visitReady(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) async throws -> Swift.UInt32
 	@inlinable public func pulls() throws -> Swift.UInt32
 	@inlinable public func threadNumber() throws -> Swift.UInt64
 	@inlinable public func view() throws -> StepView
@@ -1514,10 +1515,12 @@ public struct StepView: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> StepView
 	@inlinable public func threadNumber() throws -> Swift.UInt64
 	@inlinable public func threads() throws -> StepViewThreadsIterator
+	@inlinable nonisolated(nonsending) public func visitLater(_ before: @escaping @Sendable (Swift.UInt64) -> Swift.UInt32, _ after: @escaping @Sendable (Swift.UInt64) -> Swift.UInt32) async throws -> Swift.UInt32
 }
 public struct LocalSteps: ~Copyable {
 	@inlinable public static func `default`() -> LocalSteps
 	@inlinable public func visit(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) throws -> Swift.UInt32
+	@inlinable nonisolated(nonsending) public func visitReady(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) async throws -> Swift.UInt32
 	@inlinable public func pulls() throws -> Swift.UInt32
 	@inlinable public func threadNumber() throws -> Swift.UInt64
 	@inlinable public func view() throws -> StepView

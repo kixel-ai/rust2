@@ -1592,21 +1592,54 @@ func iteratorHome() {
 	<-done
 	check(must(steps.ThreadNumber()) == caller, "dispatch returned to the acquiring OS thread")
 
-	reentrant := api.StepsDefault()
-	defer func() { ok(reentrant.Close()) }()
-	caller = must(reentrant.ThreadNumber())
-	yielded := must(reentrant.Visit(func(outer uint64) uint32 {
-		filter := must(reentrant.Filtered())
-		check(outer != caller, "the outer shared call runs on a Rust home")
-		check(must(reentrant.ThreadNumber()) == outer, "the callback shares the source on the outer home")
-		item := must(filter.Next())
-		check(item != nil, "the callback iterator yields its first item")
-		ok(filter.Close())
-		check(must(reentrant.ThreadNumber()) == outer, "the outer call still holds the home")
-		return *item
-	}))
-	check(yielded == 1, "the reentrant iterator yields the Rust value")
-	check(must(reentrant.ThreadNumber()) == caller, "the outer call releases its home")
+	for _, eager := range []bool{false, true} {
+		reentrant := api.StepsDefault()
+		caller := must(reentrant.ThreadNumber())
+		visit := func(outer uint64) uint32 {
+			filter := must(reentrant.Filtered())
+			check(outer != caller, "the outer shared call runs on a Rust home")
+			check(must(reentrant.ThreadNumber()) == outer, "the callback shares the source on the outer home")
+			item := must(filter.Next())
+			check(item != nil, "the callback iterator yields its first item")
+			ok(filter.Close())
+			check(must(reentrant.ThreadNumber()) == outer, "the outer call still holds the home")
+			return *item
+		}
+		var yielded uint32
+		if eager {
+			yielded = must(reentrant.VisitReady(context.Background(), visit))
+		} else {
+			yielded = must(reentrant.Visit(visit))
+		}
+		check(yielded == 1, "the reentrant iterator yields the Rust value")
+		check(must(reentrant.ThreadNumber()) == caller, "the outer call releases its home")
+		ok(reentrant.Close())
+	}
+
+	seen := uint64(0)
+	visit := func(outer uint64) uint32 {
+		check(outer != caller, "the future factory and poll use a Rust home")
+		check(seen == 0 || seen == outer, "the future poll reuses the factory home")
+		seen = outer
+		inner := must(view.Threads())
+		check(slices.Equal(must(inner.Collect()), []uint64{outer}), "the callback collects a shared iterator")
+		ok(inner.Close())
+		check(must(steps.ThreadNumber()) == outer, "the future still holds its lender on that home")
+		return 1
+	}
+	check(must(view.VisitLater(context.Background(), visit, visit)) == 2, "both future callbacks ran")
+	check(must(steps.ThreadNumber()) == caller, "the completed future releases its lender's home")
+
+	seen = 0
+	ctx, cancel := context.WithCancel(context.Background())
+	_, err := view.VisitLater(ctx, func(outer uint64) uint32 {
+		cancel()
+		return visit(outer)
+	}, func(uint64) uint32 {
+		panic("a future cancelled by its eager callback was polled")
+	})
+	check(errors.Is(err, context.Canceled), "the eager callback cancels before the first poll")
+	check(must(steps.ThreadNumber()) == caller, "cancellation releases its lender's home")
 }
 
 func main() {

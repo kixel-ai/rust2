@@ -143,12 +143,12 @@ pub const ERROR: i32 = 2;
 pub struct Future {
 	/// Poll the allocation, lowering the result through the poll's out pointers once ready.
 	poll: unsafe fn(*mut Future, Waker, &[*mut c_void], *mut c_void, &str) -> i32,
-	/// Drop the allocation.
+	/// Drop the allocation, sending it to its owner first if needed.
 	drop: unsafe fn(*mut Future),
 	/// The last foreign waker, and the Rust waker around it.
 	waker: Option<(Waker, std::task::Waker)>,
 	polling: AtomicBool,
-	/// For a future that is not `Send`, the thread it stays on, which alone polls or drops it.
+	/// The thread that polls and drops a future with thread affinity.
 	owner: Option<Arc<Thread>>,
 }
 
@@ -171,7 +171,16 @@ impl Future {
 		// Send, as any poll may finish the future on another thread.
 		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + Send + 'static,
 	{
-		Self::make(future, lower, None)
+		Self::make::<_, _, false>(future, lower, None)
+	}
+
+	/// Keep a shared source loan on its Rust home through polls and drop.
+	pub fn new_on_home<F, L>(future: F, lower: L) -> *mut Self
+	where
+		F: std::future::Future + Send + 'static,
+		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + Send + 'static,
+	{
+		Self::make::<_, _, true>(future, lower, Thread::serving())
 	}
 
 	/// A future that is not `Send`, which stays on this thread: a poll on another fails,
@@ -181,10 +190,22 @@ impl Future {
 		F: std::future::Future + 'static,
 		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + 'static,
 	{
-		Self::make(future, lower, Some(Thread::here()))
+		Self::make::<_, _, false>(future, lower, Some(Thread::here()))
 	}
 
-	fn make<F, L>(future: F, lower: L, owner: Option<Arc<Thread>>) -> *mut Self
+	/// A future that stays on this thread and releases its shared loan on cancellation.
+	pub fn unsent_on_home<F, L>(future: F, lower: L) -> *mut Self
+	where
+		F: std::future::Future + 'static,
+		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + 'static,
+	{
+		match Thread::serving() {
+			Some(home) => Self::make::<_, _, true>(future, lower, Some(home)),
+			None => Self::unsent(future, lower),
+		}
+	}
+
+	fn make<F, L, const WAIT: bool>(future: F, lower: L, owner: Option<Arc<Thread>>) -> *mut Self
 	where
 		F: std::future::Future + 'static,
 		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + 'static,
@@ -192,7 +213,7 @@ impl Future {
 		let typed = Box::new(Typed {
 			head: Self {
 				poll: poll_typed::<F, L>,
-				drop: drop_typed::<F, L>,
+				drop: drop_typed::<F, L, WAIT>,
 				waker: None,
 				polling: AtomicBool::new(false),
 				owner,
@@ -313,26 +334,6 @@ impl Future {
 			return;
 		}
 		// SAFETY: the caller's contract.
-		let owner = unsafe { &(*future).owner };
-		// A future that is not `Send` drops on its own thread.
-		if let Some(owner) = owner.as_ref().filter(|owner| !owner.is_here()) {
-			// Node's addon keeps such a future on a home only because a call may run on a
-			// worker, so a free from JavaScript waits for the drop, as it would on its own
-			// thread: what the future borrowed is free again once `cancel()` returns.
-			#[cfg(feature = "node")]
-			if owner.away() && crate::node::from_js() {
-				let owner = owner.clone();
-				// SAFETY: a home, and this thread waits while it drops the future.
-				unsafe { owner.run(|| unsafe { ((*future).drop)(future) }) };
-				// Let go of the home as a queued drop does, so it sees whether it is idle now.
-				Thread::let_go(owner);
-				return;
-			}
-			// SAFETY: the future is the owner's.
-			unsafe { Dropped::new(Freed(future), owner.clone(), "a future") }.send();
-			return;
-		}
-		// SAFETY: the caller's contract.
 		unsafe { ((*future).drop)(future) };
 	}
 }
@@ -357,12 +358,15 @@ impl Drop for Unwinding {
 }
 
 /// A future freed on another thread than its own, which drops it.
-struct Freed(*mut Future);
+struct Freed {
+	future: *mut Future,
+	destroy: unsafe fn(*mut Future),
+}
 
 impl Drop for Freed {
 	fn drop(&mut self) {
 		// SAFETY: `Future::free`'s contract, on the future's own thread.
-		unsafe { ((*self.0).drop)(self.0) };
+		unsafe { (self.destroy)(self.future) };
 	}
 }
 
@@ -407,7 +411,38 @@ unsafe fn poll_typed<F: std::future::Future, L: Fn(F::Output, &[*mut c_void], *m
 ///
 /// # Safety
 /// `future` is a live `Typed<F, L>`, dropped once.
-unsafe fn drop_typed<F, L>(future: *mut Future) {
+unsafe fn drop_typed<F, L, const WAIT: bool>(future: *mut Future) {
+	// SAFETY: the caller's contract.
+	let owner = unsafe { &(*future).owner };
+	if let Some(owner) = owner.as_ref().filter(|owner| !owner.is_here()) {
+		// Home-backed shared loans end before cancellation returns. So do Node's
+		// futures on a home when JavaScript cancels them.
+		let wait = WAIT;
+		#[cfg(feature = "node")]
+		let wait = wait || crate::node::from_js();
+		let owner = owner.clone();
+		if wait && owner.away() {
+			// SAFETY: a home, and this thread waits while it drops the future.
+			unsafe { owner.run(|| destroy::<F, L>(future)) };
+			Thread::let_go(owner);
+		} else {
+			// Use the destructor directly: the owner's thread record may be tearing down.
+			let freed = Freed {
+				future,
+				destroy: destroy::<F, L>,
+			};
+			// SAFETY: the future is the owner's.
+			unsafe { Dropped::new(freed, owner, "a future") }.send();
+		}
+		return;
+	}
+	// SAFETY: the caller's contract, and this is the owner's thread if it has one.
+	unsafe { destroy::<F, L>(future) };
+}
+
+/// # Safety
+/// `future` is a live `Typed<F, L>`, freed once on its owner's thread if it has one.
+unsafe fn destroy<F, L>(future: *mut Future) {
 	// SAFETY: the caller's contract; `new` boxed it.
 	drop(unsafe { Box::from_raw(future.cast::<Typed<F, L>>()) });
 }

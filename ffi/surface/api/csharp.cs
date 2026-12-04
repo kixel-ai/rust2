@@ -2087,6 +2087,7 @@ namespace Api {
 		public static Steps Default();
 		public static bool WithLent(Func<Steps, bool> visit);
 		public uint Visit(Func<ulong, uint> visit);
+		public ValueTask<uint> VisitReady(Func<ulong, uint> visit, CancellationToken cancellationToken = default);
 		public uint Pulls();
 		public ulong ThreadNumber();
 		public StepView View();
@@ -2102,10 +2103,12 @@ namespace Api {
 		public static StepView Default();
 		public ulong ThreadNumber();
 		public StepViewThreadsIterator Threads();
+		public ValueTask<uint> VisitLater(Func<ulong, uint> before, Func<ulong, uint> after, CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class LocalSteps : RustObject {
 		public static LocalSteps Default();
 		public uint Visit(Func<ulong, uint> visit);
+		public ValueTask<uint> VisitReady(Func<ulong, uint> visit, CancellationToken cancellationToken = default);
 		public uint Pulls();
 		public ulong ThreadNumber();
 		public StepView View();

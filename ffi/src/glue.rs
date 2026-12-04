@@ -1343,7 +1343,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BorrowFor {
 	Call { home: bool },
-	Future,
+	Future { home: bool },
 	Iterator,
 }
 
@@ -3225,7 +3225,7 @@ impl Gen<'_> {
 	/// may be polled on any thread, so it holds a value that is not `Sync` exclusively.
 	fn borrow(&self, i: usize, m: Mutability, c: &str, for_: BorrowFor) -> (&'static str, String) {
 		let sync = self.abi.api.objects[i].sync;
-		let exclusive = m == Mutability::Mut || (for_ == BorrowFor::Future && !sync);
+		let exclusive = m == Mutability::Mut || (matches!(for_, BorrowFor::Future { .. }) && !sync);
 		let borrow = match (exclusive, for_) {
 			(false, BorrowFor::Call { .. }) => self.shared(i),
 			(true, BorrowFor::Call { .. }) => "borrow_mut",
@@ -3256,8 +3256,10 @@ impl Gen<'_> {
 		};
 		let acquire = if !exclusive
 			&& self.abi.iterator_sources[i]
-			&& matches!(for_, BorrowFor::Iterator | BorrowFor::Call { home: true })
-		{
+			&& matches!(
+				for_,
+				BorrowFor::Iterator | BorrowFor::Call { home: true } | BorrowFor::Future { home: true }
+			) {
 			format!(
 				"{acquire}.map(|borrow| iter::on_home::<{ty}, _>({c}, {}, w, borrow))",
 				!sync
@@ -3343,10 +3345,8 @@ impl Gen<'_> {
 		let name = export.call.name.clone();
 		let status = export.call.status();
 		self.checking.set(status.is_some());
-		// An eager call borrows its arguments only for the call, as a synchronous one does,
-		// unless the future it returns borrows them: it then owns them, as an `async fn`'s
-		// future does, and holds each it lends in place until the future is dropped.
-		let future = function.future && (!function.eager || function.holds);
+		let holds_args = function.holds_args();
+		let home = export.borrow_home;
 		let keeps = |index| {
 			function
 				.iterator_borrows
@@ -3355,10 +3355,8 @@ impl Gen<'_> {
 		};
 		let borrow_for = |index| match () {
 			_ if keeps(index) => BorrowFor::Iterator,
-			_ if future => BorrowFor::Future,
-			_ => BorrowFor::Call {
-				home: export.borrow_home,
-			},
+			_ if holds_args => BorrowFor::Future { home },
+			_ => BorrowFor::Call { home },
 		};
 		let mut held = Vec::new();
 		// Each argument's statements: those that cannot fail a check first, so what C gave
@@ -3402,7 +3400,7 @@ impl Gen<'_> {
 						Receiver::Mut if function.lends_mut => {
 							let for_ = match function.iterator_lend {
 								true => BorrowFor::Iterator,
-								false => BorrowFor::Future,
+								false => BorrowFor::Future { home: false },
 							};
 							let (_, borrow) = self.borrow(*i, Mutability::Mut, "this", for_);
 							let pass = match self.abi.api.objects[*i].send {
@@ -3792,9 +3790,15 @@ impl Gen<'_> {
 			}
 		}
 		let away = |name: &str, params: &[String]| away(name, params, &unsent);
+		let home_twin = |g: &mut Self, name: &str, params: &[String], ret: &str| {
+			if export.borrow_home {
+				g.export(homed_borrow(name, params, ret, &unsent, &shared, &g.unwind));
+			} else if export.homed {
+				g.export(homed(name, params, ret, &unsent, &g.unwind));
+			}
+		};
 		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
-			// A function that is not `async` runs when called, and what it returns
-			// borrows nothing, so it is called now; an `async fn` runs when polled.
+			// An eager factory runs before the first poll. An `async fn` runs when polled.
 			let (now, later) = match (function.eager, &function.task) {
 				(true, _) if function.holds => (
 					format!("\n\tlet future = rt::Holding::new({call}, ({held}));"),
@@ -3838,9 +3842,11 @@ impl Gen<'_> {
 			// function C called.
 			let make = format!(
 				"{body}{now}\n\trt::Future::{}(async move {{ {later} }}, move |result, outs: &[*mut ::std::ffi::c_void], err: *mut ::std::ffi::c_void| -> i32 {{\n\t\tlet _ = (outs, err);\n\t\t{bind}{}\n\t}})",
-				match function.send {
-					true => "new",
-					false => "unsent",
+				match (function.send, holds_args && home) {
+					(true, true) => "new_on_home",
+					(true, false) => "new",
+					(false, true) => "unsent_on_home",
+					(false, false) => "unsent",
 				},
 				self.finish(function, &ok, ("v", "rt::READY", "rt::ERROR"))
 			);
@@ -3853,9 +3859,7 @@ impl Gen<'_> {
 				away(&name, &make_params),
 				shared_dispatch(&shared, &unsent, &wrap(status, "*mut rt::Future", &make))
 			));
-			if export.homed {
-				self.export(homed(&name, &make_params, "*mut rt::Future", &unsent, &self.unwind));
-			}
+			home_twin(self, &name, &make_params, "*mut rt::Future");
 			let poll_params: Vec<String> = poll.params[2..]
 				.iter()
 				.map(|(n, ty)| format!("{n}: {}", rs(ty)))
@@ -3898,9 +3902,7 @@ impl Gen<'_> {
 				away(&start.name, &start_params),
 				shared_dispatch(&shared, &unsent, &wrap(status, "i32", &started))
 			));
-			if export.homed {
-				self.export(homed(&start.name, &start_params, "i32", &unsent, &self.unwind));
-			}
+			home_twin(self, &start.name, &start_params, "i32");
 			return;
 		}
 		let outs: Vec<String> = export.call.params[params.len()..]
@@ -3973,11 +3975,7 @@ impl Gen<'_> {
 			away(&name, &params),
 			shared_dispatch(&shared, &unsent, &wrap(status, &ret, &format!("{body}{pins}{ending}\n\t{}{ended}{pending}{writes}\n\t{finish}", unwound(&call, &format!("{ended}{writes}")))))
 		));
-		if export.borrow_home {
-			self.export(homed_borrow(&name, &params, &ret, &unsent, &shared, &self.unwind));
-		} else if export.homed {
-			self.export(homed(&name, &params, &ret, &unsent, &self.unwind));
-		}
+		home_twin(self, &name, &params, &ret);
 	}
 
 	/// Whether a call of `function` ends a value of object `i` it takes by value at its top:
