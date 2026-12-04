@@ -38,7 +38,9 @@ fn workspace_dir() -> PathBuf {
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"))
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	std::fs::create_dir_all(&dir).unwrap();
+	dir
 }
 
 /// The host's target, which rustc builds for by default.
