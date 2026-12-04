@@ -8,6 +8,7 @@ import json
 import os
 import plistlib
 import queue
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -1103,17 +1104,20 @@ class Std(unittest.TestCase):
                 package.std_web_check("HEAD", "0.2.0", "0.1.0")
 
     def test_web_publishes_only_the_recorded_files(self):
-        def tarball(files):
+        def tarball(files, extra=()):
             data = io.BytesIO()
             with tarfile.open(fileobj=data, mode="w:gz") as tar:
                 for name, contents in files.items():
-                    member = tarfile.TarInfo(f"package/{name}")
+                    member = tarfile.TarInfo(name if "/" in name else f"package/{name}")
                     member.size = len(contents)
                     tar.addfile(member, io.BytesIO(contents))
+                for member in extra:
+                    tar.addfile(member)
             return data.getvalue()
 
-        packed = tarball({"std.d.ts": b"export {};\n", "std.js": b"export {};\n"})
-        changed = tarball({"std.d.ts": b"export {};\n", "std.js": b"export const x = 1;\n"})
+        recorded = {"std.d.ts": b"export {};\n", "std.js": b"export {};\n"}
+        packed = tarball(recorded)
+        changed = tarball({**recorded, "std.js": b"export const x = 1;\n"})
         version = package.std_version("web")
 
         def registry(versions, data=b""):
@@ -1131,23 +1135,35 @@ class Std(unittest.TestCase):
             dist = {"tarball": "https://registry.npmjs.org/t.tgz", "integrity": integrity or f"sha512-{digest}"}
             return registry({version: {"dist": dist}}, data)
 
+        link = tarfile.TarInfo("package/extra.js")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_WEB", Path(tmp)), \
-                mock.patch.dict(os.environ):
-            os.environ["UPDATE_EXPECT"] = "1"
-            package.std_web_record(packed, "packed")
-            del os.environ["UPDATE_EXPECT"]
+                mock.patch.dict(os.environ, {"UPDATE_EXPECT": "1"}):
+            package.std_web_record(packed, "packed", update=True)
             self.assertEqual((Path(tmp) / "web.d.ts").read_bytes(), b"export {};\n")
             package.std_web_record(packed, "packed")
             with self.assertRaisesRegex(SystemExit, "changed packs other files"):
                 package.std_web_record(changed, "changed")
+            # npm publishes the tarball whole, so an entry the record cannot name fails.
+            for bad, message in [
+                (tarball(recorded, [link]), "package/extra.js, which is no regular file"),
+                (tarball({**recorded, "package/std.js": b"export const x = 1;\n"}), "package/std.js twice"),
+                (tarball({**recorded, "package/../x.js": b""}), "package/../x.js, which is no regular file"),
+                (tarball({**recorded, "other/x.js": b""}), "other/x.js, which is no regular file"),
+            ]:
+                with self.subTest(message=message), self.assertRaisesRegex(SystemExit, re.escape(message)):
+                    package.std_web_record(bad, "bad")
             with registry(None):
                 self.assertEqual(package.std_npm(), "new")
             with registry({"0.0.1": {}}):
                 self.assertEqual(package.std_npm(), "new")
             with hosted(packed):
                 self.assertEqual(package.std_npm(), "published")
+            # Even under UPDATE_EXPECT, npm's copy is compared, never recorded.
             with hosted(changed), self.assertRaisesRegex(SystemExit, "other files"):
                 package.std_npm()
+            self.assertEqual(json.loads((Path(tmp) / "web.json").read_text())["std.js"],
+                             hashlib.sha256(b"export {};\n").hexdigest())
             with hosted(packed, "sha512-AAAA"), self.assertRaisesRegex(SystemExit, "integrity"):
                 package.std_npm()
 

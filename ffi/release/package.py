@@ -1274,23 +1274,27 @@ def std_web_check(base, version, previous):
                            f"{previous}'s at {base}")
 
 
-def std_web_record(tarball, what):
+def std_web_record(tarball, what, update=False):
     """Fail unless `tarball`, the bytes of an `@rust2/std` npm tarball, packs the files
-    `ffi/release/std` records: its declarations whole and the SHA-256 of each other file. With
-    `UPDATE_EXPECT` set, as `UPDATE_EXPECT=1 just ffi test api_web_package` sets it, write the
-    record from it instead."""
+    `ffi/release/std` records, its declarations whole and the SHA-256 of each other file, and
+    nothing else: each entry a regular file at its own canonical path under `package/`, since
+    npm publishes the tarball whole. With `update`, write the record from it instead."""
     files = {}
     with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
         for member in tar.getmembers():
-            if member.isfile():
-                files[posixpath.relpath(member.name, "package")] = tar.extractfile(member).read()
+            name = member.name.removeprefix("package/")
+            if not member.isfile() or name == member.name or posixpath.normpath(name) != name or name.startswith("/") or ".." in name.split("/"):
+                raise SystemExit(f"{what} packs {member.name}, which is no regular file at a canonical path under package/")
+            if name in files:
+                raise SystemExit(f"{what} packs {member.name} twice")
+            files[name] = tar.extractfile(member).read()
     if "std.d.ts" not in files:
         raise SystemExit(f"{what} packs no std.d.ts")
     declarations = files.pop("std.d.ts")
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
     record = {"web.d.ts": declarations, "web.json": (json.dumps(digests, indent=2, sort_keys=True) + "\n").encode()}
     for name, contents in record.items():
-        if "UPDATE_EXPECT" in os.environ:
+        if update:
             (STD_WEB / name).write_bytes(contents)
         elif (STD_WEB / name).read_bytes() != contents:
             raise SystemExit(f"{what} packs other files than {STD_WEB} records: a change to std.ts needs the next "
@@ -5342,7 +5346,7 @@ def main():
     action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
                         "for npm under OUT, with this checkout's exporter")
     action.add_argument("--record", metavar="TARBALL", help="fail unless the @rust2/std npm TARBALL packs the files "
-                        "ffi/release/std records, or with UPDATE_EXPECT set, record them")
+                        "ffi/release/std records and nothing else, or with UPDATE_EXPECT set, record them")
     action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
                         "or published if it holds the recorded files")
     action.add_argument("--version", help="print this language's package's version")
@@ -5480,7 +5484,8 @@ def main():
         elif args.pypi:
             print(std_pypi(args.pypi))
         elif args.record:
-            std_web_record(Path(args.record).read_bytes(), args.record)
+            # `UPDATE_EXPECT=1 just ffi test api_web_package` records the checkout's build.
+            std_web_record(Path(args.record).read_bytes(), args.record, "UPDATE_EXPECT" in os.environ)
         elif args.npm:
             print(std_npm())
         else:
