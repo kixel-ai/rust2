@@ -3007,11 +3007,12 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 							&& matches!(
 								place_ty(body, self.cx.tcx, *from, from.projection.len() - 1).ty.kind(),
 								ty::Ref(_, _, ty::Mutability::Not)
-							)) || (self.closure_env(from.local)
-							&& matches!(
-								from.projection.as_slice(),
-								[ProjectionElem::Deref, ProjectionElem::Field(..)]
-							)) =>
+							))
+							|| (self.closure_env(from.local)
+								&& matches!(
+									from.projection.as_slice(),
+									[ProjectionElem::Deref, ProjectionElem::Field(..)]
+								)) =>
 					{
 						from.project_deeper(&[ProjectionElem::Deref], self.cx.tcx)
 					}
@@ -4719,7 +4720,8 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			&& matches!(
 				from.projection.as_slice(),
 				[] | [ProjectionElem::Downcast(..), ProjectionElem::Field(..)]
-			) && let Some(lens) = self.carrier(from.local)
+			)
+			&& let Some(lens) = self.carrier(from.local)
 		{
 			if matches!(self.mutable.get(&local), Some(Mutable::Lens)) {
 				self.lenses.insert(local, lens);
