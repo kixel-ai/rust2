@@ -70,7 +70,7 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo fmt --check
+    {{ own }}cargo fmt --check $packages
 
 # Export each fixture, build it, and run its C test, enforcing clippy from the same compile.
 test *args:

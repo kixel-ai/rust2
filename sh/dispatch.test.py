@@ -22,6 +22,8 @@ class SelectTests(unittest.TestCase):
         self.repo = Path(self.temp.name)
         (self.repo / "sh").mkdir()
         shutil.copy(DISPATCH, self.repo / "sh" / "dispatch.sh")
+        # The nightly workspace's members, which dispatch reads from the root manifest.
+        shutil.copy(DISPATCH.parent.parent / "Cargo.toml", self.repo / "Cargo.toml")
         self.env = {
             "PATH": os.environ["PATH"],
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -154,6 +156,37 @@ class SelectTests(unittest.TestCase):
                 self.add(path)
                 self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
                 self.reset()
+
+    def test_a_standalone_workspace_beside_the_members_selects_only_its_module(self):
+        # A fixture with its own lockfile is no member: cargo never reads it for the others.
+        for path, expected in (
+            ("ts/fixtures/bindgen/Cargo.toml", ["lint", "quest", "ts"]),
+            ("driver/lean/tests/fixture/Cargo.toml", ["lint", "quest", "driver", "lean"]),
+            ("ffi/corpus/Cargo.toml", ["lint", "quest", "ffi"]),
+        ):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), expected)
+                self.reset()
+        for path, expected in (
+            ("ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
+            ("ts/fixtures/model/tests/new.rs", ["lint", "quest", "ts"]),
+            ("driver/lean/tests/fixture/build.rs", ["lint", "quest", "driver", "lean"]),
+        ):
+            with self.subTest(path=path):
+                self.add(path)
+                self.assertEqual(self.select(), expected)
+                self.reset()
+
+    def test_a_root_manifest_without_members_fails(self):
+        self.commit("Cargo.toml")
+        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = ["ts"]\n')
+        self.git("commit", "-qam", "members")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.change("ts/src/lib.rs")
+        result = self.query()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("lists no workspace members", result.stderr)
 
     def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
         # Cargo lists a directory the root manifest's members glob, as it finds new members.

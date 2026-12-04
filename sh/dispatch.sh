@@ -135,14 +135,21 @@ else
     else
         # Cargo loads every member of the nightly workspace to build any one: it reads each
         # member's manifest and looks for its targets and README, so a manifest's diff, or one
-        # of those files added or removed, reaches every module on it. go, parked, still runs on its own diff.
-        # A directory the root manifest's members name by glob is listed too, so anything
-        # added beside its members is a member cargo may find.
-        globs=$(sed -nE 's#^ *"(.+)/\*",?$#\1#p' Cargo.toml 2>/dev/null | paste -sd '|' || true)
+        # of those files added or removed, reaches every module on it. go, parked, still runs on
+        # its own diff. A standalone workspace beside the members, such as a fixture with its
+        # own lockfile, is not one. A directory the members name by glob is listed too, so
+        # anything added beside its members is a member cargo may find.
+        listed=$(sed -n '/^members = \[/,/^\]/p' Cargo.toml | sed -nE 's#^ *"([^"]+)",?$#\1#p')
+        if [[ -z "$listed" ]]; then
+            echo "error: the root Cargo.toml lists no workspace members" >&2
+            exit 1
+        fi
+        member=$(sed -e 's/\./\\./g' -e 's#\*#[^/]+#g' <<<"$listed" | paste -sd '|')
+        globs=$(sed -nE 's#^(.+)/\*$#\1#p' <<<"$listed" | sed 's/\./\\./g' | paste -sd '|')
         members=$({
-            grep -E '^(driver|ffi|go|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
+            grep -E "^($member)/Cargo\.toml\$" <<<"$changed"
             [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
-            grep -E '^(driver|ffi|go|ts)/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)$' <<<"$added"
+            grep -E "^($member)/(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)\$" <<<"$added"
         } | grep . || true)
         # ffi and ts build the driver front end, not rust2-lean or rust2-pub beside it.
         front=$(grep -vE '^driver/(lean|pub)/' <<<"$changed" || true)

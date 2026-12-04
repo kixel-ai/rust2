@@ -2,7 +2,7 @@
 # The drivers link rustc's internal crates, which only a nightly's rustc-dev ships, and their
 # API changes every release: pin one for the nightly workspace, Cargo.toml beside this file.
 # flake.nix reads it for the dev shell's RUST2_TS_TOOLCHAIN, and sh/canary.sh rewrites it.
-# kla and rust2-std pin stable in their own directories.
+# kla, rust2-std, and rust2-release pin stable in their own directories.
 channel = "nightly-2026-11-12"
 components = ["rustc-dev", "llvm-tools", "rust-src", "rustfmt", "clippy"]
 # Translation type-checks for wasm32, whose 32-bit usize is the one a JS number holds, and
