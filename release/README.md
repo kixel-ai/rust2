@@ -162,10 +162,12 @@ a rerun resumes from:
    version, so tag-triggered workflows never ship a version that failed to publish.
 3. **Release**: create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
    `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
-   GitHub's generated notes since the crate's previous tag.
+   GitHub's generated notes since the crate's previous tag. A prerelease version makes a
+   prerelease, and no crate's release becomes the repository's Latest.
 
-Before the first upload it checks every credential, and refuses a member whose tag or archive
-names another commit, a tag on the commit for a version published elsewhere, and an untagged
-version published from another commit: that batch resumes with `--commit` at its own commit, never
-by tagging a newer one. Publishing needs an http(s) index whose `config.json` names its
+Before the first upload it checks every credential, and refuses a member whose tag (on `origin`
+or local) or archive names another commit, a tag on the commit for a version published elsewhere,
+and an untagged version published from an earlier commit in its history: that batch resumes with
+`--commit` at its own commit, never by tagging a newer one. An untagged version published from a
+commit outside that history, or one the repository lacks, is skipped with a warning. Publishing needs an http(s) index whose `config.json` names its
 `api`; a non-crates.io one is passed to Cargo as the registry `rust2-release`.
