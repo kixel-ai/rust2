@@ -174,9 +174,9 @@ std::string bytes(const B &bytes) {
 template <class B>
 std::string bound(const B &bound) {
 	switch (bound.kind) {
-	case API_BOUND_INCLUDED:
+	case STD_BOUND_INCLUDED:
 		return "Included(" + std::to_string(bound.value) + ")";
-	case API_BOUND_EXCLUDED:
+	case STD_BOUND_EXCLUDED:
 		return "Excluded(" + std::to_string(bound.value) + ")";
 	default:
 		return "Unbounded";
@@ -1125,7 +1125,7 @@ impl Emitter<'_> {
 					(BoundKind::Excluded, Some(v)) => ("EXCLUDED", self.value(v, &Type::Int(*int), Place::Arg)),
 					_ => unreachable!(),
 				};
-				format!("api::bound_{}{{API_BOUND_{kind}, {v}}}", int.rust())
+				format!("api::bound_{}{{STD_BOUND_{kind}, {v}}}", int.rust())
 			}
 			Kind::Default => {
 				let ty = unref(&e.ty).base();

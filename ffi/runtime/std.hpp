@@ -1,8 +1,46 @@
-// The runtime every C++ binding shares: handles, bytes, results, wakers, futures, and
-// readers over the C ABI. rust2-ffi copies it into each header, inside the export's
-// namespace, after `detail` names the export's C types. It throws nothing of its own, only
-// rethrowing what a C++ input future raised, and reads no type information, so it builds
-// with exceptions and RTTI off.
+// rust2-std's C++ runtime: handles, bytes, results, wakers, futures, and readers over the C
+// ABI, the same for every rust2 export, in the namespace `rs`, since C++ reserves `std`. An
+// export's header includes it as "rust2/std.hpp" and brings `rs` into its own namespace, so
+// two exports in one program share its types. It names no export's C function: a buffer
+// frees and shares through its owner's vtable, and a future's operations, which name its
+// export's functions, carry what it needs of its library's threads. It throws nothing of
+// its own, only rethrowing what a C++ input future raised, and reads no type information,
+// so it builds with exceptions and RTTI off.
+
+// Ends in _, so no export's <PREFIX>_HPP guard is it, even rust2_std's.
+#ifndef RUST2_STD_HPP_
+#define RUST2_STD_HPP_
+
+#include "std.h"
+
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <functional>
+#include <initializer_list>
+#include <ios>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string_view>
+#include <thread>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
+#include <coroutine>
+#endif
+#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
+#include <compare>
+#endif
 
 // Clang's checks of ownership, which a caller enables with `-Wconsumed -Wdangling`, and
 // from Clang 23 `-Wlifetime-safety`: an object is used after a move, or a view outlives
@@ -29,7 +67,95 @@
 #define RUST2_FFI_MOVED_FROM
 #endif
 
+namespace rs {
+
+// std.h's plain values, which C++ takes as they are.
+using u128 = ::std_u128;
+using duration = ::std_duration;
+using ipv4_addr = ::std_ipv4_addr;
+using ipv6_addr = ::std_ipv6_addr;
+using ip_addr = ::std_ip_addr;
+using socket_addr_v4 = ::std_socket_addr_v4;
+using socket_addr_v6 = ::std_socket_addr_v6;
+using socket_addr = ::std_socket_addr;
+
 namespace detail {
+
+using c_buf = ::std_buf;
+using c_waker = ::std_waker;
+using c_foreign_future = ::std_foreign_future;
+using c_foreign_reader = ::std_foreign_reader;
+
+[[noreturn]] inline void fail(const char *what) noexcept;
+
+// The vtable of an owned buffer's owner, whichever library made it, which must have this ABI.
+inline const ::std_vtable &vtable(c_buf buf) noexcept {
+	const ::std_vtable *vtable = *static_cast<const ::std_vtable *const *>(buf.owner);
+	if (vtable->abi != STD_ABI) {
+		fail("rust2/std.hpp: a buffer's library has another std ABI");
+	}
+	return *vtable;
+}
+
+// Free an owned buffer through its owner.
+inline void c_buf_free(c_buf buf) noexcept {
+	vtable(buf).free(buf.owner);
+}
+
+// A second owner of an owned buffer's bytes, shared without a copy.
+inline c_buf c_buf_clone(c_buf buf) noexcept {
+	c_buf clone = buf;
+	clone.owner = vtable(buf).share(buf.owner);
+	return clone;
+}
+
+// Bytes C++ copied for Rust, held by an owner of this runtime's vtable, which Rust frees,
+// shares, and views through from any thread. The bytes are counted, as every owner sharing
+// them views the same ones.
+struct copied {
+	::std::atomic<::std::size_t> refs;
+	::std::size_t len;
+	// At least one byte, so that even an empty buffer's pointer is not null, which is None.
+	::std::unique_ptr<::std::uint8_t[]> data;
+};
+
+// An owner: its vtable first, as std.h requires of every owner, then the bytes it shares.
+struct copied_owner {
+	const ::std_vtable *vtable;
+	copied *bytes;
+};
+
+inline void copied_free(void *owner) noexcept {
+	auto *o = static_cast<copied_owner *>(owner);
+	if (o->bytes->refs.fetch_sub(1, ::std::memory_order_acq_rel) == 1) {
+		delete o->bytes;
+	}
+	delete o;
+}
+
+inline void *copied_share(void *owner) noexcept;
+
+inline c_buf copied_view(void *owner) noexcept {
+	auto *o = static_cast<copied_owner *>(owner);
+	return c_buf{o->bytes->data.get(), o->bytes->len, owner};
+}
+
+inline constexpr ::std_vtable copied_vtable{STD_ABI, &copied_free, &copied_share, &copied_view};
+
+inline void *copied_share(void *owner) noexcept {
+	auto *o = static_cast<copied_owner *>(owner);
+	o->bytes->refs.fetch_add(1, ::std::memory_order_relaxed);
+	return new copied_owner{&copied_vtable, o->bytes};
+}
+
+// An owned copy of `view`'s bytes, which Rust takes and frees through its owner.
+inline c_buf c_buf_copy(c_buf view) noexcept {
+	auto *bytes = new copied{{1}, view.len, ::std::unique_ptr<::std::uint8_t[]>(new ::std::uint8_t[view.len + 1])};
+	if (view.len != 0) {
+		::std::memcpy(bytes->data.get(), view.ptr, view.len);
+	}
+	return copied_view(new copied_owner{&copied_vtable, bytes});
+}
 
 [[noreturn]] inline void fail(const char *what) noexcept {
 	::std::fputs(what, stderr);
@@ -413,7 +539,7 @@ public:
 // they came from; a view or span of them lives only as long as they do. A copy of Rust's
 // shares its bytes, and one moved into a call's `input` goes back to Rust without a copy.
 class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
-	// Rust's when `owner` is set, else C++'s, allocated with `new[]` unless empty.
+	// Held through its owner when `owner` is set, else C++'s, allocated with `new[]` unless empty.
 	detail::c_buf raw_;
 
 	explicit buf(detail::c_buf raw) noexcept : raw_(raw) {}
@@ -1310,13 +1436,13 @@ public:
 		::std::lock_guard<::std::mutex> lock(posting_);
 		// It drains the thread it runs on, which is this one's only if the executor runs it
 		// here; a job elsewhere leaves the drops to this thread's next call.
-		exec_([]() { c_thread_drain(); });
+		exec_([]() { Op::thread_drain(); });
 	}
 
 	// Be its thread's latest task, which its frees elsewhere wake.
 	void drains() {
 		drainer_ = new drainer(this);
-		c_thread_wake(give(drainer_));
+		Op::thread_wake(give(drainer_));
 	}
 };
 
@@ -1327,7 +1453,7 @@ void spawn(task &slot, typename Op::raw *raw, Exec exec, F f, E on_error) {
 	slot.node_ = d;
 	// The latest executor of this thread drains what other threads free of its values
 	// that are not `Send`, though it calls nothing into Rust, until its task is gone.
-	if constexpr (drains) {
+	if constexpr (Op::drains) {
 		d->drains();
 	}
 	d->wake();
@@ -1449,3 +1575,7 @@ auto future<Op>::via(Exec exec) && {
 	return detail::awaiter<Op, Exec>(::std::exchange(raw_, nullptr), ::std::move(exec));
 }
 #endif
+
+} // namespace rs
+
+#endif // RUST2_STD_HPP_
