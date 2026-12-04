@@ -275,7 +275,7 @@ T int_(jsi::Runtime &rt, const jsi::Value &v, double min, double max, const char
 		}
 	}
 	W(rt).int_.call(rt, jsi::Value(rt, v), min, max, what);
-	fail("rt.int passed what the JSI module refused");
+	fail("std.int passed what the JSI module refused");
 }
 
 template <class T>
@@ -294,7 +294,7 @@ inline ::std::uint32_t char_(jsi::Runtime &rt, const jsi::Value &v) {
 		}
 	}
 	W(rt).char_.call(rt, jsi::Value(rt, v));
-	fail("rt.char passed what the JSI module refused");
+	fail("std.char passed what the JSI module refused");
 }
 
 constexpr double safe = 9007199254740991.0;
@@ -471,7 +471,7 @@ inline ::std::ptrdiff_t isize(jsi::Runtime &rt, const jsi::Value &v) {
 	return static_cast<::std::ptrdiff_t>(i);
 }
 
-// Rust's `Result`, as `rt.Ok` and `rt.Err` make it.
+// Rust's `Result`, as `std.Ok` and `std.Err` make it.
 inline jsi::Value ok(jsi::Runtime &rt, jsi::Value v) {
 	jsi::Object o(rt);
 	o.setProperty(rt, "ok", true);
@@ -594,7 +594,7 @@ inline ::std::shared_ptr<cell> cell_of(jsi::Runtime &rt, const jsi::Value &v, co
 	return c;
 }
 
-// Bytes a call returned, the state of an `rt.Bytes`: Rust's buffer, lent in place.
+// Bytes a call returned, the state of a `std.Bytes`: Rust's buffer, lent in place.
 struct bytes_cell : jsi::NativeState {
 	::std::shared_ptr<world> home;
 	c_buf buf;
@@ -655,8 +655,8 @@ inline jsi::Value typed(jsi::Runtime &rt, const char *ctor, const void *ptr, ::s
 constexpr ::std::size_t copied_up_to = 4096;
 
 // The bytes Rust returned: lent past `copied_up_to`, else copied and freed, as an
-// `rt.Bytes`. Lent, they are no `ArrayBuffer`, which JavaScript could keep past their free:
-// the module reads them, through the state of the `rt.Bytes`.
+// `std.Bytes`. Lent, they are no `ArrayBuffer`, which JavaScript could keep past their free:
+// the module reads them, through the state of the `std.Bytes`.
 inline jsi::Value returned(jsi::Runtime &rt, c_buf buf) {
 	if (buf.len <= copied_up_to || buf.owner == nullptr) {
 		jsi::ArrayBuffer ab = copied(rt, buf.ptr, buf.len);
@@ -783,7 +783,7 @@ struct frame {
 		return c_buf_copy(utf8(v));
 	}
 
-	// A view of the bytes of a `Uint8Array`, or of an `rt.Bytes` a call returned, held until
+	// A view of the bytes of a `Uint8Array`, or of a `std.Bytes` a call returned, held until
 	// the call returns.
 	c_buf view(const jsi::Value &v) {
 		if (v.isObject()) {
@@ -799,7 +799,7 @@ struct frame {
 			}
 			jsi::Value copy = W(rt).bytes_copy.call(rt, jsi::Value(rt, v));
 			if (!copy.isUndefined()) {
-				// A copy `rt.Bytes` holds.
+				// A copy `std.Bytes` holds.
 				return array(copy, "Uint8Array");
 			}
 			if (o.instanceOf(rt, W(rt).uint8)) {
@@ -809,7 +809,7 @@ struct frame {
 		type(rt, shown(rt, v) + " is no Uint8Array");
 	}
 
-	// What Rust takes by value of the bytes `view` made: of an `rt.Bytes` of Rust's buffer,
+	// What Rust takes by value of the bytes `view` made: of a `std.Bytes` of Rust's buffer,
 	// a second owner of it, even once disposed meanwhile, which only frees the first; of
 	// others, the view, which Rust copies.
 	c_buf give(c_buf viewed) {
@@ -1221,7 +1221,7 @@ inline c_waker waker_of(jsi::Runtime &rt, const jsi::Value &v) {
 	return lend(new js_waker(new remote(rt, v)));
 }
 
-// A waker Rust returned, the state of an `rt.Waker`: disposed, and dropped in Rust once no
+// A waker Rust returned, the state of a `std.Waker`: disposed, and dropped in Rust once no
 // wake of it runs, as JavaScript a wake calls may dispose it.
 struct waker_cell : jsi::NativeState {
 	::std::shared_ptr<world> home;
