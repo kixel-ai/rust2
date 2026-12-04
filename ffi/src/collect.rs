@@ -3881,6 +3881,9 @@ impl<'tcx> Collector<'tcx> {
 		}
 		let mut params = Vec::new();
 		let mut units = Vec::new();
+		// Each parameter at the item's own type parameters, which tell a future whose output
+		// the call returns from one it only drops.
+		let generic = self.generic_sig(def_id);
 		for (i, ty) in inputs {
 			// C passes nothing for `()`, the one value of its type. A callback's stays
 			// refused: the glue's implementation of its trait names every parameter.
@@ -3963,6 +3966,26 @@ impl<'tcx> Collector<'tcx> {
 					errs.push(why("reference inside a parameter", ty.to_string()));
 				}
 				Ok(mapped) => {
+					let mapped = match mapped {
+						Type::PayloadFuture(false)
+							if generic.inputs().get(i).is_some_and(|&input| {
+								matches!(input.kind(), ty::Param(_)) && self.passes_output(def_id, input)
+							}) =>
+						{
+							Type::PayloadFuture(true)
+						}
+						mapped => mapped,
+					};
+					// Only a type parameter's instance leaves the output to the payload: a
+					// boxed future the signature spells has a boxed `Any` Rust may inspect.
+					if matches!(mapped, Type::PayloadFuture(_))
+						&& !generic
+							.inputs()
+							.get(i)
+							.is_some_and(|input| matches!(input.kind(), ty::Param(_)))
+					{
+						errs.push(why("Box<dyn Any> but as a foreign future's output", ty.to_string()));
+					}
 					// Rust writes back what the call left in a value C passes, which a
 					// future, a callback, or a null pointer for `None` would complicate
 					// with no use for it.
@@ -4203,6 +4226,20 @@ impl<'tcx> Collector<'tcx> {
 			}
 			None => None,
 		};
+		// A foreign future's payload crosses only as what a future returns whole, or its
+		// `Result`'s value, which every binding reads as the output its input produced.
+		let nested = |ty: &Type| {
+			let mut found = false;
+			crate::ir::each(ty, &mut |t| found |= *t == Type::Payload);
+			found
+		};
+		let returns_payload = ok.as_ref().is_some_and(|ok| *ok == Type::Payload);
+		if (returns_payload && !(future && params.iter().any(|p| p.ty == Type::PayloadFuture(true))))
+			|| ok.as_ref().is_some_and(|ok| !returns_payload && nested(ok))
+			|| err.as_ref().is_some_and(nested)
+		{
+			errs.push(why("Box<dyn Any> but as a foreign future's output", output.to_string()));
+		}
 		// What interning costs, which the caller cannot see from the parameter's type.
 		let mut docs = self.docs(def_id);
 		for param in params.iter().filter(|p| p.interned) {
@@ -4523,7 +4560,30 @@ impl<'tcx> Collector<'tcx> {
 			} else if serde(tcx, tr) {
 				candidates.extend(self.json().map(|ty| (ty, None)));
 			} else if Some(tr) == tcx.lang_items().future_trait() || tcx.is_diagnostic_item(sym::IntoFuture, tr) {
-				// A future the foreign side implements, which Rust polls until done.
+				// A future the foreign side implements, which Rust polls until done: of a
+				// payload Rust passes through where the bounds leave its output free, and the
+				// future is no poll's pinned loan.
+				if self.shares_output(def_id, param) {
+					return Err(why(
+						"future whose output another future's bound names",
+						param.to_string(),
+					));
+				}
+				// A boxed `Any` the bounds fix, which Rust may inspect, unlike a payload it only
+				// holds.
+				let payload = self.payload();
+				let fixed = (self.generic_clauses(def_id).into_iter())
+					.filter_map(|clause| clause.as_projection_clause())
+					.map(|pred| pred.skip_binder())
+					.filter(|pred| self.own(pred.projection_term.self_ty()) == param && self.is_output(pred.def_id()))
+					.filter_map(|pred| pred.term.as_type())
+					.find(|ty| (ty.walk().filter_map(|arg| arg.as_type())).any(|ty| self.same(payload, ty)));
+				if let Some(fixed) = fixed {
+					return Err(why("Box<dyn Any> but as a foreign future's output", fixed.to_string()));
+				}
+				if !self.lends_pinned(def_id, param) && self.payload_output(def_id, param) {
+					candidates.extend(self.payload_future().map(|ty| (ty, None)));
+				}
 				candidates.extend(self.foreign_future().map(|ty| (ty, None)));
 			}
 		}
@@ -5229,6 +5289,35 @@ impl<'tcx> Collector<'tcx> {
 
 	/// `Pin<Box<dyn Future<Output = ()> + Send>>`: what Rust takes a foreign future as.
 	fn foreign_future(&self) -> Option<Ty<'tcx>> {
+		self.foreign_future_of(self.tcx.types.unit)
+	}
+
+	/// `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`: what Rust takes a
+	/// foreign future as where a type parameter leaves its output free, which it passes
+	/// through as the foreign side's payload.
+	fn payload_future(&self) -> Option<Ty<'tcx>> {
+		self.foreign_future_of(self.payload()?)
+	}
+
+	/// `Box<dyn Any + Send + Sync>`: what a [`Self::payload_future`] produces, which the glue
+	/// holds the foreign side's payload in.
+	fn payload(&self) -> Option<Ty<'tcx>> {
+		let tcx = self.tcx;
+		let any = ty::ExistentialTraitRef::new(
+			tcx,
+			tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
+			ty::List::<ty::GenericArg<'tcx>>::empty(),
+		);
+		let preds = tcx.mk_poly_existential_predicates(&[
+			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
+		]);
+		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
+	}
+
+	/// `Pin<Box<dyn Future<Output = output> + Send>>`.
+	fn foreign_future_of(&self, output: Ty<'tcx>) -> Option<Ty<'tcx>> {
 		let tcx = self.tcx;
 		let lang = tcx.lang_items();
 		let future = ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
@@ -5236,7 +5325,7 @@ impl<'tcx> Collector<'tcx> {
 			tcx,
 			lang.future_output()?,
 			ty::List::<ty::GenericArg<'tcx>>::empty(),
-			tcx.types.unit.into(),
+			output.into(),
 		);
 		let preds = tcx.mk_poly_existential_predicates(&[
 			ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
@@ -5257,14 +5346,167 @@ impl<'tcx> Collector<'tcx> {
 		let tcx = self.tcx;
 		matches!(ty.kind(), ty::Adt(adt, args)
 			if tcx.lang_items().pin_type() == Some(adt.did())
-				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.is_foreign_future(*inner)))
+				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.same(self.foreign_future(), *inner)))
 	}
 
-	/// Whether `ty` is [`Self::foreign_future`], whatever its lifetime.
+	/// Whether `ty` is a future C implements, [`Self::foreign_future`] or
+	/// [`Self::payload_future`], whatever its lifetime.
 	fn is_foreign_future(&self, ty: Ty<'tcx>) -> bool {
+		self.same(self.foreign_future(), ty) || self.same(self.payload_future(), ty)
+	}
+
+	/// Whether `ty` is `expected`, whatever their lifetimes.
+	fn same(&self, expected: Option<Ty<'tcx>>, ty: Ty<'tcx>) -> bool {
 		let tcx = self.tcx;
-		self.foreign_future()
-			.is_some_and(|future| tcx.erase_and_anonymize_regions(future) == tcx.erase_and_anonymize_regions(ty))
+		expected
+			.is_some_and(|expected| tcx.erase_and_anonymize_regions(expected) == tcx.erase_and_anonymize_regions(ty))
+	}
+
+	/// Whether the future `def_id` returns produces what its future parameter `param`
+	/// produces, bare or as its `Result`'s value, as `timeout` does: Rust then hands the
+	/// payload back.
+	fn passes_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let Some(output) = self.generic_output(def_id) else {
+			return false;
+		};
+		let ok = match output.kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+			_ => output,
+		};
+		self.output_of(ok) == Some(param)
+	}
+
+	/// The type whose future output `ty` is: `F` of `<F as Future>::Output` or
+	/// `<F as IntoFuture>::Output`, and of `<F::IntoFuture as Future>::Output`, its own
+	/// future's.
+	fn output_of(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+		let (item, of) = self.projection(ty)?;
+		self.is_output(item).then(|| self.own(of))
+	}
+
+	/// `F` of `<F as IntoFuture>::IntoFuture`, the future `F` becomes, else `ty`.
+	fn own(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
+		let tcx = self.tcx;
+		match self.projection(ty) {
+			Some((item, of))
+				if tcx.is_diagnostic_item(sym::IntoFuture, tcx.parent(item))
+					&& tcx.item_name(item) == sym::IntoFuture =>
+			{
+				of
+			}
+			_ => ty,
+		}
+	}
+
+	/// The associated type and self type of `ty`, a projection.
+	fn projection(&self, ty: Ty<'tcx>) -> Option<(DefId, Ty<'tcx>)> {
+		let ty::Alias(_, alias) = ty.kind() else {
+			return None;
+		};
+		let ty::AliasTyKind::Projection { def_id } = alias.kind else {
+			return None;
+		};
+		Some((def_id, alias.self_ty()))
+	}
+
+	/// Whether `item` is `Future::Output` or `IntoFuture::Output`.
+	fn is_output(&self, item: DefId) -> bool {
+		let tcx = self.tcx;
+		tcx.lang_items().future_output() == Some(item)
+			|| (tcx.is_diagnostic_item(sym::IntoFuture, tcx.parent(item)) && tcx.item_name(item) == sym::Output)
+	}
+
+	/// Whether a bound of `def_id` equates its future parameter `param`'s output with another
+	/// future's, as `B: Future<Output = A::Output>` does, either way round.
+	fn shares_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let outputs = |ty: Ty<'tcx>| (ty.walk().filter_map(|arg| arg.as_type())).filter_map(|ty| self.output_of(ty));
+		(self.generic_clauses(def_id).into_iter()).any(|clause| {
+			let Some(pred) = clause.as_projection_clause().map(|pred| pred.skip_binder()) else {
+				return false;
+			};
+			let term = pred.projection_term;
+			let Some(value) = pred.term.as_type() else {
+				return false;
+			};
+			// A bound on `param`'s own future, as `F::IntoFuture: Future<Output = F::Output>`
+			// restates, is `param`'s.
+			self.is_output(pred.def_id())
+				&& match self.own(term.self_ty()) == param {
+					true => outputs(value).any(|of| of != param && matches!(of.kind(), ty::Param(_))),
+					false => outputs(value).any(|of| of == param),
+				}
+		})
+	}
+
+	/// Whether `def_id`'s future parameter `param` is a future of a payload: one whose output
+	/// the call passes back whole, or one whose output nothing it returns names, which Rust
+	/// only drops. Any other, such as one a returned handle's output names, is a future of
+	/// `()`, as is one whose output a bound fixes, another parameter's type names, or another
+	/// type's bound names, which each see the output as Rust's own.
+	fn payload_output(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let names = |ty: Ty<'tcx>| ty.walk().any(|arg| arg.as_type() == Some(param));
+		let sig = self.generic_sig(def_id);
+		let named = match self.generic_output(def_id) {
+			Some(output) => names(output),
+			None => names(sig.output()),
+		};
+		let taken = sig.inputs().iter().any(|&input| input != param && names(input));
+		// A bound on `param` or its output, such as `F::Output: Send`, leaves it free unless it
+		// fixes the output; any other naming either is another type's.
+		let subject = |ty: Ty<'tcx>| self.own(ty) == param || self.output_of(ty) == Some(param);
+		let arg_names = |arg: ty::GenericArg<'tcx>| arg.walk().any(|arg| arg.as_type() == Some(param));
+		let bound = (self.generic_clauses(def_id).into_iter()).any(|clause| match clause.kind().skip_binder() {
+			ty::ClauseKind::Trait(pred) => {
+				let args = pred.trait_ref.args;
+				(!subject(pred.self_ty()) && args.iter().any(arg_names)) || args.iter().skip(1).any(arg_names)
+			}
+			ty::ClauseKind::Projection(pred) => {
+				let term = pred.projection_term;
+				let own = self.own(term.self_ty()) == param && self.is_output(pred.def_id());
+				// `F::IntoFuture: Future<Output = F::Output>` restates what `IntoFuture` holds.
+				let restated = own && pred.term.as_type().is_some_and(|ty| self.output_of(ty) == Some(param));
+				!restated
+					&& (own
+						|| (!subject(term.self_ty()) && term.args.iter().any(arg_names))
+						|| term.args.iter().skip(1).any(arg_names)
+						|| pred.term.as_type().is_some_and(names))
+			}
+			_ => false,
+		});
+		!taken && !bound && (!named || self.passes_output(def_id, param))
+	}
+
+	/// `def_id`'s bounds at its own parameters, with each they imply.
+	fn generic_clauses(&self, def_id: DefId) -> Vec<ty::Clause<'tcx>> {
+		self.implied(def_id, ty::GenericArgs::identity_for_item(self.tcx, def_id).as_slice())
+	}
+
+	/// `def_id`'s signature at its own parameters.
+	fn generic_sig(&self, def_id: DefId) -> ty::FnSig<'tcx> {
+		let tcx = self.tcx;
+		tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip())
+	}
+
+	/// What the future `def_id` returns produces, at its own parameters, if it returns one.
+	fn generic_output(&self, def_id: DefId) -> Option<Ty<'tcx>> {
+		self.future_output(
+			self.generic_sig(def_id).output(),
+			TypingEnv::post_analysis(self.tcx, def_id),
+		)
+	}
+
+	/// Whether `def_id` takes its type parameter `param` only lent pinned, as `Pin<&mut F>`,
+	/// which a poll of a future does.
+	fn lends_pinned(&self, def_id: DefId, param: Ty<'tcx>) -> bool {
+		let tcx = self.tcx;
+		let pin = tcx.lang_items().pin_type();
+		let sig = tcx.fn_sig(def_id).skip_binder().skip_binder();
+		sig.inputs().iter().any(|input| {
+			matches!(input.kind(), ty::Adt(adt, args)
+				if Some(adt.did()) == pin
+					&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, _) if *inner == param))
+		})
 	}
 
 	/// `Vec<item>`.
@@ -6480,7 +6722,8 @@ impl<'tcx> Collector<'tcx> {
 					}
 				} else if tcx.lang_items().pin_type() == Some(did) {
 					match pos {
-						Pos::Param if self.is_foreign_future(ty) => Type::Future,
+						Pos::Param if self.same(self.foreign_future(), ty) => Type::Future,
+						Pos::Param if self.same(self.payload_future(), ty) => Type::PayloadFuture(false),
 						_ => return Err(why("Pin", ty.to_string())),
 					}
 				} else if let Some(level) = self.level.filter(|l| l.level == did || l.filter == did) {
@@ -6522,6 +6765,11 @@ impl<'tcx> Collector<'tcx> {
 					Type::Option(Box::new(inner))
 				} else if tcx.is_diagnostic_item(sym::Result, did) {
 					return Err(why("Result outside a return", ""));
+				} else if self.same(self.payload(), ty) {
+					match pos {
+						Pos::Return => Type::Payload,
+						_ => return Err(why("Box<dyn Any> but as a foreign future's output", ty.to_string())),
+					}
 				} else if adt.is_box() {
 					let inner = args.type_at(0);
 					match inner.kind() {
