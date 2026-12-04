@@ -197,7 +197,7 @@ const PAYLOADS: &str = r#"	typealias CPayload = {p}_payload
 	/// A Swift future's value, or what it threw: written by its task before the future reads
 	/// as done, and read once Rust hands its payload back.
 	final class KeptOf<T>: Kept, @unchecked Sendable {
-		var outcome: Result<T, any Swift.Error>?
+		var outcome: Swift.Result<T, any Swift.Error>?
 
 		@usableFromInline override init() {}
 	}

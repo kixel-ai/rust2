@@ -3907,6 +3907,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
+			// The payloads case, which `web_checks` runs apart from `cases`.
+			.chain(["payloads"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))

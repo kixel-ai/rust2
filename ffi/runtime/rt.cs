@@ -560,7 +560,10 @@ internal static unsafe partial class Native
 	internal static ValueTask<T> Payload<T>(CPayload payload) =>
 		TakePayload<T>(payload, out var value, out var error) == PollReady
 			? new ValueTask<T>(value)
-			: new ValueTask<T>(Task.FromException<T>(error!));
+			// A cancellation stays one, as it is where the call pended and rethrew it.
+			: new ValueTask<T>(error is OperationCanceledException cancelled
+				? Task.FromCanceled<T>(cancelled.CancellationToken.IsCancellationRequested ? cancelled.CancellationToken : new CancellationToken(true))
+				: Task.FromException<T>(error!));
 
 	/// The C reader of `reader`, lent for one call, whose data the caller releases after it.
 	internal static CForeignReader Reader(ISeekableReader reader) =>
@@ -2251,7 +2254,17 @@ internal sealed unsafe class ForeignFuture
 	{
 		lock (this)
 		{
-			task ??= Task.Run(() => returned = run(cancel.Token));
+			if (task == null)
+			{
+				task = Task.Run(() => returned = run(cancel.Token));
+				// `Run`'s proxy faults with the task `run` returned, whose own fault the payload
+				// carries: observed here, so a fault the caller already caught, or one in a payload
+				// Rust drops, never reaches `TaskScheduler.UnobservedTaskException`.
+				if (payload != null)
+				{
+					task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+				}
+			}
 			if (hasWaker)
 			{
 				Native.Drop(waker);

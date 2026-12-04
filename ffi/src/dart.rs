@@ -899,8 +899,18 @@ impl<'a> Gen<'a> {
 				\tfinal token = _n.next();\n\
 				\tfinal f = {future_}(_n.home, token);\n\
 				\tfinal data = f.data;\n\
-				\t_n._drops[token] = () => _n.calls[future]?.cancel();\n\
+				\t// Completion and Rust's drop each claim Dart's half once: the first frees it, as an\n\
+				\t// outcome, or as none once Rust gave up on the future before it completed.\n\
+				\tvar claimed = false;\n\
+				\t_n._drops[token] = () {{\n\
+				\t\t_n.calls[future]?.cancel();\n\
+				\t\tif (claimed) return;\n\
+				\t\tclaimed = true;\n\
+				\t\t{done_}(data, ffi.nullptr);\n\
+				\t}};\n\
 				\tvoid done(_Outcome outcome) {{\n\
+				\t\tif (claimed) return;\n\
+				\t\tclaimed = true;\n\
 				\t\tfinal kept = _n.next();\n\
 				\t\t_n.lent[kept] = outcome;\n\
 				\t\t_n._drops[kept] = () => _n.lent.remove(kept);\n\
@@ -990,13 +1000,15 @@ impl<'a> Gen<'a> {
 			\tPayloadFuture {{ poll: Some(payload_poll), free: Some(payload_free), data: f.cast_mut().cast() }}\n\
 			}}\n\n\
 			/// Dart completed the future `{future}` made of `data`, with the outcome `relay` holds,\n\
-			/// freeing Dart's half.\n\
+			/// or with none, a null relay, once Rust dropped it first, freeing Dart's half.\n\
 			#[unsafe(no_mangle)]\n\
 			pub unsafe extern \"C\" fn {done}(data: *const c_void, relay: *mut c_void) {{\n\
 			\t// SAFETY: Dart's half, which it completes once.\n\
 			\tlet f = unsafe {{ std::sync::Arc::from_raw(data.cast::<DartPayload>()) }};\n\
-			\tlet tag = (&raw const PAYLOAD_TAG).cast();\n\
-			\t*f.payload.lock().unwrap_or_else(|e| e.into_inner()) = Some(Payload {{ data: relay, free: Some(runtime::relay_drop), tag }});\n\
+			\tif !relay.is_null() {{\n\
+			\t\tlet tag = (&raw const PAYLOAD_TAG).cast();\n\
+			\t\t*f.payload.lock().unwrap_or_else(|e| e.into_inner()) = Some(Payload {{ data: relay, free: Some(runtime::relay_drop), tag }});\n\
+			\t}}\n\
 			\t// SAFETY: the foreign future's Dart half, done once. Its outcome is the payload's, so it never failed.\n\
 			\tunsafe {{ runtime::future_done(f.future.data, false) }};\n\
 			}}\n\n\

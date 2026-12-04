@@ -1315,58 +1315,64 @@ struct foreign {
 	}
 };
 
+// Subscribe to the promise of `self` on its JavaScript thread: the first poll's job, or the
+// acceptance of a payload's promise, whose rejection is its outcome and so never unhandled.
+inline void subscribe(jsi::Runtime &rt, const ::std::shared_ptr<foreign> &self) {
+	// Settled, or cancelled if the promise is a call into Rust, whose `Cancelled` it
+	// stands for; any other rejection aborts.
+	auto then = jsi::Function::createFromHostFunction(
+	    rt, jsi::PropNameID::forAscii(rt, "settled"), 1,
+	    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
+		    if (self->payload) {
+			    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()));
+		    } else {
+			    self->settle(rt);
+		    }
+		    return jsi::Value::undefined();
+	    });
+	auto caught = jsi::Function::createFromHostFunction(
+	    rt, jsi::PropNameID::forAscii(rt, "rejected"), 1,
+	    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
+		    // A payload's rejection, its original reason, is what Rust hands back.
+		    if (self->payload) {
+			    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()), true);
+			    return jsi::Value::undefined();
+		    }
+		    // Once Rust dropped it, nothing waits for what it settles to.
+		    if (self->over() || (n > 0 && bool_(rt, W(rt).is_cancelled.call(rt, jsi::Value(rt, a[0]))))) {
+			    self->settle(rt);
+			    return jsi::Value::undefined();
+		    }
+		    fail("a future given to Rust: it rejected with " + (n > 0 ? shown(rt, a[0]) : ::std::string("nothing")));
+	    });
+	jsi::Object p = self->promise->v.getObject(rt);
+	self->then->v.getObject(rt).asFunction(rt).callWithThis(rt, p, then, caught);
+}
+
 inline bool foreign_poll(void *data, c_waker w) {
 	auto *f = static_cast<::std::shared_ptr<foreign> *>(data);
 	auto self = *f;
 	c_waker old{};
-	bool subscribe = false;
+	bool first = false;
 	{
 		::std::lock_guard<::std::mutex> lock(self->m);
 		if (self->done) {
 			old = w;
 		} else {
 			old = ::std::exchange(self->w, w);
-			subscribe = !::std::exchange(self->subscribed, true);
+			first = !::std::exchange(self->subscribed, true);
 		}
 	}
 	if (old.drop != nullptr) {
 		old.drop(old.data);
 	}
-	if (subscribe) {
+	if (first) {
 		post(self->promise->w, [self](jsi::Runtime &rt) {
 			// Dropped by Rust since, and cancelled: nothing waits for it.
 			if (self->over()) {
 				return;
 			}
-			// Settled, or cancelled if the promise is a call into Rust, whose `Cancelled` it
-			// stands for; any other rejection aborts.
-			auto then = jsi::Function::createFromHostFunction(
-			    rt, jsi::PropNameID::forAscii(rt, "settled"), 1,
-			    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
-				    if (self->payload) {
-					    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()));
-				    } else {
-					    self->settle(rt);
-				    }
-				    return jsi::Value::undefined();
-			    });
-			auto caught = jsi::Function::createFromHostFunction(
-			    rt, jsi::PropNameID::forAscii(rt, "rejected"), 1,
-			    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
-				    // A payload's rejection, its original reason, is what Rust hands back.
-				    if (self->payload) {
-					    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()), true);
-					    return jsi::Value::undefined();
-				    }
-				    // Once Rust dropped it, nothing waits for what it settles to.
-				    if (self->over() || (n > 0 && bool_(rt, W(rt).is_cancelled.call(rt, jsi::Value(rt, a[0]))))) {
-					    self->settle(rt);
-					    return jsi::Value::undefined();
-				    }
-				    fail("a future given to Rust: it rejected with " + (n > 0 ? shown(rt, a[0]) : ::std::string("nothing")));
-			    });
-			jsi::Object p = self->promise->v.getObject(rt);
-			self->then->v.getObject(rt).asFunction(rt).callWithThis(rt, p, then, caught);
+			subscribe(rt, self);
 		});
 	}
 	{
@@ -1422,13 +1428,29 @@ inline c_foreign_future future_of(jsi::Runtime &rt, const jsi::Value &v, bool pa
 		type(rt, shown(rt, v) + " is no Promise");
 	}
 	auto *f = new ::std::shared_ptr<foreign>(::std::make_shared<foreign>(new remote(rt, v), new remote(rt, then), payload));
+	// A payload's promise is subscribed now, as the web's is, so a rejection before Rust's
+	// first poll, or after Rust gave up on it, is its outcome rather than unhandled.
+	if (payload) {
+		(*f)->subscribed = true;
+		subscribe(rt, *f);
+	}
 	return c_foreign_future{&foreign_poll, &foreign_free, f};
 }
 
 // Free `future` on the JavaScript thread before Rust took it, as a call whose later
-// argument threw never made it: nothing polled it, so nothing was subscribed or cancelled.
+// argument threw never made it: nothing polled it, so nothing was cancelled.
 inline void future_discard(c_foreign_future future) {
 	auto *f = static_cast<::std::shared_ptr<foreign> *>(future.data);
+	// A payload's promise was subscribed at once: what it settles to later is released.
+	remote *settled = nullptr;
+	{
+		::std::lock_guard<::std::mutex> lock((*f)->m);
+		(*f)->done = true;
+		settled = ::std::exchange((*f)->settled, nullptr);
+	}
+	if (settled != nullptr) {
+		release(settled);
+	}
 	delete (*f)->promise;
 	delete (*f)->then;
 	delete f;
