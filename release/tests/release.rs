@@ -548,47 +548,33 @@ fn inherited_versions_move_together_or_not_at_all() {
 	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
 }
 
-/// The fixture with `alpha` published and a fix committed, ignoring a local `.env`, with
-/// `post-bump` running `script`.
+/// The fixture with `alpha` published and a fix committed, with `post-bump` running `script`.
 fn hooked(script: &str) -> Fixture {
 	let root = format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");
 	let fixture = Fixture::new(&root, &[("alpha", "version = \"0.1.0\"", "")]);
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	fixture.edit(".gitignore", "/target\n.env\n");
 	fixture.commit("fix(alpha): edge");
-	fixture.edit(".env", "SECRET=1\n");
 	fixture
 }
 
-/// Every tracked file matches `HEAD`, nothing is untracked, and the ignored `.env` survives.
-fn assert_reset(fixture: &Fixture, err: &str) {
-	assert!(err.contains("reset the tree to HEAD"), "{err}");
-	assert_eq!(fixture.status(), "");
-	assert_eq!(fixture.git(&["diff", "--stat", "HEAD"]), "");
-	assert_eq!(fixture.read(".env"), "SECRET=1\n");
-	assert!(!fixture.root.join("generated.txt").exists());
-}
-
 #[test]
-fn post_bump_runs_after_the_edits_and_a_failure_resets_the_tree() {
+fn post_bump_runs_after_the_edits_and_a_failure_leaves_the_tree() {
 	let fixture = hooked("grep ^version alpha/Cargo.toml > generated.txt");
 	fixture.bump().unwrap();
 	assert_eq!(fixture.read("generated.txt"), "version = \"0.1.1\"\n");
 
-	// The hook stages, edits, deletes, adds files, unignores `.env`, and commits.
-	let fixture = hooked(
-		"echo junk > generated.txt; echo more >> docs.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; git add -A; git commit -qm hooked; exit 3",
-	);
+	let fixture = hooked("echo junk > generated.txt; exit 3");
 	let err = fixture.bump().unwrap_err();
 	assert!(err.contains("post-bump failed"), "{err}");
-	assert_reset(&fixture, &err);
-	assert!(!fixture.root.join("new").exists());
+	assert!(err.contains("git reset --hard && git clean -fd"), "{err}");
+	assert!(fixture.read("alpha/Cargo.toml").contains("version = \"0.1.1\""));
+	assert_eq!(fixture.read("generated.txt"), "junk\n");
 }
 
 #[test]
-fn a_dirty_tree_is_refused() {
-	let fixture = hooked("touch generated.txt");
+fn a_dirty_tree_or_pending_operation_is_refused() {
+	let fixture = hooked("true");
 	fixture.edit("docs.txt", "scratch\n");
 	fixture.edit("untracked.txt", "scratch\n");
 	let status = fixture.status();
@@ -597,27 +583,17 @@ fn a_dirty_tree_is_refused() {
 	assert!(err.contains("docs.txt") && err.contains("untracked.txt"), "{err}");
 	assert_eq!(fixture.status(), status);
 	assert!(!fixture.read("alpha/Cargo.toml").contains("0.1.1"));
-}
 
-#[test]
-fn rollback_refuses_to_delete_what_stands_in_heads_way() {
-	// The ignored `.env` moved into a directory where `HEAD` has `docs.txt`: a reset would
-	// delete it, so the tree stays as the hook left it.
-	let fixture = hooked("rm docs.txt && mkdir docs.txt && mv .env docs.txt/; exit 3");
-	let err = fixture.bump().unwrap_err();
-	assert!(err.contains("stands where HEAD has files"), "{err}");
-	assert!(err.contains("docs.txt"), "{err}");
-	assert_eq!(fixture.read("docs.txt/.env"), "SECRET=1\n");
-}
-
-#[test]
-fn a_failed_package_dry_run_resets_the_tree() {
+	// A merge that changes nothing leaves the tree clean but `MERGE_HEAD` pending.
 	let fixture = hooked("true");
-	fixture.edit("alpha/src/lib.rs", "pub fn f() -> u8 { \"not a u8\" }\n");
-	fixture.commit("fix(alpha): break the build");
+	fixture.git(&["checkout", "-q", "-b", "side", "HEAD~1"]);
+	fixture.git(&["commit", "-q", "--allow-empty", "-m", "side"]);
+	fixture.git(&["checkout", "-q", "main"]);
+	fixture.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
+	assert_eq!(fixture.status(), "");
 	let err = fixture.bump().unwrap_err();
-	assert!(err.contains("cargo package failed"), "{err}");
-	assert_reset(&fixture, &err);
+	assert!(err.contains("a merge is in progress"), "{err}");
+	assert!(!fixture.read("alpha/Cargo.toml").contains("0.1.1"));
 }
 
 /// A registry serving the fixture's index and archives over HTTP, accepting `cargo publish`,

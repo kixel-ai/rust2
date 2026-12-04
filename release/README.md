@@ -120,7 +120,8 @@ is null, as for a direct push or a cherry-pick.
 ## `bump`
 
 `bump` refuses a working tree with anything to commit, untracked files included (ignored ones are
-fine). It then plans, edits the tree to match, and prints the plan as `plan` does:
+fine), and a pending merge, cherry-pick, revert, or rebase. It then plans, edits the tree to match,
+and prints the plan as `plan` does:
 
 - Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
   `[workspace.package] version` when every publishable crate inheriting it moves to the same
@@ -136,10 +137,9 @@ fine). It then plans, edits the tree to match, and prints the plan as `plan` doe
 - `cargo package --locked --allow-dirty` then packages every crate to publish together, so an
   unpublished sibling resolves from Cargo's local overlay rather than crates.io, and builds each.
 
-If any step fails, `bump` resets the index and tree to the `HEAD` it started from and removes the
-untracked files it created, keeping ignored ones. It fails loudly instead, leaving the files as
-they are, if `HEAD` changed branch, if anything stands where `HEAD` has a file or directory (a
-reset would delete it, ignored files included), or if anything is left to commit afterwards.
+If any step fails, `bump` stops and leaves the tree as it is for inspection, printing the command
+that restores it: `git reset --hard && git clean -fd` in the repository's root. That is safe since
+the tree started clean.
 `bump` never commits, and never writes a `CHANGELOG.md`.
 
 ## `publish`

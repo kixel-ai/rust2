@@ -1,5 +1,5 @@
 //! `rust2-release bump`: apply the plan to the manifests and `Cargo.lock`, run the `post-bump`
-//! hook, and package every crate to publish, resetting the tree to `HEAD` if any step fails.
+//! hook, and package every crate to publish, leaving the tree for inspection if any step fails.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,8 @@ type Bumps = BTreeMap<String, (Version, Version)>;
 /// Bump the workspace at `manifest` to its plan against `index`, returning the plan.
 pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	let workspace = Workspace::load(manifest)?;
-	let rollback = Rollback::take(&git::toplevel(&workspace.root)?)?;
+	let root = git::toplevel(&workspace.root)?;
+	ensure_clean(&root)?;
 	let plan = plan::plan(manifest, index)?;
 	let mut bumps = Bumps::new();
 	let mut release = Vec::new();
@@ -36,12 +37,12 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if release.is_empty() {
 		return Ok(plan);
 	}
-	if let Err(e) = apply(&workspace, &mut bumps, &release) {
-		return Err(match rollback.restore() {
-			Ok(()) => e.context("bump failed and reset the tree to HEAD"),
-			Err(restore) => e.context(format!("bump failed, and restoring the tree failed too: {restore:#}")),
-		});
-	}
+	apply(&workspace, &mut bumps, &release).with_context(|| {
+		format!(
+			"bump failed and left the tree as it is; to restore it, run `git reset --hard && git clean -fd` in {}",
+			root.display()
+		)
+	})?;
 	Ok(plan)
 }
 
@@ -292,93 +293,29 @@ fn lock_entries(text: &str) -> Result<BTreeSet<LockEntry>> {
 		.collect()
 }
 
-/// Where a failed bump returns: `HEAD` as it was, on a tree with nothing to commit.
-struct Rollback {
-	/// The repository's root.
-	root: PathBuf,
-	/// `HEAD`'s commit, and the branch it is on if any, which a hook might move.
-	head: String,
-	branch: Option<String>,
-}
-
-impl Rollback {
-	/// Refuse a tree with anything to commit, since a failed bump resets it to `HEAD`.
-	fn take(root: &Path) -> Result<Self> {
-		let dirty = status(root)?;
+/// Refuse a repository with anything to commit or a git operation in progress, so a failed
+/// bump's tree is the bump's alone and `git reset --hard && git clean -fd` restores it.
+fn ensure_clean(root: &Path) -> Result<()> {
+	for (state, operation) in [
+		("MERGE_HEAD", "merge"),
+		("CHERRY_PICK_HEAD", "cherry-pick"),
+		("REVERT_HEAD", "revert"),
+		("rebase-merge", "rebase"),
+		("rebase-apply", "rebase"),
+	] {
+		let path = root.join(git::git(root, &["rev-parse", "--git-path", state])?.trim());
 		ensure!(
-			dirty.is_empty(),
-			"bump needs a working tree with nothing to commit, since a failure resets it to HEAD; commit or stash: {}",
-			dirty.join(", ")
+			!path.exists(),
+			"a {operation} is in progress; finish or abort it before bumping"
 		);
-		Ok(Rollback {
-			root: root.to_path_buf(),
-			head: git::commit(root, "HEAD")?,
-			branch: branch(root)?,
-		})
 	}
-
-	/// Reset to `HEAD` and remove the untracked files the bump created. Anything in a tracked
-	/// path's way, which may hold ignored files the bump does not own, or anything left after,
-	/// fails loudly instead.
-	fn restore(&self) -> Result<()> {
-		let branch = branch(&self.root)?;
-		ensure!(
-			branch == self.branch,
-			"HEAD moved from {} to {}; left as is",
-			self.branch.as_deref().unwrap_or("a detached HEAD"),
-			branch.as_deref().unwrap_or("a detached HEAD")
-		);
-		// The index first, so a file the hook staged or committed is untracked again rather than
-		// deleted by the hard reset, and the clean below judges it by `HEAD`'s ignore rules.
-		git::git(&self.root, &["reset", "--quiet", &self.head])?;
-		// `git reset --hard` silently deletes whatever stands where `HEAD` has a file or a
-		// directory, ignored files included, so refuse before it touches the tree.
-		let tracked: BTreeSet<String> = git::git(&self.root, &["ls-files", "-z"])?
-			.split('\0')
-			.filter(|p| !p.is_empty())
-			.map(str::to_string)
-			.collect();
-		let mut in_way = BTreeSet::new();
-		for path in status(&self.root)?.into_iter().filter(|p| tracked.contains(p)) {
-			let full = self.root.join(&path);
-			if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) {
-				in_way.insert(path.clone());
-			}
-			for dir in Path::new(&path).ancestors().skip(1) {
-				if !dir.as_os_str().is_empty()
-					&& std::fs::symlink_metadata(self.root.join(dir)).is_ok_and(|m| !m.is_dir())
-				{
-					in_way.insert(dir.to_string_lossy().into_owned());
-				}
-			}
-		}
-		ensure!(
-			in_way.is_empty(),
-			"something stands where HEAD has files; reset the index but left the files as they are: {}",
-			in_way.into_iter().collect::<Vec<_>>().join(", ")
-		);
-		git::git(&self.root, &["reset", "--quiet", "--hard", &self.head])?;
-		// After the reset, so the ignore rules are `HEAD`'s again and a file a hook unignored is
-		// kept. The tree had no untracked files to start, so every one left is the bump's.
-		git::git(&self.root, &["clean", "--quiet", "--force", "-d"])?;
-		let left = status(&self.root)?;
-		ensure!(left.is_empty(), "could not restore: {}", left.join(", "));
-		Ok(())
-	}
-}
-
-/// The branch `HEAD` is on, or `None` when detached.
-fn branch(root: &Path) -> Result<Option<String>> {
-	let out = Command::new("git")
-		.arg("-C")
-		.arg(root)
-		.args(["symbolic-ref", "--quiet", "HEAD"])
-		.output()
-		.context("running git symbolic-ref")?;
-	Ok(out
-		.status
-		.success()
-		.then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()))
+	let dirty = status(root)?;
+	ensure!(
+		dirty.is_empty(),
+		"bump needs a working tree with nothing to commit; commit or stash: {}",
+		dirty.join(", ")
+	);
+	Ok(())
 }
 
 /// Every path git would commit or reports untracked, relative to `root`.
