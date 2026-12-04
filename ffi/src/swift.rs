@@ -2278,7 +2278,10 @@ impl<'a> Gen<'a> {
 		};
 		// A future that is not `Send` made from none is made on a home, where it stays, so
 		// a poll from any thread of the task's executor runs there.
-		let make = export.homed_call().map_or_else(|| c_name.clone(), |homed| homed.name);
+		let make = match export.homed {
+			true => export.call.homed().name,
+			false => c_name.clone(),
+		};
 		let call = reached(format!(
 			"{make}({})",
 			exprs.iter().chain(&status_arg).cloned().collect::<Vec<_>>().join(", ")
@@ -2319,9 +2322,10 @@ impl<'a> Gen<'a> {
 				.chain(["&f_".to_string()])
 				.chain(status_arg.iter().cloned())
 				.collect();
-			let start = export
-				.homed_start()
-				.map_or_else(|| start.name.clone(), |homed| homed.name);
+			let start = match export.homed {
+				true => start.homed().name,
+				false => start.name.clone(),
+			};
 			let started = reached(format!("{start}({})", start_args.join(", ")));
 			match &check {
 				Some(check) => {
