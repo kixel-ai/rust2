@@ -1104,15 +1104,15 @@ class Std(unittest.TestCase):
                 package.std_web_check("HEAD", "0.2.0", "0.1.0")
 
     def test_web_publishes_only_the_recorded_files(self):
-        def tarball(files, extra=()):
+        def tarball(files, extra=(), form=tarfile.PAX_FORMAT):
             data = io.BytesIO()
-            with tarfile.open(fileobj=data, mode="w:gz") as tar:
+            with tarfile.open(fileobj=data, mode="w:gz", format=form) as tar:
                 for name, contents in files.items():
                     member = tarfile.TarInfo(name if "/" in name else f"package/{name}")
                     member.size = len(contents)
                     tar.addfile(member, io.BytesIO(contents))
                 for member in extra:
-                    tar.addfile(member)
+                    tar.addfile(member, io.BytesIO(b"x" * member.size))
             return data.getvalue()
 
         recorded = {"std.d.ts": b"export {};\n", "std.js": b"export {};\n"}
@@ -1137,6 +1137,12 @@ class Std(unittest.TestCase):
 
         link = tarfile.TarInfo("package/extra.js")
         link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        # Sparse, which npm skips: GNU's type, and PAX's headers on an ordinary type.
+        gnu = tarfile.TarInfo("package/extra.js")
+        gnu.type, gnu.size = tarfile.GNUTYPE_SPARSE, 1
+        pax = tarfile.TarInfo("package/extra.js")
+        pax.size, pax.pax_headers = 1, {"GNU.sparse.size": "1", "GNU.sparse.numblocks": "1",
+                                        "GNU.sparse.offset": "0", "GNU.sparse.numbytes": "1"}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_WEB", Path(tmp)), \
                 mock.patch.dict(os.environ, {"UPDATE_EXPECT": "1"}):
             package.std_web_record(packed, "packed", update=True)
@@ -1146,10 +1152,12 @@ class Std(unittest.TestCase):
                 package.std_web_record(changed, "changed")
             # npm publishes the tarball whole, so an entry the record cannot name fails.
             for bad, message in [
-                (tarball(recorded, [link]), "package/extra.js, which is no regular file"),
+                (tarball(recorded, [link]), "package/extra.js, which is no ordinary file"),
+                (tarball(recorded, [gnu], tarfile.GNU_FORMAT), "package/extra.js, which is no ordinary file"),
+                (tarball(recorded, [pax]), "package/extra.js, which is no ordinary file"),
                 (tarball({**recorded, "package/std.js": b"export const x = 1;\n"}), "package/std.js twice"),
-                (tarball({**recorded, "package/../x.js": b""}), "package/../x.js, which is no regular file"),
-                (tarball({**recorded, "other/x.js": b""}), "other/x.js, which is no regular file"),
+                (tarball({**recorded, "package/../x.js": b""}), "package/../x.js, which is no ordinary file"),
+                (tarball({**recorded, "other/x.js": b""}), "other/x.js, which is no ordinary file"),
             ]:
                 with self.subTest(message=message), self.assertRaisesRegex(SystemExit, re.escape(message)):
                     package.std_web_record(bad, "bad")

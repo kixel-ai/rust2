@@ -1277,14 +1277,16 @@ def std_web_check(base, version, previous):
 def std_web_record(tarball, what, update=False):
     """Fail unless `tarball`, the bytes of an `@rust2/std` npm tarball, packs the files
     `ffi/release/std` records, its declarations whole and the SHA-256 of each other file, and
-    nothing else: each entry a regular file at its own canonical path under `package/`, since
+    nothing else: each entry an ordinary file at its own canonical path under `package/`, since
     npm publishes the tarball whole. With `update`, write the record from it instead."""
     files = {}
     with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
         for member in tar.getmembers():
             name = member.name.removeprefix("package/")
-            if not member.isfile() or name == member.name or posixpath.normpath(name) != name or name.startswith("/") or ".." in name.split("/"):
-                raise SystemExit(f"{what} packs {member.name}, which is no regular file at a canonical path under package/")
+            # An ordinary file: npm's tar skips a sparse one, which `isfile` accepts.
+            ordinary = member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and member.sparse is None
+            if not ordinary or name == member.name or posixpath.normpath(name) != name or name.startswith("/") or ".." in name.split("/"):
+                raise SystemExit(f"{what} packs {member.name}, which is no ordinary file at a canonical path under package/")
             if name in files:
                 raise SystemExit(f"{what} packs {member.name} twice")
             files[name] = tar.extractfile(member).read()
