@@ -3,12 +3,7 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Dimensions, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	const _3: string = "Dimensions";
-	const _4: string = "width";
-	const _5: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(self.width, f);
-	const _7: string = "height";
-	const _8: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(self.height, f);
-	return rs.debugStructFinish(rs.debugStructField(rs.debugStructField(rs.fmtDebugStruct(f, _3), _4, _5), _7, _8));
+	return rs.fmtDebugFields(f, "Dimensions width height", [(f: rs.Formatter) => rs.u32Debug(self.width, f), (f: rs.Formatter) => rs.u32Debug(self.height, f)]);
 }
 
 export interface Dimensions {

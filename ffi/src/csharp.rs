@@ -538,7 +538,8 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
-			Type::Unit => "void".to_string(),
+			// A payload crosses C# as nothing: C# passes futures of nothing, whose payload is empty.
+			Type::Unit | Type::Payload => "void".to_string(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) => cs_int(*int).to_string(),
 			Type::NonZero(int) => {
@@ -562,7 +563,7 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V6) => "Ipv6Addr".to_string(),
 			Type::List(_, inner) => format!("{}[]", self.cs(inner)),
 			Type::Waker => "Waker".to_string(),
-			Type::Future => "Func<CancellationToken, Task>".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "Func<CancellationToken, Task>".to_string(),
 			Type::Reader => "ISeekableReader".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
@@ -643,6 +644,8 @@ impl<'a> Gen<'a> {
 			Ty::Handle { .. } | Ty::Future(_) => "IntPtr".to_string(),
 			Ty::Waker => "Native.CWaker".to_string(),
 			Ty::ForeignFuture => "Native.CForeignFuture".to_string(),
+			Ty::PayloadFuture => "Native.CPayloadFuture".to_string(),
+			Ty::Payload => "Native.CPayload".to_string(),
 			Ty::ForeignReader => "Native.CForeignReader".to_string(),
 			Ty::Poll | Ty::Status => "int".to_string(),
 			Ty::Out(inner) | Ty::In(inner) | Ty::InOut(inner) => format!("{}*", self.raw(inner)),
@@ -690,9 +693,43 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// The C payload future of the C# future `e`, which produces an empty payload.
+	fn payload_future(&mut self, e: &str) -> String {
+		let of = self.abi.rt("payload_future_of");
+		self.declare_raw(&of, &[("future", "CForeignFuture".to_string())], "CPayloadFuture");
+		self.c_struct(&Ty::Payload);
+		format!("Native.{of}(Native.Future({e}))")
+	}
+
 	/// Declares the C struct of `ty`, if it is one, after those it holds.
 	fn c_struct(&mut self, ty: &Ty) {
 		let abi = self.abi;
+		if matches!(ty, Ty::Payload | Ty::PayloadFuture) {
+			if self.structs.insert("payload".to_string()) {
+				self.natives.push_str(
+					"	/// `&lt;prefix&gt;_payload`: what a future produced, which C# passes empty.
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct CPayload
+	{
+		public void* data;
+		public IntPtr free;
+		public void* tag;
+	}
+
+	/// `&lt;prefix&gt;_payload_future`: a future of a payload.
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct CPayloadFuture
+	{
+		public IntPtr poll;
+		public IntPtr free;
+		public void* data;
+	}
+
+",
+				);
+			}
+			return;
+		}
 		let Ty::Struct(name) = ty else {
 			if let Ty::Out(inner) | Ty::In(inner) | Ty::InOut(inner) = ty {
 				self.c_struct(inner);
@@ -867,6 +904,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => format!("{e}.Lower()"),
 			Type::Future => format!("Native.Future({e})"),
+			Type::PayloadFuture(_) => self.payload_future(e),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
 				format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -894,7 +932,7 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::Unit => "default".to_string(),
+			Type::Unit | Type::Payload => "default".to_string(),
 			Type::Bool => format!("({e} != 0)"),
 			Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
 			Type::NonZero(int) => {
@@ -2142,9 +2180,13 @@ impl<'a> Gen<'a> {
 	/// Whether C# holds a value of `ty` as a value type, whose option is a `Nullable`.
 	fn is_value(&self, ty: &Type) -> bool {
 		match ty {
-			Type::Object(_) | Type::List(..) | Type::Callback(..) | Type::Closure(_) | Type::Future | Type::Reader => {
-				false
-			}
+			Type::Object(_)
+			| Type::List(..)
+			| Type::Callback(..)
+			| Type::Closure(_)
+			| Type::Future
+			| Type::PayloadFuture(_)
+			| Type::Reader => false,
 			Type::Waker => false,
 			Type::Enum(i) => self.abi.api.enums[*i].plain(),
 			Type::Box(inner) | Type::Ref(_, inner) => self.is_value(inner),
@@ -2423,10 +2465,11 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(r);
 				(arg, false)
 			}
-			(Type::Waker | Type::Future | Type::Callback(..), _) => {
+			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::Callback(..), _) => {
 				let give = match ty {
 					Type::Waker => format!("Native.Waker({e})"),
 					Type::Future => format!("Native.Future({e})"),
+					Type::PayloadFuture(_) => self.payload_future(e),
 					Type::Callback(i, _) => {
 						self.vtable(*i);
 						format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -2714,7 +2757,11 @@ impl<'a> Gen<'a> {
 		}
 		let exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
 		let afters: Vec<String> = args.iter().flat_map(|a| a.after.clone()).collect();
-		let ok = crate::kotlin::strip_refs(&function.ok);
+		// The empty payload of a future of nothing C# passed returns nothing.
+		let ok = match crate::kotlin::strip_refs(&function.ok) {
+			Type::Payload => Type::Unit,
+			ok => ok,
+		};
 		let err = function.err.as_ref().map(crate::kotlin::strip_refs);
 		let exception = err.as_ref().map(|e| self.exception(e));
 

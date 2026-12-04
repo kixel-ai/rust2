@@ -8,7 +8,7 @@ Non-goals: maintaining per-crate `CHANGELOG.md` files, running `cargo update` on
 
 ## Plan
 
-Builds on [the deterministic planner](/quest/m1/release/planner.md) for [rust2-release](/quest/m1/release/README.md):
+Builds on [the deterministic planner](/release/README.md) for [rust2-release](/quest/m1/release/README.md):
 
 - **Surgical manifest and lockfile bumping (`rust2-release bump`):**
   - Edit workspace and crate `Cargo.toml` files using `toml_edit`, preserving formatting, comments, and table ordering (compatible with `cargo sort`).
@@ -26,7 +26,3 @@ Builds on [the deterministic planner](/quest/m1/release/planner.md) for [rust2-r
   - Never treat "all crates are on crates.io" as done while any crate in the recorded batch still lacks its remote tag (on that commit) or GitHub Release.
 
 Tests: fixture workspace tests covering (1) `toml_edit` formatting/comment preservation and `Cargo.lock` external-dependency invariance, (2) `post-bump` hook execution and full file rollback when the hook or packaging dry-run fails, (3) topological publish ordering where each tag is pushed strictly after crates.io sparse-index visibility (verifying no tag is pushed if OIDC publish fails), (4) idempotent resume when crates.io upload succeeded for all crates but the process exited before pushing the last tag or creating its GitHub Release, (5) OIDC token exchange against a mock OIDC + crates.io token endpoint, and (6) refusal when a release tag already exists on a different commit.
-
-## Required
-
-- [Workspace change detection, shared-minor version groups, and deterministic plan](/quest/m1/release/planner.md) - defines the `Plan` input and `[workspace.metadata.release]` configuration
