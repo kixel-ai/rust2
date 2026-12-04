@@ -1843,6 +1843,7 @@ namespace Api {
 		public static Meter Default();
 		public ulong Add(ulong n);
 		public ulong Count();
+		public ValueTask<ulong> CountLater(CancellationToken cancellationToken = default);
 		public void Reset();
 	}
 	public sealed unsafe partial class Meters : RustObject {
@@ -1989,6 +1990,7 @@ namespace Api {
 		public static Tallies Default();
 		public static Tallies New();
 		public Tally First();
+		public Meters Meters();
 	}
 	public sealed unsafe partial class Plain : RustObject, IEquatable<Plain> {
 		public bool Equals(Plain? other);

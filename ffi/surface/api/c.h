@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xfb2c1f0841d39628ULL)
+#define API_CONTRACT ((uint64_t)0xade998d160e29d5aULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -1972,6 +1972,11 @@ void api_Meter_drop(api_Meter *self, std_status *status);
 API_MUST_USE api_Meter *api_Meter_default(void);
 uint64_t api_Meter_add(const api_Meter *self, uint64_t n, std_status *status);
 uint64_t api_Meter_count(const api_Meter *self, std_status *status);
+typedef struct api_Meter_count_later_future api_Meter_count_later_future;
+API_MUST_USE api_Meter_count_later_future *api_Meter_count_later(const api_Meter *self, std_status *status);
+API_MUST_USE std_poll api_Meter_count_later_start(const api_Meter *self, uint64_t *out, api_Meter_count_later_future **future, std_status *status);
+API_MUST_USE std_poll api_Meter_count_later_poll(api_Meter_count_later_future *future, std_waker waker, uint64_t *out);
+void api_Meter_count_later_future_free(api_Meter_count_later_future *future);
 void api_Meter_reset(api_Meter *self, std_status *status);
 void api_Meters_free(api_Meters *self);
 void api_Meters_drop(api_Meters *self, std_status *status);
@@ -2152,6 +2157,7 @@ void api_Tallies_drop(api_Tallies *self, std_status *status);
 API_MUST_USE api_Tallies *api_Tallies_default(void);
 API_MUST_USE api_Tallies *api_Tallies_new(void);
 API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *status);
+API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
 void api_Plain_free(api_Plain *self);
 void api_Plain_drop(api_Plain *self, std_status *status);
 bool api_Plain_eq(const api_Plain *a, const api_Plain *b, std_status *status);

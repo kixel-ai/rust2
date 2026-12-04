@@ -405,6 +405,7 @@ namespace api {
 		static Meter default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t add(::std::uint64_t n) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
+		RUST2_FFI_CALLABLE ::api::Meter_count_later_future count_later() const;
 		RUST2_FFI_CALLABLE void reset();
 	};
 	class RUST2_FFI_CONSUMABLE Meters {
@@ -581,6 +582,7 @@ namespace api {
 		static Tallies default_();
 		static ::api::Tallies new_();
 		RUST2_FFI_CALLABLE ::api::Tally first() const;
+		RUST2_FFI_CALLABLE ::api::Meters meters() const;
 	};
 	class RUST2_FFI_CONSUMABLE Plain {
 		RUST2_FFI_UNCONSUMED Plain(Plain &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -2515,6 +2517,7 @@ namespace api {
 	using LocalWaiter_poll_ready_future = ::api::future<detail::LocalWaiter_poll_ready_future_op>;
 	using Handle_later_future = ::api::future<detail::Handle_later_future_op>;
 	using Counter_plus_later_future = ::api::future<detail::Counter_plus_later_future_op>;
+	using Meter_count_later_future = ::api::future<detail::Meter_count_later_future_op>;
 	using Channel_recv_future = ::api::future<detail::Channel_recv_future_op>;
 	using Channel_send_later_future = ::api::future<detail::Channel_send_later_future_op>;
 	using Channel_tagged_future = ::api::future<detail::Channel_tagged_future_op>;
