@@ -314,10 +314,12 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    - (c) **Refusing them** with a source span keeps today's refusals of borrowing structs
      on `!Sync` lenders, including iterators over `Cell` or `RefCell` collections.
 
-   The [`!Sync` future lender quest](/quest/m0/ffi-future-nonsync-lender.md) applies the
-   drop-glue rule above to a future: one borrowing a view lent through a `!Sync` lender
-   holds that lender exclusively for its life, so polling or dropping it on another
-   thread, where Rust's `Send` lets it move, never shares the lender.
+   The [`!Sync` future lender fix](https://github.com/kixel-ai/rust2/pull/1320) takes a
+   lighter hold for a `Sync` view than the drop-glue rule above: each use of a view lent
+   through a `!Sync` lender, a future's included, pins that lender, which any number of
+   views share from any thread, while a direct borrow of the lender is refused, so polling
+   or dropping the future on another thread, where Rust's `Send` lets it move, never
+   shares the lender.
 
 5. **Reconciliation with `ffi-rs`.**
    - [Mutable containers](/quest/m1/ffi-rs/mut-containers.md): its `std.Vec<T>`,

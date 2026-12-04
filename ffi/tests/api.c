@@ -1837,6 +1837,115 @@ static int statuses(void) {
 	return failed;
 }
 
+typedef struct {
+	api_Meter_sum_later_future *future;
+	uint64_t sum;
+	std_poll poll;
+} polled_meter;
+
+static void *poll_meter(void *data) {
+	polled_meter *meter = data;
+	meter->poll = api_Meter_sum_later_poll(meter->future, (std_waker){0}, &meter->sum);
+	return NULL;
+}
+
+static void *cancel_meter(void *data) {
+	api_Meter_sum_later_future_free(data);
+	return NULL;
+}
+
+/* Run `f(data)` on another thread. */
+static int elsewhere_run(void *(*f)(void *), void *data) {
+	pthread_t worker;
+	return pthread_create(&worker, NULL, f, data) != 0 || pthread_join(worker, NULL) != 0;
+}
+
+/* Whether the tallies lend their first tally, or refuse with `want`. */
+static int tallies_refuse(const api_Tallies *root, std_status want) {
+	std_status status = 0;
+	api_Tally *tally = api_Tallies_first(root, &status);
+	if (tally) {
+		api_Tally_free(tally);
+	}
+	return want ? !tally && status == want : tally && status == 0;
+}
+
+/* Meters lent through tallies, which are not Sync: futures on them, polled and dropped on
+ * any thread, pin the tallies, which calls on the meters share and direct calls on the
+ * tallies are refused. */
+static int lent_future(void) {
+	int failed = 0;
+	std_status status = 0;
+	api_Tallies *root = api_Tallies_new();
+	api_Meters *middle = api_Tallies_meters(root, &status);
+	api_Meter *first = middle ? api_Meters_first(middle, &status) : NULL;
+	api_Meter *last = middle ? api_Meters_last_get(middle, &status) : NULL;
+	if (!first || !last || status != 0 || api_Meter_add(first, 7, &status) != 7 ||
+		api_Meter_add(last, 2, &status) != 2 || status != 0) {
+		fprintf(stderr, "meters lent through tallies wrote %d\n", status);
+		failed = 1;
+	}
+	for (int cancel = 0; cancel < 2 && !failed; cancel++) {
+		/* Two meters of one lender in one future, and a second future on one of them. */
+		polled_meter both = {.future = api_Meter_sum_later(first, last, &status)};
+		polled_meter one = {.future = both.future ? api_Meter_sum_later(last, last, &status) : NULL};
+		if (!one.future || status != 0) {
+			fprintf(stderr, "a future on lent meters wrote %d\n", status);
+			if (both.future) {
+				api_Meter_sum_later_future_free(both.future);
+			}
+			failed = 1;
+			break;
+		}
+		/* Each finishes on its third poll. */
+		poll_meter(&one);
+		poll_meter(&one);
+		if (elsewhere_run(poll_meter, &both) || both.poll != STD_POLL_PENDING || one.poll != STD_POLL_PENDING) {
+			fprintf(stderr, "futures on lent meters finished at once\n");
+			failed = 1;
+		}
+		if (api_Meter_count(first, &status) != 7 || status != 0 || !tallies_refuse(root, STD_STATUS_EXCLUSIVE)) {
+			fprintf(stderr, "a pinned lender's meter wrote %d, or its tallies lent\n", status);
+			failed = 1;
+		}
+		if (elsewhere_run(poll_meter, &one) || one.poll != STD_POLL_READY || one.sum != 4) {
+			fprintf(stderr, "a future on a lent meter polled elsewhere got %llu\n", (unsigned long long)one.sum);
+			failed = 1;
+		}
+		api_Meter_sum_later_future_free(one.future);
+		if (!tallies_refuse(root, STD_STATUS_EXCLUSIVE)) {
+			fprintf(stderr, "tallies lent while a future still pins them\n");
+			failed = 1;
+		}
+		if (cancel) {
+			failed |= elsewhere_run(cancel_meter, both.future);
+		} else {
+			poll_meter(&both);
+			if (both.poll != STD_POLL_PENDING || elsewhere_run(poll_meter, &both) || both.poll != STD_POLL_READY ||
+				both.sum != 9) {
+				fprintf(stderr, "a future on two lent meters got %llu\n", (unsigned long long)both.sum);
+				failed = 1;
+			}
+			api_Meter_sum_later_future_free(both.future);
+		}
+		if (!tallies_refuse(root, 0)) {
+			fprintf(stderr, "tallies stayed pinned once their futures ended\n");
+			failed = 1;
+		}
+	}
+	if (first) {
+		api_Meter_free(first);
+	}
+	if (last) {
+		api_Meter_free(last);
+	}
+	if (middle) {
+		api_Meters_free(middle);
+	}
+	api_Tallies_free(root);
+	return failed;
+}
+
 static int broken(const char *which) {
 #ifdef __linux__
 	/* Non-dumpable, the expected abort writes no core and never starts the host's crash
@@ -1850,7 +1959,7 @@ static int broken(const char *which) {
 		return statuses();
 	}
 	if (strcmp(which, "threads") == 0) {
-		return not_send();
+		return lent_future() | not_send();
 	}
 	if (strcmp(which, "orphan") == 0) {
 		return orphan();

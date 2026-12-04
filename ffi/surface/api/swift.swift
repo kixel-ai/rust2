@@ -1265,6 +1265,7 @@ public struct Meter: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Meter
 	@inlinable public func add(_ n: Swift.UInt64) throws -> Swift.UInt64
 	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable nonisolated(nonsending) public func sumLater(_ other: borrowing Meter) async throws -> Swift.UInt64
 	@inlinable public mutating func reset() throws
 }
 public struct Meters: ~Copyable, @unchecked Sendable {
@@ -1405,6 +1406,7 @@ public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Tallies
 	@inlinable public static func new() -> Tallies
 	@inlinable public func first() throws -> Tally
+	@inlinable public func meters() throws -> Meters
 }
 public struct Plain: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }

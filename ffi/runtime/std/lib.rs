@@ -1344,8 +1344,9 @@ impl<T> DerefMut for Unsent<T> {
 }
 
 /// The handle a returned borrow was lent from, and its epoch then: the borrow lives while
-/// the epoch stands, and each use holds the handle shared, so none can start meanwhile. A
-/// value that is not `Sync` is held `local`ly, on the using thread alone.
+/// the epoch stands, and each use holds the handle. A value that is not `Sync` is held on
+/// the using thread for a use of a handle that is not `Sync` either, and otherwise pinned,
+/// as the `Sync` handle's use may move to or be shared with any thread.
 pub struct Lender {
 	handle: Arc<dyn Lends>,
 	epoch: usize,
@@ -1354,18 +1355,20 @@ pub struct Lender {
 
 /// A handle another is lent from.
 trait Lends: Send + Sync {
-	/// Borrow the value shared for a use of a handle lent from it, if still at `epoch`, as
-	/// the `level`th handle a borrow on the thread in `column` holds.
-	fn hold(&self, epoch: usize, local: bool, column: &mut usize, level: u32) -> Result<u64, Status>;
+	/// Borrow the value for a use of a handle lent from it, if still at `epoch`, as
+	/// the `level`th handle a borrow on the thread in `column` holds, pinning a value that
+	/// is not `Sync` if `pin`.
+	fn hold(&self, epoch: usize, local: bool, pin: bool, column: &mut usize, level: u32) -> Result<u64, Status>;
 	/// End what [`Self::hold`] took.
-	fn unhold(&self, local: bool, column: usize, level: u32, listed: u64);
+	fn unhold(&self, local: bool, pin: bool, column: usize, level: u32, listed: u64);
 }
 
 impl<T: Send> Lends for Object<T> {
-	fn hold(&self, epoch: usize, local: bool, column: &mut usize, level: u32) -> Result<u64, Status> {
-		let listed = match local {
-			true => self.acquire_local(column, level),
-			false => self.acquire(column, level),
+	fn hold(&self, epoch: usize, local: bool, pin: bool, column: &mut usize, level: u32) -> Result<u64, Status> {
+		let listed = match (local, pin) {
+			(true, true) => self.acquire_pin(column, level),
+			(true, false) => self.acquire_local(column, level),
+			(false, _) => self.acquire(column, level),
 		}
 		// A lender moved out or dropped since outlived this handle, whose own value is not
 		// the one gone.
@@ -1374,16 +1377,17 @@ impl<T: Send> Lends for Object<T> {
 			status => status,
 		})?;
 		if self.epoch.load(Ordering::Acquire) != epoch {
-			self.unhold(local, *column, level, listed);
+			self.unhold(local, pin, *column, level, listed);
 			return Err(Status::Outlived);
 		}
 		Ok(listed)
 	}
 
-	fn unhold(&self, local: bool, column: usize, level: u32, listed: u64) {
-		match local {
-			true => self.release_local(column, level, listed),
-			false => self.release(column, level, listed),
+	fn unhold(&self, local: bool, pin: bool, column: usize, level: u32, listed: u64) {
+		match (local, pin) {
+			(true, true) => self.release_pin(column, level, listed),
+			(true, false) => self.release_local(column, level, listed),
+			(false, _) => self.release(column, level, listed),
 		}
 	}
 }
@@ -1413,7 +1417,8 @@ impl Ticket {
 }
 
 /// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
-/// other live thread shares and which is neither 0 nor a sentinel. A thread Dart's runtime
+/// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
+/// count is odd. A thread Dart's runtime
 /// hands a call to, as Node's addon does, while the thread it acts for waits, takes that thread's.
 pub fn thread() -> usize {
 	#[cfg(feature = "dart")]
@@ -1424,7 +1429,7 @@ pub fn thread() -> usize {
 	if let Some(id) = crate::node::acting() {
 		return id;
 	}
-	thread_local!(static ID: u8 = const { 0 });
+	thread_local!(static ID: u16 = const { 0 });
 	ID.with(|id| std::ptr::from_ref(id) as usize)
 }
 
@@ -1583,14 +1588,15 @@ impl<T> Object<T> {
 			*column
 		})?;
 		let listed = u64::from(listed) << level.min(LEVELS - 1);
-		self.hold_lender(column, level + 1)
+		// This value is `Sync`, so its lenders are pinned.
+		self.hold_lender(column, level + 1, true)
 			.map(|lenders| listed | lenders)
 			.inspect_err(|_| self.borrow.unshare(&TABLE, *column, listed != 0))
 	}
 
 	/// End a shared borrow [`Self::acquire`] took.
 	fn release(&self, column: usize, level: u32, listed: u64) {
-		self.release_lender(column, level + 1, listed);
+		self.release_lender(column, level + 1, listed, true);
 		self.borrow
 			.unshare(&TABLE, column, level < LEVELS && listed >> level & 1 != 0);
 	}
@@ -1602,13 +1608,29 @@ impl<T> Object<T> {
 		self.borrow.local(thread())?;
 		// SAFETY: only the thread in the state touches `depth`.
 		unsafe { *self.depth.get() += 1 };
-		self.hold_lender(column, level + 1).inspect_err(|_| self.unlocal())
+		self.hold_lender(column, level + 1, false)
+			.inspect_err(|_| self.unlocal())
 	}
 
 	/// End a shared borrow [`Self::acquire_local`] took, on its thread.
 	fn release_local(&self, column: usize, level: u32, listed: u64) {
-		self.release_lender(column, level + 1, listed);
+		self.release_lender(column, level + 1, listed, false);
 		self.unlocal();
+	}
+
+	/// Pin a value that is not `Sync` for a use of a `Sync` handle lent from it, which may
+	/// cross threads: no reference to this value is made, so pins from any threads coexist.
+	fn acquire_pin(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
+		self.own()?;
+		self.borrow.pin(thread)?;
+		self.hold_lender(column, level + 1, true)
+			.inspect_err(|_| self.borrow.unpin())
+	}
+
+	/// End a pin [`Self::acquire_pin`] took, on any thread.
+	fn release_pin(&self, column: usize, level: u32, listed: u64) {
+		self.release_lender(column, level + 1, listed, true);
+		self.borrow.unpin();
 	}
 
 	/// [`Self::acquire`], as a [`Ticket`]: inlined, for a handle no other lent, as far as
@@ -1632,7 +1654,7 @@ impl<T> Object<T> {
 	#[inline(always)]
 	fn unshared(&self, ticket: Ticket) {
 		if self.lender.is_some() {
-			self.release_lender(ticket.column(), 1, ticket.listed());
+			self.release_lender(ticket.column(), 1, ticket.listed(), true);
 		}
 		self.borrow.unshare(&TABLE, ticket.column(), ticket.listed() & 1 != 0);
 	}
@@ -1655,16 +1677,16 @@ impl<T> Object<T> {
 	}
 
 	/// For a handle lent from another, hold that one for a use of this one.
-	fn hold_lender(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
+	fn hold_lender(&self, column: &mut usize, level: u32, pin: bool) -> Result<u64, Status> {
 		match &self.lender {
-			Some(lender) => lender.handle.hold(lender.epoch, lender.local, column, level),
+			Some(lender) => lender.handle.hold(lender.epoch, lender.local, pin, column, level),
 			None => Ok(0),
 		}
 	}
 
-	fn release_lender(&self, column: usize, level: u32, listed: u64) {
+	fn release_lender(&self, column: usize, level: u32, listed: u64, pin: bool) {
 		if let Some(lender) = &self.lender {
-			lender.handle.unhold(lender.local, column, level, listed);
+			lender.handle.unhold(lender.local, pin, column, level, listed);
 		}
 	}
 

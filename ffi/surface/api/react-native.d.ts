@@ -1139,6 +1139,7 @@ export type Meter = rt.Handle<"Meter">;
 export declare function default$(): Meter;
 export declare function add(self: Meter, n: std.u64): std.u64;
 export declare function count(self: Meter): std.u64;
+export declare function sumLater(self: Meter, other: Meter): std.Call<std.u64>;
 export declare function reset(self: Meter): void;
 export { default$ as default };
 
@@ -1843,11 +1844,13 @@ export { default$ as default, new$ as new };
 
 // Tallies.ts
 import * as rt from "./rt.ts";
+import type { Meters } from "./Meters.ts";
 import type { Tally } from "./Tally.ts";
 export type Tallies = rt.Handle<"Tallies">;
 export declare function default$(): Tallies;
 export declare function new$(): Tallies;
 export declare function first(self: Tallies): Tally;
+export declare function meters(self: Tallies): Meters;
 export { default$ as default, new$ as new };
 
 // Tally.ts
