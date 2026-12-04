@@ -918,7 +918,7 @@ impl<'a> Gen<'a> {
 				\tfinal token = {take_}(_n.home, payload);\n\
 				\t_n._drops.remove(token);\n\
 				\tfinal outcome = _n.lent.remove(token) as _Outcome;\n\
-				\tif (outcome.stack case final stack?) Error.throwWithStackTrace(outcome.error!, stack);\n\
+				\tif (outcome.stack case final stack?) throw _Rethrown(outcome.error!, stack);\n\
 				\treturn outcome.value as T;\n\
 				}}\n\n\
 				/// A future of what `ready` returns, complete already, or failed with what it throws, as a\n\
@@ -926,6 +926,8 @@ impl<'a> Gen<'a> {
 				Future<T> _settled<T>(T Function() ready) {{\n\
 				\ttry {{\n\
 				\t\treturn Future<T>.syncValue(ready());\n\
+				\t}} on _Rethrown catch (e) {{\n\
+				\t\treturn Future<T>.error(e.error, e.stack);\n\
 				\t}} catch (e, s) {{\n\
 				\t\treturn Future<T>.error(e, s);\n\
 				\t}}\n\
@@ -3494,7 +3496,9 @@ impl<'a> Gen<'a> {
 			text.push_str("\n\nCancelling it cancels it in Rust, losing nothing.");
 		}
 		if ok == Type::Payload {
-			text.push_str("\n\nWhat a future it is given completes with returns as it was, and an error it completes with is thrown again.");
+			text.push_str(
+				"\n\nWhat a future it is given completes with returns as it was, and an error it completes with is thrown again.",
+			);
 		}
 		let is_static = receiver.is_none() && owner.is_some();
 		let stat = if is_static { "static " } else { "" };
