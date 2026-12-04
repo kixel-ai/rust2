@@ -861,7 +861,25 @@ static partial class Script
 			Check(ReferenceEquals(e, cancelled), "a cancelled input's own exception comes back");
 		}
 		Check(call.IsCanceled, "a cancelled input's call is cancelled");
+		// A task faulted, not cancelled, with an `OperationCanceledException` is cancelled
+		// too, as the pending path reports it, which `Task.Run` above may take instead.
+		var faulted = new OperationCanceledException("faulted");
+		var ready = ReadyPayload(Task.FromException<uint>(faulted));
+		try
+		{
+			await ready;
+			Check(false, "a faulted input completes");
+		}
+		catch (OperationCanceledException e)
+		{
+			Check(ReferenceEquals(e, faulted), "a faulted input's own exception comes back");
+		}
+		Check(ready.IsCanceled, "an input faulted with a cancellation is cancelled at the first poll");
 	}
+
+	/// What a call returns when Rust finds its input `task` done at the first poll.
+	static unsafe Task<uint> ReadyPayload(Task<uint> task) =>
+		api.Native.Payload<uint>(new api.Native.CPayload { data = api.Native.Give(task), tag = api.Native.PayloadTag }).AsTask();
 
 	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll
 	/// polls again.

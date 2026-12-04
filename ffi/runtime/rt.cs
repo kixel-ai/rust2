@@ -563,12 +563,14 @@ internal static unsafe partial class Native
 	}
 
 	/// The output of the task a payload holds, or its exception rethrown, as a call generic
-	/// over its input tasks' output returns it: the input's own task where it is one of `T`,
-	/// so a cancellation keeps its exception and token, as where the call pended.
+	/// over its input tasks' output returns it: the input's own task where it is one of `T`
+	/// that succeeded or was cancelled, so a cancellation keeps its exception and token. A
+	/// faulted one is rethrown, as where the call pended, which reports a fault with an
+	/// `OperationCanceledException` as a cancellation too.
 	internal static ValueTask<T> Payload<T>(CPayload payload)
 	{
 		var task = TakeTask(payload);
-		if (task is Task<T> typed)
+		if (task is Task<T> typed && !typed.IsFaulted)
 		{
 			return new ValueTask<T>(typed);
 		}
