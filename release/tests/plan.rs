@@ -1173,3 +1173,50 @@ fn a_new_occupant_of_the_old_directory_is_not_the_moved_crate() {
 	);
 	assert_eq!(krate(&plan, "alpha")["breaking"], false);
 }
+
+#[test]
+fn prerelease_requirement_edit_is_a_change() {
+	let fixture = Fixture::new(
+		"[workspace.dependencies]\none = { path = \"one\", version = \"^0.1.0, <0.2.0-rc.2\" }\n",
+		&[
+			("one", "0.1.0", ""),
+			("alpha", "0.1.0", "[dependencies]\none.workspace = true\n"),
+		],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	// Without the caret, 0.2.0-rc.1 now matches.
+	fixture.edit(
+		"Cargo.toml",
+		&root.replace("^0.1.0, <0.2.0-rc.2", ">=0.1.0, <0.2.0-rc.2"),
+	);
+	fixture.commit("chore: admit one's 0.2 release candidate", "");
+	expect(
+		&fixture.plan(),
+		&[("alpha", "0.1.1", "patch"), ("one", "0.1.0", "none")],
+	);
+}
+
+#[test]
+fn whatever_stays_at_a_moved_crates_old_path_is_not_the_crate() {
+	let fixture = chain();
+	move_alpha(&fixture, false);
+	let manifest = std::fs::read_to_string(fixture.root.join("crates/alpha/Cargo.toml")).unwrap();
+	// A same-named copy left behind, outside the workspace.
+	fixture.edit("alpha/Cargo.toml", &manifest);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() {}\n");
+	fixture.commit("test: keep a copy of alpha as a fixture", "");
+	fixture.edit("crates/alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("refactor(alpha)!: rename f", "");
+	fixture.edit("alpha/Cargo.toml", "not [[ a manifest\n");
+	fixture.commit("test: break the fixture's manifest", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.2.0", "minor"),
+			("beta", "0.1.1", "patch"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+}
