@@ -4760,7 +4760,14 @@ fn api_dart_protocol_nightly() {
 fn dart_compile(name: &str, dir: &Path, package: &Path, lib: &Path, main: &Path, others: &[(&str, &Path)]) -> PathBuf {
 	let (mut cmd, kernel) = dart_kernel(name, dir, package, lib, main, others);
 	// The snapshot names the library by path, so a change to it rebuilds nothing.
-	let mut reads: Vec<&Path> = vec![main, package, &kernel.std, &kernel.config, &kernel.assets, &kernel.version];
+	let mut reads: Vec<&Path> = vec![
+		main,
+		package,
+		&kernel.std,
+		&kernel.config,
+		&kernel.assets,
+		&kernel.version,
+	];
 	reads.extend(others.iter().map(|(_, root)| *root));
 	let step = Step {
 		stamp: &step::stamp(&kernel.dill),
