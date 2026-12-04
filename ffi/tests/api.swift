@@ -992,73 +992,80 @@ func futures() {
 /// What a Swift future holds, which says when it is released, as
 /// `fixtures/api/examples/payloads.rs`'s `Countdown` says when it drops.
 final class Dropped: Sendable {
+	/// How many are alive, which a payload case waits to reach zero.
+	static let live = Cell(0)
+
 	let name: String
 
 	init(_ name: String) {
 		self.name = name
+		Dropped.live.value += 1
 	}
 
 	deinit {
 		print("drop \(name)")
+		Dropped.live.value -= 1
 	}
 }
 
 /// What a Swift future throws in place of its output.
 struct Boom: Swift.Error {}
 
-/// A Swift future of `output`, holding what says when it is released.
+/// A Swift future of `output`, holding what says when it is released: once it ends, as a
+/// Rust future Rust drops once it is done. A Swift caller holds a closure it passes until
+/// the call returns, so the closure lets go of it itself.
 func countdown<T: Sendable>(_ name: String, _ output: T) -> @Sendable () async throws -> T {
-	let dropped = Dropped(name)
+	let held = Cell<Dropped?>(Dropped(name))
 	return {
-		withExtendedLifetime(dropped) {}
+		defer { held.value = nil }
 		return output
 	}
 }
 
-/// A Swift future that throws `Boom`.
+/// As `countdown`, but it throws `Boom`.
 func boom(_ name: String) -> @Sendable () async throws -> UInt32 {
-	let dropped = Dropped(name)
+	let held = Cell<Dropped?>(Dropped(name))
 	return {
-		withExtendedLifetime(dropped) {}
+		defer { held.value = nil }
 		throw Boom()
 	}
 }
 
-/// A Swift future that ends only once its task is cancelled.
+/// As `countdown`, but it ends only once its task is cancelled.
 func pending(_ name: String) -> @Sendable () async throws -> UInt32 {
-	let dropped = Dropped(name)
+	let held = Cell<Dropped?>(Dropped(name))
 	return {
-		withExtendedLifetime(dropped) {}
+		defer { held.value = nil }
 		try await Task.sleep(nanoseconds: 60_000_000_000)
 		return 0
 	}
 }
 
 /// What `within` makes of Swift futures, each line as `fixtures/api/examples/payloads.rs`
-/// prints it natively. Swift's futures run as tasks, which Rust's polls do not step: each
-/// input is ready by the poll after the one that starts it, so a deadline of one poll
-/// stands for a native input ready at its first, and one of none for an input too late.
-/// Each case runs to its end, its queue drained, before its line prints, since a released
-/// task's closure goes only once its queue runs it.
+/// prints it natively. Swift's futures run as tasks, which Rust's polls do not step, so
+/// how many polls an input takes is not Rust's to count: an input that is ready meets a
+/// deadline far off, and one that never is misses a deadline of none. Each case waits for
+/// its inputs' release before its line prints, since a cancelled task ends on an executor
+/// of its own.
 func payloads() {
 	let q = Queue()
 	func run(_ body: @escaping @Sendable () async throws -> String) {
 		let line = Cell<String?>(nil)
 		q.launch { line.value = try await body() }
+		// A cancelled input's task ends on its own executor, which releases what it held.
 		until {
 			q.drain()
-			return line.value != nil
+			return line.value != nil && Dropped.live.value == 0
 		}
-		q.drain()
 		print(line.value ?? "a payload case never ended")
 	}
-	func timeout(_ error: Api.Error) -> String {
+	@Sendable func timeout(_ error: Api.Error) -> String {
 		check(error == .overflow, "within fails only by its deadline")
 		return "timeout"
 	}
 	run {
 		do {
-			return "value ok \(try await within(3, countdown("value", UInt32(7))))"
+			return "value ok \(try await within(1000, countdown("value", UInt32(7))))"
 		} catch let error as Api.Error {
 			return "value \(timeout(error))"
 		}
@@ -1072,14 +1079,14 @@ func payloads() {
 	}
 	run {
 		do {
-			return "text ok \(try await within(1, countdown("text", "moved")))"
+			return "text ok \(try await within(1000, countdown("text", "moved")))"
 		} catch let error as Api.Error {
 			return "text \(timeout(error))"
 		}
 	}
 	run {
 		do {
-			try await within(1, countdown("unit", ()))
+			try await within(1000, countdown("unit", ()))
 			return "unit ok"
 		} catch let error as Api.Error {
 			return "unit \(timeout(error))"
@@ -1098,7 +1105,7 @@ func payloads() {
 	for name in ["failed", "got"] {
 		run {
 			do {
-				return "\(name) ok \(try await within(3, boom(name)))"
+				return "\(name) ok \(try await within(1000, boom(name)))"
 			} catch let error as Api.Error {
 				return "\(name) \(timeout(error))"
 			} catch is Boom {

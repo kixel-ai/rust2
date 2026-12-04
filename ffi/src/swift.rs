@@ -190,12 +190,16 @@ const PAYLOADS: &str = r#"	typealias CPayload = {p}_payload
 	nonisolated(unsafe) static let payloadTag = UnsafeRawPointer(UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1))
 
 	/// What a payload's data holds: a Swift future's outcome, of any output.
-	class Kept: @unchecked Sendable {}
+	class Kept: @unchecked Sendable {
+		@usableFromInline init() {}
+	}
 
 	/// A Swift future's value, or what it threw: written by its task before the future reads
 	/// as done, and read once Rust hands its payload back.
 	final class KeptOf<T>: Kept, @unchecked Sendable {
 		var outcome: Result<T, any Swift.Error>?
+
+		@usableFromInline override init() {}
 	}
 
 	/// `body` as the future of a payload Rust polls, run as `future` runs it: once it returns
