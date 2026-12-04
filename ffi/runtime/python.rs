@@ -2817,22 +2817,42 @@ fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
 		unsafe { PyErr_Clear() };
 		return expected_named(obj, "Waker");
 	}
-	// SAFETY: a capsule of this name holds a C waker, which taking leaves without functions, so
-	// its destructor releases nothing.
-	let waker = unsafe { given.read() };
+	// SAFETY: the thread is attached, and `given` is the C waker `capsule` holds.
+	let waker = unsafe { take_std_waker(&capsule, given) };
 	if waker.wake.is_none() {
 		// Taken already: a no-op waker would leave its future pending for good.
 		return expected_named(obj, "Waker");
 	}
-	// SAFETY: as above.
-	unsafe {
-		given.write(rt::Waker {
-			wake: None,
-			drop: None,
-			data: null_mut(),
-		})
-	};
 	Ok(waker)
+}
+
+/// The C waker `given` holds, leaving it without functions, so the capsule's destructor
+/// releases nothing. Without a GIL, another thread may take the same capsule at once, so the
+/// take runs inside the capsule's critical section, which every export's take shares.
+///
+/// # Safety
+/// The thread is attached, and `given` is the C waker of the `STD_WAKER` capsule `capsule`.
+unsafe fn take_std_waker(capsule: &Obj, given: *mut rt::Waker) -> rt::Waker {
+	let empty = rt::Waker {
+		wake: None,
+		drop: None,
+		data: null_mut(),
+	};
+	#[cfg(feature = "python-abi3t")]
+	// SAFETY: the caller's contract; the section ends before the thread detaches.
+	unsafe {
+		let mut section = std::mem::MaybeUninit::<PyCriticalSection>::uninit();
+		PyCriticalSection_Begin(section.as_mut_ptr(), capsule.ptr());
+		let waker = given.replace(empty);
+		PyCriticalSection_End(section.as_mut_ptr());
+		waker
+	}
+	#[cfg(not(feature = "python-abi3t"))]
+	// SAFETY: the caller's contract; the GIL keeps every other taker out.
+	unsafe {
+		let _ = capsule;
+		given.replace(empty)
+	}
 }
 
 /// `waker` in a capsule of the name [`STD_WAKER`], which releases it unless another export's

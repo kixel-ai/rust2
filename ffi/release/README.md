@@ -136,8 +136,9 @@ the builder unpacks over its checkout before reading the checks.
    GIL off. The `abi3t` one is tagged for free-threaded builds alone, where `abi3.abi3t`
    would move GIL builds from 3.15 onto it, whose Windows library links the free-threaded
    build's `python3t.dll`.
-   Both carry the same metadata, `Requires-Python: >=3.11`, as a resolver reads one wheel's
-   for all. Each holds the module as `<lib>/__init__.py` beside its library and
+   Both carry the same metadata, `Requires-Python: >=3.11` and `Requires-Dist` on
+   `rust2-std`, the [std package](#std-packages), within its ABI's line, as a resolver reads
+   one wheel's for all. Each holds the module as `<lib>/__init__.py` beside its library and
    PEP 561's `py.typed`, so mypy and pyright check a caller against it, with PEP 639 license
    metadata and a complete hashed RECORD. Each is repaired by its platform's
    standard tool, which claims the portable tag or fails: auditwheel for
@@ -431,9 +432,11 @@ each language, published once by rust2, so two exports in one program share it: 
   declares, one older than the base's, and, at the base's version, which may already be
   published, a package other than the one the base's own builder writes: a change to what a
   package ships, its files, licenses, or metadata, needs its next patch, and a published
-  version never changes. A package's public names are part of the ABI: removing, renaming, or
-  narrowing one, such as `rust2_std.register_node` in Python, bumps the ABI, since an export's
-  package takes any version on its line.
+  version never changes. A package's public names are part of the ABI, as is what each
+  export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
+  that capsule's name and layout: removing, renaming, or narrowing one, such as
+  `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
+  line.
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A

@@ -43,6 +43,8 @@ class Waker:
 	each wake calls `wake` on the event loop it was made on, never inside Rust's wake. Wakes
 	that land before the loop gets to them call it once. Any rust2 export takes it."""
 
+	# Std ABI, though private: each export's extension reads and sets `_node`, and takes
+	# another export's through its `std_waker()` capsule, `rust2_std.waker`.
 	__slots__ = ("_node",)
 
 	_node: _Node

@@ -703,8 +703,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/env"
           if [[ "$RUNNER_OS" == Windows ]]; then py="$RUNNER_TEMP/env/Scripts/python.exe"; else py="$RUNNER_TEMP/env/bin/python"; fi
           # Without --no-deps, so the wheel's requirement on the std package must take this one.
-          std=$("$py" -I rust2/ffi/release/package.py std --language python --out "$RUNNER_TEMP/std")
-          "$py" -m pip install --no-index "$WHEEL" "$std"
+          "$py" -I rust2/ffi/release/package.py std --language python --out "$RUNNER_TEMP/std"
+          "$py" -m pip install --no-index --find-links "$RUNNER_TEMP/std/python" "$WHEEL"
           args=()
           if [[ -f dist/native.txt ]]; then args+=(--native dist/native.txt); fi
           if [[ -d dist/checks/python ]]; then
@@ -790,8 +790,8 @@ jobs:
             rustup-init -y --profile minimal --default-toolchain stable
             export PATH="$HOME/.cargo/bin:$PATH"
             python -m venv /env
-            std=$(/env/bin/python -I rust2/ffi/release/package.py std --language python --out /tmp/std)
-            /env/bin/python -m pip install -v --no-index dist/sdist/*.tar.gz "$std"
+            /env/bin/python -I rust2/ffi/release/package.py std --language python --out /tmp/std
+            /env/bin/python -m pip install -v --no-index --find-links /tmp/std/python dist/sdist/*.tar.gz
             /env/bin/python -I rust2/ffi/release/package.py consume-python $ARGS
           '
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -814,8 +814,8 @@ jobs:
           fi
           python -m venv "$RUNNER_TEMP/env"
           if [[ "$RUNNER_OS" == Windows ]]; then py="$RUNNER_TEMP/env/Scripts/python.exe"; else py="$RUNNER_TEMP/env/bin/python"; fi
-          std=$("$py" -I rust2/ffi/release/package.py std --language python --out "$RUNNER_TEMP/std")
-          "$py" -m pip install -v --no-index dist/sdist/*.tar.gz "$std"
+          "$py" -I rust2/ffi/release/package.py std --language python --out "$RUNNER_TEMP/std"
+          "$py" -m pip install -v --no-index --find-links "$RUNNER_TEMP/std/python" dist/sdist/*.tar.gz
           read -ra args <<< "$ARGS"
           "$py" -I rust2/ffi/release/package.py consume-python "${args[@]}"
 

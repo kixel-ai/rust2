@@ -633,8 +633,8 @@ glue crate one library links, such as each of a family's crates', shares one bor
 one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
 compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
 of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, a breaking
-change to its Rust API, or a non-additive change to a [std package](release/README.md#std-packages)'s
-public names, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
+change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
+gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
 any other change to the crate the patch version. The glue depends on the version the exporter
 ships, so on any release of that ABI at least as new, which cargo unifies across a library's
 glue crates. Only the glue calls it: a function whose
