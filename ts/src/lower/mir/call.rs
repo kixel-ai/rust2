@@ -543,9 +543,12 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 						t.std_of(ty.peel_refs()),
 						Some(
 							Std::Vec
-								| Std::Option | Std::Result
-								| Std::HashMap | Std::HashTable
-								| Std::BTreeMap | Std::VecDeque
+								| Std::Option
+								| Std::Result
+								| Std::HashMap
+								| Std::HashTable
+								| Std::BTreeMap
+								| Std::VecDeque
 								| Std::LinkedList
 						)
 					),
