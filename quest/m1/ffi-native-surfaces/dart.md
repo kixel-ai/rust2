@@ -1,21 +1,20 @@
-# [S] Dart 3.14 extension type Ref views and NativeFinalizer for Send handles
+# [S] Dart capability interfaces for direct owned-handle Ref parameters
 
 ## Goal
 
-Upgrade `rust2-ffi`'s Dart 3.14 bindings to emit zero-cost `extension type` capability views for `&T` and `&mut T` parameters over owned object handles (so owned handles pass directly with zero allocation while `dart analyze` blocks calling `&mut self` on `&T` or consuming `&mut T`), and use `dart:ffi` `NativeFinalizer` for `Send` handles whose `_free` requires no isolate-thread hop while keeping `!Send` handles on the isolate home's drain queue.
+Upgrade `rust2-ffi`'s Dart bindings (keeping the Dart 3.10+ consumer floor, tested on Dart 3.13/3.14) to emit zero-allocation `abstract interface class` capability views (`FooRef` and `FooRefMut implements FooRef`) implemented by owned `final class Foo`, `Ref<Foo>`, and `RefMut<Foo>` so owned object handles pass directly to single-signature `&T` and `&mut T` parameters with zero overloads while `dart analyze` statically blocks calling `&mut self` on `FooRef` or consuming `FooRefMut`.
 
-Non-goals: duplicating [check-once](/quest/m1/ffi-rs/check-once.md)'s `extension type` wrappers for `NonZero<T>` and `char`, or moving `!Send` handles off the isolate home's drain queue.
+Non-goals: duplicating [check-once](/quest/m1/ffi-rs/check-once.md)'s `extension type` wrappers for `NonZero<T>` and `char`, or replacing Dart's existing off-isolate native nursery finalization (`ffi/runtime/std/dart.rs`, which already frees handles off-isolate at a fraction of `NativeFinalizer`'s attach/detach cost).
 
 ## Plan
 
-Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ adopt Dart 3.14 `extension type` parameter capability views and `NativeFinalizer` for `Send` handles in `m1` before `moq` locks v1 (rejected: deferring to `m2`).
+Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ adopt Dart single-signature parameter capability interfaces for owned object handles in `m1` before `moq` locks v1, retaining Dart's existing off-isolate nursery finalization path (rejected: deferring to `m2`; migrating to `NativeFinalizer`).
 
-- **Zero-cost `extension type` parameter capability views (`ffi/src/dart.rs`, `ffi/runtime/rt.dart`):**
-  - Emit Dart 3.3+ `extension type` views separating `&self` (`Ref<T>`), `&mut self` (`RefMut<T>`), and owned capabilities so owned object handles pass directly to `&T` and `&mut T` parameters with zero runtime allocation (passing a null-lender `std_ref`), while `dart analyze` statically rejects mutating through `&T` or consuming through `&mut T`.
-  - Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s explicit Rust-owned `.asRef()`/`.asMut()` node for value types (`record`, `Vec`, `Bytes`, `str`) with escaping lifetimes or in-place mutation, and keep runtime `Ref<T>`/`RefMut<T>` objects for borrowed returns.
-- **`NativeFinalizer` for `Send` handles (`ffi/src/dart.rs`, `ffi/runtime/rt.dart`):**
-  - Attach `dart:ffi` `NativeFinalizer` (pointing directly at `<T>_free` or a thread-safe native free trampoline) to `Send` handles so GC releases them without hopping back onto the Dart isolate thread, while keeping `!Send` handles (and borrowing structs with `!Send` affinity) on the isolate home's drain queue.
-- Update Dart surface snapshots, `ffi/README.md`, and tests (including `dart analyze` negative tests proving capability separation and `Send`/`!Send` finalizer regression tests).
+- **Single-signature capability interfaces (`ffi/src/dart.rs`, `ffi/runtime/rt.dart`):**
+  - Emit `abstract interface class FooRef` (`&self` methods) and `abstract interface class FooRefMut implements FooRef` (`&mut self` methods), implemented by owned `final class Foo extends _Object`, `Ref<Foo>`, and `RefMut<Foo>`, so owned object handles pass directly to `&T` (`FooRef`) and `&mut T` (`FooRefMut`) parameters with zero wrapper allocation and zero overloads (passing a null-lender `std_ref` for owned handles), while `dart analyze` statically rejects mutating through `FooRef` or consuming through `FooRefMut`.
+  - Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s round-3 strict Rust-owned `.asRef()`/`.asMut()` rule unconditionally for all value types (`record`, `Vec`, `Bytes`, `str`, `Copy` scalars), and keep runtime `Ref<T>`/`RefMut<T>` objects for borrowed returns.
+  - Keep Dart's existing native nursery finalizable-handle callback in `ffi/runtime/std/dart.rs` and `ffi/runtime/rt.dart` untouched (and `!Send` handles on their Rust-owned home thread).
+- Update Dart surface snapshots, `ffi/README.md`, and tests (including `dart analyze` negative tests proving capability separation between `Foo`, `FooRefMut`, and `FooRef`).
 
 ## Required
 

@@ -14,7 +14,7 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ add a recurring q
   - TypeScript release notes since the last run (type narrowing, `using` / explicit resource management, variance, `NoInfer`, template-literal / numeric types, control-flow analysis, `tsc` diagnostics).
   - Major/minor releases and patterns in `Effect-TS` (`Scope`, `Brand`, `Schema`, `Effect.gen`), `neverthrow` / `oxide.ts` / `byethrow`, `ts-pattern`, `arktype`, `oxlint` / `typescript-eslint` resource-disposal lints, and any newly prominent TS safety libraries.
 - **What each run delivers and carries forward:**
-  - Evaluate candidate ideas against [AGENTS.md](/AGENTS.md)'s rules (safety and exact semantics first, zero `as` casts for callers, zero experimental flags, zero external runtime dependencies).
+  - Evaluate candidate ideas against [AGENTS.md](/AGENTS.md)'s rules (safety, exact semantics, and avoiding refusals first) and [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)'s TypeScript surface constraints (zero `as` casts for callers, zero experimental flags, zero external runtime dependencies).
   - File GitHub issues (or record concrete follow-up proposals in the PR) for ideas that meaningfully close a safety gap or simplify `@rust2/std` / `rust2-ts` / `ts-disposable-lint`, noting checked versions and dates in the PR body.
   - **Next run & gating:** create the next run in `quest/m3/ts-ecosystem-watch.md` in the same PR with `## Scheduled` set 3 months forward from the completion date (carrying forward the last-checked release versions in `## Plan`).
   - **When recurrence ends:** stop rescheduling once `@rust2/std` and `rust2-ts` reach a frozen 1.0 surface or if `rust2-ts` is retired after [the WASM gate](/quest/m2/wasm/README.md).

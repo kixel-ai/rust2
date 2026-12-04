@@ -43,8 +43,10 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
   in m2.
 - ✅ Until the gate reports, translator work is only what the gate needs: the model's
   remaining refusals and the benchmark. [m3](/quest/m3/README.md#plan) records what waits.
-  (Exception decided 2026-12-03: [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
-  ship in m2 regardless of the gate; WASM remains moq's browser route.)
+  (Exceptions: 2026-12-03 [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
+  ship in m2 regardless of the gate; 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md) moves to m1
+  so `moq` can evaluate and adopt the simplified `rust2-ts` DOM/orchestration layer first over `@rust2/std`,
+  while `rust2-wasm` remains moq's browser route for compute/`unsafe` crates and the gate baseline.)
   Rejected: continuing every translator quest in parallel; freezing the model's work too.
 
 Decided with the maintainer on 2026-11-12, in the quest audit:
