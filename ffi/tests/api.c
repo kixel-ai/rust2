@@ -63,6 +63,7 @@ typedef struct {
 	int polls;
 	bool freed;
 	std_waker waker;
+	api_Token *result;
 } foreign;
 
 static void foreign_drop(foreign *f) {
@@ -85,12 +86,42 @@ static bool foreign_poll(void *data, std_waker waker) {
 
 static void foreign_free(void *data) {
 	foreign *f = data;
+	if (f->freed) {
+		abort();
+	}
 	foreign_drop(f);
+	if (f->result) {
+		api_Token_free(f->result);
+	}
 	f->freed = true;
 }
 
 static std_foreign_future foreign_future(foreign *f) {
 	return (std_foreign_future){.poll = foreign_poll, .free = foreign_free, .data = f};
+}
+
+/* How many payloads were released. */
+static int released;
+
+static void payload_release(void *data) {
+	(void)data;
+	released++;
+}
+
+/* What tags this file's payloads. */
+static const char payload_tag = 0;
+
+/* A future C implements whose payload is the future itself, which Rust hands back. */
+static bool payload_poll(void *data, std_waker waker, api_payload *out) {
+	if (!foreign_poll(data, waker)) {
+		return false;
+	}
+	*out = (api_payload){.data = data, .free = payload_release, .tag = &payload_tag};
+	return true;
+}
+
+static api_payload_future payload_future(foreign *f) {
+	return (api_payload_future){.poll = payload_poll, .free = foreign_free, .data = f};
 }
 
 /* Futures C implements, which Rust polls: whether each behaved. */
@@ -105,6 +136,12 @@ static bool foreign_futures(void) {
 	api_after_future_free(after);
 	ok = ok && now.freed;
 
+	/* Cancelling before the first poll still releases everything owned by the input. */
+	uint32_t before = api_dropped();
+	foreign unpolled = {.ready = 1, .result = api_Token_new(1)};
+	api_within_future_free(api_within(1, api_payload_future_of(foreign_future(&unpolled))));
+	ok = ok && unpolled.freed && unpolled.polls == 0 && api_dropped() == before + 1;
+
 	/* Pending once: its wake reaches the waker Rust was polled with. */
 	foreign later = {.ready = 2};
 	after = api_after(foreign_future(&later), 5);
@@ -118,20 +155,32 @@ static bool foreign_futures(void) {
 
 	/* Never ready: Rust gives up on it, freeing it and the waker it held once it finishes. */
 	foreign never = {.ready = 1000};
-	api_within_future *within = api_within(0, foreign_future(&never));
+	api_within_future *within = api_within(0, api_payload_future_of(foreign_future(&never)));
 	api_Error err;
-	ok = ok && api_within_poll(within, waker, &err) == STD_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
+	api_payload got = {0};
+	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
 	api_Error_free(&err);
 	ok = ok && never.polls == 1 && never.freed && !never.waker.wake;
 	api_within_future_free(within);
 
-	/* Ready in time, by a second poll. */
+	/* Ready in time, by a second poll: the payload it produced comes back as it was, the
+	 * caller's to release. */
 	foreign twice = {.ready = 2};
-	within = api_within(1, foreign_future(&twice));
-	ok = ok && api_within_poll(within, waker, &err) == STD_POLL_PENDING;
-	ok = ok && api_within_poll(within, waker, &err) == STD_POLL_READY && twice.polls == 2;
+	within = api_within(1, payload_future(&twice));
+	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_PENDING;
+	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_READY && twice.polls == 2;
+	ok = ok && got.data == &twice && got.free == payload_release && got.tag == &payload_tag;
 	api_within_future_free(within);
-	ok = ok && twice.freed;
+	ok = ok && twice.freed && released == 0;
+	got.free(got.data);
+	ok = ok && released == 1;
+
+	/* A future of nothing, through the adapter: its payload is empty. */
+	foreign empty = {.ready = 1};
+	within = api_within(0, api_payload_future_of(foreign_future(&empty)));
+	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_READY;
+	ok = ok && !got.data && !got.free && !got.tag && empty.freed;
+	api_within_future_free(within);
 
 	/* A poll of a waiter, made of each poll's waker, of a future C implements, which the
 	 * future owns and lends it pinned: freed once it finishes. */
@@ -188,7 +237,8 @@ static bool started_futures(void) {
 	foreign never = {.ready = 1000};
 	api_within_future *within = (api_within_future *)&out;
 	api_Error err;
-	ok = ok && api_within_start(0, foreign_future(&never), &err, &within) == STD_POLL_ERROR;
+	api_payload got = {0};
+	ok = ok && api_within_start(0, api_payload_future_of(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
 	ok = ok && err.tag == API_ERROR_OVERFLOW && !within && never.freed;
 	api_Error_free(&err);
 	return ok;

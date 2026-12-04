@@ -3,8 +3,9 @@
 // export's header includes it as "rust2/std.hpp" and brings `rs` into its own namespace, so
 // two exports in one program share its types. It names no export's C function: a buffer
 // frees and shares through its owner's vtable, and a future's operations, which name its
-// export's functions, carry what it needs of its library's threads. It throws nothing and
-// reads no type information, so it builds with exceptions and RTTI off.
+// export's functions, carry what it needs of its library's threads. It throws nothing of
+// its own, only rethrowing what a C++ input future raised, and reads no type information,
+// so it builds with exceptions and RTTI off.
 
 // Ends in _, so no export's <PREFIX>_HPP guard is it, even rust2_std's.
 #ifndef RUST2_STD_HPP_
@@ -20,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <functional>
 #include <initializer_list>
 #include <ios>
@@ -957,11 +959,25 @@ public:
 	}
 };
 
-template <class Op, class Exec, class F>
+template <class Op, class Exec, class F, class E>
 class driver;
 
-template <class Op, class Exec, class F>
-void spawn(task &slot, typename Op::raw *raw, Exec exec, F f);
+template <class Op, class Exec, class F, class E>
+void spawn(task &slot, typename Op::raw *raw, Exec exec, F f, E on_error);
+
+// Whether polling the future `Op` polls may throw: a foreign input's exception that Rust
+// handed back, which only a poll of a function generic over its input's output rethrows.
+template <class Op, class = void>
+struct op_throws : ::std::false_type {};
+
+template <class Op>
+struct op_throws<Op, ::std::void_t<decltype(Op::throws)>> : ::std::bool_constant<Op::throws> {};
+
+// What `then(exec, on_value)` passes for its error callback, which no exception reaches.
+struct no_error {
+	template <class P>
+	void operator()(P &&) const noexcept {}
+};
 
 } // namespace detail
 
@@ -993,8 +1009,8 @@ public:
 		reset();
 	}
 
-	template <class Op, class Exec, class F>
-	friend void detail::spawn(task &, typename Op::raw *, Exec, F);
+	template <class Op, class Exec, class F, class E>
+	friend void detail::spawn(task &, typename Op::raw *, Exec, F, E);
 };
 
 // A Rust future, polled from C++: move-only, so one poller holds it at a time. Destroying
@@ -1027,7 +1043,8 @@ public:
 	}
 
 	// Poll once: the output when ready, else nothing, and `w` is woken when it is worth
-	// polling again. Polling after it is ready aborts.
+	// polling again. Polling after it is ready aborts. Ready with an exception its input
+	// raised, it rethrows that.
 	poll_t<output> poll(const waker &w) {
 		detail::slot<output> out;
 		poll_into(w, out);
@@ -1040,9 +1057,16 @@ public:
 	// Poll on `exec` until ready, then call `f` there with the output. `exec` is any
 	// callable that takes a `void()` callable and runs it once, later, on any thread: never
 	// within the call, which may come from inside Rust. Once the returned task is
-	// destroyed, `exec` is never called again.
+	// destroyed, `exec` is never called again. A future whose input may throw takes the
+	// form with an error callback instead.
 	template <class Exec, class F>
 	task then(Exec exec, F f) &&;
+
+	// As `then(exec, f)`, but ready with an exception its input raised, it calls `on_error`
+	// with that exception's `std::exception_ptr` on `exec` instead of `f`. A Rust error, such
+	// as a timeout's, still reaches `f` in the output's `result`.
+	template <class Exec, class F, class E>
+	task then(Exec exec, F f, E on_error) &&;
 
 	// From C++20, `co_await` it, polled and resumed on `exec`, as `then` takes it.
 	// Destroying the suspended coroutine cancels the future, and once that returns, `exec`
@@ -1274,7 +1298,7 @@ public:
 	}
 };
 
-template <class Op, class Exec, class F>
+template <class Op, class Exec, class F, class E>
 class driver final : public task_node {
 	enum : int { idle, queued, running, done };
 
@@ -1288,6 +1312,7 @@ class driver final : public task_node {
 	typename Op::raw *raw_;
 	Exec exec_;
 	F f_;
+	E e_;
 	::std::atomic<int> state_{idle};
 	// Whether a wake landed while it polled, so it polls again.
 	::std::atomic<bool> woken_{false};
@@ -1317,7 +1342,10 @@ class driver final : public task_node {
 		slot<typename Op::output> out;
 		c_waker w = given_ ? lend(this) : give(this);
 		given_ = true;
-		Op::poll(raw_, w, out);
+		if (!poll(w, out)) {
+			on_.store(::std::thread::id(), ::std::memory_order_relaxed);
+			return;
+		}
 		if (out) {
 			state_.store(done, ::std::memory_order_release);
 			Op::free(::std::exchange(raw_, nullptr));
@@ -1337,8 +1365,29 @@ class driver final : public task_node {
 		on_.store(::std::thread::id(), ::std::memory_order_relaxed);
 	}
 
+	// Poll once into `out`, or, ready with an exception its input raised, finish with it
+	// through the error callback and return false.
+	bool poll(c_waker w, slot<typename Op::output> &out) {
+#if defined(__cpp_exceptions)
+		if constexpr (op_throws<Op>::value) {
+			try {
+				Op::poll(raw_, w, out);
+			} catch (...) {
+				state_.store(done, ::std::memory_order_release);
+				Op::free(::std::exchange(raw_, nullptr));
+				e_(::std::current_exception());
+				return false;
+			}
+			return true;
+		}
+#endif
+		Op::poll(raw_, w, out);
+		return true;
+	}
+
 public:
-	driver(typename Op::raw *raw, Exec exec, F f) : raw_(raw), exec_(::std::move(exec)), f_(::std::move(f)) {}
+	driver(typename Op::raw *raw, Exec exec, F f, E e)
+	    : raw_(raw), exec_(::std::move(exec)), f_(::std::move(f)), e_(::std::move(e)) {}
 
 	void wake() noexcept override {
 		int s = state_.load(::std::memory_order_acquire);
@@ -1397,9 +1446,9 @@ public:
 	}
 };
 
-template <class Op, class Exec, class F>
-void spawn(task &slot, typename Op::raw *raw, Exec exec, F f) {
-	auto *d = new driver<Op, Exec, F>(raw, ::std::move(exec), ::std::move(f));
+template <class Op, class Exec, class F, class E>
+void spawn(task &slot, typename Op::raw *raw, Exec exec, F f, E on_error) {
+	auto *d = new driver<Op, Exec, F, E>(raw, ::std::move(exec), ::std::move(f), ::std::move(on_error));
 	slot = task();
 	slot.node_ = d;
 	// The latest executor of this thread drains what other threads free of its values
@@ -1454,8 +1503,18 @@ typename future<Op>::output future<Op>::get() && {
 template <class Op>
 template <class Exec, class F>
 task future<Op>::then(Exec exec, F f) && {
+	static_assert(!detail::op_throws<Op>::value,
+	              "a future whose input may throw takes then(exec, on_value, on_error), which delivers the exception");
 	task t;
-	detail::spawn<Op>(t, ::std::exchange(raw_, nullptr), ::std::move(exec), ::std::move(f));
+	detail::spawn<Op>(t, ::std::exchange(raw_, nullptr), ::std::move(exec), ::std::move(f), detail::no_error{});
+	return t;
+}
+
+template <class Op>
+template <class Exec, class F, class E>
+task future<Op>::then(Exec exec, F f, E on_error) && {
+	task t;
+	detail::spawn<Op>(t, ::std::exchange(raw_, nullptr), ::std::move(exec), ::std::move(f), ::std::move(on_error));
 	return t;
 }
 
@@ -1467,6 +1526,8 @@ class awaiter {
 	typename Op::raw *raw_;
 	Exec exec_;
 	slot<typename Op::output> out_;
+	// An exception its input raised, which `await_resume` rethrows.
+	::std::exception_ptr error_;
 	task task_;
 
 public:
@@ -1484,13 +1545,24 @@ public:
 	void await_suspend(::std::coroutine_handle<> h) {
 		// The task is in place before the first poll, which may resume the coroutine and
 		// destroy this from the executor's thread.
-		spawn<Op>(task_, ::std::exchange(raw_, nullptr), ::std::move(exec_), [this, h](auto &&...value) {
-			out_.emplace(::std::forward<decltype(value)>(value)...);
-			h.resume();
-		});
+		spawn<Op>(
+		    task_, ::std::exchange(raw_, nullptr), ::std::move(exec_),
+		    [this, h](auto &&...value) {
+			    out_.emplace(::std::forward<decltype(value)>(value)...);
+			    h.resume();
+		    },
+		    [this, h](::std::exception_ptr error) {
+			    error_ = ::std::move(error);
+			    h.resume();
+		    });
 	}
 
 	typename Op::output await_resume() {
+#if defined(__cpp_exceptions)
+		if (error_) {
+			::std::rethrow_exception(error_);
+		}
+#endif
 		return out_.take();
 	}
 };

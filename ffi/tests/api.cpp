@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <cerrno>
 #include <chrono>
@@ -23,7 +24,11 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
+#if defined(__cpp_exceptions)
+#include <stdexcept>
+#endif
 #include <string>
 #include <string_view>
 #include <thread>
@@ -771,7 +776,7 @@ int foreign_futures() {
 	// Ready in time, by a second poll.
 	{
 		auto s = std::make_shared<countdown::state>(2);
-		api::within_future within = api::within(1, countdown{s});
+		auto within = api::within(1, countdown{s});
 		api::waker waker([]() {});
 		check(!within.poll(waker), "a future C++ implements pends once");
 		check(within.poll(waker) && s->polls == 2, "a future C++ implements finishes in time");
@@ -1280,6 +1285,17 @@ int broken(const char *which) {
 		api::waker waker([]() {});
 		recv.poll(waker);
 		recv.poll(waker);
+	} else if (std::strcmp(which, "payload moved from") == 0) {
+		struct ready {
+			std::optional<std::uint32_t> poll(const api::waker &) noexcept {
+				return 1;
+			}
+		};
+		api::awaited_future<std::uint32_t> f = api::awaited(ready{});
+		api::awaited_future<std::uint32_t> &same = f;
+		api::awaited_future<std::uint32_t> g = std::move(f);
+		api::waker waker([]() {});
+		(void)same.poll(waker);
 	} else if (std::strcmp(which, "null view") == 0) {
 		api::len(api::view(nullptr, 1));
 	} else if (std::strcmp(which, "lent ledger") == 0) {
@@ -1327,7 +1343,257 @@ int rehomed() {
 	return 0;
 }
 
+// A future C++ implements, ready with its output on its `ready`th poll, which wakes its
+// poller at once while it pends and says when it is destroyed, as
+// `fixtures/api/examples/payloads.rs`'s `Countdown` does.
+template <class T>
+struct counted {
+	const char *name;
+	int ready;
+	int polls = 0;
+	T output;
+
+	counted(const char *n, int r, T o) : name(n), ready(r), output(std::move(o)) {}
+	counted(counted &&other) noexcept
+	    : name(std::exchange(other.name, nullptr)), ready(other.ready), polls(other.polls),
+	      output(std::move(other.output)) {}
+	counted &operator=(counted &&) = delete;
+	~counted() {
+		if (name) {
+			std::printf("drop %s\n", name);
+		}
+	}
+
+	std::optional<T> poll(const api::waker &w) {
+		if (++polls < ready) {
+			w.wake();
+			return std::nullopt;
+		}
+		return std::move(output);
+	}
+};
+
+// As `counted`, of nothing.
+struct counted_unit {
+	const char *name;
+	int ready;
+	int polls = 0;
+
+	counted_unit(const char *n, int r) : name(n), ready(r) {}
+	counted_unit(counted_unit &&other) noexcept
+	    : name(std::exchange(other.name, nullptr)), ready(other.ready), polls(other.polls) {}
+	counted_unit &operator=(counted_unit &&) = delete;
+	~counted_unit() {
+		if (name) {
+			std::printf("drop %s\n", name);
+		}
+	}
+
+	bool poll(const api::waker &w) {
+		if (++polls < ready) {
+			w.wake();
+			return false;
+		}
+		return true;
+	}
+};
+
+#if defined(__cpp_exceptions)
+// As `counted`, but its last poll throws `message` instead.
+struct counted_throw {
+	const char *name;
+	int ready;
+	int polls = 0;
+
+	counted_throw(const char *n, int r) : name(n), ready(r) {}
+	counted_throw(counted_throw &&other) noexcept
+	    : name(std::exchange(other.name, nullptr)), ready(other.ready), polls(other.polls) {}
+	counted_throw &operator=(counted_throw &&) = delete;
+	~counted_throw() {
+		if (name) {
+			std::printf("drop %s\n", name);
+		}
+	}
+
+	std::optional<std::uint32_t> poll(const api::waker &w) {
+		if (++polls < ready) {
+			w.wake();
+			return std::nullopt;
+		}
+		throw std::runtime_error("boom");
+	}
+};
+#endif
+
+// What `within` makes of a future C++ implements, run by `then` on a queue: each line as
+// `fixtures/api/examples/payloads.rs` prints it natively.
+int payloads() {
+	queue q;
+	auto timeout = [](const api::Error &error) {
+		check(std::holds_alternative<api::Error_Overflow>(error), "within fails only by its deadline");
+		return "timeout";
+	};
+	{
+		api::task task = api::within(3, counted<std::uint32_t>("value", 2, 7))
+		                     .then(q.executor(), [&](api::result<std::uint32_t, api::Error> got) {
+			                     if (got) {
+				                     std::printf("value ok %u\n", static_cast<unsigned>(*got));
+			                     } else {
+				                     std::printf("value %s\n", timeout(got.error()));
+			                     }
+		                     }, [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+	{
+		api::task task = api::within(2, counted<std::uint32_t>("late", 1000, 1))
+		                     .then(q.executor(), [&](api::result<std::uint32_t, api::Error> got) {
+			                     if (got) {
+				                     std::printf("late ok %u\n", static_cast<unsigned>(*got));
+			                     } else {
+				                     std::printf("late %s\n", timeout(got.error()));
+			                     }
+		                     }, [](std::exception_ptr) { check(false, "a deadline raises nothing"); });
+		q.drain();
+	}
+	{
+		api::task task = api::within(1, counted<std::string>("text", 2, "moved"))
+		                     .then(q.executor(), [&](api::result<std::string, api::Error> got) {
+			                     if (got) {
+				                     std::printf("text ok %s\n", got->c_str());
+			                     } else {
+				                     std::printf("text %s\n", timeout(got.error()));
+			                     }
+		                     }, [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+	{
+		api::task task = api::within(0, counted_unit("unit", 1))
+		                     .then(q.executor(), [&](api::result<void, api::Error> got) {
+			                     if (got) {
+				                     std::printf("unit ok\n");
+			                     } else {
+				                     std::printf("unit %s\n", timeout(got.error()));
+			                     }
+		                     }, [](std::exception_ptr) { check(false, "nothing raises nothing"); });
+		q.drain();
+	}
+	// An infallible future whose output is its input's, of a value and of nothing.
+	{
+		api::task task = api::awaited(counted<std::uint32_t>("awaited", 2, 9))
+		                     .then(q.executor(), [](std::uint32_t got) { std::printf("awaited ok %u\n", static_cast<unsigned>(got)); },
+		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+	{
+		api::task task = api::awaited(counted_unit("awaited unit", 2))
+		                     .then(q.executor(), []() { std::printf("awaited unit ok\n"); },
+		                           [](std::exception_ptr) { check(false, "nothing raises nothing"); });
+		q.drain();
+	}
+	// A binding's own future as the input, whose output conversion may throw, so it takes
+	// the error callback.
+	{
+		api::task task = api::awaited(api::awaited(counted<std::uint32_t>("nested", 2, 4)))
+		                     .then(q.executor(), [](std::uint32_t got) { std::printf("nested ok %u\n", static_cast<unsigned>(got)); },
+		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+	// An input whose own future a bound restates.
+	{
+		api::task task = api::awaited_send(counted<std::uint32_t>("sent", 2, 6))
+		                     .then(q.executor(), [](std::uint32_t got) { std::printf("sent ok %u\n", static_cast<unsigned>(got)); },
+		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+	// Two inputs of outputs of their own, the first's dropped in Rust.
+	{
+		api::task task = api::both(counted<std::string>("first", 2, "dropped"), counted<std::uint32_t>("second", 1, 5))
+		                     .then(q.executor(), [](std::uint32_t got) { std::printf("both ok %u\n", static_cast<unsigned>(got)); },
+		                           [](std::exception_ptr) { check(false, "a value raises nothing"); });
+		q.drain();
+	}
+#if defined(__cpp_exceptions)
+	// An input that throws: its exception reaches the error callback, never the value's,
+	// whose `result` holds only Rust's own errors.
+	{
+		api::task task = api::within(3, counted_throw("failed", 2))
+		                     .then(q.executor(), [&](api::result<std::uint32_t, api::Error> got) {
+			                     if (got) {
+				                     std::printf("failed ok %u\n", static_cast<unsigned>(*got));
+			                     } else {
+				                     std::printf("failed %s\n", timeout(got.error()));
+			                     }
+		                     }, [](std::exception_ptr error) {
+			                     try {
+				                     std::rethrow_exception(error);
+			                     } catch (const std::runtime_error &e) {
+				                     std::printf("failed error %s\n", e.what());
+			                     }
+		                     });
+		q.drain();
+	}
+	// The same exception rethrows from `get`.
+	{
+		bool caught = false;
+		try {
+			(void)api::within(3, counted_throw("got", 1)).get();
+		} catch (const std::runtime_error &e) {
+			std::printf("got error %s\n", e.what());
+			caught = true;
+		}
+		check(caught, "get rethrows the exception an input raised");
+	}
+#endif
+	return 0;
+}
+
+#if defined(__cpp_exceptions)
+// How many allocations from now the one that fails is, none at 0.
+std::atomic<int> fail_in{0};
+
+// A call of a function that is not `async`, each of whose allocations fails in turn: each
+// failure throws before Rust starts the call, and the call made once none fails starts once.
+int eager() {
+	for (int n = 1;; n++) {
+		std::uint32_t before = api::starts();
+		counted<std::uint32_t> input(nullptr, 1, 3);
+		fail_in.store(n);
+		try {
+			auto started = api::started(std::move(input));
+			fail_in.store(0);
+			check(api::starts() == before + 1, "a call starts once");
+			check(std::move(started).get() == 3, "a started call finishes");
+			return 0;
+		} catch (const std::bad_alloc &) {
+			fail_in.store(0);
+			check(api::starts() == before, "a failed allocation leaves the call unstarted");
+		}
+	}
+}
+#endif
+
 } // namespace
+
+#if defined(__cpp_exceptions)
+void *operator new(std::size_t size) {
+	int left = fail_in.load();
+	if (left > 0 && fail_in.fetch_sub(1) == 1) {
+		throw std::bad_alloc();
+	}
+	if (void *p = std::malloc(size ? size : 1)) {
+		return p;
+	}
+	throw std::bad_alloc();
+}
+
+void operator delete(void *p) noexcept {
+	std::free(p);
+}
+
+void operator delete(void *p, std::size_t) noexcept {
+	std::free(p);
+}
+#endif
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
@@ -1337,6 +1603,14 @@ int main(int argc, char **argv) {
 	if (argc > 1 && std::strcmp(argv[1], "futures") == 0) {
 		return futures();
 	}
+	if (argc > 1 && std::strcmp(argv[1], "payloads") == 0) {
+		return payloads();
+	}
+#if defined(__cpp_exceptions)
+	if (argc > 1 && std::strcmp(argv[1], "eager") == 0) {
+		return eager();
+	}
+#endif
 	if (argc > 1 && std::strcmp(argv[1], "lifetimes") == 0) {
 		return lifetimes();
 	}

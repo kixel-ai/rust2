@@ -292,6 +292,9 @@ struct Api {
 	native: Vec<String>,
 	/// The fixture's script, run natively.
 	transcript: String,
+	/// `within` over futures of several outputs, run natively, which C++'s `payloads` case
+	/// prints too.
+	payloads: String,
 }
 
 impl Api {
@@ -441,24 +444,28 @@ fn api() -> &'static Api {
 			.split_whitespace()
 			.map(str::to_string)
 			.collect();
-		let transcript = run(cargo()
-			.args([
-				"run",
-				"--quiet",
-				"--locked",
-				"--package",
-				"api-fixture",
-				"--example",
-				"transcript",
-			])
-			.args(features)
-			.current_dir(manifest_dir()));
+		let example = |name: &str| {
+			let ran = run(cargo()
+				.args([
+					"run",
+					"--quiet",
+					"--locked",
+					"--package",
+					"api-fixture",
+					"--example",
+					name,
+				])
+				.args(features)
+				.current_dir(manifest_dir()));
+			String::from_utf8_lossy(&ran.stdout).into_owned()
+		};
 		Api {
 			out,
 			python: python_dir,
 			lib: target.join("debug"),
 			native,
-			transcript: String::from_utf8_lossy(&transcript.stdout).into_owned(),
+			transcript: example("transcript"),
+			payloads: example("payloads"),
 		}
 	})
 }
@@ -1068,6 +1075,23 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		"the C++{standard} transcript differs from the native one"
 	);
 	native_case(&exe, Some("futures"), true);
+	// Without exceptions, it prints all but what an input's exception reaches, which ends it.
+	let payloads = native_case(&exe, Some("payloads"), true);
+	let payloads = String::from_utf8_lossy(&payloads.stdout);
+	match plain {
+		true => assert!(
+			api.payloads.starts_with(&*payloads) && api.payloads[payloads.len()..].starts_with("drop failed\n"),
+			"the C++{standard} payloads differ from the native ones:\n{payloads}"
+		),
+		false => assert_eq!(
+			payloads, api.payloads,
+			"the C++{standard} payloads differ from the native ones"
+		),
+	}
+	// Each allocation of a call that is not `async` fails before Rust starts it.
+	if !plain {
+		native_case(&exe, Some("eager"), true);
+	}
 	native_case(&exe, Some("lifetimes"), true);
 	native_case(&exe, Some("checks"), true);
 	let rehomed = native_case(&exe, Some("rehomed"), true);
@@ -1076,6 +1100,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
+		("payload moved from", "api_awaited_poll: a future is null"),
 		(
 			"shared moved out",
 			"api_Gauge_into_level: a handle's value was moved out",

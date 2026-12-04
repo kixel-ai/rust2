@@ -1412,8 +1412,8 @@ namespace moq {
 	inline ::moq::clock_Interval clock_interval_at(const ::moq::clock_Instant &start, ::moq::duration period);
 	inline ::moq::clock_sleep_future clock_sleep(::moq::duration duration_);
 	inline ::moq::clock_sleep_until_future clock_sleep_until(const ::moq::clock_Instant &at);
-	template <class F0> inline ::moq::clock_timeout_future clock_timeout(::moq::duration duration_, F0 future_);
-	template <class F0> inline ::moq::clock_timeout_at_future clock_timeout_at(const ::moq::clock_Instant &deadline, F0 future_);
+	template <class F0> inline ::moq::clock_timeout_future<::moq::detail::payload_t<F0>, (::moq::detail::payload_throws<F0>)> clock_timeout(::moq::duration duration_, F0 future_);
+	template <class F0> inline ::moq::clock_timeout_at_future<::moq::detail::payload_t<F0>, (::moq::detail::payload_throws<F0>)> clock_timeout_at(const ::moq::clock_Instant &deadline, F0 future_);
 }
 #endif
 
@@ -9548,8 +9548,8 @@ namespace moq {
 	using clock_drive_future = ::moq::future<detail::clock_drive_future_op>;
 	using clock_sleep_future = ::moq::future<detail::clock_sleep_future_op>;
 	using clock_sleep_until_future = ::moq::future<detail::clock_sleep_until_future_op>;
-	using clock_timeout_future = ::moq::future<detail::clock_timeout_future_op>;
-	using clock_timeout_at_future = ::moq::future<detail::clock_timeout_at_future_op>;
+	template <class T, bool Throws = false> using clock_timeout_future = ::moq::future<detail::clock_timeout_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using clock_timeout_at_future = ::moq::future<detail::clock_timeout_at_future_op<T, Throws>>;
 }
 #endif
 
@@ -10809,6 +10809,7 @@ namespace std {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <functional>
 #include <initializer_list>
 #include <ios>
@@ -10992,6 +10993,7 @@ namespace rs {
 		poll_t<output> poll(const waker &w);
 		output get() &&;
 		template <class Exec, class F> task then(Exec exec, F f) &&;
+		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
 		template <class Exec> auto via(Exec exec) &&;
 	};
 }

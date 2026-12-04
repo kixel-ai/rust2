@@ -166,6 +166,16 @@ impl Api {
 				.any(|f| f.future && !f.send)
 	}
 
+	/// Whether a function takes a future C implements of a payload, which C's runtime then
+	/// declares, with its payload and the adapter from a future of nothing.
+	pub(crate) fn payloads(&self) -> bool {
+		let records = self.records.iter().flat_map(|r| &r.methods);
+		let enums = self.enums.iter().flat_map(|e| &e.methods);
+		let objects = self.objects.iter().flat_map(|o| &o.methods);
+		(records.chain(enums).chain(objects).chain(&self.functions))
+			.any(|f| f.params.iter().any(|p| matches!(p.ty, Type::PayloadFuture(_))))
+	}
+
 	/// Whether an item on `on` is on every target the API serves.
 	pub(crate) fn everywhere(&self, on: On) -> bool {
 		on.0 & self.all().0 == self.all().0
@@ -813,6 +823,15 @@ pub(crate) enum Type {
 	/// function returning a `Poll` takes it as `Pin<&mut _>`, which its future owns and
 	/// lends to each poll.
 	Future,
+	/// A future the foreign side implements whose output is a [`Type::Payload`]: only as a
+	/// parameter, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send +
+	/// Sync>> + Send>>` for a type parameter's unconstrained `Future::Output`: whether the
+	/// future the call returns produces its output, which every input of that type parameter
+	/// then shares, or Rust only drops it.
+	PayloadFuture(bool),
+	/// What a [`Type::PayloadFuture`] produced, which Rust only holds and hands back: the
+	/// foreign side's data and the function that releases it, only as a return.
+	Payload,
 	/// A reader the foreign side implements, `io::Read` and `io::Seek`: only behind `&mut`
 	/// as a parameter, lent for the call.
 	Reader,

@@ -93,6 +93,10 @@ pub(crate) enum Ty {
 	Waker,
 	/// `<prefix>_foreign_future`: a future C implements, which Rust polls and frees.
 	ForeignFuture,
+	/// `<prefix>_payload_future`: a future C implements whose output is a payload.
+	PayloadFuture,
+	/// `<prefix>_payload`: what a payload future produced, which Rust holds and hands back.
+	Payload,
 	/// `<prefix>_foreign_reader`: a reader C implements, which Rust reads and seeks.
 	ForeignReader,
 	/// `<prefix>_poll`
@@ -123,6 +127,20 @@ pub(crate) struct Sig {
 }
 
 impl Sig {
+	/// The poll member of a future C implements: it writes its output, if any, through
+	/// `out` once it returns true.
+	pub(crate) fn foreign_poll(ok: Ty) -> Self {
+		let mut params = vec![("data".to_string(), Ty::Data), ("waker".to_string(), Ty::Waker)];
+		if ok != Ty::Void {
+			params.push(("out".to_string(), Ty::Out(Box::new(ok))));
+		}
+		Self {
+			name: "(*poll)".to_string(),
+			params,
+			ret: Ty::Bool,
+		}
+	}
+
 	/// Its twin that runs it on a home: `<name>_homed`, of the same signature.
 	pub(crate) fn homed(&self) -> Sig {
 		Sig {
@@ -1301,6 +1319,8 @@ impl<'a> Abi<'a> {
 			Type::IpAddr(family) => Ty::IpAddr(*family),
 			Type::Waker => Ty::Waker,
 			Type::Future => Ty::ForeignFuture,
+			Type::PayloadFuture(_) => Ty::PayloadFuture,
+			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),
 			Type::List(_, inner) => Ty::Struct(self.list(inner)),
@@ -1831,6 +1851,12 @@ impl<'a> Abi<'a> {
 			"atomic_cas",
 		] {
 			self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
+		}
+		// The payload's, which C declares only for an export that takes a payload future.
+		if api.payloads() {
+			for runtime in ["payload", "payload_future", "payload_future_of"] {
+				self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
+			}
 		}
 		// C++'s namespace, which shares the global scope with C's declarations.
 		let namespace = crate::cpp::namespace(&self.prefix);
