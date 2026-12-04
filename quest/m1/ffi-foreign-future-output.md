@@ -14,6 +14,7 @@ Decided 2026-12-01 (maintainer, `/quest-import` interview):
 
 - ✅ Support concrete Rust-inspected `F::Output` lowered from every binding into Rust on completion, beside the generic payload.
 - ✅ Generate a typed C poll callback for each distinct output shape so the compiler checks the result slot. The maintainer rejected a common callback with an erased result pointer. [Decision](https://github.com/kixel-ai/rust2/pull/1239#issuecomment-7353838089)
+
 Decided 2026-12-04 (maintainer, `/quest-run`):
 
 - ✅ Setter call (rejected: out pointer): the poll gets an opaque typed cell, such as `<prefix>_u32_slot *`, and calls an exported `<prefix>_<shape>_slot_set(slot, value)`, or `_fail(slot, error)` for a `Result`, before it returns. The value is lent for that call, as any call's parameter is, so each binding reuses its existing parameter lowering for records, objects, lists, and strings. An out pointer would make every binding but C keep the lowered memory alive inside its future and lower into the slot its own way. [Decision](https://github.com/kixel-ai/rust2/pull/1325#issuecomment-7416723886)
