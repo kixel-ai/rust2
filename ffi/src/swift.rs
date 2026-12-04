@@ -2183,7 +2183,8 @@ impl<'a> Gen<'a> {
 		let everywhere = abi.api.everywhere(function.on);
 		let throws = function.future || function.err.is_some() || status || !everywhere;
 		// A future's error throws from the call that starts it, as from its polls.
-		let tr = match function.err.is_some() || status {
+		// So does a payload handed back, which may rethrow what its input threw.
+		let tr = match function.err.is_some() || status || function.ok == Type::Payload {
 			true => "try ",
 			false => "",
 		};

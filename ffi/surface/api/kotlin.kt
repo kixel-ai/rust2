@@ -1886,6 +1886,7 @@ suspend fun <T> awaited(future: suspend () -> T): T
 suspend fun <T> awaitedSend(future: suspend () -> T): T
 suspend fun <T> started(future: suspend () -> T): T
 fun starts(): kotlin.UInt
+suspend fun <T> labeled(label: kotlin.String, future: suspend () -> T): T
 suspend fun <T> both(first: suspend () -> kotlin.Any?, second: suspend () -> T): T
 suspend fun consume(future: suspend () -> kotlin.Unit): kotlin.UInt
 @kotlin.jvm.JvmName("within") @kotlin.jvm.Throws(ErrorException::class) suspend fun <T> within(polls: kotlin.UInt, future: suspend () -> T): T

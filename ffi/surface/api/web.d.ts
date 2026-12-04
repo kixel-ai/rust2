@@ -2233,6 +2233,7 @@ export declare function p_either_later(f: number, w$: number): [boolean, number]
 export declare function p_fill_2(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_fill_4(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_halved(f: number, w$: number): [boolean, number | undefined];
+export declare function p_labeled(f: number, w$: number): [boolean, unknown];
 export declare function p_level_later(f: number, w$: number): [boolean, rt.u64];
 export declare function p_local_after(f: number, w$: number): [boolean, Local];
 export declare function p_local_later(f: number, w$: number): [boolean, number];
@@ -2915,6 +2916,7 @@ export declare function awaited<T>(future: Promise<T>): rt.Call<T>;
 export declare function awaitedSend<T>(future: Promise<T>): rt.Call<T>;
 export declare function started<T>(future: Promise<T>): rt.Call<T>;
 export declare function starts(): number;
+export declare function labeled<T>(label: string, future: Promise<T>): rt.Call<T>;
 export declare function both<T>(first: Promise<unknown>, second: Promise<T>): rt.Call<T>;
 export declare function consume(future: Promise<unknown>): rt.Call<number>;
 export declare function within<T>(polls: number, future: Promise<T>): rt.Call<rt.Result<T, Error_>>;

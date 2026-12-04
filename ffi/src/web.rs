@@ -3740,6 +3740,11 @@ impl Gen<'_> {
 					let Ret::At(at) = self.invoke_at(&of, vec![f], &mut gives, &a) else {
 						unreachable!("a payload future returns through a pointer")
 					};
+					// It runs among the gives, after the handles are read, so Node's addon
+					// calls it at once, serving no JavaScript that could close one of them.
+					if let Some(sig) = self.calls.get_mut(&of.name) {
+						sig.direct = true;
+					}
 					args.push(at);
 				}
 				(ty, c) => {

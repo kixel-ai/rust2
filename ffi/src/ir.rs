@@ -167,7 +167,7 @@ impl Api {
 	}
 
 	/// Whether a function takes a future C implements of a payload, which C's runtime then
-	/// declares, with its payload and the adapter from a future of nothing.
+	/// declares, with its payload and the adapter that hands a future's own data over as one.
 	pub(crate) fn payloads(&self) -> bool {
 		let records = self.records.iter().flat_map(|r| &r.methods);
 		let enums = self.enums.iter().flat_map(|e| &e.methods);

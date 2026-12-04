@@ -1596,7 +1596,8 @@ other than one in its own form, `module <path>` and `go 1.24`.
   parameter `T`, which Rust hands back as the call's result, or `U` for one whose output
   Rust only drops; a method, which Go gives no type parameters, takes `any`. A panic in it
   is recovered as its payload and raised again on the caller's goroutine where Rust hands
-  it back. A payload Rust hands back that another runtime or type made panics. A poll
+  it back; one in a payload Rust drops instead, as `Both`'s first or a timed-out input's,
+  is dropped with it, as Rust drops that output's own error. A payload Rust hands back that another runtime or type made panics. A poll
   taking one pinned through a waiter's own method, as kio's `Waiter::poll_future` does, is
   a call of the package taking it (`WaiterPollFuture`), whose future owns it.
 - A **waker** is a `func()`, which Rust may call from any thread. One Rust returns wakes

@@ -1847,6 +1847,7 @@ namespace api {
 	template <class F0> inline ::api::awaited_send_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited_send(F0 future_);
 	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
 	inline ::std::uint32_t starts();
+	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
 	template <class F0, class F1> inline ::api::both_future<::api::detail::payload_t<F1>, (::api::detail::payload_throws<F1>)> both(F0 first, F1 second);
 	template <class F0> inline ::api::consume_future consume(F0 future_);
 	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
@@ -2537,6 +2538,7 @@ namespace api {
 	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using awaited_send_future = ::api::future<detail::awaited_send_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using labeled_future = ::api::future<detail::labeled_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;
 	using consume_future = ::api::future<detail::consume_future_op>;
 	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;

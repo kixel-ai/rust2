@@ -2001,6 +2001,7 @@ Cancelable<T> awaited<T>(Future<T> future);
 Cancelable<T> awaitedSend<T>(Future<T> future);
 Cancelable<T> started<T>(Future<T> future);
 int starts();
+Cancelable<T> labeled<T>(String label, Future<T> future);
 Cancelable<T> both<T>(Future<Object?> first, Future<T> second);
 Cancelable<int> consume(Future<void> future);
 Cancelable<T> within<T>(int polls, Future<T> future);

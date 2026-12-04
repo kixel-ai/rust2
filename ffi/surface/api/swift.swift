@@ -1791,6 +1791,7 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func awaitedSend<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable nonisolated(nonsending) public func started<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func starts() -> Swift.UInt32
+@inlinable nonisolated(nonsending) public func labeled<T: Sendable>(_ label: Swift.String, _ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable nonisolated(nonsending) public func both<T: Sendable>(_ first: @escaping @Sendable () async throws -> any Sendable, _ second: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable nonisolated(nonsending) public func consume(_ future: @escaping @Sendable () async -> Void) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func within<T: Sendable>(_ polls: Swift.UInt32, _ future: @escaping @Sendable () async throws -> T) async throws -> T

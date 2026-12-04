@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x2adf20fe8a7e1b4cULL)
+#define API_CONTRACT ((uint64_t)0x710a110da733ce6eULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2487,6 +2487,11 @@ API_MUST_USE std_poll api_started_start(api_payload_future future_, api_payload 
 API_MUST_USE std_poll api_started_poll(api_started_future *future, std_waker waker, api_payload *out);
 void api_started_future_free(api_started_future *future);
 uint32_t api_starts(void);
+typedef struct api_labeled_future api_labeled_future;
+API_MUST_USE api_labeled_future *api_labeled(std_buf label, api_payload_future future_);
+API_MUST_USE std_poll api_labeled_start(std_buf label, api_payload_future future_, api_payload *out, api_labeled_future **future);
+API_MUST_USE std_poll api_labeled_poll(api_labeled_future *future, std_waker waker, api_payload *out);
+void api_labeled_future_free(api_labeled_future *future);
 typedef struct api_both_future api_both_future;
 API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_future second);
 API_MUST_USE std_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);

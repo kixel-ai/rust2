@@ -726,8 +726,6 @@ static partial class Script
 		made.Dispose();
 	}
 
-	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll
-	/// polls again.
 	/// An input task named `name`, which says when Rust frees it, as `fixtures/api/examples/payloads.rs`'s
 	/// `Countdown` says when it drops: Rust's free cancels its token, which runs the
 	/// registration on Rust's thread, before the call it fed completes. `dropped` completes then too.
@@ -852,6 +850,8 @@ static partial class Script
 		}
 	}
 
+	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll
+	/// polls again.
 	static async Task Futures()
 	{
 		using var channel = api.Channel.New();

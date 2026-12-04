@@ -147,6 +147,7 @@ func KeptPoint(from Point) uint64
 func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
+func Labeled_[T any](ctx context.Context, label string, future func(context.Context) T) (T, error)
 func Lasting(draft *Draft) (bool, error)
 func Later(at *p_std.Instant, by p_rt.Duration) (*p_std.Instant, error)
 func LayerName(layer Label) (string, error)

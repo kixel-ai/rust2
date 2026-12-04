@@ -2417,6 +2417,7 @@ namespace Api {
 		public static ValueTask<TOutput> AwaitedSend<TOutput>(Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput> Started<TOutput>(Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
 		public static uint Starts();
+		public static ValueTask<TOutput> Labeled<TOutput>(Str label, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput> Both<TOutput>(Func<CancellationToken, Task> first, Func<CancellationToken, Task<TOutput>> second, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Consume(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput> Within<TOutput>(uint polls, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);

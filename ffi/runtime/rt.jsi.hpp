@@ -1446,7 +1446,9 @@ inline jsi::Value payload_take(jsi::Runtime &rt, void *data, const void *tag) {
 	bool rejected;
 	{
 		::std::lock_guard<::std::mutex> lock(self->m);
-		if (!self->payload || self->settled == nullptr) {
+		// The tag is the module's, shared by every runtime it installs into, so the settled
+		// value's own runtime tells one of another or a torn-down runtime apart.
+		if (!self->payload || self->settled == nullptr || self->settled->w != of(rt)) {
 			fail("a payload Rust handed back: no future of this runtime produced it");
 		}
 		value = jsi::Value(rt, self->settled->v);

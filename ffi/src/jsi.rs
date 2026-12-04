@@ -83,13 +83,6 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		let _ = writeln!(out, "#include <{include}>");
 	}
 	out.push_str("#if defined(__ANDROID__)\n#include <android/log.h>\n#endif\n\n");
-	// The adapter a promise's payload future passes through, which the header leaves out.
-	if abi.api.payloads() {
-		let _ = writeln!(
-			out,
-			"extern \"C\" {p}_payload_future {p}_payload_future_from(std_foreign_future future);\n"
-		);
-	}
 	let _ = writeln!(out, "namespace {ns} {{\n");
 	// The C items the runtime names.
 	for t in [

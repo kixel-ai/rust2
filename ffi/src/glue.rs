@@ -2203,6 +2203,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	unsafe extern "C" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{
 		// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.
 		let from = unsafe {{ &mut *data.cast::<From>() }};
+		// Its data is the payload's once handed over, which may be released already.
+		if from.handed {{
+			rt::fail({from:?}, "a future polled after it was ready");
+		}}
 		let poll = from.future.poll.unwrap_or_else(|| rt::fail({from:?}, "a future's poll is null"));
 		// SAFETY: the foreign future's contract, which hands the waker to the binding.
 		let ready = unsafe {{ poll(from.future.data, waker) }};

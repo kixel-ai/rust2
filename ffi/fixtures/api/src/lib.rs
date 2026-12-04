@@ -1853,6 +1853,13 @@ pub fn starts() -> u32 {
 	STARTS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// What `future` produces, under `label`, which the call lends: an infallible `async fn`
+/// whose output is its input's, beside an argument a binding wraps for the call.
+pub async fn labeled<F: IntoFuture>(label: &str, future: F) -> F::Output {
+	let _ = label.len();
+	future.await
+}
+
 /// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
 /// outputs of their own.
 pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
