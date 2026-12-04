@@ -1225,8 +1225,9 @@ def std_built_at(base, language, tmp):
     """`language`'s std package as the builder at git ref `base` writes it from that tree."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", *(f"ffi/runtime/{source.name}" for source in STD_FILES[language].values()), "LICENSE-APACHE",
-             "LICENSE-MIT"]
+    # std.h declares the ABI every language's version is checked against.
+    sources = {"std.h", *(source.name for source in STD_FILES[language].values())}
+    paths = ["ffi/release", *(f"ffi/runtime/{name}" for name in sorted(sources)), "LICENSE-APACHE", "LICENSE-MIT"]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
