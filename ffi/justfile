@@ -571,8 +571,12 @@ moq checkout="": (moq-export checkout)
     # The Python, through the CPython extension the python feature builds, and its types
     # through mypy and pyright, as `api_py_types` checks the api fixture's.
     PYTHONPATH="$out/python" python3 -P -X dev -W error moq/moq.py
-    mypy --strict --python-version 3.11 --cache-dir target/mypy "$out/python/moq.py"
-    pyright -p tests/pyright.json "$out/python/moq.py"
+    mypy --strict --python-version 3.11 --cache-dir target/mypy "$out/python/moq.py" "$out/python/rust2_std"
+    # In a copy rooted beside the rust2_std the module imports, which pyright finds there.
+    rm -rf target/moq-py && mkdir target/moq-py
+    cp -r "$out/python/moq.py" "$out/python/rust2_std" target/moq-py
+    cp tests/pyright.json target/moq-py/pyrightconfig.json
+    pyright -p target/moq-py/pyrightconfig.json target/moq-py/moq.py target/moq-py/rust2_std
     {{ quote(just_executable()) }} moq-swift-run
     # The Go, through cgo, whose runtime's #cgo line links the library and what it needs besides.
     {{ quote(just_executable()) }} go-module moq-go moq/moq.go
