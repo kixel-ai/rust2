@@ -2756,7 +2756,7 @@ fn csharp(built: &Built, calls: &[Call]) -> String {
 	// nothing.
 	let namespace = name[..1].to_uppercase() + &name[1..];
 	let mut out = format!(
-		"#nullable enable\n#pragma warning disable CS1998\n\nusing System;\nusing System.Threading.Tasks;\nusing {namespace};\n\n\
+		"#nullable enable\n#pragma warning disable CS1998\n\nusing System;\nusing System.Threading.Tasks;\nusing {namespace};\nusing Rust2.Std;\n\n\
 		{sinks}static class Program\n{{\n"
 	);
 	for (n, lines) in &shapes {
