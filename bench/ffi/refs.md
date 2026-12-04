@@ -93,11 +93,14 @@ through that hold instead of locking the root again, so Rust's
 - **Closing keeps the epoch.** Releasing the life lock neither bumps the root's epoch nor
   clears `LENT_MUT`, so `let a = it.next(); drop(it); use(a);` works until the root itself
   is next used.
-- **Atomic handoff.** The hold is counted: the struct and each item with drop glue of
-  its own, such as a guard whose `Drop` writes its element, keep it, and it is released
-  only once the last of them drops. Until then every item borrows through it, so two
+- **Atomic handoff.** The hold is counted per lender: the struct keeps each of its
+  lenders' holds, and each item with drop glue of its own, such as a guard whose `Drop`
+  writes its element, keeps only the holds of the lenders its own lifetimes name, so a
+  filter borrowed for `'a` closes once the iterator drops while a guard of `'b` entries
+  lives on. Each lender's hold is released once the last of its keepers drops. Until
+  then every item borrows through it, so two
   guards outliving their iterator never contend for the root. An item falls back to
-  locking the root directly in one atomic step with the hold's release, so no item runs
+  locking that root directly in one atomic step with its hold's release, so no item runs
   during the struct's `Drop` or an item's. The loom model below covers it.
 
 Such a struct, unlike a `Ref`, holds a lock between calls, so a binding whose collector finalizes it late keeps its lender locked until then,
@@ -173,7 +176,10 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    runs there through `_homed` dispatch, or fails with `Thread` on a thread the caller
    owns. Its lender's lock cannot stand in, since two lenders may lend one aliased
    referent, as two objects returning one leaked `&'static Cell<u32>` do. Such a node
-   costs only `Cell`- and `RefCell`-holding referents.
+   costs only `Cell`- and `RefCell`-holding referents, and dies with its lender like any
+   other; a borrow with no lender, such as a `&'static Cell<u32>` a getter returns on
+   every call, reuses one home node per thread instead, invalidated when that thread
+   exits, so repeated calls allocate nothing.
    What the implementation must still prove:
    - **Reclaiming nodes.** A `RefMut` or join node is dead once a lender moved on; the
      runtime frees it to a free list then. Its state word's one 63-bit epoch is bumped on
@@ -211,7 +217,9 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      passes an owned object through `.as_ref()` or `.as_mut()`, as C passes `<T>_as_ref`;
      a `RefMut<T>` to a `&T` parameter through its own `.as_ref()`, Rust's reborrow `&*m`,
      which keeps its lender and epoch; and text through `std.Str`'s `.as_ref()`. In C,
-     both are one `std_ref` type.
+     both are one `std_ref` type. One signature per method avoids the `3^k` overloads of
+     accepting three forms in each of `k` borrowed parameters, and keeps Go's value
+     `Ref`s off the heap, where an interface would move them.
    - A record, bytes, or a list, which cross as the language's own values, take the same
      strict `Ref<T>` or `RefMut<T>`: its `.as_ref()` or `.as_mut()` copies the native
      value once into a Rust-owned value with a node, which the caller frees with `close`
@@ -221,10 +229,12 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      `.clone()` or `.to_vec()`: nothing is written back implicitly. A one-off call
      therefore allocates, the accepted cost of one rule for every `&T`. A native list's
      `.as_mut()` makes exactly [mut-containers](/quest/m1/ffi-rs/mut-containers.md)'s
-     `std.Vec<T>`. One
-     signature per method avoids the `3^k` overloads of accepting three forms in each of
-     `k` borrowed parameters, and keeps Go's value `Ref`s off the heap, where an interface
-     would move them.
+     `std.Vec<T>`. Only a value holding no handle copies: a list or record holding object
+     handles converts by an explicit consuming conversion that moves each handle in, so a
+     moved handle then fails with `STD_STATUS_MOVED`, and no object is cloned implicitly.
+     A list of `Ref<T>` that converts into a Rust-owned `Vec<&T>` names the union of its
+     elements' lenders, through a join node, and is a borrowing struct under the rules
+     above, so an element whose lender has closed fails with `Outlived`.
    - Receivers are the exception, auto-ref'd as in Rust: an owned `T`, a `Ref<T>`, and a
      `RefMut<T>` each expose `T`'s `&self` methods directly, and an owned `T` and a
      `RefMut<T>` its `&mut self` methods.
@@ -386,3 +396,19 @@ The maintainer settled round 3, raised by the second review, in
 4. `std.Str` has a node like any owned handle, so a returned borrow of a `&str` parameter
    names it (rejected: refusing such exports). This supersedes round 2's call-scoped
    null-lender `std_ref` for `std.Str`.
+
+The maintainer settled round 4, raised by the third review, in
+[kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7423749205),
+and closed the spike: a later edge case goes to
+[references](/quest/m1/ffi-refs/references.md) as an open question unless it shows the
+design unsound.
+
+1. A borrowing struct's hold is counted per lender, and each item keeps only the lenders
+   its own lifetimes name (rejected: one count per struct).
+2. A borrow with no lender of a `!Sync` value reuses one home node per thread, invalidated
+   when the thread exits (rejected: a node per `Ref`, growing without bound).
+3. A list or record holding object handles converts by an explicit consuming conversion
+   that moves each handle in, and `.as_ref()` copies only values holding no handle
+   (rejected: cloning `Clone` handles in `.as_ref()`).
+4. A `Vec<&T>` converted from `Ref`s names the union of its elements' lenders and follows
+   the borrowing-struct rules (rejected: refusing `.as_ref()` on lists of `Ref`s).

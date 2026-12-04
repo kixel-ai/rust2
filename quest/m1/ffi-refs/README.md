@@ -43,3 +43,11 @@ Decided 2026-12-04, round 3 (maintainer, [kixel-ai/rust2#1322](https://github.co
 - ✅ A `Ref` of a `!Sync` referent stays on the thread that made it, through `_homed` dispatch (rejected: provenance-based thread hops; refusal).
 - ✅ A borrowing struct's hold is counted by the struct and each item with drop glue of its own, released after the last drops, so round 2's atomic fallback happens at the hold's release (rejected: refusing such items).
 - ✅ `std.Str` gets a node like any owned handle, so a returned borrow of a `&str` parameter names it and fails with `Outlived` after release, superseding round 2's call-scoped null-lender `std_ref` for it (rejected: refusing such exports).
+
+Decided 2026-12-04, round 4 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7423749205)):
+
+- ✅ A borrowing struct's hold is counted per lender, each item keeping only the lenders its own lifetimes name (rejected: one count per struct).
+- ✅ A borrow with no lender of a `!Sync` value reuses one home node per thread, invalidated when that thread exits (rejected: unbounded per-`Ref` nodes).
+- ✅ A list or record holding object handles converts by an explicit consuming conversion that moves each handle in; `.as_ref()` copies only values holding no handle (rejected: cloning `Clone` handles implicitly).
+- ✅ A `Vec<&T>` converted from `Ref`s names the union of its elements' lenders under the borrowing-struct rules (rejected: refusing such conversions).
+- ✅ The spike closes after one more review round: any further edge case becomes an open question in [references](/quest/m1/ffi-refs/references.md) for the implementation to settle against real code and differential tests, unless it shows the design unsound.
