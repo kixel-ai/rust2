@@ -92,11 +92,12 @@ impl Packages {
 	/// rust2-std's package, which no crate's name, starting `#`, matches.
 	const STD: &'static str = "#std";
 
-	fn new(abi: &Abi<'_>, module: &str) -> Self {
-		let mut by_crate = BTreeMap::from([
-			(Self::RT.to_string(), ("rt".to_string(), format!("{module}/rt"))),
-			(Self::STD.to_string(), ("std".to_string(), std_module())),
-		]);
+	/// Each package, with rust2-std's if `std`, which a crate's package then never takes.
+	fn new(abi: &Abi<'_>, module: &str, std: bool) -> Self {
+		let mut by_crate = BTreeMap::from([(Self::RT.to_string(), ("rt".to_string(), format!("{module}/rt")))]);
+		if std {
+			by_crate.insert(Self::STD.to_string(), ("std".to_string(), std_module()));
+		}
 		let strip = format!("{}_", abi.prefix);
 		for krate in &abi.api.crates {
 			// A later crate of an earlier one's name takes its count after it.
@@ -137,18 +138,19 @@ pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 }
 
-/// Each crate's Go package name, by crate, which also names its C++ header.
+/// Each crate's package name, by crate, which names its C++ header: its Go package's, but
+/// for a crate `std`, whose Go package rust2-std's takes.
 pub(crate) fn packages(abi: &Abi<'_>) -> BTreeMap<String, String> {
-	let mut by_crate = Packages::new(abi, "").by_crate;
+	// C++ has no std package to keep apart from.
+	let mut by_crate = Packages::new(abi, "", false).by_crate;
 	by_crate.remove(Packages::RT);
-	by_crate.remove(Packages::STD);
 	by_crate.into_iter().map(|(krate, (name, _))| (krate, name)).collect()
 }
 
 /// The Go for `abi`, whose header's contract is `contract`, as each file under `go/` by its
 /// path there, for the module path `module` of `go/`; or the names two items claim alike.
 pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &str) -> Result<Output, String> {
-	let set = Packages::new(abi, module);
+	let set = Packages::new(abi, module, true);
 	let types = abi.classes(|home| (home.krate.clone(), home.outside - 1), |_| false);
 	let mut locked = crate::lock::types(abi, &types);
 	let classes = classes(abi, &types);
