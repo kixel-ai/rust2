@@ -7,7 +7,6 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 # A spike: it only builds on the pinned nightly.
 publish = false
-# Links an rpath to rustc_driver on macOS.
 build = "../rpath.rs"
 
 [package.metadata.rust-analyzer]

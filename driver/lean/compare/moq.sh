@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Translate moq-net's route algebra, `Path`, and kio's `Instant` with rust2-lean, fail if the
-# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check it with Lean, then replay
-# native Rust's outcomes on it (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
+# translation differs from MoqNet.lean, MoqPattern.lean, and Kio.lean here, check the DeadHop.lean
+# proof, then replay native Rust's outcomes (moq_diff.rs, MoqDiff.lean): random cases at the algebra's
 # bounds, then every algebra call behind the route proof's checked-in vectors
 # (moq_vectors.rs).
 #
@@ -74,6 +74,17 @@ for module in MoqNet MoqPattern Kio; do
 	fi
 done
 
+# Check the proof before building the native Rust tests.
+(
+	cd "$work/out"
+	cp "$here/DeadHop.lean" .
+	export LEAN_PATH=.
+	for module in Rust Kio MoqPattern MoqNet; do
+		timed lean -o "$module.olean" "$module.lean"
+	done
+	timed lean -DwarningAsError=true DeadHop.lean
+)
+
 # Native Rust's outcomes, from tests in moq-net's route::tests, since what they call is
 # crate-private; the test profile keeps the overflow checks the translation keeps.
 cp "$here/moq_diff.rs" "$tests/lean_diff.rs"
@@ -97,9 +108,5 @@ unhook
 cd "$work/out"
 cp "$here/MoqDiff.lean" .
 export LEAN_PATH=.
-timed lean -o Rust.olean Rust.lean
-timed lean -o Kio.olean Kio.lean
-timed lean -o MoqPattern.olean MoqPattern.lean
-timed lean -o MoqNet.olean MoqNet.lean
 timed lean --run MoqDiff.lean cases.txt
 timed lean --run MoqDiff.lean vectors.txt

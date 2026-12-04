@@ -1504,10 +1504,13 @@ type Files = { readFile(path: URL): Promise<Uint8Array<ArrayBuffer>> };
  * The bytes or the response at `url`. Node's file system is found by
  * `process.getBuiltinModule`, a call no bundler follows, so a browser's bundle imports none.
  */
-function fetchUrl(url: URL): Promise<BufferSource | Response> {
+async function fetchUrl(url: URL): Promise<BufferSource | Response> {
 	const node = (globalThis as { process?: { getBuiltinModule?(id: string): unknown } }).process;
 	const files = url.protocol === "file:" ? (node?.getBuiltinModule?.("node:fs/promises") as Files | undefined) : undefined;
-	return files ? files.readFile(url) : fetch(url);
+	if (files) return files.readFile(url);
+	const response = await fetch(url);
+	if (!response.ok) throw new TypeError(`could not fetch ${url}: HTTP ${response.status}`);
+	return response;
 }
 
 /** What a binding's `load` passes: its C prefix and glue's namespace, its contract, std ABI, and target, and its imports. */

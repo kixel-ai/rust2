@@ -69,7 +69,8 @@ The web and React Native packages take `@rust2/std` as a peer dependency, which 
 itself ([The std packages](#the-std-packages)): the caller publishes its own packages alone, and the
 `npm` job refuses one whose `@rust2/std` npm does not serve yet.
 
-Releasing is pushing `<crate>-v<version>`, the crate's version, which the release checks.
+Releasing is pushing `<crate>-v<version>`, the crate's version. The generated workflow
+passes the tag as the builder's optional `tag` input, checked in `facts` before any target builds.
 Called without a tag, such as from a nightly, it runs everything up to publication.
 A release that failed while publishing is recovered with **Re-run failed jobs**, which keeps
 the run's successful build and its artifacts: each publishing job then finishes what the
@@ -93,12 +94,14 @@ a member of, whatever its package or `@file:JvmName`. The web package takes `web
 `wasm32-wasip1`, often the crate's own, which no Cargo fact says builds for the web, and
 `scope`; and an optional `web-check`, a
 TypeScript module importing the binding as `./web/<module>.ts` does beside an export,
-whose imports the consumer rewrites to the package's name. Its crate's version must be
-the release's. `features` and `example` apply to it when it is the crate's own; a web
-crate apart from it takes `web-features` and `web-example` instead. The React Native
-package takes `scope` alone, and a `react-native-check` is a TypeScript module importing
-the binding as `./react-native/<module>.ts` does beside an export, whose top-level await
-the consumer runs, and which prints through `console.log` and may end through
+whose imports the consumer rewrites to the package's name. The check runs on Node, Deno,
+Bun, and in Chrome's browser environment without a Node `process` global. To match a
+native transcript, pass each formatted line as one string to `console.log`. The web crate's
+version must match the release's. When `web-manifest-path` matches `manifest-path`, the web
+crate uses `features` and `example`. A separate crate takes `web-features` and `web-example`.
+The React Native package takes `scope` alone, and a `react-native-check` is a TypeScript
+module importing the binding as `./react-native/<module>.ts` does beside an export, whose
+top-level await the consumer runs, and which prints through `console.log` and may end through
 `process.exit`.
 Every check may instead name a directory holding the program as `check.py`, `check.c` or
 `check.cpp`, `check.kt`, `check.ts`, `check.swift`, `check.go`, or `check.dart`, beside the files it
@@ -146,8 +149,8 @@ the builder unpacks over its checkout before reading the checks.
    [crabx's pipeline](https://github.com/kixel-ai/crabx/blob/main/pipeline/README.md) builds), delocate for `macosx_11_0_arm64`, and delvewheel for
    `win_amd64`.
 
-   And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on any
-   target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
+   And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on a native
+   desktop target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
    and no Python package: its `pyproject.toml` names `rust2/backend.py`
    ([`backend.py`](backend.py), which writes the prebuilt wheels too) as its PEP 517
    backend, which runs `cargo rustc --locked --release` on the generated crate in
@@ -158,9 +161,9 @@ the builder unpacks over its checkout before reading the checks.
    from the crate's directory, without its components. The backend builds for
    `CARGO_BUILD_TARGET`, or else rustc's host, passed as `--target` over a cargo config's
    `build.target`; builds the `abi3t` extension on a free-threaded CPython, refusing one
-   before 3.15, and the `abi3` one otherwise; refuses a target the export lacks, and one whose architecture differs from the Python's, as an emulated x86_64
-   Python on arm64 would build; tags the wheel as pip names its platform, macOS's at the
-   deployment target it builds for, by default the target's oldest; and builds musl's
+   before 3.15, and the `abi3` one otherwise; requires the target to match Python's OS,
+   ABI, architecture, and pointer width before running Cargo; tags the wheel as pip names
+   its platform, macOS's at the deployment target it builds for, by default the target's oldest; and builds musl's
    library against a dynamic C runtime, as CPython links one, adding the flag to cargo's
    target rustflags, which cargo then reads in place of a config's `build.rustflags`.
 6. Swift: static libraries for macOS arm64 at macOS 13 and Mac Catalyst arm64 at iOS 16,
@@ -372,11 +375,12 @@ the builder unpacks over its checkout before reading the checks.
     beside them, `std/` holds the `@rust2/std` this rust2 holds, packed
     ([The std packages](#the-std-packages)). The example runs for `wasm32-wasip1` under Node's WASI,
     native Rust on the binding's target. A new npm project installs the tarball, as an
-    app would, with that `@rust2/std`, and the `web-check`, or else a `load()`, runs on Node, Deno, and Bun, and
-    bundled by Vite and by webpack into a browser's script that Node runs, each finding the
-    module where `load` looks by default; and `deno publish --dry-run` checks the JSR
-    package, its types against Deno's included, in a workspace whose `node_modules` holds that
-    `@rust2/std`, which Deno reads an `npm:` import from.
+    app would, with that `@rust2/std`, and the `web-check`, or else a `load()`, runs on Node, Deno,
+    and Bun, and in Vite and webpack production bundles served to headless Chrome over HTTP under a
+    subdirectory. Each bundle loads the Wasm from its default URL and reports that URL if
+    the asset is missing. `deno publish --dry-run` checks the JSR package's types against
+    Deno's included types, in a workspace whose `node_modules` holds that `@rust2/std`, which
+    Deno reads an `npm:` import from.
 14. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,

@@ -1674,7 +1674,7 @@ def api_items(api):
     """Each item of an export's api.json by how a changelog names it, with what it declares.
 
     Types are named, not indexed, so an item added elsewhere changes no other; docs and
-    source spans are no part of the API.
+    source spans and internal proofs are left out.
     """
     api = api["api"]
     targets = api["targets"]
@@ -1696,7 +1696,10 @@ def api_items(api):
                     return {key: [name("callbacks", inner[0]), *resolve(inner[1:])]}
                 if key == "Made" and isinstance(inner, dict) and isinstance(inner.get("object"), int):
                     return {key: {**resolve(inner), "object": name("objects", inner["object"])}}
-            return {k: resolve(v) for k, v in value.items() if k not in ("docs", "span", "methods")}
+                if key == "Field":
+                    return {key: {k: resolve(v) for k, v in inner.items() if k not in ("read", "unfrozen", "copy")}}
+            return {k: resolve(v) for k, v in value.items()
+                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes")}
         if isinstance(value, list):
             return [resolve(v) for v in value]
         return value
@@ -1708,6 +1711,9 @@ def api_items(api):
     for kind, label in KINDS.items():
         for i, item in enumerate(api[kind]):
             key = f"{accessor(item) if kind == 'functions' else label} `{name(kind, i)}`"
+            # Only word-sized opaque values use this proof to choose a public binding type.
+            if kind == "records" and (opaque := item.get("opaque")) and opaque["size"] > 8:
+                item = {**item, "opaque": {k: v for k, v in opaque.items() if k != "dense"}}
             items[key] = resolve(item)
             for method in item.get("methods", []) if kind != "functions" else []:
                 path = "::".join(method.get("shown") or method["path"])
@@ -1723,12 +1729,55 @@ def accessor(function):
     return "fn"
 
 
+def binding_renames(old, new):
+    """Describe new spellings for names with the same language and export key."""
+    def code(spelling):
+        # A Swift identifier can include its own backticks.
+        return f"`` {spelling} ``" if "`" in spelling else f"`{spelling}`"
+
+    def member(part):
+        kind, _, name = part.partition(" ")
+        return f"{kind} {code(name)}" if kind in ("as", "field", "variant", "member") else part
+
+    before, after = old.get("names", {}), new.get("names", {})
+    for language, previous in before.items():
+        current = after.get(language, {})
+        shared = previous.keys() & current.keys()
+        # The unsuffixed exception key aliases one of its native classes. Skip it
+        # if the old class name survives or its specific key reports the rename.
+        exception_aliases = {
+            (key.split(" / as ", 1)[0], names[key])
+            for names, keys in ((previous, shared), (current, current))
+            for key in keys
+            if key.startswith("error ") and " / as " in key
+        }
+        for key in shared:
+            old_name, new_name = previous[key], current[key]
+            if old_name == new_name or (key, old_name) in exception_aliases:
+                continue
+            owner, _, suffix = key.partition(" / ")
+            kind, _, path = owner.partition(" ")
+            if not path:
+                continue  # The C prefix is binding-wide metadata.
+            item = f"exception class for {code(path)}" if kind == "error" else f"{kind} {code(path)}"
+            if suffix == "omitted ":
+                suffix = "overload with all Rust parameters"
+            elif suffix.startswith("omitted "):
+                suffix = f"overload omitting Rust parameter indices {suffix.removeprefix('omitted ')} (zero-based)"
+            elif suffix:
+                suffix = " / ".join(member(part) for part in suffix.split(" / "))
+            if suffix:
+                item += f" / {suffix}"
+            yield f"{language} {item} from {code(old_name)} to {code(new_name)}"
+
+
 def changes(old, new, since):
     """A Markdown changelog of `new`'s API against `old`'s, both an export's api.json."""
     before, after = api_items(old), api_items(new)
     sections = [
         ("Removed", [k for k in before if k not in after]),
         ("Changed", [k for k in before if k in after and before[k] != after[k]]),
+        ("Renamed", list(binding_renames(old, new))),
         ("Added", [k for k in after if k not in before]),
     ]
     lost = [t for t in old["api"]["targets"] if t not in new["api"]["targets"]]
@@ -3941,10 +3990,13 @@ def check_program(check, name, binding="web"):
     return text
 
 
-def consume_web(dist, check, native):
+def consume_web(dist, check, native, chrome):
     """Install the npm tarball into a new project, as an app would, and run the check, or else
-    a load, on Node, Deno, and Bun, and bundled by Vite and by webpack; and check the JSR
-    package as publishing it would."""
+    a load, on Node, Deno, and Bun and in Vite and webpack's bundles over HTTP; and check
+    the JSR package as publishing it would."""
+    executable = shutil.which(chrome)
+    if not executable:
+        raise SystemExit(f"Chrome executable {chrome!r} not found; pass --chrome with its path")
     dist = Path(dist).resolve()
     tarballs = list(dist.glob("*.tgz"))
     if len(tarballs) != 1:
@@ -3969,34 +4021,49 @@ def consume_web(dist, check, native):
         # The binding's `@rust2/std` its build packed, which a registry may not hold yet.
         manifest = {"type": "module", "private": True,
                     "dependencies": {name: f"file:{tarballs[0]}", STD_NAME: f"file:{std}"},
-                    "devDependencies": BUNDLERS}
+                    "devDependencies": {**BUNDLERS, "playwright-core": "1.65.2"}}
         (clean / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=clean, capture_output=True)
-        # The bundles target the browser, whose `document` Vite's preload polyfill reads;
-        # each runs on Node from where the bundler wrote it, a relative base reaching its module.
-        (clean / "index.html").write_text('<!doctype html><script type="module" src="./check.ts"></script>\n', encoding="utf-8")
+        # The default load and the optional check each get a fresh page and binding instance.
+        (clean / "browser.js").write_text(f'''import {{ load }} from {json.dumps(name)};
+try {{
+    if ("process" in globalThis) throw new Error("the browser page has a process shim");
+    if (new URLSearchParams(location.search).has("check")) await import("./check.ts");
+    else await load();
+    globalThis.rust2ConsumerResult = {{ error: null }};
+}} catch (error) {{
+    globalThis.rust2ConsumerResult = {{ error: error?.stack ?? String(error) }};
+}}
+''', encoding="utf-8")
+        html = '<!doctype html><meta charset="utf-8"><script type="module" src="./{}"></script>\n'
+        (clean / "index.html").write_text(html.format("browser.js"), encoding="utf-8")
+        # Even a small binding must load its Wasm as an HTTP asset.
         (clean / "vite.config.js").write_text(
-            'export default { base: "./", build: { target: "es2024", modulePreload: { polyfill: false } } };\n', encoding="utf-8")
+            'export default { base: "./", build: { target: "es2024", assetsInlineLimit: 0 } };\n', encoding="utf-8")
         # webpack reads the check's TypeScript through Node's own type stripping, as Node runs it.
         (clean / "strip-types.cjs").write_text(
             'module.exports = (source) => require("node:module").stripTypeScriptTypes(source);\n', encoding="utf-8")
         (clean / "webpack.config.js").write_text(
-            'export default { mode: "production", entry: "./check.ts", target: ["web", "es2024"],'
-            r' module: { rules: [{ test: /\.ts$/, exclude: /node_modules/, loader: new URL("./strip-types.cjs", import.meta.url).pathname }] },'
+            'import { fileURLToPath } from "node:url";\n'
+            'export default { mode: "production", entry: "./browser.js", target: ["web", "es2024"],'
+            r' module: { rules: [{ test: /\.ts$/, exclude: /node_modules/, loader: fileURLToPath(new URL("./strip-types.cjs", import.meta.url)) }] },'
             ' experiments: { outputModule: true },'
-            ' output: { module: true, path: new URL("./webpack", import.meta.url).pathname, filename: "check.js" } };\n',
+            ' output: { module: true, path: fileURLToPath(new URL("./webpack", import.meta.url)), filename: "browser.js" } };\n',
             encoding="utf-8")
         run("npx", "--no-install", "vite", "build", "--logLevel", "warn", cwd=clean, capture_output=True)
         run("npx", "--no-install", "webpack", "--no-stats", cwd=clean, capture_output=True)
-        bundled = list((clean / "dist" / "assets").glob("*.js"))
-        if len(bundled) != 1:
-            raise SystemExit(f"Vite wrote {len(bundled)} scripts")
+        (clean / "webpack" / "index.html").write_text(html.format("browser.js"), encoding="utf-8")
+        browser_script = clean / "web-consumer.mjs"
+        shutil.copyfile(Path(__file__).with_name(browser_script.name), browser_script)
+        browser = run("node", browser_script, Path(executable).absolute(), *(["--check"] if check else []),
+                      cwd=clean, capture_output=True)
+        if expected is not None:
+            for consumer, transcript in json.loads(browser.stdout).items():
+                compare(expected, transcript.encode("utf-8"), f"{consumer}'s installed package")
         consumers = {
             "Node": ["node", "check.ts"],
             "Deno": ["deno", "run", "--allow-read", "--allow-env", "check.ts"],
             "Bun": ["bun", "check.ts"],
-            "Vite": ["node", bundled[0]],
-            "webpack": ["node", "webpack/check.js"],
         }
         # JSR's own checks of the TypeScript package, its types against Deno's included, in a
         # workspace whose node_modules, which Deno reads its `npm:` imports from, holds the
@@ -4590,6 +4657,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("facts", help="print the package's Cargo facts as GitHub outputs")
     p.add_argument("--manifest-path", required=True)
+    p.add_argument("--tag", default="", help="require this release tag to name the package and its Cargo version")
     for name, helptext in (("api", "stage each target's API on this host"),
                            ("export", "export the binding of every staged target"),
                            ("build", "build this host's wheels, C archives, and Apple, Go, Dart, and Kotlin libraries")):
@@ -4633,6 +4701,7 @@ def main():
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-web", help="run a check program, or a load, on the installed npm package")
     p.add_argument("--dist", required=True, help="what `web` wrote")
+    p.add_argument("--chrome", default="google-chrome", help="path or command name of the installed Chrome")
     p.add_argument("--check")
     p.add_argument("--native")
     p = sub.add_parser("react-native", help="write React Native's npm package around its libraries, and pack it")
@@ -4748,9 +4817,11 @@ def main():
 
     if args.command == "facts":
         info = facts(args.manifest_path)
+        tag = f"{info['name']}-v{info['version']}"
+        if args.tag and args.tag != tag:
+            raise SystemExit(f"release tag {args.tag!r} does not match {tag!r}: check Cargo.toml before tagging")
         lines = [f"{key}={info[key]}" for key in ("name", "version", "lib")]
-        lines += [f"module={pascal(info['lib'])}", f"tag={info['name']}-v{info['version']}",
-                  f"examples={json.dumps(info['examples'])}"]
+        lines += [f"module={pascal(info['lib'])}", f"tag={tag}", f"examples={json.dumps(info['examples'])}"]
         print("\n".join(lines))
     elif args.command == "api":
         stage_api(args)
@@ -4776,7 +4847,7 @@ def main():
         std = std_package(args.out)
         report_sizes(f"{STD_NAME} npm package", [std], "npm")
     elif args.command == "consume-web":
-        consume_web(args.dist, args.check, args.native)
+        consume_web(args.dist, args.check, args.native, args.chrome)
     elif args.command == "react-native":
         pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
