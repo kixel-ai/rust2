@@ -2182,7 +2182,12 @@ impl<'a> Header<'a> {
 	fn closure(&self, f: &str, local: &str, closure: &Closure, (c_lent, c_ret): (&[Ty], &Ty)) -> String {
 		let d = self.d();
 		let c_params: Vec<String> = std::iter::once("void *data_".to_string())
-			.chain(c_lent.iter().enumerate().map(|(k, ty)| decl(self.abi, ty, &format!("p{k}_"))))
+			.chain(
+				c_lent
+					.iter()
+					.enumerate()
+					.map(|(k, ty)| decl(self.abi, ty, &format!("p{k}_"))),
+			)
 			.collect();
 		// A kept closure is Rust's own copy, and one lent for the call the caller's.
 		let data = match closure.kept {
