@@ -5711,8 +5711,9 @@ fn go_package_names() {
 }
 
 /// A checkout at another path, with the export beside it as before, exports the same
-/// bytes: the crate's version hashes its manifest, which names the facade and its sibling
-/// crates relative to the export, and cargo hashes that version into every symbol.
+/// bytes: the crate's version hashes its manifest, which names the facade, its sibling
+/// crates, and the runtime `RUST2_STD` patches in relative to the export, and cargo hashes
+/// that version into every symbol.
 #[test]
 fn export_is_relocatable() {
 	let files = [
@@ -5731,7 +5732,28 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		let out = scratch_export(&checkout, &["under"], &[]);
+		// The checkout's own runtime, which moves with it, as each of CI's builds has its own.
+		let std = checkout.join("std");
+		std::fs::create_dir_all(&std).unwrap();
+		for entry in std::fs::read_dir(manifest_dir().join("runtime").join("std")).unwrap() {
+			let path = entry.unwrap().path();
+			if path.is_file() {
+				step::write(&std.join(path.file_name().unwrap()), std::fs::read(&path).unwrap());
+			}
+		}
+		let checkout = checkout.canonicalize().unwrap();
+		let out = checkout.join("out");
+		package_step(&checkout, &out, &["under", "std"], |step| {
+			step.update(
+				rust2_ffi()
+					.arg("--manifest-path")
+					.arg(checkout.join("Cargo.toml"))
+					.arg("--out")
+					.arg(&out)
+					.env("RUST2_STD", checkout.join("std"))
+					.env("CARGO_TARGET_DIR", checkout.join("build")),
+			)
+		});
 		let mut found = std::collections::BTreeMap::new();
 		let mut dirs = vec![out.clone()];
 		while let Some(dir) = dirs.pop() {
@@ -5754,6 +5776,7 @@ fn export_is_relocatable() {
 	let far = export(root.join("far/deeper/still"));
 	let manifest = String::from_utf8(near[Path::new("Cargo.toml")].clone()).unwrap();
 	assert!(manifest.contains("path = \"..\""), "{manifest}");
+	assert!(manifest.contains("path = \"../std\""), "{manifest}");
 	assert!(
 		near.keys().eq(far.keys()) && near == far,
 		"an export at another path differs: {:?}",
