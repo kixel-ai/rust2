@@ -143,6 +143,7 @@ class SelectTests(unittest.TestCase):
             "driver/pub/tests/audit.rs",
             "driver/pub/README.md",
             "ffi/tests/new.rs",
+            "ts/fixtures/codec/examples/new.rs",
             "ts/fixtures/lang/args/src/lib.rs",
         ):
             with self.subTest(path=path):

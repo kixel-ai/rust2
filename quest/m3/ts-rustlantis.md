@@ -9,8 +9,8 @@ filtered out. A report lists which MIR constructs the differential fixtures cove
 ## Plan
 
 Decided with the maintainer on 2026-11-18, in the per-language audit: ✅ kept, in m3 under
-the gate rule (rejected: dropping it). It tests the control-flow structuring and temporary
-folding in `driver/src/cfg.rs`.
+the gate rule (rejected: dropping it). It tests the control-flow structuring in
+`driver/src/cfg.rs` and rust2-ts's temporary folding in `ts/src/lower/mir/`.
 
 Public API: none.
 
