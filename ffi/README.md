@@ -655,7 +655,8 @@ ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#
 items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
-in. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
+in, named relative to the export like any other path, so two checkouts write the same
+manifest and an sdist bundles the runtime. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
 its export may build from another checkout.
 
 ## Every binding

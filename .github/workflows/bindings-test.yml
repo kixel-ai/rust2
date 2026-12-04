@@ -41,6 +41,8 @@ jobs:
     uses: ./.github/workflows/bindings.yml
     with:
       size-limit-percent: ${{ inputs.size-limit-percent }}
+      # This checkout's runtime, which a branch bumping it publishes only once it merges.
+      checkout-std: true
       manifest-path: ffi/fixtures/api/Cargo.toml
       features: doubled
       example: transcript
@@ -69,6 +71,7 @@ jobs:
     uses: ./.github/workflows/bindings.yml
     with:
       size-limit-percent: ${{ inputs.size-limit-percent }}
+      checkout-std: true
       manifest-path: ffi/.work/moq-ffi/Cargo.toml
       python-check: ffi/moq/moq.py
       swift-check: ffi/moq/moq.swift
