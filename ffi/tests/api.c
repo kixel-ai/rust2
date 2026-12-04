@@ -1893,6 +1893,8 @@ static int lent_future(void) {
 			failed = 1;
 			break;
 		}
+		/* Each finishes on its third poll. */
+		poll_meter(&one);
 		poll_meter(&one);
 		if (elsewhere_run(poll_meter, &both) || both.poll != STD_POLL_PENDING || one.poll != STD_POLL_PENDING) {
 			fprintf(stderr, "futures on lent meters finished at once\n");
