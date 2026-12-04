@@ -31,8 +31,15 @@ Decided 2026-12-04 (maintainer, on the [spike](/bench/ffi/refs.md) in [kixel-ai/
 
 Decided 2026-12-04, round 2 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421236525) and its [addendum](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421239740)):
 
-- ✅ A borrowing struct with drop glue lends its items through its life lock: shared for a `Sync` referent and on one thread or exclusively otherwise, closing it neither bumps the root's epoch nor clears `LENT_MUT`, and the fallback to the root is atomic with its close (rejected: refusing such structs; a loud runtime limit).
+- ✅ A borrowing struct with drop glue lends its items through its life lock: shared for a `Sync` referent and on one thread or exclusively otherwise, closing it neither bumps the root's epoch nor clears `LENT_MUT`, and the fallback to the root is atomic with its close, which round 3 moves to the counted hold's release (rejected: refusing such structs; a loud runtime limit).
 - ✅ One uniform four-word `std_ref` (`ptr`, `len`, `node`, `epoch_and_kind`) with one 63-bit epoch bumped on invalidation and node reuse, and join nodes reclaimed under atomic ownership or a refcount (rejected: a separate `std_slice_ref`; separate generation and epoch fields).
 - ✅ Rust's own `Send` for every borrowing struct, superseding round 1's `Send` modulo the lender; a `!Send` one lives on its home thread through `_homed` dispatch (rejected: `Send` modulo the lender; MIR provenance; a std-iterator list).
 - ✅ Automatic copying stays for sized `Copy + 'static` types only, documenting address identity as its one observable difference; a `Copy` type holding a borrow is a `Ref` (rejected: a strict `Ref` for every borrow).
 - ✅ `&T` / `&mut T` parameters take strictly `Ref<T>` / `RefMut<T>` in every binding via `.as_ref()` / `.as_mut()` and `std.Str.as_ref()`, while owned `T`, `Ref<T>`, and `RefMut<T>` receivers auto-ref (rejected: TS/Python unions, Go/Dart interfaces, Kotlin/Swift/C# overloads).
+
+Decided 2026-12-04, round 3 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421616851)):
+
+- ✅ A `&T` / `&mut T` parameter of a record, bytes, or a list is a strict `Ref<T>` / `RefMut<T>` too: `.as_ref()` / `.as_mut()` copies the native value once into a Rust-owned value with a node, reusable across calls, which the caller frees; a returned `Ref` passes on with no copy, and `&mut` mutates the Rust-side value with no implicit write-back (rejected: passing native values directly with copy-in and write-back).
+- ✅ A `Ref` of a `!Sync` referent stays on the thread that made it, through `_homed` dispatch (rejected: provenance-based thread hops; refusal).
+- ✅ A borrowing struct's hold is counted by the struct and each item with drop glue of its own, released after the last drops, so round 2's atomic fallback happens at the hold's release (rejected: refusing such items).
+- ✅ `std.Str` gets a node like any owned handle, so a returned borrow of a `&str` parameter names it and fails with `Outlived` after release, superseding round 2's call-scoped null-lender `std_ref` for it (rejected: refusing such exports).

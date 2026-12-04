@@ -88,15 +88,17 @@ through that hold instead of locking the root again, so Rust's
   and on one thread or exclusively for one that is not, so two `Ref<Cell<u32>>` items, or
   an item and `it.next()`, cannot race across threads. A `RefMut` item's own node still
   locks exclusively, so passing one `RefMut` as both arguments of `swap(a, a)` fails.
-  Whether a `Ref` of a `!Sync` referent must also stay on the thread that made it, since
-  two lenders' locks cannot guard one aliased referent, is open in the PR's `## Waiting`.
+  An item that is a `Ref` of a `!Sync` referent also stays on the thread that made it,
+  as any such `Ref` does (answer 1).
 - **Closing keeps the epoch.** Releasing the life lock neither bumps the root's epoch nor
   clears `LENT_MUT`, so `let a = it.next(); drop(it); use(a);` works until the root itself
   is next used.
-- **Atomic handoff.** An item falls back from the struct's hold to locking the root
-  directly in one atomic step with the struct's close, so no item runs during the struct's
-  `Drop`. The loom model below covers it. How items that have drop glue themselves, such
-  as guards, hold the root once the struct has closed is open in the PR's `## Waiting`.
+- **Atomic handoff.** The hold is counted: the struct and each item with drop glue of
+  its own, such as a guard whose `Drop` writes its element, keep it, and it is released
+  only once the last of them drops. Until then every item borrows through it, so two
+  guards outliving their iterator never contend for the root. An item falls back to
+  locking the root directly in one atomic step with the hold's release, so no item runs
+  during the struct's `Drop` or an item's. The loom model below covers it.
 
 Such a struct, unlike a `Ref`, holds a lock between calls, so a binding whose collector finalizes it late keeps its lender locked until then,
 and a caller closes it deterministically (`use`, `with`, `defer`) to free the lender at once.
@@ -161,10 +163,17 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    table above says, a call through it holds its roots exclusively for that call alone and
    ends no sibling, and a direct use during it fails with `Exclusive` without ending it. A
    `Ref` or `RefMut` holds no lock between calls, so a collector that finalizes one late,
-   or never, leaks no lock, and none needs a free. A value that is not `Sync` is held on
+   or never, leaks no lock, and none needs a free but one `.as_ref()` made from a native
+   value, which owns its copy (answer 2). An owned value that is not `Sync` is held on
    the calling thread for each call alone, so Go's goroutines, Dart's and Node's acting
    threads (`rust2_std::thread`), and any thread hop between calls work, while two threads
    inside calls at once fail with `Thread`; a `RefMut`'s exclusive lock needs only `Send`.
+   A `Ref` of a `!Sync` referent is `!Send` in Rust, though, and stays on the thread that
+   made it, recorded in a node of its own as a `RefMut`'s is: a use from another thread
+   runs there through `_homed` dispatch, or fails with `Thread` on a thread the caller
+   owns. Its lender's lock cannot stand in, since two lenders may lend one aliased
+   referent, as two objects returning one leaked `&'static Cell<u32>` do. Such a node
+   costs only `Cell`- and `RefCell`-holding referents.
    What the implementation must still prove:
    - **Reclaiming nodes.** A `RefMut` or join node is dead once a lender moved on; the
      runtime frees it to a free list then. Its state word's one 63-bit epoch is bumped on
@@ -202,7 +211,17 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      passes an owned object through `.as_ref()` or `.as_mut()`, as C passes `<T>_as_ref`;
      a `RefMut<T>` to a `&T` parameter through its own `.as_ref()`, Rust's reborrow `&*m`,
      which keeps its lender and epoch; and text through `std.Str`'s `.as_ref()`. In C,
-     both are one `std_ref` type. One
+     both are one `std_ref` type.
+   - A record, bytes, or a list, which cross as the language's own values, take the same
+     strict `Ref<T>` or `RefMut<T>`: its `.as_ref()` or `.as_mut()` copies the native
+     value once into a Rust-owned value with a node, which the caller frees with `close`
+     or a finalizer, as it does a handle. That `Ref` may be passed to any number of calls,
+     and a `Ref` Rust returned passes to the next call with no copy. A `&mut T` mutates
+     the Rust-side value, which the caller reads back explicitly, such as with
+     `.clone()` or `.to_vec()`: nothing is written back implicitly. A one-off call
+     therefore allocates, the accepted cost of one rule for every `&T`. A native list's
+     `.as_mut()` makes exactly [mut-containers](/quest/m1/ffi-rs/mut-containers.md)'s
+     `std.Vec<T>`. One
      signature per method avoids the `3^k` overloads of accepting three forms in each of
      `k` borrowed parameters, and keeps Go's value `Ref`s off the heap, where an interface
      would move them.
@@ -213,10 +232,10 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      owned object makes one with a null lender: the pointer is the handle itself, checked
      as the handle on each call, so it lives exactly as the handle does: after `_drop` a
      call fails with `STD_STATUS_MOVED`, and after `_free` it dangles as the handle does.
-     [`std.Str`](/quest/m1/ffi-rs/check-once.md) passes a `&str` parameter a call-scoped
-     null-lender `std_ref` of its pointer and length the same way. What lender a returned
-     borrow of that `&str` names, as in `fn echo(s: &str) -> &str`, is open in the PR's
-     `## Waiting`.
+     [`std.Str`](/quest/m1/ffi-rs/check-once.md) has a node like any owned handle, so
+     its `.as_ref()` passes its pointer and length with that node and epoch, and a
+     returned borrow of the `&str`, as in `fn echo(s: &str) -> &str`, names it and fails
+     with `Outlived` once the `std.Str` is released.
    - `.clone()` exists on a `Ref<T>` only where `T: Clone`, runs Rust's `Clone`, and
      returns an owned `T`: a record's native value or an object's handle. A `Ref<Record>`
      reads a `Copy + 'static` field as its value and any other as a `Ref` of it.
@@ -226,10 +245,9 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      copy apart: an export comparing two `&u32` with `ptr::eq` sees two places where
      Rust's caller may have passed one, the one observable difference this rule accepts.
      A `Copy` type holding a borrow, such as `struct View<'a>(&'a Foo)`, is a `Ref`, since
-     its copy would carry an unchecked borrow. Whether a `&mut T` of a `Copy + 'static`
-     type, or a `&T` or `&mut T` of a record, bytes, or list that crosses as a native
-     value, keeps today's copy (written back for `&mut` in a sync call whose borrow does
-     not escape) is open in the PR's `## Waiting`.
+     its copy would carry an unchecked borrow. The copy is for `&T` alone: a `&mut T` of
+     a `Copy + 'static` type is a `RefMut<T>`, made with `.as_mut()` as a native value's
+     is, and written back by nothing.
    - Because a `Ref` is a value, one may sit inside what a call returns, such as
      `Option<(&A, &B)>` or `Vec<&T>`, which today's lent handles refuse.
    - Text, bytes, and slices are strict `Ref`s: `str` and `[T]` are not `Copy`, even of a
@@ -340,7 +358,8 @@ The maintainer settled round 2, raised by the first review, in
 and its [addendum](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421239740):
 
 1. A borrowing struct's items borrow through its life lock, under the three invariants in
-   "Borrowing structs" (rejected: refusing such structs; a loud runtime limit).
+   "Borrowing structs" (rejected: refusing such structs; a loud runtime limit). Round 3's
+   decision 3 moves the fallback from the struct's close to the counted hold's release.
 2. One uniform four-word `std_ref` (`ptr`, `len`, `node`, `epoch_and_kind`) with one
    63-bit epoch bumped on invalidation and reuse, and join nodes reclaimed atomically
    (rejected: a separate `std_slice_ref`; separate generation and epoch fields).
@@ -351,3 +370,19 @@ and its [addendum](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421
 5. `&T` and `&mut T` parameters are strict `Ref` / `RefMut` in every binding, passed
    through `.as_ref()` / `.as_mut()` and `std.Str.as_ref()`, while receivers auto-ref
    (rejected: unions, interfaces, overloads, and implicit conversions).
+
+The maintainer settled round 3, raised by the second review, in
+[kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421616851):
+
+1. A `&T` / `&mut T` parameter of a record, bytes, or a list is a strict `Ref` / `RefMut`
+   too, made once by `.as_ref()` / `.as_mut()` copying into a Rust-owned value with a
+   node that the caller frees, with no implicit write-back (rejected: passing native
+   values directly with copy-in and write-back).
+2. A `Ref` of a `!Sync` referent stays on the thread that made it, through `_homed`
+   dispatch (rejected: provenance-based thread hops; refusal).
+3. A borrowing struct's hold is counted, kept by the struct and each item with drop glue
+   of its own, and released after the last drops, which moves the atomic fallback from
+   the struct's close to the hold's release (rejected: refusing such items).
+4. `std.Str` has a node like any owned handle, so a returned borrow of a `&str` parameter
+   names it (rejected: refusing such exports). This supersedes round 2's call-scoped
+   null-lender `std_ref` for `std.Str`.
