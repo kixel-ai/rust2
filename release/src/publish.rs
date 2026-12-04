@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::archive;
 use crate::git::{self, git};
 use crate::index::{self, Entry, Index};
 use crate::workspace::{Crate, Workspace};
@@ -62,6 +63,10 @@ pub fn publish(options: Options) -> Result<()> {
 	let workspace = Workspace::load(Some(&manifest))?;
 	let tags = remote_tags(&root)?;
 
+	// A version on the index belongs to this batch only if its archive was packaged from the
+	// release commit; any other is another batch's.
+	let cache = here.target_dir.join("rust2-release/crates");
+	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
 	let mut steps = Vec::new();
 	for krate in order(&workspace)? {
 		let tag = format!("{}-v{}", krate.name, krate.version);
@@ -70,23 +75,37 @@ pub fn publish(options: Options) -> Result<()> {
 			.versions(&krate.name)
 			.with_context(|| format!("looking up {} in the index", krate.name))?;
 		let uploaded = entries.iter().find(|e| e.vers == krate.version);
-		match (tags.get(&tag), uploaded) {
-			// Released by another commit's batch.
-			(Some(sha), Some(_)) if *sha != commit => continue,
-			(Some(sha), None) if *sha != commit => {
-				bail!("tag {tag} points at {sha}, not the release commit {commit}, but {tag} is not on the index")
+		let tagged = tags.get(&tag);
+		if let Some(entry) = uploaded {
+			let archive = archive::fetch(options.index, &cache, &krate.name, entry)?;
+			match shipped_from(&archive).with_context(|| format!("reading {tag}'s archive"))? {
+				Some(from) if from == commit => {}
+				Some(from) => match tagged {
+					None => bail!(
+						"{} {} is on the index but untagged, and was published from {from}, not {commit}: publish --commit {from}",
+						krate.name,
+						krate.version
+					),
+					Some(sha) if *sha == commit => {
+						bail!("tag {tag} points at the release commit {commit}, but {tag} was published from {from}")
+					}
+					Some(_) => continue,
+				},
+				None => {
+					if tagged.is_none() {
+						eprintln!(
+							"warning: {} {} is on the index but untagged, and its archive names no clean commit; tag it by hand",
+							krate.name, krate.version
+						);
+					}
+					continue;
+				}
 			}
-			(None, Some(entry)) => {
-				let archive = options.index.download(&krate.name, entry)?;
-				let from = shipped_from(&archive).with_context(|| format!("reading {tag}'s archive"))?;
-				ensure!(
-					from == commit,
-					"{} {} is on the index but untagged, and was published from {from}, not {commit}: publish --commit {from}",
-					krate.name,
-					krate.version
-				);
-			}
-			_ => {}
+		}
+		if let Some(sha) = tagged
+			&& *sha != commit
+		{
+			bail!("tag {tag} points at {sha}, not the release commit {commit} that {tag} is published from");
 		}
 		steps.push(Step {
 			upload: uploaded.is_none(),
@@ -120,11 +139,19 @@ pub fn publish(options: Options) -> Result<()> {
 			.context("the index's config.json names no api to publish to")?;
 		let oidc = Oidc::from_env();
 		for step in steps.iter().filter(|s| s.upload) {
-			ensure!(
-				oidc.is_some() || (step.entries.is_empty() && std::env::var_os("CARGO_REGISTRY_TOKEN").is_some()),
-				"publishing {} needs GitHub Actions OIDC (`permissions: id-token: write`); CARGO_REGISTRY_TOKEN publishes only a crate's first version",
-				step.tag
-			);
+			if step.entries.is_empty() {
+				ensure!(
+					std::env::var_os("CARGO_REGISTRY_TOKEN").is_some(),
+					"publishing {}, a crate's first version, needs CARGO_REGISTRY_TOKEN: Trusted Publishing is configured only for a crate that exists",
+					step.tag
+				);
+			} else {
+				ensure!(
+					oidc.is_some(),
+					"publishing {} needs GitHub Actions OIDC (`permissions: id-token: write`); CARGO_REGISTRY_TOKEN publishes only a crate's first version",
+					step.tag
+				);
+			}
 		}
 		registry = Some(Registry {
 			url: url.to_string(),
@@ -146,12 +173,33 @@ pub fn publish(options: Options) -> Result<()> {
 			push_tag(&root, &step.tag, &commit)?;
 			eprintln!("tagged {} at {commit}", step.tag);
 		}
+		// The checkout gets the tag too, so planning there finds this release.
+		git(
+			&root,
+			&[
+				"fetch",
+				"--quiet",
+				"--no-tags",
+				"origin",
+				&format!("refs/tags/{0}:refs/tags/{0}", step.tag),
+			],
+		)
+		.with_context(|| {
+			format!(
+				"fetching tag {}; a local tag of that name may point elsewhere",
+				step.tag
+			)
+		})?;
 		if !github.release_exists(&step.tag)? {
 			// Notes span the crate's own previous release, not whichever crate released last.
-			let previous = index::latest(&step.entries)
-				.filter(|e| e.vers < step.krate.version)
-				.map(|e| format!("{name}-v{}", e.vers))
-				.filter(|t| tags.contains_key(t));
+			let previous = step
+				.entries
+				.iter()
+				.filter(|e| !e.yanked && e.vers.pre.is_empty() && e.vers < step.krate.version)
+				.map(|e| (e.vers.clone(), format!("{name}-v{}", e.vers)))
+				.filter(|(_, t)| tags.contains_key(t))
+				.max()
+				.map(|(_, t)| t);
 			github.create_release(&step.tag, previous.as_deref(), notes.as_deref())?;
 			eprintln!("released {}", step.tag);
 		}
@@ -182,8 +230,8 @@ fn order(workspace: &Workspace) -> Result<Vec<&Crate>> {
 	Ok(order)
 }
 
-/// The commit an archive's `.cargo_vcs_info.json` says it was packaged from.
-fn shipped_from(archive: &[u8]) -> Result<String> {
+/// The commit an archive's `.cargo_vcs_info.json` says it was packaged from, if clean.
+fn shipped_from(archive: &[u8]) -> Result<Option<String>> {
 	let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
 	for entry in tar.entries()? {
 		let entry = entry?;
@@ -194,16 +242,12 @@ fn shipped_from(archive: &[u8]) -> Result<String> {
 		let mut text = String::new();
 		entry.take(1 << 20).read_to_string(&mut text)?;
 		let info: serde_json::Value = serde_json::from_str(&text)?;
-		ensure!(
-			info["git"]["dirty"] != true,
-			"it was packaged from a dirty tree, so no commit identifies it"
-		);
-		return info["git"]["sha1"]
-			.as_str()
-			.map(str::to_string)
-			.context(".cargo_vcs_info.json names no commit");
+		if info["git"]["dirty"] == true {
+			return Ok(None);
+		}
+		return Ok(info["git"]["sha1"].as_str().map(str::to_string));
 	}
-	bail!("it has no .cargo_vcs_info.json, so no commit identifies it")
+	Ok(None)
 }
 
 /// Where the release commit is checked out.
@@ -423,18 +467,17 @@ impl Registry {
 	/// `cargo publish` the step's crate from the release checkout with a fresh token.
 	fn upload(&self, step: &Step, manifest: &Path, target_dir: &Path) -> Result<()> {
 		let (token, revoke) = match &self.oidc {
-			// A crate's first version publishes with CARGO_REGISTRY_TOKEN when set, since Trusted
-			// Publishing can only be configured for a crate that exists.
-			Some(_) if step.entries.is_empty() && std::env::var_os("CARGO_REGISTRY_TOKEN").is_some() => {
-				(std::env::var("CARGO_REGISTRY_TOKEN")?, false)
-			}
+			// Trusted Publishing is configured only for a crate that exists.
+			_ if step.entries.is_empty() => (std::env::var("CARGO_REGISTRY_TOKEN")?, false),
 			Some(oidc) => (self.exchange(oidc)?, true),
-			None => (std::env::var("CARGO_REGISTRY_TOKEN")?, false),
+			None => bail!("publishing {} needs GitHub Actions OIDC", step.tag),
 		};
 		let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 		cargo
 			.args(["publish", "--locked", "-p", &step.krate.name, "--manifest-path"])
 			.arg(manifest)
+			// From the release checkout, so its own `.cargo/config.toml` and toolchain apply.
+			.current_dir(manifest.parent().expect("a manifest has a directory"))
 			.stdout(Stdio::from(std::io::stderr()));
 		if std::env::var_os("CARGO_TARGET_DIR").is_none() {
 			// A worktree checkout builds into the workspace's own target directory, warm.

@@ -106,7 +106,7 @@ pub fn load(index: &Index, cache: &Path, published: &[(String, Entry)]) -> Resul
 }
 
 /// The archive from the cache, or from the index into the cache, verified either way.
-fn fetch(index: &Index, cache: &Path, name: &str, entry: &Entry) -> Result<Vec<u8>> {
+pub fn fetch(index: &Index, cache: &Path, name: &str, entry: &Entry) -> Result<Vec<u8>> {
 	let path = cache.join(format!("{name}-{}-{}.crate", entry.vers, entry.cksum));
 	if let Ok(bytes) = std::fs::read(&path)
 		&& index::verify(&bytes, &entry.cksum).is_ok()

@@ -36,7 +36,7 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		return Ok(plan);
 	}
 	let snapshot = Snapshot::take(&git::toplevel(&workspace.root)?)?;
-	if let Err(e) = apply(&workspace, &bumps, &release) {
+	if let Err(e) = apply(&workspace, &mut bumps, &release) {
 		return Err(match snapshot.restore() {
 			Ok(()) => e.context("bump failed and restored every file"),
 			Err(restore) => e.context(format!("bump failed, and restoring the tree failed too: {restore:#}")),
@@ -45,23 +45,28 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	Ok(plan)
 }
 
-fn apply(workspace: &Workspace, bumps: &Bumps, release: &[String]) -> Result<()> {
+fn apply(workspace: &Workspace, bumps: &mut Bumps, release: &[String]) -> Result<()> {
 	let edited = edit_manifests(workspace, bumps)?;
-	edit_lock(&workspace.root.join("Cargo.lock"), bumps)?;
+	update_lock(workspace, bumps)?;
 	if edited && let Some(hook) = &workspace.config.post_bump {
 		run(Command::new(&hook[0]).args(&hook[1..]).current_dir(&workspace.root))
 			.context("[workspace.metadata.release] post-bump failed")?;
 	}
 	// Packaging the batch together resolves each crate's unpublished siblings from Cargo's
 	// local overlay rather than crates.io. The bump itself is uncommitted, hence `--allow-dirty`.
-	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-	cargo
-		.args(["package", "--locked", "--allow-dirty", "--manifest-path"])
-		.arg(workspace.root.join("Cargo.toml"));
+	let mut cargo = cargo(workspace);
+	cargo.args(["package", "--locked", "--allow-dirty"]);
 	for name in release {
 		cargo.args(["-p", name]);
 	}
 	run(&mut cargo).context("cargo package failed")
+}
+
+/// Cargo on the workspace, run from its root so its own `.cargo/config.toml` and toolchain apply.
+fn cargo(workspace: &Workspace) -> Command {
+	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+	cargo.current_dir(&workspace.root);
+	cargo
 }
 
 /// Run `command`, its stdout on stderr so `--json` output stays clean.
@@ -75,8 +80,9 @@ fn run(command: &mut Command) -> Result<()> {
 }
 
 /// Set each bumped crate's version and raise every path requirement on it that rejects its next
-/// version, returning whether any manifest changed.
-fn edit_manifests(workspace: &Workspace, bumps: &Bumps) -> Result<bool> {
+/// version, returning whether any manifest changed. A moved `[workspace.package] version` moves
+/// every crate inheriting it, published or not, so each joins `bumps`.
+fn edit_manifests(workspace: &Workspace, bumps: &mut Bumps) -> Result<bool> {
 	let root = workspace.root.join("Cargo.toml");
 	let mut docs: BTreeMap<PathBuf, (String, DocumentMut)> = BTreeMap::new();
 	for path in std::iter::once(root.clone()).chain(workspace.crates.iter().map(|c| c.dir.join("Cargo.toml"))) {
@@ -88,38 +94,43 @@ fn edit_manifests(workspace: &Workspace, bumps: &Bumps) -> Result<bool> {
 		}
 	}
 
-	// Crates inheriting `[workspace.package] version` must all land on one version.
+	// Published crates inheriting `[workspace.package] version` must all land on one version.
 	let mut inheritors = Vec::new();
 	for krate in &workspace.crates {
 		let path = krate.dir.join("Cargo.toml");
 		let (_, doc) = docs.get_mut(&path).expect("every manifest is loaded");
 		let version = &mut doc["package"]["version"];
-		let next = bumps.get(&krate.name).map(|(_, next)| next);
-		if version.is_str() {
+		let next = bumps.get(&krate.name).map(|(_, next)| next.clone());
+		if version.is_none() {
+			// Cargo reads a missing version as 0.0.0, which never publishes.
+			ensure!(next.is_none(), "{} has no package.version to bump", krate.name);
+		} else if version.is_str() {
 			if let Some(next) = next {
 				set_str(version, &next.to_string());
 			}
 		} else if version.get("workspace").and_then(Item::as_bool) == Some(true) {
-			if krate.publish {
-				inheritors.push((krate.name.as_str(), next.unwrap_or(&krate.version)));
-			}
+			inheritors.push((krate, next.unwrap_or_else(|| krate.version.clone())));
 		} else {
 			bail!("{}'s package.version is neither a string nor inherited", krate.name);
 		}
 	}
-	if let Some((_, next)) = inheritors.first() {
-		if inheritors.iter().any(|(_, v)| v != next) {
-			let list: Vec<String> = inheritors.iter().map(|(name, v)| format!("{name} {v}")).collect();
+	let published: Vec<_> = inheritors.iter().filter(|(k, _)| k.publish).collect();
+	if let Some((krate, next)) = published.first() {
+		if published.iter().any(|(_, v)| v != next) {
+			let list: Vec<String> = published.iter().map(|(k, v)| format!("{} {v}", k.name)).collect();
 			bail!(
 				"crates inheriting [workspace.package] version plan different versions ({}); give each its own version",
 				list.join(", ")
 			);
 		}
-		let (_, doc) = docs.get_mut(&root).expect("the root manifest is loaded");
-		let version = &mut doc["workspace"]["package"]["version"];
-		if version.as_str() != Some(next.to_string().as_str()) {
+		if *next != krate.version {
+			let (_, doc) = docs.get_mut(&root).expect("the root manifest is loaded");
+			let version = &mut doc["workspace"]["package"]["version"];
 			ensure!(version.is_str(), "[workspace.package] version is not a string");
 			set_str(version, &next.to_string());
+			for (krate, _) in &inheritors {
+				bumps.insert(krate.name.clone(), (krate.version.clone(), next.clone()));
+			}
 		}
 	}
 
@@ -214,157 +225,191 @@ fn set_str(item: &mut Item, text: &str) {
 	*value.decor_mut() = decor;
 }
 
-/// Move each bumped member's `Cargo.lock` entry and every reference to it to its next version,
-/// leaving every other entry, external dependencies included, as it is.
-fn edit_lock(path: &Path, bumps: &Bumps) -> Result<()> {
-	let text = match std::fs::read_to_string(path) {
+/// Refresh `Cargo.lock` for the bumped members with `cargo update --workspace`, which writes it in
+/// the exact form `--locked` expects, and refuse any change to a package outside the workspace.
+fn update_lock(workspace: &Workspace, bumps: &Bumps) -> Result<()> {
+	let path = workspace.root.join("Cargo.lock");
+	let before = match std::fs::read_to_string(&path) {
 		Ok(text) => text,
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
 		Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
 	};
-	let mut doc: DocumentMut = text.parse().with_context(|| format!("parsing {}", path.display()))?;
-	let packages = doc
-		.get_mut("package")
-		.and_then(Item::as_array_of_tables_mut)
-		.context("Cargo.lock lists no [[package]]")?;
-	let entry = |t: &toml_edit::Table| {
-		(
-			t.get("name").and_then(Item::as_str).unwrap_or_default().to_string(),
-			t.get("version").and_then(Item::as_str).unwrap_or_default().to_string(),
-			t.contains_key("source"),
-		)
+	if bumps.is_empty() {
+		return Ok(());
+	}
+	run(cargo(workspace).args(["update", "--workspace", "--quiet"])).context("cargo update --workspace failed")?;
+	let after = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+	let members: BTreeSet<&str> = workspace.crates.iter().map(|c| c.name.as_str()).collect();
+	let (before, after) = (lock_entries(&before)?, lock_entries(&after)?);
+	let external = |entries: &BTreeSet<LockEntry>| -> BTreeSet<LockEntry> {
+		entries
+			.iter()
+			.filter(|e| e.source.is_some() || !members.contains(e.name.as_str()))
+			.cloned()
+			.collect()
 	};
-	for (name, (current, next)) in bumps {
-		let mut found = false;
-		let mut versions = Vec::new();
-		for (n, v, source) in packages.iter().map(entry) {
-			if n != *name {
-				continue;
-			}
-			ensure!(
-				v != next.to_string(),
-				"Cargo.lock already lists {name} {next}, so it cannot move the workspace's {name} there"
-			);
-			found |= v == current.to_string() && !source;
-			versions.push(Version::parse(&v)?);
-		}
+	let (was, now) = (external(&before), external(&after));
+	ensure!(
+		was == now,
+		"cargo update --workspace changed packages outside the workspace: removed {:?}, added {:?}",
+		was.difference(&now).collect::<Vec<_>>(),
+		now.difference(&was).collect::<Vec<_>>()
+	);
+	for (name, (_, next)) in bumps {
 		ensure!(
-			found,
-			"Cargo.lock lacks workspace member {name} {current}; refresh it with cargo first"
+			after
+				.iter()
+				.any(|e| e.name == *name && e.version == next.to_string() && e.source.is_none()),
+			"Cargo.lock does not list {name} {next} after cargo update --workspace"
 		);
-		// Cargo orders same-named entries by version, and `--locked` compares the file's text.
-		let rank = |v: &Version| versions.iter().filter(|o| *o < v).count();
-		let mut moved = versions.clone();
-		let at = moved.iter().position(|v| v == current).expect("found above");
-		moved[at] = next.clone();
-		ensure!(
-			rank(current) == moved.iter().filter(|o| *o < next).count(),
-			"moving {name} {current} to {next} would reorder its Cargo.lock entries; refresh it with cargo"
-		);
-	}
-	for table in packages.iter_mut() {
-		let (name, version, source) = entry(table);
-		if let Some((current, next)) = bumps.get(&name)
-			&& !source
-			&& version == current.to_string()
-		{
-			set_str(table.get_mut("version").expect("read above"), &next.to_string());
-		}
-		let Some(deps) = table.get_mut("dependencies").and_then(Item::as_array_mut) else {
-			continue;
-		};
-		for dep in deps.iter_mut() {
-			// A reference names a version only to tell same-named entries apart, and a source only
-			// for an entry that has one, which a workspace member does not.
-			let Some((name, version)) = dep.as_str().and_then(|d| d.split_once(' ')) else {
-				continue;
-			};
-			if let Some((current, next)) = bumps.get(name)
-				&& version == current.to_string()
-			{
-				let decor = dep.decor().clone();
-				*dep = Value::from(format!("{name} {next}"));
-				*dep.decor_mut() = decor;
-			}
-		}
-	}
-	let new = doc.to_string();
-	if new != text {
-		std::fs::write(path, new).with_context(|| format!("writing {}", path.display()))?;
 	}
 	Ok(())
 }
 
-/// Every file git would commit, as it was, so a failed bump puts the tree back exactly.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct LockEntry {
+	name: String,
+	version: String,
+	source: Option<String>,
+	checksum: Option<String>,
+}
+
+fn lock_entries(text: &str) -> Result<BTreeSet<LockEntry>> {
+	let lock: toml::Table = text.parse().context("parsing Cargo.lock")?;
+	let field = |p: &toml::Value, k: &str| p.get(k).and_then(toml::Value::as_str).map(str::to_string);
+	lock.get("package")
+		.and_then(toml::Value::as_array)
+		.context("Cargo.lock lists no [[package]]")?
+		.iter()
+		.map(|p| {
+			Ok(LockEntry {
+				name: field(p, "name").context("a Cargo.lock package has no name")?,
+				version: field(p, "version").context("a Cargo.lock package has no version")?,
+				source: field(p, "source"),
+				checksum: field(p, "checksum"),
+			})
+		})
+		.collect()
+}
+
+/// The files git would commit that differ from its index, as they were, so a failed bump puts
+/// the tree back exactly: those are restored, and any other file it changed returns to the index.
 struct Snapshot {
 	root: PathBuf,
-	files: BTreeMap<PathBuf, File>,
+	/// Paths `git status` reported, relative to `root`, with their contents where they exist.
+	dirty: BTreeMap<String, Option<File>>,
+	/// Ignored paths (a directory ending in `/`), which a hook unignoring them must not lose.
+	ignored: Vec<String>,
 }
 
 enum File {
 	Data(Vec<u8>, std::fs::Permissions),
 	Link(PathBuf),
+	/// A submodule or other directory git lists as one path, left alone.
+	Other,
 }
 
 impl Snapshot {
 	fn take(root: &Path) -> Result<Self> {
-		let mut files = BTreeMap::new();
-		for path in listing(root)? {
-			let meta = match std::fs::symlink_metadata(&path) {
-				Ok(meta) => meta,
-				// A tracked file already deleted, which restoring keeps deleted.
-				Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-				Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
-			};
-			let file = if meta.is_symlink() {
-				File::Link(std::fs::read_link(&path)?)
-			} else if meta.is_file() {
-				File::Data(
-					std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?,
+		let mut dirty = BTreeMap::new();
+		for path in status(root)? {
+			let full = root.join(&path);
+			let file = match std::fs::symlink_metadata(&full) {
+				Ok(meta) if meta.is_symlink() => Some(File::Link(std::fs::read_link(&full)?)),
+				Ok(meta) if meta.is_file() => Some(File::Data(
+					std::fs::read(&full).with_context(|| format!("reading {}", full.display()))?,
 					meta.permissions(),
-				)
-			} else {
-				// A submodule, which git lists as one path.
-				continue;
+				)),
+				Ok(_) => Some(File::Other),
+				Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+				Err(e) => return Err(e).with_context(|| format!("reading {}", full.display())),
 			};
-			files.insert(path, file);
+			dirty.insert(path, file);
 		}
+		let ignored = git::git(
+			root,
+			&[
+				"ls-files",
+				"-z",
+				"--others",
+				"--ignored",
+				"--exclude-standard",
+				"--directory",
+			],
+		)?
+		.split('\0')
+		.filter(|p| !p.is_empty())
+		.map(str::to_string)
+		.collect();
 		Ok(Snapshot {
 			root: root.to_path_buf(),
-			files,
+			dirty,
+			ignored,
 		})
 	}
 
 	fn restore(&self) -> Result<()> {
-		for path in listing(&self.root)? {
-			if !self.files.contains_key(&path)
-				&& std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() || m.is_symlink())
+		let tracked: BTreeSet<String> = git::git(&self.root, &["ls-files", "-z", "--cached"])?
+			.split('\0')
+			.filter(|p| !p.is_empty())
+			.map(str::to_string)
+			.collect();
+		let mut checkout = Vec::new();
+		for path in status(&self.root)? {
+			if self.dirty.contains_key(&path) {
+				continue;
+			}
+			if tracked.contains(&path) {
+				checkout.push(path);
+			} else if !self
+				.ignored
+				.iter()
+				.any(|i| path == *i || (i.ends_with('/') && path.starts_with(i.as_str())))
 			{
-				std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+				let full = self.root.join(&path);
+				std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
 			}
 		}
-		for (path, file) in &self.files {
-			if let Some(parent) = path.parent() {
-				std::fs::create_dir_all(parent)?;
-			}
+		if !checkout.is_empty() {
+			let mut args = vec!["checkout-index", "--force", "--"];
+			args.extend(checkout.iter().map(String::as_str));
+			git::git(&self.root, &args)?;
+		}
+		for (path, file) in &self.dirty {
+			let full = self.root.join(path);
+			let current = std::fs::symlink_metadata(&full);
 			match file {
-				File::Data(bytes, permissions) => {
-					let same = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
-						&& std::fs::read(path).is_ok_and(|b| b == *bytes);
+				None => {
+					if current.is_ok_and(|m| !m.is_dir()) {
+						std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
+					}
+				}
+				Some(File::Data(bytes, permissions)) => {
+					let same =
+						current.as_ref().is_ok_and(|m| m.is_file()) && std::fs::read(&full).is_ok_and(|b| b == *bytes);
 					if !same {
-						if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) {
-							std::fs::remove_file(path)?;
+						if current.is_ok_and(|m| m.is_symlink()) {
+							std::fs::remove_file(&full)?;
 						}
-						std::fs::write(path, bytes).with_context(|| format!("restoring {}", path.display()))?;
+						if let Some(parent) = full.parent() {
+							std::fs::create_dir_all(parent)?;
+						}
+						std::fs::write(&full, bytes).with_context(|| format!("restoring {}", full.display()))?;
 					}
-					std::fs::set_permissions(path, permissions.clone())?;
+					std::fs::set_permissions(&full, permissions.clone())?;
 				}
-				File::Link(target) => {
-					if std::fs::read_link(path).ok().as_ref() != Some(target) {
-						let _ = std::fs::remove_file(path);
-						symlink(target, path).with_context(|| format!("restoring {}", path.display()))?;
+				Some(File::Link(target)) => {
+					if std::fs::read_link(&full).ok().as_ref() != Some(target) {
+						if current.is_ok() {
+							std::fs::remove_file(&full)?;
+						}
+						if let Some(parent) = full.parent() {
+							std::fs::create_dir_all(parent)?;
+						}
+						symlink(target, &full).with_context(|| format!("restoring {}", full.display()))?;
 					}
 				}
+				Some(File::Other) => {}
 			}
 		}
 		Ok(())
@@ -384,13 +429,22 @@ fn symlink(_: &Path, path: &Path) -> std::io::Result<()> {
 	)))
 }
 
-/// Tracked and untracked, unignored files under `root`.
-fn listing(root: &Path) -> Result<BTreeSet<PathBuf>> {
-	let out = git::git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
+/// Paths under `root` that differ from git's index, untracked files included, relative to `root`.
+fn status(root: &Path) -> Result<Vec<String>> {
+	let out = git::git(
+		root,
+		&[
+			"status",
+			"--porcelain=v1",
+			"-z",
+			"--untracked-files=all",
+			"--no-renames",
+		],
+	)?;
 	Ok(out
 		.split('\0')
-		.filter(|p| !p.is_empty())
-		.map(|p| root.join(p))
+		.filter(|entry| entry.len() > 3)
+		.map(|entry| entry[3..].to_string())
 		.collect())
 }
 

@@ -57,12 +57,12 @@ impl Fixture {
 		write(&fixture.log, "");
 		write(&fixture.reject, "");
 
-		// Another package named `alpha`, from git, so `Cargo.lock` holds an external entry
-		// sharing a bumped member's name.
+		// Another package named `alpha` at the member's version, from git, so `Cargo.lock` holds
+		// an external entry sharing a bumped member's name and version, as moq's does.
 		let ext = base.join("ext");
 		write(
 			&ext.join("Cargo.toml"),
-			"[package]\nname = \"alpha\"\nversion = \"0.0.9\"\nedition = \"2024\"\n",
+			"[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
 		);
 		write(&ext.join("src/lib.rs"), "pub fn old() {}\n");
 		git_in(&ext, &["init", "-q", "-b", "main"]);
@@ -457,28 +457,27 @@ fn patch_bump_edits_only_versions_and_keeps_compatible_requirements() {
 		" M Cargo.lock\n M alpha/Cargo.toml\n M gamma/Cargo.toml\n"
 	);
 
-	// Only the members' own entries moved, and the references to them; the git `alpha` is untouched.
+	// Only the members' own entries moved; every other entry, the git `alpha` at the members'
+	// old version included, keeps its version, source, and checksum.
 	let (old, new) = (lock_entries(&lock), lock_entries(&fixture.read("Cargo.lock")));
-	let moved = |name: &str, version: &str| (name.to_string(), version.to_string(), String::new());
-	let mut expected = old.clone();
+	let key = |name: &str, version: &str| (name.to_string(), version.to_string(), String::new());
+	let mut expected: BTreeSet<_> = old.keys().cloned().collect();
 	for name in ["alpha", "gamma"] {
-		let mut entry = expected.remove(&moved(name, "0.1.0")).unwrap();
-		entry.as_table_mut().unwrap()["version"] = "0.1.1".into();
-		expected.insert(moved(name, "0.1.1"), entry);
+		assert!(expected.remove(&key(name, "0.1.0")));
+		expected.insert(key(name, "0.1.1"));
 	}
-	for entry in expected.values_mut() {
-		if let Some(deps) = entry.get_mut("dependencies").and_then(|d| d.as_array_mut()) {
-			for dep in deps {
-				if dep.as_str() == Some("alpha 0.1.0") {
-					*dep = "alpha 0.1.1".into();
-				}
-			}
-		}
-	}
-	assert_eq!(new, expected);
+	assert_eq!(new.keys().cloned().collect::<BTreeSet<_>>(), expected);
+	let checksums = |entries: &BTreeMap<(String, String, String), toml::Value>| -> Vec<_> {
+		entries
+			.iter()
+			.filter(|((_, _, source), _)| !source.is_empty())
+			.map(|(k, v)| (k.clone(), v.get("checksum").cloned()))
+			.collect()
+	};
+	assert_eq!(checksums(&new), checksums(&old));
 	assert!(
 		new.keys()
-			.any(|(name, version, source)| name == "alpha" && version == "0.0.9" && source.starts_with("git+"))
+			.any(|(name, version, source)| name == "alpha" && version == "0.1.0" && source.starts_with("git+"))
 	);
 
 	assert_fixed_point(&fixture, &plan);
@@ -514,7 +513,6 @@ fn breaking_bump_raises_every_rejecting_requirement() {
 	);
 	let lock = fixture.read("Cargo.lock");
 	assert!(lock.contains("\"alpha 0.2.0\""), "{lock}");
-	assert!(!lock.contains("\"alpha 0.1.0\""), "{lock}");
 	assert_fixed_point(&fixture, &plan);
 }
 
@@ -525,6 +523,10 @@ fn inherited_versions_move_together_or_not_at_all() {
 		&[
 			("left", "version.workspace = true", ""),
 			("right", "version.workspace = true", ""),
+			// Unpublished, so it moves with the workspace version without a say in it.
+			("tool", "version.workspace = true", "publish = false\n"),
+			// No version at all, which Cargo reads as 0.0.0, unpublished.
+			("bare", "", "publish = false\n"),
 		],
 	);
 	fixture.publish_by_hand();
@@ -538,16 +540,23 @@ fn inherited_versions_move_together_or_not_at_all() {
 	fixture.commit("fix(right): the other side");
 	fixture.bump().unwrap();
 	assert!(fixture.read("Cargo.toml").contains("version = \"0.3.1\""));
+	assert!(
+		fixture
+			.read("Cargo.lock")
+			.contains("name = \"tool\"\nversion = \"0.3.1\"")
+	);
 	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
 }
 
 /// A dirty tree: an edited tracked file, an untracked one, and a deleted one.
 fn dirty(fixture: &Fixture) -> Vec<(String, Option<String>)> {
 	fixture.edit("notes.txt", "scratch\n");
-	fixture.edit(".gitignore", "/target\n# local\n");
+	fixture.edit(".gitignore", "/target\n.env\n# local\n");
+	fixture.edit(".env", "SECRET=1\n");
 	std::fs::remove_file(fixture.root.join("docs.txt")).unwrap();
 	[
 		"notes.txt",
+		".env",
 		".gitignore",
 		"docs.txt",
 		"alpha/Cargo.toml",
@@ -581,7 +590,7 @@ fn post_bump_runs_after_the_edits_and_a_failure_restores_the_tree() {
 
 	let fixture = Fixture::new(
 		&hook(
-			"echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; exit 3",
+			"echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; exit 3",
 		),
 		&crates,
 	);
@@ -889,7 +898,6 @@ fn publishes_in_dependency_order_tagging_only_after_the_index_shows_each() {
 	);
 
 	// A patch release goes through Trusted Publishing alone, each token revoked after its upload.
-	fixture.git(&["fetch", "-q", "--tags", "origin"]);
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(alpha): edge");
 	fixture.bump().unwrap();
@@ -977,9 +985,15 @@ fn resumes_a_batch_at_its_own_commit() {
 fn a_refused_token_uploads_and_tags_nothing() {
 	let fixture = Fixture::chain();
 	let mock = Mock::start(&fixture);
+	// OIDC alone cannot publish a crate's first version.
+	let err = mock.publish(&fixture, &[], &[]).unwrap_err();
+	assert!(
+		err.contains("alpha-v0.1.0, a crate's first version, needs CARGO_REGISTRY_TOKEN"),
+		"{err}"
+	);
+	assert_eq!(mock.uploads(), 0);
 	mock.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
 		.unwrap();
-	fixture.git(&["fetch", "-q", "--tags", "origin"]);
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(alpha): edge");
 	fixture.bump().unwrap();
