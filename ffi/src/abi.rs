@@ -192,24 +192,18 @@ pub(crate) struct Export {
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
 	pub(crate) homed: bool,
-	/// Whether a shared source loan needs a home for iteration or a reentrant callback.
-	pub(crate) borrow_home: bool,
 }
 
 impl Export {
-	/// The twin of its call that runs it on a Rust home, if it has one.
+	/// The twin of its call that runs it on a home, if it makes a value that is not `Send`.
 	pub(crate) fn homed_call(&self) -> Option<Sig> {
-		(self.homed || self.borrow_home).then(|| self.call.homed())
+		self.homed.then(|| self.call.homed())
 	}
 
 	/// It as a binding with no thread that stays put calls it: by its twins that run on a
 	/// home, if it has them.
-	pub(crate) fn on_home(self) -> Self {
-		self.select_home(false)
-	}
-
-	fn select_home(mut self, shared_loans: bool) -> Self {
-		if self.homed || (shared_loans && self.borrow_home) {
+	pub(crate) fn on_home(mut self) -> Self {
+		if self.homed {
 			self.call = self.call.homed();
 			if let Some(future) = &mut self.future {
 				future.start = future.start.homed();
@@ -218,16 +212,9 @@ impl Export {
 		self
 	}
 
-	/// Go and Dart need a stable home for local iterator loans and their callers as well.
-	pub(crate) fn on_moving_thread(self) -> Self {
-		self.select_home(true)
-	}
-
 	/// The twin of its future's start that runs it on a home, as [`Self::homed_call`].
 	pub(crate) fn homed_start(&self) -> Option<Sig> {
-		self.future
-			.as_ref()
-			.and_then(|future| (self.homed || self.borrow_home).then(|| future.start.homed()))
+		(self.future.as_ref()).and_then(|future| self.homed.then(|| future.start.homed()))
 	}
 }
 
@@ -386,7 +373,7 @@ fn checked(api: &Api) -> Vec<bool> {
 }
 
 /// Whether an exclusive lend returns each object.
-fn held(api: &Api) -> Vec<bool> {
+pub(crate) fn held(api: &Api) -> Vec<bool> {
 	let mut held = vec![false; api.objects.len()];
 	let functions = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
@@ -512,8 +499,6 @@ pub(crate) struct Abi<'a> {
 	pub(crate) held: Vec<bool>,
 	/// Whether each object is not `Send` or may be lent from one: see [`affine`].
 	affine: Vec<bool>,
-	/// Whether a shared borrow can reach a home pinned by an iterator loan.
-	pub(crate) iterator_sources: Vec<bool>,
 	/// Whether each object's chain of lenders has no bound: see [`chained`].
 	chained: Vec<bool>,
 	/// Every C name claimed.
@@ -541,13 +526,6 @@ struct Types {
 impl<'a> Abi<'a> {
 	/// The C ABI of `api`, exported by the library `lib`, which [`prefix`] must name a prefix.
 	pub(crate) fn new(api: &'a Api, lib: &str) -> Self {
-		let has_local_iterators = api
-			.functions
-			.iter()
-			.chain(api.objects.iter().flat_map(|o| &o.methods))
-			.chain(api.records.iter().flat_map(|r| &r.methods))
-			.chain(api.enums.iter().flat_map(|e| &e.methods))
-			.any(|f| f.iterator_local);
 		let mut abi = Self {
 			api,
 			prefix: prefix(lib).expect("the driver refuses a library that names no prefix"),
@@ -560,7 +538,6 @@ impl<'a> Abi<'a> {
 			checked: checked(api),
 			held: held(api),
 			affine: lender_affinity(api, |object| !object.send),
-			iterator_sources: lender_affinity(api, |object| has_local_iterators && !object.sync),
 			chained: chained(api),
 			claims: Vec::new(),
 			renames: HashMap::new(),
@@ -701,7 +678,6 @@ impl<'a> Abi<'a> {
 			checked: self.checked.clone(),
 			held: self.held.clone(),
 			affine: self.affine.clone(),
-			iterator_sources: self.iterator_sources.clone(),
 			chained: self.chained.clone(),
 			links: Default::default(),
 		}
@@ -1471,7 +1447,6 @@ impl<'a> Abi<'a> {
 			let status = beside(function, &[], "status".to_string());
 			(status, Ty::Out(Box::new(Ty::Status)))
 		});
-		let borrow_home = !function.jni() && (function.iterator_local || self.shared_borrow_home(function, owner));
 		if function.future {
 			let handle = join(&name, "future");
 			let mut poll_params = vec![
@@ -1518,7 +1493,6 @@ impl<'a> Abi<'a> {
 				}),
 				named,
 				homed: self.homed(function, owner),
-				borrow_home,
 			};
 		}
 		let ret = match (&function.err, &function.ok) {
@@ -1541,67 +1515,12 @@ impl<'a> Abi<'a> {
 			future: None,
 			named,
 			homed: self.homed(function, owner),
-			borrow_home,
-		}
-	}
-
-	/// A callback can reenter a factory on any shared source held by the outer call.
-	/// A future that retains a shared view must also keep its lender on the borrow's thread.
-	fn shared_borrow_home(&self, function: &Function, owner: Option<&Ty>) -> bool {
-		let holds_args = function.holds_args();
-		let callback = function.params.iter().any(|p| {
-			matches!(
-				p.ty.base(),
-				Type::Closure(_)
-					| Type::Callback(..)
-					| Type::Reader
-					| Type::Waker
-					| Type::Future
-					| Type::PayloadFuture(_)
-			)
-		});
-		if !holds_args && !callback {
-			return false;
-		}
-		// A future that retains its arguments borrows a !Sync handle exclusively. A Sync
-		// handle can still hold a shared loan on a !Sync lender.
-		let shared = |i: usize| self.iterator_sources[i] && (!holds_args || self.api.objects[i].sync);
-		let receiver = match (function.receiver, owner) {
-			(Some(Receiver::Ref), Some(Ty::Handle { name, .. })) => self
-				.types_named(name)
-				.iter()
-				.any(|ty| matches!(ty, Type::Object(i) if shared(*i))),
-			_ => false,
-		};
-		receiver
-			|| function
-				.params
-				.iter()
-				.any(|p| self.shared_iterator_source(&p.ty).is_some_and(shared))
-	}
-
-	/// A directly shared handle, possibly optional, whose loan can reach an iterator source.
-	pub(crate) fn shared_iterator_source(&self, ty: &Type) -> Option<usize> {
-		let top = match ty {
-			Type::Option(inner) => inner,
-			ty => ty,
-		};
-		match top {
-			Type::Ref(Mutability::Not, inner) => match **inner {
-				Type::Object(i) if self.iterator_sources[i] => Some(i),
-				_ => None,
-			},
-			_ => None,
 		}
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, makes a value that
 	/// is not `Send`, an object or a future, without taking one: see [`Export::homed`].
 	pub(crate) fn homed(&self, function: &Function, owner: Option<&Ty>) -> bool {
-		// A retained local borrow and other shared calls on its source must share a thread.
-		if function.iterator_local {
-			return false;
-		}
 		let unsent = |ty: &Type| {
 			let mut handles = Vec::new();
 			self.api.handles(ty, &mut handles, &mut Vec::new());
@@ -1727,13 +1646,7 @@ impl<'a> Abi<'a> {
 			}
 			_ => false,
 		};
-		shape
-			&& function.leaf
-			&& !self.affine[*i]
-			&& !self.iterator_sources[*i]
-			&& !self.chained[*i]
-			&& function.err.is_none()
-			&& !function.future
+		shape && function.leaf && !self.affine[*i] && !self.chained[*i] && function.err.is_none() && !function.future
 	}
 
 	/// Whether `ty`'s `<T>_eq`, or with `hash` its `<T>_hash`, is a leaf, as [`Self::leaf`]
@@ -1742,10 +1655,7 @@ impl<'a> Abi<'a> {
 	/// with a bound, or as a value, none.
 	pub(crate) fn leaf_trait(&self, ty: &Type, hash: bool) -> bool {
 		let (traits, handles) = match ty {
-			Type::Object(i) => (
-				self.api.objects[*i].traits,
-				self.affine[*i] || self.iterator_sources[*i] || self.chained[*i],
-			),
+			Type::Object(i) => (self.api.objects[*i].traits, self.affine[*i] || self.chained[*i]),
 			Type::Record(i) => (self.api.records[*i].traits, self.holds_handles(ty)),
 			Type::Enum(i) => (self.api.enums[*i].traits, self.holds_handles(ty)),
 			_ => return false,

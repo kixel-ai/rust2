@@ -1586,6 +1586,35 @@ static int statuses(void) {
 		api_StepWords_free(iterator);
 	}
 
+	/* An exclusive iterator can borrow a non-Sync source and a held named iterator keeps its own API. */
+	{
+		api_Tally *tally = api_Tally_new();
+		api_Tally_bump_once_iterator *once = api_Tally_bump_once(tally, NULL);
+		status = 0;
+		(void)api_Tally_bump(tally, &status);
+		api_vec_u32 counts = api_Tally_bump_once_iterator_collect(once, NULL);
+		if (status != API_STATUS_EXCLUSIVE || counts.len != 1 || counts.ptr[0] != 1 ||
+		    api_Tally_bump(tally, NULL) != 2) {
+			fprintf(stderr, "the iterator did not hold and then release its non-Sync source\n");
+			failed = 1;
+		}
+		api_vec_u32_free(counts);
+		api_Tally_bump_once_iterator_free(once);
+		api_Tally_free(tally);
+
+		api_Steps *steps = api_Steps_default();
+		api_buf word = str("guarded");
+		api_StepWords *words = api_Steps_words(steps, (api_vec_string){.ptr = &word, .len = 1}, NULL);
+		api_StepWords_free(words);
+		api_StepGuards *guards = api_Steps_guards(steps, NULL);
+		if (api_StepGuards_remaining(guards, NULL) != 1) {
+			fprintf(stderr, "the held named iterator lost its inherent method\n");
+			failed = 1;
+		}
+		api_StepGuards_free(guards);
+		api_Steps_free(steps);
+	}
+
 	/* Both source strings stay live across calls, including when the chain switches sides. */
 	{
 		char left[] = "a";

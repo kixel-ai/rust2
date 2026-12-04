@@ -2671,6 +2671,11 @@ impl Tally {
 		self.count.set(self.count.get() + 1);
 		self.count.get()
 	}
+
+	/// Increments the tally when the exclusive iterator is advanced.
+	pub fn bump_once(&mut self) -> impl Iterator<Item = u32> + '_ {
+		std::iter::once_with(|| self.bump())
+	}
 }
 
 /// Owns a tally it lends, and so is not `Sync` either: its handle lends on one thread at a
@@ -2760,7 +2765,9 @@ impl Local {
 	/// Which thread it lives on, numbered from 1 in the order each first asked.
 	pub fn thread_number(&self) -> u64 {
 		self.here();
-		thread_number()
+		static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+		thread_local!(static NUMBER: u64 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+		NUMBER.with(|number| *number)
 	}
 
 	/// Whether this runs on its own thread, which every use of it must.
@@ -4842,17 +4849,10 @@ impl Trail {
 /// The state a Rust iterator reads or borrows exclusively.
 #[derive(Default)]
 pub struct Steps {
-	pulls: std::cell::Cell<u32>,
+	pulls: std::sync::atomic::AtomicU32,
 	trace: u32,
 	stored: ValueSteps,
 	words: Vec<String>,
-	view: StepView,
-}
-
-fn thread_number() -> u64 {
-	static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-	thread_local!(static NUMBER: u64 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-	NUMBER.with(|number| *number)
 }
 
 impl Steps {
@@ -4861,37 +4861,15 @@ impl Steps {
 		visit(&mut Self::default())
 	}
 
-	/// Call back while sharing this source, passing the thread that holds it.
-	pub fn visit(&self, visit: impl FnOnce(u64) -> u32) -> u32 {
-		let yielded = visit(thread_number());
-		assert_eq!(self.pulls.get(), 1);
-		yielded
-	}
-
-	/// Call back before returning a ready future.
-	pub fn visit_ready(&self, visit: impl FnOnce(u64) -> u32) -> std::future::Ready<u32> {
-		std::future::ready(self.visit(visit))
-	}
-
 	/// The number of times the filter checked an item.
 	pub fn pulls(&self) -> u32 {
-		self.pulls.get()
-	}
-
-	/// Which Rust thread ran this shared call.
-	pub fn thread_number(&self) -> u64 {
-		thread_number()
-	}
-
-	/// The view this source lends shared.
-	pub fn view(&self) -> &StepView {
-		&self.view
+		self.pulls.load(std::sync::atomic::Ordering::Relaxed)
 	}
 
 	/// A filter that checks each item only when the caller asks for it.
 	pub fn filtered(&self) -> impl Iterator<Item = u32> + '_ {
 		[1, 2].into_iter().filter(|&n| {
-			self.pulls.set(self.pulls.get().wrapping_add(1));
+			self.pulls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 			assert_eq!(n, 1, "the caller did not ask for the second item");
 			true
 		})
@@ -4931,33 +4909,10 @@ impl Steps {
 		self.words = words;
 		StepWords(self.words.iter())
 	}
-}
 
-/// A view that is itself `Sync` and can be lent by a thread-local source.
-#[derive(Default)]
-pub struct StepView {
-	_private: u8,
-}
-
-impl StepView {
-	/// Which Rust thread ran this shared call.
-	pub fn thread_number(&self) -> u64 {
-		thread_number()
-	}
-
-	/// Each item reports the Rust thread that advanced the iterator.
-	pub fn threads(&self) -> impl Iterator<Item = u64> + '_ {
-		std::iter::once_with(|| self.thread_number())
-	}
-
-	/// Call back before creation and after a pending poll while sharing this view.
-	pub fn visit_later(
-		&self,
-		before: impl FnOnce(u64) -> u32 + 'static,
-		after: impl FnOnce(u64) -> u32 + Send + 'static,
-	) -> impl Future<Output = u32> + Send + '_ {
-		let before = before(self.thread_number());
-		async move { yielded(before).await + after(self.thread_number()) }
+	/// Lends a named iterator whose items would hold the same loan.
+	pub fn guards(&mut self) -> StepGuards<'_> {
+		StepGuards(self.words.iter())
 	}
 }
 
@@ -4972,9 +4927,27 @@ impl<'a> Iterator for StepWords<'a> {
 	}
 }
 
+/// A named iterator that cannot hand its guards out on an exclusive loan.
+pub struct StepGuards<'a>(std::slice::Iter<'a, String>);
+
+impl StepGuards<'_> {
+	/// Counts the guards the iterator can still yield in Rust.
+	pub fn remaining(&self) -> usize {
+		self.0.len()
+	}
+}
+
+impl<'a> Iterator for StepGuards<'a> {
+	type Item = IteratorGuard<'a>;
+
+	fn next(&mut self) -> Option<Self::Item> {
+		self.0.next().map(|word| IteratorGuard(word.as_str()))
+	}
+}
+
 /// Holds steps on the thread where it was made.
 #[derive(Default)]
-pub struct LocalSteps(Steps, std::marker::PhantomData<std::rc::Rc<()>>);
+pub struct LocalSteps(Steps, std::marker::PhantomData<std::sync::MutexGuard<'static, ()>>);
 
 impl std::ops::Deref for LocalSteps {
 	type Target = Steps;

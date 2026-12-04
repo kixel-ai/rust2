@@ -3438,8 +3438,8 @@ impl<'a> Gen<'a> {
 		let status_arg = status.then(|| "&mut status".to_string());
 		// A future that is not `Send` made from none is made on a home, so a coroutine that
 		// resumes on another thread still polls it there.
-		let made = match (&export.future, export.homed) {
-			(Some(_), true) => export.call.homed().name,
+		let made = match (&export.future, export.homed_call()) {
+			(Some(_), Some(homed)) => homed.name,
 			_ => c_name.clone(),
 		};
 		let unwind = self.unwind.clone();

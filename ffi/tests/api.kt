@@ -570,17 +570,6 @@ class Queue : Executor {
 // The futures' semantics beyond the transcript, each checked by an assertion.
 fun futures() {
 	val channel = Channel.new()
-	runBlocking {
-		Steps.default().use { steps ->
-			val caller = steps.threadNumber()
-			steps.filtered().use { check(it.next() == 1u, "the iterator yields once") }
-			val visited = steps.visitReady { outer ->
-				check(outer == caller, "the eager callback runs on the caller's thread")
-				1u
-			}
-			check(visited == 1u, "the eager callback's result crosses")
-		}
-	}
 
 	// The send lands from another thread while the receive waits.
 	runBlocking {

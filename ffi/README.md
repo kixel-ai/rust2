@@ -186,9 +186,13 @@ A returned iterator that would keep a borrow of an object lent to a callback fai
 acquisition with the binding's borrow error (`<PREFIX>_STATUS_BORROWED` in C). This also
 applies to handles derived from the callback loan. An independently owned source can
 still lend an iterator inside the callback.
-An iterator that keeps a shared borrow of a value that is not `Sync` stays on the
-thread that acquired the borrow. Other shared calls on the source can run on that
-thread while the iterator is live.
+An iterator that would keep a shared borrow of an object that is not `Sync`, or of a
+view it can lend through any chain of shared lenders, is refused at the factory's
+source span. Use an exclusive borrow, a `Sync` source with only `Sync` lenders, or
+return a `Vec`. A returned mutable reference to an exported iterator object is also
+refused. Return the object by value to preserve its inherent methods, or return an
+opaque iterator to expose iteration alone. A named iterator that can come from an
+exclusive lend omits synthesized methods whose item would keep the source borrow.
 
 A generic type infers the instances it exports at, with no config: the one at its
 defaults, if each type and const parameter has one, as `frame::Buffer` at `N = 8`; the
@@ -402,8 +406,9 @@ in the [generation benchmark](../bench/generation/README.md).
   `T`, after which the handle is only freed. A `Copy` object, one whose bytes its value
   decides are initialized, as an `Option<u32>` in it does, is copied out instead, leaving
   its handle as it was. A
-  value that is not `Sync` is shared on one thread at a time, and held exclusively by a
-  future, which may be polled on any thread. A borrow Rust would refuse at compile time,
+  value that is not `Sync` is shared on one thread at a time. A future holds it
+  exclusively, even through a lent `Sync` view, because the future may be polled on
+  another thread. A borrow Rust would refuse at compile time,
   or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
   and frees each buffer the caller handed it, as a call that ran would:
   a function whose handles can fail a check takes a trailing `<prefix>_status *status`,
@@ -447,15 +452,6 @@ in the [generation benchmark](../bench/generation/README.md).
   Dart, or on another home, runs meanwhile what that call asks of its own values. A
   binding whose threads move calls the twins: Go and Dart for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
-  Go and Dart also use the homed entry point for an iterator that keeps a shared
-  borrow of a source that is not `Sync`. It reuses a source or lender's existing home
-  where possible. While the iterator holds the borrow, shared calls through the source
-  or a lent handle run there too. Collection or drop releases the borrow, and a movable
-  source resumes ordinary dispatch once it has no loan routed to a home.
-  A call taking a callback and sharing one of those sources holds the same kind of
-  route while it runs, including while making an eager future. A callback that opens
-  an iterator on that owned source can reuse the outer call's home. If the future
-  keeps a shared loan through a lent view, it also polls and drops on that home.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
   as any struct, and passes `&self` as a `const <T> *` and `&mut self`, a field's setter

@@ -579,9 +579,6 @@ pub(crate) struct Function {
 	/// Argument positions whose borrows the returned iterator keeps, including the receiver.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub(crate) iterator_borrows: Option<Vec<usize>>,
-	/// Whether a retained shared borrow must stay on the thread that acquires it.
-	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
-	pub(crate) iterator_local: bool,
 	/// Whether it returns a borrow of an object that is not `Clone`, which C holds as a handle
 	/// lent from its receiver's: shared, until the receiver's value is borrowed
 	/// exclusively, moved out, or freed.
@@ -706,11 +703,6 @@ impl Function {
 	/// exports it.
 	pub(crate) fn jni(&self) -> bool {
 		self.params.iter().any(|p| matches!(p.ty, Type::Jni(_)))
-	}
-
-	/// Whether a future owns the arguments the glue lends to Rust.
-	pub(crate) fn holds_args(&self) -> bool {
-		self.future && (!self.eager || self.holds)
 	}
 
 	/// What it yields as a stream, if it is one: a method `next` of `&self` or `&mut self`,
@@ -1100,7 +1092,6 @@ impl Function {
 			task: None,
 			send: true,
 			iterator_borrows: None,
-			iterator_local: false,
 			lends: false,
 			lends_mut: false,
 			iterator_lend: false,

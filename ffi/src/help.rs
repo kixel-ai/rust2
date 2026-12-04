@@ -108,6 +108,12 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		}
 		"iterator item that carries a borrow" => "yield an owned item that can outlive the iterator",
 		"iterator item that is a mutable reference" => "yield an owned item instead of a mutable reference",
+		"iterator borrowing a non-Sync source shared" => {
+			"take an exclusive borrow such as `&mut self`, use a `Sync` source with only `Sync` lenders, or return a `Vec`"
+		}
+		"mutable reference to an exported iterator" => {
+			"return the iterator object by value to keep its methods, or return an opaque `impl Iterator` to expose only iteration"
+		}
 		"iterator borrow with a lifetime-specific bound" => {
 			"make the bound hold for an ordinary borrow, or give the iterator an owned value"
 		}

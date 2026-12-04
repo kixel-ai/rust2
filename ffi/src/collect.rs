@@ -2186,7 +2186,6 @@ impl<'tcx> Collector<'tcx> {
 					task: None,
 					send: true,
 					iterator_borrows: None,
-					iterator_local: false,
 					lends: false,
 					lends_mut: false,
 					iterator_lend: false,
@@ -2758,7 +2757,12 @@ impl<'tcx> Collector<'tcx> {
 		for (object, self_ty, names, chain) in chains {
 			self.forward(object, self_ty, names, chain, &records);
 		}
+		let held = crate::abi::held(&self.api);
 		for (index, names, next, tied) in named_iterators {
+			// A static item cannot leave an iterator that may carry an exclusive source loan.
+			if tied && held[index] {
+				continue;
+			}
 			let object = &mut self.api.objects[index];
 			let methods = Self::iterator_methods(IteratorOwner::Object(object), &next, false);
 			Self::add_iterator_methods(&mut object.methods, methods, &names, tied);
@@ -2820,44 +2824,61 @@ impl<'tcx> Collector<'tcx> {
 		let first = api.objects.len();
 		let local_lenders = crate::abi::lender_affinity(api, |object| !object.sync);
 		let local = |ty: &Type| matches!(ty, Type::Object(i) if local_lenders[*i]);
-		let local_factory = |factory: &Function, owner: Option<usize>| {
-			let held = factory.iterator_borrows.as_ref().expect("an iterator factory");
+		let local_source = |factory: &Function, owner: Option<usize>| {
+			let held = factory.iterator_borrows.as_ref()?;
 			if held.contains(&0) && factory.receiver == Some(Receiver::Ref) && owner.is_some_and(|i| local_lenders[i]) {
-				return true;
+				return Some("self".to_string());
 			}
 			let positions = (0..).filter(|at| !factory.units.contains(at));
-			factory.params.iter().zip(positions).any(|(param, at)| {
+			factory.params.iter().zip(positions).find_map(|(param, at)| {
 				if !held.contains(&(at + usize::from(factory.receiver.is_some()))) {
-					return false;
+					return None;
 				}
 				let ty = match &param.ty {
 					Type::Option(inner) => inner,
 					ty => ty,
 				};
-				matches!(ty, Type::Ref(Mutability::Not, inner) if local(inner))
+				matches!(ty, Type::Ref(Mutability::Not, inner) if local(inner)).then(|| param.name.clone())
 			})
 		};
-		let functions = api
-			.functions
-			.iter_mut()
-			.map(|f| (None, None, &[][..], f))
+		let mut refusals = Vec::new();
+		let functions = std::iter::once((None, None, &[][..], &mut api.functions))
 			.chain(
 				api.records
 					.iter_mut()
-					.flat_map(|r| r.methods.iter_mut().map(|m| (None, Some(&r.home), &r.args[..], m))),
+					.map(|r| (None, Some(&r.home), &r.args[..], &mut r.methods)),
 			)
 			.chain(
 				api.enums
 					.iter_mut()
-					.flat_map(|e| e.methods.iter_mut().map(|m| (None, Some(&e.home), &e.args[..], m))),
+					.map(|e| (None, Some(&e.home), &e.args[..], &mut e.methods)),
 			)
-			.chain(api.objects.iter_mut().enumerate().flat_map(|(i, o)| {
-				let home = &o.home;
-				let args = &o.args[..];
-				o.methods.iter_mut().map(move |m| (Some(i), Some(home), args, m))
-			}));
-		for (owner, home, owner_args, factory) in functions.filter(|(_, _, _, f)| f.iterator_borrows.is_some()) {
-			factory.iterator_local = local_factory(factory, owner);
+			.chain(
+				api.objects
+					.iter_mut()
+					.enumerate()
+					.map(|(i, o)| (Some(i), Some(&o.home), &o.args[..], &mut o.methods)),
+			);
+		let factories = functions.flat_map(|(owner, home, args, functions)| {
+			functions.retain(|f| match local_source(f, owner) {
+				None => true,
+				Some(source) => {
+					let kind = if home.is_some() { "method" } else { "fn" };
+					refusals.push((
+						f.shown.clone(),
+						kind,
+						f.span,
+						why("iterator borrowing a non-Sync source shared", source),
+					));
+					false
+				}
+			});
+			functions
+				.iter_mut()
+				.filter(|f| f.iterator_borrows.is_some())
+				.map(move |f| (home, args, f))
+		});
+		for (home, owner_args, factory) in factories {
 			let home = home.unwrap_or(&factory.home);
 			let mut path = factory.path.clone();
 			path.last_mut().expect("a factory has a name").push_str("_iterator");
@@ -2876,8 +2897,7 @@ impl<'tcx> Collector<'tcx> {
 				docs: "A returned Rust iterator. Closing it drops the iterator and ends its borrows.".into(),
 				deprecated: None,
 				sync: false,
-				// A shared guard may hold a local loan on an earlier handle in its lender chain.
-				send: factory.send && !factory.iterator_local,
+				send: factory.send,
 				copy: false,
 				shared: false,
 				lifetimes: 0,
@@ -2892,6 +2912,9 @@ impl<'tcx> Collector<'tcx> {
 			objects.push(object);
 		}
 		api.objects.extend(objects);
+		for (path, kind, span, reason) in refusals {
+			self.refuse(&path, kind, span, vec![reason]);
+		}
 	}
 
 	/// The iterator trait operations exposed by a binding object.
@@ -2937,7 +2960,6 @@ impl<'tcx> Collector<'tcx> {
 				task: None,
 				send,
 				iterator_borrows: None,
-				iterator_local: false,
 				lends: false,
 				lends_mut: false,
 				iterator_lend: false,
@@ -3356,7 +3378,6 @@ impl<'tcx> Collector<'tcx> {
 						task: None,
 						send: true,
 						iterator_borrows: None,
-						iterator_local: false,
 						lends: false,
 						lends_mut: false,
 						iterator_lend: false,
@@ -4350,15 +4371,19 @@ impl<'tcx> Collector<'tcx> {
 		let declared = success(declared_output);
 		let signature = success(unbound.output());
 		let declared_env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
+		let mut cursor = declared;
+		while let ty::Adt(adt, args) = cursor.kind()
+			&& adt.is_box()
+		{
+			cursor = args.type_at(0);
+		}
+		let mutable_cursor = match cursor.kind() {
+			ty::Ref(_, inner, ty::Mutability::Mut) => Some(*inner),
+			_ => None,
+		};
 		let mapped_return = || {
 			// Advancing a mutable iterator reference must advance its source in place.
-			let mut cursor = declared;
-			while let ty::Adt(adt, args) = cursor.kind()
-				&& adt.is_box()
-			{
-				cursor = args.type_at(0);
-			}
-			if matches!(cursor.kind(), ty::Ref(_, _, ty::Mutability::Mut)) {
+			if mutable_cursor.is_some() {
 				return false;
 			}
 			if matches!(
@@ -4384,6 +4409,13 @@ impl<'tcx> Collector<'tcx> {
 				.all(|&r| r.is_static() || Some(r) == carried)
 		};
 		let iterator = !future && !callback && self.is_iterator(declared, declared_env);
+		if iterator
+			&& let Some(inner) = mutable_cursor
+			&& let ty::Adt(adt, args) = inner.kind()
+			&& matches!(self.decl(adt.did(), *args), Some(Decl::Object(i)) if !self.api.objects[i].foreign)
+		{
+			errs.push(why("mutable reference to an exported iterator", cursor.to_string()));
+		}
 		let iterator_borrows = (iterator && !mapped_return()).then(|| {
 			let mut regions: Vec<_> = signature.walk().filter_map(|arg| arg.as_region()).collect();
 			let mut i = 0;
@@ -4638,7 +4670,6 @@ impl<'tcx> Collector<'tcx> {
 				task,
 				send,
 				iterator_borrows,
-				iterator_local: false,
 				lends,
 				lends_mut,
 				iterator_lend: lends_mut && (iterator || self.is_iterator(ok_ty, env)),
@@ -6652,7 +6683,6 @@ impl<'tcx> Collector<'tcx> {
 				task: None,
 				send: true,
 				iterator_borrows: None,
-				iterator_local: false,
 				lends: false,
 				lends_mut: false,
 				iterator_lend: false,

@@ -426,18 +426,6 @@ struct Count: ClashCount {
 /// What the transcript's script says only in Rust, or Swift alone has: its own types'
 /// conversions, the errors and checks it throws, and its protocols.
 func checks() {
-	let steps = Steps.default()
-	let caller = try! steps.threadNumber()
-	do {
-		var iterator = try! steps.filtered()
-		check(try! iterator.next() == 1, "the local iterator advances on the caller's thread")
-	}
-	let visited = try! steps.visit { outer in
-		check(outer == caller, "a synchronous callback runs on the caller's thread")
-		return 1
-	}
-	check(visited == 1, "the synchronous callback's result crosses")
-
 	check(WORD == UInt.max, "a 64-bit host has WORD")
 	check(U128(high: .max, low: .max).description == "340282366920938463463374607431768211455", "a u128's decimal digits")
 	check(ArrayU8x4([1, 2, 3]) == nil, "3 bytes are no [u8; 4]")

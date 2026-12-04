@@ -1773,3 +1773,67 @@ pub fn waker_iterator<'a>(cx: &std::task::Context<'a>) -> impl Iterator<Item = u
 		1
 	})
 }
+
+pub struct LocalIterSource {
+	count: std::cell::Cell<u32>,
+	outer: SharedIterOuter,
+}
+
+impl LocalIterSource {
+	pub fn shared_iter(&self) -> impl Iterator<Item = u32> + '_ {
+		std::iter::once_with(|| self.count.get())
+	}
+
+	pub fn outer(&self) -> &SharedIterOuter {
+		&self.outer
+	}
+}
+
+pub fn from_local(source: &LocalIterSource) -> impl Iterator<Item = u32> + '_ {
+	std::iter::once_with(|| source.count.get())
+}
+
+pub fn from_optional_local(source: Option<&LocalIterSource>) -> impl Iterator<Item = u32> + '_ {
+	source.into_iter().map(|source| source.count.get())
+}
+
+pub struct SharedIterOuter(SharedIterView);
+
+impl SharedIterOuter {
+	pub fn view(&self) -> &SharedIterView {
+		&self.0
+	}
+}
+
+pub struct SharedIterView(u32);
+
+impl SharedIterView {
+	pub fn shared_iter(&self) -> impl Iterator<Item = u32> + '_ {
+		std::iter::once_with(|| self.0)
+	}
+}
+
+pub struct NamedCursor(u32);
+
+impl NamedCursor {
+	pub fn current(&self) -> u32 {
+		self.0
+	}
+
+	pub fn reborrow(&mut self) -> &mut Self {
+		self
+	}
+
+	pub fn boxed_reborrow(&mut self) -> Box<Box<&mut Self>> {
+		Box::new(Box::new(self))
+	}
+}
+
+impl Iterator for NamedCursor {
+	type Item = u32;
+
+	fn next(&mut self) -> Option<u32> {
+		self.0 = self.0.checked_sub(1)?;
+		Some(self.0)
+	}
+}

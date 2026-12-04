@@ -29,7 +29,6 @@
 )]
 
 use std::cell::UnsafeCell;
-use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::ops::{Deref, DerefMut};
@@ -1354,7 +1353,7 @@ impl<T> DerefMut for Unsent<T> {
 
 /// The handle a returned borrow was lent from, and its epoch then: the borrow lives while
 /// the epoch stands, and each use holds the handle shared, so none can start meanwhile. A
-/// value that is not `Sync` is held `local`ly, on the using thread alone.
+/// value that is not `Sync` is held on the using thread for a call, or exclusively for a future.
 pub struct Lender {
 	handle: Arc<dyn Lends>,
 	epoch: usize,
@@ -1366,17 +1365,25 @@ pub struct Lender {
 trait Lends: Send + Sync {
 	/// Borrow the value shared for a use of a handle lent from it, if still at `epoch`, as
 	/// the `level`th handle a borrow on the thread in `column` holds.
-	fn hold(&self, epoch: usize, local: bool, column: &mut usize, level: u32) -> Result<u64, Status>;
+	fn hold(&self, epoch: usize, local: bool, retained: bool, column: &mut usize, level: u32) -> Result<u64, Status>;
 	/// End what [`Self::hold`] took.
-	fn unhold(&self, local: bool, column: usize, level: u32, listed: u64);
-	fn source(&self) -> Source<'_>;
+	fn unhold(&self, local: bool, retained: bool, column: usize, level: u32, listed: u64);
 }
 
 impl<T: Send> Lends for Object<T> {
-	fn hold(&self, epoch: usize, local: bool, column: &mut usize, level: u32) -> Result<u64, Status> {
-		let listed = match local {
-			true => self.acquire_local(column, level),
-			false => self.acquire(column, level),
+	fn hold(&self, epoch: usize, local: bool, retained: bool, column: &mut usize, level: u32) -> Result<u64, Status> {
+		let listed = match (local, retained) {
+			(true, true) => {
+				// A retained guard can drop on another thread. The atomic exclusive
+				// borrow avoids touching the acquisition thread's local depth there.
+				self.own()?;
+				self.borrow.take(&TABLE, EXCLUSIVE).and_then(|()| {
+					self.hold_lender(column, level + 1, true)
+						.inspect_err(|_| self.borrow.set(0))
+				})
+			}
+			(true, false) => self.acquire_local(column, level),
+			(false, _) => self.acquire(column, level, retained),
 		}
 		// A lender moved out or dropped since outlived this handle, whose own value is not
 		// the one gone.
@@ -1385,56 +1392,20 @@ impl<T: Send> Lends for Object<T> {
 			status => status,
 		})?;
 		if self.epoch.load(Ordering::Acquire) != epoch {
-			self.unhold(local, *column, level, listed);
+			self.unhold(local, retained, *column, level, listed);
 			return Err(Status::Outlived);
 		}
 		Ok(listed)
 	}
 
-	fn unhold(&self, local: bool, column: usize, level: u32, listed: u64) {
-		match local {
-			true => self.release_local(column, level, listed),
-			false => self.release(column, level, listed),
-		}
-	}
-
-	fn source(&self) -> Source<'_> {
-		Object::source(self)
-	}
-}
-
-struct Source<'a> {
-	borrow: &'a Borrow,
-	owner: Option<&'a Arc<Thread>>,
-	lender: Option<&'a Lender>,
-}
-
-impl Source<'_> {
-	fn address(&self) -> usize {
-		std::ptr::from_ref(self.borrow) as usize
-	}
-}
-
-/// The Rust homes of sources with live local shared loans, counted by loan.
-static BORROW_HOMES: StaticMutex<BTreeMap<usize, (Arc<Thread>, usize)>> = StaticMutex::new(BTreeMap::new());
-
-/// Home routing for a shared borrow. Dropped before its guard, which keeps the sources alive.
-pub struct BorrowHome(Vec<usize>);
-
-impl Drop for BorrowHome {
-	fn drop(&mut self) {
-		if self.0.is_empty() {
-			return;
-		}
-		let mut homes = BORROW_HOMES.lock().unwrap_or_else(|e| e.into_inner());
-		for address in &self.0 {
-			let std::collections::btree_map::Entry::Occupied(mut entry) = homes.entry(*address) else {
-				unreachable!("the borrow registered its source");
-			};
-			entry.get_mut().1 -= 1;
-			if entry.get().1 == 0 {
-				Thread::let_go(entry.remove().0);
+	fn unhold(&self, local: bool, retained: bool, column: usize, level: u32, listed: u64) {
+		match (local, retained) {
+			(true, true) => {
+				self.release_lender(column, level + 1, listed, true);
+				self.borrow.set(0);
 			}
+			(true, false) => self.release_local(column, level, listed),
+			(false, _) => self.release(column, level, listed, retained),
 		}
 	}
 }
@@ -1486,60 +1457,6 @@ unsafe impl<T: Send> Send for Object<T> {}
 unsafe impl<T: Send> Sync for Object<T> {}
 
 impl<T> Object<T> {
-	fn source(&self) -> Source<'_> {
-		Source {
-			borrow: &self.borrow,
-			owner: self.owner.as_ref(),
-			lender: self.lender.as_ref(),
-		}
-	}
-
-	fn sources(&self, local: bool) -> impl Iterator<Item = (Source<'_>, bool)> {
-		std::iter::successors(Some((self.source(), local)), |(source, _)| {
-			source.lender.map(|lender| (lender.handle.source(), lender.local))
-		})
-	}
-
-	/// Route shared calls to the source's own thread or the home of an active shared loan.
-	/// # Safety
-	/// `handle` is null or a live handle of this type, and `local` is how the glue borrows it.
-	pub unsafe fn shared_home(handle: *const c_void, local: bool) -> Option<Arc<Thread>> {
-		// SAFETY: the caller keeps the handle and its lenders alive.
-		let object = unsafe { handle.cast::<Self>().as_ref() }?;
-		object.sources(local).find_map(|(source, local)| {
-			source.owner.cloned().or_else(|| {
-				if !local || source.borrow.state.load(Ordering::Acquire) == 0 {
-					return None;
-				}
-				let homes = BORROW_HOMES.lock().unwrap_or_else(|e| e.into_inner());
-				homes.get(&source.address()).map(|(home, _)| home.clone())
-			})
-		})
-	}
-
-	/// Route shared calls to the current Rust home for the duration of the acquired loan.
-	/// # Safety
-	/// `handle` is a live handle of this type, already held by a shared guard that outlives
-	/// the returned guard. `local` is how that shared guard borrowed it.
-	pub unsafe fn borrow_home(handle: *const c_void, local: bool, what: &str) -> BorrowHome {
-		let Some(home) = Thread::serving() else {
-			return BorrowHome(Vec::new());
-		};
-		// SAFETY: the source and its lenders live as long as the shared guard.
-		let object = unsafe { Self::get(handle, what) };
-		let addresses: Vec<_> = object
-			.sources(local)
-			.filter(|(_, local)| *local)
-			.map(|(source, _)| source.address())
-			.collect();
-		let mut homes = BORROW_HOMES.lock().unwrap_or_else(|e| e.into_inner());
-		for &address in &addresses {
-			// The existing shared borrow permits local guards only on this thread.
-			homes.entry(address).or_insert_with(|| (home.clone(), 0)).1 += 1;
-		}
-		BorrowHome(addresses)
-	}
-
 	/// A new handle owning `value`, which may outlive any borrow, so `value` holds none.
 	pub fn new(value: T) -> *const c_void
 	where
@@ -1683,7 +1600,7 @@ impl<T> Object<T> {
 	/// Borrow the value shared, as the `level`th handle of a borrow on the thread in
 	/// `column`, or [`NO_COLUMN`] until a borrow needs it: the bits of the handles that went
 	/// to the table, from `level` on.
-	fn acquire(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
+	fn acquire(&self, column: &mut usize, level: u32, retained: bool) -> Result<u64, Status> {
 		let table = (level < LEVELS).then_some(&TABLE);
 		let listed = self.borrow.share(table, || {
 			if *column == NO_COLUMN {
@@ -1692,14 +1609,14 @@ impl<T> Object<T> {
 			*column
 		})?;
 		let listed = u64::from(listed) << level.min(LEVELS - 1);
-		self.hold_lender(column, level + 1)
+		self.hold_lender(column, level + 1, retained)
 			.map(|lenders| listed | lenders)
 			.inspect_err(|_| self.borrow.unshare(&TABLE, *column, listed != 0))
 	}
 
 	/// End a shared borrow [`Self::acquire`] took.
-	fn release(&self, column: usize, level: u32, listed: u64) {
-		self.release_lender(column, level + 1, listed);
+	fn release(&self, column: usize, level: u32, listed: u64, retained: bool) {
+		self.release_lender(column, level + 1, listed, retained);
 		self.borrow
 			.unshare(&TABLE, column, level < LEVELS && listed >> level & 1 != 0);
 	}
@@ -1711,37 +1628,38 @@ impl<T> Object<T> {
 		self.borrow.local(thread())?;
 		// SAFETY: only the thread in the state touches `depth`.
 		unsafe { *self.depth.get() += 1 };
-		self.hold_lender(column, level + 1).inspect_err(|_| self.unlocal())
+		self.hold_lender(column, level + 1, false)
+			.inspect_err(|_| self.unlocal())
 	}
 
 	/// End a shared borrow [`Self::acquire_local`] took, on its thread.
 	fn release_local(&self, column: usize, level: u32, listed: u64) {
-		self.release_lender(column, level + 1, listed);
+		self.release_lender(column, level + 1, listed, false);
 		self.unlocal();
 	}
 
 	/// [`Self::acquire`], as a [`Ticket`]: inlined, for a handle no other lent, as far as
 	/// taking the count when no borrow contends for it.
 	#[inline(always)]
-	fn shared(&self) -> Result<Ticket, Status> {
+	fn shared(&self, retained: bool) -> Result<Ticket, Status> {
 		if self.lender.is_none() && self.borrow.count() {
 			return Ok(Ticket::new(NO_COLUMN, 0));
 		}
-		self.shared_slow()
+		self.shared_slow(retained)
 	}
 
 	#[inline(never)]
-	fn shared_slow(&self) -> Result<Ticket, Status> {
+	fn shared_slow(&self, retained: bool) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
-		let listed = self.acquire(&mut column, 0)?;
+		let listed = self.acquire(&mut column, 0, retained)?;
 		Ok(Ticket::new(column, listed))
 	}
 
 	/// End a shared borrow [`Self::shared`] took.
 	#[inline(always)]
-	fn unshared(&self, ticket: Ticket) {
+	fn unshared(&self, ticket: Ticket, retained: bool) {
 		if self.lender.is_some() {
-			self.release_lender(ticket.column(), 1, ticket.listed());
+			self.release_lender(ticket.column(), 1, ticket.listed(), retained);
 		}
 		self.borrow.unshare(&TABLE, ticket.column(), ticket.listed() & 1 != 0);
 	}
@@ -1764,16 +1682,16 @@ impl<T> Object<T> {
 	}
 
 	/// For a handle lent from another, hold that one for a use of this one.
-	fn hold_lender(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
+	fn hold_lender(&self, column: &mut usize, level: u32, retained: bool) -> Result<u64, Status> {
 		match &self.lender {
-			Some(lender) => lender.handle.hold(lender.epoch, lender.local, column, level),
+			Some(lender) => lender.handle.hold(lender.epoch, lender.local, retained, column, level),
 			None => Ok(0),
 		}
 	}
 
-	fn release_lender(&self, column: usize, level: u32, listed: u64) {
+	fn release_lender(&self, column: usize, level: u32, listed: u64, retained: bool) {
 		if let Some(lender) = &self.lender {
-			lender.handle.unhold(lender.local, column, level, listed);
+			lender.handle.unhold(lender.local, retained, column, level, listed);
 		}
 	}
 
@@ -1812,7 +1730,7 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.shared()?;
+		let ticket = object.shared(false)?;
 		Ok(Shared { object, ticket })
 	}
 
@@ -1867,7 +1785,8 @@ impl<T> Object<T> {
 		Ok(())
 	}
 
-	/// Borrow the value shared for as long as a future runs, keeping the handle alive.
+	/// Borrow the value shared for as long as a future runs, holding non-`Sync` lenders
+	/// exclusively so a future can drop on another thread.
 	///
 	/// # Safety
 	/// `handle` is a live handle of this type.
@@ -1877,7 +1796,7 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.shared()?;
+		let ticket = object.shared(true)?;
 		// SAFETY: as above.
 		Ok(SharedArc {
 			object: unsafe { Self::arc(handle, what) },
@@ -2052,7 +1971,7 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.shared()?;
+		let ticket = object.shared(false)?;
 		takes.held.push((handle, ticket, Self::unhold));
 		Ok(())
 	}
@@ -2073,7 +1992,7 @@ impl<T> Object<T> {
 	/// [`Self::hold`] borrowed `handle`'s value, and this ends that borrow.
 	unsafe fn unhold(handle: *const c_void, ticket: Ticket) {
 		// SAFETY: the caller's contract.
-		unsafe { &*handle.cast::<Self>() }.unshared(ticket);
+		unsafe { &*handle.cast::<Self>() }.unshared(ticket, false);
 	}
 
 	/// # Safety
@@ -2463,7 +2382,7 @@ impl<T> Deref for Shared<'_, T> {
 
 impl<T> Drop for Shared<'_, T> {
 	fn drop(&mut self) {
-		self.object.unshared(self.ticket);
+		self.object.unshared(self.ticket, false);
 	}
 }
 
@@ -2550,7 +2469,7 @@ impl<T> Deref for SharedArc<T> {
 
 impl<T> Drop for SharedArc<T> {
 	fn drop(&mut self) {
-		self.object.unshared(self.ticket);
+		self.object.unshared(self.ticket, true);
 	}
 }
 
