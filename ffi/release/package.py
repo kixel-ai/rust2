@@ -1364,8 +1364,9 @@ def std_requirement(version):
 STD_MAVEN_GROUP = "ai.kixel"
 STD_MAVEN_ARTIFACT = "rust2-std"
 STD_MAVEN_URL = "https://github.com/kixel-ai/rust2"
-# Where Central serves what it published, the URL each export's Gradle resolves rust2-std from.
-CENTRAL = "https://repo1.maven.org/maven2"
+# Where Central's published files are read: Google's mirror, as bindings.yml's Gradle builds
+# read them, since repo1.maven.org blocks some runners' IPs for hours with a 404 or a 429.
+CENTRAL = "https://maven-central.storage-download.googleapis.com/maven2"
 
 
 def std_kotlin_licenses():
@@ -1422,11 +1423,12 @@ def std_kotlin_classes(sources, classes):
         *sources, "-d", classes)
 
 
-def std_maven(out):
+def std_maven(out, local):
     """The Kotlin std package as a Maven repository under `out`, as Central serves it and an
     export's consumers resolve it: its classes, sources, and javadoc jars, its POM, each file's
-    MD5 and SHA-1, and the artifact's metadata, which a version range resolves through. Returns
-    the repository's root."""
+    MD5 and SHA-1, and, for a `local` repository a consumer resolves from, the artifact's
+    metadata, which a version range resolves through: Central writes its own, and a bundle
+    uploaded to it carries none. Returns the repository's root."""
     version = std_version("kotlin")
     name = f"{STD_MAVEN_ARTIFACT}-{version}"
     base = Path(out).resolve().joinpath(*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT)
@@ -1451,7 +1453,8 @@ def std_maven(out):
         (base / version / file).write_bytes(data)
         for algorithm in ("md5", "sha1"):
             (base / version / f"{file}.{algorithm}").write_text(hashlib.new(algorithm, data).hexdigest(), encoding="utf-8")
-    (base / "maven-metadata.xml").write_text(maven_metadata(STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, version), encoding="utf-8")
+    if local:
+        (base / "maven-metadata.xml").write_text(maven_metadata(STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, version), encoding="utf-8")
     return Path(out).resolve()
 
 
@@ -1498,7 +1501,9 @@ def fetch_found(url):
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None
-        raise
+        raise SystemExit(f"{url} answered {error.code}: re-run once it answers")
+    except urllib.error.URLError as error:
+        raise SystemExit(f"{url} is unreachable ({error.reason}): re-run once it answers")
 
 
 # What writes each language's std package under a directory, in a directory of its language's
@@ -3814,7 +3819,11 @@ def gradle_module(group, artifact, version, dependencies, files):
         return {"name": name, "url": name, "size": len(data),
                 **{algorithm: hashlib.new(algorithm, data).hexdigest() for algorithm in ("sha512", "sha256", "sha1", "md5")}}
     def requires(dependencies):
-        return [{"group": g, "module": a, "version": {"requires": v}} for g, a, v in dependencies]
+        # rust2-std's range is strict: Gradle takes a plain range as a floor, and would let
+        # another library's requirement lift it onto the next ABI's line, which `_Native`
+        # refuses only at run time; a strict one fails the resolution instead.
+        return [{"group": g, "module": a, "version": {"strictly" if (g, a) == (STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT)
+                                                       else "requires": v}} for g, a, v in dependencies]
     name = f"{artifact}-{version}"
     variants = []
     for platform, environment, kotlin, elements, binary in (
@@ -4129,11 +4138,11 @@ def consume_android(repo, std_repo, symbols, check, native):
 dependencyResolutionManagement {{
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {{
-		// The release's repository serves its group alone, as Central would, and rust2-std's
-		// rust2's checkout makes, which the release requires.
+		// The release's repository serves its module alone, and rust2-std's repository the
+		// package rust2's checkout makes, which the release requires, even in one group.
 		exclusiveContent {{
 			forRepository {{ maven("{local}") }}
-			filter {{ includeGroup("{group}") }}
+			filter {{ includeModule("{group}", "{artifact}") }}
 		}}
 		exclusiveContent {{
 			forRepository {{ maven("{Path(std_repo).resolve().as_uri()}") }}
@@ -4180,7 +4189,8 @@ dependencies {{
         resolved = output("gradle", "--no-daemon", "--quiet", "dependencies", "--configuration", "releaseRuntimeClasspath", cwd=app)
         if f"{group}:{artifact}:{version}" not in resolved or XZ_JAVA[0] in resolved:
             raise SystemExit(f"the app's release resolves {group}:{artifact} with XZ for Java, or not at all:\n{resolved}")
-        if f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:" not in resolved:
+        if not any(f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:" in line and line.endswith(f" -> {std_version('kotlin')}")
+                   for line in resolved.splitlines()):
             raise SystemExit(f"the app's release resolves {group}:{artifact} without rust2-std:\n{resolved}")
         apks = list((app / "build" / "outputs" / "apk" / "release").glob("*.apk"))
         if len(apks) != 1:
@@ -4303,11 +4313,11 @@ def consume_jvm(repo, std_repo, check, native):
 dependencyResolutionManagement {{
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {{
-		// The release's repository serves its group alone, as Central would, and rust2-std's
-		// rust2's checkout makes, which the release requires.
+		// The release's repository serves its module alone, and rust2-std's repository the
+		// package rust2's checkout makes, which the release requires, even in one group.
 		exclusiveContent {{
 			forRepository {{ maven({json.dumps(Path(repo).resolve().as_uri())}) }}
-			filter {{ includeGroup("{group}") }}
+			filter {{ includeModule("{group}", "{artifact}") }}
 		}}
 		exclusiveContent {{
 			forRepository {{ maven({json.dumps(Path(std_repo).resolve().as_uri())}) }}
@@ -5259,6 +5269,8 @@ def main():
                         "this checkout's exports accept")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
     p.add_argument("--language", choices=sorted(STD_FILES), help="with --out, write only this language's package")
+    p.add_argument("--local", action="store_true", help="with --maven, list the version in maven-metadata.xml, as a local "
+                   "repository needs to resolve a range, and Central's bundle must not carry")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -5374,11 +5386,13 @@ def main():
             raise SystemExit("--base goes with --check")
         if args.language and not args.out:
             raise SystemExit("--language goes with --out")
+        if args.local and not args.maven:
+            raise SystemExit("--local goes with --maven")
         if args.out:
             for language in [args.language] if args.language else STD_FILES:
                 print(STD_PACKAGES[language](Path(args.out)))
         elif args.maven:
-            print(std_maven(args.maven))
+            print(std_maven(args.maven, args.local))
         elif args.central:
             print(std_central())
         elif args.central_published:

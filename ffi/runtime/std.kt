@@ -224,7 +224,7 @@ class Bytes private constructor(
  * read passes it to the native method reading the buffer, as JNI keeps an argument reachable
  * until the call returns, on every JVM and Android level.
  */
-internal class Lent(@kotlin.jvm.JvmField val owner: Long, lender: Long) {
+private class Lent(@kotlin.jvm.JvmField val owner: Long, lender: Long) {
 	init {
 		Free(this, owner, lender)
 	}
@@ -235,7 +235,7 @@ internal class Lent(@kotlin.jvm.JvmField val owner: Long, lender: Long) {
  * library registers alike as it loads: each reads through the buffer's owner, and frees
  * through the function [lender] points at, the lending library's, which counts its lends.
  */
-internal object Natives {
+private object Natives {
 	@kotlin.jvm.JvmStatic external fun get(lent: Lent, owner: Long, index: Int): Byte
 
 	@kotlin.jvm.JvmStatic external fun copy(lent: Lent, owner: Long, start: Int, len: Int, destination: ByteArray, at: Int)

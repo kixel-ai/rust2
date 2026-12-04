@@ -26,35 +26,60 @@ use crate::rt;
 static VM: OnceLock<usize> = OnceLock::new();
 static CLASS: OnceLock<usize> = OnceLock::new();
 
-/// Note the JVM and `class`, from its first native call, which its initializer makes, and
-/// register `natives` on it: the `@FastNative` methods, which ART binds by their names only
-/// from Android 12. And register [`std_natives`] on `std`, the `rust2.std` package's
-/// `Natives`, which every export's library registers alike, as each of them reads and frees
-/// through the buffer's owner and lender. The library defines no `JNI_OnLoad`, so the crate
-/// it exports may define its own.
-///
-/// Returns false, with the JVM's `NoSuchMethodError` pending, when `class` lacks one of
-/// `natives`, or `std` one of [`std_natives`]: a Kotlin file or a std package from another
-/// build, or a shrinker dropping a method the rules keep. The caller returns at once, so the
-/// class's initializer throws it.
+/// Register [`std_natives`] on `std`, the `rust2.std` package's `Natives`, which every
+/// export's library registers alike, as each of them reads and frees through the buffer's
+/// owner and lender. The class's initializer calls it only once its contract and both std ABI
+/// checks pass, so a library of another std ABI never replaces the natives another export's
+/// `Bytes` read through. Leaves the JVM's `NoSuchMethodError` pending, which the initializer
+/// throws, when `std` lacks one: a std package from another build, or a shrinker dropping one.
 ///
 /// # Safety
-/// `env` is this thread's, `class` the native class, `std` the std package's `Natives`, and
-/// each of `natives` a function of the signature it names.
-pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod], std: jclass) -> bool {
+/// `env` is this thread's, and `std` the std package's `Natives`.
+pub unsafe fn register_std(env: *mut JNIEnv, std: jclass) {
+	// SAFETY: the caller's contract, and each of `std_natives` is a function of the signature it names.
+	unsafe {
+		register(env, std, &std_natives());
+	}
+}
+
+/// Register `natives` on `class`, or else return false with the JVM's exception pending.
+///
+/// # Safety
+/// `env` is this thread's, and each of `natives` a function of the signature it names.
+unsafe fn register(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod]) -> bool {
+	// SAFETY: the caller's contract.
+	unsafe {
+		if ((**env).v1_2.RegisterNatives)(env, class, natives.as_ptr(), natives.len() as jint) == JNI_OK {
+			return true;
+		}
+		if !((**env).v1_2.ExceptionCheck)(env) {
+			fail(env, "load", "registering the native methods failed with no exception");
+		}
+		false
+	}
+}
+
+/// Note the JVM and `class`, from its first native call, which its initializer makes, and
+/// register `natives` on it: the `@FastNative` methods, which ART binds by their names only
+/// from Android 12. The library defines no `JNI_OnLoad`, so the crate it exports may define
+/// its own.
+///
+/// Returns false, with the JVM's `NoSuchMethodError` pending, when `class` lacks one of
+/// `natives`: a Kotlin file from another build, or a shrinker dropping a method the rules
+/// keep. The caller returns at once, so the class's initializer throws it.
+///
+/// # Safety
+/// `env` is this thread's, `class` the native class, and each of `natives` a function of
+/// the signature it names.
+pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod]) -> bool {
 	// SAFETY: `env` is this thread's, as the caller's contract says.
 	unsafe {
 		let mut vm: *mut JavaVM = std::ptr::null_mut();
 		if ((**env).v1_2.GetJavaVM)(env, &mut vm) != JNI_OK {
 			fail(env, "load", "the JVM is missing");
 		}
-		for (class, natives) in [(class, natives), (std, &std_natives()[..])] {
-			if !natives.is_empty() && ((**env).v1_2.RegisterNatives)(env, class, natives.as_ptr(), natives.len() as jint) != JNI_OK {
-				if !((**env).v1_2.ExceptionCheck)(env) {
-					fail(env, "load", "registering the native methods failed with no exception");
-				}
-				return false;
-			}
+		if !natives.is_empty() && !register(env, class, natives) {
+			return false;
 		}
 		let _ = VM.set(vm as usize);
 		CLASS.get_or_init(|| ((**env).v1_2.NewGlobalRef)(env, class) as usize);
@@ -531,7 +556,7 @@ fn region(env: *mut JNIEnv, array: jbyteArray, start: jint, len: jint) -> Vec<u8
 }
 
 /// The owner Kotlin passes for a `Bytes` over a direct `ByteBuffer`, which no buffer Rust
-/// lends has, as Kotlin's `_Native.__DIRECT`.
+/// lends has, as `rust2.std.Bytes.DIRECT`.
 const DIRECT_OWNER: jlong = -1;
 
 /// The memory of a live direct `ByteBuffer` from `start`, `len` long, failing loud past its

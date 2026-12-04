@@ -544,6 +544,7 @@ impl Owned {
 				out.join("react-native"),
 				out.join("node"),
 				out.join("src").join("node"),
+				out.join("kotlin").join("rust2"),
 			],
 			spared: vec![
 				out.join("react-native").join("libs"),
@@ -552,8 +553,11 @@ impl Owned {
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one
-			// rust2-ffi wrote, since a consumer may put their own crate there since.
+			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
+			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
+			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
 			obsolete: [
+				"kotlin/FastNative.kt",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",

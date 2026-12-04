@@ -1195,7 +1195,7 @@ jobs:
           maven "../builds/$NAME-build-linux-x64/export" ../dist
           # rust2-std's Kotlin package as rust2's checkout makes it, which the consumers below
           # resolve the release's requirement to, never a published one.
-          python3 -I rust2/ffi/release/package.py std --maven dist/std-maven
+          python3 -I rust2/ffi/release/package.py std --maven dist/std-maven --local
           # The jars and the AAR, which are nearly all of what Central's monthly quota counts.
           find dist/maven \( -name '*.jar' -o -name '*.aar' \) -print0 | sort -z |
             xargs -0 -r python3 -I rust2/ffi/release/package.py sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"

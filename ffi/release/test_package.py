@@ -1897,7 +1897,7 @@ class Maven(unittest.TestCase):
             self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std"], variant)
         low, high = package.std_requirement(package.std_version("kotlin"))
         std = next(d for d in jar["dependencies"] if d["module"] == "rust2-std")
-        self.assertEqual(std, {"group": "ai.kixel", "module": "rust2-std", "version": {"requires": f"[{low},{high})"}})
+        self.assertEqual(std, {"group": "ai.kixel", "module": "rust2-std", "version": {"strictly": f"[{low},{high})"}})
         self.assertEqual(jar["attributes"]["org.jetbrains.kotlin.platform.type"], "jvm")
 
     def test_android_symbols_zip_holds_each_abi_as_play_takes_it(self):

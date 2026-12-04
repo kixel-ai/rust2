@@ -439,7 +439,9 @@ each language, published once by rust2, so two exports in one program share it: 
   a version Central does not serve yet (`package.py std --central`), so its sources stand for
   it in `--check`.
 - **Depending.** An export's package requires at least the version of its language's std
-  package the builder's checkout holds, up to the next ABI's first version. That version merged
+  package the builder's checkout holds, up to the next ABI's first version, which Gradle's
+  module metadata makes strict, so two exports on different ABIs fail to resolve rather than
+  at run time. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
   (`package.py std --published`, and `--central-published` for the Kotlin package beside the
@@ -447,7 +449,7 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive
   `package.py std` writes beside the export's, the JVM and Android consumers resolve the
-  Kotlin package from the Maven repository `package.py std --maven` writes, the export writes the runtime's headers
+  Kotlin package from the Maven repository `package.py std --maven --local` writes, the export writes the runtime's headers
   under `include/rust2/` for rust2's tests and for the packages that carry them until their
   language has a std package (Swift, Go, React Native), and writes the `rust2.std` sources
   under `kotlin/rust2/std/` for rust2's tests and a build from source.

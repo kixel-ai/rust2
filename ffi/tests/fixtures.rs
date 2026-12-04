@@ -1712,7 +1712,7 @@ fn api_kotlin() {
 	let source = lacking.join("src").join("_Native.java");
 	step::write(
 		&source,
-		"package api;\n\npublic final class _Native {\n\tstatic {\n\t\tSystem.loadLibrary(\"api\");\n\t\t__contract(Object.class);\n\t}\n\n\tstatic native long __contract(Class<?> std);\n\n\tpublic static void main(String[] args) {}\n}\n",
+		"package api;\n\npublic final class _Native {\n\tstatic {\n\t\tSystem.loadLibrary(\"api\");\n\t\t__contract();\n\t}\n\n\tstatic native long __contract();\n\n\tpublic static void main(String[] args) {}\n}\n",
 	);
 	run(Command::new("javac")
 		.arg("-d")
@@ -3025,7 +3025,7 @@ fn api_py_types() {
 fn kotlin_contract(kotlin: &Path) -> u64 {
 	let kotlin = std::fs::read_to_string(kotlin).unwrap();
 	let at = kotlin
-		.find("__contract(Bytes.natives()).toULong() == 0x")
+		.find("__contract().toULong() == 0x")
 		.expect("the Kotlin checks its contract");
 	let hex = &kotlin[at..].split("0x").nth(1).expect("a hex contract")[..16];
 	u64::from_str_radix(hex, 16).unwrap()
