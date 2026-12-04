@@ -1161,13 +1161,14 @@ def cps(info, files, natives):
     return json.dumps(description, indent=2) + "\n"
 
 
-# rust2-std's binding packages, the same for every export: each language's files by their path in
-# its package, from this checkout's runtime. Each language's package has its own version on the
-# std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
-# (README.md's std packages).
+# rust2-std's binding packages, the same for every export: each language's files from this
+# checkout's runtime, by their path in its package, or a compiled one's sources by name. Each
+# language's package has its own version on the std ABI's line, `0.<ABI>.<patch>`, in
+# `std.json`, and rust2 publishes each version once (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
 STD_FILES = {
     "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    "csharp": {"std.cs": RUNTIME / "std.cs"},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
@@ -1221,17 +1222,19 @@ def std_check(base=None):
     `just ci` passes the merge base, below the base's version, or at it with a package other than
     the base's builder makes, which may already be published: a change to what a package ships,
     its files, licenses, or metadata, needs its next patch version."""
-    versions = {language: std_version(language) for language in STD_FILES}
+    versions = {language: std_version(language) for language in [*STD_FILES, *STD_EXPORTED]}
     if base is None:
         return versions
     found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
                            capture_output=True)
     before = json.loads(found.stdout) if found.returncode == 0 else {}
     unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
-    for language in STD_FILES:
+    for language in versions:
         if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
             raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
                              f"{before[language]} at {base}")
+    if "web" in STD_EXPORTED and "web" in before:
+        std_web_check(base, versions["web"], before["web"])
     if not unchanged:
         return versions
     with tempfile.TemporaryDirectory() as tmp:
@@ -1246,6 +1249,113 @@ def std_check(base=None):
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
                                  f"its version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
     return versions
+
+
+# What `@rust2/std`, which `rust2-ffi --std` compiles, packs for npm, as the api_web_package
+# fixture records it from the checkout's build: its declarations whole, which old callers are
+# type-checked against, and the SHA-256 of each other file. The base's record stands in for its
+# package, which only the base's own exporter could write again.
+STD_WEB = ROOT / "ffi" / "release" / "std"
+STD_WEB_RECORD = ("web.d.ts", "web.json")
+# The std packages the exporter writes, rather than this builder from the runtime's files.
+STD_EXPORTED = ("web",)
+
+
+def std_web_check(base, version, previous):
+    """Fail if `@rust2/std` at `version` packs other files than the base's record of `previous`,
+    its version at `base`, under that version, or if its declarations break a caller of the
+    base's on the same ABI line, which a new patch may not."""
+    ours = {name: (STD_WEB / name).read_bytes() for name in STD_WEB_RECORD}
+    theirs = {}
+    for name in STD_WEB_RECORD:
+        path = (STD_WEB / name).relative_to(ROOT).as_posix()
+        found = subprocess.run(["git", "show", f"{base}:{path}"], cwd=ROOT, capture_output=True)
+        if found.returncode != 0:
+            raise SystemExit(f"{base} names the web std package's version, {previous}, without its record {path}")
+        theirs[name] = found.stdout
+    if version == previous and ours != theirs:
+        changed = sorted(name for name in STD_WEB_RECORD if ours[name] != theirs[name])
+        raise SystemExit(f"the web std package changes since {base} ({', '.join(changed)}) under its version there, "
+                         f"{version}: bump its patch in {STD_VERSIONS}")
+    if std_parts("web", version)[0] == std_parts("web", previous)[0] and ours["web.d.ts"] != theirs["web.d.ts"]:
+        std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
+                           f"{previous}'s at {base}")
+
+
+def std_web_record(tarball, what, update=False):
+    """Fail unless `tarball`, the bytes of an `@rust2/std` npm tarball, packs the files
+    `ffi/release/std` records, its declarations whole and the SHA-256 of each other file, and
+    nothing else: each entry an ordinary file at its own canonical path under `package/`, since
+    npm publishes the tarball whole. With `update`, write the record from it instead."""
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            name = member.name.removeprefix("package/")
+            # An ordinary file: npm's tar skips a sparse one, which `isfile` accepts.
+            ordinary = member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and member.sparse is None
+            if not ordinary or name == member.name or posixpath.normpath(name) != name or name.startswith("/") or ".." in name.split("/"):
+                raise SystemExit(f"{what} packs {member.name}, which is no ordinary file at a canonical path under package/")
+            if name in files:
+                raise SystemExit(f"{what} packs {member.name} twice")
+            files[name] = tar.extractfile(member).read()
+    if "std.d.ts" not in files:
+        raise SystemExit(f"{what} packs no std.d.ts")
+    declarations = files.pop("std.d.ts")
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    record = {"web.d.ts": declarations, "web.json": (json.dumps(digests, indent=2, sort_keys=True) + "\n").encode()}
+    for name, contents in record.items():
+        if update:
+            (STD_WEB / name).write_bytes(contents)
+        elif (STD_WEB / name).read_bytes() != contents:
+            raise SystemExit(f"{what} packs other files than {STD_WEB} records: a change to std.ts needs the next "
+                             f"web version in {STD_VERSIONS}, and UPDATE_EXPECT=1 just ffi test api_web_package")
+
+
+def std_npm():
+    """`new` if npm lacks this checkout's `@rust2/std` version, which std.yml then builds and
+    publishes, or `published` if npm holds it with the files `ffi/release/std` records, which
+    needs no build; other files fail, as a published version never changes."""
+    version = std_version("web")
+    url = f"https://registry.npmjs.org/{urllib.parse.quote(STD_NAME, safe='@')}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}),
+                                    timeout=60) as response:
+            hosted = json.load(response).get("versions", {}).get(version)
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        hosted = None
+    if hosted is None:
+        return "new"
+    with urllib.request.urlopen(hosted["dist"]["tarball"], timeout=60) as response:
+        tarball = response.read()
+    algorithm, _, digest = hosted["dist"]["integrity"].partition("-")
+    if algorithm != "sha512" or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
+        raise SystemExit(f"npm's {STD_NAME} {version} tarball does not match its integrity {hosted['dist']['integrity']}")
+    std_web_record(tarball, f"npm's {STD_NAME} {version}")
+    return "published"
+
+
+def std_web_compatible(previous, declarations, what, before):
+    """Fail unless each use of `previous`'s declarations that TypeScript accepted still type-checks
+    against `declarations`: `web_abi.mjs` writes those uses as checks inside the new module, so a
+    brand or private class keeps the identity a recompiled caller would see."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "previous.d.ts").write_bytes(previous)
+        script = Path(__file__).with_name("web_abi.mjs")
+        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
+                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+                                cwd=root, check=True, stdout=subprocess.PIPE).stdout
+        (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
+        (root / "deno.json").write_text(json.dumps({"compilerOptions": {
+            "strict": True, "exactOptionalPropertyTypes": True, "lib": ["esnext", "dom"],
+        }}), encoding="utf-8")
+        result = subprocess.run(["deno", "check", "--config=deno.json", "--no-remote", "--no-npm", "candidate.ts"],
+                                cwd=root, capture_output=True)
+        if result.returncode:
+            raise SystemExit(f"{what} breaks the declarations of {before}, on its ABI's line:\n"
+                             + (result.stdout + result.stderr).decode())
 
 
 def std_built_at(base, tmp):
@@ -1266,12 +1376,12 @@ def std_built_at(base, tmp):
 
 
 def archive_members(a, b):
-    """Each file path of two packages, a gzipped tarball's below its top directory, or a jar's or
-    wheel's, with its bytes in each."""
+    """Each file path of two packages, a gzipped tarball's below its top directory, or a ZIP's
+    (a wheel or a nupkg), with its bytes in each."""
     def members(path):
-        if path.suffix in (".jar", ".whl"):
+        if path.suffix != ".gz":
             with zipfile.ZipFile(path) as archive:
-                return {name: archive.read(name) for name in archive.namelist()}
+                return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1401,6 +1511,114 @@ unset(_{STD_C}_prefix)
         ]) + "\n", newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
+
+
+# The NuGet package of rust2-std's C# runtime, and the frameworks its assembly is built for:
+# .NET 10's, whose callbacks are `UnmanagedCallersOnly` methods, and .NET Standard 2.1's, Unity's,
+# whose are kept delegates, which IL2CPP compiles; NuGet gives each consumer the nearest.
+STD_CSHARP = "Rust2.Std"
+STD_FRAMEWORKS = {"net10.0": ".NETCoreApp10.0", "netstandard2.1": ".NETStandard2.1"}
+
+
+def std_csharp(out):
+    """The C# std package, `Rust2.Std.<version>.nupkg`: rust2-std's C# runtime, `std.cs`, as the assembly
+    `Rust2.Std` for each of `STD_FRAMEWORKS`, which every rust2 export's C# references."""
+    version = std_version("csharp")
+    abi, _ = std_parts("csharp", version)
+    source = STD_FILES["csharp"]["std.cs"]
+    declared = re.search(r"^\tpublic static readonly uint Abi = ([0-9]+);$", source.read_text(encoding="utf-8"), re.M)
+    if declared is None or int(declared.group(1)) != abi:
+        raise SystemExit(f"{source} holds std ABI {declared and declared.group(1)}, and std.h {abi}")
+    url = "https://github.com/kixel-ai/rust2"
+    description = "rust2-std's C# runtime, which every rust2 export's C# binding references"
+    entries = {}
+    with tempfile.TemporaryDirectory() as raw:
+        work = Path(raw)
+        # The assembly's version is the ABI's line alone, so a binding built against one patch
+        # binds to any other; the file's and the informational version are the package's.
+        info = work / "AssemblyInfo.cs"
+        info.write_text(f"""[assembly: System.Reflection.AssemblyVersion("0.{abi}.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("{version}.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]
+[assembly: System.Reflection.AssemblyProduct("{STD_CSHARP}")]
+[assembly: System.Reflection.AssemblyDescription("{description}")]
+""", newline="\n", encoding="utf-8")
+        shutil.copy(source, work / "std.cs")
+        for framework in STD_FRAMEWORKS:
+            dll = work / framework / f"{STD_CSHARP}.dll"
+            dll.parent.mkdir()
+            csharp_compile(framework, dll, [work / "std.cs", info], work)
+            for built in (dll, dll.with_suffix(".xml")):
+                entries[f"lib/{framework}/{built.name}"] = built.read_bytes()
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        entries[license] = (ROOT / license).read_bytes().replace(b"\r\n", b"\n")
+    groups = "".join(f'      <group targetFramework="{moniker}" />\n' for moniker in STD_FRAMEWORKS.values())
+    nuspec = f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>{STD_CSHARP}</id>
+    <version>{version}</version>
+    <authors>kixel-ai</authors>
+    <license type="expression">MIT OR Apache-2.0</license>
+    <projectUrl>{url}</projectUrl>
+    <repository type="git" url="{url}.git" />
+    <description>{description}.</description>
+    <tags>rust ffi rust2</tags>
+    <dependencies>
+{groups}    </dependencies>
+  </metadata>
+</package>
+"""
+    # What NuGet writes beside the nuspec: the package's parts' types, and the nuspec's relationship.
+    # A part with no extension, such as a license's, which no `Default` reaches, is typed by name.
+    overrides = "".join(f'  <Override PartName="/{name}" ContentType="application/octet" />\n'
+                        for name in sorted(entries) if "." not in name.rsplit("/", 1)[-1])
+    types = f"""<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
+  <Default Extension="nuspec" ContentType="application/octet" />
+  <Default Extension="dll" ContentType="application/octet" />
+  <Default Extension="xml" ContentType="application/octet" />
+{overrides}</Types>
+"""
+    rels = f"""<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Type="http://schemas.microsoft.com/packaging/2010/07/manifest" Target="/{STD_CSHARP}.nuspec" Id="R0" />
+</Relationships>
+"""
+    files = [("_rels/.rels", rels.encode()), (f"{STD_CSHARP}.nuspec", nuspec.encode()), *sorted(entries.items()),
+             ("[Content_Types].xml", types.encode())]
+    (out / "csharp").mkdir(parents=True, exist_ok=True)
+    path = out / "csharp" / f"{STD_CSHARP}.{version}.nupkg"
+    backend.write_zip(path, [(name, data, 0o644) for name, data in files], ZIP_EPOCH)
+    return path
+
+
+def csharp_compile(framework, dll, sources, root):
+    """`sources` compiled by Roslyn into `dll` for `framework`, with its XML docs, warnings as errors,
+    the same bytes from the same compiler wherever `root`, which holds them, is."""
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise SystemExit("the C# std package needs the .NET SDK's dotnet on PATH, as the dev shell puts it")
+    sdk = Path(dotnet).resolve().parent
+    def newest(pattern):
+        found = sorted(sdk.glob(pattern), key=lambda p: [int(n) for n in re.findall(r"[0-9]+", p.relative_to(sdk).as_posix())])
+        if not found:
+            raise SystemExit(f"the .NET SDK at {sdk} holds no {pattern}")
+        return found[-1]
+    csc = newest("sdk/*/Roslyn/bincore/csc.dll")
+    if framework == "net10.0":
+        refs, flags = newest("packs/Microsoft.NETCore.App.Ref/*/ref/net10.0"), ["-define:NET"]
+    else:
+        refs = os.environ.get("NETSTANDARD_REF")
+        if not refs:
+            raise SystemExit("the C# std package needs NETSTANDARD_REF, .NET Standard 2.1's reference assemblies, as the dev shell sets")
+        refs, flags = Path(refs), ["-langversion:9"]
+    run("dotnet", "exec", csc, "-nologo", "-noconfig", "-nostdlib", "-unsafe", "-nullable:enable", "-warnaserror", "-optimize",
+        "-deterministic", "-debug-", f"-pathmap:{root}=/_/", "-target:library", *flags,
+        *(f"-r:{ref}" for ref in sorted(refs.glob("*.dll"))), f"-out:{dll}", f"-doc:{dll.with_suffix('.xml')}", *sources,
+        env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"})
 
 
 def std_python(out):
@@ -1588,7 +1806,7 @@ def fetch_found(url, headers=None):
 
 # What writes each language's std package under a directory, in a directory of its language's
 # name, returning its path.
-STD_PACKAGES = {"c": std_c, "kotlin": std_kotlin, "python": std_python}
+STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "kotlin": std_kotlin, "python": std_python}
 
 
 def nm_symbols(listing):
@@ -2064,12 +2282,61 @@ def exporter(manifest, features, *args):
     for target in (str(a) for a in args):
         if target in RN_ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
+    rust2_ffi("--manifest-path", manifest, *args, *cargo, env=env)
+
+
+def rust2_ffi(*args, env=None):
+    """Run rust2-ffi from this checkout with `args`."""
     # Under mbx's shim (the dev shell's), the exporter runs without the $CARGO `cargo run` hands it,
     # which names the cargo the shim chains to, so its checks would compile every crate uncached.
     # Outside it, as on macOS's runners, /usr/bin/env would drop the nightly's library paths.
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
-    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", "--manifest-path", manifest,
-        *args, *cargo, cwd=ROOT / "ffi", env=env)
+    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", *args, cwd=ROOT / "ffi", env=env)
+
+
+# The npm package every web and React Native binding imports what each export shares from,
+# which rust2 publishes at its own version in `std.json` (README.md's std packages). A JSR
+# package imports it from npm too, so a Deno app holds one copy of it whichever registry each
+# binding came from.
+STD_NAME = "@rust2/std"
+
+
+def std_package(out):
+    """`@rust2/std` as this checkout holds it, which `rust2-ffi --std` writes, in `out`: its npm
+    tarball, beside the package as `npm/`. A binding's consumers install it, so they check the
+    binding against the `@rust2/std` it was generated with, whether or not npm holds that
+    version yet."""
+    out = Path(out).resolve()
+    if out.exists():
+        shutil.rmtree(out)
+    written = out / "written"
+    rust2_ffi("--std", written)
+    npm = out / "npm"
+    shutil.copytree(written / "web", npm)
+    shutil.rmtree(written)
+    manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
+    if manifest["name"] != STD_NAME or manifest["version"] != std_version("web"):
+        raise SystemExit(f"rust2-ffi --std wrote {manifest['name']} {manifest['version']}, not {STD_NAME} {std_version('web')}")
+    packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
+    if not (out / packed).is_file():
+        raise SystemExit(f"npm pack wrote no {packed}")
+    return out / packed
+
+
+def std_tarball(dist):
+    """The `@rust2/std` tarball a build packed into `dist/std`."""
+    tarballs = list((Path(dist) / "std").glob("*.tgz"))
+    if len(tarballs) != 1:
+        raise SystemExit(f"{dist}/std holds {len(tarballs)} npm tarballs of {STD_NAME}")
+    return tarballs[0]
+
+
+def jsr_imports(ts, dependencies):
+    """The TypeScript module `ts` importing each of the npm `dependencies` from npm, as a JSR
+    package names it, `npm:<name>@<range>`: the same module a Deno app's npm bindings import."""
+    for name, spec in dependencies.items():
+        ts = ts.replace(f'from "{name}";', f'from "npm:{name}@{spec}";')
+    return ts
 
 
 def version_key(version):
@@ -2511,10 +2778,10 @@ def tar_diff(one, two):
 
 
 def same(first, second):
-    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, the Go module's included, are the same bytes, naming what differs."""
+    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, `@rust2/std`'s included, the Go module's included, are the same bytes, naming what differs."""
     found = {}
     patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "react-native/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip", "dart/*",
-                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "*.cdx.json")
+                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
     names = sorted(found[Path(first)])
@@ -2772,6 +3039,9 @@ def build(args):
         # And React Native's, the C ABI alone, which its npm tarball's attestation names.
         if args.react_native and any(t in RN_ANDROID_TARGETS for t in args.targets):
             (out / "react-native.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", None))
+            # And the `@rust2/std` its package depends on, which `react-native` packs beside it
+            # on macOS, whose checkout lacks the exporter.
+            std_package(out / "std")
     # The generated sources, for the Swift package, the Go module, and the hosts' agreement.
     # Text this writes is LF on every host, as the jobs reading it compare bytes.
     for part in ("include", "swift", "python", "go", "kotlin", "dart", "csharp", "react-native"):
@@ -3543,12 +3813,18 @@ def web_package(info, web_dir, wasm, scope, out):
     # The npm copy in the same artifact retains the function names for symbolized debugging.
     shutil.copy(wasm, npm / f"{lib}.wasm")
     (jsr / f"{lib}.wasm").write_bytes(jsr_wasm)
+    if manifest.get("dependencies"):
+        raise SystemExit(f"the export's package.json depends on {sorted(manifest['dependencies'])}: a web package has peers alone")
+    dependencies = manifest.get("peerDependencies", {})
+    if set(dependencies) != {STD_NAME}:
+        raise SystemExit(f"the export's package.json has the peers {sorted(dependencies)}, not {STD_NAME} alone")
     modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
             shutil.copy(path, npm)
         elif path.suffix == ".ts":
-            shutil.copy(path, jsr)
+            (jsr / path.name).write_text(jsr_imports(path.read_text(encoding="utf-8"), dependencies), newline="\n",
+                                         encoding="utf-8")
             modules.append(path.stem)
     if "index" not in modules:
         raise SystemExit(f"{web_dir} holds no web binding")
@@ -4511,6 +4787,7 @@ def web(args):
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
     npm, _ = web_package(info, export_dir / "web", wasm, args.scope, out)
+    std_package(out / "std")
     # Its own, as the web crate's dependencies are not the native export's.
     (out / "sbom.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "web"))
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
@@ -4560,6 +4837,7 @@ def consume_web(dist, check, native, chrome):
     if len(tarballs) != 1:
         raise SystemExit(f"{dist} holds {len(tarballs)} npm tarballs")
     name = json.loads((dist / "npm" / "package.json").read_text(encoding="utf-8"))["name"]
+    std = std_tarball(dist)
     if check:
         check_program_in(check, ("check.ts",))
     expected = Path(native).read_bytes() if native and check else None
@@ -4575,7 +4853,9 @@ def consume_web(dist, check, native, chrome):
         else:
             (clean / "check.ts").write_text(
                 f"import * as binding from {json.dumps(name)};\n\nawait binding.load();\n", encoding="utf-8")
-        manifest = {"type": "module", "private": True, "dependencies": {name: f"file:{tarballs[0]}"},
+        # The binding's `@rust2/std` its build packed, which a registry may not hold yet.
+        manifest = {"type": "module", "private": True,
+                    "dependencies": {name: f"file:{tarballs[0]}", STD_NAME: f"file:{std}"},
                     "devDependencies": {**BUNDLERS, "playwright-core": "1.65.2"}}
         (clean / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=clean, capture_output=True)
@@ -4626,8 +4906,16 @@ try {{
             "Deno (JSR)": [*deno, "--import-map", "import-map.json", "check.ts"],
             "Bun": ["bun", "check.ts"],
         }
-        # JSR's own checks of the TypeScript package, its types against Deno's included.
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
+        # JSR's own checks of the TypeScript package, its types against Deno's included, in a
+        # workspace whose node_modules, which Deno reads its `npm:` imports from, holds the
+        # `@rust2/std` its build packed.
+        workspace = clean / "jsr"
+        shutil.copytree(jsr, workspace / "binding")
+        (workspace / "deno.json").write_text('{ "nodeModulesDir": "manual", "workspace": ["./binding"] }\n', encoding="utf-8")
+        (workspace / "package.json").write_text(json.dumps({"private": True, "dependencies": {STD_NAME: f"file:{std}"}}) + "\n",
+                                                encoding="utf-8")
+        run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=workspace, capture_output=True)
+        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=workspace, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,
@@ -4702,10 +4990,11 @@ def tree_bytes(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(Path(root).rglob("*")) if p.is_file()}
 
 
-def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, out):
+def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, std, out):
     """React Native's npm package: the export's `react-native/` with its libraries built for every
     ABI it serves, Android's static libraries and an XCFramework of iOS's, linked with what
-    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball."""
+    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball, with
+    beside it, `std`, the `@rust2/std` build packed."""
     if sys.platform != "darwin":
         raise SystemExit("React Native's XCFramework needs Apple's xcodebuild, on macOS")
     if set(ios) != set(RN_IOS_TARGETS) or set(natives) != set(RN_IOS_TARGETS):
@@ -4794,6 +5083,8 @@ def react_native_package(info, manifest_path, export, android, ios, natives, sco
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
     print(f"{packed}: {(out / packed).stat().st_size} bytes", file=sys.stderr)
+    shutil.copytree(std, out / "std")
+    std_tarball(out)
     return out / packed
 
 
@@ -4893,7 +5184,9 @@ const result = await esbuild.build({
 			name: "metro",
 			setup(build) {
 				build.onResolve({ filter: /.*/ }, (args) => {
-					if (args.path !== "react-native" && args.path !== name && !args.path.startsWith(`${name}/`)) return undefined;
+					// `@rust2/std` too, so the check and the package share one copy, as an app's do.
+					const metro = args.path === "react-native" || args.path === "@rust2/std" || args.path === name || args.path.startsWith(`${name}/`);
+					if (!metro) return undefined;
 					imported.add(args.path);
 					return { path: args.path, namespace: "metro" };
 				});
@@ -4912,14 +5205,15 @@ writeFileSync("check/imports.js", `module.exports = {\n${entries.join("\n")}\n};
 """
 
 
-def rn_app(work, tarball, name, check):
+def rn_app(work, tarball, std, name, check):
     """A new React Native app at the release the package is tested with, depending on the
-    tarball, whose entry runs the check, or else a load, bundled for Metro."""
+    tarball and the `@rust2/std` tarball its build packed, whose entry runs the check, or else
+    a load, bundled for Metro."""
     run("npx", "--yes", f"@react-native-community/cli@{RN_CLI}", "init", "Consumer", "--version", REACT_NATIVE,
         "--skip-git-init", "--install-pods", "false", "--package-name", FLUTTER_APP, "--pm", "npm", cwd=work,
         capture_output=True)
     app = work / "Consumer"
-    run("npm", "install", "--no-audit", "--no-fund", tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
+    run("npm", "install", "--no-audit", "--no-fund", std, tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
     checks = app / "check"
     if check:
         shutil.copytree(check, checks)
@@ -4950,7 +5244,7 @@ def consume_react_native(dist, platform, check, native):
     if check:
         check_program_in(check, ("check.ts",))
     with tempfile.TemporaryDirectory() as raw:
-        app = rn_app(Path(raw), tarballs[0], name, check)
+        app = rn_app(Path(raw), tarballs[0], std_tarball(dist), name, check)
         if platform == "android":
             printed, expected = rn_android(app, native)
         else:
@@ -5279,6 +5573,7 @@ def main():
     p.add_argument("--native", action="append", default=[], metavar="TARGET=PATH", help="each iOS slice's native.txt")
     p.add_argument("--scope", required=True, help="the npm scope, without its @")
     p.add_argument("--sbom", required=True, help="the react-native.cdx.json build wrote")
+    p.add_argument("--std", required=True, help="the std/ build wrote beside it, the @rust2/std the package depends on")
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-react-native", help="run a check program, or a load, in a new React Native app on the npm package")
     p.add_argument("--dist", required=True, help="what `react-native` wrote")
@@ -5340,6 +5635,12 @@ def main():
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", help="the directory each language's package goes under, each printed")
     action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
+    action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
+                        "for npm under OUT, with this checkout's exporter")
+    action.add_argument("--record", metavar="TARBALL", help="fail unless the @rust2/std npm TARBALL packs the files "
+                        "ffi/release/std records and nothing else, or with UPDATE_EXPECT set, record them")
+    action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
+                        "or published if it holds the recorded files")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
                         "Python one, this checkout's exports accept")
@@ -5437,7 +5738,7 @@ def main():
     elif args.command == "react-native":
         pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
-                                   pairs(args.native), args.scope, args.sbom, args.out))
+                                   pairs(args.native), args.scope, args.sbom, args.std, args.out))
     elif args.command == "consume-react-native":
         consume_react_native(args.dist, args.platform, args.check, args.native)
     elif args.command == "digest":
@@ -5480,6 +5781,8 @@ def main():
             print(std_central())
         elif args.central_published:
             print(std_central_published())
+        elif args.web:
+            report_sizes(f"{STD_NAME} npm package", [std_package(args.web)], "npm")
         elif args.check:
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")
@@ -5487,6 +5790,11 @@ def main():
             print("\n".join(std_published(args.published)))
         elif args.pypi:
             print(std_pypi(args.pypi))
+        elif args.record:
+            # `UPDATE_EXPECT=1 just ffi test api_web_package` records the checkout's build.
+            std_web_record(Path(args.record).read_bytes(), args.record, "UPDATE_EXPECT" in os.environ)
+        elif args.npm:
+            print(std_npm())
         else:
             print(std_version(args.version))
     elif args.command == "consume-c":

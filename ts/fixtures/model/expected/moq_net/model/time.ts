@@ -14,6 +14,10 @@ export function bounded(value: rs.u128, max: rs.u64): rs.u64 | undefined {
 	return rs.u64Cast(value);
 }
 
+export function rescale(value: rs.u64, from: rs.u64, to: rs.u64): rs.u64 | undefined {
+	return bounded(rs.u128Div(rs.u128Mul(rs.u128Cast(value), rs.u128Cast(to)), rs.u128Cast(from)), { hi: 0x1fffffff, lo: 0xffffffff } as rs.u64);
+}
+
 export function from$convert_From_moq_net_Timescale_u64(scale: Timescale.Timescale): rs.u64 {
 	return scale._0;
 }

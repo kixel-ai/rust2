@@ -381,6 +381,8 @@ fn api_surface() {
 		.arg("-I")
 		.arg(manifest_dir().join("surface").join("surface.py"))
 		.args(check)
+		.arg("--std")
+		.arg(std_web().parent().unwrap())
 		.arg(&api().out)
 		.arg(manifest_dir().join("surface").join("api")));
 }
@@ -3474,6 +3476,7 @@ fn web() -> &'static Web {
 			.args(["--target", WEB, "--features", "web"])
 			.env("RUSTFLAGS", "-D warnings"));
 		step::mirror(&api.out.join("web"), &dir.join("web"));
+		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("api.ts"), &dir.join("api.ts"));
 		let scripts = generated(
 			"typescript",
@@ -3501,6 +3504,27 @@ fn web() -> &'static Web {
 			transcript: wasm_transcript(),
 		}
 	})
+}
+
+/// `@rust2/std` as this rust2-ffi holds it, which `--std` writes: the package every web,
+/// Node, and React Native binding imports, as npm installs it.
+fn std_web() -> &'static Path {
+	static BUILT: OnceLock<PathBuf> = OnceLock::new();
+	step::once(&BUILT, "std", || {
+		let dir = scratch().join("std");
+		run(rust2_ffi().arg("--std").arg(&dir));
+		dir.join("web")
+	})
+}
+
+/// `@rust2/std` installed into `dir`, as npm installs it into a caller's project, from this
+/// rust2-ffi's own copy, with a `package.json` beside it, through which Deno resolves it.
+fn install_std(dir: &Path) {
+	step::mirror(std_web(), &dir.join("node_modules").join("@rust2").join("std"));
+	let manifest = dir.join("package.json");
+	if !manifest.exists() {
+		step::write(&manifest, "{ \"type\": \"module\", \"private\": true }\n");
+	}
 }
 
 /// What a run of `tests/api.ts` did: whether it finished, and what it printed.
@@ -3709,13 +3733,18 @@ fn api_web() {
 	);
 }
 
-/// Where the engine lacks `Symbol.dispose`, as stable Safari does, the web runtime defines it
-/// as the registry's symbol before its classes key a method on it, which `dispose.ts` checks.
+/// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
+/// the registry's symbol before its classes, or the web runtime's importing it, key a method
+/// on it, which `dispose.ts` checks of each.
 #[test]
 fn web_without_dispose() {
-	run(Command::new("node")
-		.arg(manifest_dir().join("tests").join("dispose.ts"))
-		.arg(manifest_dir().join("runtime").join("rt.ts")));
+	let runtime = manifest_dir().join("runtime");
+	for entry in ["std.ts", "rt.ts"] {
+		run(Command::new("node")
+			.arg(manifest_dir().join("tests").join("dispose.ts"))
+			.arg(runtime.join(entry))
+			.arg(runtime.join("std.ts")));
+	}
 }
 
 /// The web binding as a registry serves it: packed by npm with the module beside it,
@@ -3750,7 +3779,20 @@ fn api_web_package() {
 	if consumer.exists() {
 		std::fs::remove_dir_all(&consumer).unwrap();
 	}
-	let dependency = serde_json::json!({ name: format!("file:{}", tarball.display()) });
+	// `@rust2/std` as npm packs this rust2-ffi's, which the binding depends on.
+	let packed_std = run(npm(std_web())
+		.args(["pack", "--silent", "--pack-destination"])
+		.arg(&dir));
+	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
+	run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("release/package.py"))
+		.args(["std", "--record"])
+		.arg(&std_tarball));
+	let dependency = serde_json::json!({
+		name: format!("file:{}", tarball.display()),
+		"@rust2/std": format!("file:{}", std_tarball.display()),
+	});
 	step::write(
 		&consumer.join("package.json"),
 		serde_json::json!({ "type": "module", "private": true, "dependencies": dependency }).to_string(),
@@ -3837,6 +3879,7 @@ fn node_dir() -> &'static Path {
 			.env("RUSTFLAGS", "-D warnings"));
 		step::mirror(&api.out.join("node"), &dir.join("node"));
 		step::mirror(&api.out.join("node"), &dir.join("copy"));
+		install_std(&dir);
 		// The library cargo builds, which Node loads by its name.
 		#[cfg(not(windows))]
 		assert_only_entries(&target.join("debug").join(PYTHON_LIB), &["napi_register_module_v1"]);
@@ -4055,6 +4098,7 @@ fn api_react_native_host() {
 	let api = api();
 	let dir = scratch().join("api").join("react-native");
 	step::mirror(&api.out.join("react-native"), &dir.join("react-native"));
+	install_std(&dir);
 	step::write(
 		&dir.join("transcript.ts"),
 		transcript::typescript::emit(transcript(), transcript::typescript::Binding::ReactNative),
@@ -4444,6 +4488,12 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 		.arg(dir)
 		.arg(package));
 	let tarball = dir.join(String::from_utf8_lossy(&packed.stdout).trim());
+	// `@rust2/std` as npm packs this rust2-ffi's, which the package depends on.
+	let packed_std = run(Command::new("npm")
+		.args(["pack", "--silent", "--pack-destination"])
+		.arg(dir)
+		.arg(std_web()));
+	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
 	let app = dir.join("Consumer");
 	if !app.exists() {
 		run(Command::new("npx")
@@ -4470,6 +4520,7 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 			"--silent",
 			"@babel/plugin-transform-explicit-resource-management@^7",
 		])
+		.arg(&std_tarball)
 		.arg(&tarball)
 		.current_dir(&app));
 	let files = manifest_dir().join("tests").join("react-native-app");
@@ -5048,10 +5099,11 @@ fn api_csharp() {
 		&exe,
 		&[&binding, &manifest_dir().join("tests/api.cs"), &script],
 	);
-	// The test too, which the nightly's Unity player runs.
+	// The test too, which the nightly's Unity player runs, in a directory of its own, since
+	// its Rust2.Std.dll is .NET Standard's and the program's beside `exe` is .NET 10's.
 	csc(
 		Dotnet::Unity,
-		&dir.join("unity.dll"),
+		&dir.join("unity").join("unity.dll"),
 		&[
 			&binding,
 			&manifest_dir().join("tests/api.cs"),
@@ -5217,7 +5269,8 @@ fn csharp_protocol(dir: &str, scripts: &[protocol::Script]) {
 
 /// The same C# compiled ahead of time by NativeAOT, with its trim and AOT analyzers' warnings
 /// as errors, prints the native transcript and passes its checks: `dotnet publish`, from the
-/// packs the SDK carries, so it needs no network.
+/// packs the SDK carries and the NuGet package Rust2.Std as the release builder writes it, so
+/// it needs no network.
 #[test]
 #[ignore = "slow: just ffi aot"]
 fn api_csharp_aot() {
@@ -5226,8 +5279,18 @@ fn api_csharp_aot() {
 	let script = generated("csharp", "Transcript.cs", &transcript::csharp::emit(transcript())).join("Transcript.cs");
 	let binding = api.out.join("csharp").join("api.cs");
 	let tests = manifest_dir().join("tests/api.cs");
+	let std = dir.join("std");
+	let nupkg = run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("release/package.py"))
+		.args(["std", "--language", "csharp", "--out"])
+		.arg(&std));
+	let nupkg = PathBuf::from(String::from_utf8(nupkg.stdout).unwrap().trim());
+	let name = nupkg.file_stem().unwrap().to_str().unwrap();
+	let version = name.strip_prefix("Rust2.Std.").expect("the package is Rust2.Std's");
 	// Copied beside the project, so no character of the checkout's path reaches its XML. Its
-	// restore takes the ILCompiler from the SDK's own packs, and with no audit, which asks
+	// restore takes the ILCompiler from the SDK's own packs and Rust2.Std from the package's
+	// directory alone, its only source, so never nuget.org's copy, and with no audit, which asks
 	// nuget.org, it needs no network.
 	let mut compile = String::new();
 	for (source, name) in [
@@ -5241,7 +5304,8 @@ fn api_csharp_aot() {
 	step::write(
 		&dir.join("api.csproj"),
 		format!(
-			"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net10.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    <PublishAot>true</PublishAot>\n    <InvariantGlobalization>true</InvariantGlobalization>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n    <NuGetAudit>false</NuGetAudit>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n  </PropertyGroup>\n  <ItemGroup>\n{compile}  </ItemGroup>\n</Project>\n"
+			"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net10.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    <PublishAot>true</PublishAot>\n    <InvariantGlobalization>true</InvariantGlobalization>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n    <NuGetAudit>false</NuGetAudit>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n    <RestoreSources>{}</RestoreSources>\n  </PropertyGroup>\n  <ItemGroup>\n{compile}    <PackageReference Include=\"Rust2.Std\" Version=\"{version}\" />\n  </ItemGroup>\n</Project>\n",
+			nupkg.parent().unwrap().display()
 		),
 	);
 	let rid = match (std::env::consts::OS, std::env::consts::ARCH) {
@@ -5251,6 +5315,12 @@ fn api_csharp_aot() {
 		("macos", "aarch64") => "osx-arm64",
 		(os, arch) => panic!("no NativeAOT runtime identifier for {arch} {os}"),
 	};
+	// NuGet never extracts again a version its cache holds, so an edit to std.cs that keeps the
+	// version would otherwise run the package an earlier run extracted.
+	let cached = dir.join("packages").join("rust2.std");
+	if cached.exists() {
+		std::fs::remove_dir_all(&cached).unwrap();
+	}
 	let out = dir.join("out");
 	run(Command::new("dotnet")
 		.args(["publish", "--nologo", "-c", "Release", "-r", rid, "-o"])
@@ -5278,7 +5348,8 @@ fn api_csharp_aot() {
 }
 
 /// The api fixture's C# test as a Unity project, into `RUST2_UNITY`: `tests/unity`, with the
-/// binding, `tests/api.cs`, and its script in `Assets`, the library in `Assets/Plugins/x86_64`,
+/// binding, `tests/api.cs`, and its script in `Assets`, `Rust2.Std.dll` in `Assets/Plugins`,
+/// the library in `Assets/Plugins/x86_64`,
 /// and the native transcript beside them as `transcript.txt`, which the nightly's player
 /// built with IL2CPP must print. Linux x64 alone, the one player the nightly builds.
 #[test]
@@ -5303,6 +5374,8 @@ fn api_unity() {
 	}
 	let assets = dir.join("Assets");
 	step::copy(&api.out.join("csharp").join("api.cs"), &assets.join("api.cs"));
+	// Rust2.Std's assembly as the NuGet package holds it for .NET Standard 2.1, a managed plugin.
+	step::copy(std_dll(Dotnet::Unity), &assets.join("Plugins").join("Rust2.Std.dll"));
 	step::copy(&manifest_dir().join("tests").join("api.cs"), &assets.join("Test.cs"));
 	step::write(&assets.join("Transcript.cs"), transcript::csharp::emit(transcript()));
 	step::copy(
@@ -5332,14 +5405,19 @@ fn dotnet_root() -> PathBuf {
 }
 
 /// `sources` compiled by Roslyn into `out`, warnings as errors, a program for `Net` and
-/// `NetUnity` and a library for `Library` and `Unity`.
+/// `NetUnity` and a library for `Library` and `Unity`, with the runtime's `Rust2.Std.dll` it
+/// references beside it, where `dotnet` loads it from.
 fn csc(target: Dotnet, out: &Path, sources: &[&Path]) {
+	let runtime = std_dll(target);
+	let mut reads = sources.to_vec();
+	reads.push(runtime);
 	let step = Step {
 		stamp: &out.with_extension("stamp"),
-		reads: sources,
+		reads: &reads,
 		writes: &[out],
 	};
 	step.run(&mut csc_command(target, out, sources));
+	step::copy(runtime, &out.with_file_name("Rust2.Std.dll"));
 	if let Dotnet::Net | Dotnet::NetUnity = target {
 		step::write(
 			&out.with_extension("runtimeconfig.json"),
@@ -5348,17 +5426,67 @@ fn csc(target: Dotnet, out: &Path, sources: &[&Path]) {
 	}
 }
 
+/// The NuGet package Rust2.Std's assembly of `runtime/std.cs` that a compile for `target`
+/// references, as the package's `lib` holds it: .NET 10's for .NET, and .NET Standard 2.1's,
+/// whose callbacks are delegates, for Unity's code, which `NetUnity` runs on CoreCLR.
+fn std_dll(target: Dotnet) -> &'static Path {
+	static NET: OnceLock<PathBuf> = OnceLock::new();
+	static STANDARD: OnceLock<PathBuf> = OnceLock::new();
+	let (built, flavor, standard) = match target {
+		Dotnet::Net | Dotnet::Library => (&NET, "net10.0", false),
+		Dotnet::NetUnity | Dotnet::Unity => (&STANDARD, "netstandard2.1", true),
+	};
+	// Once per run across the test processes, which all reference the one file.
+	step::once(built, &format!("rust2-std-{flavor}"), || {
+		let out = scratch().join("rust2-std").join(flavor).join("Rust2.Std.dll");
+		let source = manifest_dir().join("runtime").join("std.cs");
+		let mut cmd = roslyn(standard);
+		cmd.arg("-target:library");
+		match standard {
+			true => cmd.arg("-langversion:9"),
+			false => cmd.arg("-define:NET"),
+		};
+		cmd.arg(format!("-out:{}", out.display()))
+			.arg(format!("-doc:{}", out.with_extension("xml").display()))
+			.arg(&source);
+		std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+		Step {
+			stamp: &out.with_extension("stamp"),
+			reads: &[&source],
+			writes: &[&out],
+		}
+		.run(&mut cmd);
+		out
+	})
+}
+
 /// The Roslyn command [`csc`] runs, for a caller that takes its failure.
 fn csc_command(target: Dotnet, out: &Path, sources: &[&Path]) -> Command {
+	let mut cmd = roslyn(matches!(target, Dotnet::Unity));
+	match target {
+		Dotnet::Net => cmd.arg("-target:exe"),
+		Dotnet::Library => cmd.arg("-target:library"),
+		Dotnet::NetUnity => cmd.args(["-target:exe", "-define:UNITY_5_3_OR_NEWER", "-checked"]),
+		Dotnet::Unity => cmd.args(["-target:library", "-langversion:9", "-define:UNITY_5_3_OR_NEWER"]),
+	};
+	// Writing the XML docs checks every doc comment is well-formed, as a consumer's
+	// `GenerateDocumentationFile` with warnings as errors does.
+	cmd.arg(format!("-r:{}", std_dll(target).display()))
+		.arg(format!("-out:{}", out.display()))
+		.arg(format!("-doc:{}", out.with_extension("xml").display()))
+		.args(sources);
+	std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+	cmd
+}
+
+/// Roslyn, warnings as errors, against .NET 10's reference assemblies, or .NET Standard 2.1's
+/// as Unity compiles.
+fn roslyn(standard: bool) -> Command {
 	let root = dotnet_root();
 	let csc = newest(&root.join("sdk"), "Roslyn/bincore/csc.dll");
-	let refs = match target {
-		Dotnet::Net | Dotnet::NetUnity | Dotnet::Library => {
-			newest(&root.join("packs/Microsoft.NETCore.App.Ref"), "ref/net10.0")
-		}
-		Dotnet::Unity => {
-			PathBuf::from(std::env::var_os("NETSTANDARD_REF").expect("the dev shell sets NETSTANDARD_REF"))
-		}
+	let refs = match standard {
+		false => newest(&root.join("packs/Microsoft.NETCore.App.Ref"), "ref/net10.0"),
+		true => PathBuf::from(std::env::var_os("NETSTANDARD_REF").expect("the dev shell sets NETSTANDARD_REF")),
 	};
 	let mut cmd = Command::new("dotnet");
 	cmd.arg("exec").arg(csc).args([
@@ -5371,24 +5499,12 @@ fn csc_command(target: Dotnet, out: &Path, sources: &[&Path]) -> Command {
 		"-warn:9999",
 		"-optimize",
 	]);
-	match target {
-		Dotnet::Net => cmd.arg("-target:exe"),
-		Dotnet::Library => cmd.arg("-target:library"),
-		Dotnet::NetUnity => cmd.args(["-target:exe", "-define:UNITY_5_3_OR_NEWER", "-checked"]),
-		Dotnet::Unity => cmd.args(["-target:library", "-langversion:9", "-define:UNITY_5_3_OR_NEWER"]),
-	};
 	for dll in std::fs::read_dir(&refs).unwrap() {
 		let dll = dll.unwrap().path();
 		if dll.extension().is_some_and(|e| e == "dll") {
 			cmd.arg(format!("-r:{}", dll.display()));
 		}
 	}
-	// Writing the XML docs checks every doc comment is well-formed, as a consumer's
-	// `GenerateDocumentationFile` with warnings as errors does.
-	cmd.arg(format!("-out:{}", out.display()))
-		.arg(format!("-doc:{}", out.with_extension("xml").display()))
-		.args(sources);
-	std::fs::create_dir_all(out.parent().unwrap()).unwrap();
 	cmd
 }
 

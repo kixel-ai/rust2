@@ -33,7 +33,8 @@ count each single-threaded case nightly on main for Kixel Quest.
 copied values in these programs. [Multi-package exports](multi-package.md) measures
 splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime. [Caller
 size](caller-size.md) measures the web module cut to what one caller names, by metadce and
-by linking its LTO object again.
+by linking its LTO object again. [Ref, RefMut, and lazy iterators](refs.md) models runtime-checked
+borrows and lazy borrowing iterators against today's lent handles and eager collection.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
@@ -1275,7 +1276,7 @@ repeated.
 
 ### Lending returned bytes
 
-Bytes a call returns are an [`rt.Bytes`](../../ffi/README.md#typescript-web): up to 64 B a copy, and
+Bytes a call returns are a [`std.Bytes`](../../ffi/README.md#typescript-web): up to 64 B a copy, and
 past that, Rust's own buffer, read through the memory on each access and freed on dispose.
 Measured before and after it on the same host on 2026-11-16, one build each, a round apart
 at a load average of 13 to 30, `frame.payload` in wall ns, copy then lend:
@@ -1300,17 +1301,21 @@ its crossover is near 4 KiB; JavaScriptCore's, measured in Bun 1.4.4, is between
 512 B (a copy of 256 B costs 112 ns against a lend's 123, of 512 B 192 against 126). The
 threshold is one constant for every engine: 64 B costs Firefox about 350 to 400 ns a
 payload from 100 B to 1 KiB, and any higher one would cost V8 more at each length below it.
-The bytes up to it now pay about 50 ns on Node and Firefox for the `rt.Bytes` around their
+The bytes up to it now pay about 50 ns on Node and Firefox for the `std.Bytes` around their
 copy, against a bare `Uint8Array` before. Since [the nursery](#the-nursery), a lend disposed
 skips its `FinalizationRegistry` entry and costs 205 to 255 ns on all three engines (Node 207
 at 100 B against 421, Firefox 246 against 913), so SpiderMonkey's crossover falls from near
 4 KiB to between 64 and 100 B, and the one threshold suits V8 and SpiderMonkey alike;
-JavaScriptCore's was not remeasured.
+JavaScriptCore's was not remeasured. Moving `std.Bytes` into `@rust2/std` gave each lend a
+second object, the `Lender`'s record, which moved Node's `payload[size]` medians for lent
+sizes by +0.6% to +7.4%, about 10 ns on 170, within the 13% the medians varied between
+rounds (fedora, 5 rounds each against rust2 `c34b2116`); the threshold was not
+remeasured.
 
 A lend needs a dispose: the collector cannot see wasm memory, so it never hurries to free
 what it lends. In a probe of a million 100 B lends left to the collector on Node, all
 million were still held at the loop's end, and each cost 628 ns against a disposed lend's
-275. So `rt.Bytes` lends only while lent bytes stay under a quarter of the memory, and
+275. So `std.Bytes` lends only while lent bytes stay under a quarter of the memory, and
 while the memory has grown by no more than a third since none were lent, which bounds
 a returned slice that keeps a larger buffer whole; it copies past either.
 

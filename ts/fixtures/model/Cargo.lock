@@ -252,8 +252,8 @@ dependencies = [
 
 [[package]]
 name = "kio"
-version = "0.6.2"
-source = "git+https://github.com/moq-dev/moq?rev=860db61fe3f537fb4235e1f004399752f4cbdab1#860db61fe3f537fb4235e1f004399752f4cbdab1"
+version = "0.7.0"
+source = "git+https://github.com/moq-dev/moq?rev=16d03a883a0eed9777b097ffd6d294c288fc0a81#16d03a883a0eed9777b097ffd6d294c288fc0a81"
 dependencies = [
  "crossbeam-epoch",
  "kio-macros",
@@ -265,7 +265,7 @@ dependencies = [
 [[package]]
 name = "kio-macros"
 version = "0.1.0"
-source = "git+https://github.com/moq-dev/moq?rev=860db61fe3f537fb4235e1f004399752f4cbdab1#860db61fe3f537fb4235e1f004399752f4cbdab1"
+source = "git+https://github.com/moq-dev/moq?rev=16d03a883a0eed9777b097ffd6d294c288fc0a81#16d03a883a0eed9777b097ffd6d294c288fc0a81"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -300,7 +300,7 @@ dependencies = [
 [[package]]
 name = "moq-net"
 version = "0.3.10"
-source = "git+https://github.com/moq-dev/moq?rev=860db61fe3f537fb4235e1f004399752f4cbdab1#860db61fe3f537fb4235e1f004399752f4cbdab1"
+source = "git+https://github.com/moq-dev/moq?rev=16d03a883a0eed9777b097ffd6d294c288fc0a81#16d03a883a0eed9777b097ffd6d294c288fc0a81"
 dependencies = [
  "arrayvec",
  "bytes",

@@ -1600,7 +1600,7 @@ jobs:
             args+=(--lib "$target=$(echo "$PWD"/apple/static/"$target"/*.a)" --native "$target=$PWD/apple/static/$target/native.txt")
           done
           package() {
-            (cd source && python3 -I ../rust2/ffi/release/package.py react-native --manifest-path "$MANIFEST" --export ../android/export --android ../android/react-native "${args[@]}" --scope "$SCOPE" --sbom ../android/react-native.cdx.json --out "$1")
+            (cd source && python3 -I ../rust2/ffi/release/package.py react-native --manifest-path "$MANIFEST" --export ../android/export --android ../android/react-native "${args[@]}" --scope "$SCOPE" --sbom ../android/react-native.cdx.json --std ../android/std --out "$1")
           }
           package ../react-native
           python3 -I rust2/ffi/release/package.py sizes --title "React Native npm package" --registry npm --size-limit-percent "$SIZE_LIMIT_PERCENT" react-native/*.tgz >> "$GITHUB_STEP_SUMMARY"
