@@ -35,12 +35,11 @@ pub(crate) struct Output {
 	pub(crate) csharp: String,
 }
 
-/// The runtime's names, a payload call's type parameter, and the standard library's the
-/// generated code names unqualified, which an exported type would shadow inside the
-/// namespace: of the framework's, each that the api fixture's and moq's assemblies
-/// reference, by their metadata, and the attributes' short names.
+/// The runtime's names and the standard library's the generated code names unqualified,
+/// which an exported type would shadow inside the namespace: of the framework's, each that
+/// the api fixture's and moq's assemblies reference, by their metadata, and the attributes'
+/// short names.
 const TAKEN: &[&str] = &[
-	PAYLOAD,
 	"Action",
 	"Arena",
 	"ArgumentException",
@@ -271,9 +270,16 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		|_| (String::new(), 0),
 		|name| TAKEN.contains(&name) || nonzero.contains(name) || name.ends_with("Exception"),
 	);
+	// The type parameter of a call generic over its input tasks' output, named apart from
+	// every exported type, which it would shadow.
+	let mut payload = "TOutput".to_string();
+	while classes.values().any(|c| *c == payload) {
+		payload.push('_');
+	}
 	let mut g = Gen {
 		abi,
 		classes,
+		payload,
 		locked: BTreeMap::new(),
 		types: String::new(),
 		natives: String::new(),
@@ -481,6 +487,8 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Each exported type's C# name, by its C name.
 	classes: HashMap<String, String>,
+	/// The type parameter of a call generic over its input tasks' output, which Rust hands back.
+	payload: String,
 	locked: BTreeMap<String, String>,
 	/// The public types.
 	types: String,
@@ -581,7 +589,7 @@ impl<'a> Gen<'a> {
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
 			// What the call's own input tasks produce, which Rust hands back.
-			Type::Payload => PAYLOAD.to_string(),
+			Type::Payload => self.payload.clone(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) => cs_int(*int).to_string(),
 			Type::NonZero(int) => {
@@ -606,7 +614,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("{}[]", self.cs(inner)),
 			Type::Waker => "Waker".to_string(),
 			Type::Future | Type::PayloadFuture(false) => "Func<CancellationToken, Task>".to_string(),
-			Type::PayloadFuture(true) => format!("Func<CancellationToken, Task<{PAYLOAD}>>"),
+			Type::PayloadFuture(true) => format!("Func<CancellationToken, Task<{}>>", self.payload),
 			Type::Reader => "ISeekableReader".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
@@ -2832,7 +2840,7 @@ impl<'a> Gen<'a> {
 					ret_cs = format!("ValueTask<{output}>");
 					// A payload holds its task's output or exception, which the call returns.
 					let ready = match ok {
-						Type::Payload => format!("global::Rust2.Std.Ffi.Payload<{PAYLOAD}>(o_out)"),
+						Type::Payload => format!("global::Rust2.Std.Ffi.Payload<{}>(o_out)", self.payload),
 						_ => format!("new ValueTask<{output}>({ready})"),
 					};
 					result.push(format!(
@@ -2975,7 +2983,7 @@ impl<'a> Gen<'a> {
 			ret: ret_cs,
 			// Generic over what its input tasks produce, which Rust hands back.
 			name: match ok {
-				Type::Payload => format!("{name}<{PAYLOAD}>"),
+				Type::Payload => format!("{name}<{}>", self.payload),
 				_ => name.to_string(),
 			},
 			params: all_params,
@@ -3022,7 +3030,7 @@ impl<'a> Gen<'a> {
 		let future = export.future.as_ref().expect("a future");
 		// Generic as its call is, over what the input tasks produce.
 		let class = match ok {
-			Type::Payload => format!("Future_{}<{PAYLOAD}>", export.call.name),
+			Type::Payload => format!("Future_{}<{}>", export.call.name, self.payload),
 			_ => format!("Future_{}", export.call.name),
 		};
 		if !self.futures.insert(class.clone()) {
@@ -3115,9 +3123,6 @@ impl Member {
 		out
 	}
 }
-
-/// The type parameter of a call generic over its input tasks' output, which Rust hands back.
-const PAYLOAD: &str = "TOutput";
 
 /// The C payload future of the C# task function `e`: its task's outcome becomes the payload,
 /// whose output the call returns if `returned`, and Rust only drops otherwise.

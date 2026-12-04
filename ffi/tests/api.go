@@ -1669,11 +1669,18 @@ func payloads() {
 		second := countdown("second", uint32(5), false)
 		fmt.Printf("both ok %d\n", must(api.Both(ctx, first, second)))
 	}
-	{
-		var dropped func(context.Context) uint32
+	// A nil input panics before the call gives Rust anything, even after an input before it.
+	for _, nil1 := range []bool{true, false} {
+		var first, second func(context.Context) uint32
+		input := func(context.Context) uint32 { return 1 }
+		if nil1 {
+			second = input
+		} else {
+			first = input
+		}
 		panicked := func() (r any) {
 			defer func() { r = recover() }()
-			_, _ = api.Both(ctx, dropped, func(context.Context) uint32 { return 1 })
+			_, _ = api.Both(ctx, first, second)
 			return nil
 		}()
 		check(panicked == "a nil future", fmt.Sprintf("a nil input panics before the call: %v", panicked))

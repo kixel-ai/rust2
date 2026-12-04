@@ -714,10 +714,8 @@ impl<'a> Gen<'a> {
 			let _ = write!(
 				out,
 				"\n// payloadFuture_ is run as a future Rust polls, as future_ is, whose payload is its result,\n\
-				// or the panic that took its place. A nil run panics here, as a nil trait object does,\n\
-				// since its panic would otherwise be a payload Rust may drop unread.\n\
+				// or the panic that took its place.\n\
 				func payloadFuture_[T any](ctx context.Context, run func(context.Context) T) C.{p}_payload_future {{\n\
-				\tif run == nil {{\n\t\tpanic(\"a nil future\")\n\t}}\n\
 				\treturn C.{p}_payload_future{{poll: goPollPayload, free: goRelease, data: give_(rt.PayloadPollable_(ctx, run))}}\n}}\n\n\
 				// payloadOut_ is the result of a payload Rust handed back, which a Go function made: the\n\
 				// panic that took its place raised again.\n\
@@ -3116,6 +3114,9 @@ impl<'a> Gen<'a> {
 		};
 
 		let mut prelude: Vec<String> = Vec::new();
+		// A nil input future, which panics before the call holds, lowers, or gives anything, as a
+		// nil trait object does: run, its panic would be a payload Rust may drop unread.
+		let mut nils: Vec<String> = Vec::new();
 		// What closes each handle a call moved the value out of, once it passed its checks.
 		let mut moves: Vec<String> = Vec::new();
 		let mut checked = false;
@@ -3249,6 +3250,7 @@ impl<'a> Gen<'a> {
 				}
 				// Its result, or the panic that took its place, is the payload.
 				(Type::PayloadFuture(_), _) => {
+					nils.push(format!("if {name} == nil {{\n\tpanic(\"a nil future\")\n}}"));
 					let ctx = match function.future {
 						true => "ctx",
 						false => "context.Background()",
@@ -3348,7 +3350,7 @@ impl<'a> Gen<'a> {
 			}
 		});
 		assert!(status || moves.is_empty(), "{c_name} moves a value Rust checks");
-		let mut body = Vec::new();
+		let mut body = nils;
 		if arena {
 			body.push("a_ := &arena_{}\ndefer a_.finish()".to_string());
 			prelude.insert(take_at, "a_.take = true".to_string());

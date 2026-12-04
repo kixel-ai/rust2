@@ -1764,9 +1764,10 @@ fails.
   nothing ahead. An error is its last event.
 - A **future Dart implements** is any `Future<void>`, already running as Dart's futures
   are, which Rust polls until it completes, or which a poll owns, as
-  `Waiter.pollFuture` does. A future that has already completed is still pending at Rust's
-  first poll, since Dart hands a future's result only to a later microtask, so a deadline
-  that poll checks, as `within(0, future)`'s, wins. Rust dropping it cancels it if it is a
+  `Waiter.pollFuture` does. A future that hands its result to a later microtask, as the
+  SDK's do even once complete, is still pending at Rust's first poll, so a deadline that
+  poll checks, as `within(0, future)`'s, wins; one whose `then` runs at once, as Flutter's
+  `SynchronousFuture`'s does, can be ready there. Rust dropping it cancels it if it is a
   `Cancelable` still running, and one that fails while Rust holds it aborts. Where a type parameter leaves its
   output free, as `within`'s, the function is generic, `Cancelable<T> within<T>(int polls,
   Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
@@ -1870,7 +1871,8 @@ static constructor checks the package's std ABI as it does the library's
   output through, the call is generic, `Within<TOutput>(..., Func<CancellationToken,
   Task<TOutput>>)` returning `ValueTask<TOutput>`: the payload holds the finished task, and
   the call returns its output or rethrows its exception, while the timeout's own error
-  throws as any Rust error does. A payload from another export or binding aborts.
+  throws as any Rust error does. The type parameter takes a trailing `_` while an exported
+  type has its name. A payload from another binding, or of another output, aborts.
 - **Threads**: a value that is not `Send` throws when used on another thread than the one
   that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
   so a wake on any thread polls it; one a value's method makes stays on that value's thread,
