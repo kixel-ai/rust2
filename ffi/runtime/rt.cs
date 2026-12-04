@@ -521,9 +521,9 @@ internal static unsafe partial class Native
 	internal static CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) =>
 		new CPayloadFuture { poll = Callbacks.PayloadPoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
 
-	/// The output of the task a payload Rust handed back holds as `READY`, or its exception
-	/// as `ERROR`, the payload now the caller's. A task of another output aborts.
-	internal static int TakePayload<T>(CPayload payload, out T value, out Exception? error)
+	/// The task a payload Rust handed back holds, the payload now the caller's: the one the
+	/// input's function returned, or `Run`'s, which holds what it threw before returning one.
+	static Task TakeTask(CPayload payload)
 	{
 		if (payload.tag != PayloadTag || payload.data == null)
 		{
@@ -531,9 +531,16 @@ internal static unsafe partial class Native
 		}
 		var task = Held<Task>(payload.data);
 		Release(payload.data);
+		return task;
+	}
+
+	/// The output of the task a payload Rust handed back holds as `READY`, or its exception
+	/// as `ERROR`. A task of another output aborts.
+	internal static int TakePayload<T>(CPayload payload, out T value, out Exception? error)
+	{
+		var task = TakeTask(payload);
 		value = default!;
 		error = null;
-		// What the task's function returned, or a task that threw before it returned one.
 		if (task is Task<T> typed && typed.Status == TaskStatus.RanToCompletion)
 		{
 			value = typed.Result;
@@ -556,14 +563,21 @@ internal static unsafe partial class Native
 	}
 
 	/// The output of the task a payload holds, or its exception rethrown, as a call generic
-	/// over its input tasks' output returns it.
-	internal static ValueTask<T> Payload<T>(CPayload payload) =>
-		TakePayload<T>(payload, out var value, out var error) == PollReady
-			? new ValueTask<T>(value)
-			// A cancellation stays one, as it is where the call pended and rethrew it.
-			: new ValueTask<T>(error is OperationCanceledException cancelled
-				? Task.FromCanceled<T>(cancelled.CancellationToken.IsCancellationRequested ? cancelled.CancellationToken : new CancellationToken(true))
-				: Task.FromException<T>(error!));
+	/// over its input tasks' output returns it: the input's own task where it is one of `T`,
+	/// so a cancellation keeps its exception and token, as where the call pended.
+	internal static ValueTask<T> Payload<T>(CPayload payload)
+	{
+		var task = TakeTask(payload);
+		if (task is Task<T> typed)
+		{
+			return new ValueTask<T>(typed);
+		}
+		if (task.Status == TaskStatus.RanToCompletion)
+		{
+			Abort("a payload Rust handed back holds a task of another output");
+		}
+		return new ValueTask<T>(Rethrown<T>(task));
+	}
 
 	/// The C reader of `reader`, lent for one call, whose data the caller releases after it.
 	internal static CForeignReader Reader(ISeekableReader reader) =>
@@ -573,6 +587,18 @@ internal static unsafe partial class Native
 			seek = Callbacks.ReaderSeek,
 			data = Give(reader ?? throw new ArgumentNullException(nameof(reader))),
 		};
+}
+
+// A part of `Native` outside its unsafe context, where an `async` method may await.
+internal static partial class Native
+{
+	/// What `task`, failed or cancelled, threw, rethrown by an `async` method, which keeps a
+	/// cancellation's own exception as the pending path's does.
+	static async Task<T> Rethrown<T>(Task task)
+	{
+		await task.ConfigureAwait(false);
+		throw new InvalidOperationException("a payload's failed task completed");
+	}
 }
 
 /// What a call lowers its arguments into that must outlive the C values but not the call:

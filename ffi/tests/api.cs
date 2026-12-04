@@ -848,6 +848,19 @@ static partial class Script
 		{
 			Console.WriteLine("got error " + e.Message);
 		}
+		// A cancelled input stays cancelled, with its own exception, ready at the first poll or not.
+		var cancelled = new OperationCanceledException("input");
+		var call = api.Lib.Within<uint>(1000, async _ => { await Task.CompletedTask; throw cancelled; }).AsTask();
+		try
+		{
+			await call;
+			Check(false, "a cancelled input completes");
+		}
+		catch (OperationCanceledException e)
+		{
+			Check(ReferenceEquals(e, cancelled), "a cancelled input's own exception comes back");
+		}
+		Check(call.IsCanceled, "a cancelled input's call is cancelled");
 	}
 
 	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll

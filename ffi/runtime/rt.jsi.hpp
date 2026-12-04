@@ -1420,6 +1420,8 @@ inline void foreign_free(void *data) {
 	}
 }
 
+inline void future_discard(c_foreign_future future);
+
 // A thenable whose `then` is a function, checked here rather than at Rust's first poll,
 // which runs later on a posted job: of a payload if `payload`.
 inline c_foreign_future future_of(jsi::Runtime &rt, const jsi::Value &v, bool payload) {
@@ -1430,11 +1432,18 @@ inline c_foreign_future future_of(jsi::Runtime &rt, const jsi::Value &v, bool pa
 	auto *f = new ::std::shared_ptr<foreign>(::std::make_shared<foreign>(new remote(rt, v), new remote(rt, then), payload));
 	// A payload's promise is subscribed now, as the web's is, so a rejection before Rust's
 	// first poll, or after Rust gave up on it, is its outcome rather than unhandled.
+	c_foreign_future out{&foreign_poll, &foreign_free, f};
 	if (payload) {
 		(*f)->subscribed = true;
-		subscribe(rt, *f);
+		try {
+			subscribe(rt, *f);
+		} catch (...) {
+			// A thenable whose `then` threw: freed here, as the call that would stage it fails.
+			future_discard(out);
+			throw;
+		}
 	}
-	return c_foreign_future{&foreign_poll, &foreign_free, f};
+	return out;
 }
 
 // Free `future` on the JavaScript thread before Rust took it, as a call whose later
