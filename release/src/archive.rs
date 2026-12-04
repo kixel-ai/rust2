@@ -83,7 +83,7 @@ pub fn load(index: &Index, root: &Path, cache: &Path, published: &[(String, Entr
 		root,
 		&["--offline".as_ref(), "--manifest-path".as_ref(), manifest.as_os_str()],
 	)
-		.context("reading the published manifests")?;
+	.context("reading the published manifests")?;
 	let mut baselines = BTreeMap::new();
 	for krate in crates {
 		let (dir, listed) = files
