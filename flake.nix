@@ -431,6 +431,17 @@
               if [ "$(git config --local core.hooksPath 2>/dev/null || true)" = .githooks ]; then
                 git config --local --unset core.hooksPath
               fi
+              # Each driver's recipes write scratch into a plain target/ beside them, which no
+              # cargo build owns since the nightly workspace's is the root's. A link there is
+              # mbx's, from a build of that directory as a workspace of its own, which mbx
+              # evicts as abandoned: drop it, so the scratch lands in the checkout.
+              root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+              for dir in driver ffi go ts; do
+                if [ -n "$root" ] && [ -L "$root/$dir/target" ]; then
+                  rm "$root/$dir/target"
+                fi
+              done
+              unset root dir
             '';
           };
           # `just ts bench` adds Chrome and Firefox as engines, and `just ffi browsers` runs the
