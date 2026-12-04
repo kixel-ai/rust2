@@ -44,6 +44,9 @@ layout with its own `config.json`. Planning never writes to the repository or it
   ignored. A crate moved since its release maps each commit from its current directory when that
   commit's manifest there names it, and otherwise from the directory its archive's
   `.cargo_vcs_info.json` names; whatever stays at the old path is never read.
+  One known edge: a package with the crate's name outside the workspace, sitting at the crate's
+  future directory before the move (such as an excluded fixture), is read as the crate at those
+  commits, so a breaking commit to the real crate there can be missed.
 - **Conservative attribution**: an unchanged crate never takes a breaking floor, and a clean
   revert plans nothing. Attribution is by key, not value, so a breaking edit, its revert, and a
   different surviving edit to the same file, listing, manifest, or inherited key in one window
