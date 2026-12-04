@@ -1103,19 +1103,22 @@ class __Signal : java.util.concurrent.atomic.AtomicReference<Any?>(null), Waker 
  * poll launches it in [context], on a job of its own rather than a child of the caller's,
  * since Rust decides when it ends, and never in place, since a poll runs inside Rust. The
  * caller's job cancelling cancels it too. Once it returns, the latest poll's waker is
- * woken; if it throws, the next poll rethrows, which aborts as a callback that throws
- * does. Rust closes it once it drops it, which cancels it. Once cancelled, by the caller
- * or by Rust, it ends unfinished: Rust never sees it done, so a call the caller cancelled
- * reports the caller's cancel.
+ * woken. If it throws, the next poll rethrows, which aborts as a callback that throws
+ * does, unless it [keeps] its outcome: then its poll is ready, and [outcome] holds what it
+ * threw, as it holds what it returned, for Rust to hand back. Rust closes it once it drops
+ * it, which cancels it. Once cancelled, by the caller or by Rust, it ends unfinished: Rust
+ * never sees it done, so a call the caller cancelled reports the caller's cancel.
  */
 class __Pollable(
-	private val body: suspend () -> Unit,
+	private val body: suspend () -> Any?,
 	private val context: kotlin.coroutines.CoroutineContext,
+	private val keeps: Boolean = false,
 ) : AutoCloseable {
 	private var job: kotlinx.coroutines.Job? = null
 	// What passes the caller's cancel on to [job], disposed once it ends or Rust closes it.
 	private var watch: kotlinx.coroutines.DisposableHandle? = null
 	private var done = false
+	private var value: Any? = null
 	private var failure: Throwable? = null
 	// The latest poll's waker, a pointer to Rust's, or 0.
 	private var waker = 0L
@@ -1126,7 +1129,7 @@ class __Pollable(
 	fun poll(given: Long): Boolean {
 		val old: Long
 		synchronized(this) {
-			failure?.let { throw it }
+			if (!keeps) failure?.let { throw it }
 			if (done) {
 				__waker_drop(given)
 				return true
@@ -1158,7 +1161,8 @@ class __Pollable(
 	private suspend fun run() {
 		val self = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!
 		try {
-			body()
+			val returned = body()
+			synchronized(this) { value = returned }
 		} catch (e: Throwable) {
 			// Cancelled, it ends unfinished: a throw is how it stopped.
 			if (self.isCancelled) throw e
@@ -1194,6 +1198,18 @@ class __Pollable(
 		watched?.dispose()
 		job?.cancel()
 		if (w != 0L) __waker_drop(w)
+	}
+
+	/** What it ended with, once its poll was ready. */
+	fun outcome(): __Outcome = synchronized(this) { __Outcome(value, failure) }
+}
+
+/** What a future Kotlin implemented ended with, which Rust held as its payload and handed back. */
+class __Outcome(private val value: Any?, private val failure: Throwable?) {
+	/** What it returned, or what it threw, thrown again with its own stack trace. */
+	fun get(): Any? {
+		failure?.let { throw it }
+		return value
 	}
 }
 
