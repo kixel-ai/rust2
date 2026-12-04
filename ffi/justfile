@@ -237,7 +237,7 @@ bench-build checkout="":
             kotlin)
                 rm -rf target/bench-kt
                 # moq's Kotlin outgrows the 512 MiB heap kotlinc's launcher defaults to.
-                JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/bench/export.kt -d target/bench-kt
+                JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/rust2" moq/bench/export.kt -d target/bench-kt
                 ;;
             swift)
                 "$just" swift-module -O
@@ -291,7 +291,7 @@ bench-android rounds="3" checkout="":
     cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --target-dir "$out/target/android-host" --features kotlin
     cargo ndk --target "$abi" --platform 24 --output-dir "$dir/lib" build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features kotlin
     # One jar for both VMs, the Kotlin standard library inside, as R8 reads an app's.
-    JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/bench/export.kt -include-runtime -d "$dir/bench.jar"
+    JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/rust2" moq/bench/export.kt -include-runtime -d "$dir/bench.jar"
     (cd "$dir" && jar xf "$KOTLINX_COROUTINES" META-INF/com.android.tools/r8/coroutines.pro)
     # HotSpot's CPU clock, which ART's run never reaches, is not in Android's library.
     printf '%s\n' '-keep class ExportKt { public static void main(java.lang.String[]); }' '-dontwarn com.sun.management.**' '-dontwarn java.lang.management.**' '-dontwarn org.jetbrains.annotations.**' > "$dir/app.pro"
@@ -563,7 +563,7 @@ moq checkout="": (moq-export checkout)
     target/moq-test
     # The Kotlin, on the JVM, through the JNI functions the kotlin feature builds alone.
     rm -rf target/moq-kt
-    JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/FastNative.kt" moq/moq.kt -d target/moq-kt
+    JAVA_OPTS="-Xmx2g -Xms128M" kotlinc -Werror -cp "$KOTLINX_COROUTINES" "$out/kotlin/moq.kt" "$out/kotlin/rust2" moq/moq.kt -d target/moq-kt
     kotlin -Djava.library.path="$out/target/kotlin/release" -cp "target/moq-kt:$KOTLINX_COROUTINES" MoqKt
     # The Python, through the CPython extension the python feature builds, and its types
     # through mypy and pyright, as `api_py_types` checks the api fixture's.

@@ -511,7 +511,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		Command::new("kotlinc")
 			.args(["-J-Xmx4g", "-Werror", "-cp"])
 			.arg(super::coroutines())
-			// The generated Kotlin, `{lib}.kt` and `FastNative.kt`.
+			// The generated Kotlin, `{lib}.kt` and the `rust2.std` package beside it.
 			.arg(out.join("kotlin"))
 			.arg("-d")
 			.arg(dir.join("kotlin")),

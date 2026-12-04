@@ -28,28 +28,33 @@ static CLASS: OnceLock<usize> = OnceLock::new();
 
 /// Note the JVM and `class`, from its first native call, which its initializer makes, and
 /// register `natives` on it: the `@FastNative` methods, which ART binds by their names only
-/// from Android 12. The library defines no `JNI_OnLoad`, so the crate it exports may define
-/// its own.
+/// from Android 12. And register [`std_natives`] on `std`, the `rust2.std` package's
+/// `Natives`, which every export's library registers alike, as each of them reads and frees
+/// through the buffer's owner and lender. The library defines no `JNI_OnLoad`, so the crate
+/// it exports may define its own.
 ///
 /// Returns false, with the JVM's `NoSuchMethodError` pending, when `class` lacks one of
-/// `natives`: a Kotlin file from another build, or a shrinker dropping a method the rules
-/// keep. The caller returns at once, so the class's initializer throws it.
+/// `natives`, or `std` one of [`std_natives`]: a Kotlin file or a std package from another
+/// build, or a shrinker dropping a method the rules keep. The caller returns at once, so the
+/// class's initializer throws it.
 ///
 /// # Safety
-/// `env` is this thread's, `class` the native class, and each of `natives` a function of
-/// the signature it names.
-pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod]) -> bool {
+/// `env` is this thread's, `class` the native class, `std` the std package's `Natives`, and
+/// each of `natives` a function of the signature it names.
+pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod], std: jclass) -> bool {
 	// SAFETY: `env` is this thread's, as the caller's contract says.
 	unsafe {
 		let mut vm: *mut JavaVM = std::ptr::null_mut();
 		if ((**env).v1_2.GetJavaVM)(env, &mut vm) != JNI_OK {
 			fail(env, "load", "the JVM is missing");
 		}
-		if !natives.is_empty() && ((**env).v1_2.RegisterNatives)(env, class, natives.as_ptr(), natives.len() as jint) != JNI_OK {
-			if !((**env).v1_2.ExceptionCheck)(env) {
-				fail(env, "load", "registering the native methods failed with no exception");
+		for (class, natives) in [(class, natives), (std, &std_natives()[..])] {
+			if !natives.is_empty() && ((**env).v1_2.RegisterNatives)(env, class, natives.as_ptr(), natives.len() as jint) != JNI_OK {
+				if !((**env).v1_2.ExceptionCheck)(env) {
+					fail(env, "load", "registering the native methods failed with no exception");
+				}
+				return false;
 			}
-			return false;
 		}
 		let _ = VM.set(vm as usize);
 		CLASS.get_or_init(|| ((**env).v1_2.NewGlobalRef)(env, class) as usize);
@@ -783,7 +788,7 @@ unsafe fn range<'a>(owner: jlong, start: jint, len: jint) -> &'a [u8] {
 ///
 /// # Safety
 /// As [`range`].
-pub unsafe fn byte_at(owner: jlong, index: jint) -> jbyte {
+unsafe fn byte_at(owner: jlong, index: jint) -> jbyte {
 	// SAFETY: the caller's contract.
 	unsafe { range(owner, index, 1)[0] as jbyte }
 }
@@ -792,7 +797,7 @@ pub unsafe fn byte_at(owner: jlong, index: jint) -> jbyte {
 ///
 /// # Safety
 /// As [`range`], and `array` is a live `byte[]`.
-pub unsafe fn copy(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, array: jbyteArray, at: jint) {
+unsafe fn copy(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, array: jbyteArray, at: jint) {
 	// SAFETY: the caller's contract; JNI throws if `array` is too short.
 	unsafe {
 		let bytes = range(owner, start, len);
@@ -805,7 +810,7 @@ pub unsafe fn copy(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, array
 ///
 /// # Safety
 /// As [`range`], and `buffer` is a live direct `ByteBuffer`.
-pub unsafe fn copy_direct(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, buffer: jobject, at: jint) {
+unsafe fn copy_direct(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, buffer: jobject, at: jint) {
 	let to = direct_range(env, buffer, at, len);
 	// SAFETY: the caller's contract, and `to` reaches `len` bytes; Rust's never overlap Java's,
 	// and nothing touches them meanwhile, as `Bytes.copyInto(ByteBuffer)` documents.
@@ -815,17 +820,101 @@ pub unsafe fn copy_direct(env: *mut JNIEnv, owner: jlong, start: jint, len: jint
 	}
 }
 
-/// Free the bytes `owner` holds.
+/// Free the bytes `owner` holds, which this library lent, and take them off its lends. A
+/// `Bytes` frees through whichever library registered the std package's natives last, which
+/// calls this library's through the address [`lender`] gives.
 ///
 /// # Safety
-/// `owner` came from [`hand`], and is freed once.
-pub unsafe fn free_bytes(owner: jlong) {
+/// `owner` came from this library's [`hand`], and is freed once.
+unsafe extern "C" fn free_lent(owner: jlong) {
 	// SAFETY: the caller's contract.
 	let buf = unsafe { rt::Buf::of_owner(owner as usize as _) };
 	let len = buf.len;
 	// SAFETY: the caller's contract.
 	unsafe { buf.free() };
 	unlend(len);
+}
+
+/// What frees the bytes this library lends, as a `Bytes` it lent holds it: the address of
+/// [`free_lent`], which stays mapped as long as the library, which the JVM never unloads
+/// while its class is live.
+pub fn lender() -> jlong {
+	free_lent as unsafe extern "C" fn(jlong) as usize as jlong
+}
+
+/// The std package's `Natives`, which [`load`] registers: each reads through the owner of
+/// the bytes, whichever library made it, and frees through the lender's [`free_lent`].
+fn std_natives() -> [JNINativeMethod; 4] {
+	[
+		JNINativeMethod {
+			name: c"get".as_ptr() as _,
+			signature: c"(Lrust2/std/Lent;JI)B".as_ptr() as _,
+			fnPtr: std_get as *mut c_void,
+		},
+		JNINativeMethod {
+			name: c"copy".as_ptr() as _,
+			signature: c"(Lrust2/std/Lent;JII[BI)V".as_ptr() as _,
+			fnPtr: std_copy as *mut c_void,
+		},
+		JNINativeMethod {
+			name: c"copyDirect".as_ptr() as _,
+			signature: c"(Lrust2/std/Lent;JIILjava/nio/ByteBuffer;I)V".as_ptr() as _,
+			fnPtr: std_copy_direct as *mut c_void,
+		},
+		JNINativeMethod {
+			name: c"free".as_ptr() as _,
+			signature: c"(JJ)V".as_ptr() as _,
+			fnPtr: std_free as *mut c_void,
+		},
+	]
+}
+
+/// `Natives.get`: the byte at `index` of those `owner` holds, which `lent` keeps from being
+/// freed.
+unsafe extern "system" fn std_get(_: *mut JNIEnv, _: jclass, _: jobject, owner: jlong, index: jint) -> jbyte {
+	// SAFETY: a `Lent`'s owner, live while the call holds it.
+	unsafe { byte_at(owner, index) }
+}
+
+/// `Natives.copy`, as [`copy`].
+unsafe extern "system" fn std_copy(
+	env: *mut JNIEnv,
+	_: jclass,
+	_: jobject,
+	owner: jlong,
+	start: jint,
+	len: jint,
+	destination: jbyteArray,
+	at: jint,
+) {
+	// SAFETY: as `std_get`, and `destination` is a live `byte[]`.
+	unsafe { copy(env, owner, start, len, destination, at) }
+}
+
+/// `Natives.copyDirect`, as [`copy_direct`].
+unsafe extern "system" fn std_copy_direct(
+	env: *mut JNIEnv,
+	_: jclass,
+	_: jobject,
+	owner: jlong,
+	start: jint,
+	len: jint,
+	destination: jobject,
+	at: jint,
+) {
+	// SAFETY: as `std_get`, and `destination` is a live direct `ByteBuffer`.
+	unsafe { copy_direct(env, owner, start, len, destination, at) }
+}
+
+/// `Natives.free`: free the bytes `owner` holds through `lender`, the [`free_lent`] of the
+/// library that lent them.
+unsafe extern "system" fn std_free(_: *mut JNIEnv, _: jclass, owner: jlong, lender: jlong) {
+	// SAFETY: a `Lent` holds its lender's `lender()`, a function of this signature, and frees
+	// its owner once.
+	unsafe {
+		let free = std::mem::transmute::<usize, unsafe extern "C" fn(jlong)>(lender as usize);
+		free(owner)
+	}
 }
 
 /// A buffer Rust returned as a `byte[]`, or null for none, freeing it.

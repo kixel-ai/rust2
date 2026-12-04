@@ -2059,7 +2059,7 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 	});
 	// A block of unsigned numbers is an experimental unsigned array, such as `UIntArray`.
 	let mut out = format!(
-		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport kotlinx.coroutines.runBlocking\n\n",
+		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport rust2.std.*\nimport kotlinx.coroutines.runBlocking\n\n",
 		built.name()
 	);
 	for (n, lines) in &shapes {
@@ -3057,11 +3057,12 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, kotlin(built, calls));
 			let classes = dir.join("classes");
 			let generated = built.out.join("kotlin").join(format!("{name}.kt"));
-			let fast = built.out.join("kotlin").join("FastNative.kt");
+			// The rust2.std package beside it.
+			let std = built.out.join("kotlin").join("rust2");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
 				stamp: &step::stamp(&classes),
-				reads: &[&main, &generated, &fast, &jar],
+				reads: &[&main, &generated, &std, &jar],
 				writes: &[&classes],
 			};
 			step.run(
@@ -3070,7 +3071,7 @@ fn round_trip(built: &Built, language: &str) {
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
-					.arg(&fast)
+					.arg(&std)
 					.arg(&main)
 					.arg("-d")
 					.arg(&classes),

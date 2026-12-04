@@ -984,7 +984,11 @@ impl Crate<'_> {
 			&out.join("kotlin").join(format!("{}.pro", self.abi.prefix)),
 			&kotlin.rules,
 		);
-		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
+		// The rust2.std package's sources, which the Kotlin imports, for rust2's tests and a
+		// build from source; the Maven package requires the published one.
+		for (path, source) in crate::kotlin::STD {
+			output.file(&out.join("kotlin").join(path), source);
+		}
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
 		output.file(
