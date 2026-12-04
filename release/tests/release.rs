@@ -1,0 +1,1035 @@
+//! `rust2-release bump` and `publish` end to end, on scratch git workspaces with a bare `origin`,
+//! publishing through real `cargo publish` to a mock registry that also fakes GitHub Actions OIDC,
+//! crates.io Trusted Publishing, and GitHub Releases.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+struct Fixture {
+	_dir: tempfile::TempDir,
+	root: PathBuf,
+	index: PathBuf,
+	dl: PathBuf,
+	home: PathBuf,
+	/// Events in order: the mock registry's uploads and releases, and the origin's accepted tags.
+	log: PathBuf,
+	/// Crate names whose tags the origin rejects, one per line.
+	reject: PathBuf,
+	origin: PathBuf,
+}
+
+/// A library `alpha`, a library `beta` on it through `[workspace.dependencies]`, a binary `gamma`
+/// pinning it, and an unpublished `internal` with a dev requirement on it and a git dependency on
+/// another package named `alpha`.
+const ROOT: &str =
+	"\n[workspace.dependencies]\n# Shared requirement.\nalpha = { path = \"alpha\", version = \"0.1.0\" } # trailing\n";
+const BETA: &str = "\n[dependencies]\nalpha.workspace = true\n";
+const GAMMA: &str = "\n# The pin stays a pin.\n[dependencies]\nalpha = { path = \"../alpha\", version = \"=0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n";
+
+impl Fixture {
+	fn new(root: &str, crates: &[(&str, &str, &str)]) -> Self {
+		let dir = tempfile::tempdir().unwrap();
+		let base = dir.path().to_path_buf();
+		let base = base.as_path();
+		let repo = base.join("repo");
+		let fixture = Fixture {
+			root: repo.clone(),
+			index: base.join("index"),
+			dl: base.join("dl"),
+			home: base.join("cargo-home"),
+			log: base.join("log"),
+			reject: base.join("reject"),
+			origin: base.join("origin.git"),
+			_dir: dir,
+		};
+		std::fs::create_dir_all(&fixture.dl).unwrap();
+		write(
+			&fixture.index.join("config.json"),
+			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", fixture.dl.display())}).to_string(),
+		);
+		write(&fixture.log, "");
+		write(&fixture.reject, "");
+
+		// Another package named `alpha`, from git, so `Cargo.lock` holds an external entry
+		// sharing a bumped member's name.
+		let ext = base.join("ext");
+		write(
+			&ext.join("Cargo.toml"),
+			"[package]\nname = \"alpha\"\nversion = \"0.0.9\"\nedition = \"2024\"\n",
+		);
+		write(&ext.join("src/lib.rs"), "pub fn old() {}\n");
+		git_in(&ext, &["init", "-q", "-b", "main"]);
+		git_in(&ext, &["add", "-A"]);
+		git_in(&ext, &["commit", "-q", "-m", "ext"]);
+
+		let members: Vec<String> = crates.iter().map(|(name, ..)| format!("\"{name}\"")).collect();
+		write(
+			&repo.join("Cargo.toml"),
+			&format!(
+				"[workspace]\nmembers = [{}]\nresolver = \"3\"\n{root}",
+				members.join(", ")
+			),
+		);
+		for (name, version, tail) in crates {
+			let tail = tail.replace("{ext}", &format!("file://{}", ext.display()));
+			write(
+				&repo.join(name).join("Cargo.toml"),
+				&format!(
+					"[package]\nname = \"{name}\"\n{version}\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"fixture\"\n{tail}"
+				),
+			);
+			write(&repo.join(name).join("src/lib.rs"), "pub fn f() {}\n");
+		}
+		write(&repo.join(".gitignore"), "/target\n");
+		write(&repo.join("docs.txt"), "docs\n");
+
+		let origin = base.join("origin.git");
+		git_in(base, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+		// The origin accepts a release tag only once the index lists its version, and logs it.
+		let hook = origin.join("hooks/pre-receive");
+		write(
+			&hook,
+			&format!(
+				r#"#!/usr/bin/env bash
+while read -r old new ref; do
+	case "$ref" in refs/tags/*) ;; *) continue ;; esac
+	tag=${{ref#refs/tags/}}; name=${{tag%-v*}}; vers=${{tag##*-v}}
+	if grep -qx "$name" {reject}; then echo "rejecting $tag" >&2; exit 1; fi
+	grep -qF "\"vers\":\"$vers\"" "{index}/${{name:0:2}}/${{name:2:2}}/$name" 2>/dev/null \
+		|| {{ echo "$tag before $vers is on the index" >&2; exit 1; }}
+	echo "tag $tag" >> {log}
+done
+"#,
+				reject = fixture.reject.display(),
+				index = fixture.index.display(),
+				log = fixture.log.display(),
+			),
+		);
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+		}
+
+		fixture.git(&["init", "-q", "-b", "main"]);
+		fixture.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+		let status = fixture
+			.cargo()
+			.args(["generate-lockfile", "--quiet", "--manifest-path"])
+			.arg(repo.join("Cargo.toml"))
+			.status()
+			.unwrap();
+		assert!(status.success());
+		fixture.commit("chore: init");
+		fixture
+	}
+
+	/// The `alpha`, `beta`, `gamma`, `internal` workspace.
+	fn chain() -> Self {
+		Fixture::new(
+			ROOT,
+			&[
+				("alpha", "version = \"0.1.0\"", ""),
+				("beta", "version = \"0.1.0\"", BETA),
+				("gamma", "version = \"0.1.0\"", GAMMA),
+				(
+					"internal",
+					"version = \"0.1.0\"",
+					"publish = false\n\n[dependencies]\nold-alpha = { package = \"alpha\", git = \"{ext}\" }\n\n[dev-dependencies]\nalpha = { path = \"../alpha\", version = \"0.1\" }\n",
+				),
+			],
+		)
+	}
+
+	fn cargo(&self) -> Command {
+		let mut cargo = Command::new(env!("CARGO"));
+		isolate(&mut cargo, &self.home);
+		cargo
+	}
+
+	fn git(&self, args: &[&str]) -> String {
+		git_in(&self.root, args)
+	}
+
+	fn edit(&self, path: &str, text: &str) {
+		write(&self.root.join(path), text);
+	}
+
+	fn read(&self, path: &str) -> String {
+		std::fs::read_to_string(self.root.join(path)).unwrap()
+	}
+
+	fn commit(&self, subject: &str) -> String {
+		self.git(&["add", "-A"]);
+		self.git(&["commit", "-q", "--allow-empty", "-m", subject]);
+		self.git(&["push", "-q", "origin", "main"]);
+		self.git(&["rev-parse", "HEAD"]).trim().to_string()
+	}
+
+	/// Publish each publishable crate not yet in the index by hand, as crates.io would, and tag it.
+	fn publish_by_hand(&self) {
+		let packed = self.root.parent().unwrap().join("packed");
+		let meta = self.metadata();
+		let mut cargo = self.cargo();
+		cargo
+			.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
+			.arg(&packed)
+			.arg("--manifest-path")
+			.arg(self.root.join("Cargo.toml"));
+		let publishable: Vec<&Value> = meta["packages"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|p| p["publish"] != json!([]))
+			.collect();
+		for package in &publishable {
+			cargo.args(["-p", package["name"].as_str().unwrap()]);
+		}
+		assert!(cargo.status().unwrap().success());
+		for package in publishable {
+			let (name, version) = (package["name"].as_str().unwrap(), package["version"].as_str().unwrap());
+			if self.listed(name).contains(version) {
+				continue;
+			}
+			let bytes = std::fs::read(packed.join(format!("package/{name}-{version}.crate"))).unwrap();
+			add_to_index(
+				&self.index,
+				&self.dl,
+				json!({"name": name, "vers": version, "deps": [], "features": {}}),
+				&bytes,
+			);
+			self.git(&["tag", &format!("{name}-v{version}")]);
+		}
+		self.git(&["push", "-q", "origin", "--tags"]);
+		write(&self.log, "");
+	}
+
+	/// The versions the index lists for `name`.
+	fn listed(&self, name: &str) -> BTreeSet<String> {
+		std::fs::read_to_string(self.index.join(index_path(name)))
+			.unwrap_or_default()
+			.lines()
+			.map(|l| {
+				serde_json::from_str::<Value>(l).unwrap()["vers"]
+					.as_str()
+					.unwrap()
+					.to_string()
+			})
+			.collect()
+	}
+
+	fn metadata(&self) -> Value {
+		let output = self
+			.cargo()
+			.args([
+				"metadata",
+				"--no-deps",
+				"--offline",
+				"--format-version",
+				"1",
+				"--manifest-path",
+			])
+			.arg(self.root.join("Cargo.toml"))
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		serde_json::from_slice(&output.stdout).unwrap()
+	}
+
+	/// Run `rust2-release` with `args` against `index`, offline but for that index.
+	fn run(&self, args: &[&str], index: &str, env: &[(&str, &str)]) -> Result<String, String> {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
+		isolate(&mut command, &self.home);
+		let output = command
+			.args(args)
+			.args(["--index", index, "--manifest-path"])
+			.arg(self.root.join("Cargo.toml"))
+			.envs(env.iter().copied())
+			.output()
+			.unwrap();
+		let stderr = String::from_utf8(output.stderr).unwrap();
+		if output.status.success() {
+			Ok(String::from_utf8(output.stdout).unwrap())
+		} else {
+			Err(stderr)
+		}
+	}
+
+	fn bump(&self) -> Result<Value, String> {
+		let index = self.index.to_str().unwrap().to_string();
+		self.run(&["bump", "--json"], &index, &[("CARGO_NET_OFFLINE", "true")])
+			.map(|out| serde_json::from_str(&out).unwrap())
+	}
+
+	fn plan(&self) -> Value {
+		let index = self.index.to_str().unwrap().to_string();
+		serde_json::from_str(&self.run(&["plan", "--json"], &index, &[]).unwrap()).unwrap()
+	}
+
+	fn events(&self) -> Vec<String> {
+		std::fs::read_to_string(&self.log)
+			.unwrap()
+			.lines()
+			.map(str::to_string)
+			.collect()
+	}
+
+	fn remote_tags(&self) -> BTreeMap<String, String> {
+		self.git(&["ls-remote", "--tags", "origin"])
+			.lines()
+			.map(|l| {
+				let (sha, name) = l.split_once('\t').unwrap();
+				(name.trim_start_matches("refs/tags/").to_string(), sha.to_string())
+			})
+			.collect()
+	}
+
+	/// The changed, added, and deleted paths since `HEAD`, untracked files included.
+	fn status(&self) -> String {
+		self.git(&["status", "--porcelain", "--untracked-files=all"])
+	}
+}
+
+/// Keep the user's configuration, credentials, and caches, and the harness's clippy wrapper,
+/// away from the scratch repositories.
+fn isolate(command: &mut Command, home: &Path) {
+	command
+		.env("CARGO_HOME", home)
+		.env("GIT_CONFIG_GLOBAL", "/dev/null")
+		.env("GIT_CONFIG_NOSYSTEM", "1")
+		.env("GIT_AUTHOR_NAME", "t")
+		.env("GIT_AUTHOR_EMAIL", "t@t")
+		.env("GIT_COMMITTER_NAME", "t")
+		.env("GIT_COMMITTER_EMAIL", "t@t");
+	for var in [
+		"CARGO_TARGET_DIR",
+		"CARGO_BUILD_WARNINGS",
+		"RUSTC_WORKSPACE_WRAPPER",
+		"CARGO_REGISTRY_TOKEN",
+		"ACTIONS_ID_TOKEN_REQUEST_URL",
+		"ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+		"GITHUB_API_URL",
+		"GITHUB_REPOSITORY",
+		"GITHUB_TOKEN",
+	] {
+		command.env_remove(var);
+	}
+}
+
+fn git_in(dir: &Path, args: &[&str]) -> String {
+	let mut command = Command::new("git");
+	isolate(&mut command, Path::new("/nonexistent"));
+	let output = command
+		.arg("-C")
+		.arg(dir)
+		.args(["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
+		.args(args)
+		.output()
+		.unwrap();
+	assert!(
+		output.status.success(),
+		"git {args:?}: {}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	String::from_utf8(output.stdout).unwrap()
+}
+
+fn write(path: &Path, text: &str) {
+	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+	std::fs::write(path, text).unwrap();
+}
+
+fn index_path(name: &str) -> String {
+	match name.len() {
+		1 => format!("1/{name}"),
+		2 => format!("2/{name}"),
+		3 => format!("3/{}/{name}", &name[..1]),
+		_ => format!("{}/{}/{name}", &name[..2], &name[2..4]),
+	}
+}
+
+/// Record `.crate` `bytes` in the index at `entry` with its checksum, and serve it from `dl`.
+fn add_to_index(index: &Path, dl: &Path, mut entry: Value, bytes: &[u8]) {
+	let (name, vers) = (
+		entry["name"].as_str().unwrap().to_string(),
+		entry["vers"].as_str().unwrap().to_string(),
+	);
+	let cksum: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+	entry["cksum"] = cksum.into();
+	entry["yanked"] = false.into();
+	std::fs::write(dl.join(format!("{name}-{vers}.crate")), bytes).unwrap();
+	let path = index.join(index_path(&name));
+	let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+	text.push_str(&format!("{entry}\n"));
+	write(&path, &text);
+}
+
+fn krate<'a>(plan: &'a Value, name: &str) -> &'a Value {
+	plan["crates"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|c| c["name"] == name)
+		.unwrap()
+}
+
+/// Each crate's `(name, current, next)`.
+fn versions(plan: &Value) -> Vec<(String, String, String)> {
+	plan["crates"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|c| {
+			let s = |k: &str| c[k].as_str().unwrap().to_string();
+			(s("name"), s("current"), s("next"))
+		})
+		.collect()
+}
+
+/// Planning the bumped tree again keeps every next version, now each manifest's own.
+fn assert_fixed_point(fixture: &Fixture, plan: &Value) {
+	let want: Vec<_> = versions(plan)
+		.into_iter()
+		.map(|(name, _, next)| (name, next.clone(), next))
+		.collect();
+	assert_eq!(versions(&fixture.plan()), want);
+}
+
+/// `Cargo.lock`'s `[[package]]` entries, by `(name, version, source)`.
+fn lock_entries(text: &str) -> BTreeMap<(String, String, String), toml::Value> {
+	let lock: toml::Table = text.parse().unwrap();
+	lock["package"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|p| {
+			let s = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+			((s("name"), s("version"), s("source")), p.clone())
+		})
+		.collect()
+}
+
+#[test]
+fn patch_bump_edits_only_versions_and_keeps_compatible_requirements() {
+	let fixture = Fixture::chain();
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): handle the edge");
+	let before = |p: &str| fixture.read(p);
+	let (alpha, gamma, root, lock) = (
+		before("alpha/Cargo.toml"),
+		before("gamma/Cargo.toml"),
+		before("Cargo.toml"),
+		before("Cargo.lock"),
+	);
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.1.0".into()),
+			("gamma".into(), "0.1.0".into(), "0.1.1".into()),
+		]
+	);
+	assert_eq!(
+		fixture.read("alpha/Cargo.toml"),
+		alpha.replace("version = \"0.1.0\"", "version = \"0.1.1\"")
+	);
+	// The pin rejects 0.1.1, so it moves with its operator and comment; the compatible
+	// workspace requirement and internal's dev requirement stay.
+	assert_eq!(
+		fixture.read("gamma/Cargo.toml"),
+		gamma
+			.replace("version = \"0.1.0\"", "version = \"0.1.1\"")
+			.replace("\"=0.1.0\"", "\"=0.1.1\"")
+	);
+	assert_eq!(fixture.read("Cargo.toml"), root);
+	assert_eq!(
+		fixture.status(),
+		" M Cargo.lock\n M alpha/Cargo.toml\n M gamma/Cargo.toml\n"
+	);
+
+	// Only the members' own entries moved, and the references to them; the git `alpha` is untouched.
+	let (old, new) = (lock_entries(&lock), lock_entries(&fixture.read("Cargo.lock")));
+	let moved = |name: &str, version: &str| (name.to_string(), version.to_string(), String::new());
+	let mut expected = old.clone();
+	for name in ["alpha", "gamma"] {
+		let mut entry = expected.remove(&moved(name, "0.1.0")).unwrap();
+		entry.as_table_mut().unwrap()["version"] = "0.1.1".into();
+		expected.insert(moved(name, "0.1.1"), entry);
+	}
+	for entry in expected.values_mut() {
+		if let Some(deps) = entry.get_mut("dependencies").and_then(|d| d.as_array_mut()) {
+			for dep in deps {
+				if dep.as_str() == Some("alpha 0.1.0") {
+					*dep = "alpha 0.1.1".into();
+				}
+			}
+		}
+	}
+	assert_eq!(new, expected);
+	assert!(
+		new.keys()
+			.any(|(name, version, source)| name == "alpha" && version == "0.0.9" && source.starts_with("git+"))
+	);
+
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn breaking_bump_raises_every_rejecting_requirement() {
+	let fixture = Fixture::chain();
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(alpha)!: rename f");
+	let root = fixture.read("Cargo.toml");
+	let internal = fixture.read("internal/Cargo.toml");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.2.0".into()),
+			("beta".into(), "0.1.0".into(), "0.1.1".into()),
+			("gamma".into(), "0.1.0".into(), "0.1.1".into()),
+		]
+	);
+	assert_eq!(krate(&plan, "beta")["recheck"], true);
+	assert_eq!(
+		fixture.read("Cargo.toml"),
+		root.replace("version = \"0.1.0\" } # trailing", "version = \"0.2.0\" } # trailing")
+	);
+	assert!(fixture.read("gamma/Cargo.toml").contains("version = \"=0.2.0\" }"));
+	assert_eq!(
+		fixture.read("internal/Cargo.toml"),
+		internal.replace("version = \"0.1\" }", "version = \"0.2.0\" }")
+	);
+	let lock = fixture.read("Cargo.lock");
+	assert!(lock.contains("\"alpha 0.2.0\""), "{lock}");
+	assert!(!lock.contains("\"alpha 0.1.0\""), "{lock}");
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn inherited_versions_move_together_or_not_at_all() {
+	let fixture = Fixture::new(
+		"\n[workspace.package]\nversion = \"0.3.0\"\n",
+		&[
+			("left", "version.workspace = true", ""),
+			("right", "version.workspace = true", ""),
+		],
+	);
+	fixture.publish_by_hand();
+	fixture.edit("left/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(left): one side");
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("left 0.3.1, right 0.3.0"), "{err}");
+	assert_eq!(fixture.status(), "");
+
+	fixture.edit("right/src/lib.rs", "pub fn f() { let _ = 2; }\n");
+	fixture.commit("fix(right): the other side");
+	fixture.bump().unwrap();
+	assert!(fixture.read("Cargo.toml").contains("version = \"0.3.1\""));
+	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
+}
+
+/// A dirty tree: an edited tracked file, an untracked one, and a deleted one.
+fn dirty(fixture: &Fixture) -> Vec<(String, Option<String>)> {
+	fixture.edit("notes.txt", "scratch\n");
+	fixture.edit(".gitignore", "/target\n# local\n");
+	std::fs::remove_file(fixture.root.join("docs.txt")).unwrap();
+	[
+		"notes.txt",
+		".gitignore",
+		"docs.txt",
+		"alpha/Cargo.toml",
+		"Cargo.lock",
+		"Cargo.toml",
+	]
+	.iter()
+	.map(|p| (p.to_string(), std::fs::read_to_string(fixture.root.join(p)).ok()))
+	.collect()
+}
+
+fn contents(fixture: &Fixture, paths: &[(String, Option<String>)]) -> Vec<(String, Option<String>)> {
+	paths
+		.iter()
+		.map(|(p, _)| (p.clone(), std::fs::read_to_string(fixture.root.join(p)).ok()))
+		.collect()
+}
+
+#[test]
+fn post_bump_runs_after_the_edits_and_a_failure_restores_the_tree() {
+	let hook =
+		|script: &str| format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");
+	let crates = [("alpha", "version = \"0.1.0\"", "")];
+
+	let fixture = Fixture::new(&hook("grep ^version alpha/Cargo.toml > generated.txt"), &crates);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.bump().unwrap();
+	assert_eq!(fixture.read("generated.txt"), "version = \"0.1.1\"\n");
+
+	let fixture = Fixture::new(
+		&hook(
+			"echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; exit 3",
+		),
+		&crates,
+	);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	let (paths, status) = (dirty(&fixture), fixture.status());
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("post-bump failed"), "{err}");
+	assert!(err.contains("restored every file"), "{err}");
+	assert_eq!(fixture.status(), status);
+	assert_eq!(contents(&fixture, &paths), paths);
+}
+
+#[test]
+fn a_failed_package_dry_run_restores_the_tree() {
+	let fixture = Fixture::new(ROOT, &[("alpha", "version = \"0.1.0\"", "")]);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() -> u8 { \"not a u8\" }\n");
+	fixture.commit("fix(alpha): break the build");
+	let (paths, status) = (dirty(&fixture), fixture.status());
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("cargo package failed"), "{err}");
+	assert_eq!(fixture.status(), status);
+	assert_eq!(contents(&fixture, &paths), paths);
+}
+
+/// A registry serving the fixture's index and archives over HTTP, accepting `cargo publish`,
+/// and faking GitHub Actions OIDC, Trusted Publishing, and GitHub Releases.
+struct Mock {
+	url: String,
+	/// Publishing's own Cargo home, where the mock replaces crates.io.
+	home: PathBuf,
+	state: Arc<Mutex<State>>,
+}
+
+#[derive(Default)]
+struct State {
+	index: PathBuf,
+	dl: PathBuf,
+	log: PathBuf,
+	/// Tokens the registry accepts for uploads.
+	tokens: BTreeSet<String>,
+	issued: usize,
+	refuse_exchange: bool,
+	/// Each release's request, by tag.
+	releases: BTreeMap<String, Value>,
+	/// Every request, as `METHOD path`.
+	requests: Vec<String>,
+}
+
+const FIRST_TOKEN: &str = "first-publish";
+
+impl Mock {
+	fn start(fixture: &Fixture) -> Self {
+		let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+		let url = format!("http://{}", listener.local_addr().unwrap());
+		let state = Arc::new(Mutex::new(State {
+			index: fixture.index.clone(),
+			dl: fixture.dl.clone(),
+			log: fixture.log.clone(),
+			tokens: [FIRST_TOKEN.to_string()].into(),
+			..State::default()
+		}));
+		// The mock stands in for crates.io, which a published path dependency resolves from;
+		// Cargo reads `[source]` only from files.
+		let home = fixture.root.parent().unwrap().join("cargo-home-publish");
+		write(
+			&home.join("config.toml"),
+			&format!(
+				"[registries.rust2-release]\nindex = \"sparse+{url}/index/\"\n\n[source.crates-io]\nreplace-with = \"rust2-release\"\n"
+			),
+		);
+		let (shared, base) = (state.clone(), url.clone());
+		std::thread::spawn(move || {
+			for stream in listener.incoming() {
+				let (state, base) = (shared.clone(), base.clone());
+				std::thread::spawn(move || serve(stream.unwrap(), &state, &base));
+			}
+		});
+		Mock { url, home, state }
+	}
+
+	fn env(&self) -> Vec<(String, String)> {
+		[
+			(
+				"ACTIONS_ID_TOKEN_REQUEST_URL",
+				format!("{}/oidc?api-version=2.0", self.url),
+			),
+			("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "bearer".to_string()),
+			("GITHUB_API_URL", self.url.clone()),
+			("GITHUB_REPOSITORY", "o/r".to_string()),
+			("GITHUB_TOKEN", "gh".to_string()),
+			("CARGO_HOME", self.home.to_str().unwrap().to_string()),
+		]
+		.into_iter()
+		.map(|(k, v)| (k.to_string(), v))
+		.collect()
+	}
+
+	fn publish(&self, fixture: &Fixture, args: &[&str], extra: &[(&str, &str)]) -> Result<String, String> {
+		let env = self.env();
+		let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+		env.extend_from_slice(extra);
+		let mut all = vec!["publish"];
+		all.extend_from_slice(args);
+		fixture.run(&all, &format!("{}/index/", self.url), &env)
+	}
+
+	fn uploads(&self) -> usize {
+		let state = self.state.lock().unwrap();
+		state.requests.iter().filter(|r| *r == "PUT /api/v1/crates/new").count()
+	}
+}
+
+fn serve(stream: TcpStream, state: &Mutex<State>, base: &str) {
+	let mut reader = BufReader::new(stream.try_clone().unwrap());
+	let mut line = String::new();
+	reader.read_line(&mut line).unwrap();
+	let mut parts = line.split_whitespace();
+	let (method, target) = (parts.next().unwrap().to_string(), parts.next().unwrap().to_string());
+	let mut headers = BTreeMap::new();
+	loop {
+		let mut header = String::new();
+		reader.read_line(&mut header).unwrap();
+		let header = header.trim_end();
+		if header.is_empty() {
+			break;
+		}
+		let (k, v) = header.split_once(':').unwrap();
+		headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+	}
+	let mut stream = stream;
+	if headers
+		.get("expect")
+		.is_some_and(|e| e.eq_ignore_ascii_case("100-continue"))
+	{
+		stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
+	}
+	let length: usize = headers.get("content-length").map_or(0, |l| l.parse().unwrap());
+	let mut body = vec![0; length];
+	reader.read_exact(&mut body).unwrap();
+	let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+	let (status, response) = route(state, base, &method, path, query, &headers, &body);
+	let head = format!(
+		"HTTP/1.1 {status} X\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
+		response.len()
+	);
+	stream.write_all(head.as_bytes()).unwrap();
+	stream.write_all(&response).unwrap();
+}
+
+fn route(
+	state: &Mutex<State>,
+	base: &str,
+	method: &str,
+	path: &str,
+	query: &str,
+	headers: &BTreeMap<String, String>,
+	body: &[u8],
+) -> (u16, Vec<u8>) {
+	let mut state = state.lock().unwrap();
+	state.requests.push(format!("{method} {path}"));
+	let auth = headers.get("authorization").cloned().unwrap_or_default();
+	let log = |state: &State, event: String| {
+		let mut file = std::fs::OpenOptions::new().append(true).open(&state.log).unwrap();
+		writeln!(file, "{event}").unwrap();
+	};
+	let ok = |v: Value| (200, v.to_string().into_bytes());
+	match (method, path) {
+		("GET", "/index/config.json") => ok(json!({"dl": format!("{base}/dl/{{crate}}/{{version}}"), "api": base})),
+		("GET", p) if p.starts_with("/index/") => match std::fs::read(state.index.join(&p["/index/".len()..])) {
+			Ok(bytes) => (200, bytes),
+			Err(_) => (404, Vec::new()),
+		},
+		("GET", p) if p.starts_with("/dl/") => {
+			let (name, version) = p["/dl/".len()..].split_once('/').unwrap();
+			(
+				200,
+				std::fs::read(state.dl.join(format!("{name}-{version}.crate"))).unwrap(),
+			)
+		}
+		("PUT", "/api/v1/crates/new") => {
+			if !state.tokens.contains(&auth) {
+				return (
+					403,
+					json!({"errors": [{"detail": "bad token"}]}).to_string().into_bytes(),
+				);
+			}
+			let len = |at: usize| u32::from_le_bytes(body[at..at + 4].try_into().unwrap()) as usize;
+			let meta_len = len(0);
+			let meta: Value = serde_json::from_slice(&body[4..4 + meta_len]).unwrap();
+			let crate_len = len(4 + meta_len);
+			let bytes = &body[8 + meta_len..8 + meta_len + crate_len];
+			let deps: Vec<Value> = meta["deps"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.map(|d| {
+					let mut dep = json!({
+						"name": d["name"], "req": d["version_req"], "features": d["features"],
+						"optional": d["optional"], "default_features": d["default_features"],
+						"target": d["target"], "kind": d["kind"],
+					});
+					if let Some(explicit) = d["explicit_name_in_toml"].as_str() {
+						dep["package"] = d["name"].clone();
+						dep["name"] = explicit.into();
+					}
+					dep
+				})
+				.collect();
+			let (name, vers) = (meta["name"].as_str().unwrap(), meta["vers"].as_str().unwrap());
+			add_to_index(
+				&state.index,
+				&state.dl,
+				json!({"name": name, "vers": vers, "deps": deps, "features": meta["features"]}),
+				bytes,
+			);
+			let token = if auth == FIRST_TOKEN { "first" } else { "trusted" };
+			log(&state, format!("publish {name} {vers} {token}"));
+			ok(json!({"warnings": {"invalid_categories": [], "invalid_badges": [], "other": []}}))
+		}
+		("GET", "/oidc") => {
+			assert_eq!(auth, "Bearer bearer");
+			assert!(query.contains("api-version=2.0&audience=127.0.0.1"), "{query}");
+			ok(json!({"value": "jwt"}))
+		}
+		("POST", "/api/v1/trusted_publishing/tokens") => {
+			if state.refuse_exchange {
+				return (
+					400,
+					json!({"errors": [{"detail": "no trusted publisher"}]})
+						.to_string()
+						.into_bytes(),
+				);
+			}
+			let request: Value = serde_json::from_slice(body).unwrap();
+			assert_eq!(request, json!({"jwt": "jwt"}));
+			state.issued += 1;
+			let token = format!("trusted-{}", state.issued);
+			state.tokens.insert(token.clone());
+			ok(json!({"token": token}))
+		}
+		("DELETE", "/api/v1/trusted_publishing/tokens") => {
+			let token = auth.strip_prefix("Bearer ").unwrap().to_string();
+			assert!(state.tokens.remove(&token), "revoking unknown token {token}");
+			(204, Vec::new())
+		}
+		("GET", p) if p.starts_with("/repos/o/r/releases/tags/") => {
+			assert_eq!(auth, "Bearer gh");
+			match state.releases.get(&p["/repos/o/r/releases/tags/".len()..]) {
+				Some(release) => ok(release.clone()),
+				None => (404, Vec::new()),
+			}
+		}
+		("POST", "/repos/o/r/releases/generate-notes") => {
+			let request: Value = serde_json::from_slice(body).unwrap();
+			ok(
+				json!({"name": request["tag_name"], "body": format!("changes since {}", request["previous_tag_name"].as_str().unwrap())}),
+			)
+		}
+		("POST", "/repos/o/r/releases") => {
+			let request: Value = serde_json::from_slice(body).unwrap();
+			let tag = request["tag_name"].as_str().unwrap().to_string();
+			log(&state, format!("release {tag}"));
+			state.releases.insert(tag, request.clone());
+			(201, request.to_string().into_bytes())
+		}
+		_ => (404, Vec::new()),
+	}
+}
+
+#[test]
+fn publishes_in_dependency_order_tagging_only_after_the_index_shows_each() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+
+	// First releases need CARGO_REGISTRY_TOKEN, since Trusted Publishing needs the crate to exist.
+	mock.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
+		.unwrap();
+	assert_eq!(
+		fixture.events(),
+		[
+			"publish alpha 0.1.0 first",
+			"tag alpha-v0.1.0",
+			"release alpha-v0.1.0",
+			"publish beta 0.1.0 first",
+			"tag beta-v0.1.0",
+			"release beta-v0.1.0",
+			"publish gamma 0.1.0 first",
+			"tag gamma-v0.1.0",
+			"release gamma-v0.1.0",
+		]
+	);
+	let tags = fixture.remote_tags();
+	assert!(
+		["alpha-v0.1.0", "beta-v0.1.0", "gamma-v0.1.0"]
+			.iter()
+			.all(|t| tags[*t] == head)
+	);
+	assert_eq!(
+		mock.state.lock().unwrap().releases["alpha-v0.1.0"],
+		json!({"tag_name": "alpha-v0.1.0", "name": "alpha-v0.1.0", "generate_release_notes": true})
+	);
+
+	// A patch release goes through Trusted Publishing alone, each token revoked after its upload.
+	fixture.git(&["fetch", "-q", "--tags", "origin"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.bump().unwrap();
+	let release = fixture.commit("chore: release");
+	write(&fixture.log, "");
+	let notes = fixture.root.parent().unwrap().join("notes.md");
+	write(&notes, "Upgrade notes.\n");
+	mock.publish(&fixture, &["--notes", notes.to_str().unwrap()], &[])
+		.unwrap();
+	assert_eq!(
+		fixture.events(),
+		[
+			"publish alpha 0.1.1 trusted",
+			"tag alpha-v0.1.1",
+			"release alpha-v0.1.1",
+			"publish gamma 0.1.1 trusted",
+			"tag gamma-v0.1.1",
+			"release gamma-v0.1.1",
+		]
+	);
+	{
+		let state = mock.state.lock().unwrap();
+		assert_eq!(state.issued, 2);
+		assert_eq!(
+			state.tokens,
+			[FIRST_TOKEN.to_string()].into(),
+			"every trusted token was revoked"
+		);
+		assert_eq!(
+			state.releases["alpha-v0.1.1"]["body"],
+			"Upgrade notes.\n\nchanges since alpha-v0.1.0"
+		);
+	}
+	assert_eq!(fixture.remote_tags()["gamma-v0.1.1"], release);
+
+	// Everything at the commit is released, so a rerun does nothing.
+	let uploads = mock.uploads();
+	write(&fixture.log, "");
+	mock.publish(&fixture, &[], &[]).unwrap();
+	assert_eq!(fixture.events(), Vec::<String>::new());
+	assert_eq!(mock.uploads(), uploads);
+}
+
+#[test]
+fn resumes_a_batch_at_its_own_commit() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	let release = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+
+	// The run dies once gamma is on the index but before its tag.
+	write(&fixture.reject, "gamma\n");
+	let err = mock
+		.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
+		.unwrap_err();
+	assert!(err.contains("pushing tag gamma-v0.1.0"), "{err}");
+	assert!(fixture.listed("gamma").contains("0.1.0"));
+	assert!(!fixture.remote_tags().contains_key("gamma-v0.1.0"));
+	assert!(!mock.state.lock().unwrap().releases.contains_key("gamma-v0.1.0"));
+	write(&fixture.reject, "");
+
+	// `stable` moves on; resuming there would tag the wrong commit, so it refuses.
+	fixture.edit("internal/src/lib.rs", "pub fn later() {}\n");
+	let later = fixture.commit("chore: later");
+	let uploads = mock.uploads();
+	let err = mock.publish(&fixture, &[], &[]).unwrap_err();
+	assert!(err.contains(&format!("published from {release}, not {later}")), "{err}");
+
+	// Resuming at the release commit, from a worktree, tags and releases gamma without uploading.
+	write(&fixture.log, "");
+	mock.publish(&fixture, &["--commit", &release], &[]).unwrap();
+	assert_eq!(fixture.events(), ["tag gamma-v0.1.0", "release gamma-v0.1.0"]);
+	assert_eq!(fixture.remote_tags()["gamma-v0.1.0"], release);
+	assert_eq!(mock.uploads(), uploads);
+	assert_eq!(fixture.git(&["worktree", "list"]).lines().count(), 1);
+
+	// A lost GitHub Release is all a later rerun redoes.
+	mock.state.lock().unwrap().releases.remove("beta-v0.1.0");
+	write(&fixture.log, "");
+	mock.publish(&fixture, &["--commit", &release], &[]).unwrap();
+	assert_eq!(fixture.events(), ["release beta-v0.1.0"]);
+	assert_eq!(mock.uploads(), uploads);
+}
+
+#[test]
+fn a_refused_token_uploads_and_tags_nothing() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	mock.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
+		.unwrap();
+	fixture.git(&["fetch", "-q", "--tags", "origin"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.bump().unwrap();
+	fixture.commit("chore: release");
+	let (uploads, tags) = (mock.uploads(), fixture.remote_tags());
+	write(&fixture.log, "");
+
+	// A long-lived token never publishes a crate that already exists.
+	let mut env = mock.env();
+	env.retain(|(k, _)| !k.starts_with("ACTIONS_"));
+	let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+	let mut all = env.clone();
+	all.push(("CARGO_REGISTRY_TOKEN", FIRST_TOKEN));
+	let err = fixture
+		.run(&["publish"], &format!("{}/index/", mock.url), &all)
+		.unwrap_err();
+	assert!(
+		err.contains("publishing alpha-v0.1.1 needs GitHub Actions OIDC"),
+		"{err}"
+	);
+
+	mock.state.lock().unwrap().refuse_exchange = true;
+	let err = mock.publish(&fixture, &[], &[]).unwrap_err();
+	assert!(err.contains("no trusted publisher"), "{err}");
+	assert_eq!(mock.uploads(), uploads);
+	assert_eq!(fixture.remote_tags(), tags);
+	assert_eq!(fixture.events(), Vec::<String>::new());
+}
+
+#[test]
+fn refuses_a_release_tag_on_another_commit() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	let first = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+	// A stray tag, pushed past the origin's index check.
+	let hook = fixture.origin.join("hooks/pre-receive");
+	std::fs::rename(&hook, hook.with_extension("off")).unwrap();
+	fixture.git(&["push", "-q", "origin", &format!("{first}:refs/tags/beta-v0.1.0")]);
+	std::fs::rename(hook.with_extension("off"), &hook).unwrap();
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 3; }\n");
+	let head = fixture.commit("fix(beta): after the stray tag");
+	let err = mock
+		.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
+		.unwrap_err();
+	assert!(
+		err.contains(&format!(
+			"tag beta-v0.1.0 points at {first}, not the release commit {head}"
+		)),
+		"{err}"
+	);
+	assert_eq!(mock.uploads(), 0);
+	assert_eq!(fixture.events(), Vec::<String>::new());
+}

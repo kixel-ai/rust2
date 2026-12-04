@@ -232,8 +232,8 @@
                 # The tests run cargo on a fixture workspace: `just driver test` runs them.
                 doCheck = false;
               };
-          # The workspace release planner, on the repo's stable toolchain. It runs the
-          # caller's cargo, which matches the workspace it plans, and git from here if none.
+          # The workspace releaser, on the repo's stable toolchain. It runs the
+          # caller's cargo, which matches the workspace it releases, and git from here if none.
           rust2-release =
             (pkgs.makeRustPlatform {
               cargo = toolchain;
