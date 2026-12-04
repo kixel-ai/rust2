@@ -14,7 +14,9 @@
 //! which `SeekableStream` makes of a `Stream`; a future a `ValueTask`; an error a thrown
 //! `<E>Exception`. The runtime every export's C# shares, the NuGet package `Rust2.Std`
 //! of [`runtime/std.cs`](../runtime/std.cs), holds the handles, text, bytes, and std values,
-//! and the source each future completes from; the file imports its namespace.
+//! and the source each future completes from; the file imports its namespace, and names its
+//! interop class `Ffi` by `global::Rust2.Std.Ffi`, which no member or type of the binding's
+//! names, such as a method `ffi`'s, shadows.
 //!
 //! A callback Rust calls into C# is an `UnmanagedCallersOnly` method's address on .NET,
 //! and under Unity (`UNITY_5_3_OR_NEWER`), whose IL2CPP has none, a delegate's, kept alive,
@@ -59,7 +61,6 @@ const TAKEN: &[&str] = &[
 	"Duration",
 	"Environment",
 	"Exception",
-	"Ffi",
 	"FieldOffset",
 	"FieldOffsetAttribute",
 	"ForeignFuture",
@@ -249,7 +250,6 @@ const QUALIFIERS: &[&str] = &[
 	"Task",
 	"Marshal",
 	"Streams",
-	"Ffi",
 ];
 
 /// The instance methods `System.Enum` declares besides `object`'s, which a plain enum's
@@ -329,8 +329,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		using System.Threading;\n\
 		using System.Threading.Tasks;\n\
 		using System.Threading.Tasks.Sources;\n\
-		using global::Rust2.Std;\n\
-		using static global::Rust2.Std.Ffi;\n\n"
+		using global::Rust2.Std;\n\n"
 	);
 	// The C functions and the runtime's, each blittable.
 	let unity_lib = "__Internal";
@@ -353,7 +352,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tstatic Native()\n\t{{\n\
 		\t\tif (contract() != Contract)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library are from different builds\");\n\t\t}}\n\
 		\t\tif (std_abi() != StdAbi)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library use different std ABIs\");\n\t\t}}\n\
-		\t\tif (Ffi.Abi != StdAbi)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and Rust2.Std use different std ABIs\");\n\t\t}}\n\
+		\t\tif (global::Rust2.Std.Ffi.Abi != StdAbi)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and Rust2.Std use different std ABIs\");\n\t\t}}\n\
 		\t\tTarget = (int)target();\n\t}}\n\n\
 		\t/// Throws unless the library's target is among those of `on`, as the item `what` is.\n\
 		\tinternal static void On(ulong on, string what)\n\t{{\n\t\tif (((on >> Target) & 1) == 0)\n\t\t{{\n\t\t\tthrow new PlatformNotSupportedException(what + \": it is not on this library's target\");\n\t\t}}\n\t}}\n\n\
@@ -365,14 +364,18 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tinternal static Exception Failure(int status, string what) =>\n\
 		\t\tnew InvalidOperationException(what + \": \" + Marshal.PtrToStringUTF8((IntPtr)status_message(status)));\n\n\
 		\t/// The library's `buf_copy`, which copies what a callback returns Rust into a buffer Rust owns.\n\
-		\tinternal static readonly Ffi.BufCopy Copy = view => buf_copy(view);\n\n",
+		\tinternal static readonly global::Rust2.Std.Ffi.BufCopy Copy = view => buf_copy(view);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
 	for (name, params, ret) in [
 		("contract", "", "ulong"),
 		("std_abi", "", "uint"),
 		("target", "", "uint"),
-		("buf_copy", "Ffi.Buf view", "Ffi.Buf"),
+		(
+			"buf_copy",
+			"global::Rust2.Std.Ffi.Buf view",
+			"global::Rust2.Std.Ffi.Buf",
+		),
 		("status_message", "int status", "byte*"),
 		("close_drain", "IntPtr handle", "byte"),
 	] {
@@ -662,23 +665,23 @@ impl<'a> Gen<'a> {
 			Ty::F32 => "float".to_string(),
 			Ty::F64 => "double".to_string(),
 			Ty::Char => "uint".to_string(),
-			Ty::Buf => "Ffi.Buf".to_string(),
-			Ty::U128 => "Ffi.CU128".to_string(),
-			Ty::Duration => "Ffi.CDuration".to_string(),
-			Ty::SocketAddr(Family::Any) => "Ffi.CSocketAddr".to_string(),
-			Ty::SocketAddr(Family::V4) => "Ffi.CSocketAddrV4".to_string(),
-			Ty::SocketAddr(Family::V6) => "Ffi.CSocketAddrV6".to_string(),
-			Ty::IpAddr(Family::Any) => "Ffi.CIpAddr".to_string(),
-			Ty::IpAddr(Family::V4) => "Ffi.CIpv4Addr".to_string(),
-			Ty::IpAddr(Family::V6) => "Ffi.CIpv6Addr".to_string(),
+			Ty::Buf => "global::Rust2.Std.Ffi.Buf".to_string(),
+			Ty::U128 => "global::Rust2.Std.Ffi.CU128".to_string(),
+			Ty::Duration => "global::Rust2.Std.Ffi.CDuration".to_string(),
+			Ty::SocketAddr(Family::Any) => "global::Rust2.Std.Ffi.CSocketAddr".to_string(),
+			Ty::SocketAddr(Family::V4) => "global::Rust2.Std.Ffi.CSocketAddrV4".to_string(),
+			Ty::SocketAddr(Family::V6) => "global::Rust2.Std.Ffi.CSocketAddrV6".to_string(),
+			Ty::IpAddr(Family::Any) => "global::Rust2.Std.Ffi.CIpAddr".to_string(),
+			Ty::IpAddr(Family::V4) => "global::Rust2.Std.Ffi.CIpv4Addr".to_string(),
+			Ty::IpAddr(Family::V6) => "global::Rust2.Std.Ffi.CIpv6Addr".to_string(),
 			Ty::Struct(name) => format!("Native.{name}"),
 			Ty::Enum(_) => "int".to_string(),
 			Ty::Handle { .. } | Ty::Future(_) => "IntPtr".to_string(),
-			Ty::Waker => "Ffi.CWaker".to_string(),
-			Ty::ForeignFuture => "Ffi.CForeignFuture".to_string(),
+			Ty::Waker => "global::Rust2.Std.Ffi.CWaker".to_string(),
+			Ty::ForeignFuture => "global::Rust2.Std.Ffi.CForeignFuture".to_string(),
 			Ty::PayloadFuture => "Native.CPayloadFuture".to_string(),
 			Ty::Payload => "Native.CPayload".to_string(),
-			Ty::ForeignReader => "Ffi.CForeignReader".to_string(),
+			Ty::ForeignReader => "global::Rust2.Std.Ffi.CForeignReader".to_string(),
 			Ty::Poll | Ty::Status => "int".to_string(),
 			Ty::Out(inner) | Ty::In(inner) | Ty::InOut(inner) => format!("{}*", self.raw(inner)),
 			Ty::Fn(..) => "IntPtr".to_string(),
@@ -728,9 +731,13 @@ impl<'a> Gen<'a> {
 	/// The C payload future of the C# future `e`, which produces an empty payload.
 	fn payload_future(&mut self, e: &str) -> String {
 		let of = self.abi.rt("payload_future_of");
-		self.declare_raw(&of, &[("future", "Ffi.CForeignFuture".to_string())], "CPayloadFuture");
+		self.declare_raw(
+			&of,
+			&[("future", "global::Rust2.Std.Ffi.CForeignFuture".to_string())],
+			"CPayloadFuture",
+		);
 		self.c_struct(&Ty::Payload);
-		format!("Native.{of}(Ffi.Future({e}))")
+		format!("Native.{of}(global::Rust2.Std.Ffi.Future({e}))")
 	}
 
 	/// Declares the C struct of `ty`, if it is one, after those it holds.
@@ -910,9 +917,9 @@ impl<'a> Gen<'a> {
 			Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
 			Type::NonZero(_) => format!("{e}.Value"),
 			Type::Char => format!("{e}.Value"),
-			Type::U128 => format!("Ffi.U128({e})"),
-			Type::Duration => format!("Ffi.Duration({e})"),
-			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Ffi.Addr({e})"),
+			Type::U128 => format!("global::Rust2.Std.Ffi.U128({e})"),
+			Type::Duration => format!("global::Rust2.Std.Ffi.Duration({e})"),
+			Type::SocketAddr(_) | Type::IpAddr(_) => format!("global::Rust2.Std.Ffi.Addr({e})"),
 			Type::Array(_) => format!("{e}.c_"),
 			Type::Str | Type::String | Type::Path | Type::PathBuf | Type::Slice | Type::Vec | Type::Bytes => {
 				format!("a_.View({e})")
@@ -934,8 +941,8 @@ impl<'a> Gen<'a> {
 				self.helper(ty);
 				format!("Native.Lower_{}({e})", abi.enumeration(*i))
 			}
-			Type::Waker => format!("Ffi.Lower({e})"),
-			Type::Future => format!("Ffi.Future({e})"),
+			Type::Waker => format!("global::Rust2.Std.Ffi.Lower({e})"),
+			Type::Future => format!("global::Rust2.Std.Ffi.Future({e})"),
 			Type::PayloadFuture(_) => self.payload_future(e),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
@@ -971,22 +978,22 @@ impl<'a> Gen<'a> {
 				self.nonzero(*int);
 				format!("new {}({e}, true)", nonzero_name(*int))
 			}
-			Type::Char => format!("Ffi.Scalar({e})"),
-			Type::U128 => format!("Ffi.U128({e})"),
-			Type::Duration => format!("Ffi.Duration({e})"),
-			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Ffi.Addr({e})"),
+			Type::Char => format!("global::Rust2.Std.Ffi.Scalar({e})"),
+			Type::U128 => format!("global::Rust2.Std.Ffi.U128({e})"),
+			Type::Duration => format!("global::Rust2.Std.Ffi.Duration({e})"),
+			Type::SocketAddr(_) | Type::IpAddr(_) => format!("global::Rust2.Std.Ffi.Addr({e})"),
 			Type::Array(n) => format!("new {}({e})", Abi::array_class(*n)),
-			Type::Str | Type::String => format!("Ffi.String({e})"),
-			Type::Path | Type::PathBuf => format!("Ffi.Path({e})"),
-			Type::Slice | Type::Vec | Type::Bytes => format!("Ffi.TakeBytes({e})"),
+			Type::Str | Type::String => format!("global::Rust2.Std.Ffi.String({e})"),
+			Type::Path | Type::PathBuf => format!("global::Rust2.Std.Ffi.Path({e})"),
+			Type::Slice | Type::Vec | Type::Bytes => format!("global::Rust2.Std.Ffi.TakeBytes({e})"),
 			Type::Object(_) => format!("new {}({e})", self.cs(ty)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
-			Type::Waker => format!("Ffi.LiftWaker({e})"),
+			Type::Waker => format!("global::Rust2.Std.Ffi.LiftWaker({e})"),
 			Type::Option(inner) if Abi::nullable(inner) => match inner.base() {
 				Type::Object(_) => format!("({e} == IntPtr.Zero ? null : {})", self.lift(inner, e)),
-				Type::Str | Type::String => format!("Ffi.OptionString({e})"),
-				Type::Path | Type::PathBuf => format!("Ffi.OptionPath({e})"),
-				Type::Slice | Type::Vec | Type::Bytes => format!("Ffi.OptionBytes({e})"),
+				Type::Str | Type::String => format!("global::Rust2.Std.Ffi.OptionString({e})"),
+				Type::Path | Type::PathBuf => format!("global::Rust2.Std.Ffi.OptionPath({e})"),
+				Type::Slice | Type::Vec | Type::Bytes => format!("global::Rust2.Std.Ffi.OptionBytes({e})"),
 				_ => format!("({e}.ptr == null ? null : {})", self.lift(inner, e)),
 			},
 			Type::Enum(i) if abi.api.enums[*i].plain() => format!("({}){e}", self.cs(ty)),
@@ -1006,9 +1013,9 @@ impl<'a> Gen<'a> {
 	/// its call: bytes and text copied, an object lent, and anything else as it lifts.
 	fn lift_lent(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
-			Type::Str | Type::String => format!("Ffi.CopyString({e})"),
-			Type::Path | Type::PathBuf => format!("Ffi.CopyPath({e})"),
-			Type::Slice | Type::Vec | Type::Bytes => format!("new Bytes(Ffi.Copy({e}))"),
+			Type::Str | Type::String => format!("global::Rust2.Std.Ffi.CopyString({e})"),
+			Type::Path | Type::PathBuf => format!("global::Rust2.Std.Ffi.CopyPath({e})"),
+			Type::Slice | Type::Vec | Type::Bytes => format!("new Bytes(global::Rust2.Std.Ffi.Copy({e}))"),
 			Type::Option(inner) if Abi::is_buf(inner) => {
 				let lifted = self.lift_lent(inner, e);
 				format!("({e}.ptr == null ? null : ({}?){lifted})", self.cs(inner))
@@ -1091,30 +1098,32 @@ impl<'a> Gen<'a> {
 				let elem_cs = self.cs(elem);
 				let lower = match ty.block() {
 					Some(_) => format!(
-						"{{\n\t\tvar p = Ffi.Array<{raw}>(v.Length, a_);\n\t\tnew ReadOnlySpan<{raw}>(v).CopyTo(new Span<{raw}>(p, v.Length));\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
+						"{{\n\t\tvar p = global::Rust2.Std.Ffi.Array<{raw}>(v.Length, a_);\n\t\tnew ReadOnlySpan<{raw}>(v).CopyTo(new Span<{raw}>(p, v.Length));\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
 					),
 					None => {
 						let item = self.lower(elem, "v[k]");
 						format!(
-							"{{\n\t\tvar p = Ffi.Array<{raw}>(v.Length, a_);\n\t\tfor (var k = 0; k < v.Length; k++)\n\t\t{{\n\t\t\tp[k] = {item};\n\t\t}}\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
+							"{{\n\t\tvar p = global::Rust2.Std.Ffi.Array<{raw}>(v.Length, a_);\n\t\tfor (var k = 0; k < v.Length; k++)\n\t\t{{\n\t\t\tp[k] = {item};\n\t\t}}\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
 						)
 					}
 				};
 				let free = abi::join(&name, "free");
 				let lift = match ty.block() {
 					Some(_) => {
-						format!("{{\n\t\tvar r = Ffi.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}")
+						format!(
+							"{{\n\t\tvar r = global::Rust2.Std.Ffi.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
+						)
 					}
 					None => {
 						let item = self.lift(elem, &format!("(({raw}*)c.ptr)[k]"));
 						format!(
-							"{{\n\t\tvar n = checked((int)c.len);\n\t\tvar r = Ffi.NewArray<{elem_cs}>(n);\n\t\tfor (var k = 0; k < n; k++)\n\t\t{{\n\t\t\tr[k] = {item};\n\t\t}}\n\t\tc.len = 0;\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
+							"{{\n\t\tvar n = checked((int)c.len);\n\t\tvar r = global::Rust2.Std.Ffi.NewArray<{elem_cs}>(n);\n\t\tfor (var k = 0; k < n; k++)\n\t\t{{\n\t\t\tr[k] = {item};\n\t\t}}\n\t\tc.len = 0;\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
 						)
 					}
 				};
 				let _ = write!(
 					self.natives,
-					"\tinternal static {name} Lower_{name}({cs} v, Arena a_)\n\t{lower}\n\n\tinternal static {cs} Lift_{name}({name} c)\n\t{lift}\n\n"
+					"\tinternal static {name} Lower_{name}({cs} v, global::Rust2.Std.Ffi.Arena a_)\n\t{lower}\n\n\tinternal static {cs} Lift_{name}({name} c)\n\t{lift}\n\n"
 				);
 				return;
 			}
@@ -1182,7 +1191,7 @@ impl<'a> Gen<'a> {
 				}
 				let _ = write!(
 					self.natives,
-					"\tinternal static {name} Lower_{name}({cs} v, Arena a_)\n\t{{\n\t\tvar c = default({name});\n\t\tswitch (v)\n\t\t{{\n{}\n\t\t\tdefault:\n\t\t\t\tthrow new ArgumentNullException(nameof(v));\n\t\t}}\n\t}}\n\n\tinternal static {cs} Lift_{name}({name} c)\n\t{{\n\t\tswitch (c.tag)\n\t\t{{\n{}\n\t\t\tdefault: throw new InvalidOperationException(\"{cs}: no variant \" + c.tag);\n\t\t}}\n\t}}\n\n",
+					"\tinternal static {name} Lower_{name}({cs} v, global::Rust2.Std.Ffi.Arena a_)\n\t{{\n\t\tvar c = default({name});\n\t\tswitch (v)\n\t\t{{\n{}\n\t\t\tdefault:\n\t\t\t\tthrow new ArgumentNullException(nameof(v));\n\t\t}}\n\t}}\n\n\tinternal static {cs} Lift_{name}({name} c)\n\t{{\n\t\tswitch (c.tag)\n\t\t{{\n{}\n\t\t\tdefault: throw new InvalidOperationException(\"{cs}: no variant \" + c.tag);\n\t\t}}\n\t}}\n\n",
 					lower_cases.join("\n"),
 					lift_cases.join("\n")
 				);
@@ -1196,7 +1205,7 @@ impl<'a> Gen<'a> {
 		};
 		let _ = write!(
 			self.natives,
-			"\tinternal static {name} Lower_{name}({cs} v, Arena a_) => {lower};\n\n\tinternal static {cs} Lift_{name}({name} c) => {lift};\n\n"
+			"\tinternal static {name} Lower_{name}({cs} v, global::Rust2.Std.Ffi.Arena a_) => {lower};\n\n\tinternal static {cs} Lift_{name}({name} c) => {lift};\n\n"
 		);
 	}
 
@@ -1659,7 +1668,7 @@ impl<'a> Gen<'a> {
 			\tpublic byte this[int index]\n\t{{\n\t\tget\n\t\t{{\n\t\t\tif (unchecked((uint)index) >= {n})\n\t\t\t{{\n\t\t\t\tthrow new IndexOutOfRangeException();\n\t\t\t}}\n\t\t\treturn c_.items[index];\n\t\t}}\n\t}}\n\n\
 			\tpublic int Length => {n};\n\n\
 			\tpublic byte[] ToArray()\n\t{{\n\t\tvar bytes = new byte[{n}];\n\t\tfor (var k = 0; k < {n}; k++)\n\t\t{{\n\t\t\tbytes[k] = c_.items[k];\n\t\t}}\n\t\treturn bytes;\n\t}}\n\n\
-			\tpublic bool Equals({name} other) => ToArray().AsSpan().SequenceEqual(other.ToArray());\n\n\tpublic override bool Equals(object? obj) => obj is {name} other && Equals(other);\n\n\tpublic override int GetHashCode() => Ffi.HashBytes(ToArray());\n}}\n\n"
+			\tpublic bool Equals({name} other) => ToArray().AsSpan().SequenceEqual(other.ToArray());\n\n\tpublic override bool Equals(object? obj) => obj is {name} other && Equals(other);\n\n\tpublic override int GetHashCode() => global::Rust2.Std.Ffi.HashBytes(ToArray());\n}}\n\n"
 		);
 	}
 
@@ -1680,8 +1689,8 @@ impl<'a> Gen<'a> {
 			match ty {
 				Type::Object(_) => {
 					opens.push((
-						format!("var h{k}_ = Ffi.Enter({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
-						format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
+						format!("var h{k}_ = global::Rust2.Std.Ffi.Enter({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
+						format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tglobal::Rust2.Std.Ffi.Exit({e}, o{k}_);\n\t\t}}\n"),
 					));
 					args.push(format!("h{k}_"));
 				}
@@ -1708,7 +1717,7 @@ impl<'a> Gen<'a> {
 		}
 		if arena {
 			code = format!(
-				"\t\tvar a_ = new Arena();\n\t\ttry\n\t\t{{\n\t\t\ta_.Take = false;\n{code}\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\ta_.Dispose();\n\t\t}}\n"
+				"\t\tvar a_ = new global::Rust2.Std.Ffi.Arena();\n\t\ttry\n\t\t{{\n\t\t\ta_.Take = false;\n{code}\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\ta_.Dispose();\n\t\t}}\n"
 			);
 		}
 		let mut body = format!("\t{{\n{guard}\t\t{ret} r_;\n");
@@ -1892,14 +1901,20 @@ impl<'a> Gen<'a> {
 		}
 		if traits.display {
 			let f = abi::join(&c_name, "to_string");
-			declare(self, &f, &[("self", ptr.clone())], "Ffi.Buf");
+			declare(self, &f, &[("self", ptr.clone())], "global::Rust2.Std.Ffi.Buf");
 			let name = match plain {
 				true => self.trait_name(ty, "Display"),
 				false => "ToString".to_string(),
 			};
 			members.push(name.clone());
 			crate::lock::trait_member(&mut self.locked, &shown, "Display", &name);
-			let body = self.trait_body(ty, &f, &[this], "Ffi.Buf", "Ffi.String(r_).ToString()");
+			let body = self.trait_body(
+				ty,
+				&f,
+				&[this],
+				"global::Rust2.Std.Ffi.Buf",
+				"global::Rust2.Std.Ffi.String(r_).ToString()",
+			);
 			let head = match plain {
 				true => head(&name, "string"),
 				false => "\tpublic override string ToString()".to_string(),
@@ -1908,11 +1923,17 @@ impl<'a> Gen<'a> {
 		}
 		if traits.debug {
 			let f = abi::join(&c_name, "debug");
-			declare(self, &f, &[("self", ptr.clone())], "Ffi.Buf");
+			declare(self, &f, &[("self", ptr.clone())], "global::Rust2.Std.Ffi.Buf");
 			let name = self.trait_name(ty, "Debug");
 			members.push(name.clone());
 			crate::lock::trait_member(&mut self.locked, &shown, "Debug", &name);
-			let body = self.trait_body(ty, &f, &[this], "Ffi.Buf", "Ffi.String(r_).ToString()");
+			let body = self.trait_body(
+				ty,
+				&f,
+				&[this],
+				"global::Rust2.Std.Ffi.Buf",
+				"global::Rust2.Std.Ffi.String(r_).ToString()",
+			);
 			let _ = write!(
 				out,
 				"\t/// Its text, as Rust's `Debug`.\n{}\n{body}\n\n",
@@ -2197,7 +2218,7 @@ impl<'a> Gen<'a> {
 			};
 			let _ = write!(
 				stream,
-				"\t/// Each item `{next_name}` yields, one call per item, until it yields none or throws.\n\tpublic IAsyncEnumerator<{item_cs}> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>\n\t\tStreams.{each}<{item_cs}>({next_name}, cancellationToken);\n\n"
+				"\t/// Each item `{next_name}` yields, one call per item, until it yields none or throws.\n\tpublic IAsyncEnumerator<{item_cs}> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>\n\t\tglobal::Rust2.Std.Ffi.Streams.{each}<{item_cs}>({next_name}, cancellationToken);\n\n"
 			);
 		}
 		ifaces = match ifaces.is_empty() {
@@ -2288,7 +2309,7 @@ impl<'a> Gen<'a> {
 			|_, name| OBJECT_MEMBERS.contains(&name) || QUALIFIERS.contains(&name),
 			abi::underscored,
 		);
-		let mut slots = vec!["Ffi.Callbacks.Release".to_string()];
+		let mut slots = vec!["global::Rust2.Std.Ffi.Callbacks.Release".to_string()];
 		for (method, mname) in callback.methods.iter().zip(&names) {
 			let ps: Vec<Ty> = method.params.iter().map(|p| abi.ty(&p.ty)).collect();
 			let ret = abi.ty(&method.ok);
@@ -2299,7 +2320,10 @@ impl<'a> Gen<'a> {
 				raw_params.push(format!("{} p{k}", self.raw(c)));
 				lifted.push(self.lift_lent(&p.ty, &format!("p{k}")));
 			}
-			let call = format!("Ffi.Held<{iface}>(data).{mname}({})", lifted.join(", "));
+			let call = format!(
+				"global::Rust2.Std.Ffi.Held<{iface}>(data).{mname}({})",
+				lifted.join(", ")
+			);
 			let raw_ret = self.raw(&ret);
 			let body = match method.ok {
 				Type::Unit => format!("{call};"),
@@ -2315,7 +2339,7 @@ impl<'a> Gen<'a> {
 		let table = format!("{c_name}_table_");
 		let _ = write!(
 			self.natives,
-			"\t/// `{iface}`'s table of C functions, which every implementation shares.\n\tstatic readonly IntPtr {table} = Table_{c_name}();\n\n\tstatic IntPtr Table_{c_name}()\n\t{{\n\t\tvar t = (IntPtr*)Marshal.AllocHGlobal({n} * sizeof(IntPtr));\n{}\n\t\treturn (IntPtr)t;\n\t}}\n\n\tinternal static {c_name} Lower_{c_name}({iface} v) => new {c_name} {{ vtable = {table}, data = Ffi.Give(v ?? throw new ArgumentNullException(nameof(v))) }};\n\n",
+			"\t/// `{iface}`'s table of C functions, which every implementation shares.\n\tstatic readonly IntPtr {table} = Table_{c_name}();\n\n\tstatic IntPtr Table_{c_name}()\n\t{{\n\t\tvar t = (IntPtr*)Marshal.AllocHGlobal({n} * sizeof(IntPtr));\n{}\n\t\treturn (IntPtr)t;\n\t}}\n\n\tinternal static {c_name} Lower_{c_name}({iface} v) => new {c_name} {{ vtable = {table}, data = global::Rust2.Std.Ffi.Give(v ?? throw new ArgumentNullException(nameof(v))) }};\n\n",
 			slots
 				.iter()
 				.enumerate()
@@ -2330,9 +2354,9 @@ impl<'a> Gen<'a> {
 	/// a buffer the library's `buf_copy` made, anything else as it lowers, with no arena.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
-			Type::Str | Type::String => format!("Ffi.Owned({e}.Utf8.Span, Native.Copy)"),
-			Type::PathBuf | Type::Path => format!("Ffi.Owned({e}.Bytes.Span, Native.Copy)"),
-			Type::Vec | Type::Bytes | Type::Slice => format!("Ffi.OwnedBytes({e}, Native.Copy)"),
+			Type::Str | Type::String => format!("global::Rust2.Std.Ffi.Owned({e}.Utf8.Span, Native.Copy)"),
+			Type::PathBuf | Type::Path => format!("global::Rust2.Std.Ffi.Owned({e}.Bytes.Span, Native.Copy)"),
+			Type::Vec | Type::Bytes | Type::Slice => format!("global::Rust2.Std.Ffi.OwnedBytes({e}, Native.Copy)"),
 			Type::Option(inner) if Abi::is_buf(inner) => {
 				let v = self.fresh("v");
 				let some = self.returned(inner, &v);
@@ -2362,7 +2386,7 @@ impl<'a> Gen<'a> {
 		let what = what.replace('"', "\\\"");
 		let _ = write!(
 			self.callbacks,
-			"#if UNITY_5_3_OR_NEWER\n\t[UnmanagedFunctionPointer(CallingConvention.Cdecl)]\n\tinternal delegate {ret} {field}Fn({});\n\tstatic readonly {field}Fn {field}Keep = {field}Impl;\n\tinternal static readonly IntPtr {field} = Marshal.GetFunctionPointerForDelegate({field}Keep);\n\n\t[AOT.MonoPInvokeCallback(typeof({field}Fn))]\n#else\n\tinternal static readonly IntPtr {field} = (IntPtr)(delegate* unmanaged[Cdecl]<{}>)&{field}Impl;\n\n\t[UnmanagedCallersOnly(CallConvs = new[] {{ typeof(CallConvCdecl) }})]\n#endif\n\tstatic {ret} {field}Impl({})\n\t{{\n\t\ttry\n\t\t{{\n\t\t\t{body}\n\t\t}}\n\t\tcatch (Exception e)\n\t\t{{\n\t\t\tFfi.Abort(\"{what}: a call into C# threw\", e);{fallback}\n\t\t}}\n\t}}\n\n",
+			"#if UNITY_5_3_OR_NEWER\n\t[UnmanagedFunctionPointer(CallingConvention.Cdecl)]\n\tinternal delegate {ret} {field}Fn({});\n\tstatic readonly {field}Fn {field}Keep = {field}Impl;\n\tinternal static readonly IntPtr {field} = Marshal.GetFunctionPointerForDelegate({field}Keep);\n\n\t[AOT.MonoPInvokeCallback(typeof({field}Fn))]\n#else\n\tinternal static readonly IntPtr {field} = (IntPtr)(delegate* unmanaged[Cdecl]<{}>)&{field}Impl;\n\n\t[UnmanagedCallersOnly(CallConvs = new[] {{ typeof(CallConvCdecl) }})]\n#endif\n\tstatic {ret} {field}Impl({})\n\t{{\n\t\ttry\n\t\t{{\n\t\t\t{body}\n\t\t}}\n\t\tcatch (Exception e)\n\t\t{{\n\t\t\tglobal::Rust2.Std.Ffi.Abort(\"{what}: a call into C# threw\", e);{fallback}\n\t\t}}\n\t}}\n\n",
 			params.join(", "),
 			sig.join(", "),
 			params.join(", ")
@@ -2392,13 +2416,13 @@ impl<'a> Gen<'a> {
 			match ty {
 				Type::Ref(_, inner) if matches!(**inner, Type::Object(_)) => {
 					pre.push(format!("var l{k} = new {}(p{k}, true);", self.cs(inner)));
-					ends.push(format!("Ffi.End(l{k});"));
+					ends.push(format!("global::Rust2.Std.Ffi.End(l{k});"));
 					args.push(format!("l{k}"));
 				}
 				ty => args.push(self.lift_lent(ty, &format!("p{k}"))),
 			}
 		}
-		let call = format!("Ffi.Held<{delegate}>(data)({})", args.join(", "));
+		let call = format!("global::Rust2.Std.Ffi.Held<{delegate}>(data)({})", args.join(", "));
 		let mut body = pre;
 		let ret = self.raw(&c_ret);
 		match &closure.err {
@@ -2473,9 +2497,9 @@ impl<'a> Gen<'a> {
 					true => {
 						let d = format!("d{k}_");
 						arg.checks.push(null_check(e));
-						arg.gives.push(format!("var {d} = Ffi.Give({e});"));
+						arg.gives.push(format!("var {d} = global::Rust2.Std.Ffi.Give({e});"));
 						arg.exprs.push(d);
-						arg.exprs.push("Ffi.Callbacks.Release".to_string());
+						arg.exprs.push("global::Rust2.Std.Ffi.Callbacks.Release".to_string());
 					}
 					false => {
 						let g = format!("g{k}_");
@@ -2493,16 +2517,16 @@ impl<'a> Gen<'a> {
 			(Type::Ref(_, inner), Ty::ForeignReader) if **inner == Type::Reader => {
 				let r = format!("r{k}_");
 				arg.opens.push((
-					format!("var {r} = Ffi.Reader({e});\n\t\ttry\n\t\t{{\n"),
-					format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Release({r}.data);\n\t\t}}\n"),
+					format!("var {r} = global::Rust2.Std.Ffi.Reader({e});\n\t\ttry\n\t\t{{\n"),
+					format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tglobal::Rust2.Std.Ffi.Release({r}.data);\n\t\t}}\n"),
 				));
 				arg.exprs.push(r);
 				(arg, false)
 			}
 			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::Callback(..), _) => {
 				let give = match ty {
-					Type::Waker => format!("Ffi.Waker({e})"),
-					Type::Future => format!("Ffi.Future({e})"),
+					Type::Waker => format!("global::Rust2.Std.Ffi.Waker({e})"),
+					Type::Future => format!("global::Rust2.Std.Ffi.Future({e})"),
 					Type::PayloadFuture(_) => self.payload_future(e),
 					Type::Callback(i, _) => {
 						self.vtable(*i);
@@ -2526,7 +2550,7 @@ impl<'a> Gen<'a> {
 				};
 				arg.opens
 					.push((format!("fixed (byte* {b} = {span})\n\t\t{{\n"), "\t\t}\n".to_string()));
-				arg.exprs.push(format!("Ffi.View({span}, {b})"));
+				arg.exprs.push(format!("global::Rust2.Std.Ffi.View({span}, {b})"));
 				(arg, false)
 			}
 			// A block at the top level is a view of C#'s array, pinned for the call.
@@ -2551,20 +2575,26 @@ impl<'a> Gen<'a> {
 				match optional {
 					true => {
 						arg.opens.push((
-							format!("var {h} = Ffi.EnterOption({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
-							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
+							format!(
+								"var {h} = global::Rust2.Std.Ffi.EnterOption({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"
+							),
+							format!(
+								"\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tglobal::Rust2.Std.Ffi.Exit({e}, o{k}_);\n\t\t}}\n"
+							),
 						));
 					}
 					false => {
 						arg.opens.push((
-							format!("var {h} = Ffi.Enter({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
-							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
+							format!("var {h} = global::Rust2.Std.Ffi.Enter({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
+							format!(
+								"\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tglobal::Rust2.Std.Ffi.Exit({e}, o{k}_);\n\t\t}}\n"
+							),
 						));
 					}
 				}
 				arg.exprs.push(h);
 				if self.moved(ty) {
-					arg.after.push(format!("Ffi.Moved({e});"));
+					arg.after.push(format!("global::Rust2.Std.Ffi.Moved({e});"));
 				}
 				(arg, false)
 			}
@@ -2671,13 +2701,13 @@ impl<'a> Gen<'a> {
 			match c {
 				Ty::Handle { .. } => {
 					arg.opens.push((
-						"var h_ = Ffi.Enter(this, out var o_);\n\t\ttry\n\t\t{\n".to_string(),
-						"\t\t}\n\t\tfinally\n\t\t{\n\t\t\tFfi.Exit(this, o_);\n\t\t}\n".to_string(),
+						"var h_ = global::Rust2.Std.Ffi.Enter(this, out var o_);\n\t\ttry\n\t\t{\n".to_string(),
+						"\t\t}\n\t\tfinally\n\t\t{\n\t\t\tglobal::Rust2.Std.Ffi.Exit(this, o_);\n\t\t}\n".to_string(),
 					));
 					arg.exprs.push("h_".to_string());
 					let copy = matches!(owner.ty, Type::Object(i) if abi.api.objects[i].copy);
 					if receiver == Receiver::Owned && !copy {
-						arg.after.push("Ffi.Moved(this);".to_string());
+						arg.after.push("global::Rust2.Std.Ffi.Moved(this);".to_string());
 					}
 				}
 				_ => {
@@ -2834,21 +2864,23 @@ impl<'a> Gen<'a> {
 				Some(output) => {
 					ret_cs = format!("ValueTask<{output}>");
 					result.push(format!(
-						"if (p_ == Ffi.PollReady)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>({ready});\n\t\t}}"
+						"if (p_ == global::Rust2.Std.Ffi.PollReady)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>({ready});\n\t\t}}"
 					));
 					if err.is_some() {
 						result.push(format!(
-							"if (p_ == Ffi.PollError)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>(Task.FromException<{output}>({error}));\n\t\t}}"
+							"if (p_ == global::Rust2.Std.Ffi.PollError)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>(Task.FromException<{output}>({error}));\n\t\t}}"
 						));
 					}
 					result.push(format!("return new Native.{class}().Start(f_, cancellationToken);"));
 				}
 				None => {
 					ret_cs = "ValueTask".to_string();
-					result.push("if (p_ == Ffi.PollReady)\n\t\t{\n\t\t\treturn default;\n\t\t}".to_string());
+					result.push(
+						"if (p_ == global::Rust2.Std.Ffi.PollReady)\n\t\t{\n\t\t\treturn default;\n\t\t}".to_string(),
+					);
 					if err.is_some() {
 						result.push(format!(
-							"if (p_ == Ffi.PollError)\n\t\t{{\n\t\t\treturn new ValueTask(Task.FromException({error}));\n\t\t}}"
+							"if (p_ == global::Rust2.Std.Ffi.PollError)\n\t\t{{\n\t\t\treturn new ValueTask(Task.FromException({error}));\n\t\t}}"
 						));
 					}
 					result.push(format!("return new Native.{class}().StartVoid(f_, cancellationToken);"));
@@ -2922,7 +2954,7 @@ impl<'a> Gen<'a> {
 		}
 		if arena {
 			code = format!(
-				"\t\tvar a_ = new Arena();\n\t\ttry\n\t\t{{\n{code}\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\ta_.Dispose();\n\t\t}}\n"
+				"\t\tvar a_ = new global::Rust2.Std.Ffi.Arena();\n\t\ttry\n\t\t{{\n{code}\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\ta_.Dispose();\n\t\t}}\n"
 			);
 		}
 		let mut body = String::new();
@@ -3043,14 +3075,14 @@ impl<'a> Gen<'a> {
 			(Some(err), Some(exception)) => {
 				let lifted = self.lift(err, "o_err");
 				format!(
-					"\n\t\t\tif (p == Ffi.PollError)\n\t\t\t{{\n\t\t\t\terror = new {exception}({lifted});\n\t\t\t}}"
+					"\n\t\t\tif (p == global::Rust2.Std.Ffi.PollError)\n\t\t\t{{\n\t\t\t\terror = new {exception}({lifted});\n\t\t\t}}"
 				)
 			}
 			_ => String::new(),
 		};
 		let _ = write!(
 			self.natives,
-			"\tinternal sealed class {class} : Ffi.Pending<{output}>\n\t{{\n\t\tprotected override int Poll(IntPtr f, Ffi.CWaker w, out {output} value, out Exception? error)\n\t\t{{\n{}\t\t\tvar p = {}({});{check}\n\t\t\tvalue = default!;\n\t\t\terror = null;\n\t\t\tif (p == Ffi.PollReady)\n\t\t\t{{\n\t\t\t\tvalue = {ready};\n\t\t\t}}{error}\n\t\t\treturn p;\n\t\t}}\n\n\t\tprotected override void Free(IntPtr f) => {}(f);\n\t}}\n\n",
+			"\tinternal sealed class {class} : global::Rust2.Std.Ffi.Pending<{output}>\n\t{{\n\t\tprotected override int Poll(IntPtr f, global::Rust2.Std.Ffi.CWaker w, out {output} value, out Exception? error)\n\t\t{{\n{}\t\t\tvar p = {}({});{check}\n\t\t\tvalue = default!;\n\t\t\terror = null;\n\t\t\tif (p == global::Rust2.Std.Ffi.PollReady)\n\t\t\t{{\n\t\t\t\tvalue = {ready};\n\t\t\t}}{error}\n\t\t\treturn p;\n\t\t}}\n\n\t\tprotected override void Free(IntPtr f) => {}(f);\n\t}}\n\n",
 			decls.iter().map(|d| format!("\t\t\t{d}\n")).collect::<String>(),
 			future.poll.name,
 			args.join(", "),
