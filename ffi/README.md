@@ -25,11 +25,12 @@ mbx's Cargo shim sets, serves every crate the workspace does not own, and every 
 its own the export does not analyze, which the wrapper hands back to `RUSTC_WRAPPER` as cargo
 would run a crate outside the workspace: each carries on its
 command line the target's rustflags, from wherever cargo reads them, then the export's own
-in `CARGO_ENCODED_RUSTFLAGS`, which cargo passes no build script or proc macro. mbx keys no
-path under `/nix/store`, though: for wasm32 over the dev shell's MIR sysroot it serves only
-build scripts and proc macros, and under `-Zbuild-std` every crate but std's ([the
-export's cache](../bench/ffi/README.md#the-exports-cache)). Rustflags
-past 32,000 bytes, which no environment variable holds on every platform, fail the export:
+in `CARGO_ENCODED_RUSTFLAGS`, which cargo passes no build script or proc macro. For wasm32,
+mbx 1.32.0 and later cache crates checked over a Nix MIR sysroot and standard-library crates
+compiled from Nix sources with `-Zbuild-std`.
+[Export cache measurements](../bench/ffi/README.md#the-exports-cache).
+
+Rustflags past 32,000 bytes, which no environment variable holds on every platform, fail the export:
 put them in an argfile, `@<path>`. A build
 script's probe of the compiler, as `rustversion` and `autocfg` make,
 runs the `rustc` cargo resolved, the one the glue builds with, with the target's rustflags

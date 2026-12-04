@@ -51,10 +51,12 @@ jobs:
       # target seeding recreated a donor's nested target directory, such as
       # target/rust2-ffi, without the CACHEDIR.TAG `cargo clean --target-dir`
       # needs (jdx/mr-boxington#993).
+      # 1.32.0 also caches crates checked over the Nix MIR sysroot and std
+      # from Nix sources under -Zbuild-std (jdx/mr-boxington#1028).
       - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         id: mbx
         with:
-          version: 1.31.0
+          version: 1.32.0
           backend: local
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another mbx
