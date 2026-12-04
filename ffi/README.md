@@ -632,16 +632,20 @@ The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.
 glue crate one library links, such as each of a family's crates', shares one borrow table,
 one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
 compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
-of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, or a breaking
-change to its Rust API bumps both, and any other change to the crate the patch version. The
-glue depends on the version the exporter ships, so on any release of that ABI at least as new,
-which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
+of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, a breaking
+change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
+gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
+any other change to the crate the patch version. The glue depends on the version the exporter
+ships, so on any release of that ABI at least as new, which cargo unifies across a library's
+glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
 The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
+The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
+than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
 [`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
 trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
@@ -1221,7 +1225,13 @@ caller imports it with no ignores.
   error of a `Result`'s `Err`.
 - A **waker** is a `Waker(callback)`, which Rust may wake from any thread, calling
   `callback` on its event loop; `wake()` wakes it from any thread. One Rust returns is a
-  `Waker` too, which wakes through Rust and drops with its last reference.
+  `Waker` too, which wakes through Rust and drops with its last reference. Any export takes
+  another's: its node gives `std_waker()`, a capsule of a new `std_waker`, which wakes and
+  drops through the library that made it.
+- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, and each record's base are
+  the `rust2_std` package's, the PyPI project `rust2-std`, which every export's module
+  imports and re-exports, so two exports in one program agree on them. Its `ABI` is the
+  library's std ABI, and each module refuses another at import with an `ImportError`.
 - **The contract** is checked when the module imports, before any other call: a Python
   file and a library from different builds raise `ImportError`.
 
@@ -1845,7 +1855,8 @@ agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](r
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs),
+[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
+Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include

@@ -2,22 +2,22 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Each module names its file, so loading this one lists no project's directory.
 
-# The TypeScript driver, its own workspace on its own nightly: `just ts <recipe>`.
+# The TypeScript driver, in the nightly workspace: `just ts <recipe>`.
 mod ts 'ts/justfile'
 
-# The C exporter, its own workspace on the TypeScript driver's nightly: `just ffi <recipe>`.
+# The C exporter, in the nightly workspace: `just ffi <recipe>`.
 mod ffi 'ffi/justfile'
 
-# The Go translator, its own workspace on the TypeScript driver's nightly: `just go <recipe>`.
+# The Go translator, in the nightly workspace: `just go <recipe>`.
 mod go 'go/justfile'
 
-# The model checker, its own workspace on the repo's stable toolchain: `just kla <recipe>`.
+# The model checker, its own workspace on moq's stable toolchain: `just kla <recipe>`.
 mod kla 'kla/justfile'
 
 # The workspace release planner, its own workspace on the repo's stable toolchain: `just release <recipe>`.
 mod release 'release/justfile'
 
-# The drivers' shared front end, its own workspace on the TypeScript driver's nightly: `just driver <recipe>`.
+# The drivers' shared front end, in the nightly workspace: `just driver <recipe>`.
 mod driver 'driver/justfile'
 
 # List the available development commands.
@@ -53,6 +53,11 @@ fix:
     shfmt -w bench/*/*.sh sh/*.sh
     taplo format
     nixfmt flake.nix
+    cargo shear --fix
+    cargo sort --workspace --no-format
+    cargo fmt --manifest-path ffi/runtime/std/Cargo.toml
+    cargo shear --fix ffi/runtime/std
+    cargo sort --no-format ffi/runtime/std
     just ts fix
     just ffi fix
     just go fix
