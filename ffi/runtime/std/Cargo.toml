@@ -4,12 +4,21 @@ name = "rust2-std"
 # is the ABI: a change to the layout of what it shares between libraries, or a breaking change
 # to its Rust API, bumps both; any other change to the crate bumps the patch version, and the
 # release workflow publishes it.
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.87"
 description = "The runtime every rust2-ffi export's glue shares"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
+
+# Its own workspace on stable, apart from the exporter's nightly, so crates.io's build of it is
+# the one checked here.
+[workspace]
+resolver = "3"
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"
 
 [lib]
 path = "lib.rs"

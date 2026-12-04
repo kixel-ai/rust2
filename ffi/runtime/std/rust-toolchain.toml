@@ -1,0 +1,5 @@
+[toolchain]
+# Stable, as every crate whose glue depends on it builds it, and as std.yml publishes it:
+# moq's toolchain, which kla/rust-toolchain.toml pins, apart from the exporter's nightly.
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]

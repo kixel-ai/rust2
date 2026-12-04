@@ -10,10 +10,13 @@
 //! reference goes; a record a class written as a dataclass would make it; an enum an
 //! `Enum`, or for one with data a class with such a record per variant; a trait an abstract
 //! class; a closure any callable; a reader a `ForeignReader`; a future an awaitable; an
-//! error an exception, with a subclass per variant of an enum. The runtime they
-//! share, [`runtime/rt.py`](../runtime/rt.py), holds the awaitable and the queue an event
-//! loop reads its wakes from; the glue's, [`runtime/python.rs`](../runtime/python.rs),
-//! the conversions and the types the extension defines.
+//! error an exception, with a subclass per variant of an enum. What every export shares,
+//! `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, is the `rust2_std`
+//! package's, [`runtime/std.py`](../runtime/std.py), which the module imports; the runtime
+//! it writes, [`runtime/rt.py`](../runtime/rt.py), holds what binds its own extension: the
+//! awaitable and the queue an event loop reads its wakes from. The glue's,
+//! [`runtime/python.rs`](../runtime/python.rs), holds the conversions and the types the
+//! extension defines.
 //!
 //! The glue converts each Python value to its C value and back itself, so a call is one
 //! crossing: a record crosses as its fields, read and set by name, and bytes returned as a
@@ -33,6 +36,9 @@ use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiv
 use crate::kotlin::{indent_by, rust_c, strip_refs};
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
+/// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,
+/// as its Python package requires the published one.
+pub(crate) const STD: &str = include_str!("../runtime/std.py");
 const NATIVE: &str = include_str!("../runtime/native.py");
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/python.rs");
 
@@ -58,19 +64,18 @@ const TAKEN: &[&str] = &[
 	"_wakeup",
 	"_resume",
 	"_drains",
+	"_node",
+	"_std",
 	"_Const",
 	"_PENDING",
 	"_consts",
 	"_abc",
 	"_array",
 	"_asyncio",
-	"_dataclasses",
 	"_Record",
-	"_Dataclass",
 	"_NotImplemented",
 	"_RuntimeError",
 	"_StopAsyncIteration",
-	"_getattr",
 	"_same",
 	"_all",
 	"_any",
@@ -83,7 +88,6 @@ const TAKEN: &[&str] = &[
 	"_tuple",
 	"_type",
 	"_zip",
-	"_datetime",
 	"_ipaddress",
 	"_inspect",
 	"_enum",
@@ -119,7 +123,6 @@ const IMPORTS: &str = "\
 	import abc as _abc\n\
 	import array as _array\n\
 	import asyncio as _asyncio\n\
-	import datetime as _datetime\n\
 	import ipaddress as _ipaddress\n\
 	import enum as _enum\n\
 	import inspect as _inspect\n\
@@ -127,6 +130,10 @@ const IMPORTS: &str = "\
 	import sys as _sys\n\
 	import typing as _typing\n\
 	import weakref as _weakref\n\
+	import rust2_std as _std\n\
+	from rust2_std import Const as _Const\n\
+	from rust2_std import Duration, ForeignReader, Mut, Waker\n\
+	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
 	from builtins import Exception as _Exception\n\
@@ -144,7 +151,6 @@ const IMPORTS: &str = "\
 	from builtins import bytes as _bytes\n\
 	from builtins import dict as _dict\n\
 	from builtins import float as _float\n\
-	from builtins import getattr as _getattr\n\
 	from builtins import int as _int\n\
 	from builtins import isinstance as _isinstance\n\
 	from builtins import len as _len\n\
@@ -253,7 +259,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	// What only runs: the registry, and the module's constants, declared above for type
 	// checkers and made by `__getattr__` on each read.
 	let mut body = format!(
-		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
+		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\t_std.register_node(_node)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
 		g.py, g.top
 	);
 	let mut hasher = StableHasher::new();
@@ -278,8 +284,6 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\"\"\"The pub API of {packages}, over the CPython extension built into the library beside this file.\"\"\"\n\n\
 		from __future__ import annotations\n\n\
 		{IMPORTS}__all__ = [\n{all}]\n\n\
-		if _typing.TYPE_CHECKING:\n\
-		\timport dataclasses as _dataclasses\n\n\
 		_T = _typing.TypeVar(\"_T\")\n\n\n\
 		def _get_running_loop() -> _asyncio.AbstractEventLoop:\n\
 		\t\"\"\"The running asyncio event loop, which every future and `Waker` of this module runs on.\"\"\"\n\
@@ -343,6 +347,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\traise _ImportError(\"{p}.py and the library are from different builds\")\n\
 		\tif _n.std_abi() != {std_abi}:\n\
 		\t\traise _ImportError(\"{p}.py and the library use different std ABIs\")\n\
+		\tif _std.ABI != {std_abi}:\n\
+		\t\traise _ImportError(f\"{p}.py needs rust2_std of std ABI {std_abi}, not {{_std.ABI}}\")\n\
 		_PENDING = _n.PENDING\n\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -2923,6 +2929,15 @@ mod tests {
 		for name in aliases.chain(bound) {
 			assert!(TAKEN.contains(&name), "the module's `{name}` is not in TAKEN");
 		}
+	}
+
+	/// `rust2_std`'s ABI is the one the glue's runtime crate is, which each module checks.
+	#[test]
+	fn std_abi_matches() {
+		assert!(
+			super::STD.contains(&format!("\nABI = {}\n", crate::glue::STD_ABI)),
+			"runtime/std.py's ABI is not rust2_std::ABI"
+		);
 	}
 
 	/// Every name the deprecation helper binds is taken, so no export shadows it.
