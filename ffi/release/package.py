@@ -1301,17 +1301,16 @@ def std_go_tag(version=None):
 
 
 def std_published_go(repo):
-    """A tag of the Go std module in `repo` within the range a tagged export's Go module
-    requires, as `std_published` checks the C package's."""
-    low, high = (version_key(v) for v in std_requirement(std_version("go")))
-    prefix = f"refs/tags/{STD_GO_DIR}/v"
-    refs = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/git/matching-refs/{prefix[5:]}"))
-    for ref in (r for page in refs for r in page):
-        version = ref["ref"].removeprefix(prefix)
-        if SEMVER.fullmatch(version) and low <= version_key(version) < high:
-            return ref["ref"].removeprefix("refs/tags/")
-    raise SystemExit(f"{repo} has tagged no Go std module from {std_version('go')} below {std_requirement(std_version('go'))[1]}, "
-                     f"which this export's Go module requires: re-run the failed std.yml run on {repo}'s main, then this one")
+    """The tag of the Go std module in `repo` at this checkout's version, which a tagged export's
+    Go module requires. Unlike `std_published`'s range, it must be that version: Go resolves a
+    requirement's own go.mod even where a newer one is selected, so a version std.yml's queue
+    skipped would leave the module unresolvable."""
+    tag = std_go_tag()
+    refs = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/git/matching-refs/tags/{tag}"))
+    if any(r["ref"] == f"refs/tags/{tag}" for page in refs for r in page):
+        return tag
+    raise SystemExit(f"{repo} has not tagged {tag}, the Go std module version this export's Go module requires: "
+                     f"run std.yml on {repo}'s main at a commit holding that version, then this one")
 
 
 def std_published(repo):
@@ -2700,8 +2699,11 @@ def go_modules(info, export, libs, out):
     # Each archive module is a direct dependency, released at the binding's version, and so is
     # rust2-std's, from this checkout's version, which std.yml tagged first.
     mod = files["go.mod"].decode()
+    # The export brings a go.mod in its own form to its checkout's requirement, which the
+    # block below states instead.
+    mod = mod.replace(f"\nrequire {STD_GO} v{std_version('go')}\n", "\n")
     if STD_GO in mod:
-        raise SystemExit(f"the export's go.mod already names {STD_GO}, which the builder requires itself")
+        raise SystemExit(f"the export's go.mod names {STD_GO} other than as this checkout's export writes it")
     requires.append(f"\t{STD_GO} v{std_version('go')}\n")
     files["go.mod"] = (mod.rstrip() + "\n\nrequire (\n" + "".join(requires) + ")\n").encode()
     return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]

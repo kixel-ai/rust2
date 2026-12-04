@@ -791,7 +791,9 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            (built / "go/go.mod").write_text("module moq.dev/moq-ffi/v2\n\ngo 1.24\n")
+            # As the export writes it, requiring this checkout's std module.
+            (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\nrequire {package.STD_GO} "
+                                             f"v{package.std_version('go')}\n")
             facts = info(root, version="2.0.1")
             proxy = root / "proxy"
             main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
@@ -1113,19 +1115,20 @@ class Std(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "LICENSE-MIT must be a copy"):
                     package.std_check()
 
-    def test_a_tagged_build_needs_a_tagged_go_module_in_its_range(self):
+    def test_a_tagged_build_needs_its_exact_go_module_tagged(self):
         version = package.std_version("go")
         abi, patch = package.std_parts("go", version)
 
         def refs(*versions):
             return json.dumps([[{"ref": f"refs/tags/{package.STD_GO_DIR}/v{v}"} for v in versions]])
 
-        for found, published in ((refs(version), version), (refs(f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
+        with mock.patch.object(package, "output", return_value=refs(version)):
+            self.assertEqual(package.std_published_go("kixel-ai/rust2"), package.std_go_tag())
+        # A newer one does not serve: Go still reads the required version's go.mod. Nor does
+        # one whose tag this one's only prefixes.
+        for found in (refs(), refs(f"0.{abi}.{patch + 1}"), refs(f"{version}0")):
             with mock.patch.object(package, "output", return_value=found):
-                self.assertEqual(package.std_published_go("kixel-ai/rust2"), package.std_go_tag(published))
-        for found in (refs(), refs(f"0.{abi + 1}.0"), *([refs(f"0.{abi}.{patch - 1}")] if patch else [])):
-            with mock.patch.object(package, "output", return_value=found):
-                with self.assertRaisesRegex(SystemExit, "has tagged no Go std module"):
+                with self.assertRaisesRegex(SystemExit, "has not tagged"):
                     package.std_published_go("kixel-ai/rust2")
 
     def test_the_c_package_is_the_headers_found_three_ways(self):

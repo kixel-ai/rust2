@@ -17,7 +17,7 @@ mod step;
 #[path = "fixtures/transcript/mod.rs"]
 mod transcript;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -5539,6 +5539,31 @@ fn go_module() {
 	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
 	vet(&own.join("go"));
+
+	// One in the export's own form, as the release builder writes it or an earlier export with
+	// another std version did, takes this checkout's std requirement.
+	let versions: BTreeMap<String, String> =
+		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
+	let required = format!("\nrequire {} v{}\n", go_std_module(), versions["go"]);
+	for (name, seed) in [
+		("bare", "module example.com/bare\n\ngo 1.24\n".to_string()),
+		(
+			"older",
+			format!(
+				"module example.com/older\n\ngo 1.24\n\nrequire {} v0.0.1\n",
+				go_std_module()
+			),
+		),
+	] {
+		let out = module.join(name);
+		let at = module.join(format!("{name}.mod"));
+		step::write(&at, &seed);
+		fresh_export(&out, Some(&at));
+		assert_eq!(
+			std::fs::read_to_string(out.join("go").join("go.mod")).unwrap(),
+			format!("module example.com/{name}\n\ngo 1.24\n{required}")
+		);
+	}
 }
 
 /// A crate named as the runtime, a Go keyword, or `main` is the Go package of that name and

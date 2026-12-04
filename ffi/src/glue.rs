@@ -1297,8 +1297,10 @@ pub(crate) struct GoModule {
 }
 
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
-/// its own, which the export keeps as it is, or one above it; or else the module `prefix`,
-/// with the `go.mod` declaring it there and requiring rust2-std's Go module. The `go.mod` to write in `go/` comes with it.
+/// its own, which the export keeps as it is but for one in its own form, which it brings to
+/// this checkout's requirement of rust2-std's Go module, or one above it; or else the module
+/// `prefix`, with the `go.mod` declaring it there and requiring rust2-std's Go module. The
+/// `go.mod` to write in `go/` comes with it.
 pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
 	// rust2-std's Go module, which the packages import, at least at this checkout's version.
@@ -1308,25 +1310,35 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	if own.is_file() {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
-		// go command to read.
-		let plain = (text.strip_prefix("module "))
-			.and_then(|rest| {
-				rest.strip_suffix(&require)
-					.unwrap_or(rest)
-					.strip_suffix("\n\ngo 1.24\n")
-			})
+		// go command to read, and takes this checkout's std requirement in place of any other.
+		let requires = format!("\nrequire {} ", crate::go::std_module());
+		let bare = match text.split_once(&requires) {
+			None => Some(text.as_str()),
+			Some((head, version))
+				if version
+					.strip_suffix('\n')
+					.is_some_and(|v| !v.is_empty() && !v.contains(char::is_whitespace)) =>
+			{
+				Some(head)
+			}
+			Some(_) => None,
+		};
+		let plain = (bare.and_then(|bare| bare.strip_prefix("module ")))
+			.and_then(|rest| rest.strip_suffix("\n\ngo 1.24\n"))
 			.filter(|path| {
 				!path.is_empty()
 					&& !path.contains("//")
 					&& path.chars().all(|c| c.is_ascii_alphanumeric() || "._~/-".contains(c))
 			});
-		let module = match plain {
-			Some(path) => path.to_string(),
-			None => module_path(&own)?,
-		};
-		return Ok(GoModule {
-			module,
-			go_mod: Some(text),
+		return Ok(match plain {
+			Some(path) => GoModule {
+				module: path.to_string(),
+				go_mod: Some(format!("module {path}\n\ngo 1.24\n{require}")),
+			},
+			None => GoModule {
+				module: module_path(&own)?,
+				go_mod: Some(text),
+			},
 		});
 	}
 	for dir in out.ancestors() {
