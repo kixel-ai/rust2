@@ -249,6 +249,7 @@ const QUALIFIERS: &[&str] = &[
 	"Task",
 	"Marshal",
 	"Streams",
+	"Ffi",
 ];
 
 /// The instance methods `System.Enum` declares besides `object`'s, which a plain enum's
@@ -362,13 +363,16 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t/// The error a failed check throws: out of line, so each call that checks stays small.\n\
 		\t[MethodImpl(MethodImplOptions.NoInlining)]\n\
 		\tinternal static Exception Failure(int status, string what) =>\n\
-		\t\tnew InvalidOperationException(what + \": \" + Marshal.PtrToStringUTF8((IntPtr)status_message(status)));\n\n",
+		\t\tnew InvalidOperationException(what + \": \" + Marshal.PtrToStringUTF8((IntPtr)status_message(status)));\n\n\
+		\t/// The library's `buf_copy`, which copies what a callback returns Rust into a buffer Rust owns.\n\
+		\tinternal static readonly Ffi.BufCopy Copy = view => buf_copy(view);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
 	for (name, params, ret) in [
 		("contract", "", "ulong"),
 		("std_abi", "", "uint"),
 		("target", "", "uint"),
+		("buf_copy", "Ffi.Buf view", "Ffi.Buf"),
 		("status_message", "int status", "byte*"),
 		("close_drain", "IntPtr handle", "byte"),
 	] {
@@ -724,7 +728,7 @@ impl<'a> Gen<'a> {
 	/// The C payload future of the C# future `e`, which produces an empty payload.
 	fn payload_future(&mut self, e: &str) -> String {
 		let of = self.abi.rt("payload_future_of");
-		self.declare_raw(&of, &[("future", "CForeignFuture".to_string())], "CPayloadFuture");
+		self.declare_raw(&of, &[("future", "Ffi.CForeignFuture".to_string())], "CPayloadFuture");
 		self.c_struct(&Ty::Payload);
 		format!("Native.{of}(Ffi.Future({e}))")
 	}
@@ -1104,7 +1108,7 @@ impl<'a> Gen<'a> {
 					None => {
 						let item = self.lift(elem, &format!("(({raw}*)c.ptr)[k]"));
 						format!(
-							"{{\n\t\tvar n = checked((int)c.len);\n\t\tvar r = NewArray<{elem_cs}>(n);\n\t\tfor (var k = 0; k < n; k++)\n\t\t{{\n\t\t\tr[k] = {item};\n\t\t}}\n\t\tc.len = 0;\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
+							"{{\n\t\tvar n = checked((int)c.len);\n\t\tvar r = Ffi.NewArray<{elem_cs}>(n);\n\t\tfor (var k = 0; k < n; k++)\n\t\t{{\n\t\t\tr[k] = {item};\n\t\t}}\n\t\tc.len = 0;\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
 						)
 					}
 				};
@@ -2311,7 +2315,7 @@ impl<'a> Gen<'a> {
 		let table = format!("{c_name}_table_");
 		let _ = write!(
 			self.natives,
-			"\t/// `{iface}`'s table of C functions, which every implementation shares.\n\tstatic readonly IntPtr {table} = Table_{c_name}();\n\n\tstatic IntPtr Table_{c_name}()\n\t{{\n\t\tvar t = (IntPtr*)Marshal.AllocHGlobal({n} * sizeof(IntPtr));\n{}\n\t\treturn (IntPtr)t;\n\t}}\n\n\tinternal static {c_name} Lower_{c_name}({iface} v) => new {c_name} {{ vtable = {table}, data = Give(v ?? throw new ArgumentNullException(nameof(v))) }};\n\n",
+			"\t/// `{iface}`'s table of C functions, which every implementation shares.\n\tstatic readonly IntPtr {table} = Table_{c_name}();\n\n\tstatic IntPtr Table_{c_name}()\n\t{{\n\t\tvar t = (IntPtr*)Marshal.AllocHGlobal({n} * sizeof(IntPtr));\n{}\n\t\treturn (IntPtr)t;\n\t}}\n\n\tinternal static {c_name} Lower_{c_name}({iface} v) => new {c_name} {{ vtable = {table}, data = Ffi.Give(v ?? throw new ArgumentNullException(nameof(v))) }};\n\n",
 			slots
 				.iter()
 				.enumerate()
@@ -2323,12 +2327,12 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The C value a closure or trait method returns Rust, which Rust owns: text and bytes in
-	/// a buffer `buf_copy` made, anything else as it lowers, with no arena.
+	/// a buffer the library's `buf_copy` made, anything else as it lowers, with no arena.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
-			Type::Str | Type::String => format!("Ffi.Owned({e}.Utf8.Span)"),
-			Type::PathBuf | Type::Path => format!("Ffi.Owned({e}.Bytes.Span)"),
-			Type::Vec | Type::Bytes | Type::Slice => format!("Ffi.OwnedBytes({e})"),
+			Type::Str | Type::String => format!("Ffi.Owned({e}.Utf8.Span, Native.Copy)"),
+			Type::PathBuf | Type::Path => format!("Ffi.Owned({e}.Bytes.Span, Native.Copy)"),
+			Type::Vec | Type::Bytes | Type::Slice => format!("Ffi.OwnedBytes({e}, Native.Copy)"),
 			Type::Option(inner) if Abi::is_buf(inner) => {
 				let v = self.fresh("v");
 				let some = self.returned(inner, &v);
@@ -3038,13 +3042,15 @@ impl<'a> Gen<'a> {
 		let error = match (err, exception) {
 			(Some(err), Some(exception)) => {
 				let lifted = self.lift(err, "o_err");
-				format!("\n\t\t\tif (p == PollError)\n\t\t\t{{\n\t\t\t\terror = new {exception}({lifted});\n\t\t\t}}")
+				format!(
+					"\n\t\t\tif (p == Ffi.PollError)\n\t\t\t{{\n\t\t\t\terror = new {exception}({lifted});\n\t\t\t}}"
+				)
 			}
 			_ => String::new(),
 		};
 		let _ = write!(
 			self.natives,
-			"\tinternal sealed class {class} : Pending<{output}>\n\t{{\n\t\tprotected override int Poll(IntPtr f, CWaker w, out {output} value, out Exception? error)\n\t\t{{\n{}\t\t\tvar p = {}({});{check}\n\t\t\tvalue = default!;\n\t\t\terror = null;\n\t\t\tif (p == PollReady)\n\t\t\t{{\n\t\t\t\tvalue = {ready};\n\t\t\t}}{error}\n\t\t\treturn p;\n\t\t}}\n\n\t\tprotected override void Free(IntPtr f) => {}(f);\n\t}}\n\n",
+			"\tinternal sealed class {class} : Ffi.Pending<{output}>\n\t{{\n\t\tprotected override int Poll(IntPtr f, Ffi.CWaker w, out {output} value, out Exception? error)\n\t\t{{\n{}\t\t\tvar p = {}({});{check}\n\t\t\tvalue = default!;\n\t\t\terror = null;\n\t\t\tif (p == Ffi.PollReady)\n\t\t\t{{\n\t\t\t\tvalue = {ready};\n\t\t\t}}{error}\n\t\t\treturn p;\n\t\t}}\n\n\t\tprotected override void Free(IntPtr f) => {}(f);\n\t}}\n\n",
 			decls.iter().map(|d| format!("\t\t\t{d}\n")).collect::<String>(),
 			future.poll.name,
 			args.join(", "),

@@ -27,7 +27,7 @@ using static global::Rust2.Std.Ffi;
 
 /// What generated bindings call: std.h's structs and the runtime's helpers over them. Only
 /// rust2-ffi's generated C# may use it, since a call it does not make can break what Rust relies
-/// on, and it changes with any version.
+/// on. Within one std ABI it only grows, as a binding takes any later patch of its line.
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static unsafe partial class Ffi
 {
@@ -369,8 +369,9 @@ public static unsafe partial class Ffi
 		return vtable;
 	}
 
-	/// A buffer Rust owns, holding a copy of `bytes`: what a callback hands Rust.
-	public static Buf Owned(ReadOnlySpan<byte> bytes)
+	/// A buffer Rust owns, holding a copy of `bytes` in this runtime's own owner: what the
+	/// runtime hands Rust, which knows no export's `buf_copy`.
+	internal static Buf Owned(ReadOnlySpan<byte> bytes)
 	{
 		// At least one byte, so that even an empty buffer's pointer is not null, which is None.
 		var owner = (CopiedOwner*)Marshal.AllocHGlobal(sizeof(CopiedOwner) + Math.Max(bytes.Length, 1));
@@ -382,14 +383,26 @@ public static unsafe partial class Ffi
 		return new Buf { ptr = data, len = (nuint)bytes.Length, owner = owner };
 	}
 
-	/// A buffer Rust owns, holding a copy of `bytes`, read with no view taken, so the
-	/// collector still frees a lend no one viewed.
-	public static Buf OwnedBytes(Bytes bytes)
+	/// An export's `buf_copy`: an owned copy of a view, in a buffer Rust frees without calling
+	/// back into C# and takes as a `Vec` without a second copy.
+	public delegate Buf BufCopy(Buf view);
+
+	/// A buffer Rust owns, holding a copy of `bytes` that `copy` made: what a callback hands Rust.
+	public static Buf Owned(ReadOnlySpan<byte> bytes, BufCopy copy)
+	{
+		fixed (byte* p = bytes)
+		{
+			return copy(View(bytes, p));
+		}
+	}
+
+	/// As `Owned`, read with no view taken, so the collector still frees a lend no one viewed.
+	public static Buf OwnedBytes(Bytes bytes, BufCopy copy)
 	{
 		var lease = bytes.Enter(out var span);
 		try
 		{
-			return Owned(span);
+			return Owned(span, copy);
 		}
 		finally
 		{

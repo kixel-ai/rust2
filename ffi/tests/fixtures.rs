@@ -4892,10 +4892,11 @@ fn api_csharp() {
 		&exe,
 		&[&binding, &manifest_dir().join("tests/api.cs"), &script],
 	);
-	// The test too, which the nightly's Unity player runs.
+	// The test too, which the nightly's Unity player runs, in a directory of its own, since
+	// its Rust2.Std.dll is .NET Standard's and the program's beside `exe` is .NET 10's.
 	csc(
 		Dotnet::Unity,
-		&dir.join("unity.dll"),
+		&dir.join("unity").join("unity.dll"),
 		&[
 			&binding,
 			&manifest_dir().join("tests/api.cs"),
@@ -5106,6 +5107,12 @@ fn api_csharp_aot() {
 		("macos", "aarch64") => "osx-arm64",
 		(os, arch) => panic!("no NativeAOT runtime identifier for {arch} {os}"),
 	};
+	// NuGet never extracts again a version its cache holds, so an edit to std.cs that keeps the
+	// version would otherwise run the package an earlier run extracted.
+	let cached = dir.join("packages").join("rust2.std");
+	if cached.exists() {
+		std::fs::remove_dir_all(&cached).unwrap();
+	}
 	let out = dir.join("out");
 	run(Command::new("dotnet")
 		.args(["publish", "--nologo", "-c", "Release", "-r", rid, "-o"])

@@ -1399,15 +1399,16 @@ def std_csharp(out):
 </package>
 """
     # What NuGet writes beside the nuspec: the package's parts' types, and the nuspec's relationship.
-    types = """<?xml version="1.0" encoding="utf-8"?>
+    # A part with no extension, such as a license's, which no `Default` reaches, is typed by name.
+    overrides = "".join(f'  <Override PartName="/{name}" ContentType="application/octet" />\n'
+                        for name in sorted(entries) if "." not in name.rsplit("/", 1)[-1])
+    types = f"""<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
   <Default Extension="nuspec" ContentType="application/octet" />
   <Default Extension="dll" ContentType="application/octet" />
   <Default Extension="xml" ContentType="application/octet" />
-  <Default Extension="APACHE" ContentType="application/octet" />
-  <Default Extension="MIT" ContentType="application/octet" />
-</Types>
+{overrides}</Types>
 """
     rels = f"""<?xml version="1.0" encoding="utf-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">

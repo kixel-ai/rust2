@@ -583,7 +583,7 @@ moq checkout="": (moq-export checkout)
     # .NET Standard 2.1.
     {{ quote(just_executable()) }} csharp exe target/moq-csharp/moq.dll "$out/csharp/moq.cs" moq/moq.cs
     LD_LIBRARY_PATH="$out/target/release" DYLD_LIBRARY_PATH="$out/target/release" dotnet target/moq-csharp/moq.dll
-    {{ quote(just_executable()) }} csharp unity target/moq-csharp/unity.dll "$out/csharp/moq.cs" tests/unity.cs
+    {{ quote(just_executable()) }} csharp unity target/moq-csharp/unity/unity.dll "$out/csharp/moq.cs" tests/unity.cs
     {{ quote(just_executable()) }} moq-react-native-run
     {{ quote(just_executable()) }} moq-node-run
 

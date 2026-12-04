@@ -1765,16 +1765,20 @@ call rather than at load, so a `DllImportResolver` set first finds the library, 
 mismatch throws from every call after. A callback
 Rust calls into C# is an `UnmanagedCallersOnly` method's address on .NET, and under Unity,
 whose IL2CPP has none, a kept delegate's, whose method is `MonoPInvokeCallback`; one that
-throws aborts, naming the call. The runtime every file shares, whose namespace `Rust2.Std` it
-imports, is the NuGet package `Rust2.Std`: the assembly of [`runtime/std.cs`](runtime/std.cs)
-for .NET 10 and for .NET Standard 2.1, whose callbacks are kept delegates, as Unity's IL2CPP
-needs. It names no export's C function, so two exports in one program share its types: a
-buffer frees and shares through its owner's vtable, one C# copies for Rust is owned by the
-runtime's own vtable, and what only an export's library can do, such as draining a closing
-handle's calls, the object's class does. What the generated file calls of it is the class
-`Ffi`, hidden from editors, which no other code may call. The file's header names the
-package versions it takes, and `Native`'s static constructor checks the package's std ABI
-as it does the library's ([release/README.md's std packages](release/README.md#std-packages)).
+throws aborts, naming the call. The runtime every file shares, whose namespace `Rust2.Std`
+it imports, is the NuGet package `Rust2.Std`: the assembly of
+[`runtime/std.cs`](runtime/std.cs) for .NET 10 and for .NET Standard 2.1, whose callbacks
+are kept delegates, as Unity's IL2CPP needs, which NuGet also gives .NET 5 to 9, past
+their support, whose `U128` therefore lacks its `UInt128` conversions. It names no
+export's C function, so two exports in one program share its types: a buffer frees and
+shares through its owner's vtable, one the runtime copies for Rust, such as a reader's
+error, is owned by the runtime's own vtable, and what only an export's library can do,
+such as copying what a callback returns into a buffer Rust takes as a `Vec` without
+calling back into C#, or draining a closing handle's calls, the generated file does. What
+the generated file calls of it is the class `Ffi`, hidden from editors, which no other
+code may call. The file's header names the package versions it takes, and `Native`'s
+static constructor checks the package's std ABI as it does the library's
+([release/README.md's std packages](release/README.md#std-packages)).
 
 - **Names** are the C names without the prefix, in Pascal case: `moq_track_Producer` is
   `TrackProducer`, its method `moq_track_Producer_append_group` is
