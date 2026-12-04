@@ -20,8 +20,8 @@ use rustc_infer::traits::util::elaborate;
 use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_middle::ty::fast_reject::{TreatParams, simplify_type};
 use rustc_middle::ty::{
-	self, CallerBoundsIterator as _, GenericArgKind, Ty, TyCtxt, TypeSuperVisitable, TypeVisitable, TypeVisitableExt,
-	TypeVisitor, TypingEnv,
+	self, CallerBoundsIterator as _, ExistentialPredicateStableCmpExt as _, GenericArgKind, Ty, TyCtxt,
+	TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingEnv,
 };
 use rustc_span::{DUMMY_SP, Ident, Span, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
@@ -2952,8 +2952,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				|| (api.records.iter()).any(|r| args(&r.args) || fields(&r.fields) || r.methods.iter().any(signature))
 				|| (api.enums.iter()).any(|e| {
 					args(&e.args) || e.variants.iter().any(|v| fields(&v.fields)) || e.methods.iter().any(signature)
-				})
-				|| (api.objects.iter()).any(|o| args(&o.args) || o.methods.iter().any(signature))
+				}) || (api.objects.iter()).any(|o| args(&o.args) || o.methods.iter().any(signature))
 				|| (api.callbacks.iter()).any(|c| c.methods.iter().any(signature));
 			if !used {
 				self.api.enums.pop();
@@ -2980,12 +2979,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 			let used = api.functions.iter().any(signature)
 				|| (api.records.iter().enumerate()).any(|(i, r)| {
 					(!value || i != gone) && (args(&r.args) || fields(&r.fields) || r.methods.iter().any(signature))
-				})
-				|| (api.enums.iter()).any(|e| {
-					args(&e.args) || e.variants.iter().any(|v| fields(&v.fields)) || e.methods.iter().any(signature)
-				})
-				|| (api.objects.iter().enumerate())
-					.any(|(i, o)| (value || i != gone) && (args(&o.args) || o.methods.iter().any(signature)))
+				}) || (api.enums.iter()).any(|e| {
+				args(&e.args) || e.variants.iter().any(|v| fields(&v.fields)) || e.methods.iter().any(signature)
+			}) || (api.objects.iter().enumerate())
+				.any(|(i, o)| (value || i != gone) && (args(&o.args) || o.methods.iter().any(signature)))
 				|| (api.callbacks.iter()).any(|c| c.methods.iter().any(signature));
 			if used {
 				continue;
@@ -3870,8 +3867,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					// is, takes it from the future, as it would a parameter.
 					ty::Ref(_, inner, _)
 						if Some(*inner) == self_ty
-							&& polled.is_some()
-							&& let Some(kind) = self.task(ty, true) =>
+							&& polled.is_some() && let Some(kind) = self.task(ty, true) =>
 					{
 						made = Some(*inner);
 						tasks.push(Task { at: 0, kind });
@@ -5160,8 +5156,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			.inputs()
 			.iter()
 			.filter(|&&input| input == param)
-			.count()
-			> 1
+			.count() > 1
 		{
 			return Some(Err(why("closure type taken twice", param.to_string())));
 		}
@@ -5330,11 +5325,15 @@ impl<'tcx> Collector<'_, 'tcx> {
 			tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
 			ty::List::<ty::GenericArg<'tcx>>::empty(),
 		);
-		let preds = tcx.mk_poly_existential_predicates(&[
-			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
-			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
-			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
-		]);
+		let mut preds = [
+			ty::ExistentialPredicate::Trait(any),
+			ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?),
+			ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?),
+		];
+		// rustc takes them in its stable order, which ranks auto traits by their DefPathHash, and
+		// that hash differs with how the sysroot's core was built.
+		preds.sort_by(|a, b| a.stable_cmp(tcx, b));
+		let preds = tcx.mk_poly_existential_predicates(&preds.map(ty::Binder::dummy));
 		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
 	}
 
@@ -5696,16 +5695,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 				let plain = matches!(
 					ty.kind(),
 					ty::Adt(..)
-						| ty::Bool
-						| ty::Char
-						| ty::Int(_)
-						| ty::Uint(_)
-						| ty::Float(_)
-						| ty::Str
-						| ty::Array(..)
-						| ty::Slice(_)
-						| ty::Ref(..)
-						| ty::Tuple(_)
+						| ty::Bool | ty::Char
+						| ty::Int(_) | ty::Uint(_)
+						| ty::Float(_) | ty::Str
+						| ty::Array(..) | ty::Slice(_)
+						| ty::Ref(..) | ty::Tuple(_)
 				);
 				let (method, driven) = match (implements(iterator, ty), implements(into_iterator, ty)) {
 					(true, _) => (next, item),
@@ -6577,8 +6571,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 							&& let object = match &**object {
 								Type::Box(boxed) => boxed,
 								_ => object,
-							}
-							&& matches!(**object, Type::Object(_))
+							} && matches!(**object, Type::Object(_))
 							&& let ty::Adt(_, args) = inner.kind()
 							&& self.opaque_value(unboxed(args.type_at(0))).is_none()
 							&& self.lending.take() =>
