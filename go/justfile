@@ -11,8 +11,9 @@ cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARG
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
 # Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
-# for a command that would otherwise reach every module's: a recipe line's prefix.
-own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq -r --arg dir " + quote(file_name(source_directory()) + "/") + " '.workspace_root as $root | [.packages[] | select(.manifest_path | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
+# for a command that would otherwise reach every module's: a recipe line's prefix. Paths
+# compare with forward slashes, as Windows' metadata names them with backslashes.
+own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 default:
     @just --list

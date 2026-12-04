@@ -154,6 +154,18 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
                 self.reset()
 
+    def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
+        # Cargo lists a directory the root manifest's members glob, as it finds new members.
+        self.commit("Cargo.toml")
+        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = [\n    "ts/fixtures/lang/*",\n]\n')
+        self.git("commit", "-qam", "members")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.add("ts/fixtures/lang/coverage-probe")
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
+        self.reset()
+        self.add("ts/fixtures/lang/args/notes.txt")
+        self.assertEqual(self.select(), ["lint", "quest", "ts"])
+
     def test_a_member_s_sources_select_only_its_module(self):
         # Their content is the member's own: only adding or removing one reaches the others.
         for path, own in (

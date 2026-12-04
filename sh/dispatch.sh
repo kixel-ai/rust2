@@ -133,8 +133,12 @@ else
         # Cargo loads every member of the nightly workspace to build any one: it reads each
         # member's manifest and looks for its targets and README, so a manifest's diff, or one
         # of those files added or removed, reaches every module on it. go, parked, still runs on its own diff.
+        # A directory the root manifest's members name by glob is listed too, so anything
+        # added beside its members is a member cargo may find.
+        globs=$(sed -nE 's#^ *"(.+)/\*",?$#\1#p' Cargo.toml 2>/dev/null | paste -sd '|' || true)
         members=$({
             grep -E '^(driver|ffi|go|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
+            [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
             grep -E '^(driver|ffi|go|ts)/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)$' <<<"$added"
         } | grep . || true)
         # ffi and ts build the driver front end, not rust2-lean or rust2-pub beside it.

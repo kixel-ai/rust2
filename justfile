@@ -52,6 +52,9 @@ fix:
     nixfmt flake.nix
     cargo shear --fix
     cargo sort --workspace --no-format
+    cargo fmt --manifest-path ffi/runtime/std/Cargo.toml
+    cargo shear --fix ffi/runtime/std
+    cargo sort --no-format ffi/runtime/std
     just ts fix
     just ffi fix
     just go fix
