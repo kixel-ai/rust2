@@ -8,24 +8,18 @@ aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
 
 ## Plan
 
-- **Dev C.** Profile API collection during export and the recompilation of
-  `moq-net` and its dependents in the glue build. Before the linker change,
-  export took 26.13 s and the build took 28.85 s after a body edit. After a
-  signature edit they took 23.04 s and 38.15 s. Measure both stages separately.
-  A body edit changes moq-net's metadata, which recompiles every dependent in both
-  stages. [Stage timings](/bench/generation/README.md#the-static-c-caller) ·
-  [What an edit recompiles](/bench/generation/README.md#what-an-edit-recompiles-and-the-translators-own-build)
-- **Release C.** Building the glue archive with fat LTO took 284.41 s of the
-  306.50 s body-edit route on Linux. Focus on the glue build and measure through
-  the working C caller with the consumer's release profile.
-  [Stage timings](/bench/generation/README.md#the-static-c-caller)
-- **TypeScript.** Lowering took 2.74 s after the body edit and 2.93 s after the
-  signature edit, the largest stage inside the rustc callback, measured on the
-  unoptimized rust2-ts `just ts run` builds. A release build, which the benchmark
-  now times, cut the translation's CPU time by about a fifth. Profile lowering on
-  both edits with the release build and measure the full route through the
-  TypeScript caller.
-  [Callback timings](/bench/generation/README.md#typescript-after-write-reuse)
+- **Dev C.** Once mbx gives moq's crates their own incremental state, a body
+  edit took 11 to 21 CPU s to export and 11 to 24 to build the glue, each
+  recompiling moq-net and every crate above it, since a body edit changes
+  moq-net's metadata. Profile API collection in the export, which the trait
+  solver dominates, and look for a glue build that relinks instead of
+  recompiling the dependents ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+  [Steady-state timings](/bench/generation/README.md#incremental-checks-under-mbx-and-the-release-glue)
+- **Release C.** The glue crate's fat-LTO build took 367 s wall: 76 s optimizing
+  its own codegen unit, then 108 s optimizing and 133 s generating the merged
+  module, each on one thread. More codegen units in the glue did not shorten it.
+  Cutting it further changes the consumer's profile or what the glue exports.
+  [Release glue profile](/bench/generation/README.md#incremental-checks-under-mbx-and-the-release-glue)
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
 output with clean output and each edited caller's result with native Rust.
