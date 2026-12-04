@@ -1630,9 +1630,12 @@ def c_archive(info, manifest, export_dir, target, out):
         raw = Path(raw)
         root = raw / name
         # rust2-std's headers are the std package's, which every export's shares, and so is
-        # what the export writes beside them, Swift's module map of std.h.
-        std = export_dir / "include/rust2"
-        shutil.copytree(export_dir / "include", root / "include", ignore=lambda at, names: [n for n in names if Path(at) / n == std])
+        # Swift's module map of std.h beside them. A family prefixed `rust2` keeps its own there.
+        std_files = {export_dir / path for path in STD_FILES["c"]} | {export_dir / "include/rust2/module.modulemap"}
+        shutil.copytree(export_dir / "include", root / "include",
+                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_files])
+        with contextlib.suppress(OSError):
+            (root / "include/rust2").rmdir()
         for path in licenses(info):
             shutil.copy(path, root)
         for key in ("static", "shared", "implib"):

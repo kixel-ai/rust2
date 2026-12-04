@@ -99,7 +99,7 @@ jobs:
             fi
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
           fi
-          archive=$(python -I ffi/release/package.py std --out dist)
+          archive=$(python -I ffi/release/package.py std --out dist | grep '/c/')
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std for C and C++ $version" --latest=false \
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
