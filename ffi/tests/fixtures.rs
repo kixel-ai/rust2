@@ -5548,15 +5548,18 @@ fn go_module() {
 
 	// A go.mod in go/ itself makes it a module, as a release's is, which the export keeps
 	// as it is, above any other, but for the requirement of rust2-std's Go module, which its
-	// packages import.
+	// packages import, and which naming it in another directive is not.
 	let own = module.join("own");
-	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
+	let std = go_std_module();
+	let go_mod = format!(
+		"module example.com/own/v2 // a release\n\ngo 1.24\n\nreplace {std} => {}\n",
+		go_std().display()
+	);
 	let seed = module.join("own.mod");
-	step::write(&seed, go_mod);
+	step::write(&seed, &go_mod);
 	fresh_export(&own, Some(&seed));
 	let versions: BTreeMap<String, String> =
 		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
-	let std = go_std_module();
 	assert_eq!(
 		std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(),
 		format!("{go_mod}\nrequire {std} v{}\n", versions["go"])

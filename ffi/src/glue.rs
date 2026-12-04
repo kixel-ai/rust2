@@ -1079,12 +1079,15 @@ pub(crate) fn join<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 	handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The path the module directive of the `go.mod` at `path` declares, as the go command reads it.
-fn module_path(path: &Path) -> Result<String, String> {
+/// The path the module directive of the `go.mod` at `path` declares, and the paths of the
+/// modules it requires, as the go command reads them.
+fn module_path(path: &Path) -> Result<(String, Vec<String>), String> {
 	#[derive(serde::Deserialize)]
 	struct GoMod {
 		#[serde(rename = "Module")]
 		module: Option<Module>,
+		#[serde(rename = "Require", default)]
+		require: Option<Vec<Module>>,
 	}
 	#[derive(serde::Deserialize)]
 	struct Module {
@@ -1113,9 +1116,10 @@ fn module_path(path: &Path) -> Result<String, String> {
 	}
 	let go_mod: GoMod = serde_json::from_slice(&output.stdout)
 		.map_err(|err| format!("reading go mod edit -json {}: {err}", path.display()))?;
+	let requires = go_mod.require.into_iter().flatten().map(|module| module.path).collect();
 	go_mod
 		.module
-		.map(|module| module.path)
+		.map(|module| (module.path, requires))
 		.ok_or_else(|| format!("{} declares no module", path.display()))
 }
 
@@ -1344,20 +1348,20 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 				module: path.to_string(),
 				go_mod: Some(format!("module {path}\n\ngo 1.24\n{require}")),
 			},
-			// The packages import rust2-std's Go module, which a caller's go.mod naming none
-			// gains, at this checkout's version.
-			None => GoModule {
-				module: module_path(&own)?,
-				go_mod: Some(if text.split_whitespace().any(|word| word == crate::go::std_module()) {
+			// The packages import rust2-std's Go module, which a caller's go.mod requiring no
+			// version of it gains, at this checkout's version.
+			None => {
+				let (module, requires) = module_path(&own)?;
+				let go_mod = if requires.contains(&crate::go::std_module()) {
 					text
 				} else {
-					format!(
-						"{}
-{require}",
-						text.trim_end_matches('\n')
-					)
-				}),
-			},
+					format!("{}\n{require}", text.trim_end_matches('\n'))
+				};
+				GoModule {
+					module,
+					go_mod: Some(go_mod),
+				}
+			}
 		});
 	}
 	for dir in out.ancestors() {
@@ -1365,7 +1369,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		if !path.is_file() {
 			continue;
 		}
-		let module = module_path(&path)?;
+		let (module, _) = module_path(&path)?;
 		let rest = out.join("go");
 		let rest = rest.strip_prefix(dir).expect("an ancestor holds it");
 		let rest: Vec<String> = rest
