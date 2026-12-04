@@ -536,15 +536,39 @@ fn references(value: &Value, at: &str, out: &mut Vec<(u64, String)>) {
 }
 
 /// The key of an element of a list whose order means nothing, so reordering it moves no
-/// position: a bound by its trait's path, and a `where` predicate by the generic it bounds.
+/// position: a bound by its trait's path and arguments as written, and a `where` predicate by the
+/// generic it bounds.
 fn unordered(at: &str, element: &Value) -> Option<String> {
-	let key = match at.rsplit('.').next()? {
-		"bounds" | "impl_trait" => &element["trait_bound"]["trait"]["path"],
-		"traits" => &element["trait"]["path"],
-		"where_predicates" => &element["bound_predicate"]["type"]["generic"],
+	let path = match at.rsplit('.').next()? {
+		"bounds" | "impl_trait" => &element["trait_bound"]["trait"],
+		"traits" => &element["trait"],
+		"where_predicates" => {
+			return element["bound_predicate"]["type"]["generic"]
+				.as_str()
+				.map(|g| format!("<{g}>"));
+		}
 		_ => return None,
 	};
-	key.as_str().map(|k| format!("<{k}>"))
+	let name = path["path"].as_str()?;
+	if path["args"].is_null() {
+		return Some(format!("<{name}>"));
+	}
+	// Ids differ between the two sides' builds, so the arguments as written leave them out.
+	let mut args = path["args"].clone();
+	strip_ids(&mut args);
+	let hash = Sha256::digest(args.to_string());
+	Some(format!("<{name}#{:02x}{:02x}{:02x}>", hash[0], hash[1], hash[2]))
+}
+
+fn strip_ids(value: &mut Value) {
+	match value {
+		Value::Array(a) => a.iter_mut().for_each(strip_ids),
+		Value::Object(o) => {
+			o.remove("id");
+			o.values_mut().for_each(strip_ids);
+		}
+		_ => {}
+	}
 }
 
 #[cfg(test)]
@@ -754,5 +778,22 @@ mod tests {
 		};
 		let (a, b) = (bound("traitdep::T", 102), bound("pubdep::P", 100));
 		assert_eq!(encode(vec![a.clone(), b.clone()]), encode(vec![b, a]));
+
+		// Two instantiations of one trait stay apart, each keyed by its arguments as written.
+		let handle = |marker: &str, id: u64| {
+			json!({"trait_bound": {"trait": {"path": "Handle", "id": 103, "args": {"angle_bracketed": {"args": [
+				{"type": {"resolved_path": {"path": marker, "id": id, "args": null}}},
+				{"type": {"resolved_path": {"path": "P", "id": 100, "args": null}}},
+			], "constraints": []}}}, "generic_params": [], "modifier": "none"}})
+		};
+		let (dst, src) = (handle("Destination", 50), handle("Source", 51));
+		let keys = encode(vec![dst.clone(), src.clone()]);
+		assert_eq!(keys, encode(vec![src, dst]));
+		let pubdep = keys
+			.values()
+			.filter(|files| files.contains("libpubdep-1.rmeta"))
+			.count();
+		// Each bound's `P` in the parameter and in both `where` predicates.
+		assert_eq!(pubdep, 6);
 	}
 }

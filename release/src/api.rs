@@ -447,22 +447,21 @@ fn dependencies(
 		});
 	}
 
-	// The requirements of the declarations that supply an exposed instance, not those of another
-	// line used privately under another name. A declaration supplies one when its requirement
-	// accepts it, not by Cargo's resolution: a private alias whose overlapping requirement
-	// resolves elsewhere also counts, which can only over-report a major (see README).
-	let reqs = |krate: &Crate, package: &str, exposed: &BTreeSet<Instance>| -> Result<Vec<VersionReq>> {
-		let mut out = Vec::new();
+	// Each declaration on an exposed package, paired across the sides by name, rename, and
+	// target, breaks the crate when it drops a line, whichever declaration supplies the exposed
+	// version: a narrowed private one over-reports, and a removed one reports nothing.
+	// A declaration's rename and target.
+	type Declared = (Option<String>, Option<String>);
+	let declarations = |krate: &Crate, package: &str| -> Result<BTreeMap<Declared, VersionReq>> {
+		let mut out = BTreeMap::new();
 		for dep in krate.deps.iter().filter(|d| d.kind == "normal" && d.package == package) {
 			let req =
 				VersionReq::parse(&dep.req).with_context(|| format!("{}'s requirement on {package}", krate.name))?;
-			if exposed.iter().any(|i| req.matches(&i.version)) {
-				out.push(req);
-			}
+			out.insert((dep.rename.clone(), dep.target.clone()), req);
 		}
 		Ok(out)
 	};
-	for (package, exposed) in &published {
+	for package in published.keys() {
 		// The solver holds a workspace member's line, and a moved package already broke.
 		let Some(supplied) = anywhere.get(package) else {
 			continue;
@@ -470,20 +469,35 @@ fn dependencies(
 		if moved.contains_key(package.as_str()) || supplied.iter().any(&local) {
 			continue;
 		}
-		let (then, now) = (reqs(baseline, package, exposed)?, reqs(current, package, supplied)?);
-		if then.is_empty() || now.is_empty() {
-			continue;
+		let now = declarations(current, package)?;
+		let mut dropped = BTreeSet::new();
+		let mut items = Vec::new();
+		for (key, then) in declarations(baseline, package)? {
+			let Some(now) = now.get(&key) else { continue };
+			let probes = probes([&then, now]);
+			let lost: Vec<Version> = lines(std::slice::from_ref(&then), &probes)
+				.difference(&lines(std::slice::from_ref(now), &probes))
+				.cloned()
+				.collect();
+			if !lost.is_empty() {
+				let (rename, target) = key;
+				let mut item = rename.unwrap_or_else(|| package.clone());
+				if let Some(target) = target {
+					item = format!("{item} ({target})");
+				}
+				items.push(format!("{item} = \"{now}\""));
+				dropped.extend(lost);
+			}
 		}
-		let probes = probes(then.iter().chain(&now));
-		let dropped: Vec<String> = lines(&then, &probes)
-			.difference(&lines(&now, &probes))
-			.map(|l| match (l.major, l.minor) {
-				(0, 0) => l.to_string(),
-				(0, minor) => format!("0.{minor}"),
-				(major, _) => major.to_string(),
-			})
-			.collect();
 		if !dropped.is_empty() {
+			let dropped: Vec<String> = dropped
+				.iter()
+				.map(|l| match (l.major, l.minor) {
+					(0, 0) => l.to_string(),
+					(0, minor) => format!("0.{minor}"),
+					(major, _) => major.to_string(),
+				})
+				.collect();
 			report.breaks.push(Break {
 				source: Source::PublicDependency,
 				id: None,
@@ -491,7 +505,7 @@ fn dependencies(
 					"public API exposes {package}, whose requirement no longer accepts {}",
 					dropped.join(", ")
 				),
-				items: Vec::new(),
+				items,
 			});
 		}
 	}
@@ -684,14 +698,44 @@ mod tests {
 			messages(&check(&narrowed, &[("lib::f", resolved)], &[("lib::f", resolved)])),
 			["public API exposes http, whose requirement no longer accepts 2"]
 		);
-		// Only the declaration supplying the exposed instance counts: dropping http 1, used
-		// privately beside the exposed 0.2, drops no exposed line.
-		let aliased = krate("lib", "0.4.0", &[("http", "0.2", false), ("http", "1", false)]);
-		let private_dropped = krate("lib", "0.4.0", &[("http", "0.2", false)]);
-		let exposed: &[_] = &[("http", "0.2.12", false)];
+		// Declarations pair by name, rename, and target. Dropping `http1`, used privately beside the
+		// exposed 0.2, drops nothing.
+		let declared = |deps: &[(&str, Option<&str>, Option<&str>)]| {
+			let mut krate = krate("lib", "0.4.0", &[]);
+			krate.deps = deps
+				.iter()
+				.map(|(req, rename, target)| {
+					let mut dep = crate::workspace::Dep {
+						req: req.to_string(),
+						rename: rename.map(String::from),
+						target: target.map(String::from),
+						..base.deps[0].clone()
+					};
+					dep.package = "http".into();
+					dep
+				})
+				.collect();
+			krate
+		};
+		let exposed: &[_] = &[("http", "1.0.1", false)];
 		let (before, after) = (exposure(&[("lib::f", exposed)]), exposure(&[("lib::f", exposed)]));
+		let aliased = declared(&[("1", None, None), ("2", Some("http2"), None)]);
+		let private_dropped = declared(&[("1", None, None)]);
 		let report = dependencies(&workspace, &aliased, &private_dropped, &before, &after).unwrap();
 		assert!(report.breaks.is_empty());
+		// Exposed on Unix and private on Windows: narrowing only the Unix requirement breaks, though
+		// the Windows one still accepts 2.
+		let split = declared(&[
+			(">=1, <3", None, Some("cfg(unix)")),
+			(">=1, <3", None, Some("cfg(windows)")),
+		]);
+		let narrowed = declared(&[("^1", None, Some("cfg(unix)")), (">=1, <3", None, Some("cfg(windows)"))]);
+		let report = dependencies(&workspace, &split, &narrowed, &before, &after).unwrap();
+		assert_eq!(
+			messages(&report),
+			["public API exposes http, whose requirement no longer accepts 2"]
+		);
+		assert_eq!(report.breaks[0].items, ["http (cfg(unix)) = \"^1\""]);
 		let widened = krate("lib", "0.4.0", &[("http", ">=0.2, <4", false)]);
 		assert!(
 			check(&widened, &[("lib::f", resolved)], &[("lib::f", resolved)])
