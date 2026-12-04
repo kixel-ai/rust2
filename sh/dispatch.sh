@@ -34,7 +34,7 @@ declare -A scope=(
     [sh]='^sh/(dispatch|coverage)\.test\.py'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/std)|LICENSE-)'
+    [package]='^(ffi/(release/|runtime/(go/)?std)|LICENSE-)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]="^(release/|$justs)"
     # The model checker, on the repo's stable toolchain.
