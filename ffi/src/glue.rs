@@ -544,7 +544,6 @@ impl Owned {
 				out.join("react-native"),
 				out.join("node"),
 				out.join("src").join("node"),
-				out.join("kotlin").join("rust2"),
 			],
 			spared: vec![
 				out.join("react-native").join("libs"),
