@@ -1011,13 +1011,16 @@ class Std(unittest.TestCase):
         # whose builder writes the base's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            dart = ("rust2_std.dart", "ffi.dart", "src/std.dart")
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
-                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT", *(f"ffi/runtime/rust2_std/{d}" for d in dart)):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
-            version = package.std_version("c")
+            version, dart_version = package.std_version("c"), package.std_version("dart")
             abi, patch = package.std_parts("c", version)
+            std_dart = root / "ffi/runtime/rust2_std/src/std.dart"
+            expected = {"c": version, "dart": dart_version}
 
             def git(*args):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
@@ -1026,28 +1029,29 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
+                     "dart": {f"lib/{d}": root / "ffi/runtime/rust2_std" / d for d in dart}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files)):
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                self.assertEqual(package.std_check("HEAD"), expected)
                 # Bytes, so a Windows checkout's line endings stay as they are.
-                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                for changed, names in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT"), (std_dart, "lib/src/std.dart")):
                     original = changed.read_bytes()
                     changed.write_bytes(original + b"\n")
-                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({names}\) under its version there"):
                         package.std_check("HEAD")
-                    self.assertEqual(package.std_check(), {"c": version})
+                    self.assertEqual(package.std_check(), expected)
                     changed.write_bytes(original)
                 # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
                 original = license.read_bytes()
                 license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                self.assertEqual(package.std_check("HEAD"), expected)
                 license.write_bytes(original)
                 header.write_bytes(header.read_bytes() + b"\n")
-                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
-                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
+                versions.write_text(json.dumps({**expected, "c": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD"), {**expected, "c": f"0.{abi}.{patch + 1}"})
                 git("commit", "-qam", "next")
-                versions.write_text(json.dumps({"c": version}))
+                versions.write_text(json.dumps(expected))
                 with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
                     package.std_check("HEAD")
 
@@ -1082,6 +1086,25 @@ class Std(unittest.TestCase):
             for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
                          "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)
+
+
+    def test_the_dart_package_is_its_library_and_what_pub_asks_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = package.std_dart(Path(tmp))
+            again = package.std_dart(Path(tmp) / "again")
+            self.assertEqual(package.package_files(root, again),
+                             {path: (data, data) for path, (data, _) in package.package_files(root, root).items()})
+            self.assertEqual(set(package.package_files(root, root)),
+                             {"lib/rust2_std.dart", "lib/ffi.dart", "lib/src/std.dart", "pubspec.yaml", "LICENSE", "README.md"})
+            self.assertIn(f"\nversion: {package.std_version('dart')}\n", (root / "pubspec.yaml").read_text(encoding="utf-8"))
+            # Its stdAbi is the line's: a binding checks its library against it.
+            with tempfile.TemporaryDirectory() as other:
+                source = Path(other) / "std.dart"
+                source.write_text(package.STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8")
+                                  .replace("\nconst stdAbi = ", "\nconst stdAbi = 9"), encoding="utf-8")
+                files = {**package.STD_FILES, "dart": {**package.STD_FILES["dart"], "lib/src/std.dart": source}}
+                with mock.patch.object(package, "STD_FILES", files), self.assertRaisesRegex(SystemExit, "declares no stdAbi"):
+                    package.std_version("dart")
 
 
 class CArchive(unittest.TestCase):

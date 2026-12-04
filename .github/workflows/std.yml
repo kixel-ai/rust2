@@ -99,7 +99,47 @@ jobs:
             fi
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
           fi
-          archive=$(python -I ffi/release/package.py std --out dist)
+          python -I ffi/release/package.py std --out dist > /dev/null
+          archive="dist/c/rust2-std-$version.tar.gz"
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std for C and C++ $version" --latest=false \
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
+
+  # Dart: rust2_std on pub.dev, at the Dart package's own version. pub.dev takes a package by
+  # GitHub's OIDC token only from a run on a tag, so this tags the commit
+  # `rust2-std-dart-v<version>` and starts std-pub.yml on the tag, which publishes it.
+  dart:
+    name: Tag rust2-std for Dart
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python -I ffi/release/package.py std --version dart)
+          tag="rust2-std-dart-v$version"
+          if curl -sf "https://pub.dev/api/packages/rust2_std/versions/$version" > /dev/null; then
+            echo "pub.dev hosts rust2_std $version"
+            exit 0
+          fi
+          # A tag an earlier run left holds the same package: `package.py std --check` keeps a
+          # version's files.
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          gh workflow run std-pub.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"

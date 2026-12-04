@@ -975,8 +975,12 @@ def files(export):
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
         sources = sorted(export.glob(glob))
+        if sources and lang == "dart":
+            # rust2-std's Dart package, which every export's imports and exports, last.
+            sources.append(DART_STD)
         if sources:
-            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(sources, outline, label)
+            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
+                sources, outline, label, lambda source: "rust2_std/std.dart" if source == DART_STD else source.name)
     if (export / "go" / "go.mod").exists():
         surfaces["go.txt"] = lambda: go_doc(export / "go")
     if (export / "web").is_dir():
@@ -986,6 +990,10 @@ def files(export):
     if (export / "node").is_dir():
         surfaces["node.d.ts"] = lambda: web_declarations(export / "node")
     return surfaces
+
+
+# rust2-std's Dart package as this checkout holds it, which no export carries.
+DART_STD = Path(__file__).resolve().parents[1] / "runtime" / "rust2_std" / "src" / "std.dart"
 
 
 def joined(sources, outline, label, name=lambda source: source.name):

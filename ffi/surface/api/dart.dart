@@ -1,105 +1,5 @@
 // api.dart
-extension type const U64.fromBits(int bits) {
-	U64(int value);
-	factory U64.fromBigInt(BigInt value);
-	static const max = U64.fromBits(-1);
-	int toInt();
-	BigInt toBigInt();
-	String toRadixString(int radix);
-	int compareTo(U64 other);
-	bool operator <(U64 other);
-	bool operator <=(U64 other);
-	bool operator >(U64 other);
-	bool operator >=(U64 other);
-}
-final class RustDuration implements Comparable<RustDuration> {
-	final U64 secs;
-	final int nanos;
-	RustDuration(this.secs, [this.nanos = 0]);
-	static const zero = RustDuration._(U64.fromBits(0), 0);
-	factory RustDuration.from(Duration duration);
-	Duration toDuration();
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override int compareTo(RustDuration other);
-	@override String toString();
-}
-final class PathBuf {
-	PathBuf(String path);
-	PathBuf.fromBytes(List<int> bytes);
-	typed.Uint8List get bytes;
-	String toFilePath();
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override String toString();
-}
-sealed class IpAddr {
-	factory IpAddr.from(io.InternetAddress address);
-	typed.Uint8List get octets;
-	io.InternetAddress toInternetAddress();
-	@override String toString();
-}
-final class Ipv4Addr extends IpAddr {
-	factory Ipv4Addr.fromOctets(List<int> octets);
-	factory Ipv4Addr.from(io.InternetAddress address);
-	@override typed.Uint8List get octets;
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-}
-final class Ipv6Addr extends IpAddr {
-	factory Ipv6Addr.fromOctets(List<int> octets);
-	factory Ipv6Addr.from(io.InternetAddress address);
-	@override typed.Uint8List get octets;
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-}
-sealed class SocketAddr {
-	factory SocketAddr(IpAddr ip, int port);
-	IpAddr get ip;
-	int get port;
-}
-final class SocketAddrV4 extends SocketAddr {
-	@override final Ipv4Addr ip;
-	@override final int port;
-	SocketAddrV4(this.ip, this.port);
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override String toString();
-}
-final class SocketAddrV6 extends SocketAddr {
-	@override final Ipv6Addr ip;
-	@override final int port;
-	final int flowinfo;
-	final int scopeId;
-	SocketAddrV6(this.ip, this.port, {this.flowinfo = 0, this.scopeId = 0});
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override String toString();
-}
-final class Mut<T> {
-	T value;
-	Mut(this.value);
-}
-final class Cancelled implements Exception {
-	const Cancelled();
-	@override String toString();
-}
-extension type Cancelable<T>._(Future<T> _future) implements Future<T> {
-	void cancel();
-}
-enum SeekFrom {
-	start,
-	current,
-	end,
-}
-abstract interface class SeekableReader {
-	factory SeekableReader.file(io.RandomAccessFile file);
-	int readInto(typed.Uint8List buffer);
-	int seek(int offset, SeekFrom from);
-}
-final class Waker extends _Object {
-	void call();
-}
+export 'package:rust2_std/rust2_std.dart';
 sealed class BoundU64 {
 	const BoundU64();
 }
@@ -2259,3 +2159,189 @@ Cancelable<void> logOnDrop(Log log);
 Waker logWaker(Log log);
 void hook(void Function() f);
 void unhook();
+
+// rust2_std/std.dart
+const stdAbi = 1;
+extension type const U64.fromBits(int bits) {
+	U64(int value);
+	factory U64.fromBigInt(BigInt value);
+	static const max = U64.fromBits(-1);
+	int toInt();
+	BigInt toBigInt();
+	String toRadixString(int radix);
+	int compareTo(U64 other);
+	bool operator <(U64 other);
+	bool operator <=(U64 other);
+	bool operator >(U64 other);
+	bool operator >=(U64 other);
+}
+final class RustDuration implements Comparable<RustDuration> {
+	final U64 secs;
+	final int nanos;
+	RustDuration(this.secs, [this.nanos = 0]);
+	static const zero = RustDuration._(U64.fromBits(0), 0);
+	factory RustDuration.from(Duration duration);
+	Duration toDuration();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override int compareTo(RustDuration other);
+	@override String toString();
+}
+final class PathBuf {
+	PathBuf(String path);
+	PathBuf.fromBytes(List<int> bytes);
+	typed.Uint8List get bytes;
+	String toFilePath();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+sealed class IpAddr {
+	factory IpAddr.from(io.InternetAddress address);
+	typed.Uint8List get octets;
+	io.InternetAddress toInternetAddress();
+	@override String toString();
+}
+final class Ipv4Addr extends IpAddr {
+	factory Ipv4Addr.fromOctets(List<int> octets);
+	factory Ipv4Addr.from(io.InternetAddress address);
+	@override typed.Uint8List get octets;
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class Ipv6Addr extends IpAddr {
+	factory Ipv6Addr.fromOctets(List<int> octets);
+	factory Ipv6Addr.from(io.InternetAddress address);
+	@override typed.Uint8List get octets;
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+sealed class SocketAddr {
+	factory SocketAddr(IpAddr ip, int port);
+	IpAddr get ip;
+	int get port;
+}
+final class SocketAddrV4 extends SocketAddr {
+	@override final Ipv4Addr ip;
+	@override final int port;
+	SocketAddrV4(this.ip, this.port);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class SocketAddrV6 extends SocketAddr {
+	@override final Ipv6Addr ip;
+	@override final int port;
+	final int flowinfo;
+	final int scopeId;
+	SocketAddrV6(this.ip, this.port, {this.flowinfo = 0, this.scopeId = 0});
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class Mut<T> {
+	T value;
+	Mut(this.value);
+}
+final class Cancelled implements Exception {
+	const Cancelled();
+	@override String toString();
+}
+final class StdBuf extends ffi.Struct {
+	external ffi.Pointer<ffi.Uint8> ptr;
+	@ffi.Size() external int len;
+	external ffi.Pointer<ffi.Void> owner;
+}
+final class StdU128 extends ffi.Struct {
+	@ffi.Uint64() external int lo;
+	@ffi.Uint64() external int hi;
+}
+final class StdDuration extends ffi.Struct {
+	@ffi.Uint64() external int secs;
+	@ffi.Uint32() external int nanos;
+}
+final class StdIpv4Addr extends ffi.Struct {
+	@ffi.Array(4) external ffi.Array<ffi.Uint8> octets;
+}
+final class StdIpv6Addr extends ffi.Struct {
+	@ffi.Array(16) external ffi.Array<ffi.Uint8> octets;
+}
+final class StdIp extends ffi.Union {
+	external StdIpv4Addr v4;
+	external StdIpv6Addr v6;
+}
+final class StdIpAddr extends ffi.Struct {
+	@ffi.Bool() external bool v6;
+	external StdIp ip;
+}
+final class StdSocketAddrV4 extends ffi.Struct {
+	external StdIpv4Addr ip;
+	@ffi.Uint16() external int port;
+}
+final class StdSocketAddrV6 extends ffi.Struct {
+	external StdIpv6Addr ip;
+	@ffi.Uint16() external int port;
+	@ffi.Uint32() external int flowinfo;
+	@ffi.Uint32() external int scopeId;
+}
+final class StdSocket extends ffi.Union {
+	external StdSocketAddrV4 v4;
+	external StdSocketAddrV6 v6;
+}
+final class StdSocketAddr extends ffi.Struct {
+	@ffi.Bool() external bool v6;
+	external StdSocket addr;
+}
+final class StdWaker extends ffi.Struct {
+	external ffi.Pointer<ffi.Void> wake;
+	external ffi.Pointer<ffi.Void> drop;
+	external ffi.Pointer<ffi.Void> data;
+}
+final class StdForeignFuture extends ffi.Struct {
+	external ffi.Pointer<ffi.Void> poll;
+	external ffi.Pointer<ffi.Void> free;
+	external ffi.Pointer<ffi.Void> data;
+}
+final class StdForeignReader extends ffi.Struct {
+	external ffi.Pointer<ffi.Void> read;
+	external ffi.Pointer<ffi.Void> seek;
+	external ffi.Pointer<ffi.Void> data;
+}
+enum SeekFrom {
+	start,
+	current,
+	end,
+}
+abstract interface class SeekableReader {
+	factory SeekableReader.file(io.RandomAccessFile file);
+	int readInto(typed.Uint8List buffer);
+	int seek(int offset, SeekFrom from);
+}
+extension type Cancelable<T>._(Future<T> _future) implements Future<T> {
+	void cancel();
+}
+Cancelable<T> cancelable<T>(Future<T> future, [void Function()? cancel]);
+void settled(Future<Object?> future) => _cancels[future];
+void cancel(Future<Object?> future);
+abstract interface class Waker {
+	void call();
+	void close();
+}
+RustDuration durationOf(StdDuration c);
+void putDuration(StdDuration c, RustDuration v);
+PathBuf pathOf(typed.Uint8List bytes);
+typed.Uint8List utf8Of(String text);
+IpAddr ipAddrOf(StdIpAddr c);
+Ipv4Addr ipv4AddrOf(StdIpv4Addr c);
+Ipv6Addr ipv6AddrOf(StdIpv6Addr c);
+SocketAddr socketAddrOf(StdSocketAddr c);
+SocketAddrV4 socketAddrV4Of(StdSocketAddrV4 c);
+SocketAddrV6 socketAddrV6Of(StdSocketAddrV6 c);
+void putIpAddr(StdIpAddr c, IpAddr v);
+void putIpv4Addr(StdIpv4Addr c, Ipv4Addr v);
+void putIpv6Addr(StdIpv6Addr c, Ipv6Addr v);
+void putSocketAddr(StdSocketAddr c, SocketAddr v);
+void putSocketAddrV4(StdSocketAddrV4 c, SocketAddrV4 v);
+void putSocketAddrV6(StdSocketAddrV6 c, SocketAddrV6 v);
+typed.Uint8List pathBytes(PathBuf path);
+typed.Uint8List? pathBytesOrNull(PathBuf? path);

@@ -1160,7 +1160,10 @@ def cps(info, files, natives):
 # std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
 # (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
-STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
+STD_FILES = {
+    "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    "dart": {f"lib/{path}": RUNTIME / "rust2_std" / path for path in ("rust2_std.dart", "ffi.dart", "src/std.dart")},
+}
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 
 
@@ -1189,6 +1192,8 @@ def std_version(language="c"):
     if abi != declared:
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
                          f"0.{declared}.x: set it in {STD_VERSIONS}")
+    if language == "dart" and f"\nconst stdAbi = {declared};\n" not in STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8"):
+        raise SystemExit(f"rust2_std's Dart declares no stdAbi of std ABI {declared}, which std.h defines")
     return version
 
 
@@ -1212,9 +1217,9 @@ def std_check(base=None):
         if version != previous:
             continue
         with tempfile.TemporaryDirectory() as tmp:
-            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
-            if ours.read_bytes() != theirs.read_bytes():
-                changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
+            ours, theirs = STD_PACKAGES[language](Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
+            changed = sorted(path for path, (a, b) in package_files(ours, theirs).items() if a != b)
+            if changed:
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
                                  f"its version there, {version}: bump its patch in {STD_VERSIONS}")
     return versions
@@ -1224,7 +1229,10 @@ def std_built_at(base, language, tmp):
     """`language`'s std package as the builder at git ref `base` writes it from that tree."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    # What any language's builder reads, of what the base holds.
+    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "ffi/runtime/rust2_std", "LICENSE-APACHE", "LICENSE-MIT"]
+    paths = [path for path in paths
+             if subprocess.run(["git", "cat-file", "-e", f"{base}:{path}"], cwd=ROOT, capture_output=True).returncode == 0]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
@@ -1233,12 +1241,16 @@ def std_built_at(base, language, tmp):
                            capture_output=True, encoding="utf-8")
     if built.returncode != 0:
         raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
-    return Path(built.stdout.strip())
+    (package,) = (tmp / "theirs" / language).iterdir()
+    return package
 
 
-def archive_members(a, b):
-    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+def package_files(a, b):
+    """Each file path below the top of two packages, each a gzipped tarball or a directory, with
+    its bytes in each."""
     def members(path):
+        if path.is_dir():
+            return {f.relative_to(path).as_posix(): f.read_bytes() for f in path.rglob("*") if f.is_file()}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1326,6 +1338,46 @@ unset(_{STD_C}_prefix)
         ]) + "\n", newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
+
+
+STD_DART = "rust2_std"
+
+
+def std_dart(out):
+    """The Dart std package, the directory `rust2_std` pub publishes: rust2-std's types for
+    Dart, which every export's Dart package imports, for every target."""
+    version = std_version("dart")
+    root = out / "dart" / STD_DART
+    if root.exists():
+        shutil.rmtree(root)
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for path, source in STD_FILES["dart"].items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+    # pub takes a license from a file named LICENSE alone, so it holds both.
+    licenses = [(ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+                for name in ("LICENSE-MIT", "LICENSE-APACHE")]
+    (root / "LICENSE").write_text("\n\n".join(licenses) + "\n", newline="\n", encoding="utf-8")
+    (root / "pubspec.yaml").write_text(f"""name: {STD_DART}
+description: rust2-std's types for Dart, which every Dart binding rust2-ffi generates shares, so two in one app agree on them.
+version: {version}
+repository: https://github.com/kixel-ai/rust2
+
+environment:
+  sdk: ^3.10.0
+""", newline="\n", encoding="utf-8")
+    (root / "README.md").write_text(f"""# {STD_DART}
+
+rust2-std's types for Dart: Rust's values that no Dart type holds exactly, such as `U64`,
+`RustDuration`, and `PathBuf`. Every Dart binding rust2-ffi generates imports and exports
+them, so two in one app agree on them. `package:{STD_DART}/ffi.dart` holds the C layouts
+and conversions a generated binding uses.
+""", newline="\n", encoding="utf-8")
+    return root
+
+
+# Each language's std package, written under `out/<language>/`.
+STD_PACKAGES = {"c": std_c, "dart": std_dart}
 
 
 def std_requirement(version):
@@ -2873,12 +2925,15 @@ def dart_entry(lib, check, app):
 
 
 def dart_app(work, name, package, lib):
-    """A new app depending on the package by path, as on a hosted one."""
+    """A new app depending on the package by path, as on a hosted one, with the Dart std
+    package as this checkout makes it in place of pub.dev's."""
     app = Path(work) / name
     (app / "bin").mkdir(parents=True)
+    std = std_dart(Path(work) / f"{name}-std")
     (app / "pubspec.yaml").write_text(
         f"name: {name}\npublish_to: none\n\nenvironment:\n  sdk: ^3.10.0\n\n"
-        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n", encoding="utf-8")
+        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n\n"
+        f"dependency_overrides:\n  {STD_DART}:\n    path: {json.dumps(std.resolve().as_posix())}\n", encoding="utf-8")
     run("dart", "pub", "get", cwd=app, capture_output=True)
     return app
 
@@ -3173,6 +3228,9 @@ def consume_flutter(package, libs, lib, check, native, device):
             app, capture_output=True)
         run("flutter", "pub", "add", lib, "--path", local_package(package, work / "package", served.url), cwd=app,
             capture_output=True)
+        # The Dart std package as this checkout makes it, in place of pub.dev's.
+        std = json.dumps({"path": std_dart(work / "std").resolve().as_posix()})
+        run("flutter", "pub", "add", f"override:{STD_DART}:{std}", cwd=app, capture_output=True)
         dart_check(lib, check, app / "lib")
         (app / "lib" / "main.dart").write_text(FLUTTER_MAIN, encoding="utf-8")
         run("flutter", "build", "apk", "--debug", "--target-platform", FLUTTER_TARGETS[abi], cwd=app)
@@ -5167,7 +5225,8 @@ def main():
         if args.base and not args.check:
             raise SystemExit("--base goes with --check")
         if args.out:
-            print(std_c(Path(args.out)))
+            for build in STD_PACKAGES.values():
+                print(build(Path(args.out)))
         elif args.check:
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")
