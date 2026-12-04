@@ -1616,6 +1616,11 @@ public struct TlsSession: ~Copyable, @unchecked Sendable {
 	@inlinable public func alpn() -> Swift.String
 	@inlinable public func lifetime() -> TlsPolicyLifetime
 }
+public struct SerdeJsonMapIntoIter: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public mutating func next() throws -> TupleStringJson?
+	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringJson>
+}
 public struct Url: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1657,10 +1662,6 @@ public struct TlsResolver: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TlsResolver
 }
 public struct TlsCodec: ~Copyable, @unchecked Sendable {}
-public struct SectionsIterator: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func next() throws -> TupleStringJson?
-	@inlinable public consuming func collect() throws -> UniqueArray<TupleStringJson>
-}
 public struct RoutePartsIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
 	@inlinable public consuming func collect() throws -> [Swift.String]
@@ -2083,7 +2084,7 @@ public let WORD: Swift.UInt
 @inlinable public func encode(_ value: borrowing Json) throws -> Swift.String
 @inlinable public func tagged(_ doc: consuming Json, _ tag: Swift.String) throws -> Json
 @inlinable public func entries(_ entries: consuming UniqueArray<TupleStringJson>, _ tag: Swift.String) throws -> UniqueArray<TupleStringJson>
-@inlinable public func sections(_ entries: consuming UniqueArray<TupleStringJson>) throws -> SectionsIterator
+@inlinable public func sections(_ entries: consuming UniqueArray<TupleStringJson>) throws -> SerdeJsonMapIntoIter
 @inlinable public func now() -> Instant
 @inlinable public func later(_ at: Instant, _ by: RustDuration) -> Instant
 @inlinable public func since(_ later: Instant, _ earlier: Instant) -> RustDuration

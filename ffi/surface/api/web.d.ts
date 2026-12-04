@@ -1646,13 +1646,6 @@ export declare function debug(self: Seat): string;
 export declare function eq(a: Seat, b: Seat): boolean;
 export declare function count(self: Seat): rt.u64;
 
-// SectionsIterator.ts
-import * as rt from "./rt.ts";
-import type { Json } from "./Json.ts";
-export type SectionsIterator = rt.Handle<"SectionsIterator">;
-export declare function next(self: SectionsIterator): [string, Json] | undefined;
-export declare function collect(self: SectionsIterator): ([string, Json])[];
-
 // Sensor.ts
 export interface Sensor {
     read(): number;
@@ -1660,6 +1653,14 @@ export interface Sensor {
     close$(): void;
     close?(): void;
 }
+
+// SerdeJsonMapIntoIter.ts
+import * as rt from "./rt.ts";
+import type { Json } from "./Json.ts";
+export type SerdeJsonMapIntoIter = rt.Handle<"SerdeJsonMapIntoIter">;
+export declare function debug(self: SerdeJsonMapIntoIter): string;
+export declare function next(self: SerdeJsonMapIntoIter): [string, Json] | undefined;
+export declare function collect(self: SerdeJsonMapIntoIter): ([string, Json])[];
 
 // Shadowed.ts
 export type Shadowed = {
@@ -2443,7 +2444,7 @@ export declare const k_debug_items_iterator: rt.Kind;
 export declare const k_numbered_iterator: rt.Kind;
 export declare const k_owned_words_iterator: rt.Kind;
 export declare const k_route_parts_iterator: rt.Kind;
-export declare const k_sections_iterator: rt.Kind;
+export declare const k_serde_json_map_IntoIter: rt.Kind;
 export declare const k_std_num_ParseIntError: rt.Kind;
 export declare const k_tls_Cert: rt.Kind;
 export declare const k_tls_Codec: rt.Kind;
@@ -3027,8 +3028,8 @@ import type { RightLeftU8 } from "./RightLeftU8.ts";
 import type { RoutePartsIterator } from "./RoutePartsIterator.ts";
 import type { Scan } from "./Scan.ts";
 import type { Seat } from "./Seat.ts";
-import type { SectionsIterator } from "./SectionsIterator.ts";
 import type { Sensor } from "./Sensor.ts";
+import type { SerdeJsonMapIntoIter } from "./SerdeJsonMapIntoIter.ts";
 import type { Shape } from "./Shape.ts";
 import type { Size } from "./Size.ts";
 import type { SlotU32 } from "./SlotU32.ts";
@@ -3354,7 +3355,7 @@ export declare function longest(words: string[]): number;
 export declare function encode(value: Json): string;
 export declare function tagged(doc: Json, tag: string): Json;
 export declare function entries(entries: ([string, Json])[], tag: string): ([string, Json])[];
-export declare function sections(entries: ([string, Json])[]): SectionsIterator;
+export declare function sections(entries: ([string, Json])[]): SerdeJsonMapIntoIter;
 export declare function now(): Instant;
 export declare function later(at: Instant, by: rt.Duration): Instant;
 export declare function since(later: Instant, earlier: Instant): rt.Duration;

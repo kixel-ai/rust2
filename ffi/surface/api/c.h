@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x09144f4c7488448aULL)
+#define API_CONTRACT ((uint64_t)0xa8f0fc7a3c33c55dULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -122,6 +122,7 @@ typedef struct api_clash_Store api_clash_Store;
 typedef struct api_clash_Reader api_clash_Reader;
 typedef struct api_clash_Notch_ api_clash_Notch_;
 typedef struct api_tls_Session api_tls_Session;
+typedef struct api_serde_json_map_IntoIter api_serde_json_map_IntoIter;
 typedef struct api_Url api_Url;
 typedef struct api_Json api_Json;
 typedef struct api_Instant api_Instant;
@@ -131,7 +132,6 @@ typedef struct api_tls_Config api_tls_Config;
 typedef struct api_tls_Cert api_tls_Cert;
 typedef struct api_tls_Resolver api_tls_Resolver;
 typedef struct api_tls_Codec api_tls_Codec;
-typedef struct api_sections_iterator api_sections_iterator;
 typedef struct api_route_parts_iterator api_route_parts_iterator;
 typedef struct api_owned_words_iterator api_owned_words_iterator;
 typedef struct api_chained_chars_iterator api_chained_chars_iterator;
@@ -2411,6 +2411,11 @@ uint32_t api_clash_Notch_count(const api_clash_Notch_ *self);
 void api_tls_Session_free(api_tls_Session *self);
 API_MUST_USE std_buf api_tls_Session_alpn(const api_tls_Session *self);
 api_tls_policy_Lifetime api_tls_Session_lifetime(const api_tls_Session *self);
+void api_serde_json_map_IntoIter_free(api_serde_json_map_IntoIter *self);
+void api_serde_json_map_IntoIter_drop(api_serde_json_map_IntoIter *self, std_status *status);
+API_MUST_USE std_buf api_serde_json_map_IntoIter_debug(const api_serde_json_map_IntoIter *self, std_status *status);
+API_MUST_USE api_option_tuple_string_Json api_serde_json_map_IntoIter_next(api_serde_json_map_IntoIter *self, std_status *status);
+API_MUST_USE api_vec_tuple_string_Json api_serde_json_map_IntoIter_collect(api_serde_json_map_IntoIter *self, std_status *status);
 void api_Url_free(api_Url *self);
 void api_Url_drop(api_Url *self, std_status *status);
 bool api_Url_borrowed(const api_Url *self);
@@ -2454,10 +2459,6 @@ bool api_tls_Resolver_borrowed(const api_tls_Resolver *self);
 API_MUST_USE api_tls_Resolver *api_tls_Resolver_clone(const api_tls_Resolver *self, std_status *status);
 void api_tls_Codec_free(api_tls_Codec *self);
 void api_tls_Codec_drop(api_tls_Codec *self, std_status *status);
-void api_sections_iterator_free(api_sections_iterator *self);
-void api_sections_iterator_drop(api_sections_iterator *self, std_status *status);
-API_MUST_USE api_option_tuple_string_Json api_sections_iterator_next(api_sections_iterator *self, std_status *status);
-API_MUST_USE api_vec_tuple_string_Json api_sections_iterator_collect(api_sections_iterator *self, std_status *status);
 void api_route_parts_iterator_free(api_route_parts_iterator *self);
 void api_route_parts_iterator_drop(api_route_parts_iterator *self, std_status *status);
 API_MUST_USE std_buf api_route_parts_iterator_next(api_route_parts_iterator *self, std_status *status);
@@ -2908,7 +2909,7 @@ size_t api_longest(api_vec_string words);
 API_MUST_USE std_buf api_encode(const api_Json *value, std_status *status);
 API_MUST_USE api_Json *api_tagged(api_Json *doc, std_buf tag, std_status *status);
 API_MUST_USE api_vec_tuple_string_Json api_entries(api_vec_tuple_string_Json entries, std_buf tag, std_status *status);
-API_MUST_USE api_sections_iterator *api_sections(api_vec_tuple_string_Json entries, std_status *status);
+API_MUST_USE api_serde_json_map_IntoIter *api_sections(api_vec_tuple_string_Json entries, std_status *status);
 API_MUST_USE api_Instant *api_now(void);
 API_MUST_USE api_Instant *api_later(const api_Instant *at, std_duration by);
 std_duration api_since(const api_Instant *later, const api_Instant *earlier);

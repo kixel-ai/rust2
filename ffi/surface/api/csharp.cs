@@ -2215,6 +2215,11 @@ namespace Api {
 		public Str Alpn();
 		public TlsPolicyLifetime Lifetime();
 	}
+	public sealed unsafe partial class SerdeJsonMapIntoIter : RustObject {
+		public string Debug();
+		public (Str, Json)? Next();
+		public (Str, Json)[] Collect();
+	}
 	public sealed unsafe partial class Url : RustObject, IEquatable<Url>, IComparable<Url> {
 		public Url Clone();
 		public bool Equals(Url? other);
@@ -2268,10 +2273,6 @@ namespace Api {
 		public TlsResolver Clone();
 	}
 	public sealed unsafe partial class TlsCodec : RustObject {
-	}
-	public sealed unsafe partial class SectionsIterator : RustObject {
-		public (Str, Json)? Next();
-		public (Str, Json)[] Collect();
 	}
 	public sealed unsafe partial class RoutePartsIterator : RustObject {
 		public Str? Next();
@@ -2710,7 +2711,7 @@ namespace Api {
 		public static Str Encode(Json value);
 		public static Json Tagged(Json doc, Str tag);
 		public static (Str, Json)[] Entries((Str, Json)[] entries, Str tag);
-		public static SectionsIterator Sections((Str, Json)[] entries);
+		public static SerdeJsonMapIntoIter Sections((Str, Json)[] entries);
 		public static Instant Now();
 		public static Instant Later(Instant at, Duration by);
 		public static Duration Since(Instant later, Instant earlier);

@@ -1608,6 +1608,12 @@ class TlsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun alpn(): kotlin.String
 	fun lifetime(): api.TlsPolicyLifetime
 }
+class SerdeJsonMapIntoIter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun next(): kotlin.Pair<kotlin.String, api.Json>?
+	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>
+}
 class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Url> {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -1660,11 +1666,6 @@ class TlsResolver internal constructor(raw: Long, lent: Boolean = false) : AutoC
 }
 class TlsCodec internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-}
-class SectionsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	fun next(): kotlin.Pair<kotlin.String, api.Json>?
-	fun collect(): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>
 }
 class RoutePartsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2209,7 +2210,7 @@ fun longest(words: kotlin.collections.List<kotlin.String>): kotlin.ULong
 fun encode(value: api.Json): kotlin.String
 fun tagged(doc: api.Json, tag: kotlin.String): api.Json
 fun entries(entries: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>, tag: kotlin.String): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>
-fun sections(entries: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>): api.SectionsIterator
+fun sections(entries: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>): api.SerdeJsonMapIntoIter
 fun now(): api.Instant
 fun later(at: api.Instant, by: api.Duration): api.Instant
 fun since(later: api.Instant, earlier: api.Instant): api.Duration

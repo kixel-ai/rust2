@@ -1825,6 +1825,11 @@ final class TlsSession extends _Object {
 	String alpn();
 	TlsPolicyLifetime lifetime();
 }
+final class SerdeJsonMapIntoIter extends _Object {
+	String debug();
+	(String, Json)? next();
+	List<(String, Json)> collect();
+}
 final class Url extends _Object implements Comparable<Url> {
 	@override String toString();
 	String debug();
@@ -1872,10 +1877,6 @@ final class TlsResolver extends _Object {
 	TlsResolver clone();
 }
 final class TlsCodec extends _Object {
-}
-final class SectionsIterator extends _Object {
-	(String, Json)? next();
-	List<(String, Json)> collect();
 }
 final class RoutePartsIterator extends _Object {
 	String? next();
@@ -2298,7 +2299,7 @@ U64 longest(List<String> words);
 String encode(Json value);
 Json tagged(Json doc, String tag);
 List<(String, Json)> entries(List<(String, Json)> entries, String tag);
-SectionsIterator sections(List<(String, Json)> entries);
+SerdeJsonMapIntoIter sections(List<(String, Json)> entries);
 Instant now();
 Instant later(Instant at, RustDuration by);
 RustDuration since(Instant later, Instant earlier);

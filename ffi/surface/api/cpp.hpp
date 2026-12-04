@@ -816,12 +816,6 @@ namespace api {
 		static ::api::clash_Notch_ new_(::std::uint32_t count);
 		RUST2_FFI_CALLABLE ::std::uint32_t count() const;
 	};
-	class RUST2_FFI_CONSUMABLE sections_iterator {
-		RUST2_FFI_UNCONSUMED sections_iterator(sections_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		sections_iterator &operator=(sections_iterator &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::api::buf, ::api::Json>> next();
-		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::api::buf, ::api::Json>> collect() &&;
-	};
 	class RUST2_FFI_CONSUMABLE route_parts_iterator {
 		RUST2_FFI_UNCONSUMED route_parts_iterator(route_parts_iterator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		route_parts_iterator &operator=(route_parts_iterator &&other) noexcept = default;
@@ -2190,7 +2184,7 @@ namespace api {
 	inline ::api::buf encode(const ::api::Json &value);
 	inline ::api::Json tagged(::api::Json doc, ::api::input tag);
 	inline ::std::vector<::std::tuple<::api::buf, ::api::Json>> entries(::api::taken<::std::tuple<::api::view, ::api::Json>> entries, ::api::input tag);
-	inline ::api::sections_iterator sections(::api::taken<::std::tuple<::api::view, ::api::Json>> entries);
+	inline ::api::serde_json_map_IntoIter sections(::api::taken<::std::tuple<::api::view, ::api::Json>> entries);
 	inline ::api::Instant now();
 	inline ::api::Instant later(const ::api::Instant &at, ::api::duration by);
 	inline ::api::duration since(const ::api::Instant &later, const ::api::Instant &earlier);
@@ -2622,6 +2616,7 @@ namespace api {
 	class clash_Reader;
 	class clash_Notch_;
 	class tls_Session;
+	class serde_json_map_IntoIter;
 	class Url;
 	class Json;
 	class Instant;
@@ -2631,7 +2626,6 @@ namespace api {
 	class tls_Cert;
 	class tls_Resolver;
 	class tls_Codec;
-	class sections_iterator;
 	class route_parts_iterator;
 	class owned_words_iterator;
 	class chained_chars_iterator;
@@ -2809,6 +2803,13 @@ namespace api {
 #endif
 #include "rt.hpp"
 namespace api {
+	class RUST2_FFI_CONSUMABLE serde_json_map_IntoIter {
+		RUST2_FFI_UNCONSUMED serde_json_map_IntoIter(serde_json_map_IntoIter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		serde_json_map_IntoIter &operator=(serde_json_map_IntoIter &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		RUST2_FFI_CALLABLE ::std::optional<::std::tuple<::api::buf, ::api::Json>> next();
+		RUST2_FFI_CONSUMES ::std::vector<::std::tuple<::api::buf, ::api::Json>> collect() &&;
+	};
 	class RUST2_FFI_CONSUMABLE Json {
 		RUST2_FFI_UNCONSUMED Json(Json &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Json &operator=(Json &&other) noexcept = default;

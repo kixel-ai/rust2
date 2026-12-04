@@ -257,15 +257,21 @@ fn dependency(krate: &str) -> String {
 	format!("{krate}_export")
 }
 
-/// The name the crate depends on a crate the facade does not re-export by, apart from the
-/// facade's even when they share a name. `bytes` is the crate's own too, which cargo refuses
-/// to depend on twice under two names, so it keeps its own.
+/// The name of a dependency reached through the facade's signatures. Cargo requires
+/// one name when the glue also uses the same dependency for its own types.
 fn reached(krate: &str) -> String {
 	match krate {
 		"bytes" => krate.to_string(),
+		_ if FOREIGN_DEPS.iter().any(|&(name, ..)| krate == name) => foreign(krate),
 		_ => format!("{krate}_reached"),
 	}
 }
+
+const FOREIGN_DEPS: [(&str, &str, &str); 3] = [
+	("url", "url", "2"),
+	("serde_json", "serde_json", "1"),
+	("tracing_core", "tracing-core", "0.1"),
+];
 
 /// The name the crate depends on a foreign type's crate by, apart from the facade's even
 /// when the facade shares that crate's name.
@@ -730,23 +736,20 @@ impl Crate<'_> {
 		// version the exports build with, as `bytes` does: one per major version per
 		// resolution. Its features are the ones the exports enable, so the glue adds none.
 		let api = self.abi.api;
-		let foreign: String = [
-			("url", "url", "2"),
-			("serde_json", "serde_json", "1"),
-			("tracing_core", "tracing-core", "0.1"),
-		]
-		.into_iter()
-		.filter(|(krate, ..)| {
-			(api.objects.iter()).any(|o| o.foreign && o.path[0] == *krate)
-				|| (api.enums.iter()).any(|e| e.foreign && e.path[0] == *krate)
-		})
-		.map(|(krate, package, version)| {
-			format!(
-				"{} = {{ package = \"{package}\", version = \"{version}\", default-features = false }}\n",
-				foreign(krate)
-			)
-		})
-		.collect();
+		let foreign_used = |krate: &str| {
+			(api.objects.iter()).any(|o| o.foreign && o.path[0] == krate)
+				|| (api.enums.iter()).any(|e| e.foreign && e.path[0] == krate)
+		};
+		let foreign: String = FOREIGN_DEPS
+			.into_iter()
+			.filter(|&(krate, ..)| foreign_used(krate) && !api.reached.iter().any(|r| r.krate == krate))
+			.map(|(krate, package, version)| {
+				format!(
+					"{} = {{ package = \"{package}\", version = \"{version}\", default-features = false }}\n",
+					foreign(krate)
+				)
+			})
+			.collect();
 		// A crate the facade does not re-export, whose types an export names, as the facade
 		// resolves it, so they are the facade's types.
 		// One only some targets' APIs name builds on those alone, as the facade's does.
@@ -780,9 +783,8 @@ impl Crate<'_> {
 				reached(&r.krate),
 				paths.dependency(keys, r.krate != "bytes")?
 			);
-			// The glue's own `Bytes` is the facade's, on every target: cargo refuses one name
-			// from two sources, and a `path` or `git` source has one for all targets.
-			match r.targets == api.targets || r.krate == "bytes" {
+			// Types the glue uses by role need the facade's dependency on every target.
+			match r.targets == api.targets || r.krate == "bytes" || foreign_used(&r.krate) {
 				true => every.push_str(&line),
 				false => (r.targets.iter()).for_each(|t| targeted.entry(t).or_default().push_str(&line)),
 			}
