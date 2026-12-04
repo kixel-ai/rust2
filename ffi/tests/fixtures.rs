@@ -6346,7 +6346,8 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 			let error = errors.last_mut().expect("a note follows its error");
 			*error += &format!("\n\t{}: note: {note}", at(i));
 		} else if helps
-			&& ours && let Some(help) = line.trim_start().strip_prefix("= help: ")
+			&& ours
+			&& let Some(help) = line.trim_start().strip_prefix("= help: ")
 		{
 			let error = errors.last_mut().expect("a help follows its error");
 			*error += &format!("\n\thelp: {help}");

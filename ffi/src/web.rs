@@ -1237,9 +1237,11 @@ impl<'a> Gen<'a> {
 			ty,
 			Ty::Handle { .. }
 				| Ty::Future(_)
-				| Ty::Out(_) | Ty::In(_)
+				| Ty::Out(_)
+				| Ty::In(_)
 				| Ty::InOut(_)
-				| Ty::Fn(..) | Ty::Data
+				| Ty::Fn(..)
+				| Ty::Data
 				| Ty::Jni(_)
 		)
 	}
@@ -1289,12 +1291,15 @@ impl<'a> Gen<'a> {
 		!matches!(
 			ty,
 			Ty::F32
-				| Ty::F64 | Ty::Buf
-				| Ty::U128 | Ty::Duration
+				| Ty::F64
+				| Ty::Buf
+				| Ty::U128
+				| Ty::Duration
 				| Ty::SocketAddr(_)
 				| Ty::IpAddr(_)
 				| Ty::Struct(_)
-				| Ty::Waker | Ty::ForeignFuture
+				| Ty::Waker
+				| Ty::ForeignFuture
 				| Ty::PayloadFuture
 				| Ty::Payload
 				| Ty::ForeignReader

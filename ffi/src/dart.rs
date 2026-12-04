@@ -864,11 +864,13 @@ impl<'a> Gen<'a> {
 		!matches!(
 			ty,
 			Ty::Buf
-				| Ty::U128 | Ty::Duration
+				| Ty::U128
+				| Ty::Duration
 				| Ty::SocketAddr(_)
 				| Ty::IpAddr(_)
 				| Ty::Struct(_)
-				| Ty::Waker | Ty::ForeignFuture
+				| Ty::Waker
+				| Ty::ForeignFuture
 				| Ty::PayloadFuture
 				| Ty::Payload
 				| Ty::ForeignReader
