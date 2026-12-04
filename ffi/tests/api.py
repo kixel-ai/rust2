@@ -837,6 +837,82 @@ def reading():
 		pass
 
 
+class Countdown:
+	"""An awaitable whose task steps `ready` times before it returns `output`, or raises
+	`RuntimeError(raises)`, which says when it is freed, as `fixtures/api/examples/payloads.rs`'s
+	`Countdown` says when it drops. Rust's polls of it are not its task's steps: any that
+	pends at Rust's first poll is ready at its second, the end of its task waking Rust."""
+
+	def __init__(self, name, ready, output=None, raises=None):
+		self.name, self.ready, self.output, self.raises = name, ready, output, raises
+
+	def __await__(self):
+		for _ in range(self.ready - 1):
+			yield
+		if self.raises is not None:
+			raise RuntimeError(self.raises)
+		return self.output
+
+	def __del__(self):
+		print(f"drop {self.name}")
+
+
+class Done(asyncio.Future):
+	"""A future already done, which Rust's first poll finds ready, and which says when it is
+	freed."""
+
+	def __init__(self, name, output=None, raises=None):
+		super().__init__()
+		self.name = name
+		if raises is None:
+			self.set_result(output)
+		else:
+			self.set_exception(RuntimeError(raises))
+
+	def __del__(self):
+		print(f"drop {self.name}")
+		super().__del__()
+
+
+async def settled(name, awaitable, shown=lambda value: f" {value}"):
+	"""Print what `awaitable` produces, or the message of the `RuntimeError` it raises, once
+	each awaitable Rust dropped is freed: a few turns of the loop after Rust closes it."""
+	try:
+		line = f"{name} ok{shown(await awaitable)}"
+	except RuntimeError as e:
+		line = f"{name} error {e}"
+	except api.ErrorException.Overflow:
+		line = f"{name} timeout"
+	for _ in range(8):
+		await asyncio.sleep(0)
+	print(line)
+
+
+def payloads():
+	"""`within` and the other functions generic over their input future's output, over
+	awaitables of several outputs, each line as `fixtures/api/examples/payloads.rs` prints it
+	natively. Each deadline is one Rust's polls reach as the native ones do: `late` never
+	wakes Rust, so it runs out at its first poll, and `unit` is done before it."""
+
+	def nothing(_):
+		return ""
+
+	async def run():
+		await settled("value", api.within(3, Countdown("value", 2, 7)))
+		await settled("late", api.within(0, Countdown("late", 1000, 1)))
+		await settled("text", api.within(1, Countdown("text", 2, "moved")))
+		await settled("unit", api.within(0, Done("unit")), nothing)
+		await settled("awaited", api.awaited(Countdown("awaited", 2, 9)))
+		await settled("awaited unit", api.awaited(Countdown("awaited unit", 2)), nothing)
+		await settled("nested", api.awaited(api.awaited(Countdown("nested", 2, 4))))
+		await settled("sent", api.awaited_send(Countdown("sent", 2, 6)))
+		await settled("both", api.both(Countdown("first", 2, "dropped"), Countdown("second", 1, 5)))
+		await settled("failed", api.within(3, Countdown("failed", 2, raises="boom")))
+		await settled("got", api.within(3, Done("got", raises="boom")))
+
+	asyncio.run(run())
+
+
 async def foreign():
 	"""Awaitables Rust polls as futures, each run as a task on the loop it was passed on."""
 	ran = []
@@ -1717,6 +1793,8 @@ match sys.argv[1:]:
 		leaks()
 	case ["futures"]:
 		futures()
+	case ["payloads"]:
+		payloads()
 	case ["owned"]:
 		owned()
 	case ["values"]:
