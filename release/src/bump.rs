@@ -300,6 +300,8 @@ struct Snapshot {
 	dirty: BTreeMap<String, Option<File>>,
 	/// Ignored paths (a directory ending in `/`), which a hook unignoring them must not lose.
 	ignored: Vec<String>,
+	/// Git's index file, its bytes, and its modification time, which a hook may stage into.
+	index: (PathBuf, Vec<u8>, std::time::SystemTime),
 }
 
 enum File {
@@ -341,26 +343,44 @@ impl Snapshot {
 		.filter(|p| !p.is_empty())
 		.map(str::to_string)
 		.collect();
+		let index = root.join(git::git(root, &["rev-parse", "--git-path", "index"])?.trim());
+		let bytes = std::fs::read(&index).with_context(|| format!("reading {}", index.display()))?;
+		let modified = std::fs::metadata(&index)?.modified()?;
 		Ok(Snapshot {
 			root: root.to_path_buf(),
 			dirty,
 			ignored,
+			index: (index, bytes, modified),
 		})
 	}
 
 	fn restore(&self) -> Result<()> {
-		let tracked: BTreeSet<String> = git::git(&self.root, &["ls-files", "-z", "--cached"])?
-			.split('\0')
-			.filter(|p| !p.is_empty())
-			.map(str::to_string)
-			.collect();
-		let mut checkout = Vec::new();
+		// The index keeps its old modification time too: git trusts a file's stat only when it
+		// predates the index, so a fresh time would hide a same-size edit made in the same tick.
+		let (index, bytes, modified) = &self.index;
+		std::fs::write(index, bytes).with_context(|| format!("restoring {}", index.display()))?;
+		std::fs::File::options()
+			.write(true)
+			.open(index)?
+			.set_modified(*modified)
+			.with_context(|| format!("restoring {}'s modification time", index.display()))?;
+		// Each tracked path's mode and blob in the restored index.
+		let mut tracked = BTreeMap::new();
+		for entry in git::git(&self.root, &["ls-files", "-z", "--stage"])?.split('\0') {
+			if let Some((meta, path)) = entry.split_once('\t')
+				&& let [mode, blob, _] = meta.split(' ').collect::<Vec<_>>()[..]
+			{
+				tracked.insert(path.to_string(), (mode.to_string(), blob.to_string()));
+			}
+		}
 		for path in status(&self.root)? {
 			if self.dirty.contains_key(&path) {
 				continue;
 			}
-			if tracked.contains(&path) {
-				checkout.push(path);
+			if let Some((mode, blob)) = tracked.get(&path) {
+				// Written from the blob, since `git checkout-index` skips a file whose stat the
+				// index still matches even when its content changed.
+				self.checkout(&path, mode, blob)?;
 			} else if !self
 				.ignored
 				.iter()
@@ -369,11 +389,6 @@ impl Snapshot {
 				let full = self.root.join(&path);
 				std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
 			}
-		}
-		if !checkout.is_empty() {
-			let mut args = vec!["checkout-index", "--force", "--"];
-			args.extend(checkout.iter().map(String::as_str));
-			git::git(&self.root, &args)?;
 		}
 		for (path, file) in &self.dirty {
 			let full = self.root.join(path);
@@ -411,6 +426,41 @@ impl Snapshot {
 				}
 				Some(File::Other) => {}
 			}
+		}
+		Ok(())
+	}
+}
+
+impl Snapshot {
+	/// Write `path` as the index holds it: blob `blob` with git mode `mode`.
+	fn checkout(&self, path: &str, mode: &str, blob: &str) -> Result<()> {
+		let full = self.root.join(path);
+		if mode == "160000" {
+			// A submodule, which a bump never touches.
+			return Ok(());
+		}
+		let output = Command::new("git")
+			.arg("-C")
+			.arg(&self.root)
+			.args(["cat-file", "blob", blob])
+			.output()
+			.context("running git cat-file")?;
+		ensure!(output.status.success(), "git cat-file blob {blob} failed");
+		if std::fs::symlink_metadata(&full).is_ok() {
+			std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
+		}
+		if let Some(parent) = full.parent() {
+			std::fs::create_dir_all(parent)?;
+		}
+		if mode == "120000" {
+			let target = String::from_utf8(output.stdout).context("a symlink target is not UTF-8")?;
+			return symlink(Path::new(&target), &full).with_context(|| format!("restoring {}", full.display()));
+		}
+		std::fs::write(&full, &output.stdout).with_context(|| format!("restoring {}", full.display()))?;
+		#[cfg(unix)]
+		if mode == "100755" {
+			use std::os::unix::fs::PermissionsExt;
+			std::fs::set_permissions(&full, std::fs::Permissions::from_mode(0o755))?;
 		}
 		Ok(())
 	}

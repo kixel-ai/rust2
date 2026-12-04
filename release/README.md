@@ -9,7 +9,7 @@ uploads, tags, and releases a release commit's crates.
 ```bash
 rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
-rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL]
+rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 ```
 
 `--index` reads published versions and archives from another sparse index, or a directory in its
@@ -127,23 +127,26 @@ is null, as for a direct push or a cherry-pick.
 - Each path requirement on a bumped crate, in `[workspace.dependencies]` or any crate's normal,
   dev, build, or target dependencies, published or not, moves to the new version only when it
   rejects it, keeping its `=`, `~`, or `^`. A requirement still accepting it is left alone.
-- `Cargo.lock` changes surgically: each bumped member's entry and the references naming its
-  version, and nothing else, so no external dependency moves. Edits go through `toml_edit`, keeping
-  formatting, comments, and table order.
+- Manifest edits go through `toml_edit`, keeping formatting, comments, and table order.
+- `cargo update --workspace` then refreshes `Cargo.lock` for the members alone, in the exact form
+  `--locked` expects (Cargo may reorder same-named entries), and `bump` refuses the result if any
+  package outside the workspace changed its version, source, or checksum.
 - The `post-bump` hook, when manifests changed, runs from the workspace root.
 - `cargo package --locked --allow-dirty` then packages every crate to publish together, so an
   unpublished sibling resolves from Cargo's local overlay rather than crates.io, and builds each.
 
-If any step fails, every file git would commit (tracked or untracked, not ignored) is put back as
-it was, hook output included. `bump` never commits, and never writes a `CHANGELOG.md`.
+If any step fails, the tree and git's index are put back as they were: files that differed from
+the index keep their contents, other changed files return to the index, and new files go, except
+ones ignored before the hook ran. `bump` never commits, and never writes a `CHANGELOG.md`.
 
 ## `publish`
 
 `publish` releases the crates of one commit (`--commit`, default `HEAD`), checked out in a
-temporary worktree unless it is a clean `HEAD`. The batch is each publishable crate whose
-manifest version there is not on the index, lacks its `<crate>-v<version>` tag on `origin`, or is
-tagged on that commit without a GitHub Release; a crate tagged on another commit and published is
-another batch's. Crates go in dependency order (normal and build), each through three steps that
+temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION` given, as a
+release record lists it, each of which must be that crate's version at the commit; or else each
+publishable crate whose version there is not on the index, or whose archive on the index was
+packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
+other published version is another batch's. Crates go in dependency order (normal and build), each through three steps that
 a rerun resumes from:
 
 1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until
@@ -157,8 +160,8 @@ a rerun resumes from:
    `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
    GitHub's generated notes since the crate's previous tag.
 
-Before the first upload it checks every credential, and refuses a tag already on another commit
-for a version not yet on the index, and a version on the index without a tag whose archive's
-`.cargo_vcs_info.json` names another commit: that batch resumes with `--commit` at its own commit,
-never by tagging a newer one. Publishing needs an http(s) index whose `config.json` names its
+Before the first upload it checks every credential, and refuses a member whose tag or archive
+names another commit, a tag on the commit for a version published elsewhere, and an untagged
+version published from another commit: that batch resumes with `--commit` at its own commit, never
+by tagging a newer one. Publishing needs an http(s) index whose `config.json` names its
 `api`; a non-crates.io one is passed to Cargo as the registry `rust2-release`.

@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail};
 
 const USAGE: &str = "usage: rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
-       rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL]
+       rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 
 plan     plan each publishable crate's next version from its changes since its latest crates.io release
 bump     apply the plan to the manifests and Cargo.lock, run post-bump, and package each crate to publish
@@ -27,7 +27,9 @@ publish  upload, tag, and release each crate of the release commit not yet relea
   --manifest-path PATH  the workspace's Cargo.toml (default: the one around the current directory)
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
   --commit REV          the release commit to publish (default: HEAD)
-  --notes FILE          text each new GitHub Release opens with, before GitHub's generated notes";
+  --notes FILE          text each new GitHub Release opens with, before GitHub's generated notes
+  NAME@VERSION          a recorded batch to publish, each member's version at the commit (default:
+                        each crate at the commit not yet released from it)";
 
 fn main() -> ExitCode {
 	match run(std::env::args().skip(1).collect()) {
@@ -50,7 +52,7 @@ fn run(args: Vec<String>) -> Result<()> {
 		_ => bail!("{USAGE}"),
 	};
 	let (mut json, mut manifest, mut index) = (false, None, index::CRATES_IO.to_string());
-	let (mut commit, mut notes) = (None, None);
+	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
 	while let Some(arg) = args.next() {
 		match (command.as_str(), arg.as_str()) {
 			("plan" | "bump", "--json") => json = true,
@@ -60,6 +62,7 @@ fn run(args: Vec<String>) -> Result<()> {
 			(_, "--index") => index = args.next().context("--index takes a URL or directory")?,
 			("publish", "--commit") => commit = Some(args.next().context("--commit takes a revision")?),
 			("publish", "--notes") => notes = Some(PathBuf::from(args.next().context("--notes takes a path")?)),
+			("publish", member) if !member.starts_with('-') => batch.push(member.to_string()),
 			(_, other) => bail!("unknown argument {other} to {command}\n{USAGE}"),
 		}
 	}
@@ -73,6 +76,7 @@ fn run(args: Vec<String>) -> Result<()> {
 				index: &index,
 				commit: commit.as_deref(),
 				notes: notes.as_deref(),
+				batch: &batch,
 			});
 		}
 	};

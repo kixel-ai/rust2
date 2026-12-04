@@ -114,7 +114,19 @@ struct MetaTarget {
 
 /// Run `cargo metadata --no-deps` with `args` and read every package it lists.
 pub fn metadata(args: &[&std::ffi::OsStr]) -> Result<(Vec<Crate>, PathBuf, PathBuf, Option<serde_json::Value>)> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+	// From the manifest's own directory, so its `.cargo/config.toml` and toolchain apply rather
+	// than the caller's.
+	if let Some(dir) = args
+		.iter()
+		.position(|a| *a == "--manifest-path")
+		.and_then(|i| args.get(i + 1))
+		.and_then(|m| Path::new(m).parent())
+		.filter(|d| d.is_absolute())
+	{
+		cargo.current_dir(dir);
+	}
+	let output = cargo
 		.args(["metadata", "--no-deps", "--format-version", "1"])
 		.args(args)
 		.output()
@@ -217,8 +229,11 @@ struct MetaDep {
 impl Workspace {
 	/// Read the workspace at `manifest`, or the one around the current directory.
 	pub fn load(manifest: Option<&Path>) -> Result<Self> {
+		let manifest = manifest
+			.map(|m| std::fs::canonicalize(m).with_context(|| format!("reading {}", m.display())))
+			.transpose()?;
 		let mut args: Vec<&std::ffi::OsStr> = vec!["--locked".as_ref()];
-		if let Some(manifest) = manifest {
+		if let Some(manifest) = &manifest {
 			args.extend(["--manifest-path".as_ref(), manifest.as_os_str()]);
 		}
 		let (mut crates, root, target_dir, meta) = metadata(&args)?;

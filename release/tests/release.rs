@@ -590,7 +590,7 @@ fn post_bump_runs_after_the_edits_and_a_failure_restores_the_tree() {
 
 	let fixture = Fixture::new(
 		&hook(
-			"echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; exit 3",
+			"git add -A; echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; exit 3",
 		),
 		&crates,
 	);
@@ -965,7 +965,18 @@ fn resumes_a_batch_at_its_own_commit() {
 	let err = mock.publish(&fixture, &[], &[]).unwrap_err();
 	assert!(err.contains(&format!("published from {release}, not {later}")), "{err}");
 
-	// Resuming at the release commit, from a worktree, tags and releases gamma without uploading.
+	// A recorded batch naming gamma refuses the commit it was not published from.
+	let err = mock.publish(&fixture, &["gamma@0.1.0"], &[]).unwrap_err();
+	assert!(
+		err.contains(&format!(
+			"gamma-v0.1.0 is in the batch, but was published from {release}"
+		)),
+		"{err}"
+	);
+
+	// Resuming at the release commit, from a worktree, tags and releases gamma without uploading,
+	// and accepts a local annotated tag already on that commit.
+	fixture.git(&["tag", "-a", "-m", "by hand", "gamma-v0.1.0", &release]);
 	write(&fixture.log, "");
 	mock.publish(&fixture, &["--commit", &release], &[]).unwrap();
 	assert_eq!(fixture.events(), ["tag gamma-v0.1.0", "release gamma-v0.1.0"]);
@@ -976,7 +987,8 @@ fn resumes_a_batch_at_its_own_commit() {
 	// A lost GitHub Release is all a later rerun redoes.
 	mock.state.lock().unwrap().releases.remove("beta-v0.1.0");
 	write(&fixture.log, "");
-	mock.publish(&fixture, &["--commit", &release], &[]).unwrap();
+	mock.publish(&fixture, &["--commit", &release, "beta@0.1.0"], &[])
+		.unwrap();
 	assert_eq!(fixture.events(), ["release beta-v0.1.0"]);
 	assert_eq!(mock.uploads(), uploads);
 }

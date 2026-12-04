@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use semver::Version;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -28,6 +29,8 @@ pub struct Options<'a> {
 	pub commit: Option<&'a str>,
 	/// Text each new GitHub Release opens with, before GitHub's generated notes.
 	pub notes: Option<&'a Path>,
+	/// The batch as `name@version`, as a release record lists it; empty derives it from the commit.
+	pub batch: &'a [String],
 }
 
 /// One crate of the batch and what it still needs.
@@ -63,12 +66,34 @@ pub fn publish(options: Options) -> Result<()> {
 	let workspace = Workspace::load(Some(&manifest))?;
 	let tags = remote_tags(&root)?;
 
-	// A version on the index belongs to this batch only if its archive was packaged from the
-	// release commit; any other is another batch's.
+	let mut listed = BTreeMap::new();
+	for member in options.batch {
+		let (name, version) = member
+			.split_once('@')
+			.with_context(|| format!("{member} is not name@version"))?;
+		let version = Version::parse(version).with_context(|| format!("{member}'s version"))?;
+		let krate = workspace
+			.get(name)
+			.filter(|k| k.publish)
+			.with_context(|| format!("{name} is not a published crate at {commit}"))?;
+		ensure!(
+			krate.version == version,
+			"{name} is at {} at {commit}, not {version}",
+			krate.version
+		);
+		listed.insert(name.to_string(), version);
+	}
+
+	// Without a listed batch, a version on the index belongs to this one only if its archive was
+	// packaged from the release commit, or names none but is tagged there; any other is another
+	// batch's. A listed member must be either.
 	let cache = here.target_dir.join("rust2-release/crates");
 	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
 	let mut steps = Vec::new();
 	for krate in order(&workspace)? {
+		if !listed.is_empty() && !listed.contains_key(&krate.name) {
+			continue;
+		}
 		let tag = format!("{}-v{}", krate.name, krate.version);
 		let entries = options
 			.index
@@ -78,8 +103,14 @@ pub fn publish(options: Options) -> Result<()> {
 		let tagged = tags.get(&tag);
 		if let Some(entry) = uploaded {
 			let archive = archive::fetch(options.index, &cache, &krate.name, entry)?;
-			match shipped_from(&archive).with_context(|| format!("reading {tag}'s archive"))? {
-				Some(from) if from == commit => {}
+			let from = shipped_from(&archive).with_context(|| format!("reading {tag}'s archive"))?;
+			let member = match from {
+				Some(from) if from == commit => true,
+				None if tagged == Some(&commit) => true,
+				_ if !listed.is_empty() => bail!(
+					"{tag} is in the batch, but was published from {}, not the release commit {commit}",
+					from.as_deref().unwrap_or("a tree no commit identifies")
+				),
 				Some(from) => match tagged {
 					None => bail!(
 						"{} {} is on the index but untagged, and was published from {from}, not {commit}: publish --commit {from}",
@@ -89,17 +120,20 @@ pub fn publish(options: Options) -> Result<()> {
 					Some(sha) if *sha == commit => {
 						bail!("tag {tag} points at the release commit {commit}, but {tag} was published from {from}")
 					}
-					Some(_) => continue,
+					Some(_) => false,
 				},
 				None => {
 					if tagged.is_none() {
 						eprintln!(
-							"warning: {} {} is on the index but untagged, and its archive names no clean commit; tag it by hand",
+							"warning: {} {} is on the index but untagged, and its archive names no clean commit; tag its commit by hand",
 							krate.name, krate.version
 						);
 					}
-					continue;
+					false
 				}
+			};
+			if !member {
+				continue;
 			}
 		}
 		if let Some(sha) = tagged
@@ -174,22 +208,35 @@ pub fn publish(options: Options) -> Result<()> {
 			eprintln!("tagged {} at {commit}", step.tag);
 		}
 		// The checkout gets the tag too, so planning there finds this release.
-		git(
+		match git(
 			&root,
 			&[
-				"fetch",
-				"--quiet",
-				"--no-tags",
-				"origin",
-				&format!("refs/tags/{0}:refs/tags/{0}", step.tag),
+				"rev-parse",
+				"-q",
+				"--verify",
+				&format!("refs/tags/{}^{{commit}}", step.tag),
 			],
-		)
-		.with_context(|| {
-			format!(
-				"fetching tag {}; a local tag of that name may point elsewhere",
-				step.tag
-			)
-		})?;
+		) {
+			Ok(local) if local.trim() == commit => {}
+			Ok(local) => bail!(
+				"local tag {} points at {}, not the release commit {commit}",
+				step.tag,
+				local.trim()
+			),
+			Err(_) => {
+				git(
+					&root,
+					&[
+						"fetch",
+						"--quiet",
+						"--no-tags",
+						"origin",
+						&format!("refs/tags/{0}:refs/tags/{0}", step.tag),
+					],
+				)
+				.with_context(|| format!("fetching tag {}", step.tag))?;
+			}
+		}
 		if !github.release_exists(&step.tag)? {
 			// Notes span the crate's own previous release, not whichever crate released last.
 			let previous = step
