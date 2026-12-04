@@ -2246,7 +2246,14 @@ export declare function seekTo(file: rt.Reader, at: rt.u64): rt.Result<rt.u64, I
 export declare function halved(n: number): rt.Call<number | undefined>;
 export declare function yielded(value: number): rt.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): rt.Call<number>;
+export declare function awaited(future: Promise<unknown>): rt.Call<void>;
+export declare function awaitedSend(future: Promise<unknown>): rt.Call<void>;
+export declare function started(future: Promise<unknown>): rt.Call<void>;
+export declare function starts(): number;
+export declare function both(first: Promise<unknown>, second: Promise<unknown>): rt.Call<void>;
+export declare function consume(future: Promise<unknown>): rt.Call<number>;
 export declare function within(polls: number, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
+export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): rt.Call<rt.Result<undefined, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): rt.Result<Stamp, Stamp>;
 export declare function odd(n: number): rt.Result<number, number>;
 export declare function momentAt(ticks: rt.u64, rate: rt.u64): rt.Result<Moment, string>;

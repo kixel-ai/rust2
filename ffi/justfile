@@ -39,7 +39,7 @@ nextest := clippy + " cargo nextest run --locked"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
-moq_rev := "1aa86d5e6d091848cb1848c702a911099706b1a4"
+moq_rev := "ad55afde10fea23363751fe1b1426b4db38b6864"
 
 # Deny a future hard error while the moq pin can still move, and ask rustc which native
 # libraries downstream linkers need.
@@ -729,7 +729,7 @@ ts-program:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq-web/web "$dir/web"
-    cp moq/bench/export.ts moq/bench/browser.ts "$dir/"
+    cp moq/bench/export.ts moq/bench/browser.ts moq/bench/launch.ts "$dir/"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
         '"allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "skipLibCheck": true, "types": []},' \
@@ -984,6 +984,31 @@ moq-web checkout="": (standin checkout "web")
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/export/moq-web
     cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml --target wasm32-wasip1 --features web
 
+# Measure what moq/bench/caller's callers cost of the web module, into target/caller-size/report.md: export the wasm32 stand-in, build its module at the release builder's `opt-level = "s"`, cut it to each caller's exports with wasm-metadce and by linking its LTO object again, and run each caller on each module, cold, `rounds` times in Chromium and Firefox. In the bench shell, which carries them: nix develop .#bench.
+caller-size rounds="5" checkout="": (standin checkout "web")
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/export/moq-web
+    dir=target/caller-size
+    rm -rf "$dir"
+    mkdir -p "$dir/caller"
+    # Its own target directory, so the bench's `opt-level = 3` module stays fresh beside it. The
+    # module's crate is cleaned, so rustc links it again, printing how and keeping the object.
+    build=(--manifest-path target/export/moq-web/Cargo.toml --release --target wasm32-wasip1 --target-dir target/export/moq-web/target-s)
+    cargo clean --quiet "${build[@]}" -p moq-ffi-ffi
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --locked --quiet "${build[@]}" --features web --crate-type cdylib \
+        -- --print link-args -C save-temps > "$dir/link-args.txt"
+    cp moq/bench/launch.ts "$dir/"
+    cp moq/bench/caller/*.ts "$dir/caller/"
+    cp -r target/export/moq-web/web "$dir/caller/web"
+    printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
+        '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
+        '"allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "skipLibCheck": true, "types": []},' \
+        '"include": ["caller/codec.ts", "caller/subscriber.ts", "caller/subscribe.ts", "caller/drive.ts", "caller/web/*.ts"], "exclude": ["caller/web/*.d.ts"]}' > "$dir/tsconfig.json"
+    tsc -p "$dir"
+    bun "$dir/caller/size.ts" "$dir/caller" "$dir/link-args.txt" "$dir/out" {{ rounds }} > "$dir/report.md"
+    cat "$dir/report.md"
+
 # Build the static library for C++ and Swift in a separate target directory so switching
 # between the standalone checks and the full export keeps both builds fresh.
 [private]
@@ -1058,11 +1083,11 @@ standin checkout="" web="":
     dir=.work/moq-ffi
     # moq-ffi's dependencies, each with the features moq-ffi turns on, such as moq-mux's
     # async wrappers, read from its manifest.
-    deps=(hang kio moq-mux moq-net moq-pattern moq-tokio)
+    deps=(hang kio moq-mux moq-net moq-tokio)
     # rustls-native-certs, under moq-tokio, has no platform module on wasm32-wasip1.
     if [ -n "{{ web }}" ]; then
         dir=.work/moq-ffi-web
-        deps=(hang kio moq-mux moq-net moq-pattern)
+        deps=(hang kio moq-mux moq-net)
     fi
     ffi=$(cd "$src" && cargo metadata --format-version 1 --no-deps | jq -c '.packages[] | select(.name == "moq-ffi")')
     features=$(jq -c '[.dependencies[] | select(.kind == null) | {key: .name, value: .features}] | from_entries' <<< "$ffi")
@@ -1098,7 +1123,7 @@ standin checkout="" web="":
         awk '/^\[/ { keep = /^\[profile\./ && !/^\[profile\.dev[].]/ } keep' "$src/Cargo.toml"
     } > "$dir/Cargo.toml.new"
     update "$dir/Cargo.toml.new" "$dir/Cargo.toml"
-    # What moq-ffi ships, re-exported: moq-net and moq-pattern at the root, beside the
+    # What moq-ffi ships, re-exported: moq-net at the root, beside the
     # waiter a driver's poll registers and the clock it polls at, and each other crate in a
     # module of its own, since several name an item alike, such as `Error`. moq-tokio's
     # session side only: the client, server, and origin a binding drives, with the configs
@@ -1107,7 +1132,6 @@ standin checkout="" web="":
     cat > "$dir/src/lib.rs.new" <<'EOF'
     pub use kio::{Park, Waiter, WaiterList, clock, coop, log};
     pub use moq_net::*;
-    pub use moq_pattern::*;
 
     pub mod hang {
         pub use ::hang::*;
@@ -1121,7 +1145,7 @@ standin checkout="" web="":
 
     pub mod tokio {
         pub use ::moq_tokio::cli::Duration;
-        pub use ::moq_tokio::{Backoff, Client, ConnectError, Connection, Error, Log, Restart, Server, Status, Transport, tls};
+        pub use ::moq_tokio::{Backoff, Client, ConnectError, Connecting, Connection, Error, Log, Restart, Server, Transport, tls};
 
         pub mod client {
             pub use ::moq_tokio::client::Config;

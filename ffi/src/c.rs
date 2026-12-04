@@ -135,15 +135,17 @@ impl Header<'_> {
 		decl(self.abi, ty, name)
 	}
 
-	/// `sig`'s declaration, marked must-use if dropping what it returns leaks or loses
-	/// something: a handle, bytes, a waker, a value that `owns` memory, such as a `Vec`, a
-	/// poll, or whether a `fallible` call failed.
-	fn prototype(&self, sig: &Sig, owns: bool, fallible: bool) -> String {
+	fn signature(&self, sig: &Sig) -> String {
 		let params: Vec<String> = sig.params.iter().map(|(n, ty)| self.decl(ty, n)).collect();
 		let params = match params.is_empty() {
 			true => "void".to_string(),
 			false => params.join(", "),
 		};
+		self.decl(&sig.ret, &format!("{}({params})", sig.name))
+	}
+
+	/// Mark a result must-use when dropping it leaks ownership or loses a poll or error.
+	fn prototype(&self, sig: &Sig, owns: bool, fallible: bool) -> String {
 		let must_use = match &sig.ret {
 			Ty::Handle { .. } | Ty::Future(_) | Ty::Buf | Ty::Waker | Ty::Poll => true,
 			Ty::Struct(_) => owns,
@@ -154,7 +156,7 @@ impl Header<'_> {
 			true => format!("{}_MUST_USE ", self.abi.prefix.to_uppercase()),
 			false => String::new(),
 		};
-		format!("{attr}{};", self.decl(&sig.ret, &format!("{}({params})", sig.name)))
+		format!("{attr}{};", self.signature(sig))
 	}
 
 	/// Everything the header declares but its contract.
@@ -200,8 +202,22 @@ impl Header<'_> {
 			));
 		}
 		self.line(format!(
-			"/** A future C implements, of nothing: Rust polls it from any thread with a waker of\n * its own each time, which C wakes once the future can make progress and drops once,\n * until poll returns true, and calls free with data once it drops the future, done or\n * not. free may be null. */\ntypedef struct {p}_foreign_future {{\n\tbool (*poll)(void *data, {p}_waker waker);\n\tvoid (*free)(void *data);\n\tvoid *data;\n}} {p}_foreign_future;\n"
+			"/** A future C implements, of nothing: Rust polls it from any thread with a waker of\n * its own each time, which C wakes once the future can make progress and drops once,\n * until poll returns true, and calls free with data once it drops the future, done or\n * not. free may be null. */\ntypedef struct {p}_foreign_future {{\n\t{poll};\n\tvoid (*free)(void *data);\n\tvoid *data;\n}} {p}_foreign_future;\n",
+			poll = self.signature(&Sig::foreign_poll(Ty::Void)),
 		));
+		if api.payloads() {
+			self.line(format!(
+			"/** What a payload future produced, which Rust only holds and hands back to C: free,\n * if not null, releases data once, from any thread, when Rust drops it. One Rust returns\n * is the caller's, to release. tag, which Rust only carries, tells its producer's payloads\n * from others' before data is read: any value, null for none. */\ntypedef struct {p}_payload {{\n\tvoid *data;\n\tvoid (*free)(void *data);\n\tconst void *tag;\n}} {p}_payload;\n"
+		));
+			self.line(format!(
+			"/** A future C implements of a payload, which a function generic over its future's\n * output takes: as a {p}_foreign_future, but its poll writes the payload to *out as it\n * returns true. */\ntypedef struct {p}_payload_future {{\n\t{poll};\n\tvoid (*free)(void *data);\n\tvoid *data;\n}} {p}_payload_future;\n",
+			poll = self.signature(&Sig::foreign_poll(Ty::Payload)),
+		));
+			self.line(format!(
+			"/** A payload future that polls future and produces an empty payload, whose data and free\n * are null: what passes a future of nothing to a function generic over its output. */\n{upper}_MUST_USE {p}_payload_future {p}_payload_future_of({p}_foreign_future future);\n",
+				upper = p.to_uppercase()
+		));
+		}
 		self.line(format!(
 			"/** A reader C implements, which Rust reads and seeks only during the call it is passed\n * to, one call at a time from any thread. read reads up to len bytes into buf,\n * writing how many to *n, none only at the end; seek moves offset from whence, SEEK_SET,\n * SEEK_CUR, or SEEK_END, writing the position from the start to *position; from SEEK_SET,\n * offset's bits are a uint64_t, which may pass INT64_MAX. Each\n * returns whether it succeeded, else writing its error's message to *err as a buffer\n * {p}_buf_copy made. */\ntypedef struct {p}_foreign_reader {{\n\tbool (*read)(void *data, uint8_t *buf, size_t len, size_t *n, {p}_buf *err);\n\tbool (*seek)(void *data, int whence, int64_t offset, uint64_t *position, {p}_buf *err);\n\tvoid *data;\n}} {p}_foreign_reader;\n"
 		));
@@ -749,6 +765,8 @@ pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		Ty::Future(n) => format!("{n} *{name}"),
 		Ty::Waker => space(&abi.rt("waker")),
 		Ty::ForeignFuture => space(&abi.rt("foreign_future")),
+		Ty::PayloadFuture => space(&abi.rt("payload_future")),
+		Ty::Payload => space(&abi.rt("payload")),
 		Ty::ForeignReader => space(&abi.rt("foreign_reader")),
 		Ty::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 		Ty::Poll => space(&abi.rt("poll")),
