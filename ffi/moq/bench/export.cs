@@ -14,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Moq;
+using Rust2.Std;
 
 /// Wall and CPU nanoseconds: a point, or a span per call.
 readonly record struct Span(double Wall, double Cpu);
