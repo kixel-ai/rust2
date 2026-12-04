@@ -481,7 +481,11 @@ each language, published once by rust2, so two exports in one program share it: 
   checkout's directory, the export writes the runtime's headers under `include/rust2/` for
   rust2's tests and for the packages that carry them until their language has a std package
   (Swift, React Native), or whose cgo includes them (Go), and writes `rust2_std` beside its
-  Python module for rust2's tests. No test needs the Go module published.
+  Python module for rust2's tests. rust2's C# tests compile `runtime/std.cs` as the package
+  builds it, and the nightly's NativeAOT test restores the package
+  `package.py std --language csharp` writes. C# has no export package yet, so the generated
+  file's header names the `Rust2.Std` versions it takes, for its consumer's `PackageReference`.
+  No test needs the Go module published.
 
 `@rust2/std`, which the web, Node, and React Native bindings import, their JSR packages through
 `npm:` ([TypeScript (web)](/ffi/README.md#typescript-web)), differs where the exporter
@@ -510,6 +514,7 @@ compiles it:
 | Language | Package | Where |
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
+| C# | `Rust2.Std`: the assembly of `std.cs` for .NET 10 and for .NET Standard 2.1, Unity's | `Rust2.Std.<version>.nupkg` on nuget.org, by trusted publishing |
 | Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through the page `site/std.html`; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
 | TypeScript (web, Node, React Native) | `@rust2/std`: `std.js` and `std.d.ts` | npm |
 | Python | `rust2_std`, a typed pure package of `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, which each export's extension takes and returns | the PyPI project `rust2-std`, as `rust2_std-<version>-py3-none-any.whl` |
@@ -586,12 +591,12 @@ attestations for the wheels as well.
 
 The same boundary holds for each destination: the builder makes and checks the artifact
 from Cargo facts, the caller's workflow names the identity and credential. A language whose
-generator rust2-ffi lacks, such as C#, is unsupported, not a package without its
-binding.
+generator rust2-ffi lacks is unsupported, not a package without its binding; C# has its
+generator and its std package, `Rust2.Std`, and lacks only an export's package.
 
 | Destination | Builder work | What only the caller can say |
 | --- | --- | --- |
-| NuGet | Needs a C# generator first: the managed assembly and RID-specific native assets | Package ID ownership, credentials, and target frameworks |
+| NuGet | An export's managed assembly, referencing `Rust2.Std`, and its RID-specific native assets | Package ID ownership, credentials, and target frameworks |
 
 Cargo's `repository` can suggest a Go module path or a Maven namespace but cannot prove
 either is the publisher's; a Cargo name need not be the existing PyPI or npm name. Where

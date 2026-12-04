@@ -10,9 +10,12 @@ Bun, and Deno. It is moq's browser route, and the baseline
 
 What stays here once every child has merged, the gate: moq-net runs in a browser through
 rust2-wasm, and one report compares the same `pub` API through rust2-wasm, through
-rust2-ts's translation, and hand-written (`@moq/net`), on CPU time, shipped bytes, and
-startup, in Chrome and Firefox. The maintainer decides from it whether translation
-continues, and for which crates.
+simplified rust2-ts, and hand-written (`@moq/net`), led by the realistic DOM/Web-API
+boundary pipeline in [dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md)
+(with the codec/model routes in [routes](/quest/m2/wasm/routes.md) as supporting
+measurements), on end-to-end latency, CPU time, shipped bytes, and startup, in Chrome
+and Firefox. The maintainer decides from it whether translation continues, and for which
+crates.
 
 ## Plan
 
@@ -114,6 +117,18 @@ caller-sized relink exporting only the names a bundle uses
 ([caller size](/bench/ffi/caller-size.md): 2,315 KiB of Brotli down to 498 to 1,074 KiB).
 Each uses matched profiles and correct cold starts. The maintainer picks from the report
 whether the relink ships, as an opt-in build mode or otherwise.
+
+Decided with the maintainer on 2026-12-04, in `/quest-plan`: ✅ reframe the gate's primary
+performance comparison around realistic browser DOM/Web-API boundary pipelines
+(WebTransport -> MoQ framing/state machine -> WebCodecs -> WebGPU, tracked in
+[dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md)) rather than CPU integer
+parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries sharing
+`@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
+`rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
+
+## Required
+
+- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m2/ts-simplify/dom-boundary-bench.md) - supplies the primary DOM/Web-API boundary measurement the gate evaluates
 
 ## Closes
 

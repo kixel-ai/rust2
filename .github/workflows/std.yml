@@ -5,13 +5,14 @@ name: rust2-std
 # language's std package whenever main holds a version of it not yet released, which every
 # export's package of the language requires at least (ffi/release/README.md, "std packages").
 # Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
-# npm for the web package, and PyPI for the Python one trust this workflow in the `release`
-# environment, which only main may deploy to, as the trusted publisher, so no token is stored.
-# ffi/release/std.py refuses a version crates.io holds with other contents, and a change to
-# abi.txt within one ABI number; `just ci` runs it too, so main never holds such a version, and
-# `package.py std --check` does the same for each package's files. A package job skips a version already published. If publishing
-# fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart
-# from the one holding the release identity, so no build script or proc macro can mint it.
+# nuget.org for the C# package, npm for the web package, and PyPI for the Python one trust this
+# workflow in the `release` environment, which only main may deploy to, as the trusted
+# publisher, so no token is stored. ffi/release/std.py refuses a version crates.io holds with
+# other contents, and a change to abi.txt within one ABI number; `just ci` runs it too, so main
+# never holds such a version, and `package.py std --check` does the same for each package's
+# files. A package job skips a version already published. If publishing fails, re-run the failed
+# jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
+# the release identity, so no build script or proc macro can mint it.
 on:
   push:
     branches: [main]
@@ -104,6 +105,73 @@ jobs:
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std for C and C++ $version" --latest=false \
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
+
+  # C#: the NuGet package Rust2.Std, the assembly of rust2-std's C# runtime for .NET 10 and .NET
+  # Standard 2.1, at the C# package's own version, built in the dev shell, whose .NET SDK and
+  # .NET Standard reference assemblies the tests use. nuget.org trusts this workflow in the
+  # `release` environment as the package's trusted publisher, so no key is stored: the login
+  # trades the job's OIDC token for a short-lived one, as the account named by the NUGET_USER
+  # variable, which owns the policy. A version nuget.org lists skips the rest, and the push skips
+  # one it holds but does not list yet, while it indexes it.
+  csharp:
+    name: Publish rust2-std for C#
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Check
+        id: check
+        run: |
+          version=$(python -I ffi/release/package.py std --version csharp)
+          # nuget.org's versions of the package, lowercased by its flat container, which has none
+          # before the first.
+          status=$(curl -sS -o versions.json -w '%{http_code}' https://api.nuget.org/v3-flatcontainer/rust2.std/index.json)
+          case "$status" in
+            200) published=$(jq --arg v "$version" '.versions | index($v) != null' versions.json) ;;
+            404) published=false ;;
+            *) echo "nuget.org answered $status" >&2; exit 1 ;;
+          esac
+          echo "Rust2.Std $version published: $published"
+          echo "new=$([[ "$published" == true ]] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/nix
+        if: steps.check.outputs.new == 'true'
+
+      - name: Pack
+        if: steps.check.outputs.new == 'true'
+        id: pack
+        run: |
+          nupkg=$(nix develop --command python3 -I ffi/release/package.py std --language csharp --out dist)
+          echo "nupkg=$nupkg" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate
+        if: steps.check.outputs.new == 'true'
+        id: auth
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish
+        if: steps.check.outputs.new == 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.auth.outputs.NUGET_API_KEY }}
+          NUPKG: ${{ steps.pack.outputs.nupkg }}
+        run: |
+          nix develop --command dotnet nuget push "$NUPKG" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   # The web, Node, and React Native bindings': `@rust2/std` on npm, built and packed apart
   # from the job that holds the publishing identity. npm holding its version with the files
