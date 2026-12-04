@@ -126,7 +126,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a `pub` field of an object or opaque value | a getter returning a copy, and a setter assigning in place, as `x.field = value` does; a `repr(packed)` struct's field that may lie unaligned, which rustc lets no reference point at, is copied out if `Copy`, else read unaligned into a `ManuallyDrop`, which the struct still owns and drops, so one that must be lent instead, a field that is not `Clone`, is refused unless aligned within the packing, as is one holding an atomic or `Cell` inline, whose unaligned copy would race a write through `&self` |
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
 | a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
-| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output; `<prefix>_payload_future_of` makes one of a `std_foreign_future`, with an empty payload. C and C++ carry any output through it, and the other bindings pass a future of nothing |
+| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output; `<prefix>_payload_future_of` makes one of a `std_foreign_future`, with an empty payload. C, C++, and Python carry any output through it, and the other bindings pass a future of nothing |
 | one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
 | a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `std_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
 | `fn` and inherent `pub` methods | functions named through their type |
@@ -1205,15 +1205,20 @@ caller imports it with no ignores.
   never inside a wake: a wake from any thread queues the future's token and writes a byte
   to a socket the loop reads, without the GIL, or during a call on the loop's own thread,
   writes nothing and schedules the loop's dispatch once the call returns. Cancelling the task frees the future and
-  loses nothing. The call polls it once before suspending, and a future is awaited once,
+  loses nothing. The call polls it once before suspending, but for one generic over its input
+  future's output, whose value may itself be a Rust future, and a future is awaited once,
   as a coroutine is. Futures and wakers run on asyncio's event loop alone: an await or a
   `Waker` where none runs, as under trio, raises `RuntimeError` saying so.
 - An **awaitable Python implements** is an `Awaitable[None]`, such as a coroutine, passed
   on a running event loop, where Rust's first poll runs it as a task, or, for a future
   already done, finishes within that poll. Rust dropping it cancels the task or a supplied
   future, started or not, or closes a coroutine it never started; a call that fails before
-  Rust takes it closes a coroutine and leaves a supplied future alone. One that raises, or that
-  anything but Rust cancels, prints its traceback and aborts. A value that is not
+  Rust takes it closes a coroutine and leaves a supplied future alone. One of nothing that raises,
+  or that anything but Rust cancels, prints its traceback and aborts. A function generic over its
+  input future's output takes an `Awaitable[_T]` and returns `_T`: the awaitable's value,
+  or the exception it raised, a cancel by anyone but Rust included, raised again with its
+  traceback where the returned future is awaited. An input whose output Rust only drops is
+  an `Awaitable[object]`, and Rust releases what it produced. A value that is not
   awaitable, or a future of another loop, raises at the call. A poll lent one pinned,
   as `Waiter.poll_future`, is an `async def` taking it, whose future owns it.
 - A **stream** is its own async iterator: `async for item in feed` awaits `next()` once

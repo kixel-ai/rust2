@@ -292,8 +292,8 @@ struct Api {
 	native: Vec<String>,
 	/// The fixture's script, run natively.
 	transcript: String,
-	/// `within` over futures of several outputs, run natively, which C++'s `payloads` case
-	/// prints too.
+	/// `within` over futures of several outputs, run natively, which C++'s and Python's
+	/// `payloads` cases print too.
 	payloads: String,
 }
 
@@ -2651,6 +2651,12 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		String::from_utf8_lossy(&py.stdout),
 		api.transcript,
 		"the Python transcript differs from the native one"
+	);
+	let payloads = python(dir, &["payloads"], true);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Python payloads differ from the native ones"
 	);
 	for case in [
 		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
