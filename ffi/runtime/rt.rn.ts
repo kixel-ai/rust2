@@ -1,8 +1,33 @@
 // The runtime every generated React Native binding imports, which rust2-ffi copies beside
-// it: the web binding's types and integer helpers, then handles, bytes, and futures over
-// the JSI module the app's library holds, which converts each value itself.
+// it: handles, the lender of Rust's buffers to `@rust2/std`'s `Bytes`, and futures over the
+// JSI module the app's library holds, which converts each value itself. What every export
+// shares is `@rust2/std`'s.
 
+import {
+	Bytes,
+	bytesCopy,
+	bytesFromCopy,
+	bytesFromLender,
+	Cancelled,
+	char,
+	i64Halves,
+	int,
+	None,
+	ready,
+	u64Halves,
+	type Call,
+	type f32,
+	type f64,
+	type Lender,
+	type PathBuf,
+	type u128,
+} from "@rust2/std";
 import { TurboModuleRegistry, type TurboModule } from "react-native";
+
+const TWO32 = 4294967296;
+/** The bits of Rust's `f32::NAN`, and the high bits of its `f64::NAN`, whose low are 0. */
+const F32_NAN = 0x7fc00000;
+const F64_NAN_HI = 0x7ff80000;
 
 // #shared
 
@@ -60,115 +85,16 @@ export class Handle<T extends string = string> {
 	}
 }
 
-// Before the class, whose static initializer sets them as it is defined.
-// Taken at load, before any caller's code can replace it.
-const U8 = Uint8Array;
-// `set`, which copies a typed array's bytes at once and runs no JavaScript, as `slice`'s
-// species lookup would.
-const setInto = Function.prototype.call.bind(U8.prototype.set) as (into: Uint8Array, from: Uint8Array) => void;
-
-/** A `slice` bound: `v` as an integer, from the end of `length` where negative, or `missing`. */
-function clamp(v: number | undefined, missing: number, length: number): number {
-	if (v === undefined) return missing;
-	const i = Math.trunc(+v) || 0;
-	return i < 0 ? Math.max(length + i, 0) : Math.min(i, length);
-}
-
-let bytesMade: (buffer: ArrayBuffer | undefined, lent: boolean, length: number) => Bytes;
-let bytesCopy: (b: object) => Uint8Array | undefined;
-
 /**
- * Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
- * passed to a call that reads them or takes a `Bytes`, they cross with no copy. Past 4 KiB,
- * they are Rust's own buffer, lent in place, which disposing frees, as `using` does, or else
- * the garbage collector; up to 4 KiB, a copy, which reads and disposes the same. A read
- * after disposing throws.
+ * This runtime as the lender of the buffers its `Bytes` view, which `@rust2/std` reads them
+ * through: the JSI module keeps each in the state of its `Bytes`, and checks it open and in
+ * bounds itself. Its copies are of 4 KiB at most.
  */
-export class Bytes {
-	// A copy's view, which the module copies again as a call reads it, so a write to it,
-	// which reflection can reach, touches no memory of Rust's. Rust's own buffer has none:
-	// React Native's Babel preset makes private fields properties any caller can find, and a
-	// view found would outlive the buffer's free, so the module reads it.
-	#view: Uint8Array | undefined;
-	#buffer: ArrayBuffer | undefined;
-	readonly #length: number;
-	readonly #lent: boolean;
-	#closed = false;
-
-	// Its length is the JSI module's, and its view `U8`'s, so no global or getter a caller
-	// replaced runs as it is made.
-	private constructor(key: symbol, buffer: ArrayBuffer | undefined, lent: boolean, length: number) {
-		if (key !== Bytes.#minting) throw new TypeError("only Rust makes bytes it returned");
-		this.#view = buffer === undefined ? undefined : new U8(buffer);
-		this.#buffer = buffer;
-		this.#length = length;
-		this.#lent = lent;
-	}
-
-	/** How many bytes it holds. */
-	get length(): number {
-		return this.#length;
-	}
-
-	#open(): void {
-		if (this.#closed) throw new Error("Bytes is closed");
-	}
-
-	/** The byte at `index`, from the end where it is negative, as `Uint8Array`'s `at`. */
-	at(index: number): number | undefined {
-		// Converted first, so a `valueOf` that disposes these bytes finds them closed.
-		let i = Math.trunc(index) || 0;
-		this.#open();
-		if (i < 0) i += this.#length;
-		if (i < 0 || i >= this.#length) return undefined;
-		// Rust's buffer is checked open and bounded by the module itself.
-		return this.#lent ? (n.$bytesAt(this, i) as number) : this.#view![i];
-	}
-
-	/** A copy of the bytes from `start` up to `end`, as `Uint8Array`'s `slice`. */
-	slice(start?: number, end?: number): Uint8Array<ArrayBuffer> {
-		// Converted first, as `at`'s index is.
-		const from = clamp(start, 0, this.#length);
-		let to = clamp(end, this.#length, this.#length);
-		if (to < from) to = from;
-		// Rust's buffer is checked open and copied in one native call, so no JavaScript a
-		// caller replaced, such as a getter or `Math`'s, runs between and frees it.
-		if (this.#lent) return n.$bytesSlice(this, from, to) as Uint8Array<ArrayBuffer>;
-		// A copy, copied again by `U8` and `set` alone, which run no JavaScript, so no
-		// caller's code sees the view.
-		this.#open();
-		const count = to - from;
-		const out = new U8(count);
-		setInto(out, new U8(this.#buffer!, from, count));
-		return out;
-	}
-
-	/** Each byte in turn, each read as `at` reads it. */
-	*[Symbol.iterator](): IterableIterator<number> {
-		for (let i = 0; i < this.#length; i++) yield this.at(i)!;
-	}
-
-	/** Free Rust's buffer, once no call views it; again, it does nothing. */
-	[Symbol.dispose](): void {
-		if (this.#closed) return;
-		this.#closed = true;
-		this.#view = undefined;
-		this.#buffer = undefined;
-		if (this.#lent) n.$bytesFree(this);
-	}
-
-	// The key, whose initializer hands out the makers: not a static block, which React Native's
-	// Babel preset refuses.
-	static #minting = (() => {
-		bytesMade = (buffer, lent, length) => new Bytes(minting, buffer, lent, length);
-		bytesCopy = (b) => {
-			if (!(#view in b) || b.#lent) return undefined;
-			b.#open();
-			return b.#view;
-		};
-		return minting;
-	})();
-}
+const lender: Lender = {
+	at: (_lent, b, i) => n.$bytesAt(b, i) as number,
+	slice: (_lent, b, from, to) => n.$bytesSlice(b, from, to) as Uint8Array<ArrayBuffer>,
+	free: (_lent, b) => n.$bytesFree(b),
+};
 
 /** A waker Rust returned, which the JSI module makes. */
 class Wakes {
@@ -189,13 +115,6 @@ class Wakes {
 
 /** The calls pending in Rust, whose `cancel` a future given back to Rust calls once dropped. */
 const calls = new WeakSet<Promise<unknown>>();
-
-/** The `Call` of a future ready at its start, with `value`. */
-function ready<T>(value: T): Call<T> {
-	const promise = Promise.resolve(value) as Call<T>;
-	promise.cancel = () => {};
-	return promise;
-}
 
 /** The JSI module's: a `Call` that `cancel` cancels in Rust, and how it settles. */
 function pending(cancel: () => void): [Call<unknown>, (v: unknown) => void, (e: unknown) => void] {
@@ -269,6 +188,9 @@ export function load(m: Module): Promise<void> {
 	return loaded;
 }
 
+// Taken at load, so no caller's replacement of the global sees a copy Rust returned.
+const U8 = Uint8Array;
+
 /** What the JSI module calls of this runtime. */
 const kit = {
 	None,
@@ -294,11 +216,12 @@ const kit = {
 	RangeError,
 	TypeError,
 	Error,
-	bytes: (buffer: ArrayBuffer | undefined, lent: boolean, length: number) => bytesMade(buffer, lent, length),
-	bytesCopy: (v: unknown) => (typeof v === "object" && v !== null ? bytesCopy(v) : undefined),
+	bytes: (buffer: ArrayBuffer | undefined, lent: boolean, length: number) =>
+		lent ? bytesFromLender(lender, undefined, length) : bytesFromCopy(new U8(buffer!)),
+	bytesCopy: (v: unknown) => (v instanceof Bytes ? bytesCopy(v) : undefined),
 	opaqueMade,
 	opaqueBytes: (v: unknown) => {
-		const bytes = typeof v === "object" && v !== null ? bytesOf(v as Opaque) : undefined;
+		const bytes = typeof v === "object" && v !== null ? opaqueBytes(v) : undefined;
 		if (bytes === undefined) throw new RangeError("a value Rust made is no other's");
 		return bytes;
 	},
