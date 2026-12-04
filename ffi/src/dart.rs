@@ -163,6 +163,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		fresh: 0,
 		on: On::ALL,
 		space: abi.space("dart"),
+		generic: String::new(),
 		handed: BTreeMap::new(),
 		streams: Vec::new(),
 	};
@@ -608,6 +609,9 @@ struct Gen<'a> {
 	on: On,
 	/// The namespace of the glue's C names, apart from the export's.
 	space: String,
+	/// The type parameter of the function being written that its future inputs' outputs
+	/// share, which its payload is: a name no type of the API takes.
+	generic: String,
 	/// A value's `&mut self` methods by their C names, which a call makes in place on a
 	/// copy it hands back.
 	handed: BTreeMap<String, abi::Handed>,
@@ -751,9 +755,9 @@ impl<'a> Gen<'a> {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
-			// A payload crosses Dart as nothing: Dart passes futures of nothing, whose payload is
-			// empty.
-			Type::Unit | Type::Payload => "void".to_string(),
+			Type::Unit => "void".to_string(),
+			// What a function's future inputs complete with, its type parameter.
+			Type::Payload => self.generic.clone(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) | Type::NonZero(int) => int_dt(*int).to_string(),
 			Type::F32 | Type::F64 => "double".to_string(),
@@ -770,7 +774,10 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("List<{}>", self.dt(inner)),
 			Type::Waker => "void Function()".to_string(),
 			Type::Reader => "SeekableReader".to_string(),
-			Type::Future | Type::PayloadFuture(_) => "Future<void>".to_string(),
+			Type::Future => "Future<void>".to_string(),
+			Type::PayloadFuture(true) => format!("Future<{}>", self.generic),
+			// A future whose output Rust only drops, which may be of any.
+			Type::PayloadFuture(false) => "Future<Object?>".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
 					let inner = self.dt(inner.base());
@@ -857,6 +864,161 @@ impl<'a> Gen<'a> {
 		)
 	}
 
+	/// The payload's C structs, and what boxes a Dart future's outcome as a payload and
+	/// unboxes one Rust hands back, in Dart and in the glue, defined once.
+	fn payloads(&mut self) {
+		if self.structs.contains_key("payload") {
+			return;
+		}
+		let space = &self.space;
+		let (future, done, take) = (
+			format!("{space}_payload_future"),
+			format!("{space}_payload_done"),
+			format!("{space}_payload_take"),
+		);
+		let (future_, done_, take_) = (private(&future), private(&done), private(&take));
+		self.structs.insert(
+			"payload".to_string(),
+			format!(
+				"/// `<prefix>_payload`: what a future Dart gave Rust produced, which Rust holds and hands back.\n\
+				final class _Payload extends ffi.Struct {{\n\texternal ffi.Pointer<ffi.Void> data;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> tag;\n}}\n\n\
+				/// `<prefix>_payload_future`: a future of a payload.\n\
+				final class _PayloadFuture extends ffi.Struct {{\n\texternal ffi.Pointer<ffi.Void> poll;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> data;\n}}\n\n\
+				/// What a future Dart gave Rust completed with: its value, or the error it threw and where.\n\
+				final class _Outcome {{\n\tfinal Object? value;\n\tfinal Object? error;\n\tfinal StackTrace? stack;\n\n\tconst _Outcome(this.value, this.error, this.stack);\n}}\n\n\
+				@ffi.Native<_PayloadFuture Function(ffi.Pointer<ffi.Void>, ffi.Int64)>(symbol: '{future}')\n\
+				external _PayloadFuture {future_}(ffi.Pointer<ffi.Void> p0, int p1);\n\n\
+				@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>)>(symbol: '{done}')\n\
+				external void {done_}(ffi.Pointer<ffi.Void> p0, ffi.Pointer<ffi.Void> p1);\n\n\
+				@ffi.Native<ffi.Int64 Function(ffi.Pointer<ffi.Void>, _Payload)>(symbol: '{take}')\n\
+				external int {take_}(ffi.Pointer<ffi.Void> p0, _Payload p1);\n\n\
+				/// `future` as a future Rust polls until it completes, whose value, or the error it\n\
+				/// threw, Rust then holds as its payload until it hands it back or drops it. Rust's\n\
+				/// free cancels it as [_Native.future]'s does.\n\
+				_PayloadFuture _payloadFuture(Future<Object?> future) {{\n\
+				\tfinal token = _n.next();\n\
+				\tfinal f = {future_}(_n.home, token);\n\
+				\tfinal data = f.data;\n\
+				\t_n._drops[token] = () => _n.calls[future]?.cancel();\n\
+				\tvoid done(_Outcome outcome) {{\n\
+				\t\tfinal kept = _n.next();\n\
+				\t\t_n.lent[kept] = outcome;\n\
+				\t\t_n._drops[kept] = () => _n.lent.remove(kept);\n\
+				\t\t{done_}(data, _dartRelay(_n.home, ffi.nullptr, kept));\n\
+				\t}}\n\
+				\tfuture.then<void>(\n\
+				\t\t(value) => done(_Outcome(value, null, null)),\n\
+				\t\tonError: (Object e, StackTrace s) => done(_Outcome(null, e, s)),\n\
+				\t);\n\
+				\treturn f;\n\
+				}}\n\n\
+				/// The value of `payload`, which [_payloadFuture] made and Rust handed back, or the error\n\
+				/// its future threw, thrown again where it was first.\n\
+				T _payloadOf<T>(_Payload payload) {{\n\
+				\tfinal token = {take_}(_n.home, payload);\n\
+				\t_n._drops.remove(token);\n\
+				\tfinal outcome = _n.lent.remove(token) as _Outcome;\n\
+				\tif (outcome.stack case final stack?) Error.throwWithStackTrace(outcome.error!, stack);\n\
+				\treturn outcome.value as T;\n\
+				}}\n\n\
+				/// A future of what `ready` returns, complete already, or failed with what it throws, as a\n\
+				/// payload's error is.\n\
+				Future<T> _settled<T>(T Function() ready) {{\n\
+				\ttry {{\n\
+				\t\treturn Future<T>.syncValue(ready());\n\
+				\t}} catch (e, s) {{\n\
+				\t\treturn Future<T>.error(e, s);\n\
+				\t}}\n\
+				}}\n\n"
+			),
+		);
+		let _ = write!(
+			self.glue,
+			"/// A future Dart completes with a payload: the future of the isolate's token, and the\n\
+			/// payload Dart writes before completing it. Rust and Dart each hold it, Rust until it\n\
+			/// frees the future and Dart until it completes, so the payload of one Rust dropped is\n\
+			/// released as Dart's hold ends.\n\
+			struct DartPayload {{\n\tfuture: rt::ForeignFuture,\n\tpayload: std::sync::Mutex<Option<Payload>>,\n}}\n\n\
+			// SAFETY: the future's functions may be called from any thread, one at a time, and a\n\
+			// payload's `free` releases it from any thread.\n\
+			unsafe impl Send for DartPayload {{}}\n\
+			// SAFETY: as above, and the mutex guards the payload.\n\
+			unsafe impl Sync for DartPayload {{}}\n\n\
+			impl Drop for DartPayload {{\n\
+			\tfn drop(&mut self) {{\n\
+			\t\tlet payload = self.payload.get_mut().unwrap_or_else(|e| e.into_inner()).take();\n\
+			\t\tif let Some(Payload {{ data, free: Some(free), .. }}) = payload {{\n\
+			\t\t\t// SAFETY: Rust never took the payload, which is released once, here.\n\
+			\t\t\tunsafe {{ free(data) }};\n\
+			\t\t}}\n\
+			\t}}\n\
+			}}\n\n\
+			/// What tells a payload Dart made from any other, by its address.\n\
+			static PAYLOAD_TAG: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);\n\n\
+			unsafe extern \"C\" fn payload_poll(data: *mut c_void, waker: rt::Waker, out: *mut Payload) -> bool {{\n\
+			\t// SAFETY: `{future}` made `data`, which Rust holds until `payload_free`.\n\
+			\tlet f = unsafe {{ &*data.cast::<DartPayload>() }};\n\
+			\tlet poll = f.future.poll.expect(\"a Dart future has its poll\");\n\
+			\t// SAFETY: the foreign future's contract, as Rust polls this one.\n\
+			\tif !unsafe {{ poll(f.future.data, waker) }} {{\n\
+			\t\treturn false;\n\
+			\t}}\n\
+			\tlet payload = f.payload.lock().unwrap_or_else(|e| e.into_inner()).take();\n\
+			\tlet payload = payload.unwrap_or_else(|| rt::fail({future:?}, \"a future Dart completed without its payload\"));\n\
+			\t// SAFETY: a ready poll writes the payload Rust reads.\n\
+			\tunsafe {{ out.write(payload) }};\n\
+			\ttrue\n\
+			}}\n\n\
+			unsafe extern \"C\" fn payload_free(data: *mut c_void) {{\n\
+			\t// SAFETY: Rust's half of what `{future}` made, freed once.\n\
+			\tlet f = unsafe {{ std::sync::Arc::from_raw(data.cast::<DartPayload>()) }};\n\
+			\tif let Some(free) = f.future.free {{\n\
+			\t\t// SAFETY: the foreign future's contract: it is freed once.\n\
+			\t\tunsafe {{ free(f.future.data) }};\n\
+			\t}}\n\
+			}}\n\n\
+			/// A future of the isolate's `token`, which Dart completes with `{done}`.\n\
+			#[unsafe(no_mangle)]\n\
+			pub unsafe extern \"C\" fn {future}(home: *const c_void, token: i64) -> PayloadFuture {{\n\
+			\t// SAFETY: Dart passes its isolate's home.\n\
+			\tlet future = runtime::future(unsafe {{ &*home.cast() }}, token);\n\
+			\tlet f = std::sync::Arc::into_raw(std::sync::Arc::new(DartPayload {{ future, payload: std::sync::Mutex::new(None) }}));\n\
+			\t// SAFETY: `f` is live: Dart's half, which `{done}` frees.\n\
+			\tunsafe {{ std::sync::Arc::increment_strong_count(f) }};\n\
+			\tPayloadFuture {{ poll: Some(payload_poll), free: Some(payload_free), data: f.cast_mut().cast() }}\n\
+			}}\n\n\
+			/// Dart completed the future `{future}` made of `data`, with the outcome `relay` holds,\n\
+			/// freeing Dart's half.\n\
+			#[unsafe(no_mangle)]\n\
+			pub unsafe extern \"C\" fn {done}(data: *const c_void, relay: *mut c_void) {{\n\
+			\t// SAFETY: Dart's half, which it completes once.\n\
+			\tlet f = unsafe {{ std::sync::Arc::from_raw(data.cast::<DartPayload>()) }};\n\
+			\tlet tag = (&raw const PAYLOAD_TAG).cast();\n\
+			\t*f.payload.lock().unwrap_or_else(|e| e.into_inner()) = Some(Payload {{ data: relay, free: Some(runtime::relay_drop), tag }});\n\
+			\t// SAFETY: the foreign future's Dart half, done once. Its outcome is the payload's, so it never failed.\n\
+			\tunsafe {{ runtime::future_done(f.future.data, false) }};\n\
+			}}\n\n\
+			/// The token of the outcome `payload` holds, which Rust handed back to the isolate of\n\
+			/// `home`, freeing its relay: it aborts on one Dart did not make there.\n\
+			#[unsafe(no_mangle)]\n\
+			pub unsafe extern \"C\" fn {take}(home: *const c_void, payload: Payload) -> i64 {{\n\
+			\tif payload.tag != (&raw const PAYLOAD_TAG).cast() || payload.data.is_null() {{\n\
+			\t\trt::fail({take:?}, \"a payload this library's Dart did not make\");\n\
+			\t}}\n\
+			\tlet relay = payload.data.cast::<runtime::Relay>();\n\
+			\t// SAFETY: the tag says Dart made the payload, whose data is a relay.\n\
+			\tif !std::ptr::eq(unsafe {{ (*relay).home }}, home.cast()) {{\n\
+			\t\trt::fail({take:?}, \"a payload of another isolate\");\n\
+			\t}}\n\
+			\t// SAFETY: as above; the caller owns the payload, whose relay this frees once.\n\
+			\tlet token = unsafe {{ (*relay).token }} as i64;\n\
+			\t// SAFETY: as above.\n\
+			\tunsafe {{ runtime::relay_free(relay) }};\n\
+			\ttoken\n\
+			}}\n\n"
+		);
+	}
+
 	/// The class of a C struct, defined once.
 	fn struct_class(&mut self, ty: &Ty) -> String {
 		let abi = self.abi;
@@ -869,12 +1031,7 @@ impl<'a> Gen<'a> {
 			Ty::Waker => return "_Waker".to_string(),
 			Ty::ForeignFuture => return "_ForeignFuture".to_string(),
 			Ty::PayloadFuture | Ty::Payload => {
-				if !self.structs.contains_key("payload") {
-					self.structs.insert(
-						"payload".to_string(),
-						"/// What a future produced, which Dart passes empty.\nfinal class _Payload extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> data;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> tag;\n}\n\n/// A future of a payload.\nfinal class _PayloadFuture extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> poll;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> data;\n}\n\n".to_string(),
-					);
-				}
+				self.payloads();
 				return match ty {
 					Ty::Payload => "_Payload",
 					_ => "_PayloadFuture",
@@ -1729,6 +1886,7 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::Payload => format!("_payloadOf<{}>({e})", self.generic),
 			Type::Str | Type::String => format!("_n.string({e})"),
 			Type::Path | Type::PathBuf => format!("PathBuf._(_n.bytes({e}))"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("_n.bytes({e})"),
@@ -2874,7 +3032,13 @@ impl<'a> Gen<'a> {
 		taken: &[String],
 	) -> Option<(String, String)> {
 		let on = std::mem::replace(&mut self.on, function.on);
+		let generic = (0..)
+			.map(|n| format!("T{}", "_".repeat(n)))
+			.find(|name| !self.names.contains_key(name))
+			.expect("a free name");
+		let generic = std::mem::replace(&mut self.generic, generic);
 		let code = self.function_on(function, owner, member, taken);
+		self.generic = generic;
 		self.on = on;
 		code
 	}
@@ -3008,16 +3172,9 @@ impl<'a> Gen<'a> {
 					args.push(format!("_n.future({name})"));
 					gave = true;
 				}
-				// A future of nothing, as the empty payload's future.
+				// Its outcome, which Rust holds as a payload.
 				(Type::PayloadFuture(_), _) => {
-					let of = abi.rt("payload_future_of");
-					let sig = Sig {
-						name: of.clone(),
-						params: vec![("future".to_string(), Ty::ForeignFuture)],
-						ret: Ty::PayloadFuture,
-					};
-					let of = self.declare(&of, &sig, true);
-					args.push(format!("{of}(_n.future({name}))"));
+					args.push(format!("_payloadFuture({name})"));
 					gave = true;
 				}
 				(ty, c) if Self::scalar(c) => {
@@ -3059,11 +3216,7 @@ impl<'a> Gen<'a> {
 		}
 
 		// A tuple of one returned whole is its element, written through its one out pointer.
-		// The empty payload of a future of nothing Dart passed returns nothing.
-		let ok = match strip_refs(&function.ok) {
-			Type::Payload => Type::Unit,
-			ok => ok,
-		};
+		let ok = strip_refs(&function.ok);
 		let err = function.err.as_ref().map(strip_refs);
 		let thrown = err.as_ref().map(|e| self.thrown(e));
 		// A waker Dart gets is one it can close, unlike one it gives.
@@ -3117,9 +3270,11 @@ impl<'a> Gen<'a> {
 			let mut cases = vec![format!("\t\tcase 1:\n\t\t\tc._ready({ready});\n\t\t\treturn true;")];
 			// A start that finished returns a future of its own, complete already if ready:
 			// only one that pended makes a call to poll it again.
-			let mut started = vec![format!(
-				"case 1:\n\treturn Cancelable._(Future<{ok_dt}>.syncValue({ready}));"
-			)];
+			// A payload's value, or its future's error, thrown again.
+			let mut started = vec![match ok {
+				Type::Payload => format!("case 1:\n\treturn Cancelable._(_settled<{ok_dt}>(() => {ready}));"),
+				_ => format!("case 1:\n\treturn Cancelable._(Future<{ok_dt}>.syncValue({ready}));"),
+			}];
 			if let (Some(err), Some(thrown)) = (&err, &thrown) {
 				let lifted = self.lift(err, &self.out_value("err", poll_outs.last().map(|(_, t)| t)));
 				let error = thrown_value(thrown, &lifted);
@@ -3132,10 +3287,14 @@ impl<'a> Gen<'a> {
 			}
 			started.push("default:\n\tf_ = o$f_.value;".to_string());
 			let poll_name = format!("_p${}", mangle(&c_name));
+			let generic = match ok {
+				Type::Payload => format!("<{ok_dt}>"),
+				_ => String::new(),
+			};
 			self.helpers.insert(
 				poll_name.clone(),
 				format!(
-					"bool {poll_name}(ffi.Pointer<ffi.Void> f, _Waker w, _Call<{ok_dt}> c) {{\n\tfinal a_ = _n.stack;\n\tfinal m_ = a_.mark();\n\ttry {{\n\t\t{}\n\t\t{polled}\n{}\n\t\t\tdefault:\n\t\t\t\treturn false;\n\t\t}}\n\t}} finally {{\n\t\ta_.reset(m_);\n\t}}\n}}\n\n",
+					"bool {poll_name}{generic}(ffi.Pointer<ffi.Void> f, _Waker w, _Call<{ok_dt}> c) {{\n\tfinal a_ = _n.stack;\n\tfinal m_ = a_.mark();\n\ttry {{\n\t\t{}\n\t\t{polled}\n{}\n\t\t\tdefault:\n\t\t\t\treturn false;\n\t\t}}\n\t}} finally {{\n\t\ta_.reset(m_);\n\t}}\n}}\n\n",
 					stmts.join("\n\t\t"),
 					cases.iter().map(|c| c.replace("\n\t\t", "\n\t\t\t").replacen("\t\tcase", "\t\t\tcase", 1)).collect::<Vec<_>>().join("\n")
 				),
@@ -3334,8 +3493,16 @@ impl<'a> Gen<'a> {
 		if function.future {
 			text.push_str("\n\nCancelling it cancels it in Rust, losing nothing.");
 		}
+		if ok == Type::Payload {
+			text.push_str("\n\nWhat a future it is given completes with returns as it was, and an error it completes with is thrown again.");
+		}
 		let is_static = receiver.is_none() && owner.is_some();
 		let stat = if is_static { "static " } else { "" };
+		// The outputs of its future inputs, which it returns.
+		let generic = match function.params.iter().any(|p| p.ty == Type::PayloadFuture(true)) {
+			true => format!("<{}>", self.generic),
+			false => String::new(),
+		};
 		let code_body = indent(&body.join("\n"));
 		let mut member = match owner {
 			None => self.claim(member, format!("fn `{}`", function.path.join("::"))),
@@ -3375,7 +3542,7 @@ impl<'a> Gen<'a> {
 					}
 				}
 				_ => (
-					format!("{stat}{ret_type} {member}({})", params.join(", ")),
+					format!("{stat}{ret_type} {member}{generic}({})", params.join(", ")),
 					format!("{stat}{member}"),
 				),
 			};
