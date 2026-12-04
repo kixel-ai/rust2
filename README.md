@@ -20,6 +20,17 @@ nix develop   # or direnv allow
 just ci       # just check, then just test, as the merge queue runs them
 ```
 
+Use `nix develop .#kla`, `nix develop .#release`, or `nix develop .#ts` for one project.
+`.#ffi` carries the exporter and all binding tools. Use a shell such as `.#ffi-python`
+for one binding and run its tests with `just ffi test -- --exact api_python`.
+`nix flake show` lists the language shells.
+
+`rust-toolchain-stable.toml` pins stable Rust for Nix. When bumping it, update
+the rustup pins in `kla`, `release`, and `ffi/runtime/std` to match.
+The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
+the same C compiler across repositories. A Quest update that moves nixpkgs can
+also rebuild language tools. Focused shells only fetch the ones they use.
+
 ## License
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

@@ -390,7 +390,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             # Both checks use the same export and static library.
-            just ffi::moq-cpp '' ffi::moq-swift
+            just ffi moq-cpp '' moq-swift
           else
             just ffi moq-cpp
           fi
