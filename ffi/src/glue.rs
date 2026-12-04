@@ -971,6 +971,8 @@ impl Crate<'_> {
 		// package the C header reaches carries beside it.
 		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
 		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
+		// std.h's clang module, through which the export's Swift shares rust2-std's types.
+		output.file(&out.join("include/rust2/module.modulemap"), crate::swift::STD_MODULEMAP);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}

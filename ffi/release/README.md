@@ -173,7 +173,9 @@ the builder unpacks over its checkout before reading the checks.
    its SHA-256 checked against `swift package compute-checksum`; and a `Package.swift`
    naming it at `https://github.com/<repo>/releases/download/<crate>-v<version>/<Module>FFI.xcframework.zip`.
    The package depends on swift-collections by the release tag at the exporter's pinned
-   revision, since a package resolved by version cannot depend on a revision. Rust's
+   revision, since a package resolved by version cannot depend on a revision, and on the
+   [std package](#std-packages) `Rust2Std`, whose C module holds the `rust2/std.h` the
+   XCFramework's header includes. Rust's
    native link libraries become linker settings, per platform where they differ; any
    other flag fails the build.
 
@@ -434,21 +436,28 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A
-  language's package goes where its exports' packages are found.
+  language's package goes where its exports' packages are found: Swift's to a repository of
+  its own, since SwiftPM resolves a package from a repository's root, pushed by a GitHub App
+  installed on it, whose `STD_SWIFT_APP_CLIENT_ID` and `STD_SWIFT_APP_PRIVATE_KEY` the
+  `release` environment holds.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
-  (`package.py std --published`), since its publish may still be queued, or have failed.
+  (`package.py std --published` for C, and for Swift the release's `swift-resolve`, which
+  resolves the package by URL before the mirror points anyone at it), since its publish may
+  still be queued, or have failed.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive
-  `package.py std` writes beside the export's, and the export writes the runtime's headers
-  under `include/rust2/` for rust2's tests and for the packages that carry them until their
-  language has a std package (Swift, Go, React Native).
+  `package.py std` writes beside the export's, the Swift consumer's package depends on the
+  Swift one unpacked by path, and the export writes the runtime's headers under
+  `include/rust2/`, with std.h's module map for Swift, for rust2's tests and for the packages
+  that carry them until their language has a std package (Go, React Native).
 
 | Language | Package | Where |
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
+| Swift | SwiftPM's `Rust2Std`, over std.h's clang module `CRust2Std` | the repository [kixel-ai/rust2-std-swift](https://github.com/kixel-ai/rust2-std-swift), tagged `<version>`, from `rust2-std-swift-<version>.tar.gz` |
 
 ## Sizes
 

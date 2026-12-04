@@ -3100,7 +3100,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
-			let collections = super::swift_collections();
+			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3110,6 +3110,7 @@ fn round_trip(built: &Built, language: &str) {
 					&module,
 					&include,
 					&super::collections_dir(),
+					&super::std_swift_dir(),
 					&built.staticlib(),
 				],
 				writes: &[&exe],

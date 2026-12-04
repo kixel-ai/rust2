@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Consume a staged Swift package as a user would, before any upload: its own scheme built
-# for macOS, iOS, the iOS Simulator, and Mac Catalyst at the floors it declares, then a new
-# executable package whose only library is it, run and compared with native Rust, whose
-# bundled privacy manifest must declare each required-reason API the executable imports.
+# Consume a staged Swift package as a user would, before any upload, over the Swift std package
+# this checkout writes: its own scheme built for macOS, iOS, the iOS Simulator, and Mac Catalyst
+# at the floors it declares, then a new executable package whose only library is it, run and
+# compared with native Rust, whose bundled privacy manifest must declare each required-reason
+# API the executable imports.
 # usage: consume-swift.sh <bindings-swift artifact> <bindings-build-apple artifact>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -17,7 +18,12 @@ trap 'rm -rf "$work"' EXIT
 cp -R "$swift/package" "$work/$module"
 # SwiftPM takes a local binary target only from inside the package.
 (cd "$work/$module" && unzip -q "$swift/${module}FFI.xcframework.zip")
-python3 -I "$here/package.py" swift-local --state "$swift/swift.json" --package "$work/$module" --framework "$work/$module/${module}FFI.xcframework"
+# The std package as the checkout makes it, never a published one, in the directory whose name
+# SwiftPM gives it, its repository's.
+std=$(python3 -I "$here/package.py" std --out "$work/std" | grep '/swift/')
+tar -xzf "$std" -C "$work"
+python3 -I "$here/package.py" swift-local --state "$swift/swift.json" --package "$work/$module" \
+    --framework "$work/$module/${module}FFI.xcframework" --std "$work/rust2-std-swift"
 
 (
     cd "$work/$module"

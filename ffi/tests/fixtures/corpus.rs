@@ -458,7 +458,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
 	);
 	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
-	super::swift_collections();
+	super::swift_libs();
 	let unity = manifest_dir().join("tests/unity.cs");
 	// Each check writes nothing a later one reads, so its pass replays while what it reads
 	// besides its program and arguments, its language's part of the export among them, is
@@ -528,7 +528,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Swift",
 		"swift",
-		&[&out.join("swift"), &include, &super::collections_dir()],
+		&[&out.join("swift"), &include, &super::collections_dir(), &super::std_swift_dir()],
 		super::swiftc(&out.join("swift"), 15)
 			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
 			.arg(out.join("swift").join(format!("{lib}.swift"))),

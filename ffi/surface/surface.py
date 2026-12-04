@@ -23,6 +23,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+# rust2-std's Swift package's source, which no export carries.
+STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
+
 
 class Malformed(Exception):
     """Source the outline cannot read: the generator wrote what this does not expect."""
@@ -975,8 +978,12 @@ def files(export):
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
         sources = sorted(export.glob(glob))
+        # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
+        if lang == "swift" and sources:
+            sources.append(STD_SWIFT)
         if sources:
-            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(sources, outline, label)
+            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
+                sources, outline, label, lambda source: "Rust2Std/std.swift" if source == STD_SWIFT else source.name)
     if (export / "go" / "go.mod").exists():
         surfaces["go.txt"] = lambda: go_doc(export / "go")
     if (export / "web").is_dir():

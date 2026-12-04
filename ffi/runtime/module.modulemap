@@ -1,0 +1,7 @@
+// rust2-std's C types as the clang module its Swift, Rust2Std, imports: an export writes it beside
+// its copy of std.h, so the export's Swift, whose header includes that, shares the module's types.
+
+module CRust2Std {
+	header "std.h"
+	export *
+}

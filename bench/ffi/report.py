@@ -109,7 +109,8 @@ BINDINGS = [
 	("C++", ["include/moq.hpp", "include/moq", "include/rust2/std.hpp"], None, []),
 	("Kotlin", ["kotlin/moq.kt", "kotlin/moq.pro"], None, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
-	("Swift", ["swift"], None, []),
+	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
+	("Swift", ["swift", os.path.join(STD, "..", "std.swift")], None, []),
 	("Go", ["go"], None, []),
 	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", os.path.join(STD, "dart.rs")]),
 	("C#", ["csharp/moq.cs"], None, []),
