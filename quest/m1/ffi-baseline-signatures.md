@@ -28,6 +28,7 @@ Guidance:
 ## Required
 
 - [m1/ffi-rs](/quest/m1/ffi-rs/README.md) - waits for active generator and `rust2-std` packaging churn to settle before adding per-generator signature tables
+- [Runtime-checked references and lazy iterators](/quest/m1/ffi-refs/README.md) - waits for `Ref<T>`/`RefMut<T>` and lazy iterator signature changes across bindings to land before locking baseline signatures
 
 ## Closes
 
