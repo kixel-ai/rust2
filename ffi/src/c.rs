@@ -12,17 +12,18 @@ use crate::ir::{Function, Int, Literal, On, Order, Receiver, Traits, Type};
 /// `rust2/std.h`, the C types every export's header shares, which each includes.
 pub(crate) const STD_H: &str = include_str!("../runtime/std.h");
 
-/// The global names rust2-std's headers declare: `std.h`'s `std_*` types and `STD_*` macros and
-/// constants, and the macros `std.hpp` defines, which no export's own name may be, each once.
+/// The global names rust2-std's headers declare: `std.h`'s `std_*` types and `STD_*` constants,
+/// and every macro either header defines, its guard among them, which no export's own name may
+/// be, each once.
 pub(crate) fn std_names() -> impl Iterator<Item = &'static str> {
 	fn ident(c: char) -> bool {
 		c.is_ascii_alphanumeric() || c == '_'
 	}
 	let c = (STD_H.split(|c| !ident(c))).filter(|word| word.starts_with("std_") || word.starts_with("STD_"));
-	let cpp = (crate::cpp::RUNTIME.lines())
+	let macros = (STD_H.lines().chain(crate::cpp::RUNTIME.lines()))
 		.filter_map(|line| line.trim_start().strip_prefix("#define "))
-		.filter_map(move |rest| rest.split(|c| !ident(c)).next());
-	let names: std::collections::BTreeSet<&str> = c.chain(cpp).filter(|name| !name.is_empty()).collect();
+		.filter_map(|rest| rest.split(|c| !ident(c)).next());
+	let names: std::collections::BTreeSet<&str> = c.chain(macros).filter(|name| !name.is_empty()).collect();
 	names.into_iter()
 }
 
@@ -887,6 +888,8 @@ mod tests {
 			"std_waker",
 			"STD_STATUS_BORROWED",
 			"RUST2_FFI_OWNER",
+			"RUST2_STD_H_",
+			"RUST2_STD_HPP_",
 		] {
 			assert!(names.contains(name), "{name} is reserved");
 		}

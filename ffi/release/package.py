@@ -1277,8 +1277,9 @@ def std_c(out):
         for path, source in STD_FILES["c"].items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(source, root / path)
+        # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
         for license in ("LICENSE-APACHE", "LICENSE-MIT"):
-            shutil.copy(ROOT / license, root)
+            (root / license).write_bytes((ROOT / license).read_bytes().replace(b"\r\n", b"\n"))
         cmake = root / "lib/cmake" / STD_C
         cmake.mkdir(parents=True)
         (cmake / f"{STD_C}-config.cmake").write_text(f"""# find_package({STD_C}): rust2-std's C and C++ headers, {version}, which every rust2 export's

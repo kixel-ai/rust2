@@ -1030,14 +1030,20 @@ class Std(unittest.TestCase):
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files)):
                 self.assertEqual(package.std_check("HEAD"), {"c": version})
+                # Bytes, so a Windows checkout's line endings stay as they are.
                 for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
-                    original = changed.read_text()
-                    changed.write_text(original + "\n")
+                    original = changed.read_bytes()
+                    changed.write_bytes(original + b"\n")
                     with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
                         package.std_check("HEAD")
                     self.assertEqual(package.std_check(), {"c": version})
-                    changed.write_text(original)
-                header.write_text(header.read_text() + "\n")
+                    changed.write_bytes(original)
+                # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
+                original = license.read_bytes()
+                license.write_bytes(original.replace(b"\n", b"\r\n"))
+                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                license.write_bytes(original)
+                header.write_bytes(header.read_bytes() + b"\n")
                 versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
                 self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
                 git("commit", "-qam", "next")
