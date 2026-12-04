@@ -51,7 +51,7 @@ export class of$located_Own {
 	}
 
 	at$Untracked(): rs.Location {
-		return Own.at$located_Untracked(this.v, { file: "fixtures/lang/panics/src/located.rs", line: 86, col: 5 });
+		return Own.at$located_Untracked(this.v, { file: "ts/fixtures/lang/panics/src/located.rs", line: 86, col: 5 });
 	}
 }
 

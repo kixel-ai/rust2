@@ -29,6 +29,14 @@ NAME = "rust2-std"
 GENERATED = {"Cargo.toml", "Cargo.lock", ".cargo_vcs_info.json"}
 
 
+def ours(relative):
+    """Whether the checkout's file at `relative`, a POSIX path, is one the crate packages as
+    written: not hidden, not the workspace's lockfile, which cargo regenerates into the package,
+    and not its build output."""
+    parts = PurePosixPath(relative).parts
+    return not parts[-1].startswith(".") and relative != "Cargo.lock" and parts[0] != "target"
+
+
 def fetch(url):
     """The body at `url`, or None if it is not found."""
     request = urllib.request.Request(url, headers={"User-Agent": "rust2-std-release"})
@@ -68,8 +76,8 @@ def files(version):
 
 def local():
     """The files cargo packages from the checkout, by path."""
-    return {p.relative_to(CRATE).as_posix(): p.read_bytes()
-            for p in sorted(CRATE.rglob("*")) if p.is_file() and not p.name.startswith(".")}
+    files = ((p.relative_to(CRATE).as_posix(), p) for p in sorted(CRATE.rglob("*")) if p.is_file())
+    return {relative: p.read_bytes() for relative, p in files if ours(relative)}
 
 
 def at(base):
@@ -88,7 +96,7 @@ def at(base):
         meta, path = entry.decode().split("\t", 1)
         mode, kind, _ = meta.split()
         relative = PurePosixPath(path).relative_to(root)
-        if kind != "blob" or relative.name.startswith("."):
+        if kind != "blob" or not ours(relative.as_posix()):
             continue
         if mode == "120000":
             path = posixpath.normpath(posixpath.join(posixpath.dirname(path), git("show", f"{base}:{path}").decode()))
