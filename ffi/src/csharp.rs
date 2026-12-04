@@ -401,7 +401,9 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 fn std_requirement() -> (String, String) {
 	let versions: serde_json::Value =
 		serde_json::from_str(include_str!("../release/std.json")).expect("release/std.json is JSON");
-	let version = versions["csharp"].as_str().expect("release/std.json holds the C# package's version");
+	let version = versions["csharp"]
+		.as_str()
+		.expect("release/std.json holds the C# package's version");
 	let abi = crate::glue::STD_ABI;
 	assert!(
 		version.starts_with(&format!("0.{abi}.")),
@@ -1096,9 +1098,9 @@ impl<'a> Gen<'a> {
 				};
 				let free = abi::join(&name, "free");
 				let lift = match ty.block() {
-					Some(_) => format!(
-						"{{\n\t\tvar r = Ffi.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
-					),
+					Some(_) => {
+						format!("{{\n\t\tvar r = Ffi.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}")
+					}
 					None => {
 						let item = self.lift(elem, &format!("(({raw}*)c.ptr)[k]"));
 						format!(
@@ -2545,9 +2547,7 @@ impl<'a> Gen<'a> {
 				match optional {
 					true => {
 						arg.opens.push((
-							format!(
-								"var {h} = Ffi.EnterOption({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"
-							),
+							format!("var {h} = Ffi.EnterOption({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
 							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
 						));
 					}
