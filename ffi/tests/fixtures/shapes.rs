@@ -1180,6 +1180,8 @@ const BY_DESIGN: &[&str] = &[
 	"closure signature",
 	// A foreign trait's methods likewise; SinkN.
 	"callback signature",
+	// The function taking one, as no shape implements it; sink_N.
+	"bound on a trait C cannot implement",
 	// A borrow of an object inside an Option, Box, or collection, which would move it
 	// out of the caller's handle; digest_N and its kin of such shapes.
 	"reference to a handle inside a value",

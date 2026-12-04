@@ -80,6 +80,10 @@ pub(crate) const UNHELD: [&str; 5] = [
 /// implements and C cannot: no value C holds could be passed for it.
 const UNMET: &str = "bound no type C holds meets";
 
+/// The construct of a type parameter bounded by one of the crate's traits that C cannot
+/// implement and no exported type does.
+pub(crate) const REFUSED_BOUND: &str = "bound on a trait C cannot implement";
+
 /// The construct of a field lent from a `repr(packed)` struct, where it may lie unaligned.
 const UNALIGNED: &str = "lent unaligned field";
 const RACY: &str = "unaligned interior-mutable field";
@@ -4701,7 +4705,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				false => format!("{} `{}`", left.construct, left.detail),
 			};
 			return Err(Why {
-				construct: "callback bound",
+				construct: REFUSED_BOUND,
 				detail: names.join(" + "),
 				note: Some((
 					tcx.def_span(tr),
