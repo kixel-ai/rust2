@@ -25,4 +25,3 @@ Tests: fixture tests covering (1) two separate workspaces in one git repository 
 ## Required
 
 - [rust2-release: fast workspace releaser replacing release-plz](/quest/m1/release/README.md) - provides the core `plan`, `semver`, `bump`, `publish`, and `run` implementation
-- [Unify the nightly driver workspace and retire rust-toolchain symlinks](/quest/m2/ts-release/workspace-and-toolchains.md) - places `rust2-driver` and `rust2-ts` in one workspace so dependency cascades work natively

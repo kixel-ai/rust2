@@ -17,16 +17,6 @@ rustc_private = true
 [package.metadata.cargo-shear]
 ignored-paths = ["tests/miri/*.rs", "tests/protocol/*.rs"]
 
-[workspace]
-# Its own workspace, apart from the repo's: the driver builds on ts's pinned nightly,
-# which rust-toolchain.toml links.
-members = ["fixtures/*", "runtime/std"]
-resolver = "3"
-
-[workspace.lints.clippy]
-# Every suppression says why, so the next lint audit can judge it.
-allow_attributes_without_reason = "warn"
-
 [dependencies]
 oxc = { version = "0.159.0", default-features = false, features = ["codegen", "isolated_declarations", "semantic", "transformer"] }
 rust2-driver = { path = "../driver" }
@@ -40,25 +30,7 @@ bytes = "1.12.1"
 loom = "0.7.3"
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 quote = "1.0.47"
-rust2-std = { path = "runtime/std" }
 syn = { version = "3.0.10", default-features = false, features = ["clone-impls", "full", "parsing", "printing"] }
 
 [lints]
 workspace = true
-
-# The exporter's own check and generation, which no compiler cache serves, take about two
-# minutes of one thread unoptimized and under 30 seconds at opt-level 3, and the dev build is
-# what `cargo run` and `cargo test` make. The other dependencies stay unoptimized: the profile
-# names only the two packages that do the work (bench/ffi/README.md, "The export's cache"),
-# and loom below.
-[profile.dev.package.rust2-driver]
-opt-level = 3
-
-[profile.dev.package.rust2-ffi]
-opt-level = 3
-
-# The loom models spend their time in loom's scheduler: optimized, the slowest takes about
-# 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
-# beside the fixtures' builds and the coverage job's strace.
-[profile.dev.package.loom]
-opt-level = 3
