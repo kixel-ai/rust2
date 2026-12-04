@@ -16,6 +16,7 @@ Implement the design the [Ref and iterator spike](/bench/ffi/refs.md) settled:
 - Return `&str`, `&[u8]`, and `&[T]` (even of a `Copy` `T`) as strict `Ref<str>` / `Ref<[u8]>` / `Ref<[T]>` that callers copy explicitly with `.to_string()` / `.to_vec()`, changing every text and slice getter (such as moq's `Path::as_str`) in every binding and the `&str`, `&[u8]`, and `&[T]` rows of `ffi/README.md`.
 - Reconcile any overlap with [mut-containers](/quest/m1/ffi-rs/mut-containers.md) and update `ffi/README.md`, `ffi/FACADE.md`, and generated binding surfaces.
 - Prove borrow exclusivity, epoch invalidation (`Outlived`), drop order, multi-lender lifetimes, and explicit `.clone()` differentially against native Rust in `ffi/fixtures/api` across every binding.
+- Note (decided 2026-12-04): this quest lands the baseline `rust2-std` four-word `std_ref` ABI, lender nodes, value-node `.as_ref()`/`.as_mut()`, and initial `Ref`/`RefMut` bindings; [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) then upgrades each language's owned-handle `&T`/`&mut T` parameter passing and native scoped/error surfaces on top of it in `m1` before `moq` locks v1.
 
 Open questions the spike left for this quest to settle against real code and differential tests (the spike's closing rule, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7423749205)):
 
