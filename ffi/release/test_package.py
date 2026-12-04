@@ -1036,8 +1036,8 @@ class Std(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
-                         "ffi/runtime/std.hpp", "ffi/runtime/std.py", "ffi/runtime/std.swift", "LICENSE-APACHE",
-                         "LICENSE-MIT"):
+                         "ffi/runtime/std.hpp", "ffi/runtime/std.py", "ffi/runtime/std.swift",
+                         "ffi/runtime/module.modulemap", "LICENSE-APACHE", "LICENSE-MIT"):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
