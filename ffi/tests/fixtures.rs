@@ -3648,7 +3648,8 @@ fn api_web_package() {
 	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
 	run(Command::new("python3")
 		.arg("-I")
-		.arg(manifest_dir().join("tests/std_package.py"))
+		.arg(manifest_dir().join("release/package.py"))
+		.args(["std", "--record"])
 		.arg(&std_tarball));
 	let dependency = serde_json::json!({
 		name: format!("file:{}", tarball.display()),

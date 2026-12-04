@@ -1,5 +1,6 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
+import base64
 import hashlib
 import importlib.util
 import io
@@ -14,6 +15,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
+import urllib.error
 import xml.etree.ElementTree
 from unittest import mock
 import zipfile
@@ -1099,6 +1101,55 @@ class Std(unittest.TestCase):
                                 package.std_web_check("HEAD", "0.1.1", "0.1.0")
                 # A new ABI may break its callers.
                 package.std_web_check("HEAD", "0.2.0", "0.1.0")
+
+    def test_web_publishes_only_the_recorded_files(self):
+        def tarball(files):
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode="w:gz") as tar:
+                for name, contents in files.items():
+                    member = tarfile.TarInfo(f"package/{name}")
+                    member.size = len(contents)
+                    tar.addfile(member, io.BytesIO(contents))
+            return data.getvalue()
+
+        packed = tarball({"std.d.ts": b"export {};\n", "std.js": b"export {};\n"})
+        changed = tarball({"std.d.ts": b"export {};\n", "std.js": b"export const x = 1;\n"})
+        version = package.std_version("web")
+
+        def registry(versions, data=b""):
+            def urlopen(request, timeout):
+                url = request if isinstance(request, str) else request.full_url
+                if url != "https://registry.npmjs.org/@rust2%2Fstd":
+                    return io.BytesIO(data)
+                if versions is None:
+                    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+                return io.BytesIO(json.dumps({"versions": versions}).encode())
+            return mock.patch.object(package.urllib.request, "urlopen", urlopen)
+
+        def hosted(data, integrity=None):
+            digest = base64.b64encode(hashlib.sha512(data).digest()).decode()
+            dist = {"tarball": "https://registry.npmjs.org/t.tgz", "integrity": integrity or f"sha512-{digest}"}
+            return registry({version: {"dist": dist}}, data)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_WEB", Path(tmp)), \
+                mock.patch.dict(os.environ):
+            os.environ["UPDATE_EXPECT"] = "1"
+            package.std_web_record(packed, "packed")
+            del os.environ["UPDATE_EXPECT"]
+            self.assertEqual((Path(tmp) / "web.d.ts").read_bytes(), b"export {};\n")
+            package.std_web_record(packed, "packed")
+            with self.assertRaisesRegex(SystemExit, "changed packs other files"):
+                package.std_web_record(changed, "changed")
+            with registry(None):
+                self.assertEqual(package.std_npm(), "new")
+            with registry({"0.0.1": {}}):
+                self.assertEqual(package.std_npm(), "new")
+            with hosted(packed):
+                self.assertEqual(package.std_npm(), "published")
+            with hosted(changed), self.assertRaisesRegex(SystemExit, "other files"):
+                package.std_npm()
+            with hosted(packed, "sha512-AAAA"), self.assertRaisesRegex(SystemExit, "integrity"):
+                package.std_npm()
 
     def test_web_callers_use_the_replacement_class_and_brand(self):
         previous = (b"declare const brand: unique symbol;\n"

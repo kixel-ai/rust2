@@ -1225,7 +1225,7 @@ def std_check(base=None):
         if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
             raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
                              f"{before[language]} at {base}")
-    if "web" in before:
+    if "web" in STD_EXPORTED and "web" in before:
         std_web_check(base, versions["web"], before["web"])
     if not unchanged:
         return versions
@@ -1272,6 +1272,54 @@ def std_web_check(base, version, previous):
     if std_parts("web", version)[0] == std_parts("web", previous)[0] and ours["web.d.ts"] != theirs["web.d.ts"]:
         std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
                            f"{previous}'s at {base}")
+
+
+def std_web_record(tarball, what):
+    """Fail unless `tarball`, the bytes of an `@rust2/std` npm tarball, packs the files
+    `ffi/release/std` records: its declarations whole and the SHA-256 of each other file. With
+    `UPDATE_EXPECT` set, as `UPDATE_EXPECT=1 just ffi test api_web_package` sets it, write the
+    record from it instead."""
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            if member.isfile():
+                files[posixpath.relpath(member.name, "package")] = tar.extractfile(member).read()
+    if "std.d.ts" not in files:
+        raise SystemExit(f"{what} packs no std.d.ts")
+    declarations = files.pop("std.d.ts")
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    record = {"web.d.ts": declarations, "web.json": (json.dumps(digests, indent=2, sort_keys=True) + "\n").encode()}
+    for name, contents in record.items():
+        if "UPDATE_EXPECT" in os.environ:
+            (STD_WEB / name).write_bytes(contents)
+        elif (STD_WEB / name).read_bytes() != contents:
+            raise SystemExit(f"{what} packs other files than {STD_WEB} records: a change to std.ts needs the next "
+                             f"web version in {STD_VERSIONS}, and UPDATE_EXPECT=1 just ffi test api_web_package")
+
+
+def std_npm():
+    """`new` if npm lacks this checkout's `@rust2/std` version, which std.yml then builds and
+    publishes, or `published` if npm holds it with the files `ffi/release/std` records, which
+    needs no build; other files fail, as a published version never changes."""
+    version = std_version("web")
+    url = f"https://registry.npmjs.org/{urllib.parse.quote(STD_NAME, safe='@')}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}),
+                                    timeout=60) as response:
+            hosted = json.load(response).get("versions", {}).get(version)
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        hosted = None
+    if hosted is None:
+        return "new"
+    with urllib.request.urlopen(hosted["dist"]["tarball"], timeout=60) as response:
+        tarball = response.read()
+    algorithm, _, digest = hosted["dist"]["integrity"].partition("-")
+    if algorithm != "sha512" or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
+        raise SystemExit(f"npm's {STD_NAME} {version} tarball does not match its integrity {hosted['dist']['integrity']}")
+    std_web_record(tarball, f"npm's {STD_NAME} {version}")
+    return "published"
 
 
 def std_web_compatible(previous, declarations, what, before):
@@ -5293,6 +5341,10 @@ def main():
     action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
     action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
                         "for npm under OUT, with this checkout's exporter")
+    action.add_argument("--record", metavar="TARBALL", help="fail unless the @rust2/std npm TARBALL packs the files "
+                        "ffi/release/std records, or with UPDATE_EXPECT set, record them")
+    action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
+                        "or published if it holds the recorded files")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
                         "Python one, this checkout's exports accept")
@@ -5427,6 +5479,10 @@ def main():
             print("\n".join(std_published(args.published)))
         elif args.pypi:
             print(std_pypi(args.pypi))
+        elif args.record:
+            std_web_record(Path(args.record).read_bytes(), args.record)
+        elif args.npm:
+            print(std_npm())
         else:
             print(std_version(args.version))
     elif args.command == "consume-c":

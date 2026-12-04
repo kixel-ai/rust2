@@ -105,35 +105,51 @@ jobs:
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
 
   # The web, Node, and React Native bindings': `@rust2/std` on npm, built and packed apart
-  # from the job that holds the publishing identity.
+  # from the job that holds the publishing identity. npm holding its version with the files
+  # ffi/release/std records skips the build, and with other files fails: a published version
+  # never changes.
   web:
     name: Build @rust2/std
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
+    outputs:
+      state: ${{ steps.check.outputs.state }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check
+        id: check
+        run: |
+          state=$(python3 -I ffi/release/package.py std --npm)
+          echo "state=$state" >> "$GITHUB_OUTPUT"
       # npm packs it.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - if: steps.check.outputs.state == 'new'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
       - name: Exporter
+        if: steps.check.outputs.state == 'new'
         working-directory: ffi
         run: cargo build --locked --release
       - name: Package
+        if: steps.check.outputs.state == 'new'
         run: python3 -I ffi/release/package.py std --web std >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: steps.check.outputs.state == 'new'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: std-web
           path: std
           if-no-files-found: error
 
+  # Publishes only a tarball packing the files ffi/release/std records, which `just ci` holds to
+  # the exporter's build, since a build script or proc macro the web job ran could change it.
   npm:
     name: Publish @rust2/std
     needs: web
+    if: needs.web.outputs.state == 'new'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
@@ -141,37 +157,33 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: std-web
-          path: std
+          path: ${{ runner.temp }}/std
       # Trusted publishing needs npm 11.5.1 or later.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
       - name: Publish
+        env:
+          STD: ${{ runner.temp }}/std
         run: |
           shopt -s nullglob
-          tarballs=(std/*.tgz)
+          tarballs=("$STD"/*.tgz)
           [[ ${#tarballs[@]} == 1 ]] || { echo "::error::expected one tarball, found ${tarballs[*]}"; exit 1; }
-          name=$(jq -r .name std/npm/package.json)
-          version=$(jq -r .version std/npm/package.json)
-          # A missing version of a package npm holds prints nothing and exits 0.
-          if ! hosted=$(npm view "$name@$version" version 2> /dev/null) || [[ -z "$hosted" ]]; then
+          python3 -I ffi/release/package.py std --record "${tarballs[0]}"
+          # A re-run after a publish that reported failure finds it published.
+          state=$(python3 -I ffi/release/package.py std --npm)
+          if [[ $state == new ]]; then
             npm publish --provenance --access public "${tarballs[0]}"
-            exit 0
+          else
+            echo "$(jq -r .name "$STD/npm/package.json") is published already"
           fi
-          # Published: the same files, or a change that kept its version. Files, not the
-          # tarball's bytes, which another npm's gzip may change over the line's life.
-          mkdir -p published ours
-          npm pack --silent --pack-destination published "$name@$version" > /dev/null
-          tar -xzf published/*.tgz -C published
-          tar -xzf "${tarballs[0]}" -C ours
-          if ! diff -r published/package ours/package; then
-            echo "::error::npm holds $name $version with other files: bump the web version in ffi/release/std.json"
-            exit 1
-          fi
-          echo "$name $version is published already"
+
   # Python: the pure wheel of the typed package rust2_std, as the PyPI project rust2-std, at the
   # Python package's own version, through the trusted publisher PyPI registers for this workflow
   # and the `release` environment.
