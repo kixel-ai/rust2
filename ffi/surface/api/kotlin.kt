@@ -1,99 +1,4 @@
-// FastNative.kt
-package dalvik.annotation.optimization
-@Retention(AnnotationRetention.BINARY) @Target(AnnotationTarget.FUNCTION) annotation class FastNative
-
 // api.kt
-fun interface Waker {
-	fun wake()
-}
-class Bytes private constructor(private val array: ByteArray?, private val direct: java.nio.ByteBuffer?, private val lent: _Native.__Lent?, private val offset: Int, val size: Int) {
-	constructor(bytes: ByteArray)
-	constructor(buffer: java.nio.ByteBuffer)
-	operator fun get(index: Int): Byte
-	fun slice(startIndex: Int, endIndex: Int = size): Bytes
-	fun copyInto(destination: ByteArray, destinationOffset: Int = 0, startIndex: Int = 0, endIndex: Int = size): ByteArray
-	fun copyInto(destination: java.nio.ByteBuffer, startIndex: Int = 0, endIndex: Int = size): java.nio.ByteBuffer
-	fun toByteArray(): ByteArray
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-}
-object Unsigned {
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Byte): UByte?
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Short): UShort?
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Int): UInt?
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Long): ULong?
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: UByte?): Byte
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: UShort?): Short
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: UInt?): Int
-	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: ULong?): Long
-}
-class Duration(@get:kotlin.jvm.JvmName("getSecs") val secs: ULong, @get:kotlin.jvm.JvmName("getNanos") val nanos: UInt = 0u) : kotlin.Comparable<Duration> {
-	constructor(duration: kotlin.time.Duration)
-	fun toKotlinDuration(): kotlin.time.Duration
-	override fun compareTo(other: Duration): Int
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-	companion object {
-		val ZERO = Duration(0u)
-		val MAX = Duration(ULong.MAX_VALUE, NANOS - 1u)
-	}
-}
-sealed interface IpAddr {
-	fun toInetAddress(): java.net.InetAddress
-	companion object {
-		@kotlin.jvm.JvmStatic fun of(address: java.net.InetAddress): IpAddr
-	}
-}
-@kotlin.jvm.JvmInline value class Ipv4Addr(val bits: UInt) : IpAddr {
-	constructor(octets: ByteArray)
-	constructor(a: UByte, b: UByte, c: UByte, d: UByte)
-	fun octets(): ByteArray
-	override fun toInetAddress(): java.net.InetAddress
-	override fun toString(): String
-}
-class Ipv6Addr internal constructor(internal val hi: Long, internal val lo: Long) : IpAddr {
-	constructor(octets: ByteArray)
-	constructor(address: java.net.Inet6Address)
-	fun octets(): ByteArray
-	override fun toInetAddress(): java.net.Inet6Address
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-}
-sealed interface SocketAddr {
-	val port: UShort
-	fun toInetSocketAddress(): java.net.InetSocketAddress
-	companion object {
-		@kotlin.jvm.JvmStatic fun of(address: java.net.InetSocketAddress): SocketAddr
-	}
-}
-@kotlin.jvm.JvmInline value class SocketAddrV4 private constructor(private val bits: Long) : SocketAddr {
-	constructor(ip: Ipv4Addr, port: UShort)
-	constructor(address: java.net.InetSocketAddress)
-	val ip: Ipv4Addr
-	override val port: UShort
-	override fun toInetSocketAddress(): java.net.InetSocketAddress
-	override fun toString(): String
-}
-class SocketAddrV6(val ip: Ipv6Addr, override val port: UShort, @get:kotlin.jvm.JvmName("getFlowinfo") val flowinfo: UInt = 0u, @get:kotlin.jvm.JvmName("getScopeId") val scopeId: UInt = 0u) : SocketAddr {
-	constructor(address: java.net.InetSocketAddress)
-	override fun toInetSocketAddress(): java.net.InetSocketAddress
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-}
-class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
-	constructor(bytes: ByteArray)
-	constructor(path: String)
-	fun toByteArray(): ByteArray
-	fun toText(): String
-	fun toPath(): java.nio.file.Path
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-}
-class Mut<T>(var value: T)
 enum class Bound {
 	UNBOUNDED,
 	INCLUDED,
@@ -113,7 +18,7 @@ class ArrayU8x4(bytes: ByteArray) {
 	override fun hashCode(): Int
 	override fun toString(): String
 }
-data class Parcel(val mark: api.Mark, val payload: api.Bytes)
+data class Parcel(val mark: api.Mark, val payload: rust2.std.Bytes)
 data class Weighted(@get:kotlin.jvm.JvmName("getScore-kotlin") val score: api.Score, @get:kotlin.jvm.JvmName("getWeight") val weight: kotlin.UInt) {
 	@kotlin.jvm.JvmName("total") fun total(): kotlin.ULong
 	companion object {}
@@ -125,7 +30,7 @@ data class Stamped(@get:kotlin.jvm.JvmName("getAt-kotlin") val at: api.Stamp, @g
 data class CancellationError(@get:kotlin.jvm.JvmName("getCode") val code: kotlin.UInt) {
 	companion object {}
 }
-data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val payload: api.Bytes) {
+data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val payload: rust2.std.Bytes) {
 	companion object {}
 }
 data class Hasher(@get:kotlin.jvm.JvmName("getSeed") val seed: kotlin.UByte) {
@@ -143,7 +48,7 @@ data class Point(val x: kotlin.Int, val y: kotlin.Int) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("getX_") fun getX(): kotlin.Int
 	}
 }
-data class Label(val name: kotlin.String, val at: api.Point?, val ttl: api.Duration?) {
+data class Label(val name: kotlin.String, val at: api.Point?, val ttl: rust2.std.Duration?) {
 	fun debug(): kotlin.String
 }
 data class Note(val text: kotlin.String?) {
@@ -263,7 +168,7 @@ class Rated internal constructor() {
 	fun doubled(): api.Score
 	fun take(): kotlin.Pair<api.Score, kotlin.ULong>
 	fun note(mark: api.Mark): kotlin.Pair<api.Score, kotlin.ULong>
-	fun absorb(other: api.Mut<api.Score>): kotlin.Triple<api.Score, kotlin.ULong, kotlin.ULong>
+	fun absorb(other: rust2.std.Mut<api.Score>): kotlin.Triple<api.Score, kotlin.ULong, kotlin.ULong>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("of-kotlin") fun of(count: kotlin.ULong): api.Score
 	}
@@ -374,7 +279,7 @@ data class PolarTurn(@get:kotlin.jvm.JvmName("getWhole") val whole: kotlin.UByte
 	fun debug(): kotlin.String
 	companion object {}
 }
-data class Peer(val addr: api.SocketAddr, val names: kotlin.collections.List<kotlin.String>) {
+data class Peer(val addr: rust2.std.SocketAddr, val names: kotlin.collections.List<kotlin.String>) {
 	fun debug(): kotlin.String
 	fun aliases(): kotlin.collections.List<kotlin.String>
 	fun next(name: kotlin.String): api.Peer
@@ -403,10 +308,10 @@ data class Measure(val value: kotlin.Double, val numbers: api.Numbers) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.Double, negative: kotlin.Boolean): api.Measure
 	}
 }
-data class LimitsBytes(val low: api.Bytes, val high: api.Bytes) {
+data class LimitsBytes(val low: rust2.std.Bytes, val high: rust2.std.Bytes) {
 	fun debug(): kotlin.String
 }
-data class LimitsDuration(val low: api.Duration, val high: api.Duration) {
+data class LimitsDuration(val low: rust2.std.Duration, val high: rust2.std.Duration) {
 	fun debug(): kotlin.String
 }
 data class Page(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.UInt) {
@@ -611,7 +516,7 @@ sealed class Clash {
 	data class Native(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UInt) : Clash() {
 		companion object {}
 	}
-	data class Bytes(val _0: api.Bytes) : Clash()
+	data class Bytes(val _0: rust2.std.Bytes) : Clash()
 	data object Any : Clash()
 	data object Unit : Clash()
 	data object Waker : Clash()
@@ -623,16 +528,16 @@ sealed class Clash {
 	data class Moment(val _0: api.Moment) : Clash()
 	fun debug(): kotlin.String
 	fun point(): api.Point?
-	fun bytes(): api.Bytes
+	fun bytes(): rust2.std.Bytes
 	@kotlin.jvm.JvmName("reading") fun reading(kotlin: kotlin.UInt): api.Reading
-	fun joined(lent: api.Bytes, owned: api.Bytes, maybe: api.Bytes?): api.Bytes
+	fun joined(lent: rust2.std.Bytes, owned: rust2.std.Bytes, maybe: rust2.std.Bytes?): rust2.std.Bytes
 	suspend fun tagged(tag: kotlin.String): kotlin.String
 	@kotlin.jvm.JvmName("stamp-kotlin") fun stamp(kotlin: kotlin.ULong): api.Stamp
 	@kotlin.jvm.JvmName("moment") fun moment(kotlin: kotlin.ULong): api.Moment
-	@kotlin.jvm.JvmName("describe") fun describe(text: kotlin.String, n: kotlin.UInt, shape: api.Shape, out: api.Mut<kotlin.UInt>): kotlin.String
+	@kotlin.jvm.JvmName("describe") fun describe(text: kotlin.String, n: kotlin.UInt, shape: api.Shape, out: rust2.std.Mut<kotlin.UInt>): kotlin.String
 	companion object {
 		@kotlin.jvm.JvmStatic fun of(value: kotlin.Double): api.Clash
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("listed") fun listed(java: kotlin.UIntArray, kotlin: api.Mut<kotlin.UInt>): kotlin.collections.List<kotlin.UIntArray>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("listed") fun listed(java: kotlin.UIntArray, kotlin: rust2.std.Mut<kotlin.UInt>): kotlin.collections.List<kotlin.UIntArray>
 		@kotlin.jvm.JvmStatic suspend fun after(first: suspend () -> kotlin.Unit, kotlin: kotlin.Double): api.Clash
 		@kotlin.jvm.JvmStatic fun at(api: api.Point): api.Clash
 	}
@@ -872,17 +777,17 @@ class Batch2 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	fun waker(): api.Waker
-	fun context(): api.Waker
+	fun waker(): rust2.std.Waker
+	fun context(): rust2.std.Waker
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(waker: api.Waker): api.Waiter
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(waker: rust2.std.Waker): api.Waiter
 		@kotlin.jvm.JvmStatic suspend fun pollFuture(future: suspend () -> kotlin.Unit)
 	}
 }
 class Feed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): api.Bytes?
-	fun asFlow(): kotlinx.coroutines.flow.Flow<api.Bytes>
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): rust2.std.Bytes?
+	fun asFlow(): kotlinx.coroutines.flow.Flow<rust2.std.Bytes>
 }
 class Countdown internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -981,7 +886,7 @@ class Buffer internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 class LocalWaiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(waker: api.Waker): api.LocalWaiter
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(waker: rust2.std.Waker): api.LocalWaiter
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("pollReady") suspend fun pollReady(n: kotlin.UInt): kotlin.UInt
 	}
 }
@@ -1055,9 +960,9 @@ class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 class Der internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	fun bytes(): api.Bytes
+	fun bytes(): rust2.std.Bytes
 	companion object {
-		@kotlin.jvm.JvmStatic fun fromSlice(bytes: api.Bytes): api.Der
+		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.Bytes): api.Der
 	}
 }
 class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -1084,7 +989,7 @@ class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun iter(): kotlin.collections.List<api.Point>
 	fun names(): kotlin.collections.List<kotlin.String>
 	fun beyond(x: kotlin.Int): kotlin.collections.List<api.Point>
-	fun bytes(): api.Bytes
+	fun bytes(): rust2.std.Bytes
 	fun drain(): kotlin.collections.List<api.Label>
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(points: kotlin.collections.List<api.Point>, names: kotlin.collections.List<kotlin.String>): api.Trail
@@ -1115,7 +1020,7 @@ class Holder internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	fun tagged(n: api.Mut<kotlin.UInt>, f: () -> kotlin.Int): kotlin.String
+	fun tagged(n: rust2.std.Mut<kotlin.UInt>, f: () -> kotlin.Int): kotlin.String
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tag
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tag
@@ -1254,19 +1159,19 @@ class Channel internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	override fun close()
 	fun clone(): api.Channel
 	fun clear()
-	fun send(payload: api.Bytes)
-	suspend fun recv(): api.Bytes
-	fun notify(waker: api.Waker)
-	suspend fun sendLater(payload: api.Bytes)
+	fun send(payload: rust2.std.Bytes)
+	suspend fun recv(): rust2.std.Bytes
+	fun notify(waker: rust2.std.Waker)
+	suspend fun sendLater(payload: rust2.std.Bytes)
 	suspend fun tagged(tag: kotlin.String): kotlin.String
 	@kotlin.jvm.JvmName("itemized") suspend fun itemized(items: kotlin.UIntArray?): kotlin.ULong
-	suspend fun pollTake(): api.Bytes
+	suspend fun pollTake(): rust2.std.Bytes
 	@kotlin.jvm.JvmName("pollMeasure") @kotlin.jvm.Throws(ErrorException::class) suspend fun pollMeasure(extra: kotlin.ULong): kotlin.ULong
-	fun listen(cx: api.Waker)
-	suspend fun recvSized(): kotlin.Pair<api.Bytes, kotlin.ULong>
-	@kotlin.jvm.Throws(ErrorException::class) suspend fun recvNonempty(): api.Bytes
+	fun listen(cx: rust2.std.Waker)
+	suspend fun recvSized(): kotlin.Pair<rust2.std.Bytes, kotlin.ULong>
+	@kotlin.jvm.Throws(ErrorException::class) suspend fun recvNonempty(): rust2.std.Bytes
 	fun feed(): api.Feed
-	fun sendFromThread(payload: api.Bytes)
+	fun sendFromThread(payload: rust2.std.Bytes)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Channel
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Channel
@@ -1317,11 +1222,11 @@ class Message internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun clone(): api.Message
 	@get:kotlin.jvm.JvmName("getStampGet") val stampGet: api.Stamp?
 	@kotlin.jvm.JvmName("stampSet") fun stampSet(value: api.Stamp?)
-	val payloadGet: api.Bytes
-	fun payloadSet(value: api.Bytes)
+	val payloadGet: rust2.std.Bytes
+	fun payloadSet(value: rust2.std.Bytes)
 	fun sent(): kotlin.Boolean
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(stamp: api.Stamp?, payload: api.Bytes): api.Message
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(stamp: api.Stamp?, payload: rust2.std.Bytes): api.Message
 	}
 }
 class Node internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -1517,7 +1422,7 @@ class ClashReader internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.Throws(ClashMalformedException::class) fun unreadByte()
 	@kotlin.jvm.JvmName("wait_") fun wait(ms: kotlin.ULong)
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(bytes: api.Bytes): api.ClashReader
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(bytes: rust2.std.Bytes): api.ClashReader
 	}
 }
 class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<ClashNotch> {
@@ -1681,9 +1586,9 @@ interface Sensor {
 	}
 }
 interface Scan {
-	fun scan(payload: api.Bytes, rest: api.Bytes?): kotlin.ULong
+	fun scan(payload: rust2.std.Bytes, rest: rust2.std.Bytes?): kotlin.ULong
 	interface Java {
-		fun scan(payload: api.Bytes, rest: api.Bytes?): kotlin.Long
+		fun scan(payload: rust2.std.Bytes, rest: rust2.std.Bytes?): kotlin.Long
 	}
 	companion object {
 		@kotlin.jvm.JvmStatic fun of(java: Java): Scan
@@ -1818,7 +1723,7 @@ fun marked(apiMarked: api.Mark): kotlin.ULong
 @kotlin.jvm.JvmName("reading") fun reading(n: kotlin.UInt): api.Reading?
 @kotlin.jvm.JvmName("readingDebug") fun readingDebug(n: kotlin.UInt): kotlin.String
 fun readingEcho(reading: api.Reading?): api.Reading?
-fun readingBump(reading: api.Mut<api.Reading?>)
+fun readingBump(reading: rust2.std.Mut<api.Reading?>)
 suspend fun afterCounter(counter: api.Counter, first: suspend () -> kotlin.Unit): kotlin.ULong
 fun advance(stage: api.Stage): api.Stage
 @kotlin.jvm.Throws(StringException::class) fun sameObject(a: kotlin.Any?, b: kotlin.Any?): kotlin.Boolean
@@ -1830,7 +1735,7 @@ fun only(counter: api.Counter): api.Tuple1<api.Counter>
 @kotlin.jvm.Throws(ErrorException::class) fun corner(unit: kotlin.Boolean): kotlin.Pair<kotlin.UInt, kotlin.UInt>
 suspend fun cornerLater(): kotlin.Pair<kotlin.UInt, kotlin.UInt>
 @kotlin.jvm.JvmName("spread") fun spread(n: kotlin.ULong): api.Tuple4<kotlin.UByte, kotlin.Short, kotlin.UInt, kotlin.ULong>?
-fun find(haystack: api.Bytes, needle: api.Bytes): kotlin.Pair<kotlin.ULong, kotlin.ULong>?
+fun find(haystack: rust2.std.Bytes, needle: rust2.std.Bytes): kotlin.Pair<kotlin.ULong, kotlin.ULong>?
 fun rows(points: kotlin.collections.List<api.Point>): kotlin.collections.List<kotlin.Triple<kotlin.String, api.Shape, api.Point>>
 @kotlin.jvm.Throws(StringException::class) fun port(text: kotlin.String): kotlin.UShort
 @kotlin.jvm.JvmName("span") fun span(start: kotlin.UInt, end: kotlin.UInt): kotlin.UInt
@@ -1838,8 +1743,8 @@ fun halves(span: api.Span): kotlin.Pair<kotlin.Pair<kotlin.UInt, kotlin.UInt>, k
 fun doubled(value: api.Tuple1<kotlin.UInt?>?): api.Tuple1<kotlin.UInt?>?
 fun title(formal: kotlin.Boolean): api.Tuple1<kotlin.String>?
 fun named(name: kotlin.String): api.Tuple1<kotlin.String>?
-fun lentBack(value: api.Tuple1<api.Bytes>): api.Tuple1<api.Bytes>
-fun boxedTuple(bytes: api.Bytes): api.Tuple1<api.Bytes>
+fun lentBack(value: api.Tuple1<rust2.std.Bytes>): api.Tuple1<rust2.std.Bytes>
+fun boxedTuple(bytes: rust2.std.Bytes): api.Tuple1<rust2.std.Bytes>
 fun swapped(pair: kotlin.Pair<kotlin.String, kotlin.UInt>): kotlin.Pair<kotlin.UInt, kotlin.String>
 fun lasting(draft: api.Draft): kotlin.Boolean
 fun stored(receipt: api.Receipt): kotlin.UInt
@@ -1873,11 +1778,11 @@ fun tickets(entries: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Tick
 @kotlin.jvm.JvmName("seat") fun seat(mark: api.Mark, row: kotlin.UInt): api.Seat
 fun admit(entry: api.Tuple4<api.Counter, api.Mark, api.Seat, api.Choice>): kotlin.ULong
 fun choose(choice: api.Choice): kotlin.ULong
-fun heft(marked: kotlin.Pair<api.Mark, api.Bytes>, lent: api.Parcel, moved: kotlin.Pair<api.Counter, api.Bytes>): kotlin.ULong
+fun heft(marked: kotlin.Pair<api.Mark, rust2.std.Bytes>, lent: api.Parcel, moved: kotlin.Pair<api.Counter, rust2.std.Bytes>): kotlin.ULong
 @kotlin.jvm.Throws(StringException::class) fun spend(e: api.Counter, it: api.Counter): kotlin.ULong
 fun isKept(status: api.Status): kotlin.Boolean
 @kotlin.jvm.Throws(StringException::class) fun attempt(check: () -> kotlin.Unit)
-@kotlin.jvm.JvmName("tail") @kotlin.jvm.Throws(IoErrorException::class) fun tail(file: java.nio.channels.SeekableByteChannel, len: kotlin.ULong): kotlin.Pair<api.Bytes, kotlin.ULong>
+@kotlin.jvm.JvmName("tail") @kotlin.jvm.Throws(IoErrorException::class) fun tail(file: java.nio.channels.SeekableByteChannel, len: kotlin.ULong): kotlin.Pair<rust2.std.Bytes, kotlin.ULong>
 @kotlin.jvm.JvmName("seekTo") @kotlin.jvm.Throws(IoErrorException::class) fun seekTo(file: java.nio.channels.SeekableByteChannel, at: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("halved") suspend fun halved(n: kotlin.UInt): kotlin.UInt?
 @kotlin.jvm.JvmName("yielded") suspend fun yielded(value: kotlin.UInt): kotlin.UInt
@@ -1897,10 +1802,10 @@ suspend fun consume(future: suspend () -> kotlin.Unit): kotlin.UInt
 fun shifted(moment: api.Moment, shift: (api.Moment) -> api.Moment): api.Moment
 fun jvmSum(field: api.JvmField, method: api.JvmStatic, opt: api.OptIn): kotlin.UInt
 @kotlin.jvm.JvmName("clockedAfter") fun clockedAfter(clocked: api.Clocked, ticks: kotlin.ULong): api.Clocked
-fun emit(log: api.Log, lines: api.Bytes): kotlin.UInt
+fun emit(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
 fun sensed(sensor: api.Sensor): kotlin.UInt
 @kotlin.jvm.JvmName("counted") @kotlin.jvm.Throws(ErrorException::class) suspend fun counted(n: kotlin.UInt, count: (kotlin.UInt) -> kotlin.Unit): kotlin.UInt
-fun filter(lines: api.Bytes, keep: (kotlin.UByte, kotlin.String) -> kotlin.Boolean): kotlin.UInt
+fun filter(lines: rust2.std.Bytes, keep: (kotlin.UByte, kotlin.String) -> kotlin.Boolean): kotlin.UInt
 suspend fun logLater(log: api.Log): kotlin.Boolean
 @kotlin.jvm.JvmName("logCounts") fun logCounts(log: api.Log, level: kotlin.UByte, counter: api.Counter, more: kotlin.collections.List<api.Counter>): kotlin.UInt
 fun onFirstThread(): kotlin.Boolean
@@ -1912,8 +1817,8 @@ suspend fun localAfter(): api.Local
 @kotlin.jvm.JvmName("localLater") suspend fun localLater(n: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("pollTripled") suspend fun pollTripled(n: kotlin.UInt): kotlin.UInt
 fun watch(gauge: api.Gauge, watch: (api.Gauge) -> kotlin.ULong): kotlin.ULong
-@kotlin.jvm.JvmName("tokenBytes") fun tokenBytes(id: kotlin.UInt, len: kotlin.UInt): api.Bytes
-@kotlin.jvm.JvmName("tokenSlice") fun tokenSlice(id: kotlin.UInt, len: kotlin.UInt, of: kotlin.UInt): api.Bytes
+@kotlin.jvm.JvmName("tokenBytes") fun tokenBytes(id: kotlin.UInt, len: kotlin.UInt): rust2.std.Bytes
+@kotlin.jvm.JvmName("tokenSlice") fun tokenSlice(id: kotlin.UInt, len: kotlin.UInt, of: kotlin.UInt): rust2.std.Bytes
 fun nextPacket(packet: api.Packet): api.Packet
 @kotlin.jvm.Throws(StringException::class) fun fingerprint(hex: kotlin.String): ArrayU8x4
 fun dropped(): kotlin.UInt
@@ -1923,11 +1828,11 @@ fun bumpBoth(a: api.Tally, b: api.Tally): kotlin.UInt
 @kotlin.jvm.JvmName("walk") fun walk(steps: kotlin.ULong, visit: (api.Cursor) -> kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("each") fun each(steps: kotlin.UInt, visit: (kotlin.UInt) -> kotlin.Unit): kotlin.UInt
 fun peek(tally: api.Tally, peek: (api.Tally) -> kotlin.UInt): kotlin.UInt
-fun len(payload: api.Bytes): kotlin.ULong
-fun hex(payload: api.Bytes): kotlin.String
-fun timedHex(payload: api.Bytes): kotlin.String
-fun sampleHex(sample: api.Bytes): kotlin.String
-fun queuedHex(queued: api.Bytes): kotlin.String
+fun len(payload: rust2.std.Bytes): kotlin.ULong
+fun hex(payload: rust2.std.Bytes): kotlin.String
+fun timedHex(payload: rust2.std.Bytes): kotlin.String
+fun sampleHex(sample: rust2.std.Bytes): kotlin.String
+fun queuedHex(queued: rust2.std.Bytes): kotlin.String
 fun tickName(tick: api.Label): kotlin.String
 fun rootedName(rooted: api.Label): kotlin.String
 fun storedText(stored: kotlin.String): kotlin.String
@@ -1968,29 +1873,29 @@ fun seedsCounterPolarPoint(from: api.PolarPoint): kotlin.ULong
 @kotlin.jvm.JvmName("wide") fun wide(value: kotlin.UInt): api.SlotU32
 fun host(url: api.Url): kotlin.String?
 @kotlin.jvm.Throws(StringException::class) fun resolve(base: api.Url, path: kotlin.String): api.Url
-fun ports(addrs: kotlin.collections.List<api.SocketAddr>): kotlin.UShortArray
-fun doubledTtl(ttl: api.Duration): api.Duration
-fun file(dir: api.PathBuf, name: kotlin.String): api.PathBuf
-fun stray(): api.PathBuf
-fun visitStray(visit: (api.PathBuf) -> kotlin.Unit)
+fun ports(addrs: kotlin.collections.List<rust2.std.SocketAddr>): kotlin.UShortArray
+fun doubledTtl(ttl: rust2.std.Duration): rust2.std.Duration
+fun file(dir: rust2.std.PathBuf, name: kotlin.String): rust2.std.PathBuf
+fun stray(): rust2.std.PathBuf
+fun visitStray(visit: (rust2.std.PathBuf) -> kotlin.Unit)
 fun nextChar(c: kotlin.Int): kotlin.Int?
-fun extended(duration: api.Duration, by: api.Duration): api.Duration?
-fun parents(paths: kotlin.collections.List<api.PathBuf>): kotlin.collections.List<api.PathBuf?>
+fun extended(duration: rust2.std.Duration, by: rust2.std.Duration): rust2.std.Duration?
+fun parents(paths: kotlin.collections.List<rust2.std.PathBuf>): kotlin.collections.List<rust2.std.PathBuf?>
 fun words(text: kotlin.String): kotlin.collections.List<kotlin.String>
 fun sentence(words: kotlin.collections.List<kotlin.String>?): kotlin.String
-@kotlin.jvm.JvmName("putNumber") fun putNumber(value: kotlin.UInt, buf: api.Mut<api.Bytes>)
-fun secondLater(w235: api.Duration): api.Duration
-@kotlin.jvm.Throws(ErrorException::class) fun digit(r: api.Mut<api.Bytes>): kotlin.UByte
-@kotlin.jvm.JvmName("pushCounted") fun pushCounted(entry: api.Mut<kotlin.Pair<api.Bytes, kotlin.UInt>>, byte: kotlin.UByte): kotlin.UInt
-fun nudge(point: api.Mut<api.Point>, by: kotlin.Int)
-fun nudgeBy(point: api.Mut<api.Point>, refusal: api.Refusal)
+@kotlin.jvm.JvmName("putNumber") fun putNumber(value: kotlin.UInt, buf: rust2.std.Mut<rust2.std.Bytes>)
+fun secondLater(w235: rust2.std.Duration): rust2.std.Duration
+@kotlin.jvm.Throws(ErrorException::class) fun digit(r: rust2.std.Mut<rust2.std.Bytes>): kotlin.UByte
+@kotlin.jvm.JvmName("pushCounted") fun pushCounted(entry: rust2.std.Mut<kotlin.Pair<rust2.std.Bytes, kotlin.UInt>>, byte: kotlin.UByte): kotlin.UInt
+fun nudge(point: rust2.std.Mut<api.Point>, by: kotlin.Int)
+fun nudgeBy(point: rust2.std.Mut<api.Point>, refusal: api.Refusal)
 fun secure(alpn: kotlin.String): api.TlsConfig
 fun alpn(config: api.TlsConfig): kotlin.String
 fun alpnLent(config: api.TlsConfig): kotlin.String
-fun certify(der: api.Bytes): api.TlsCert
-suspend fun byteLen(bytes: api.Bytes): kotlin.ULong
+fun certify(der: rust2.std.Bytes): api.TlsCert
+suspend fun byteLen(bytes: rust2.std.Bytes): kotlin.ULong
 fun certLen(cert: api.TlsCert): kotlin.ULong
-fun certDer(cert: api.TlsCert): api.Bytes
+fun certDer(cert: api.TlsCert): rust2.std.Bytes
 fun chainLen(chain: kotlin.collections.List<api.TlsCert>): kotlin.ULong
 @kotlin.jvm.Throws(StringException::class) fun verify(cert: api.TlsCert): kotlin.UInt
 @kotlin.jvm.Throws(StringException::class) fun parseCert(text: kotlin.String): kotlin.UInt
@@ -2008,15 +1913,15 @@ fun unparsedMessage(error: api.StdNumParseIntError): kotlin.String
 fun unparsedKind(error: api.StdNumParseIntError): kotlin.String
 fun sumAll(items: kotlin.collections.List<kotlin.UInt>): kotlin.UInt
 fun weighAllCounter(items: kotlin.collections.List<api.Counter>): kotlin.ULong
-fun offeredLen(alpns: kotlin.collections.List<api.Bytes>): kotlin.ULong
+fun offeredLen(alpns: kotlin.collections.List<rust2.std.Bytes>): kotlin.ULong
 fun joinWords(words: kotlin.collections.List<kotlin.String>): kotlin.String
 @kotlin.jvm.JvmName("resume") @kotlin.jvm.Throws(StringException::class) fun resume(alpn: kotlin.String, seconds: kotlin.UInt): api.TlsSession
 fun either(text: kotlin.String?): kotlin.ULong
 suspend fun eitherLater(text: kotlin.String?): kotlin.ULong
-fun prefixed(payload: api.Bytes, prefix: api.Bytes?): api.Bytes
+fun prefixed(payload: rust2.std.Bytes, prefix: rust2.std.Bytes?): rust2.std.Bytes
 fun sumLists(a: kotlin.IntArray, b: kotlin.IntArray?, c: kotlin.IntArray?): kotlin.Int
 fun coordinates(point: api.Point?): kotlin.Int
-@kotlin.jvm.JvmName("chunks") fun chunks(bytes: api.Bytes, size: kotlin.ULong): kotlin.collections.List<api.Bytes>
+@kotlin.jvm.JvmName("chunks") fun chunks(bytes: rust2.std.Bytes, size: kotlin.ULong): kotlin.collections.List<rust2.std.Bytes>
 fun counters(names: kotlin.collections.List<kotlin.String>): kotlin.collections.List<api.Counter>
 fun worth(some: kotlin.collections.List<api.Counter>?, boxed: kotlin.collections.List<api.Counter>): kotlin.ULong
 fun heldCount(held: api.Tuple1<api.Counter>?): kotlin.ULong?
@@ -2028,34 +1933,34 @@ fun least(sets: kotlin.collections.List<kotlin.collections.List<kotlin.UInt>>): 
 fun splitLast(items: kotlin.IntArray): api.Tuple2<kotlin.IntArray, kotlin.UInt>
 @kotlin.jvm.JvmName("sumU32") fun sumU32(items: kotlin.UIntArray): kotlin.ULong
 fun doubledI64(items: kotlin.LongArray): kotlin.LongArray
-@kotlin.jvm.JvmName("visitChunks") fun visitChunks(payload: api.Bytes, size: kotlin.ULong, visit: (api.Bytes?) -> kotlin.ULong): kotlin.ULongArray
-fun scanned(scan: api.Scan, payload: api.Bytes): kotlin.ULong
+@kotlin.jvm.JvmName("visitChunks") fun visitChunks(payload: rust2.std.Bytes, size: kotlin.ULong, visit: (rust2.std.Bytes?) -> kotlin.ULong): kotlin.ULongArray
+fun scanned(scan: api.Scan, payload: rust2.std.Bytes): kotlin.ULong
 fun boxedFloats(items: kotlin.DoubleArray): kotlin.DoubleArray
 fun summed(points: kotlin.collections.List<api.Point>): api.Point
-fun breadth(limits: api.LimitsDuration): api.Duration
-fun byteLimits(low: api.Bytes, high: api.Bytes): api.LimitsBytes
-fun joined(parts: kotlin.collections.List<api.Bytes>): api.Bytes
+fun breadth(limits: api.LimitsDuration): rust2.std.Duration
+fun byteLimits(low: rust2.std.Bytes, high: rust2.std.Bytes): api.LimitsBytes
+fun joined(parts: kotlin.collections.List<rust2.std.Bytes>): rust2.std.Bytes
 fun firstOf(items: kotlin.collections.List<kotlin.String>): kotlin.String?
-fun readLen(reader: api.Bytes): kotlin.ULong
+fun readLen(reader: rust2.std.Bytes): kotlin.ULong
 fun longest(words: kotlin.collections.List<kotlin.String>): kotlin.ULong
 fun encode(value: api.Json): kotlin.String
 fun tagged(doc: api.Json, tag: kotlin.String): api.Json
 fun entries(entries: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>, tag: kotlin.String): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>
 fun sections(entries: kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>): kotlin.collections.List<kotlin.Pair<kotlin.String, api.Json>>
 fun now(): api.Instant
-fun later(at: api.Instant, by: api.Duration): api.Instant
-fun since(later: api.Instant, earlier: api.Instant): api.Duration
+fun later(at: api.Instant, by: rust2.std.Duration): api.Instant
+fun since(later: api.Instant, earlier: api.Instant): rust2.std.Duration
 fun hasInstant(at: api.Instant?): kotlin.Boolean
 fun louder(filter: api.Level?): api.Level?
 fun spell(filter: api.Level?): kotlin.String
 val GREETINGS: kotlin.collections.List<kotlin.String>
 val PRIMES: kotlin.UIntArray
 fun numbered(names: kotlin.collections.List<kotlin.String>): kotlin.collections.List<api.Counter>
-@kotlin.jvm.JvmName("nexts-kotlin") fun nexts(v4: api.SocketAddrV4, v6: api.SocketAddrV6): kotlin.Pair<api.SocketAddrV4, api.SocketAddrV6>
-@kotlin.jvm.JvmName("nextIps-kotlin") fun nextIps(v4: api.Ipv4Addr, v6: api.Ipv6Addr): kotlin.Pair<api.Ipv4Addr, api.Ipv6Addr>
-fun flip(ip: api.IpAddr): api.IpAddr
+@kotlin.jvm.JvmName("nexts-kotlin") fun nexts(v4: rust2.std.SocketAddrV4, v6: rust2.std.SocketAddrV6): kotlin.Pair<rust2.std.SocketAddrV4, rust2.std.SocketAddrV6>
+@kotlin.jvm.JvmName("nextIps-kotlin") fun nextIps(v4: rust2.std.Ipv4Addr, v6: rust2.std.Ipv6Addr): kotlin.Pair<rust2.std.Ipv4Addr, rust2.std.Ipv6Addr>
+fun flip(ip: rust2.std.IpAddr): rust2.std.IpAddr
 fun reasons(pairs: kotlin.collections.List<kotlin.Pair<api.Counter, api.Refusal>>, last: kotlin.Pair<api.Counter, api.Refusal>?): kotlin.String
-fun excuse(note: api.Bytes, entry: kotlin.Pair<api.Bytes, api.Refusal>): kotlin.ULong
+fun excuse(note: rust2.std.Bytes, entry: kotlin.Pair<rust2.std.Bytes, api.Refusal>): kotlin.ULong
 fun relay(log: api.Log, refusals: kotlin.collections.List<api.Refusal>): kotlin.UInt
 @kotlin.jvm.Throws(RefusalException::class) fun refuse(reason: kotlin.String): kotlin.UInt
 @kotlin.jvm.JvmName("jam") @kotlin.jvm.Throws(FaultException::class) fun jam(n: kotlin.UInt): kotlin.UInt
@@ -2075,29 +1980,29 @@ fun same(a: kotlin.Double, b: kotlin.Double): kotlin.Int
 fun errno(): kotlin.Int
 @kotlin.jvm.JvmName("assert_") fun assert(holds: kotlin.Boolean): kotlin.Boolean
 @kotlin.jvm.JvmName("offsetof") fun offsetof(field: kotlin.UByte): kotlin.UByte
-@kotlin.jvm.Throws(ErrorException::class) fun returnValues(point: api.Mut<api.Point>, fail: kotlin.Boolean): kotlin.Triple<kotlin.String, api.Tuple4<kotlin.UByte, kotlin.Short, kotlin.UInt, kotlin.ULong>?, kotlin.collections.List<api.Bytes>>
+@kotlin.jvm.Throws(ErrorException::class) fun returnValues(point: rust2.std.Mut<api.Point>, fail: kotlin.Boolean): kotlin.Triple<kotlin.String, api.Tuple4<kotlin.UByte, kotlin.Short, kotlin.UInt, kotlin.ULong>?, kotlin.collections.List<rust2.std.Bytes>>
 @kotlin.jvm.Throws(ErrorException::class) fun returnMoved(counter: api.Counter, fail: kotlin.Boolean): api.Counter
 fun nonZeros(): api.NonZeros
 fun describeNonZeros(nonZeros: api.NonZeros): kotlin.String
 @kotlin.jvm.JvmName("nextHop") fun nextHop(hop: kotlin.ULong?): kotlin.ULong?
 fun fartherHop(hops: api.PairNonZeroU16): kotlin.UShort
 fun wexitstatus(status: kotlin.Int): kotlin.Int
-fun sameDuration(v: api.Duration): api.Duration
+fun sameDuration(v: rust2.std.Duration): rust2.std.Duration
 @kotlin.jvm.JvmName("sameU64") fun sameU64(v: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("sameUsize") fun sameUsize(v: kotlin.ULong): kotlin.ULong
 fun sameIsize(v: kotlin.Long): kotlin.Long
 fun sameU128(v: java.math.BigInteger): java.math.BigInteger
 fun sameChar(v: kotlin.Int): kotlin.Int
 fun sameString(v: kotlin.String): kotlin.String
-fun samePath(v: api.PathBuf): api.PathBuf
-fun sameSocketAddr(v: api.SocketAddr): api.SocketAddr
-@kotlin.jvm.JvmName("sameSocketAddrV4-kotlin") fun sameSocketAddrV4(v: api.SocketAddrV4): api.SocketAddrV4
-fun sameSocketAddrV6(v: api.SocketAddrV6): api.SocketAddrV6
-fun sameIpAddr(v: api.IpAddr): api.IpAddr
+fun samePath(v: rust2.std.PathBuf): rust2.std.PathBuf
+fun sameSocketAddr(v: rust2.std.SocketAddr): rust2.std.SocketAddr
+@kotlin.jvm.JvmName("sameSocketAddrV4-kotlin") fun sameSocketAddrV4(v: rust2.std.SocketAddrV4): rust2.std.SocketAddrV4
+fun sameSocketAddrV6(v: rust2.std.SocketAddrV6): rust2.std.SocketAddrV6
+fun sameIpAddr(v: rust2.std.IpAddr): rust2.std.IpAddr
 fun unescaped(text: kotlin.String): kotlin.String
 suspend fun unescapedLater(text: kotlin.String): kotlin.String
 suspend fun unescapedMaybe(text: kotlin.String?): kotlin.String?
-fun unzeroed(bytes: api.Bytes): api.Bytes
+fun unzeroed(bytes: rust2.std.Bytes): rust2.std.Bytes
 @kotlin.jvm.JvmName("deprecated") fun deprecated(note: kotlin.UByte): kotlin.UByte
 @kotlin.jvm.JvmName("deprecated_") fun deprecated_(note: kotlin.UByte): kotlin.UByte
 @kotlin.jvm.JvmName("all") fun all(note: kotlin.UByte): kotlin.UByte
@@ -2110,7 +2015,7 @@ fun unwound(): kotlin.UInt
 fun measured(f: () -> kotlin.ULong): kotlin.ULong
 fun negated(f: () -> kotlin.Long): kotlin.Long
 fun lettered(f: () -> kotlin.Int): kotlin.Int
-fun bumped(n: api.Mut<kotlin.UInt>, f: () -> kotlin.Int): kotlin.Int
+fun bumped(n: rust2.std.Mut<kotlin.UInt>, f: () -> kotlin.Int): kotlin.Int
 fun stretched(stretch: api.Stretch): kotlin.ULong
 @kotlin.jvm.JvmName("crowded-kotlin") fun crowded(reading: api.Reading, a: api.Stamp, b: api.Stamp, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("crammed") fun crammed(a: api.Moment, b: api.Moment, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong, n119: kotlin.ULong, n120: kotlin.ULong, n121: kotlin.ULong, n122: kotlin.ULong, n123: kotlin.ULong): kotlin.ULong
@@ -2138,10 +2043,10 @@ fun clashLend(): kotlin.UInt
 fun clashNested(a: kotlin.Pair<kotlin.Pair<kotlin.UByte, kotlin.UShort>, kotlin.UInt>?, b: api.Tuple1<kotlin.Triple<kotlin.UByte, kotlin.UShort, kotlin.UInt>>?): kotlin.UInt
 fun clashAudioEncoderFinish(): kotlin.UByte
 fun clashAudioEncoderFinish_(): kotlin.UByte
-fun emitFromThread(log: api.Log, lines: api.Bytes): kotlin.UInt
-suspend fun emitLater(log: api.Log, lines: api.Bytes): kotlin.UInt
+fun emitFromThread(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
+suspend fun emitLater(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
 suspend fun logOnDrop(log: api.Log)
-fun logWaker(log: api.Log): api.Waker
+fun logWaker(log: api.Log): rust2.std.Waker
 fun hook(f: () -> kotlin.Unit)
 fun unhook()
 interface StartSeekable {
@@ -2150,3 +2055,121 @@ interface StartSeekable {
 		@kotlin.jvm.Throws(java.io.IOException::class) fun seekStart(offset: Long): Long
 	}
 }
+
+// rust2/std/FastNative.kt
+package dalvik.annotation.optimization
+@Retention(AnnotationRetention.BINARY) @Target(AnnotationTarget.FUNCTION) annotation class FastNative
+
+// rust2/std/std.kt
+@kotlin.jvm.JvmField val ABI: Int
+@kotlin.RequiresOptIn("only rust2's generated bindings use this, which changes with rust2-std's ABI", kotlin.RequiresOptIn.Level.ERROR) @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY) @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CLASS, kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY)
+annotation class RuntimeApi
+fun interface Waker {
+	fun wake()
+}
+class Mut<T>(var value: T)
+class Bytes private constructor(private val array: ByteArray?, private val direct: java.nio.ByteBuffer?, private val lent: Lent?, private val offset: Int, val size: Int) {
+	constructor(bytes: ByteArray)
+	constructor(buffer: java.nio.ByteBuffer)
+	operator fun get(index: Int): Byte
+	fun slice(startIndex: Int, endIndex: Int = size): Bytes
+	fun copyInto(destination: ByteArray, destinationOffset: Int = 0, startIndex: Int = 0, endIndex: Int = size): ByteArray
+	fun copyInto(destination: java.nio.ByteBuffer, startIndex: Int = 0, endIndex: Int = size): java.nio.ByteBuffer
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val held: Any?
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val owner: Long
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val start: Int
+	fun toByteArray(): ByteArray
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	companion object {
+		@RuntimeApi const val DIRECT: Long
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun lent(owner: Long, lender: Long, size: Int): Bytes
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun natives(): java.lang.Class<*>
+	}
+}
+
+// rust2/std/types.kt
+object Unsigned {
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Byte): UByte?
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Short): UShort?
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Int): UInt?
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("box") fun box(bits: Long): ULong?
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: UByte?): Byte
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: UShort?): Short
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: UInt?): Int
+	@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("bits") fun bits(value: ULong?): Long
+}
+class Duration(@get:kotlin.jvm.JvmName("getSecs") val secs: ULong, @get:kotlin.jvm.JvmName("getNanos") val nanos: UInt = 0u) : kotlin.Comparable<Duration> {
+	constructor(duration: kotlin.time.Duration)
+	fun toKotlinDuration(): kotlin.time.Duration
+	override fun compareTo(other: Duration): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	companion object {
+		val ZERO = Duration(0u)
+		val MAX = Duration(ULong.MAX_VALUE, NANOS - 1u)
+	}
+}
+sealed interface IpAddr {
+	fun toInetAddress(): java.net.InetAddress
+	companion object {
+		@kotlin.jvm.JvmStatic fun of(address: java.net.InetAddress): IpAddr
+	}
+}
+@kotlin.jvm.JvmInline value class Ipv4Addr(val bits: UInt) : IpAddr {
+	constructor(octets: ByteArray)
+	constructor(a: UByte, b: UByte, c: UByte, d: UByte)
+	fun octets(): ByteArray
+	override fun toInetAddress(): java.net.InetAddress
+	override fun toString(): String
+}
+class Ipv6Addr private constructor(@RuntimeApi @get:kotlin.jvm.JvmSynthetic val hi: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val lo: Long) : IpAddr {
+	constructor(octets: ByteArray)
+	constructor(address: java.net.Inet6Address)
+	fun octets(): ByteArray
+	override fun toInetAddress(): java.net.Inet6Address
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	companion object {
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(hi: Long, lo: Long): Ipv6Addr
+	}
+}
+sealed interface SocketAddr {
+	val port: UShort
+	fun toInetSocketAddress(): java.net.InetSocketAddress
+	companion object {
+		@kotlin.jvm.JvmStatic fun of(address: java.net.InetSocketAddress): SocketAddr
+	}
+}
+@kotlin.jvm.JvmInline value class SocketAddrV4 private constructor(private val bits: Long) : SocketAddr {
+	constructor(ip: Ipv4Addr, port: UShort)
+	constructor(address: java.net.InetSocketAddress)
+	val ip: Ipv4Addr
+	override val port: UShort
+	override fun toInetSocketAddress(): java.net.InetSocketAddress
+	override fun toString(): String
+}
+class SocketAddrV6(val ip: Ipv6Addr, override val port: UShort, @get:kotlin.jvm.JvmName("getFlowinfo") val flowinfo: UInt = 0u, @get:kotlin.jvm.JvmName("getScopeId") val scopeId: UInt = 0u) : SocketAddr {
+	constructor(address: java.net.InetSocketAddress)
+	override fun toInetSocketAddress(): java.net.InetSocketAddress
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+}
+class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
+	constructor(bytes: ByteArray)
+	constructor(path: String)
+	fun toByteArray(): ByteArray
+	fun toText(): String
+	fun toPath(): java.nio.file.Path
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	companion object {
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(bytes: ByteArray): PathBuf
+	}
+}
+@RuntimeApi @kotlin.jvm.JvmSynthetic fun _utf8(text: String): ByteArray

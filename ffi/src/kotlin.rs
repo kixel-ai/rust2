@@ -124,16 +124,9 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	let p = &abi.prefix;
 	let mut hasher = StableHasher::new();
 	hasher.write_u64(contract);
-	for part in [
-		&g.types,
-		&g.top,
-		&g.natives,
-		&g.glue,
-		RUNTIME,
-		GLUE_RUNTIME,
-	]
-	.into_iter()
-	.chain(STD.iter().map(|(_, source)| *source))
+	for part in [&g.types, &g.top, &g.natives, &g.glue, RUNTIME, GLUE_RUNTIME]
+		.into_iter()
+		.chain(STD.iter().map(|(_, source)| *source))
 	{
 		hasher.write(part.as_bytes());
 	}

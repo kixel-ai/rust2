@@ -1012,11 +1012,13 @@ class Std(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
-                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                         "ffi/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "LICENSE-APACHE", "LICENSE-MIT"):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
+            kotlin = root / "ffi/runtime/types.kt"
             version = package.std_version("c")
+            both = {"c": version, "kotlin": package.std_version("kotlin")}
             abi, patch = package.std_parts("c", version)
 
             def git(*args):
@@ -1026,28 +1028,32 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
+                     "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files)):
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                self.assertEqual(package.std_check("HEAD"), both)
                 # Bytes, so a Windows checkout's line endings stay as they are.
-                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                for changed, name, language in ((header, "include/rust2/std.h", "c"), (kotlin, "rust2/std/types.kt", "kotlin"),
+                                                (license, "LICENSE-MIT", "c")):
                     original = changed.read_bytes()
                     changed.write_bytes(original + b"\n")
-                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                    with self.assertRaisesRegex(SystemExit, rf"{language} std package changes since HEAD \([^)]*{name}[^)]*\) "
+                                                            "under its version there"):
                         package.std_check("HEAD")
-                    self.assertEqual(package.std_check(), {"c": version})
+                    self.assertEqual(package.std_check(), both)
                     changed.write_bytes(original)
-                # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
-                original = license.read_bytes()
-                license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
-                license.write_bytes(original)
+                # A checkout with `core.autocrlf` gives CRLF files, which ship as git holds them.
+                for changed in (license, kotlin):
+                    original = changed.read_bytes()
+                    changed.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                    self.assertEqual(package.std_check("HEAD"), both)
+                    changed.write_bytes(original)
                 header.write_bytes(header.read_bytes() + b"\n")
-                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
-                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
+                versions.write_text(json.dumps({**both, "c": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD"), {**both, "c": f"0.{abi}.{patch + 1}"})
                 git("commit", "-qam", "next")
-                versions.write_text(json.dumps({"c": version}))
+                versions.write_text(json.dumps(both))
                 with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
                     package.std_check("HEAD")
 
@@ -1070,6 +1076,66 @@ class Std(unittest.TestCase):
             with mock.patch.object(package, "output", return_value=found):
                 with self.assertRaisesRegex(SystemExit, "has released no C std package"):
                     package.std_published("kixel-ai/rust2")
+
+    def test_the_kotlin_package_declares_the_abi(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "std.kt"
+            source.write_text("val ABI: Int = 999\n")
+            files = {**package.STD_FILES, "kotlin": {**package.STD_FILES["kotlin"], "rust2/std/std.kt": source}}
+            with mock.patch.object(package, "STD_FILES", files):
+                with self.assertRaisesRegex(SystemExit, "declares no ABI"):
+                    package.std_version("kotlin")
+
+    def test_the_kotlin_package_checks_as_its_sources(self):
+        version = package.std_version("kotlin")
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = package.std_kotlin(Path(tmp))
+            again = package.std_kotlin(Path(tmp) / "again")
+            self.assertEqual(jar.read_bytes(), again.read_bytes())
+            self.assertEqual(jar.name, f"rust2-std-{version}-sources.jar")
+            with zipfile.ZipFile(jar) as archive:
+                self.assertEqual(archive.namelist(), ["rust2/std/std.kt", "rust2/std/types.kt", "META-INF/LICENSE-APACHE",
+                                                      "META-INF/LICENSE-MIT"])
+                self.assertEqual(archive.read("rust2/std/std.kt"),
+                                 package.STD_FILES["kotlin"]["rust2/std/std.kt"].read_bytes().replace(b"\r\n", b"\n"))
+
+    def test_the_kotlin_pom_states_what_central_requires(self):
+        version = package.std_version("kotlin")
+        root = xml.etree.ElementTree.fromstring(package.std_kotlin_pom(version))
+        ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+        get = lambda path: [e.text for e in root.findall(path, ns)]  # noqa: E731
+        self.assertEqual(get("m:groupId") + get("m:artifactId") + get("m:version") + get("m:packaging"),
+                         ["ai.kixel", "rust2-std", version, "jar"])
+        for field in ("m:name", "m:description", "m:url", "m:licenses/m:license/m:name", "m:developers/m:developer/m:name",
+                      "m:scm/m:connection"):
+            self.assertTrue(get(field) and all(get(field)), field)
+        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib"])
+        metadata = xml.etree.ElementTree.fromstring(package.maven_metadata("ai.kixel", "rust2-std", version))
+        self.assertEqual([e.text for e in metadata.findall("versioning/versions/version")], [version])
+
+    def test_std_yml_publishes_only_a_kotlin_version_central_lacks(self):
+        version = package.std_version("kotlin")
+        for served, state in ((None, "new"), (b"<project/>", "published")):
+            with mock.patch.object(package, "fetch_found", return_value=served) as fetched:
+                self.assertEqual(package.std_central(), state)
+            self.assertEqual(fetched.call_args.args[0],
+                             f"{package.CENTRAL}/ai/kixel/rust2-std/{version}/rust2-std-{version}.pom")
+
+    def test_a_tagged_build_needs_a_kotlin_package_on_central_in_its_range(self):
+        version = package.std_version("kotlin")
+        abi, patch = package.std_parts("kotlin", version)
+
+        def metadata(*versions):
+            return ("<metadata><versioning><versions>" + "".join(f"<version>{v}</version>" for v in versions)
+                    + "</versions></versioning></metadata>").encode()
+
+        for served, found in ((metadata(version), version), (metadata(version, f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
+            with mock.patch.object(package, "fetch_found", return_value=served):
+                self.assertEqual(package.std_central_published(), f"ai.kixel:rust2-std:{found} on Central")
+        for served in (None, metadata(f"0.{abi + 1}.0"), *([metadata(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "fetch_found", return_value=served):
+                with self.assertRaisesRegex(SystemExit, "Central serves no ai.kixel:rust2-std"):
+                    package.std_central_published()
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1782,10 +1848,15 @@ class Maven(unittest.TestCase):
         self.assertEqual(get("m:developers/m:developer/m:name"), ["Luke Curley", "Someone"])
         self.assertEqual(get("m:developers/m:developer/m:email"), ["kixelated@gmail.com"])
         self.assertEqual(get("m:scm/m:connection"), ["scm:git:https://github.com/moq-dev/moq.git"])
-        # XZ for Java at run time only, which Maven resolves on the JVM alone, as it reads no .module.
-        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
-        self.assertEqual(get("m:dependencies/m:dependency/m:version"), [f"{package.KOTLIN_API}.0", "1.10.2", package.XZ_JAVA[2]])
-        self.assertEqual(get("m:dependencies/m:dependency/m:scope"), ["compile", "compile", "runtime"])
+        # XZ for Java at run time only, which Maven resolves on the JVM alone, as it reads no .module,
+        # and rust2-std's Kotlin types from this checkout's version to its ABI's next.
+        low, high = package.std_requirement(package.std_version("kotlin"))
+        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"),
+                         ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std", "xz"])
+        self.assertEqual(get("m:dependencies/m:dependency/m:groupId")[2], "ai.kixel")
+        self.assertEqual(get("m:dependencies/m:dependency/m:version"),
+                         [f"{package.KOTLIN_API}.0", "1.10.2", f"[{low},{high})", package.XZ_JAVA[2]])
+        self.assertEqual(get("m:dependencies/m:dependency/m:scope"), ["compile", "compile", "compile", "runtime"])
 
     def test_pom_derives_or_refuses_the_rest(self):
         # No authors: the repository's owner, who publishes it.
@@ -1821,9 +1892,12 @@ class Maven(unittest.TestCase):
         # XZ for Java decompresses the jar's libraries on the JVM, so Android, whose AAR's are
         # uncompressed, and compiling against the jar never pull it.
         modules = {v["name"]: [d["module"] for d in v.get("dependencies", [])] for v in module["variants"]}
-        self.assertEqual(modules["jvmRuntimeElements"], ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
+        self.assertEqual(modules["jvmRuntimeElements"], ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std", "xz"])
         for variant in ("jvmApiElements", "androidApiElements", "androidRuntimeElements"):
-            self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core"], variant)
+            self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std"], variant)
+        low, high = package.std_requirement(package.std_version("kotlin"))
+        std = next(d for d in jar["dependencies"] if d["module"] == "rust2-std")
+        self.assertEqual(std, {"group": "ai.kixel", "module": "rust2-std", "version": {"requires": f"[{low},{high})"}})
         self.assertEqual(jar["attributes"]["org.jetbrains.kotlin.platform.type"], "jvm")
 
     def test_android_symbols_zip_holds_each_abi_as_play_takes_it(self):

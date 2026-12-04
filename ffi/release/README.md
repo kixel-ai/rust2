@@ -324,8 +324,8 @@ the builder unpacks over its checkout before reading the checks.
     attributes Kotlin Multiplatform publishes them with, so an app names one dependency
     either way; the POM with the crate's name, Cargo's description, homepage or else repository, each of its license's
     alternatives, its authors or else its repository's owner, and source control, each a
-    field whose absence fails the build, and the Kotlin standard library and
-    kotlinx-coroutines as dependencies, with XZ for Java (`org.tukaani:xz`) at run time,
+    field whose absence fails the build, and the Kotlin standard library,
+    kotlinx-coroutines, and the [Kotlin std package](#std-packages) as dependencies, with XZ for Java (`org.tukaani:xz`) at run time,
     which the module metadata gives the JVM's runtime variant alone, so Android never pulls it; a sources jar, a javadoc jar pointing at it, as the
     KDoc an IDE shows is the sources'; a CycloneDX SBOM of the JNI build's crates; and each
     file's MD5 and SHA-1. The caller's release signs each and uploads the bundle.
@@ -434,21 +434,28 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A
-  language's package goes where its exports' packages are found.
+  language's package goes where its exports' packages are found. The Kotlin package's
+  classes, which a newer kotlinc compiles to other bytes, are compiled and published only for
+  a version Central does not serve yet (`package.py std --central`), so its sources stand for
+  it in `--check`.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
-  (`package.py std --published`), since its publish may still be queued, or have failed.
+  (`package.py std --published`, and `--central-published` for the Kotlin package beside the
+  Maven repository), since its publish may still be queued, or have failed.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C consumer installs the archive
-  `package.py std` writes beside the export's, and the export writes the runtime's headers
+  `package.py std` writes beside the export's, the JVM and Android consumers resolve the
+  Kotlin package from the Maven repository `package.py std --maven` writes, the export writes the runtime's headers
   under `include/rust2/` for rust2's tests and for the packages that carry them until their
-  language has a std package (Swift, Go, React Native).
+  language has a std package (Swift, Go, React Native), and writes the `rust2.std` sources
+  under `kotlin/rust2/std/` for rust2's tests and a build from source.
 
 | Language | Package | Where |
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
+| Kotlin | the package `rust2.std`: `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values, whose native methods each export's library registers | `ai.kixel:rust2-std` on Maven Central, a jar for the JVM and Android, with sources and javadoc jars |
 
 ## Sizes
 

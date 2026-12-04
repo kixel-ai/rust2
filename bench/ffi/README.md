@@ -404,12 +404,12 @@ Marking the handle call and the getter too, by hand, on API 35 (3 rounds), cost 
 take. moq's export has 200 leaves, the api fixture's 17. Registration covers only those:
 registering all of moq's 6,455 native methods would scan the class's methods once each, and
 R8 strips the natives nothing calls, which `RegisterNatives` would then refuse, so the
-generated rules keep each `@FastNative` method instead. `kotlin/FastNative.kt` declares
+generated rules keep each `@FastNative` method instead. `kotlin/rust2/std/FastNative.kt` declares
 the annotation, which Android's SDK makes public only from API 34, for the JVM and older
 SDKs. Compiled as a program class, R8 keeps it on the methods only by the rule naming it;
 against android.jar's own class, R8 keeps it with no rule, so a build against SDK 34 or
-later leaves the file out, as one of two exports in an app must, since D8 refuses a class
-defined twice. Only leaves whose `eq` and `hash` walk no value of a caller's size are
+later leaves the file out, and a build from source of two exports in an app compiles one
+copy, since D8 refuses a class defined twice. Only leaves whose `eq` and `hash` walk no value of a caller's size are
 marked, as Dart's leaf calls are.
 
 `just ffi android` passes, with these rules, on API 24 (Android 7, which ignores the

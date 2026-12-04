@@ -6,7 +6,8 @@ name: rust2-std
 # export's package of the language requires at least (ffi/release/README.md, "std packages").
 # Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io
 # trusts this workflow in the `release` environment, which only main may deploy to, as the
-# crate's trusted publisher, so no token is stored. ffi/release/std.py refuses a version
+# crate's trusted publisher, so no token is stored; Maven Central, which has no trusted
+# publishing, takes the environment's Portal token and signing key. ffi/release/std.py refuses a version
 # crates.io holds with other contents, and a change to abi.txt within one ABI number; `just ci`
 # runs it too, so main never holds such a version, and `package.py std --check` does the same
 # for each package's files. A package job skips a version already published. If publishing
@@ -99,7 +100,65 @@ jobs:
             fi
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
           fi
-          archive=$(python -I ffi/release/package.py std --out dist)
+          archive=$(python -I ffi/release/package.py std --language c --out dist)
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std for C and C++ $version" --latest=false \
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
+
+  # Kotlin: the classes of the package rust2.std, as ai.kixel:rust2-std on Maven Central, at the
+  # Kotlin package's own version, which every export's Maven package requires at least. A
+  # version Central serves is never rebuilt, as a newer kotlinc would compile other bytes;
+  # central.sh signs and publishes the rest, and fails on a file Central serves with other
+  # bytes, as a published version never changes.
+  kotlin:
+    name: Publish rust2-std for Kotlin
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Check
+        id: check
+        run: |
+          state=$(python -I ffi/release/package.py std --central)
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+      # What compiles the classes: the SDK's android.jar and kotlinc, pinned as bindings.yml's.
+      - name: Kotlin tools
+        if: steps.check.outputs.state == 'new'
+        env:
+          KOTLIN: 2.4.21
+          KOTLIN_SHA256: 7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd
+          # kotlin-compiler-$KOTLIN.zip's id: gh api repos/JetBrains/kotlin/releases/tags/v$KOTLIN
+          KOTLIN_ASSET: 621287401
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" > /dev/null
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 5 --retry-all-errors -o kotlin.zip -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/octet-stream" "https://api.github.com/repos/JetBrains/kotlin/releases/assets/$KOTLIN_ASSET"
+          printf '%s  kotlin.zip\n' "$KOTLIN_SHA256" | sha256sum --check --strict
+          unzip -q kotlin.zip
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Publish
+        if: steps.check.outputs.state == 'new'
+        env:
+          USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          repo=$(python -I ffi/release/package.py std --maven dist/maven)
+          ffi/release/central.sh publish "$repo"

@@ -242,7 +242,7 @@ runtime is small next to a binding: `rt.kt` is 43 KB of net's 1,137 KB `moqnet.k
 | language | package | holds |
 |---|---|---|
 | web, Node, React Native | `@rust2/rs` | `rt.ts`'s `Bytes`, `Duration`, `U128`, `NonZero`, status and future helpers; the Node and JSI loaders stay per family |
-| Kotlin | Maven `rs` | `rt.kt` and `types.kt`; `FastNative.kt` only in raw-source builds, from this one package, as `ffi/release/package.py` already leaves it out of the AAR built against `android.jar` |
+| Kotlin | Maven `ai.kixel:rust2-std`, package `rust2.std` | `types.kt`, `Bytes`, `Waker`, `Mut`, and `Unsigned`, whose natives each family's library registers; `FastNative.kt` only in raw-source builds, as `ffi/release/package.py` already leaves it out of the AAR built against `android.jar`. The codec, handles, and loader of `rt.kt` stay per family |
 | Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `std.h`'s types alone |
 | Python | `rust2_rs` | `rt.py` and `native.py`'s types; the CPython extension stays per family |
 | Go | `rt` | `rt.go`'s pure Go types; the cgo calls and the `#cgo LDFLAGS` linking the archive stay in the family's module |

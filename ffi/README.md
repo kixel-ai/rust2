@@ -860,11 +860,11 @@ Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field
 `equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
 caller sets ([`Abi::leaf`](src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
-method by its name only from Android 12, and the rules keep each. `FastNative.kt`
+method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK
 below API 34, where it became public. An Android build against SDK 34 or later leaves the
-file out, as android.jar's own class serves, and so does every build after its first of
-two exports in one app, whose two copies D8 refuses as one class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
+file out, as android.jar's own class serves, and a build from source of two exports in one
+app compiles one copy of `rust2/std/`, as D8 refuses a class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
 in as a `ByteArray`, bytes returned as their owner, a block of numbers as its primitive
 array, and anything else encoded into a `ByteArray` as its C struct holds it. A record a
 call takes or returns directly, or in an `Option`, crosses as its scalars, a nested
@@ -938,6 +938,16 @@ the rest cross encoded.
   self` method, a field's setter included, returns the value as the call left it,
   `x = x.add(o)`, and beside Rust's own return, a `Pair`, or each element of its tuple,
   `val (y, n) = x.take()`.
+- **Shared types.** `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values below are the
+  `rust2.std` package's, which every export's file imports, so two exports in one app agree
+  on them: one export takes the `Bytes` another returned. Each export writes its sources
+  under `kotlin/rust2/std/`, and its Maven package requires the published one,
+  `ai.kixel:rust2-std`. `_Native`'s first call registers the native methods a `Bytes` reads
+  Rust's buffer through, alike from every export's library, as each reads through the
+  buffer's owner, and frees a lent one through the library that lent it, whose budget below
+  it counts against. `_Native` refuses to load beside a package of another std ABI, its
+  `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
+  `rust2.std.RuntimeApi` and hidden from Java.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
   into a buffer Rust takes, at a call's top level or in a record; those Rust lends a
@@ -953,8 +963,8 @@ the rest cross encoded.
   a `MediaCodec` input's. Up to 1 KiB are copied, which costs less than the GC's cleanup;
   longer ones stay in Rust's buffer, each read a JNI call that passes the buffer's owner,
   which JNI keeps reachable until the call returns, and are freed once the GC finds no
-  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so at most
-  64 MiB are lent at once, freed or not; past that, longer ones are copied too, and that
+  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so each
+  library lends at most 64 MiB at once, freed or not; past that, longer ones are copied too, and that
   garbage in Kotlin's heap runs the GC, which frees them. On ART, which puts each copy of
   12 KiB or more in its large-object space at several times a lend's cost, Rust asks the
   GC to collect, from a thread of its own, once 32 MiB are lent, and again only after
@@ -1831,7 +1841,9 @@ names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
 agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
+include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
+Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
+[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 [`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs),
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's

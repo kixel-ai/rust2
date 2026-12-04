@@ -30,7 +30,9 @@ import tarfile
 import tempfile
 import time
 import tomllib
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 import zipfile
 import zlib
@@ -1160,7 +1162,12 @@ def cps(info, files, natives):
 # std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
 # (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
-STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
+STD_FILES = {
+    "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
+    # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
+    "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
+}
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 
 
@@ -1183,9 +1190,17 @@ def std_parts(language, version):
 def std_version(language="c"):
     """The version of `language`'s std package in this checkout, which its exports' packages
     require at least, once it is on the line of the std ABI its files declare."""
-    version = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))[language]
+    versions = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))
+    if language not in versions:
+        raise SystemExit(f"{STD_VERSIONS} holds no version of the {language} std package")
+    version = versions[language]
     abi, _ = std_parts(language, version)
     declared = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+    if language == "kotlin":
+        source = STD_FILES["kotlin"]["rust2/std/std.kt"]
+        found = re.search(r"^val ABI: Int = ([0-9]+)$", source.read_text(encoding="utf-8"), re.M)
+        if found is None or int(found.group(1)) != declared:
+            raise SystemExit(f"{source} declares no ABI = {declared}, the std ABI std.h declares")
     if abi != declared:
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
                          f"0.{declared}.x: set it in {STD_VERSIONS}")
@@ -1203,28 +1218,33 @@ def std_check(base=None):
     found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
                            capture_output=True)
     before = json.loads(found.stdout) if found.returncode == 0 else {}
+    unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
     for language in STD_FILES:
-        if language not in before:
-            continue
-        version, previous = versions[language], before[language]
-        if std_parts(language, version) < std_parts(language, previous):
-            raise SystemExit(f"the {language} std package's version, {version}, is older than {previous} at {base}")
-        if version != previous:
-            continue
-        with tempfile.TemporaryDirectory() as tmp:
-            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
-            if ours.read_bytes() != theirs.read_bytes():
-                changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
+        if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
+            raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
+                             f"{before[language]} at {base}")
+    if not unchanged:
+        return versions
+    with tempfile.TemporaryDirectory() as tmp:
+        theirs = std_built_at(base, Path(tmp))
+        for language in unchanged:
+            ours = STD_PACKAGES[language](Path(tmp) / "ours")
+            if language not in theirs:
+                raise SystemExit(f"the builder at {base} writes no {language} std package, whose version there is "
+                                 f"{versions[language]}")
+            if ours.read_bytes() != theirs[language].read_bytes():
+                changed = sorted(path for path, (a, b) in archive_members(ours, theirs[language]).items() if a != b)
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
-                                 f"its version there, {version}: bump its patch in {STD_VERSIONS}")
+                                 f"its version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
     return versions
 
 
-def std_built_at(base, language, tmp):
-    """`language`'s std package as the builder at git ref `base` writes it from that tree."""
+def std_built_at(base, tmp):
+    """Each language's std package as the builder at git ref `base` writes it from that tree, by
+    the directory it writes it in, its language's name."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    paths = ["ffi/release", "ffi/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
@@ -1232,13 +1252,17 @@ def std_built_at(base, language, tmp):
     built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
                            capture_output=True, encoding="utf-8")
     if built.returncode != 0:
-        raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
-    return Path(built.stdout.strip())
+        raise SystemExit(f"the std packages at {base} do not build:\n{built.stderr}")
+    return {Path(line).parent.name: Path(line) for line in built.stdout.splitlines()}
 
 
 def archive_members(a, b):
-    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+    """Each file path of two packages, a gzipped tarball's below its top directory, or a jar's,
+    with its bytes in each."""
     def members(path):
+        if path.suffix == ".jar":
+            with zipfile.ZipFile(path) as jar:
+                return {name: jar.read(name) for name in jar.namelist()}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1333,6 +1357,153 @@ def std_requirement(version):
     compatibility, which is its ABI's: a std package's versions are `0.<ABI>.<patch>`."""
     major, minor, patch = (int(part) for part in compat_version(version).split("-")[0].split("."))
     return version, f"{major + 1}.0.0" if major else f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
+
+
+# The Kotlin std package's Maven coordinates, under the namespace Kixel holds on Central, whose
+# classes are the package `rust2.std`.
+STD_MAVEN_GROUP = "ai.kixel"
+STD_MAVEN_ARTIFACT = "rust2-std"
+STD_MAVEN_URL = "https://github.com/kixel-ai/rust2"
+# Where Central serves what it published, the URL each export's Gradle resolves rust2-std from.
+CENTRAL = "https://repo1.maven.org/maven2"
+
+
+def std_kotlin_licenses():
+    """The licenses every Kotlin std jar carries, in LF, as git holds them."""
+    return [(f"META-INF/{license}", (ROOT / license).read_bytes().replace(b"\r\n", b"\n"), 0o644)
+            for license in ("LICENSE-APACHE", "LICENSE-MIT")]
+
+
+def std_kotlin_sources():
+    """The Kotlin std package's sources jar's entries, in LF, as git holds them, which a checkout
+    with `core.autocrlf` would not give."""
+    entries = [(path, source.read_bytes().replace(b"\r\n", b"\n"), 0o644)
+               for path, source in sorted(STD_FILES["kotlin"].items())]
+    return [*entries, *std_kotlin_licenses()]
+
+
+def std_kotlin(out):
+    """The Kotlin std package's sources jar, `rust2-std-<version>-sources.jar`, which publishing
+    ships beside its classes, and which stands for the package where its versions are checked, as
+    its classes' bytes change with the compiler, and its version's never may once published."""
+    (out / "kotlin").mkdir(parents=True, exist_ok=True)
+    path = out / "kotlin" / f"{STD_MAVEN_ARTIFACT}-{std_version('kotlin')}-sources.jar"
+    write_zip(path, std_kotlin_sources(), ZIP_EPOCH)
+    return path
+
+
+def std_kotlin_pom(version):
+    """The Kotlin std package's POM, with the facts Central requires, depending only on Kotlin's
+    standard library."""
+    fields = [
+        ("modelVersion", "4.0.0"), ("groupId", STD_MAVEN_GROUP), ("artifactId", STD_MAVEN_ARTIFACT),
+        ("version", version), ("packaging", "jar"), ("name", STD_MAVEN_ARTIFACT),
+        ("description", "rust2-std's Kotlin types, which every rust2 export's Kotlin binding shares"),
+        ("url", STD_MAVEN_URL),
+        ("licenses", [("license", [("name", name), ("url", url)])
+                      for name, url in maven_licenses({"license": "MIT OR Apache-2.0"})]),
+        ("developers", [("developer", list(d.items())) for d in maven_developers({"authors": [], "repository": STD_MAVEN_URL})]),
+        ("scm", [("url", STD_MAVEN_URL), ("connection", f"scm:git:{STD_MAVEN_URL}.git"),
+                 ("developerConnection", f"scm:git:{STD_MAVEN_URL}.git")]),
+        ("dependencies", [("dependency", [("groupId", "org.jetbrains.kotlin"), ("artifactId", "kotlin-stdlib"),
+                                          ("version", f"{KOTLIN_API}.0"), ("scope", "compile")])]),
+    ]
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+            'xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">\n'
+            + "".join(xml(tag, value) for tag, value in fields) + "</project>\n")
+
+
+def std_kotlin_classes(sources, classes):
+    """Compile the Kotlin std package's `sources` into `classes`, as an export's are: against
+    android.jar alone, so they name no API Android lacks, for the JVM bytecode every D8 reads."""
+    run("kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API, "-api-version", KOTLIN_API,
+        "-jvm-target", JVM_TARGET, "-module-name", f"{STD_MAVEN_GROUP}.{STD_MAVEN_ARTIFACT}", "-cp", android_jar(),
+        *sources, "-d", classes)
+
+
+def std_maven(out):
+    """The Kotlin std package as a Maven repository under `out`, as Central serves it and an
+    export's consumers resolve it: its classes, sources, and javadoc jars, its POM, each file's
+    MD5 and SHA-1, and the artifact's metadata, which a version range resolves through. Returns
+    the repository's root."""
+    version = std_version("kotlin")
+    name = f"{STD_MAVEN_ARTIFACT}-{version}"
+    base = Path(out).resolve().joinpath(*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT)
+    if base.exists():
+        shutil.rmtree(base)
+    (base / version).mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as raw:
+        classes = Path(raw)
+        std_kotlin_classes([STD_FILES["kotlin"][path] for path in sorted(STD_FILES["kotlin"])], classes)
+        compiled = [(p.relative_to(classes).as_posix(), p.read_bytes(), 0o644)
+                    for p in sorted(classes.rglob("*")) if p.is_file()]
+    readme = (f"# {STD_MAVEN_ARTIFACT} {version}\n\nThe API's documentation is the KDoc in {name}-sources.jar,\n"
+              "which an IDE shows beside the classes.\n").encode()
+    files = {f"{name}.pom": std_kotlin_pom(version).encode()}
+    for file, entries in ((f"{name}.jar", [*compiled, *std_kotlin_licenses()]),
+                          (f"{name}-sources.jar", std_kotlin_sources()),
+                          (f"{name}-javadoc.jar", [("README.md", readme, 0o644)])):
+        sink = io.BytesIO()
+        write_zip(sink, entries, ZIP_EPOCH)
+        files[file] = sink.getvalue()
+    for file, data in sorted(files.items()):
+        (base / version / file).write_bytes(data)
+        for algorithm in ("md5", "sha1"):
+            (base / version / f"{file}.{algorithm}").write_text(hashlib.new(algorithm, data).hexdigest(), encoding="utf-8")
+    (base / "maven-metadata.xml").write_text(maven_metadata(STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, version), encoding="utf-8")
+    return Path(out).resolve()
+
+
+def maven_metadata(group, artifact, version):
+    """The metadata a Maven repository lists an artifact's versions in, which a range resolves
+    through: Central writes its own, and a local repository needs this one."""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<metadata>\n'
+            + xml("groupId", group) + xml("artifactId", artifact)
+            + xml("versioning", [("latest", version), ("release", version), ("versions", [("version", version)])])
+            + "</metadata>\n")
+
+
+def std_central():
+    """`new` if Central serves no POM of this checkout's Kotlin std package's version, which
+    std.yml then builds and publishes, or else `published`: its classes, which a newer compiler
+    would compile to other bytes, are never rebuilt once published."""
+    version = std_version("kotlin")
+    path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
+    return "published" if fetch_found(f"{CENTRAL}/{path}") else "new"
+
+
+def std_central_published():
+    """The Kotlin std package's version on Central a tagged export's Maven package takes, from
+    this checkout's to the next ABI's, or else fail, as one std.yml has not published would leave
+    the package unresolvable."""
+    version = std_version("kotlin")
+    low, high = std_requirement(version)
+    path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, "maven-metadata.xml"])
+    metadata = fetch_found(f"{CENTRAL}/{path}") or b""
+    for found in sorted(re.findall(rb"<version>([^<]+)</version>", metadata), reverse=True):
+        found = found.decode()
+        if SEMVER.fullmatch(found) and version_key(low) <= version_key(found) < version_key(high):
+            return f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:{found} on Central"
+    raise SystemExit(f"Central serves no {STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT} from {version} below {high}, which "
+                     f"this export's Maven package requires: re-run the failed std.yml run on rust2's main, then this one")
+
+
+def fetch_found(url):
+    """The body at `url`, or None if it is not found."""
+    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
+# What writes each language's std package under a directory, in a directory of its language's
+# name, returning its path.
+STD_PACKAGES = {"c": std_c, "kotlin": std_kotlin}
 
 
 def nm_symbols(listing):
@@ -3552,9 +3723,13 @@ def xml_escape(text):
 
 
 def maven_dependencies(coroutines):
-    """The libraries the binding's classes need, as `(group, artifact, version)`."""
+    """The libraries the binding's classes need, as `(group, artifact, version)`: rust2-std's
+    Kotlin types from this checkout's version of its package within its ABI's line, as Maven's
+    range, which Gradle's metadata takes too."""
+    low, high = std_requirement(std_version("kotlin"))
     return [("org.jetbrains.kotlin", "kotlin-stdlib", f"{KOTLIN_API}.0"),
-            ("org.jetbrains.kotlinx", "kotlinx-coroutines-core", coroutines)]
+            ("org.jetbrains.kotlinx", "kotlinx-coroutines-core", coroutines),
+            (STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, f"[{low},{high})")]
 
 
 def pom(info, group, coroutines):
@@ -3596,28 +3771,35 @@ def android_manifest(namespace):
             f'\t<uses-sdk android:minSdkVersion="{ANDROID_API}" />\n</manifest>\n')
 
 
-def kotlin_classes(lib, export, module):
-    """The export's Kotlin compiled as an Android library's is, against android.jar and
-    kotlinx-coroutines, as a jar's entries, and the coroutines' version, which the POM requires.
-    A desktop JVM runs the same classes: they name no Android API, and `@FastNative`, which
-    android.jar alone holds, is an annotation the JVM never loads."""
+def android_jar():
+    """The android.jar of the SDK the Kotlin classes compile against."""
     sdk = os.environ.get("ANDROID_HOME")
     if not sdk:
-        raise SystemExit("compiling the Kotlin binding's classes needs the Android SDK: set ANDROID_HOME")
-    android_jar = Path(sdk) / "platforms" / f"android-{ANDROID_COMPILE_SDK}" / "android.jar"
-    if not android_jar.is_file():
-        raise SystemExit(f"{android_jar} is missing: install platforms;android-{ANDROID_COMPILE_SDK}")
+        raise SystemExit("compiling Kotlin classes needs the Android SDK: set ANDROID_HOME")
+    jar = Path(sdk) / "platforms" / f"android-{ANDROID_COMPILE_SDK}" / "android.jar"
+    if not jar.is_file():
+        raise SystemExit(f"{jar} is missing: install platforms;android-{ANDROID_COMPILE_SDK}")
+    return jar
+
+
+def kotlin_classes(lib, export, module):
+    """The export's Kotlin compiled as an Android library's is, against android.jar,
+    kotlinx-coroutines, and the rust2.std package the export wrote beside it, as a jar's
+    entries, holding none of rust2.std's, and the coroutines' version, which the POM requires.
+    A desktop JVM runs the same classes: they name no Android API, and `@FastNative`, which
+    android.jar alone holds, is an annotation the JVM never loads."""
     coroutines = os.environ.get("KOTLINX_COROUTINES")
     if not coroutines:
         raise SystemExit("compiling the Kotlin binding's classes needs kotlinx-coroutines-core-jvm's jar: set KOTLINX_COROUTINES")
     with zipfile.ZipFile(coroutines) as jar:
         version = jar.read("META-INF/kotlinx_coroutines_core.version").decode().strip()
     with tempfile.TemporaryDirectory() as raw:
-        classes = Path(raw)
+        std, classes = Path(raw) / "std", Path(raw) / "classes"
+        std_kotlin_classes([Path(export) / "kotlin" / path for path in sorted(STD_FILES["kotlin"])], std)
         # Android's library alone, no JDK's, as an Android build compiles; and moq's Kotlin
         # outgrows the 512 MiB heap kotlinc's launcher defaults to.
         run("kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API, "-api-version", KOTLIN_API,
-            "-jvm-target", JVM_TARGET, "-module-name", module, "-cp", os.pathsep.join([str(android_jar), coroutines]),
+            "-jvm-target", JVM_TARGET, "-module-name", module, "-cp", os.pathsep.join([str(android_jar()), coroutines, str(std)]),
             Path(export) / "kotlin" / f"{lib}.kt", "-d", classes, env={**os.environ, "JAVA_OPTS": "-Xmx2g -Xms128M"})
         files = sorted(p for p in classes.rglob("*") if p.is_file())
         return [(p.relative_to(classes).as_posix(), p.read_bytes(), 0o644) for p in files], version
@@ -3892,9 +4074,10 @@ def maven_coordinates(repo):
     return group, version_dir.parent.name, version_dir.name, version_dir
 
 
-def consume_android(repo, symbols, check, native):
-    """A new Gradle app depending on the AAR from the Maven repository `repo`, as an app
-    resolves it from Central, without the jar's XZ for Java, shrunk by R8 with its consumer
+def consume_android(repo, std_repo, symbols, check, native):
+    """A new Gradle app depending on the AAR from the Maven repository `repo`, and on the Kotlin
+    std package from `std_repo`, as an app resolves both from Central, without the jar's XZ for
+    Java, shrunk by R8 with its consumer
     rules and run on the device adb reaches: the check program, or else a load of the library,
     in the app's own process. With `native`, the example built for the device, the check prints
     what it prints there. First, the native debug symbols ZIP `symbols` must symbolicate each of
@@ -3946,10 +4129,15 @@ def consume_android(repo, symbols, check, native):
 dependencyResolutionManagement {{
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {{
-		// The release's repository serves its group alone, as Central would.
+		// The release's repository serves its group alone, as Central would, and rust2-std's
+		// rust2's checkout makes, which the release requires.
 		exclusiveContent {{
 			forRepository {{ maven("{local}") }}
 			filter {{ includeGroup("{group}") }}
+		}}
+		exclusiveContent {{
+			forRepository {{ maven("{Path(std_repo).resolve().as_uri()}") }}
+			filter {{ includeModule("{STD_MAVEN_GROUP}", "{STD_MAVEN_ARTIFACT}") }}
 		}}
 		google()
 		mavenCentral()
@@ -3992,6 +4180,8 @@ dependencies {{
         resolved = output("gradle", "--no-daemon", "--quiet", "dependencies", "--configuration", "releaseRuntimeClasspath", cwd=app)
         if f"{group}:{artifact}:{version}" not in resolved or XZ_JAVA[0] in resolved:
             raise SystemExit(f"the app's release resolves {group}:{artifact} with XZ for Java, or not at all:\n{resolved}")
+        if f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:" not in resolved:
+            raise SystemExit(f"the app's release resolves {group}:{artifact} without rust2-std:\n{resolved}")
         apks = list((app / "build" / "outputs" / "apk" / "release").glob("*.apk"))
         if len(apks) != 1:
             raise SystemExit(f"the consumer's build made no single APK: {apks}")
@@ -4073,9 +4263,10 @@ def android_native(example, aar, abi):
 KOTLIN_GRADLE = "2.4.21"
 
 
-def consume_jvm(repo, check, native):
-    """A new Gradle JVM app depending on the release from the Maven repository `repo`, as an
-    app resolves it from Central, which must choose the jar and XZ for Java, run with the
+def consume_jvm(repo, std_repo, check, native):
+    """A new Gradle JVM app depending on the release from the Maven repository `repo`, and on the
+    Kotlin std package from `std_repo`, as an app resolves both from Central, which must choose
+    the jar, XZ for Java, and rust2-std's jar, run with the
     classpath Gradle resolved: the check program, or else a load of this host's library,
     decompressed from the jar. With `native`, native Rust's output here, the check prints
     exactly that."""
@@ -4112,10 +4303,15 @@ def consume_jvm(repo, check, native):
 dependencyResolutionManagement {{
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {{
-		// The release's repository serves its group alone, as Central would.
+		// The release's repository serves its group alone, as Central would, and rust2-std's
+		// rust2's checkout makes, which the release requires.
 		exclusiveContent {{
 			forRepository {{ maven({json.dumps(Path(repo).resolve().as_uri())}) }}
 			filter {{ includeGroup("{group}") }}
+		}}
+		exclusiveContent {{
+			forRepository {{ maven({json.dumps(Path(std_repo).resolve().as_uri())}) }}
+			filter {{ includeModule("{STD_MAVEN_GROUP}", "{STD_MAVEN_ARTIFACT}") }}
 		}}
 		mavenCentral()
 	}}
@@ -4145,6 +4341,8 @@ tasks.register("classpath") {{
         names = sorted(Path(p).name for p in classpath)
         if f"{artifact}-{version}.jar" not in names or any(n.endswith(".aar") for n in names):
             raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, not its jar")
+        if f"{STD_MAVEN_ARTIFACT}-{std_version('kotlin')}.jar" not in names:
+            raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, without this checkout's rust2-std")
         # What the loader decompresses the jar's libraries with.
         if f"{XZ_JAVA[1]}-{XZ_JAVA[2]}.jar" not in names:
             raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, without XZ for Java")
@@ -5034,11 +5232,13 @@ def main():
     p.add_argument("--symbols", required=True, help="where to write the Android libraries' native debug symbols ZIP")
     p = sub.add_parser("consume-android", help="run a check program, or a load, in a Gradle app on the AAR, on the device adb reaches")
     p.add_argument("--repo", required=True, help="the Maven repository `maven` wrote")
+    p.add_argument("--std-repo", required=True, help="the Maven repository `std --maven` wrote")
     p.add_argument("--symbols", required=True, help="the native debug symbols ZIP `maven` wrote")
     p.add_argument("--check", help="a Kotlin file, or a directory holding it as check.kt beside the files it reads")
     p.add_argument("--native", help="a directory holding the example built for the device, whose output the check must print, beside the libraries it needs")
     p = sub.add_parser("consume-jvm", help="run a check program, or a load, in a Gradle JVM app on the jar")
     p.add_argument("--repo", required=True, help="the Maven repository `maven` wrote")
+    p.add_argument("--std-repo", required=True, help="the Maven repository `std --maven` wrote")
     p.add_argument("--check", help="a Kotlin file, or a directory holding it as check.kt beside the files it reads")
     p.add_argument("--native", help="native Rust's output on this host, which the check must print")
     p = sub.add_parser("consume-python", help="run a check program, or an import, on the installed wheel")
@@ -5048,11 +5248,17 @@ def main():
     p.add_argument("--native")
     p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
     action = p.add_mutually_exclusive_group(required=True)
-    action.add_argument("--out", help="the directory each language's package goes under")
+    action.add_argument("--out", help="the directory each language's package goes under, each printed")
     action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
+    action.add_argument("--maven", metavar="DIR", help="write the Kotlin package's Maven repository in DIR, compiling its classes")
+    action.add_argument("--central", action="store_true", help="print new if Central serves no POM of the Kotlin package's "
+                        "version, or published")
+    action.add_argument("--central-published", action="store_true", help="fail unless Central serves a Kotlin package "
+                        "this checkout's exports accept")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
+    p.add_argument("--language", choices=sorted(STD_FILES), help="with --out, write only this language's package")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -5158,16 +5364,25 @@ def main():
     elif args.command == "maven":
         print(maven(args))
     elif args.command == "consume-android":
-        consume_android(args.repo, args.symbols, args.check, args.native)
+        consume_android(args.repo, args.std_repo, args.symbols, args.check, args.native)
     elif args.command == "consume-jvm":
-        consume_jvm(args.repo, args.check, args.native)
+        consume_jvm(args.repo, args.std_repo, args.check, args.native)
     elif args.command == "consume-python":
         consume_python(args.check, args.native, args.module)
     elif args.command == "std":
         if args.base and not args.check:
             raise SystemExit("--base goes with --check")
+        if args.language and not args.out:
+            raise SystemExit("--language goes with --out")
         if args.out:
-            print(std_c(Path(args.out)))
+            for language in [args.language] if args.language else STD_FILES:
+                print(STD_PACKAGES[language](Path(args.out)))
+        elif args.maven:
+            print(std_maven(args.maven))
+        elif args.central:
+            print(std_central())
+        elif args.central_published:
+            print(std_central_published())
         elif args.check:
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")

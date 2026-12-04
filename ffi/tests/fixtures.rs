@@ -1077,7 +1077,14 @@ fn two_exports_share_kotlin_std() {
 	let out = scratch_export(&twin, &[], &[]);
 	let glue = twin.join("glue");
 	run(cargo()
-		.args(["build", "--quiet", "--locked", "--features", "kotlin", "--manifest-path"])
+		.args([
+			"build",
+			"--quiet",
+			"--locked",
+			"--features",
+			"kotlin",
+			"--manifest-path",
+		])
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(&glue)
@@ -1094,7 +1101,11 @@ fn two_exports_share_kotlin_std() {
 		files.sort();
 		files
 	};
-	assert_eq!(std(&api.out), std(&out), "the two exports write other rust2.std packages");
+	assert_eq!(
+		std(&api.out),
+		std(&out),
+		"the two exports write other rust2.std packages"
+	);
 	let dir = scratch().join("twin").join("kotlin");
 	let main = dir.join("main.kt");
 	step::write(&main, TWIN_KOTLIN);
@@ -1113,12 +1124,14 @@ fn two_exports_share_kotlin_std() {
 		reads: &reads,
 		writes: &[&classes],
 	}
-	.run(Command::new("kotlinc")
-		.args(["-Werror", "-cp"])
-		.arg(&jar)
-		.args(&sources)
-		.arg("-d")
-		.arg(&classes));
+	.run(
+		Command::new("kotlinc")
+			.args(["-Werror", "-cp"])
+			.arg(&jar)
+			.args(&sources)
+			.arg("-d")
+			.arg(&classes),
+	);
 	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
 	run(Command::new("kotlin")
 		.arg("-J-Xcheck:jni")
