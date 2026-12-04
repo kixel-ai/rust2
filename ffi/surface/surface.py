@@ -496,7 +496,10 @@ def cs_visible(head):
     """Whether a C# declaration's modifiers make it visible outside its assembly."""
     head = cs_attributed(head)
     modifiers = head[:CSHARP_MODIFIERS.match(head).end()]
-    # `private protected` reaches only subclasses in its own assembly.
+    # `private protected` reaches only subclasses in its own assembly, and a protected override
+    # nothing its base does not declare, such as a sealed object's of `RustObject`'s hooks.
+    if re.search(r"\bprotected\b", modifiers) and re.search(r"\boverride\b", modifiers):
+        return False
     return re.search(r"\b(public|protected)\b", modifiers) is not None and re.search(r"\bprivate\b", modifiers) is None
 
 
