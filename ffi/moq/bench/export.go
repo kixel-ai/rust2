@@ -21,7 +21,7 @@ import (
 	"moq/kio"
 	"moq/net"
 
-	std "github.com/kixel-ai/rust2/ffi/runtime/go/std/abi1"
+	"rust2.kixel.ai/std"
 )
 
 const (

@@ -107,3 +107,14 @@ Why this shape, from the audit's survey of 2026's tools:
 moq's [`rs2ts-js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-js.md) and
 [`rs2ts-wasm2js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-wasm2js.md) still
 record the superseded decision; they are moq's tree's to update.
+
+Decided with the maintainer on 2026-12-04, in /quest-import: ✅ the gate's report shows
+shipped bytes three ways: the stock package, per-crate modules where available, and a
+caller-sized relink exporting only the names a bundle uses
+([caller size](/bench/ffi/caller-size.md): 2,315 KiB of Brotli down to 498 to 1,074 KiB).
+Each uses matched profiles and correct cold starts. The maintainer picks from the report
+whether the relink ships, as an opt-in build mode or otherwise.
+
+## Closes
+
+- [#1280](https://github.com/kixel-ai/rust2/issues/1280)

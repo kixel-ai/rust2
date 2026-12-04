@@ -997,7 +997,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
 	// The api fixture's versions, resolved offline.
-	let lock = manifest_dir().join("Cargo.lock");
+	let lock = super::workspace_dir().join("Cargo.lock");
 	// The census reads every item from a crate of its own, so the crate's own source is
 	// written only when what it keeps changes, and cargo finds its builds fresh.
 	let all = scratch().join(format!("{name}-census"));
@@ -1343,8 +1343,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
-	let module = format!("{name}.py");
-	step::copy(&out.join("python").join(&module), &python.join(&module));
+	super::copy_python(&out, name, &python);
 	let built = build(&target, "kotlin,dart");
 	let native = String::from_utf8_lossy(&built.stderr)
 		.lines()

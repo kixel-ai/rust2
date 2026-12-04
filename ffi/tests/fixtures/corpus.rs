@@ -235,7 +235,7 @@ pub struct Streams {
 
 /// Census and export every crate of the corpus, or of `CORPUS_SHARD`'s `i/n`, the `i`th of
 /// `n` slices, or those `CORPUS_CRATES` names, and build each binding, writing the report
-/// to `target/tmp/corpus/report.md`, or a shard's to `target/tmp/corpus-<i>-of-<n>/report.md`.
+/// to `target/tmp/rust2-ffi/corpus/report.md`, or a shard's to `target/tmp/rust2-ffi/corpus-<i>-of-<n>/report.md`.
 #[test]
 #[ignore = "the nightly's: every crate of the corpus, just ffi corpus"]
 fn nightly() {
@@ -410,7 +410,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	// An export that wrote no Python module fails the Python import, not the run.
 	let source = format!("{lib}.py");
 	match out.join("python").join(&source) {
-		from if from.exists() => step::copy(&from, &module.join(&source)),
+		from if from.exists() => super::copy_python(out, lib, &module),
 		_ => step::remove(&module.join(&source)),
 	}
 	let glue = shared.join("glue");

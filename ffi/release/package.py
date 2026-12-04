@@ -30,7 +30,9 @@ import tarfile
 import tempfile
 import time
 import tomllib
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 import zipfile
 import zlib
@@ -340,6 +342,10 @@ def metadata(info, floor):
         if url:
             lines.append(f"Project-URL: {label}, {url}")
     lines.append(f"Requires-Python: >=3.{floor}")
+    # rust2-std's Python types, which the module imports: from the version of this checkout's
+    # Python std package within its ABI's line.
+    low, high = std_requirement(std_version("python"))
+    lines.append(f"Requires-Dist: {STD_PYTHON}>={low},<{high}")
     return "\n".join(lines) + "\n\n"
 
 
@@ -1158,8 +1164,12 @@ def cps(info, files, natives):
 # rust2-std's binding packages, the same for every export: each language's files by their path in
 # its package, from this checkout's runtime. Each language's package has its own version on the
 # std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
-# (README.md's std packages).
+# (README.md's std packages). Go's is a tagged directory instead, below.
 RUNTIME = ROOT / "ffi" / "runtime"
+STD_FILES = {
+    "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
+}
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 
 
@@ -1171,62 +1181,84 @@ def std_abi(header):
     return int(match.group(1))
 
 
-# The Go std package is a module of this repository, which a git tag publishes and Go's module
-# mirror serves from it: the directory holds what its zip does, and its path names the ABI, so
-# no `go get -u` moves a binding onto another's.
-# Its ABI is its version's, which `std_version` holds to std.h's, read from std.json alone, as a
-# sparse checkout of ffi/release has it.
-STD_GO_DIR = f"ffi/runtime/go/std/abi{json.loads(STD_VERSIONS.read_text(encoding='utf-8'))['go'].split('.')[1]}"
-STD_GO = f"github.com/kixel-ai/rust2/{STD_GO_DIR}"
-STD_FILES = {
-    "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
-    # None in a tree without it, such as one `std_built_at` extracts for the C package alone.
-    "go": {p.name: p for p in sorted((ROOT / STD_GO_DIR).iterdir()) if p.is_file()} if (ROOT / STD_GO_DIR).is_dir() else {},
-}
+# The Go std package is this repository's directory STD_GO_DIR, a module a git tag publishes and
+# Go's module mirror serves, found through rust2.kixel.ai's `go-import` page, which names that
+# subdirectory: the directory holds what its zip does. Its major version is the std ABI, at
+# `/v<ABI>` past 1 as Go's semantic import versioning has it, so no `go get -u` moves a binding
+# onto another ABI's. Its ABI is read from std.json alone, as a sparse checkout of ffi/release has
+# it, which `std_version` holds to std.h's.
+STD_GO_DIR = "ffi/runtime/go/std"
+STD_GO_ABI = int(json.loads(STD_VERSIONS.read_text(encoding="utf-8"))["go"].split(".")[0])
+STD_GO = "rust2.kixel.ai/std" if STD_GO_ABI == 1 else f"rust2.kixel.ai/std/v{STD_GO_ABI}"
+# rust2.kixel.ai's pages, one per module path, at that path below the host with `.html`, each
+# naming the same repository root, which serves every major version.
+STD_GO_SITE = ROOT / "ffi" / "release" / "site"
+STD_GO_IMPORT = f'<meta name="go-import" content="rust2.kixel.ai/std git https://github.com/kixel-ai/rust2 {STD_GO_DIR}">'
 
 
 def std_parts(language, version):
-    """The ABI and patch of a std package's version, `0.<ABI>.<patch>`."""
-    match = re.fullmatch(r"0\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})", version)
+    """The ABI and patch of a std package's version: `0.<ABI>.<patch>`, or Go's `<ABI>.<patch>.0`."""
+    pattern = r"([1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})\.0" if language == "go" else r"0\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})"
+    match = re.fullmatch(pattern, version)
     if match is None:
-        raise SystemExit(f"the {language} std package's version, {version}, is not 0.<ABI>.<patch>")
+        form = "<ABI>.<patch>.0" if language == "go" else "0.<ABI>.<patch>"
+        raise SystemExit(f"the {language} std package's version, {version}, is not {form}")
     return tuple(map(int, match.groups()))
 
 
 def std_version(language="c"):
     """The version of `language`'s std package in this checkout, which its exports' packages
     require at least, once it is on the line of the std ABI its files declare."""
-    version = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))[language]
+    versions = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))
+    if language not in versions:
+        raise SystemExit(f"{STD_VERSIONS} holds no version of the {language} std package")
+    version = versions[language]
     abi, _ = std_parts(language, version)
     declared = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+    if language == "python":
+        source = STD_FILES["python"]["rust2_std/__init__.py"]
+        found = re.search(r"^ABI = ([0-9]+)$", source.read_text(encoding="utf-8"), re.M)
+        if found is None or int(found.group(1)) != declared:
+            raise SystemExit(f"{source} declares no ABI = {declared}, the std ABI std.h declares")
     if abi != declared:
+        line = f"{declared}.x.0" if language == "go" else f"0.{declared}.x"
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
-                         f"0.{declared}.x: set it in {STD_VERSIONS}")
+                         f"{line}: set it in {STD_VERSIONS}")
     return version
+
+
+def std_go_page():
+    """The page of `site/` that names `STD_GO` to the go command."""
+    return STD_GO_SITE / f"{STD_GO.removeprefix('rust2.kixel.ai/')}.html"
 
 
 def std_go_check():
     """Fail unless the Go std module is what a git tag publishes as `STD_GO`: its `go.mod`
-    declares that path, its package's ABI is `std.h`'s, and it holds this repository's license
+    declares that path, its package's ABI is `std.h`'s, it holds this repository's license
     files, which Go's module zip would not take from the root, and no subdirectory, which a zip
-    of the module would leave out."""
-    root, files = ROOT / STD_GO_DIR, STD_FILES["go"]
+    of the module would leave out, and rust2.kixel.ai's page for that path names it."""
+    root, files = ROOT / STD_GO_DIR, std_go_files()
     abi = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
-    if files["go.mod"].read_text(encoding="utf-8").splitlines()[0] != f"module {STD_GO}":
+    if files.get("go.mod", b"").decode().split("\n", 1)[0] != f"module {STD_GO}":
         raise SystemExit(f"{root}/go.mod must declare module {STD_GO}")
-    if not re.search(rf"^const ABI = {abi}$", files["std.go"].read_text(encoding="utf-8"), re.M):
+    if not re.search(rf"^const ABI = {abi}$", files.get("std.go", b"").decode(), re.M):
         raise SystemExit(f"{root}/std.go must declare const ABI = {abi}, std.h's")
     for license in ("LICENSE-APACHE", "LICENSE-MIT"):
-        if license not in files or files[license].read_bytes() != (ROOT / license).read_bytes():
+        if files.get(license) != (ROOT / license).read_bytes().replace(b"\r\n", b"\n"):
             raise SystemExit(f"{root}/{license} must be a copy of the repository's")
     if any(p.is_dir() for p in root.iterdir()):
         raise SystemExit(f"{root} must hold no directory")
+    page = std_go_page()
+    if not page.is_file() or STD_GO_IMPORT not in page.read_text(encoding="utf-8"):
+        raise SystemExit(f"{page} must hold {STD_GO_IMPORT}, which names {STD_GO} to the go command")
 
 
 def std_go_files(base=None):
-    """The Go std module's files, by name, with their bytes: this checkout's, or at git ref `base`."""
+    """The Go std module's files, by name, with their bytes as git holds them, which a tag
+    publishes: this checkout's in LF, which a checkout with `core.autocrlf` would not give, or at
+    git ref `base`."""
     if base is None:
-        return {name: path.read_bytes() for name, path in STD_FILES["go"].items()}
+        return {p.name: p.read_bytes().replace(b"\r\n", b"\n") for p in sorted((ROOT / STD_GO_DIR).iterdir()) if p.is_file()}
     listed = subprocess.run(["git", "ls-tree", "--name-only", base, f"{STD_GO_DIR}/"], cwd=ROOT, check=True,
                             capture_output=True, encoding="utf-8").stdout.split()
     return {Path(path).name: subprocess.run(["git", "show", f"{base}:{path}"], cwd=ROOT, check=True,
@@ -1236,45 +1268,46 @@ def std_go_files(base=None):
 def std_check(base=None):
     """Each std package's version, which fails off its ABI's line, and, given a git `base`, as
     `just ci` passes the merge base, below the base's version, or at it with a package other than
-    the base's builder makes, which may already be published: a change to what a package ships,
-    its files, licenses, or metadata, needs its next patch version."""
-    versions = {language: std_version(language) for language in STD_FILES}
-    if "go" in STD_FILES:
-        std_go_check()
+    the base's builder makes, or Go's module with other files, which may already be published: a
+    change to what a package ships, its files, licenses, or metadata, needs its next patch."""
+    versions = {language: std_version(language) for language in sorted([*STD_FILES, "go"])}
+    std_go_check()
     if base is None:
         return versions
     found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
                            capture_output=True)
     before = json.loads(found.stdout) if found.returncode == 0 else {}
-    for language in STD_FILES:
-        if language not in before:
-            continue
-        version, previous = versions[language], before[language]
-        if std_parts(language, version) < std_parts(language, previous):
-            raise SystemExit(f"the {language} std package's version, {version}, is older than {previous} at {base}")
-        if version != previous:
-            continue
-        if language == "go":
-            ours, theirs = std_go_files(), std_go_files(base)
-            changed = sorted(name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name))
-            if changed:
-                raise SystemExit(f"the go std package changes since {base} ({', '.join(changed)}) under its version "
-                                 f"there, {version}: bump its patch in {STD_VERSIONS}")
-            continue
-        with tempfile.TemporaryDirectory() as tmp:
-            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
-            if ours.read_bytes() != theirs.read_bytes():
-                changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
+    for language in versions:
+        if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
+            raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
+                             f"{before[language]} at {base}")
+    unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
+    with tempfile.TemporaryDirectory() as tmp:
+        theirs = std_built_at(base, Path(tmp)) if unchanged else {}
+        for language in unchanged:
+            ours = STD_PACKAGES[language](Path(tmp) / "ours")
+            if language not in theirs:
+                raise SystemExit(f"the builder at {base} writes no {language} std package, whose version there is "
+                                 f"{versions[language]}")
+            if ours.read_bytes() != theirs[language].read_bytes():
+                changed = sorted(path for path, (a, b) in archive_members(ours, theirs[language]).items() if a != b)
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
-                                 f"its version there, {version}: bump its patch in {STD_VERSIONS}")
+                                 f"its version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
+    if before.get("go") == versions["go"]:
+        ours, theirs = std_go_files(), std_go_files(base)
+        changed = sorted(name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name))
+        if changed:
+            raise SystemExit(f"the go std package changes since {base} ({', '.join(changed)}) under its version "
+                             f"there, {versions['go']}: bump its patch in {STD_VERSIONS}")
     return versions
 
 
-def std_built_at(base, language, tmp):
-    """`language`'s std package as the builder at git ref `base` writes it from that tree."""
+def std_built_at(base, tmp):
+    """Each language's std package as the builder at git ref `base` writes it from that tree, by
+    the directory it writes it in."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    paths = ["ffi/release", "ffi/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
@@ -1282,13 +1315,17 @@ def std_built_at(base, language, tmp):
     built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
                            capture_output=True, encoding="utf-8")
     if built.returncode != 0:
-        raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
-    return Path(built.stdout.strip())
+        raise SystemExit(f"the std packages at {base} do not build:\n{built.stderr}")
+    return {Path(line).parent.name: Path(line) for line in built.stdout.splitlines()}
 
 
 def archive_members(a, b):
-    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+    """Each file path of two packages, a gzipped tarball's below its top directory, or a wheel's,
+    with its bytes in each."""
     def members(path):
+        if path.suffix == ".whl":
+            with zipfile.ZipFile(path) as wheel:
+                return {name: wheel.read(name) for name in wheel.namelist()}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1296,13 +1333,14 @@ def archive_members(a, b):
 
 
 def std_go_tag(version=None):
-    """The git tag that publishes `version` of the Go std module, this checkout's by default."""
+    """The git tag that publishes `version` of the Go std module, this checkout's by default:
+    its directory, which the `go-import` page names, and the version."""
     return f"{STD_GO_DIR}/v{version or std_version('go')}"
 
 
 def std_published_go(repo):
     """The tag of the Go std module in `repo` at this checkout's version, which a tagged export's
-    Go module requires. Unlike `std_published`'s range, it must be that version: Go resolves a
+    Go module requires. Unlike the other languages' range, it must be that version: Go resolves a
     requirement's own go.mod even where a newer one is selected, so a version std.yml's queue
     skipped would leave the module unresolvable."""
     tag = std_go_tag()
@@ -1313,11 +1351,18 @@ def std_published_go(repo):
                      f"run std.yml on {repo}'s main at a commit holding that version, then this one")
 
 
-def std_published(repo):
-    """A C std package release in `repo` within the range a tagged export's C archive requires:
-    this checkout's version up to the next ABI's. One std.yml has not published, as while it is
-    queued or after it failed, would leave the archive uninstallable, so none in range fails. A
-    newer one serves, since std.yml's queue may skip a version a later push replaced."""
+def std_published(repo, languages=("c", "python")):
+    """Each of `languages`' std package published within what a tagged export's package requires:
+    for C and Python, this checkout's version up to the next ABI's. One std.yml has not
+    published, as while it is queued or after it failed, would leave the export's package
+    uninstallable, so none in range fails. A newer one serves, since std.yml's queue may skip a
+    version a later push replaced."""
+    checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "go": lambda: std_published_go(repo)}
+    return [checks[language]() for language in languages]
+
+
+def std_published_c(repo):
+    """The C std package's release in `repo` that a tagged export's C archive takes."""
     low, high = std_requirement(std_version("c"))
     low, high = version_key(low), version_key(high)
     releases = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases"))
@@ -1331,7 +1376,51 @@ def std_published(repo):
                      f"which this export's C archive requires: re-run the failed std.yml run on {repo}'s main, then this one")
 
 
+def pypi_files(project):
+    """Each file PyPI hosts for `project`, yanked or not, as PyPI takes no name twice: by its name,
+    its SHA-256 and whether it is yanked, from its simple index."""
+    request = urllib.request.Request(f"https://pypi.org/simple/{project}/",
+                                     headers={"Accept": "application/vnd.pypi.simple.v1+json"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            files = json.load(response)["files"]
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        return {}
+    return {f["filename"]: (f["hashes"].get("sha256"), bool(f.get("yanked"))) for f in files}
+
+
+def std_published_python():
+    """The Python std package's version on PyPI that a tagged export's wheels take."""
+    version = std_version("python")
+    low, high = (version_key(v) for v in std_requirement(version))
+    for name in sorted(name for name, (_, yanked) in pypi_files(STD_PYTHON).items() if not yanked):
+        found = re.fullmatch(r"rust2_std-([0-9.]+)-py3-none-any\.whl", name)
+        if found and SEMVER.fullmatch(found.group(1)) and low <= version_key(found.group(1)) < high:
+            return f"{STD_PYTHON} {found.group(1)} on PyPI"
+    raise SystemExit(f"PyPI holds no {STD_PYTHON} from {version} below {std_requirement(version)[1]}, which this "
+                     f"export's wheels require: re-run the failed std.yml run on rust2's main, then this one")
+
+
+def std_pypi(wheel):
+    """`new` if PyPI lacks the Python std package's `wheel`, which std.yml then uploads, or
+    `published` if it hosts the same bytes; PyPI hosting other bytes under its name fails, as a
+    published version never changes."""
+    hosted = pypi_files(STD_PYTHON)
+    wheel = Path(wheel)
+    if wheel.name not in hosted:
+        return "new"
+    if hosted[wheel.name][0] != hashlib.sha256(wheel.read_bytes()).hexdigest():
+        raise SystemExit(f"PyPI hosts another {wheel.name}: bump the Python std package's patch in {STD_VERSIONS}")
+    return "published"
+
+
 STD_C = "rust2_std"
+STD_PYTHON = "rust2-std"
+# The oldest CPython the Python std package supports, which every export's extension's floor
+# is at least.
+STD_PYTHON_FLOOR = 11
 
 
 def std_c(out):
@@ -1396,11 +1485,45 @@ unset(_{STD_C}_prefix)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
 
 
+def std_python(out):
+    """The Python std package, `rust2_std-<version>-py3-none-any.whl`: rust2-std's Python types, the
+    typed package `rust2_std`, which every export's wheel requires."""
+    version = std_version("python")
+    info = f"rust2_std-{version}.dist-info"
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    files = {path: (source.read_bytes().replace(b"\r\n", b"\n"), 0o644) for path, source in STD_FILES["python"].items()}
+    # PEP 561's marker, without which mypy and pyright skip an installed package.
+    files["rust2_std/py.typed"] = (b"", 0o644)
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        files[f"{info}/licenses/{license}"] = ((ROOT / license).read_bytes().replace(b"\r\n", b"\n"), 0o644)
+    files[f"{info}/METADATA"] = (("\n".join([
+        "Metadata-Version: 2.4",
+        f"Name: {STD_PYTHON}",
+        f"Version: {version}",
+        "Summary: rust2-std's Python types, which every rust2 export's Python module shares",
+        "License-Expression: MIT OR Apache-2.0",
+        "License-File: LICENSE-APACHE",
+        "License-File: LICENSE-MIT",
+        "Project-URL: Repository, https://github.com/kixel-ai/rust2",
+        f"Requires-Python: >=3.{STD_PYTHON_FLOOR}",
+    ]) + "\n\n").encode(), 0o644)
+    files[f"{info}/WHEEL"] = (b"Wheel-Version: 1.0\nGenerator: rust2-ffi\nRoot-Is-Purelib: true\nTag: py3-none-any\n", 0o644)
+    (out / "python").mkdir(parents=True, exist_ok=True)
+    path = out / "python" / f"rust2_std-{version}-py3-none-any.whl"
+    seal(path, files, ZIP_EPOCH)
+    return path
+
+
 def std_requirement(version):
     """The std versions an export's package takes: `version`'s, up to the end of its line by Cargo's
     compatibility, which is its ABI's: a std package's versions are `0.<ABI>.<patch>`."""
     major, minor, patch = (int(part) for part in compat_version(version).split("-")[0].split("."))
     return version, f"{major + 1}.0.0" if major else f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
+
+
+# What writes each language's std package under a directory, in a directory of its language's
+# name, returning its path.
+STD_PACKAGES = {"c": std_c, "python": std_python}
 
 
 def nm_symbols(listing):
@@ -2697,18 +2820,23 @@ def go_modules(info, export, libs, out):
                         archive: (libs / archive).read_bytes()}
         archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
     # Each archive module is a direct dependency, released at the binding's version, and so is
-    # rust2-std's, from this checkout's version, which std.yml tagged first.
+    # rust2-std's, at this checkout's version, which std.yml tagged first and a tagged build
+    # checks for.
     mod = files["go.mod"].decode()
     # The export brings a go.mod in its own form to at least its checkout's requirement, which
-    # the block below states instead, keeping a newer patch a caller pinned.
-    abi, patch = std_parts("go", std_version("go"))
-    pinned = re.search(rf"\nrequire {re.escape(STD_GO)} v0\.{abi}\.(0|[1-9][0-9]*)\n", mod)
+    # the block below states instead. A newer patch a caller pinned is one that check would not
+    # cover, so it fails here: the caller bumps the rust2 pin to a checkout holding it instead.
+    std = std_version("go")
+    abi, patch = std_parts("go", std)
+    pinned = re.search(rf"\nrequire {re.escape(STD_GO)} v{abi}\.(0|[1-9][0-9]*)\.0\n", mod)
     if pinned:
+        if int(pinned[1]) > patch:
+            raise SystemExit(f"the export's go.mod requires {STD_GO} v{abi}.{pinned[1]}.0, newer than this rust2 "
+                             f"checkout's v{std}: bump the rust2 pin to a checkout holding that version instead")
         mod = mod.replace(pinned[0], "\n")
-        patch = max(patch, int(pinned[1]))
     if STD_GO in mod:
         raise SystemExit(f"the export's go.mod names {STD_GO} other than as this checkout's export writes it")
-    requires.append(f"\t{STD_GO} v0.{abi}.{patch}\n")
+    requires.append(f"\t{STD_GO} v{std}\n")
     files["go.mod"] = (mod.rstrip() + "\n\nrequire (\n" + "".join(requires) + ")\n").encode()
     return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 
@@ -5130,13 +5258,17 @@ def main():
     p.add_argument("--native")
     p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
     action = p.add_mutually_exclusive_group(required=True)
-    action.add_argument("--out", help="the directory each language's package goes under")
+    action.add_argument("--out", help="the directory each language's package goes under, each printed")
     action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
     action.add_argument("--version", help="print this language's package's version")
-    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a --language package this checkout's exports accept")
-    action.add_argument("--tag", action="store_true", help="print the git tag that publishes the Go package")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
+                        "Python one, or with --language go, REPO has tagged the Go one, this checkout's exports accept")
+    action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
+                        "if it hosts the same bytes")
+    action.add_argument("--tag", action="store_true", help="print the git tag that publishes the Go package, and its module path")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
-    p.add_argument("--language", choices=["c", "go"], default="c", help="with --published, the package's language")
+    p.add_argument("--language", choices=sorted([*STD_FILES, "go"]),
+                   help="with --out, write only this language's package; with --published, check only it")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -5250,15 +5382,22 @@ def main():
     elif args.command == "std":
         if args.base and not args.check:
             raise SystemExit("--base goes with --check")
+        if args.language and not (args.out or args.published):
+            raise SystemExit("--language goes with --out or --published")
+        if args.out and args.language == "go":
+            raise SystemExit(f"the Go std package is the tagged directory {STD_GO_DIR}, which package.py does not write")
         if args.out:
-            print(std_c(Path(args.out)))
+            for language in [args.language] if args.language else STD_FILES:
+                print(STD_PACKAGES[language](Path(args.out)))
         elif args.check:
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")
         elif args.published:
-            print(std_published_go(args.published) if args.language == "go" else std_published(args.published))
+            print("\n".join(std_published(args.published, [args.language] if args.language else ("c", "python"))))
+        elif args.pypi:
+            print(std_pypi(args.pypi))
         elif args.tag:
-            print(std_go_tag())
+            print(std_go_tag(), STD_GO)
         else:
             print(std_version(args.version))
     elif args.command == "consume-c":

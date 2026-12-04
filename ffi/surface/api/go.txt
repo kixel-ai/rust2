@@ -2379,7 +2379,7 @@ func (self *Url) GoString() string
 func (self *Url) PartialCompare(other *Url) (int, bool, error)
 func (self *Url) String() string
 
-package std // import "github.com/kixel-ai/rust2/ffi/runtime/go/std/abi1"
+package std // import "rust2.kixel.ai/std"
 
 CONSTANTS
 const ABI = 1

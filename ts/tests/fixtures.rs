@@ -15,8 +15,11 @@ fn manifest_dir() -> PathBuf {
 	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	std::fs::create_dir_all(&dir).unwrap();
+	dir
 }
 
 fn cargo() -> Command {
@@ -86,7 +89,8 @@ fn remap_flags() -> String {
 			.expect("a home directory, which holds cargo's")
 			.join(".cargo"),
 	};
-	let lock = std::fs::read_to_string(manifest_dir().join("Cargo.lock")).unwrap();
+	// The nightly workspace's lockfile, which resolves the fixtures.
+	let lock = std::fs::read_to_string(manifest_dir().parent().unwrap().join("Cargo.lock")).unwrap();
 	let version = |name: &str| {
 		let (_, rest) = lock
 			.split_once(&format!("name = \"{name}\"\nversion = \""))
@@ -1191,7 +1195,8 @@ fn keyed(at: &str) -> (String, String, i64, i64) {
 		panic!("{at} is no file:line:col");
 	};
 	let (line, col): (i64, i64) = (line.parse().unwrap(), col.parse().unwrap());
-	let Ok(text) = std::fs::read_to_string(manifest_dir().join(file)) else {
+	// Relative to the nightly workspace's root, where cargo runs rustc.
+	let Ok(text) = std::fs::read_to_string(manifest_dir().parent().unwrap().join(file)) else {
 		return (file.to_string(), String::new(), line, col);
 	};
 	let lines: Vec<&str> = text.lines().collect();

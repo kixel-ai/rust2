@@ -11,7 +11,7 @@
 //! `go.mod` or one above it, or else the module `<prefix>` of the `go.mod` the export writes there.
 //!
 //! What every export shares, whatever its prefix, is rust2-std's pure-Go package `std`, of
-//! [`std_module`], [`runtime/go/std`](../runtime/go/std/abi1/std.go): the errors a call
+//! [`std_module`], [`runtime/go/std`](../runtime/go/std/std.go): the errors a call
 //! returns, the bytes Rust returns, and Rust's standard types, so two exports in one program
 //! agree on `std.Bytes` and the rest. It reaches C only through what the first runtime to load
 //! registers, which frees and shares a buffer through its owner's vtable, any library's alike.
@@ -56,16 +56,17 @@ use crate::ir::{
 const RUNTIME: &str = include_str!("../runtime/rt.go");
 const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
 
-/// rust2-std's Go module, the `std` package every export's packages import, whose path names
-/// the std ABI, so no `go get -u` moves a binding onto another ABI's.
+/// rust2-std's Go module, the `std` package every export's packages import. Its major version
+/// is the std ABI, at `/vN` past 1 as Go's semantic import versioning has it, so no `go get -u`
+/// moves a binding onto another ABI's.
 pub(crate) fn std_module() -> String {
-	format!(
-		"github.com/kixel-ai/rust2/ffi/runtime/go/std/abi{}",
-		crate::glue::STD_ABI
-	)
+	match crate::glue::STD_ABI {
+		0 | 1 => "rust2.kixel.ai/std".to_string(),
+		abi => format!("rust2.kixel.ai/std/v{abi}"),
+	}
 }
 
-/// The version of [`std_module`] this checkout's `ffi/release/std.json` holds, with Go's `v`,
+/// The version of [`std_module`] this checkout's `ffi/release/std.json` holds, `v<ABI>.<patch>.0`,
 /// which an export's `go.mod` requires at least.
 pub(crate) fn std_version() -> String {
 	let versions: BTreeMap<String, String> =
@@ -3004,8 +3005,7 @@ impl<'a> Gen<'a> {
 		let everywhere = abi.api.everywhere(function.on);
 		let closable = receiver.is_some() && owner_ty.is_some_and(|ty| self.fails(ty))
 			|| function.params.iter().any(|p| self.fails(&p.ty))
-			|| status
-			|| !everywhere;
+			|| status || !everywhere;
 		if function.err.is_some() || function.future || closable {
 			results.push("error".to_string());
 		}

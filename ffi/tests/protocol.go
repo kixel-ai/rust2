@@ -16,7 +16,7 @@ import (
 
 	"api/api"
 
-	std "github.com/kixel-ai/rust2/ffi/runtime/go/std/abi1"
+	"rust2.kixel.ai/std"
 )
 
 // A failed check's message, after the function's name, and the status it names.

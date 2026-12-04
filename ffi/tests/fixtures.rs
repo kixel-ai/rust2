@@ -31,8 +31,16 @@ fn manifest_dir() -> PathBuf {
 	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The nightly workspace's root, whose manifest, lockfile, and toolchain the fixtures share.
+fn workspace_dir() -> PathBuf {
+	manifest_dir().parent().unwrap().to_path_buf()
+}
+
+/// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	std::fs::create_dir_all(&dir).unwrap();
+	dir
 }
 
 /// The host's target, which rustc builds for by default.
@@ -139,16 +147,15 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 }
 
 /// What an export of a fixture into `out` reads besides its program and arguments: the
-/// fixtures and their workspace, cargo's config wherever cargo reads it, which is from the
-/// fixture's directory up and in its home, the `go.mod` of any Go module above `out`, which
-/// holds the export's Go packages, and `inputs`, the files its arguments name, such as a
-/// baseline.
+/// fixtures and their workspace's manifest, lockfile, and toolchain, cargo's config wherever
+/// cargo reads it, which is from the fixture's directory up and in its home, the `go.mod` of
+/// any Go module above `out`, which holds the export's Go packages, and `inputs`, the files
+/// its arguments name, such as a baseline.
 fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 	let dir = manifest_dir();
-	let mut reads: Vec<PathBuf> = ["fixtures", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
-		.iter()
-		.map(|file| dir.join(file))
-		.collect();
+	let workspace = workspace_dir();
+	let mut reads: Vec<PathBuf> = vec![dir.join("fixtures")];
+	reads.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].map(|file| workspace.join(file)));
 	reads.extend(cargo_config(&dir));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
@@ -434,7 +441,7 @@ fn api() -> &'static Api {
 		// which its step finds as it left it.
 		let python_dir = scratch().join("api").join("python");
 		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
-		step::copy(&out.join("python").join("api.py"), &python_dir.join("api.py"));
+		copy_python(&out, "api", &python_dir);
 		// The shared library Kotlin and Dart load.
 		let built = build(&target, "kotlin,dart");
 		let native = String::from_utf8_lossy(&built.stderr)
@@ -2536,8 +2543,16 @@ fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
 	#[cfg(not(windows))]
 	assert_only_entries(&built.join("debug").join(PYTHON_LIB), &["PyModExport__api"]);
 	step::copy(&built.join("debug").join(PYTHON_LIB), &dir.join(PYTHON_LIB));
-	step::copy(&api.out.join("python").join("api.py"), &dir.join("api.py"));
+	copy_python(&api.out, "api", &dir);
 	dir
+}
+
+/// The export `out`'s Python module `name`, copied into `dir` beside the `rust2_std` it
+/// imports, as the export writes them.
+fn copy_python(out: &Path, name: &str, dir: &Path) {
+	let module = format!("{name}.py");
+	step::copy(&out.join("python").join(&module), &dir.join(&module));
+	step::mirror(&out.join("python").join("rust2_std"), &dir.join("rust2_std"));
 }
 
 /// `cmd` without the sysconfig settings a Nix shell exports for its own CPython, so
@@ -2695,6 +2710,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	// refuses to load it.
 	let mismatched = dir.with_file_name(format!("{}-mismatched", dir.file_name().unwrap().display()));
 	step::copy(&dir.join(PYTHON_LIB), &mismatched.join(PYTHON_LIB));
+	step::mirror(&dir.join("rust2_std"), &mismatched.join("rust2_std"));
 	let source = std::fs::read_to_string(dir.join("api.py")).unwrap();
 	let at = source
 		.find("_n.contract() != 0x")
@@ -2849,7 +2865,7 @@ fn api_py_types() {
 	let dir = scratch().join("api").join("python-types");
 	let module = dir.join("api.py");
 	let caller = dir.join("api_types.py");
-	step::copy(&api().out.join("python").join("api.py"), &module);
+	copy_python(&api().out, "api", &dir);
 	step::copy(&manifest_dir().join("tests").join("api_types.py"), &caller);
 	run(
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
@@ -2860,16 +2876,18 @@ fn api_py_types() {
 	// Rooted in `dir`, so `import api` finds the module rather than `tests/api.py`.
 	let config = dir.join("pyrightconfig.json");
 	step::copy(&manifest_dir().join("tests").join("pyright.json"), &config);
+	// rust2_std too, which the module's own hash leaves out.
+	let std = dir.join("rust2_std");
 	let mut mypy = Command::new("mypy");
 	mypy.args(["--strict", "--python-version", "3.11", "--cache-dir"])
 		.arg(scratch().join("mypy"))
-		.args([&module, &caller]);
+		.args([&module, &caller, &std]);
 	let mut pyright = Command::new("pyright");
-	pyright.arg("-p").arg(&config).args([&module, &caller]);
+	pyright.arg("-p").arg(&config).args([&module, &caller, &std]);
 	for (checker, mut cmd) in [("mypy", mypy), ("pyright", pyright)] {
 		let step = Step {
 			stamp: &dir.join(format!("{checker}.stamp")),
-			reads: &[&module, &caller, &config],
+			reads: &[&module, &caller, &config, &std],
 			writes: &[],
 		};
 		step.run(&mut cmd);
@@ -5410,7 +5428,7 @@ fn go_layout(api: &Api, module: &Path, main: &str) {
 
 /// rust2-std's Go module in this checkout.
 pub(crate) fn go_std() -> PathBuf {
-	manifest_dir().join("runtime/go/std/abi1")
+	manifest_dir().join("runtime/go/std")
 }
 
 /// The path of [`go_std`]'s module.
@@ -5546,12 +5564,12 @@ fn go_module() {
 	let versions: BTreeMap<String, String> =
 		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
 	let std = go_std_module();
-	let (abi, _) = versions["go"].strip_prefix("0.").unwrap().split_once('.').unwrap();
+	let (abi, _) = versions["go"].split_once('.').unwrap();
 	let ours = format!(
 		"module example.com/bare\n\ngo 1.24\n\nrequire {std} v{}\n",
 		versions["go"]
 	);
-	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v0.{abi}.999\n");
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{abi}.999.0\n");
 	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
 	for (name, seed, want) in [
 		("bare", "module example.com/bare\n\ngo 1.24\n", ours.as_str()),
@@ -6359,8 +6377,7 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 			let error = errors.last_mut().expect("a note follows its error");
 			*error += &format!("\n\t{}: note: {note}", at(i));
 		} else if helps
-			&& ours
-			&& let Some(help) = line.trim_start().strip_prefix("= help: ")
+			&& ours && let Some(help) = line.trim_start().strip_prefix("= help: ")
 		{
 			let error = errors.last_mut().expect("a help follows its error");
 			*error += &format!("\n\thelp: {help}");
@@ -8328,10 +8345,7 @@ fn leaf_profile() {
 		let lib = shared("leaf_profile");
 		let module = package.join("python").join(check);
 		step::copy(&target.join(dir).join(&lib), &module.join(&lib));
-		step::copy(
-			&out.join("python").join("leaf_profile.py"),
-			&module.join("leaf_profile.py"),
-		);
+		copy_python(&out, "leaf_profile", &module);
 		let proven = String::from_utf8_lossy(&built.stdout).lines().any(|line| {
 			let message: serde_json::Value = serde_json::from_str(line).unwrap();
 			message["reason"] == "build-script-executed"

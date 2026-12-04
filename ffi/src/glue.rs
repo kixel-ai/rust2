@@ -987,6 +987,8 @@ impl Crate<'_> {
 		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
+		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);
+		output.file(&out.join("python/rust2_std/py.typed"), "");
 		output.file(
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),
 			&python.python,
@@ -1318,7 +1320,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 			None => Some(text.as_str()),
 			Some((head, version)) => {
 				let patch = |version: &str| {
-					let rest = version.strip_prefix(&format!("v0.{STD_ABI}."))?;
+					let rest = version.strip_prefix(&format!("v{STD_ABI}."))?.strip_suffix(".0")?;
 					rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
 				};
 				let theirs = version.strip_suffix('\n').and_then(patch);

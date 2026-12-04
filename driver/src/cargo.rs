@@ -189,7 +189,15 @@ impl Check<'_> {
 			// Do not leak a caller's clippy/warning gate into the target package's check.
 			cmd.env_remove("CARGO_BUILD_WARNINGS");
 			match self.wrap {
-				Wrap::All => cmd.env("RUSTC_WRAPPER", &exe).env_remove("RUSTC_WORKSPACE_WRAPPER"),
+				Wrap::All => {
+					// mbx's Cargo shim forces `CARGO_INCREMENTAL=0` and keeps incremental state
+					// itself, for the compiles it caches, which exclude every one an unknown
+					// wrapper runs: without this, an edit recompiles the package from nothing.
+					if std::env::var_os("MBX_INCREMENTAL").is_none() {
+						cmd.env("MBX_INCREMENTAL", "1");
+					}
+					cmd.env("RUSTC_WRAPPER", &exe).env_remove("RUSTC_WORKSPACE_WRAPPER")
+				}
 				// Only a wrapper in the environment wraps rustc, whatever cargo's config names: a
 				// cache's Cargo shim sets its own, as mbx's does, and inside a cache's session,
 				// such as the tests mbx runs, the session's wrapper stays, since a nested shim

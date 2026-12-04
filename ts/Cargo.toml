@@ -1,4 +1,3 @@
-
 [package]
 name = "rust2-ts"
 description = "Translate a Rust subset to readable TypeScript"
@@ -13,40 +12,6 @@ build = "../driver/rpath.rs"
 [package.metadata.rust-analyzer]
 rustc_private = true
 
-[workspace]
-# Its own workspace, apart from the repo's: the driver builds on ts/rust-toolchain.toml's
-# nightly, which the other projects do not use.
-members = [
-    "fixtures/bind",
-    "fixtures/census",
-    "fixtures/codec",
-    "fixtures/codec/web",
-    "fixtures/crates",
-    # A fixture per module of the language, beside what they share.
-    "fixtures/lang/*",
-    "fixtures/names",
-    "fixtures/reject",
-    "fixtures/share",
-    "fixtures/stock",
-    "fixtures/task",
-    "fixtures/task/web",
-    "fixtures/tokio",
-]
-resolver = "3"
-
-[workspace.package]
-edition = "2024"
-license = "MIT OR Apache-2.0"
-repository = "https://github.com/kixel-ai/rust2"
-
-[workspace.lints.rust]
-# What rust2-ts sets where it translates, for a safe twin of `unsafe`.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust2_ts)"] }
-
-[workspace.lints.clippy]
-# Every suppression says why, so the next lint audit can judge it.
-allow_attributes_without_reason = "warn"
-
 [dependencies]
 oxc_sourcemap = "9.0.0"
 rust2-driver = { path = "../driver" }
@@ -55,25 +20,3 @@ toml = "1.1.8"
 
 [lints]
 workspace = true
-
-# The differential tests' native side: optimized, since V8 runs a debug build's wasm several
-# times slower, with dev's overflow checks and debug assertions, so its panics match the
-# translation's.
-[profile.differential]
-inherits = "dev"
-opt-level = 1
-
-# The size-optimized profile moq's WASM shipped with: the benchmark's WASM route.
-[profile.wasm-release]
-inherits = "release"
-lto = "fat"
-codegen-units = 1
-strip = "symbols"
-opt-level = "z"
-
-# wasm-release with the checks the translation keeps, overflow checks and debug assertions,
-# so the bench's wasm32 routes built with it run what the translated route runs.
-[profile.wasm-checked]
-inherits = "wasm-release"
-overflow-checks = true
-debug-assertions = true

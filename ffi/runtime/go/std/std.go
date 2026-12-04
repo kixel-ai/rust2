@@ -2,8 +2,8 @@
 // exports in one program agree on it: the errors a call returns, the bytes Rust returns,
 // and Rust's standard types that Go has no lossless type for. It is pure Go: each export's
 // runtime makes the cgo calls, and registers what frees and shares Rust's buffers through
-// their owner's vtable, which serves a buffer of any export's library. Its module path
-// names the std ABI, so one program's exports all have the same one.
+// their owner's vtable, which serves a buffer of any export's library. Its module's major
+// version is the std ABI, so one program's exports all have the same one.
 package std
 
 import (

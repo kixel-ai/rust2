@@ -137,8 +137,9 @@ the builder unpacks over its checkout before reading the checks.
    GIL off. The `abi3t` one is tagged for free-threaded builds alone, where `abi3.abi3t`
    would move GIL builds from 3.15 onto it, whose Windows library links the free-threaded
    build's `python3t.dll`.
-   Both carry the same metadata, `Requires-Python: >=3.11`, as a resolver reads one wheel's
-   for all. Each holds the module as `<lib>/__init__.py` beside its library and
+   Both carry the same metadata, `Requires-Python: >=3.11` and `Requires-Dist` on
+   `rust2-std`, the [std package](#std-packages), within its ABI's line, as a resolver reads
+   one wheel's for all. Each holds the module as `<lib>/__init__.py` beside its library and
    PEP 561's `py.typed`, so mypy and pyright check a caller against it, with PEP 639 license
    metadata and a complete hashed RECORD. Each is repaired by its platform's
    standard tool, which claims the portable tag or fails: auditwheel for
@@ -337,7 +338,8 @@ the builder unpacks over its checkout before reading the checks.
    the previous release's, by kind and Rust path; the caller's release publishes the first
    as an asset and the second as its notes.
 12. Consumers, with no checkout, Rust, or source path: each wheel installed with
-    `--no-index --no-deps` into a fresh environment on its oldest CPython, run with `-I`
+    `--no-index` beside the Python std package rust2's checkout writes, which its requirement
+    must take, into a fresh environment on its oldest CPython, run with `-I`
     from an empty directory, and on Linux x64 checked by `mypy --strict` as installed; the
     sdist installed the same way, built by pip with rustup's Rust, in Alpine's musllinux, on
     Windows on arm64, and on Intel macOS; and the Swift package built by its own scheme for macOS, iOS,
@@ -429,35 +431,50 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Versions.** Each language's std package has its own version, `0.<ABI>.<patch>`, in
   [`std.json`](std.json). It shares only the line, `0.<ABI>`, with the
   [`rust2-std`](../runtime/std/Cargo.toml) crate, whose 0.x minor is `rust2_std::ABI` too, and
-  advances its patch for its own fixes, with no crate release. `package.py std --check`, which
+  advances its patch for its own fixes, with no crate release. Go's is `<ABI>.<patch>.0`
+  instead: its major version is the ABI, as Go's semantic import versioning bounds a
+  requirement by its major alone. `package.py std --check`, which
   `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
   declares, one older than the base's, and, at the base's version, which may already be
   published, a package other than the one the base's own builder writes: a change to what a
   package ships, its files, licenses, or metadata, needs its next patch, and a published
-  version never changes.
+  version never changes. A package's public names are part of the ABI, as is what each
+  export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
+  that capsule's name and layout: removing, renaming, or narrowing one, such as
+  `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
+  line.
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A
   language's package goes where its exports' packages are found, but Go's: an export's Go
-  modules are on a proxy its caller runs, while the std module is this public repository's,
-  tagged, which Go's module mirror serves, so a consumer's `GOPROXY` lists the caller's proxy
-  before Go's default.
+  modules are on a proxy its caller runs, while the std module is this public repository's
+  directory [`ffi/runtime/go/std`](../runtime/go/std/std.go), tagged, which Go's module mirror
+  serves, so a consumer's `GOPROXY` lists the caller's proxy before Go's default. Its path is
+  `rust2.kixel.ai/std`, which rust2.kixel.ai names with a `go-import` meta tag carrying that
+  subdirectory (Go 1.25), from [`site/`](site): one page per module path, the path below the
+  host with `.html`, which `package.py std --check` holds to the module, so a new ABI's
+  `std/v<N>.html` lands with it. The page's host serves `site/` as it is on main.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
-  (`package.py std --published`), since its publish may still be queued, or have failed.
+  (`package.py std --published`), since its publish may still be queued, or have failed. Go's
+  requirement is exactly the checkout's version, which must be tagged, since Go reads a
+  required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
+  export's `go.mod` pinning a newer one: bump the rust2 pin instead.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
-  checkout makes it, never a published one: the C consumer installs the archive
+  checkout makes it, never a published one: the C and Python consumers install the package
   `package.py std` writes beside the export's, the Go consumer replaces the Go module with the
-  checkout's directory, and the export writes the runtime's headers under `include/rust2/`
-  for rust2's tests and for the packages that carry them until their language has a std
-  package (Swift, React Native), or whose cgo includes them (Go).
+  checkout's directory, the export writes the runtime's headers under `include/rust2/` for
+  rust2's tests and for the packages that carry them until their language has a std package
+  (Swift, React Native), or whose cgo includes them (Go), and writes `rust2_std` beside its
+  Python module for rust2's tests. No test needs the Go module published.
 
 | Language | Package | Where |
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
-| Go | `github.com/kixel-ai/rust2/ffi/runtime/go/std/abi<ABI>`, the pure-Go package `std`, a module whose path names the ABI, since `go.mod` sets only a floor | this repository's directory of that path, at the tag `ffi/runtime/go/std/abi<ABI>/v<version>`, which Go's module mirror serves; `package.py std --check` also holds its `go.mod`, its `ABI`, and its license copies to what that tag must publish |
+| Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through the page `site/std.html`; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
+| Python | `rust2_std`, a typed pure package of `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, which each export's extension takes and returns | the PyPI project `rust2-std`, as `rust2_std-<version>-py3-none-any.whl` |
 
 ## Sizes
 

@@ -952,8 +952,7 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 		let own = !matches!(peel(&e), Expr::Ident(_) | Expr::Lit(_) | Expr::Rs(_) | Expr::Sym(_));
 		let var = self.part(e, "f", ty, out);
 		if self.fused_hoist
-			&& own
-			&& let Expr::Ident(name) = peel(&var)
+			&& own && let Expr::Ident(name) = peel(&var)
 		{
 			self.fused_funs.insert(name.clone());
 		}

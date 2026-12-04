@@ -28,8 +28,7 @@ fn step(owner: &str, name: &str) -> bool {
 			| (
 				"Option",
 				"ok_or" | "ok_or_else" | "unwrap" | "expect" | "unwrap_unchecked"
-			)
-			| ("Result", "unwrap" | "expect" | "unwrap_unchecked")
+			) | ("Result", "unwrap" | "expect" | "unwrap_unchecked")
 			| ("Try", "branch")
 	)
 }
