@@ -2190,6 +2190,52 @@ impl Gen<'_> {
 				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {{\n\tlet Ok(held) = payload.downcast::<Held>() else {{\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t}};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload {{ data, free, tag: held.tag }}\n}}\n\n\
 				// A payload future polling `future` that produces an empty payload, for a binding whose\n// futures produce nothing.\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_payload_future_of(future: rt::ForeignFuture) -> PayloadFuture {{\n\tunsafe extern \"C\" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{\n\t\t// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.\n\t\tlet future = unsafe {{ &*data.cast::<rt::ForeignFuture>() }};\n\t\tlet poll = future.poll.unwrap_or_else(|| rt::fail({what:?}, \"a future's poll is null\"));\n\t\t// SAFETY: the foreign future's contract, which hands the waker to C.\n\t\tlet ready = unsafe {{ poll(future.data, waker) }};\n\t\tif ready {{\n\t\t\t// SAFETY: a ready poll writes the payload Rust reads.\n\t\t\tunsafe {{ out.write(Payload::EMPTY) }};\n\t\t}}\n\t\tready\n\t}}\n\tunsafe extern \"C\" fn free(data: *mut ::std::ffi::c_void) {{\n\t\t// SAFETY: Rust frees the boxed future once.\n\t\tlet future = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<rt::ForeignFuture>()) }};\n\t\tif let Some(free) = future.free {{\n\t\t\t// SAFETY: the foreign future's contract: it is freed once.\n\t\t\tunsafe {{ free(future.data) }};\n\t\t}}\n\t}}\n\tif future.poll.is_none() {{\n\t\trt::fail({what:?}, \"a future's poll is null\");\n\t}}\n\tPayloadFuture {{\n\t\tpoll: Some(poll),\n\t\tfree: Some(free),\n\t\tdata: ::std::boxed::Box::into_raw(::std::boxed::Box::new(future)).cast(),\n\t}}\n}}\n"
 			));
+			let from = format!("{p}_payload_future_from");
+			self.line(format!(
+				r#"// A payload future polling `future`, whose own data becomes the payload once it is ready,
+// released through its free and tagged with its poll: for a binding whose future holds its
+// own outcome, which only the runtime that polls it can read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
+	/// The future, and whether a ready poll handed its data over as the payload.
+	struct From {{
+		future: rt::ForeignFuture,
+		handed: bool,
+	}}
+	unsafe extern "C" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{
+		// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.
+		let from = unsafe {{ &mut *data.cast::<From>() }};
+		let poll = from.future.poll.unwrap_or_else(|| rt::fail({from:?}, "a future's poll is null"));
+		// SAFETY: the foreign future's contract, which hands the waker to the binding.
+		let ready = unsafe {{ poll(from.future.data, waker) }};
+		if ready {{
+			from.handed = true;
+			let tag = poll as *const ::std::ffi::c_void;
+			// SAFETY: a ready poll writes the payload Rust reads, which now owns the data.
+			unsafe {{ out.write(Payload {{ data: from.future.data, free: from.future.free, tag }}) }};
+		}}
+		ready
+	}}
+	unsafe extern "C" fn free(data: *mut ::std::ffi::c_void) {{
+		// SAFETY: Rust frees the boxed future once.
+		let from = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<From>()) }};
+		// Once handed over, the data is the payload's, which its own release frees.
+		if let (false, Some(free)) = (from.handed, from.future.free) {{
+			// SAFETY: the foreign future's contract: it is freed once.
+			unsafe {{ free(from.future.data) }};
+		}}
+	}}
+	if future.poll.is_none() {{
+		rt::fail({from:?}, "a future's poll is null");
+	}}
+	PayloadFuture {{
+		poll: Some(poll),
+		free: Some(free),
+		data: ::std::boxed::Box::into_raw(::std::boxed::Box::new(From {{ future, handed: false }})).cast(),
+	}}
+}}
+"#
+			));
 		}
 
 		for (name, ty) in &self.abi.ranges {

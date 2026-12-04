@@ -197,6 +197,13 @@ function ready<T>(value: T): Call<T> {
 	return promise;
 }
 
+/** The `Call` of a future ready at its start that rejects with `error`, as a payload's read threw. */
+function failed<T>(error: unknown): Call<T> {
+	const promise = Promise.reject(error) as Call<T>;
+	promise.cancel = () => {};
+	return promise;
+}
+
 /** The JSI module's: a `Call` that `cancel` cancels in Rust, and how it settles. */
 function pending(cancel: () => void): [Call<unknown>, (v: unknown) => void, (e: unknown) => void] {
 	let resolve!: (v: unknown) => void;
@@ -311,6 +318,7 @@ const kit = {
 	f64Bits,
 	pending,
 	ready,
+	failed,
 	cancelled: () => new Cancelled(),
 	isCancelled: (e: unknown) => e instanceof Cancelled,
 	cancelCall: (p: unknown) => {
