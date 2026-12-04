@@ -282,7 +282,6 @@ impl Repo<'_> {
 			args.push(&root);
 		}
 		let log = self.git(&args)?;
-		let mut here = true;
 		for record in log.split('\x1e').skip(1) {
 			let mut fields = record.splitn(4, '\x1f');
 			let (sha, subject, body, files) = (fields.next(), fields.next(), fields.next(), fields.next());
@@ -294,15 +293,13 @@ impl Repo<'_> {
 				&& self.inherits_moved(sha, &root, &manifest, &differ, &current)?;
 			// Each commit's paths count from the directory the crate held at that commit, so a
 			// move into a parent or child, or another crate taking over the old directory, maps
-			// nothing onto the wrong file. The log runs newest first: the crate is in its current
-			// directory down to the first commit whose manifest there is not this crate, and in
-			// its old one before that. The old path is never read, so whatever stays there, a
+			// nothing onto the wrong file. Each commit decides alone, so a branch forked before
+			// the move and merged after it maps its own commits from the old directory: the
+			// crate is in its current directory when that commit's manifest there names it, and
+			// in its old one otherwise. The old path is never read, so whatever stays there, a
 			// same-named copy or an invalid manifest, cannot claim the crate.
-			if here && shipped_from.is_some() && !self.holds(sha, &dir, &krate.name)? {
-				here = false;
-			}
 			let at = match &shipped_from {
-				Some(old) if !here => old.as_str(),
+				Some(old) if !self.holds(sha, &dir, &krate.name)? => old.as_str(),
 				_ => dir.as_str(),
 			};
 			let files: Vec<String> = files.lines().filter_map(|path| ours_in(at, path)).collect();

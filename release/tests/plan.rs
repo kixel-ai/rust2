@@ -56,6 +56,10 @@ impl Fixture {
 	}
 
 	fn git(&self, args: &[&str]) -> String {
+		self.git_with(&[], args)
+	}
+
+	fn git_with(&self, env: &[(&str, &str)], args: &[&str]) -> String {
 		let output = Command::new("git")
 			.arg("-C")
 			.arg(&self.root)
@@ -72,6 +76,7 @@ impl Fixture {
 			.args(args)
 			.env("GIT_CONFIG_GLOBAL", "/dev/null")
 			.env("GIT_CONFIG_NOSYSTEM", "1")
+			.envs(env.iter().copied())
 			.output()
 			.unwrap();
 		assert!(
@@ -1210,6 +1215,35 @@ fn whatever_stays_at_a_moved_crates_old_path_is_not_the_crate() {
 	fixture.commit("refactor(alpha)!: rename f", "");
 	fixture.edit("alpha/Cargo.toml", "not [[ a manifest\n");
 	fixture.commit("test: break the fixture's manifest", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.2.0", "minor"),
+			("beta", "0.1.1", "patch"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+}
+
+#[test]
+fn a_branch_from_before_a_move_does_not_hide_a_later_breaking_commit() {
+	let fixture = chain();
+	fixture.git(&["branch", "before-move"]);
+	move_alpha(&fixture, false);
+	fixture.edit("crates/alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("refactor(alpha)!: rename f", "");
+	fixture.git(&["checkout", "-q", "before-move"]);
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit("alpha/Cargo.toml", &format!("{manifest}keywords = [\"x\"]\n"));
+	fixture.git(&["add", "-A"]);
+	// Committed later than the breaking commit, so the log lists it first.
+	fixture.git_with(
+		&[("GIT_COMMITTER_DATE", "2090-01-01 00:00:00 +0000")],
+		&["commit", "-q", "-m", "chore(alpha): add a keyword"],
+	);
+	fixture.git(&["checkout", "-q", "main"]);
+	fixture.git(&["merge", "-q", "--no-edit", "before-move"]);
 	let plan = fixture.plan();
 	expect(
 		&plan,
