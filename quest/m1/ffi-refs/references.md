@@ -17,6 +17,11 @@ Implement the design the [Ref and iterator spike](/bench/ffi/refs.md) settled:
 - Reconcile any overlap with [mut-containers](/quest/m1/ffi-rs/mut-containers.md) and update `ffi/README.md`, `ffi/FACADE.md`, and generated binding surfaces.
 - Prove borrow exclusivity, epoch invalidation (`Outlived`), drop order, multi-lender lifetimes, and explicit `.clone()` differentially against native Rust in `ffi/fixtures/api` across every binding.
 
+Open questions the spike left for this quest to settle against real code and differential tests (the spike's closing rule, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7423749205)):
+
+- A borrow a call stores into an existing argument, as `fn replace<'a>(dst: &mut Vec<&'a Entry>, src: &'a Entry)` does, adds no lender under the return-lifetime rule, so `src`'s lender could close while `dst` still passes its checks. The likely answer applies rustc's region constraints to lifetimes inside each `&mut` argument as to the return's, adding the stored borrow's lenders to that argument's lender set (and holds) before the call releases its locks.
+- What a consuming conversion of a list or record holding handles leaves when one handle fails its check, such as a live handle followed by a moved one: likely the runtime's reserve-then-commit pattern (`ffi/runtime/std/lib.rs`), checking every handle before moving any, so a failure leaves the live handles usable.
+
 ## Required
 
 - [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where shared `std.Ref` and `std.RefMut` runtime wrappers live
