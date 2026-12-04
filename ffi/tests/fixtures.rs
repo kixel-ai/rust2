@@ -31,8 +31,16 @@ fn manifest_dir() -> PathBuf {
 	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The nightly workspace's root, whose manifest, lockfile, and toolchain the fixtures share.
+fn workspace_dir() -> PathBuf {
+	manifest_dir().parent().unwrap().to_path_buf()
+}
+
+/// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	std::fs::create_dir_all(&dir).unwrap();
+	dir
 }
 
 /// The host's target, which rustc builds for by default.
@@ -139,16 +147,15 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 }
 
 /// What an export of a fixture into `out` reads besides its program and arguments: the
-/// fixtures and their workspace, cargo's config wherever cargo reads it, which is from the
-/// fixture's directory up and in its home, the `go.mod` of any Go module above `out`, which
-/// holds the export's Go packages, and `inputs`, the files its arguments name, such as a
-/// baseline.
+/// fixtures and their workspace's manifest, lockfile, and toolchain, cargo's config wherever
+/// cargo reads it, which is from the fixture's directory up and in its home, the `go.mod` of
+/// any Go module above `out`, which holds the export's Go packages, and `inputs`, the files
+/// its arguments name, such as a baseline.
 fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 	let dir = manifest_dir();
-	let mut reads: Vec<PathBuf> = ["fixtures", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
-		.iter()
-		.map(|file| dir.join(file))
-		.collect();
+	let workspace = workspace_dir();
+	let mut reads: Vec<PathBuf> = vec![dir.join("fixtures")];
+	reads.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].map(|file| workspace.join(file)));
 	reads.extend(cargo_config(&dir));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));

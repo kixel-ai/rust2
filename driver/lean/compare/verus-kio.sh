@@ -15,7 +15,9 @@ rev=8013885f8c9f53cfe010c0f50d618f530464776c
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-work=$driver/target/verus-kio
+# The nightly workspace's target directory.
+target=$(cd "$driver/.." && pwd)/target
+work=$target/verus-kio
 kio=$work/kio
 mkdir -p "$work"
 if [ "$(git -C "$kio" rev-parse HEAD 2>/dev/null)" != "$rev" ]; then

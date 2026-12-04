@@ -239,9 +239,6 @@ jobs:
       run:
         shell: bash
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source
@@ -344,8 +341,6 @@ jobs:
       run:
         shell: bash
     steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source

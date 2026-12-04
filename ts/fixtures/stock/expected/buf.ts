@@ -4367,7 +4367,7 @@ export function chunkWrite(chunk: rs.ByteSlice, op: rs.u8, n: rs.u8, out: rs.Byt
 			break b1;
 		}
 		if (_20 === 1) {
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "fixtures/stock/src/buf.rs", line: 702, col: 19 }), rs.byteVecSlice(src));
+			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 702, col: 19 }), rs.byteVecSlice(src));
 			break b1;
 		}
 		if (_20 === 2) {
@@ -4379,46 +4379,46 @@ export function chunkWrite(chunk: rs.ByteSlice, op: rs.u8, n: rs.u8, out: rs.Byt
 			break b1;
 		}
 		if (_20 === 4) {
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(half, rs.usizeStep), { file: "fixtures/stock/src/buf.rs", line: 710, col: 18 }), { end: rs.usizeSub(k, half) }, { file: "fixtures/stock/src/buf.rs", line: 710, col: 26 }), rs.byteSliceRange(rs.byteVecSlice(src), half));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, new rs.Range(0, half), { file: "fixtures/stock/src/buf.rs", line: 711, col: 18 }), rs.byteSliceRange(rs.byteVecSlice(src), 0, half));
+			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(half, rs.usizeStep), { file: "ts/fixtures/stock/src/buf.rs", line: 710, col: 18 }), { end: rs.usizeSub(k, half) }, { file: "ts/fixtures/stock/src/buf.rs", line: 710, col: 26 }), rs.byteSliceRange(rs.byteVecSlice(src), half));
+			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, new rs.Range(0, half), { file: "ts/fixtures/stock/src/buf.rs", line: 711, col: 18 }), rs.byteSliceRange(rs.byteVecSlice(src), 0, half));
 			break b1;
 		}
 		if (_20 === 5) {
 			if (k > 0) {
 				const _66: { end: rs.usize; inclusive: true } = { end: rs.usizeSub(k, 1), inclusive: true };
-				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeToInclusive_usize(chunk, _66, { file: "fixtures/stock/src/buf.rs", line: 714, col: 18 }), rs.byteVecSlice(src));
+				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeToInclusive_usize(chunk, _66, { file: "ts/fixtures/stock/src/buf.rs", line: 714, col: 18 }), rs.byteVecSlice(src));
 				const _73: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(half, half, rs.usizeStep);
-				UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeInclusive_usize(chunk, _73, { file: "fixtures/stock/src/buf.rs", line: 715, col: 18 }), 0, ~n & 0xff);
+				UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeInclusive_usize(chunk, _73, { file: "ts/fixtures/stock/src/buf.rs", line: 715, col: 18 }), 0, ~n & 0xff);
 				break b1;
 			}
 		} else {
 			if (_20 === 6) {
-				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(UninitSlice.indexMut$ops_IndexMut_ops_RangeFull(chunk, undefined, { file: "fixtures/stock/src/buf.rs", line: 717, col: 19 }), { end: k }, { file: "fixtures/stock/src/buf.rs", line: 717, col: 23 }), rs.byteVecSlice(src));
+				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(UninitSlice.indexMut$ops_IndexMut_ops_RangeFull(chunk, undefined, { file: "ts/fixtures/stock/src/buf.rs", line: 717, col: 19 }), { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 717, col: 23 }), rs.byteVecSlice(src));
 				break b1;
 			}
 			if (_20 === 7) {
-				UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(k, rs.usizeStep), { file: "fixtures/stock/src/buf.rs", line: 720, col: 18 }), 0, n);
-				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "fixtures/stock/src/buf.rs", line: 721, col: 18 }), rs.byteVecSlice(src));
+				UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(k, rs.usizeStep), { file: "ts/fixtures/stock/src/buf.rs", line: 720, col: 18 }), 0, n);
+				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 721, col: 18 }), rs.byteVecSlice(src));
 				return rs.usizeAdd(k, 1);
 			}
 			if (_20 === 8) {
-				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "fixtures/stock/src/buf.rs", line: 725, col: 19 }), rs.byteSliceFrom(rs.bytes(3).fill(n)));
+				UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 725, col: 19 }), rs.byteSliceFrom(rs.bytes(3).fill(n)));
 				break b1;
 			}
 			if (_20 === 9) {
 				const _94: rs.u8 = rs.u8Rem(n, 3);
 				if (_94 === 0) {
 					const _100: { end: rs.usize } = { end: rs.usizeAdd(room, 1) };
-					rs.byteVecPush(out, UninitSlice.len(UninitSlice.index$ops_Index_ops_RangeTo_usize(chunk, _100, { file: "fixtures/stock/src/buf.rs", line: 728, col: 32 })) & 0xff);
+					rs.byteVecPush(out, UninitSlice.len(UninitSlice.index$ops_Index_ops_RangeTo_usize(chunk, _100, { file: "ts/fixtures/stock/src/buf.rs", line: 728, col: 32 })) & 0xff);
 					break b1;
 				}
 				if (_94 === 1) {
 					const _104: rs.Range<rs.usize> = new rs.Range(rs.usizeAdd(k, 1), k);
-					UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, _104, { file: "fixtures/stock/src/buf.rs", line: 729, col: 23 }), 0, n);
+					UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, _104, { file: "ts/fixtures/stock/src/buf.rs", line: 729, col: 23 }), 0, n);
 					break b1;
 				}
 				const _108: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(room, 1), rs.usizeStep);
-				UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, _108, { file: "fixtures/stock/src/buf.rs", line: 730, col: 23 }), 0, n);
+				UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, _108, { file: "ts/fixtures/stock/src/buf.rs", line: 730, col: 23 }), 0, n);
 				break b1;
 			}
 		}

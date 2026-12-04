@@ -6,7 +6,9 @@ Runs each module's checks and tests, `sh/dispatch.sh ci --only=MODULE`, under st
 records every path of the checkout that the module or anything it starts opens, stats, lists,
 or executes. A diff of any one of them must select the module: dispatch is asked what that
 diff alone selects, and the check fails on each path whose diff leaves the module out. A
-directory stands for a file added to it, which changes what a listing of it reads.
+directory stands for a file added to it, which changes what a listing of it reads, and a file
+the module only looked at, never opened, for its addition or removal, which is all such a look
+reads, as cargo looks for every workspace member's targets.
 
 Ignored paths, such as target directories, are no source a diff touches. The parked go and
 rust2-lean's comparisons, lean, which only their own diff selects by design, have nothing to
@@ -167,8 +169,8 @@ def trace(module, root, scratch):
 
 
 def sources(paths, root):
-    """The paths of `paths`, each with whether it was opened, within the checkout, relative
-    to it: but the ignored, git's own, and a directory only looked at, whose entries were
+    """The paths of `paths` within the checkout, relative to it, each with whether it was
+    opened: but the ignored, git's own, and a directory only looked at, whose entries were
     not read.
     """
     inside = {}
@@ -202,14 +204,16 @@ def sources(paths, root):
                              capture_output=True, text=True)
     if ignored.returncode not in (0, 1):
         raise SystemExit(f"git check-ignore: {ignored.stderr}")
-    return kept - set(ignored.stdout.splitlines())
+    return {p: inside[p] for p in kept - set(ignored.stdout.splitlines())}
 
 
-def probe(path, root):
-    """The changed path a diff touching `path` lists: a file added to it, for a directory."""
+def probe(path, opened, root):
+    """The change, as `sh/dispatch.sh --paths` takes it, of a diff that changes what reading
+    `path` read: a file added to a directory, the addition of a file only looked at, or a
+    modification of one opened."""
     if (root / path).is_dir():
-        return PROBE if path == "." else f"{path}/{PROBE}"
-    return path
+        return "A\t" + (PROBE if path == "." else f"{path}/{PROBE}")
+    return path if opened else f"A\t{path}"
 
 
 def selects(change, root):
@@ -222,8 +226,9 @@ def selects(change, root):
 
 
 def holes(module, paths, root, select):
-    """Each of `paths` whose diff does not select `module`, with the change it was asked for."""
-    changes = {path: probe(path, root) for path in paths}
+    """Each of `paths`, by whether it was opened, whose diff does not select `module`, with the
+    change it was asked for."""
+    changes = {path: probe(path, opened, root) for path, opened in paths.items()}
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
         selected = dict(zip(changes, pool.map(lambda change: select(change, root), changes.values())))
     return sorted((path, changes[path]) for path in paths if module not in selected[path])
@@ -248,7 +253,7 @@ def main():
         print(f"{module}: reads {len(paths)} paths of the checkout, {len(found)} of whose diffs skip it")
         for path, change in found:
             failed = True
-            print(f"  {path}" + ("" if path == change else f" (a diff adding {change})"))
+            print(f"  {path}" + ("" if path == change else f" (a diff adding {change.split(chr(9))[1]})"))
     if failed:
         raise SystemExit("a diff can skip a module that reads it: widen that module's pattern in sh/dispatch.sh")
 
