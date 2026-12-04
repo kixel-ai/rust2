@@ -1232,16 +1232,11 @@ unsafe extern "C" fn poll_payload_future(data: *mut c_void, waker: rt::Waker, ou
 		let outcome = upcall("poll", |env| {
 			let id = method(env, &OUTCOME, c"__outcome", c"(Ljava/lang/Object;)Ljava/lang/Object;");
 			let args = [jvalue { l: data.cast() }];
-			// SAFETY: `__outcome` takes the `Pollable`, which has ended. A throw leaves the
-			// local null, which the upcall aborts on before the global is read.
-			unsafe {
-				let local = ((**env).v1_2.CallStaticObjectMethodA)(env, class(), id, args.as_ptr());
-				((**env).v1_2.NewGlobalRef)(env, local)
-			}
+			// SAFETY: `__outcome` takes the `Pollable`, which has ended.
+			let local = unsafe { ((**env).v1_2.CallStaticObjectMethodA)(env, class(), id, args.as_ptr()) };
+			threw(env, "poll");
+			global(env, local)
 		});
-		if outcome.is_null() {
-			rt::fail("poll", "a future's output cannot be kept");
-		}
 		// SAFETY: a ready poll writes the payload Rust reads. Rust releases the global
 		// reference once, from any thread, unless it hands it back.
 		unsafe {

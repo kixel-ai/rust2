@@ -1681,11 +1681,62 @@ fun returns() {
 	}
 }
 
+// What `within` and the other functions generic over their input future's output make of a
+// lambda Kotlin implements, each awaited on a queue: each line `fixtures/api/examples/payloads.rs`
+// prints natively but its drops, which a lambda that returned or never started cannot print.
+// A lambda runs only once Rust's first poll launched it, on the queue after the call's own
+// polls, so one Rust gives up on is pending at its first poll, and one that returns at once
+// takes a deadline of a few polls.
+fun payloads() {
+	val q = Queue()
+	val scope = CoroutineScope(q.asCoroutineDispatcher())
+	fun <T> outcome(name: String, call: suspend () -> T, show: (T) -> String) {
+		var line: String? = null
+		scope.launch {
+			line = try {
+				"$name ok${show(call())}"
+			} catch (e: ErrorException) {
+				check(e.error == Error.Overflow, "within fails only by its deadline")
+				"$name timeout"
+			} catch (e: IllegalStateException) {
+				"$name error ${e.message}"
+			}
+		}
+		q.drain()
+		println(line ?: "$name pending")
+	}
+	outcome("value", { within(3u) { 7u } }) { " $it" }
+	outcome("late", { within<UInt>(0u) { awaitCancellation() } }) { " $it" }
+	outcome("text", { within(3u) { "moved" } }) { " $it" }
+	outcome("unit", { within(3u) { } }) { "" }
+	outcome("awaited", { awaited { 9u } }) { " $it" }
+	outcome("awaited unit", { awaited { } }) { "" }
+	outcome("nested", { awaited { awaited { 4u } } }) { " $it" }
+	outcome("sent", { awaitedSend { 6u } }) { " $it" }
+	outcome("both", { both({ "dropped" }, { 5u }) }) { " $it" }
+	// A lambda that throws: its exception is its own, apart from the deadline's, and the
+	// call rethrows the very one it threw.
+	val boom = IllegalStateException("boom")
+	var thrown: Throwable? = null
+	scope.launch {
+		try {
+			within<UInt>(3u) { throw boom }
+		} catch (e: Throwable) {
+			thrown = e
+		}
+	}
+	q.drain()
+	check(thrown === boom, "a payload rethrows the exception its lambda threw")
+	outcome("failed", { within<UInt>(3u) { throw IllegalStateException("boom") } }) { " $it" }
+	outcome("got", { within<UInt>(3u) { error("boom") } }) { " $it" }
+}
+
 fun main(args: Array<String>) {
 	when {
 		args.isEmpty() -> script()
 		args[0] == "returns" -> returns()
 		args[0] == "futures" -> futures()
+		args[0] == "payloads" -> payloads()
 		args[0] == "owned" -> owned()
 		args[0] == "clash" -> clash()
 		args[0] == "checks" -> checks()

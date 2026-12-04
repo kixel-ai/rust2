@@ -1477,6 +1477,25 @@ fn api_kotlin() {
 	);
 	#[cfg(target_os = "linux")]
 	kotlin_replay_follows_locale(api, &classes);
+	// Each output `within` and its kin hand back, as native Rust prints it but for the drops,
+	// which a lambda that returned or never started cannot print.
+	let payloads = replayed(
+		"kotlin/payloads",
+		&reads,
+		&mut java(&[&classes], &["payloads"]),
+		true,
+		true,
+	);
+	jni_checked(&payloads, "payloads");
+	let native: String = (api.payloads.lines())
+		.filter(|line| !line.starts_with("drop "))
+		.map(|line| format!("{line}\n"))
+		.collect();
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Kotlin payloads differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),

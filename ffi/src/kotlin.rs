@@ -4031,7 +4031,10 @@ impl<'a> Gen<'a> {
 
 		let (head, getter) = match property {
 			true => (format!("val {member}{ret}\n\tget()"), true),
-			false => (format!("{suspend}fun {generic}{member}({}){ret}", kt_params.join(", ")), false),
+			false => (
+				format!("{suspend}fun {generic}{member}({}){ret}", kt_params.join(", ")),
+				false,
+			),
 		};
 		let indent_level = match top {
 			true => 0,
@@ -4116,7 +4119,7 @@ impl<'a> Gen<'a> {
 				false => "",
 			};
 			let bridge = format!(
-				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}internal {suspend}fun `{jvm}-java`({}){ret} = {call}\n",
+				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}internal {suspend}fun {generic}`{jvm}-java`({}){ret} = {call}\n",
 				member.trim_matches('`'),
 				docs("", function.deprecated.as_deref(), ""),
 				params.join(", ")
