@@ -2346,10 +2346,12 @@ impl<'a> Gen<'a> {
 				ptrs.iter().map(|p| format!(", {p}")).collect::<String>(),
 				free.name,
 			);
+			// A payload's value may itself be a `_Future`, which the wrapper could not tell from
+			// a call that pends, so such a call always returns its future, unpolled.
 			stmts.push(format!(
 				"{status}let f = rt::call(|| crate::{c_name}({}));{check}\n\t\ts.done();\n\t\trt::start(f.cast(), poll_{c_name}, free_{c_name}, s, {})",
 				c_args.iter().chain(&status_arg).cloned().collect::<Vec<_>>().join(", "),
-				function.eager
+				function.eager || function.ok == Type::Payload
 			));
 		} else {
 			let (decl, ptrs, value) = match outs.is_empty() {
@@ -2453,6 +2455,16 @@ impl<'a> Gen<'a> {
 		let params = py_params.join(", ");
 		// The glue's own is only declared, for type checkers.
 		let code = match (export.future.is_some(), function.eager) {
+			(true, false) if function.ok == Type::Payload => {
+				if !native_params.is_empty() {
+					native_params.push("/".to_string());
+				}
+				self.natives.push(format!(
+					"@_staticmethod\ndef {bare}({}) -> _Future[{ret}]: ...\n",
+					native_params.join(", ")
+				));
+				format!("async def {member}({params}) -> {ret}:\n{docs}\treturn await {native}")
+			}
 			(true, false) => {
 				if !native_params.is_empty() {
 					native_params.push("/".to_string());

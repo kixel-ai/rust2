@@ -21,6 +21,7 @@ import os
 import struct
 import sys
 import sysconfig
+import typing
 import threading
 import weakref
 
@@ -936,6 +937,13 @@ async def foreign():
 		raise AssertionError("a pending future must lose at an expired deadline")
 	await asyncio.sleep(0)
 	check(pending.cancelled(), "the deadline cancels the supplied future")
+	# A value that is itself a Rust future, done before the first poll, comes back as is,
+	# never awaited in its place.
+	inner = api.within(5, asyncio.sleep(0, 3))
+	holding: asyncio.Future[typing.Awaitable[int]] = asyncio.get_running_loop().create_future()
+	holding.set_result(inner)
+	check(await api.awaited(holding) is inner, "a payload that is a Rust future returns as is")
+	check(await inner == 3, "a Rust future a payload carried still runs")
 	untaken: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 	try:
 		await api.after(untaken, "not a u32")  # type: ignore[arg-type]
