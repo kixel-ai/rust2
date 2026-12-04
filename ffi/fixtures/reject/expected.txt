@@ -20,13 +20,13 @@ ffi/fixtures/reject/src/lib.rs:1100:1: rust2-ffi: cannot export fn `sum_pair`: a
 ffi/fixtures/reject/src/lib.rs:1105:1: rust2-ffi: cannot export fn `empty`: empty array `[u8; 0]`
 	help: remove the zero-length array, which C cannot hold
 ffi/fixtures/reject/src/lib.rs:1111:1: rust2-ffi: cannot export enum `Wide`: discriminant outside `i32` `Large = 1099511627776`
-	fixtures/reject/src/lib.rs:1113:2: note: has this discriminant
+	ffi/fixtures/reject/src/lib.rs:1113:2: note: has this discriminant
 	help: give each variant a discriminant within `i32`, as a C enum holds
 ffi/fixtures/reject/src/lib.rs:1118:1: rust2-ffi: cannot export enum `Huge`: discriminant outside `i32` `Large = 18446744073709551616`
-	fixtures/reject/src/lib.rs:1120:2: note: has this discriminant
+	ffi/fixtures/reject/src/lib.rs:1120:2: note: has this discriminant
 	help: give each variant a discriminant within `i32`, as a C enum holds
 ffi/fixtures/reject/src/lib.rs:1125:1: rust2-ffi: cannot export enum `Top`: discriminant outside `i32` `Large = 340282366920938463463374607431768211455`
-	fixtures/reject/src/lib.rs:1127:2: note: has this discriminant
+	ffi/fixtures/reject/src/lib.rs:1127:2: note: has this discriminant
 	help: give each variant a discriminant within `i32`, as a C enum holds
 ffi/fixtures/reject/src/lib.rs:112:1: rust2-ffi: cannot export fn `boxed`: reference inside a parameter `std::boxed::Box<&str>`
 	help: take the reference as the whole parameter, or as `Some` of an `Option`, and an owned value inside a `Box` or a struct
@@ -43,10 +43,10 @@ ffi/fixtures/reject/src/lib.rs:1162:1: rust2-ffi: cannot export trait `Trusted`:
 ffi/fixtures/reject/src/lib.rs:1167:1: rust2-ffi: cannot export trait `Hazard`: unsafe fn `risk`
 	help: make it safe, or export a safe function that checks the preconditions and calls it
 ffi/fixtures/reject/src/lib.rs:1172:1: rust2-ffi: cannot export fn `trust`: trait object `dyn Trusted`
-	fixtures/reject/src/lib.rs:1162:1: note: C cannot implement `Trusted`: unsafe trait
+	ffi/fixtures/reject/src/lib.rs:1162:1: note: C cannot implement `Trusted`: unsafe trait
 	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
 ffi/fixtures/reject/src/lib.rs:1177:1: rust2-ffi: cannot export fn `hazard`: trait object `dyn Hazard`
-	fixtures/reject/src/lib.rs:1167:1: note: C cannot implement `Hazard`: unsafe fn `risk`
+	ffi/fixtures/reject/src/lib.rs:1167:1: note: C cannot implement `Hazard`: unsafe fn `risk`
 	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
 ffi/fixtures/reject/src/lib.rs:1182:1: rust2-ffi: cannot export fn `wide_non_zero`: NonZero `u128`
 	help: use `NonZero` of an integer of 64 bits or fewer
@@ -107,13 +107,13 @@ ffi/fixtures/reject/src/lib.rs:1359:1: rust2-ffi: cannot export fn `shared_env`:
 ffi/fixtures/reject/src/lib.rs:1364:1: rust2-ffi: cannot export fn `java_string`: JNI type other than a parameter's &mut Env or JObject `jni::objects::JString<'_>`
 	help: take only `&mut jni::Env` or `JObject` of jni's types, and as a parameter
 ffi/fixtures/reject/src/lib.rs:1373:1: rust2-ffi: cannot export fn `visit`: trait object `dyn Visit`
-	fixtures/reject/src/lib.rs:1369:1: note: C cannot implement `Visit`: JNI value in a callback `&mut jni::Env<'_>`
+	ffi/fixtures/reject/src/lib.rs:1369:1: note: C cannot implement `Visit`: JNI value in a callback `&mut jni::Env<'_>`
 	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
 ffi/fixtures/reject/src/lib.rs:1379:1: rust2-ffi: cannot export fn `keep_object`: 'static borrow `jni::objects::JObject<'static>`
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 ffi/fixtures/reject/src/lib.rs:1384:1: rust2-ffi: cannot export fn `bound_object`: 'static borrow `&mut jni::Env<'a>`; 'static borrow `jni::objects::JObject<'a>`
-	fixtures/reject/src/lib.rs:1384:21: note: `'a` is `'static`, as a handle outlives every call
-	fixtures/reject/src/lib.rs:1384:21: note: `'a` is `'static`, as a handle outlives every call
+	ffi/fixtures/reject/src/lib.rs:1384:21: note: `'a` is `'static`, as a handle outlives every call
+	ffi/fixtures/reject/src/lib.rs:1384:21: note: `'a` is `'static`, as a handle outlives every call
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 ffi/fixtures/reject/src/lib.rs:1408:2: rust2-ffi: cannot export method `Slot<u8>::view`: returned object that borrows `SlotView<'_, u8>`
 	help: return an owned object that borrows nothing, or a guard of a `&mut self` method borrowing the receiver alone
@@ -277,10 +277,10 @@ ffi/fixtures/reject/src/lib.rs:52:1: rust2-ffi: cannot export fn `letters`: Rang
 ffi/fixtures/reject/src/lib.rs:551:1: rust2-ffi: cannot export fn `pinner`: generic parameter `std::convert::Into`
 	help: bound it by a trait the exporter maps, such as `Into<String>`, `AsRef<str>`, `Fn(..)`, or `IntoIterator`, or one of the crate's own traits, or take a concrete type
 ffi/fixtures/reject/src/lib.rs:567:1: rust2-ffi: cannot export fn `grows`: growing conversion `Grows<u8>`
-	fixtures/reject/src/lib.rs:559:1: note: applies past the recursion limit
+	ffi/fixtures/reject/src/lib.rs:559:1: note: applies past the recursion limit
 	help: break the chain of `From` impls, which names ever more types
 ffi/fixtures/reject/src/lib.rs:599:1: rust2-ffi: cannot export fn `call`: ambiguous conversion `std::vec::Vec<u8>`
-	fixtures/reject/src/lib.rs:575:1: note: `std::string::String` converts too, which C passes alike
+	ffi/fixtures/reject/src/lib.rs:575:1: note: `std::string::String` converts too, which C passes alike
 	help: convert from one of the sources, as `&str` and `String` are one value, not both a `String` and a `Vec<u8>`, which C passes alike
 ffi/fixtures/reject/src/lib.rs:604:1: rust2-ffi: cannot export fn `alphabet`: Range `char`
 	help: use `Range` or `Bound` of an integer of 64 bits or fewer
@@ -295,20 +295,20 @@ ffi/fixtures/reject/src/lib.rs:624:1: rust2-ffi: cannot export fn `eventually`: 
 ffi/fixtures/reject/src/lib.rs:650:1: rust2-ffi: cannot export fn `tallied`: unmet bound `u32: std::convert::From<C>`
 	help: implement the bound for the type, or loosen it; an instance exports only where every bound holds
 ffi/fixtures/reject/src/lib.rs:655:1: rust2-ffi: cannot export fn `drain`: trait object `dyn Source`
-	fixtures/reject/src/lib.rs:629:1: note: C cannot implement `Source`: callback signature `items`
+	ffi/fixtures/reject/src/lib.rs:629:1: note: C cannot implement `Source`: callback signature `items`
 	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
 ffi/fixtures/reject/src/lib.rs:660:1: rust2-ffi: cannot export fn `summed_forever`: 'static borrow `&'static [u32]`
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 ffi/fixtures/reject/src/lib.rs:665:1: rust2-ffi: cannot export fn `retext_last`: 'static borrow `&'a [std::string::String]`
-	fixtures/reject/src/lib.rs:665:20: note: `'a` is `'static`, as a handle outlives every call
+	ffi/fixtures/reject/src/lib.rs:665:20: note: `'a` is `'static`, as a handle outlives every call
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 ffi/fixtures/reject/src/lib.rs:66:2: rust2-ffi: cannot export method `Text::view`: returned object that borrows `Text<'_>`
 	help: return an owned object that borrows nothing, or a guard of a `&mut self` method borrowing the receiver alone
 ffi/fixtures/reject/src/lib.rs:672:1: rust2-ffi: cannot export fn `outlast`: 'static borrow `&'b [std::string::String]`
-	fixtures/reject/src/lib.rs:672:20: note: `'b` is `'static`, as a handle outlives every call
+	ffi/fixtures/reject/src/lib.rs:672:20: note: `'b` is `'static`, as a handle outlives every call
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 ffi/fixtures/reject/src/lib.rs:679:1: rust2-ffi: cannot export fn `retext_into`: 'static borrow `&'a [std::string::String]`
-	fixtures/reject/src/lib.rs:679:20: note: `'a` is `'static`, as a handle outlives every call
+	ffi/fixtures/reject/src/lib.rs:679:20: note: `'a` is `'static`, as a handle outlives every call
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 ffi/fixtures/reject/src/lib.rs:688:1: rust2-ffi: cannot export fn `ones`: foreign type `std::iter::Repeat`
 	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
