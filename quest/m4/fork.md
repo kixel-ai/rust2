@@ -40,6 +40,13 @@ Each names what the fork changes, the measured gain on moq, and its source.
   5.2 to 6 s to build and run. The 100× that quest aims for leaves about 25 ms
   beside moq-relay's own 31 ms to reach the edited code, which only compiling
   the changed functions alone can meet, not a crate-level cutoff.
+  Upstream's route on 2026-12-04: every step in
+  [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844) is
+  open, and its draft [rust-lang/rust#156940](https://github.com/rust-lang/rust/pull/156940)
+  is unmerged. By that issue's own estimate, the draft's hash costs about 3% of a
+  non-incremental build and about 25% of an incremental rebuild that changes
+  nothing, and it disables upstream monomorphizations instead of checking
+  symbols at link.
 
 ### Not reasons
 
@@ -71,3 +78,13 @@ remain open. The ledger stays (rejected: fork now; deleting the ledger).
   2026-11-29 decision, decide whether the reasons to fork add up to enough to pay for
   maintaining one. An agent can only gather the evidence; the cost of carrying a fork is
   the maintainer's to weigh.
+
+## Parked
+
+- until a report adds a reason or a measured gain - none has since the 2026-11-29
+  decision, and the two that would wait on outside parties: the
+  [warm edit](/quest/m2/warm-edit.md)'s Blaze variant, on a Blaze release that builds
+  moq-relay on x86-64 Linux, and [relink](/quest/m3/relink.md)'s measured cutoff, on
+  rust-lang/rust#156940 and rust-lang/cargo#17439 reaching nightly. The report that
+  adds the evidence deletes this item, which puts the decision under Waiting back
+  before the maintainer.

@@ -33,7 +33,7 @@ builds no moq-relay; recheck both once a release does.
 What remains, once a Blaze release builds moq-relay on x86-64 Linux: add it as a benchmark
 variant against Cargo on Blaze's own rustc, with the sync and async body edits and their
 exercise, and record the result beside the measurements above. Record evidence for a
-maintained fork in [its ledger](/quest/m4/fork.md).
+maintained fork in [its ledger](/quest/m4/fork.md), and delete that ledger's Parked item.
 The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when they land.
 
 ## Waiting
