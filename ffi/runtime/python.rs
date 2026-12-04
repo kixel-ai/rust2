@@ -2801,6 +2801,10 @@ const STD_WAKER: &CStr = c"rust2_std.waker";
 fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
 	// SAFETY: the thread is attached, and `node` is live.
 	let Ok(method) = (unsafe { Obj::new(PyObject_GetAttr(node, STD_WAKER_ATTR.get()?)) }) else {
+		// SAFETY: the thread is attached, and the lookup raised.
+		if unsafe { PyErr_ExceptionMatches(PyExc_AttributeError) } == 0 {
+			return Err(Raised);
+		}
 		// SAFETY: the thread is attached.
 		unsafe { PyErr_Clear() };
 		return expected_named(obj, "Waker");
@@ -2815,15 +2819,20 @@ fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
 	}
 	// SAFETY: a capsule of this name holds a C waker, which taking leaves without functions, so
 	// its destructor releases nothing.
+	let waker = unsafe { given.read() };
+	if waker.wake.is_none() {
+		// Taken already: a no-op waker would leave its future pending for good.
+		return expected_named(obj, "Waker");
+	}
+	// SAFETY: as above.
 	unsafe {
-		let waker = given.read();
 		given.write(rt::Waker {
 			wake: None,
 			drop: None,
 			data: null_mut(),
-		});
-		Ok(waker)
-	}
+		})
+	};
+	Ok(waker)
 }
 
 /// `waker` in a capsule of the name [`STD_WAKER`], which releases it unless another export's

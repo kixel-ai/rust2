@@ -134,7 +134,8 @@ jobs:
         id: check
         run: |
           wheel=$(python -I ffi/release/package.py std --language python --out dist)
-          echo "state=$(python -I ffi/release/package.py std --pypi "$wheel")" >> "$GITHUB_OUTPUT"
+          state=$(python -I ffi/release/package.py std --pypi "$wheel")
+          echo "state=$state" >> "$GITHUB_OUTPUT"
 
       - name: Publish
         if: steps.check.outputs.state == 'new'

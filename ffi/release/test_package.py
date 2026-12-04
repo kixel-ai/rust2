@@ -1086,12 +1086,13 @@ class Std(unittest.TestCase):
         abi, patch = package.std_parts("python", version)
 
         def wheels(*versions):
-            return {f"rust2_std-{v}-py3-none-any.whl": "0" * 64 for v in versions}
+            return {f"rust2_std-{v}-py3-none-any.whl": ("0" * 64, False) for v in versions}
 
         for hosted, found in ((wheels(version), version), (wheels(f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
             with mock.patch.object(package, "pypi_files", return_value=hosted):
                 self.assertEqual(package.std_published_python(), f"rust2-std {found} on PyPI")
-        for hosted in ({}, wheels(f"0.{abi + 1}.0"), {f"rust2_std-{version}.tar.gz": "0" * 64},
+        yanked = {f"rust2_std-{version}-py3-none-any.whl": ("0" * 64, True)}
+        for hosted in ({}, wheels(f"0.{abi + 1}.0"), {f"rust2_std-{version}.tar.gz": ("0" * 64, False)}, yanked,
                        *([wheels(f"0.{abi}.{patch - 1}")] if patch else [])):
             with mock.patch.object(package, "pypi_files", return_value=hosted):
                 with self.assertRaisesRegex(SystemExit, "PyPI holds no rust2-std"):
@@ -1101,12 +1102,14 @@ class Std(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             wheel = package.std_python(Path(tmp))
             digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-            for hosted, state in (({}, "new"), ({wheel.name: digest}, "published")):
+            for hosted, state in (({}, "new"), ({wheel.name: (digest, False)}, "published")):
                 with mock.patch.object(package, "pypi_files", return_value=hosted):
                     self.assertEqual(package.std_pypi(wheel), state)
-            with mock.patch.object(package, "pypi_files", return_value={wheel.name: "0" * 64}):
-                with self.assertRaisesRegex(SystemExit, "PyPI hosts another"):
-                    package.std_pypi(wheel)
+            # A yanked file keeps its name, which PyPI takes no second upload of.
+            for other in (("0" * 64, False), ("0" * 64, True)):
+                with mock.patch.object(package, "pypi_files", return_value={wheel.name: other}):
+                    with self.assertRaisesRegex(SystemExit, "PyPI hosts another"):
+                        package.std_pypi(wheel)
 
     def test_the_python_package_is_a_typed_pure_wheel(self):
         version = package.std_version("python")

@@ -2869,16 +2869,18 @@ fn api_py_types() {
 	// Rooted in `dir`, so `import api` finds the module rather than `tests/api.py`.
 	let config = dir.join("pyrightconfig.json");
 	step::copy(&manifest_dir().join("tests").join("pyright.json"), &config);
+	// rust2_std too, which the module's own hash leaves out.
+	let std = dir.join("rust2_std");
 	let mut mypy = Command::new("mypy");
 	mypy.args(["--strict", "--python-version", "3.11", "--cache-dir"])
 		.arg(scratch().join("mypy"))
-		.args([&module, &caller]);
+		.args([&module, &caller, &std]);
 	let mut pyright = Command::new("pyright");
-	pyright.arg("-p").arg(&config).args([&module, &caller]);
+	pyright.arg("-p").arg(&config).args([&module, &caller, &std]);
 	for (checker, mut cmd) in [("mypy", mypy), ("pyright", pyright)] {
 		let step = Step {
 			stamp: &dir.join(format!("{checker}.stamp")),
-			reads: &[&module, &caller, &config],
+			reads: &[&module, &caller, &config, &std],
 			writes: &[],
 		};
 		step.run(&mut cmd);

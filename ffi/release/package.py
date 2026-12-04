@@ -1295,7 +1295,8 @@ def std_published_c(repo):
 
 
 def pypi_files(project):
-    """The name of each file PyPI hosts for `project` and not yanked, by its SHA-256, from its simple index."""
+    """Each file PyPI hosts for `project`, yanked or not, as PyPI takes no name twice: by its name,
+    its SHA-256 and whether it is yanked, from its simple index."""
     request = urllib.request.Request(f"https://pypi.org/simple/{project}/",
                                      headers={"Accept": "application/vnd.pypi.simple.v1+json"})
     try:
@@ -1305,14 +1306,14 @@ def pypi_files(project):
         if error.code != 404:
             raise
         return {}
-    return {f["filename"]: f["hashes"].get("sha256") for f in files if not f.get("yanked")}
+    return {f["filename"]: (f["hashes"].get("sha256"), bool(f.get("yanked"))) for f in files}
 
 
 def std_published_python():
     """The Python std package's version on PyPI that a tagged export's wheels take."""
     version = std_version("python")
     low, high = (version_key(v) for v in std_requirement(version))
-    for name in sorted(pypi_files(STD_PYTHON)):
+    for name in sorted(name for name, (_, yanked) in pypi_files(STD_PYTHON).items() if not yanked):
         found = re.fullmatch(r"rust2_std-([0-9.]+)-py3-none-any\.whl", name)
         if found and SEMVER.fullmatch(found.group(1)) and low <= version_key(found.group(1)) < high:
             return f"{STD_PYTHON} {found.group(1)} on PyPI"
@@ -1328,7 +1329,7 @@ def std_pypi(wheel):
     wheel = Path(wheel)
     if wheel.name not in hosted:
         return "new"
-    if hosted[wheel.name] != hashlib.sha256(wheel.read_bytes()).hexdigest():
+    if hosted[wheel.name][0] != hashlib.sha256(wheel.read_bytes()).hexdigest():
         raise SystemExit(f"PyPI hosts another {wheel.name}: bump the Python std package's patch in {STD_VERSIONS}")
     return "published"
 

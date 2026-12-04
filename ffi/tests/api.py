@@ -1025,12 +1025,17 @@ async def on_loop():
 	await settle()
 	check(sorted(wakes[1:]) == [2, 3], "another export's waker wakes through its own library")
 	node.std_waker()
-	foreign._node = Foreign(node, lambda node: object())
-	try:
-		channel.notify(foreign)
-		check(False, "a node with no C waker is no Waker")
-	except TypeError as e:
-		check("expected Waker" in str(e), str(e))
+	# A capsule taken once is spent: taken again it would never wake.
+	capsule = node.std_waker()
+	foreign._node = Foreign(node, lambda node: capsule)
+	channel.notify(foreign)
+	for spent in (lambda node: capsule, lambda node: object()):
+		foreign._node = Foreign(node, spent)
+		try:
+			channel.notify(foreign)
+			check(False, "a node with no C waker to take is no Waker")
+		except TypeError as e:
+			check("expected Waker" in str(e), str(e))
 
 	# Many receives, each woken once from the loop's thread or another, while both wake.
 	channels = [api.Channel.new() for _ in range(64)]

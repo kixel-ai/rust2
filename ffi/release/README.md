@@ -333,7 +333,8 @@ the builder unpacks over its checkout before reading the checks.
    the previous release's, by kind and Rust path; the caller's release publishes the first
    as an asset and the second as its notes.
 12. Consumers, with no checkout, Rust, or source path: each wheel installed with
-    `--no-index --no-deps` into a fresh environment on its oldest CPython, run with `-I`
+    `--no-index` beside the Python std package rust2's checkout writes, which its requirement
+    must take, into a fresh environment on its oldest CPython, run with `-I`
     from an empty directory, and on Linux x64 checked by `mypy --strict` as installed; the
     sdist installed the same way, built by pip with rustup's Rust, in Alpine's musllinux, on
     Windows on arm64, and on Intel macOS; and the Swift package built by its own scheme for macOS, iOS,
