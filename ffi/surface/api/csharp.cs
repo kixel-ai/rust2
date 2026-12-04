@@ -2524,6 +2524,16 @@ namespace Rust2.Std {
 			public IntPtr free;
 			public void* data;
 		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayload {
+			public void* data;
+			public IntPtr free;
+			public void* tag;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayloadFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
 		[StructLayout(LayoutKind.Sequential)] public struct CForeignReader {
 			public IntPtr read;
 			public IntPtr seek;
@@ -2620,6 +2630,11 @@ namespace Rust2.Std {
 		public static void Drop(CWaker w);
 		public static CWaker Waker(Action wake);
 		public static CForeignFuture Future(Func<CancellationToken, Task> run);
+		public static readonly void* PayloadTag;
+		public static CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run);
+		public static CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run);
+		public static int TakePayload<T>(CPayload payload, out T value, out Exception? error);
+		public static ValueTask<T> Payload<T>(CPayload payload);
 		public static CForeignReader Reader(ISeekableReader reader);
 		public static int HashBytes(ReadOnlySpan<byte> bytes);
 		[MethodImpl(MethodImplOptions.AggressiveInlining)] public static IntPtr Enter(RustObject o, out int slot);
