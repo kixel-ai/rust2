@@ -1591,6 +1591,22 @@ func iteratorHome() {
 	}()
 	<-done
 	check(must(steps.ThreadNumber()) == caller, "dispatch returned to the acquiring OS thread")
+
+	reentrant := api.StepsDefault()
+	defer func() { ok(reentrant.Close()) }()
+	caller = must(reentrant.ThreadNumber())
+	yielded := must(reentrant.Visit(func(outer uint64) uint32 {
+		filter := must(reentrant.Filtered())
+		check(outer != caller, "the outer shared call runs on a Rust home")
+		check(must(reentrant.ThreadNumber()) == outer, "the callback shares the source on the outer home")
+		item := must(filter.Next())
+		check(item != nil, "the callback iterator yields its first item")
+		ok(filter.Close())
+		check(must(reentrant.ThreadNumber()) == outer, "the outer call still holds the home")
+		return *item
+	}))
+	check(yielded == 1, "the reentrant iterator yields the Rust value")
+	check(must(reentrant.ThreadNumber()) == caller, "the outer call releases its home")
 }
 
 func main() {

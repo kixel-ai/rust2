@@ -2875,7 +2875,11 @@ impl<'a> Gen<'a> {
 		// it, calling the C function in place on a copy it hands back.
 		let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
 		let (handed, export) = match handed {
-			Some((back, export, handed)) => {
+			Some((back, mut export, mut handed)) => {
+				if export.borrow_home {
+					export.call = export.call.homed();
+					handed.name.clone_from(&export.call.name);
+				}
 				self.handed.insert(export.call.name.clone(), handed);
 				(Some(back), export)
 			}

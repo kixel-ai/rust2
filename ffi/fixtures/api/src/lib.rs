@@ -4813,6 +4813,13 @@ impl Steps {
 		visit(&mut Self::default())
 	}
 
+	/// Call back while sharing this source, passing the thread that holds it.
+	pub fn visit(&self, visit: impl FnOnce(u64) -> u32) -> u32 {
+		let yielded = visit(thread_number());
+		assert_eq!(self.pulls.get(), 1);
+		yielded
+	}
+
 	/// The number of times the filter checked an item.
 	pub fn pulls(&self) -> u32 {
 		self.pulls.get()

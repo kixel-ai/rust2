@@ -1373,6 +1373,18 @@ void iteratorHome() {
   localThreads.close();
   localView.close();
   local.close();
+
+  final reentrant = api.Steps.default_();
+  final yielded = reentrant.visit((outer) {
+    final filter = reentrant.filtered();
+    final item = filter.next();
+    check(reentrant.threadNumber() == outer, 'the callback shares the source on the outer home');
+    filter.close();
+    check(reentrant.threadNumber() == outer, 'the outer call still holds the home');
+    return item!;
+  });
+  check(yielded == 1, 'the reentrant iterator yields the Rust value');
+  reentrant.close();
 }
 
 Future<void> main(List<String> args) async {

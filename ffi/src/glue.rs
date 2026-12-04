@@ -1340,7 +1340,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BorrowFor {
-	Call,
+	Call { home: bool },
 	Future,
 	Iterator,
 }
@@ -3083,7 +3083,7 @@ impl Gen<'_> {
 	}
 
 	fn arg_of(&self, ty: &Type, c: &str, local: &str, for_: BorrowFor) -> (String, String) {
-		let owns = for_ != BorrowFor::Call;
+		let owns = !matches!(for_, BorrowFor::Call { .. });
 		match ty {
 			Type::Ref(m, inner) => match (&**inner, m, owns) {
 				(Type::Object(i), _, _) => {
@@ -3206,8 +3206,8 @@ impl Gen<'_> {
 		let sync = self.abi.api.objects[i].sync;
 		let exclusive = m == Mutability::Mut || (for_ == BorrowFor::Future && !sync);
 		let borrow = match (exclusive, for_) {
-			(false, BorrowFor::Call) => self.shared(i),
-			(true, BorrowFor::Call) => "borrow_mut",
+			(false, BorrowFor::Call { .. }) => self.shared(i),
+			(true, BorrowFor::Call { .. }) => "borrow_mut",
 			(false, _) => "borrow_arc",
 			(true, _) => "borrow_mut_arc",
 		};
@@ -3216,7 +3216,7 @@ impl Gen<'_> {
 			Mutability::Not => "let",
 		};
 		// A type no export can misuse is borrowed shared for a call uncounted.
-		if !exclusive && for_ == BorrowFor::Call && !self.abi.checked[i] {
+		if !exclusive && matches!(for_, BorrowFor::Call { .. }) && !self.abi.checked[i] {
 			return (
 				binding,
 				format!("unsafe {{ rt::Object::<{}>::peek({c}, w) }}", self.object_path(i)),
@@ -3228,21 +3228,21 @@ impl Gen<'_> {
 		} else {
 			format!("rt::Object::<{ty}>::{borrow}")
 		};
-		let acquire = match for_ {
-			BorrowFor::Iterator => {
-				let acquire = format!("rt::Object::<{ty}>::retainable({c}, w).and_then(|()| {acquire}({c}, w))");
-				if !exclusive && self.abi.iterator_sources[i] {
-					return (
-						binding,
-						self.checked(&format!(
-							"unsafe {{ {acquire}.map(|borrow| iter::on_home::<{ty}, _>({c}, {}, w, borrow)) }}",
-							!sync,
-						)),
-					);
-				}
-				acquire
-			}
-			_ => format!("{acquire}({c}, w)"),
+		let acquire = if for_ == BorrowFor::Iterator {
+			format!("rt::Object::<{ty}>::retainable({c}, w).and_then(|()| {acquire}({c}, w))")
+		} else {
+			format!("{acquire}({c}, w)")
+		};
+		let acquire = if !exclusive
+			&& self.abi.iterator_sources[i]
+			&& matches!(for_, BorrowFor::Iterator | BorrowFor::Call { home: true })
+		{
+			format!(
+				"{acquire}.map(|borrow| iter::on_home::<{ty}, _>({c}, {}, w, borrow))",
+				!sync
+			)
+		} else {
+			acquire
 		};
 		(binding, self.checked(&format!("unsafe {{ {acquire} }}")))
 	}
@@ -3335,7 +3335,9 @@ impl Gen<'_> {
 		let borrow_for = |index| match () {
 			_ if keeps(index) => BorrowFor::Iterator,
 			_ if future => BorrowFor::Future,
-			_ => BorrowFor::Call,
+			_ => BorrowFor::Call {
+				home: export.borrow_home,
+			},
 		};
 		let mut held = Vec::new();
 		// Each argument's statements: those that cannot fail a check first, so what C gave
@@ -3757,16 +3759,14 @@ impl Gen<'_> {
 				}
 			}
 			for (n, param) in function.params.iter().enumerate() {
-				let top = match &param.ty {
-					Type::Option(inner) => inner,
-					ty => ty,
-				};
 				if let Some(i) = self.unsent_object(&param.ty) {
 					unsent.push((self.object_path(i), format!("p{n}")));
-				} else if let Type::Ref(Mutability::Not, inner) = top
-					&& let Type::Object(i) = **inner
-				{
-					shared.extend(self.shared_home(i, &format!("p{n}")));
+				} else if let Some(i) = self.abi.shared_iterator_source(&param.ty) {
+					shared.push(shared_home(
+						&self.object_path(i),
+						&format!("p{n}"),
+						!self.abi.api.objects[i].sync,
+					));
 				}
 			}
 		}
@@ -3952,8 +3952,8 @@ impl Gen<'_> {
 			away(&name, &params),
 			shared_dispatch(&shared, &unsent, &wrap(status, &ret, &format!("{body}{pins}{ending}\n\t{}{ended}{pending}{writes}\n\t{finish}", unwound(&call, &format!("{ended}{writes}")))))
 		));
-		if export.iterator_local {
-			self.export(homed_iterator(&name, &params, &ret, &unsent, &shared, &self.unwind));
+		if export.borrow_home {
+			self.export(homed_borrow(&name, &params, &ret, &unsent, &shared, &self.unwind));
 		} else if export.homed {
 			self.export(homed(&name, &params, &ret, &unsent, &self.unwind));
 		}
@@ -4065,8 +4065,8 @@ fn shared_dispatch(shared: &[String], fixed: &[(String, String)], body: &str) ->
 	format!("let home = {home};\n\tunsafe {{ rt::Thread::dispatch(home, move || {{ {body} }}) }}")
 }
 
-/// Go and Dart acquire local iterator loans on a Rust home when a source has none yet.
-fn homed_iterator(
+/// Go and Dart acquire shared loans for iterators and callbacks on a Rust home.
+fn homed_borrow(
 	name: &str,
 	params: &[String],
 	ret: &str,
@@ -4083,7 +4083,7 @@ fn homed_iterator(
 	};
 	let home = first_home(shared.iter().cloned());
 	format!(
-		"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_homed({}) -> {ret} {{\n\t#[cfg(feature = \"kotlin\")]\n\tlet f = {unwind}_{name};\n\t#[cfg(not(feature = \"kotlin\"))]\n\tlet f = {name};\n\t{fixed}let home = {home};\n\tunsafe {{ rt::Thread::home_iterator(home, move || f({args})) }}\n}}\n",
+		"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_homed({}) -> {ret} {{\n\t#[cfg(feature = \"kotlin\")]\n\tlet f = {unwind}_{name};\n\t#[cfg(not(feature = \"kotlin\"))]\n\tlet f = {name};\n\t{fixed}let home = {home};\n\tunsafe {{ rt::Thread::with_home(home, move || f({args})) }}\n}}\n",
 		params.join(", "),
 	)
 }

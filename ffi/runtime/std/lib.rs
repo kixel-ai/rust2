@@ -1415,22 +1415,21 @@ impl Source<'_> {
 	}
 }
 
-/// The Rust homes of sources with live local iterator loans, counted by loan.
-static ITERATOR_HOMES: StaticMutex<BTreeMap<usize, (Arc<Thread>, usize)>> = StaticMutex::new(BTreeMap::new());
+/// The Rust homes of sources with live local shared loans, counted by loan.
+static BORROW_HOMES: StaticMutex<BTreeMap<usize, (Arc<Thread>, usize)>> = StaticMutex::new(BTreeMap::new());
 
-/// Home routing for a retained shared iterator borrow. Dropped before its borrow guard,
-/// which keeps these source addresses alive.
-pub struct IteratorHome(Vec<usize>);
+/// Home routing for a shared borrow. Dropped before its guard, which keeps the sources alive.
+pub struct BorrowHome(Vec<usize>);
 
-impl Drop for IteratorHome {
+impl Drop for BorrowHome {
 	fn drop(&mut self) {
 		if self.0.is_empty() {
 			return;
 		}
-		let mut homes = ITERATOR_HOMES.lock().unwrap_or_else(|e| e.into_inner());
+		let mut homes = BORROW_HOMES.lock().unwrap_or_else(|e| e.into_inner());
 		for address in &self.0 {
 			let std::collections::btree_map::Entry::Occupied(mut entry) = homes.entry(*address) else {
-				unreachable!("the iterator loan registered its source");
+				unreachable!("the borrow registered its source");
 			};
 			entry.get_mut().1 -= 1;
 			if entry.get().1 == 0 {
@@ -1501,7 +1500,7 @@ impl<T> Object<T> {
 		})
 	}
 
-	/// Route shared calls to the source's own thread or the home of an active iterator loan.
+	/// Route shared calls to the source's own thread or the home of an active shared loan.
 	/// # Safety
 	/// `handle` is null or a live handle of this type, and `local` is how the glue borrows it.
 	pub unsafe fn shared_home(handle: *const c_void, local: bool) -> Option<Arc<Thread>> {
@@ -1512,19 +1511,19 @@ impl<T> Object<T> {
 				if !local || source.borrow.state.load(Ordering::Acquire) == 0 {
 					return None;
 				}
-				let homes = ITERATOR_HOMES.lock().unwrap_or_else(|e| e.into_inner());
+				let homes = BORROW_HOMES.lock().unwrap_or_else(|e| e.into_inner());
 				homes.get(&source.address()).map(|(home, _)| home.clone())
 			})
 		})
 	}
 
-	/// Keep the acquired shared loan on the current Rust home until the iterator ends it.
+	/// Route shared calls to the current Rust home for the duration of the acquired loan.
 	/// # Safety
 	/// `handle` is a live handle of this type, already held by a shared guard that outlives
 	/// the returned guard. `local` is how that shared guard borrowed it.
-	pub unsafe fn iterator_home(handle: *const c_void, local: bool, what: &str) -> IteratorHome {
+	pub unsafe fn borrow_home(handle: *const c_void, local: bool, what: &str) -> BorrowHome {
 		let Some(home) = Thread::serving() else {
-			return IteratorHome(Vec::new());
+			return BorrowHome(Vec::new());
 		};
 		// SAFETY: the source and its lenders live as long as the shared guard.
 		let object = unsafe { Self::get(handle, what) };
@@ -1533,12 +1532,12 @@ impl<T> Object<T> {
 			.filter(|(_, local)| *local)
 			.map(|(source, _)| source.address())
 			.collect();
-		let mut homes = ITERATOR_HOMES.lock().unwrap_or_else(|e| e.into_inner());
+		let mut homes = BORROW_HOMES.lock().unwrap_or_else(|e| e.into_inner());
 		for &address in &addresses {
 			// The existing shared borrow permits local guards only on this thread.
 			homes.entry(address).or_insert_with(|| (home.clone(), 0)).1 += 1;
 		}
-		IteratorHome(addresses)
+		BorrowHome(addresses)
 	}
 
 	/// A new handle owning `value`, which may outlive any borrow, so `value` holds none.

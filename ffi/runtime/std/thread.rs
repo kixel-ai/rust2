@@ -401,10 +401,10 @@ impl Thread {
 		result
 	}
 
-	/// Acquire an iterator on its source's home, the current home, or a new one.
+	/// Run a borrowing call on its source's home, the current home, or a new one.
 	/// # Safety
 	/// What `f` captures may be used on the selected home while this waits.
-	pub unsafe fn home_iterator<R>(home: Option<Arc<Self>>, f: impl FnOnce() -> R) -> R {
+	pub unsafe fn with_home<R>(home: Option<Arc<Self>>, f: impl FnOnce() -> R) -> R {
 		if let Some(home) = home.or_else(Self::serving) {
 			// SAFETY: the caller's contract.
 			return unsafe { Self::dispatch(Some(home), f) };

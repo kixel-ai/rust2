@@ -174,14 +174,14 @@ pub(crate) struct Export {
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
 	pub(crate) homed: bool,
-	/// Whether the iterator factory needs a home for a shared source loan.
-	pub(crate) iterator_local: bool,
+	/// Whether a shared source loan needs a home for iteration or a reentrant callback.
+	pub(crate) borrow_home: bool,
 }
 
 impl Export {
-	/// The twin of its call that runs it on a home, if it makes a value that is not `Send`.
+	/// The twin of its call that runs it on a Rust home, if it has one.
 	pub(crate) fn homed_call(&self) -> Option<Sig> {
-		(self.homed || self.iterator_local).then(|| self.call.homed())
+		(self.homed || self.borrow_home).then(|| self.call.homed())
 	}
 
 	/// It as a binding with no thread that stays put calls it: by its twins that run on a
@@ -196,12 +196,14 @@ impl Export {
 		self
 	}
 
-	/// Go and Dart need a stable home for local iterator loans as well.
+	/// Go and Dart need a stable home for local iterator loans and their callers as well.
 	pub(crate) fn on_moving_thread(mut self) -> Self {
-		if self.iterator_local {
+		if self.borrow_home {
 			self.call = self.call.homed();
+			self
+		} else {
+			self.on_home()
 		}
-		self.on_home()
 	}
 
 	/// The twin of its future's start that runs it on a home, as [`Self::homed_call`].
@@ -1494,7 +1496,7 @@ impl<'a> Abi<'a> {
 				}),
 				named,
 				homed: self.homed(function, owner),
-				iterator_local: false,
+				borrow_home: false,
 			};
 		}
 		let ret = match (&function.err, &function.ok) {
@@ -1517,7 +1519,45 @@ impl<'a> Abi<'a> {
 			future: None,
 			named,
 			homed: self.homed(function, owner),
-			iterator_local: function.iterator_local && !function.jni(),
+			borrow_home: !function.jni() && (function.iterator_local || self.callback_borrow(function, owner)),
+		}
+	}
+
+	/// A callback can reenter a factory on any shared source held by the outer call.
+	fn callback_borrow(&self, function: &Function, owner: Option<&Ty>) -> bool {
+		let callback = function.params.iter().any(|p| {
+			matches!(
+				p.ty.base(),
+				Type::Closure(_) | Type::Callback(..) | Type::Reader | Type::Waker | Type::Future
+			)
+		});
+		let receiver = match (function.receiver, owner) {
+			(Some(Receiver::Ref), Some(Ty::Handle { name, .. })) => self
+				.types_named(name)
+				.iter()
+				.any(|ty| matches!(ty, Type::Object(i) if self.iterator_sources[*i])),
+			_ => false,
+		};
+		callback
+			&& (receiver
+				|| function
+					.params
+					.iter()
+					.any(|p| self.shared_iterator_source(&p.ty).is_some()))
+	}
+
+	/// A directly shared handle, possibly optional, whose loan can reach an iterator source.
+	pub(crate) fn shared_iterator_source(&self, ty: &Type) -> Option<usize> {
+		let top = match ty {
+			Type::Option(inner) => inner,
+			ty => ty,
+		};
+		match top {
+			Type::Ref(Mutability::Not, inner) => match **inner {
+				Type::Object(i) if self.iterator_sources[i] => Some(i),
+				_ => None,
+			},
+			_ => None,
 		}
 	}
 

@@ -5,7 +5,7 @@ use std::ops::Deref;
 use super::rt;
 
 pub(super) struct OnHome<B> {
-	_home: rt::IteratorHome,
+	_home: rt::BorrowHome,
 	borrow: B,
 }
 
@@ -25,7 +25,7 @@ pub(super) unsafe fn on_home<T, B: Deref<Target = T>>(
 	borrow: B,
 ) -> OnHome<B> {
 	// SAFETY: the glue just acquired this borrow of the live handle. The fields drop in order.
-	let home = unsafe { rt::Object::<T>::iterator_home(handle, local, what) };
+	let home = unsafe { rt::Object::<T>::borrow_home(handle, local, what) };
 	OnHome { _home: home, borrow }
 }
 
