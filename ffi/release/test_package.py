@@ -1,5 +1,6 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -14,6 +15,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
+import urllib.error
 import xml.etree.ElementTree
 from unittest import mock
 import zipfile
@@ -1207,21 +1209,31 @@ class Std(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "must hold <meta name=\"go-import\""):
                         package.std_check()
 
-    def test_a_tagged_build_needs_its_exact_go_module_tagged(self):
+    def test_a_tagged_build_needs_its_exact_go_module_on_the_mirror(self):
         version = package.std_version("go")
-        abi, patch = package.std_parts("go", version)
+        url = f"https://proxy.golang.org/{package.STD_GO}/@v/v{version}.info"
+        asked = []
 
-        def refs(*versions):
-            return json.dumps([[{"ref": f"refs/tags/{package.STD_GO_DIR}/v{v}"} for v in versions]])
+        def serves(*codes):
+            def urlopen(request, timeout):
+                asked.append(request)
+                if codes:
+                    raise urllib.error.HTTPError(request, codes[0], "", {}, None)
+                return contextlib.nullcontext()
+            return urlopen
 
-        with mock.patch.object(package, "output", return_value=refs(version)):
-            self.assertEqual(package.std_published_go("kixel-ai/rust2"), package.std_go_tag())
-        # A newer one does not serve: Go still reads the required version's go.mod. Nor does
-        # one whose tag this one's only prefixes.
-        for found in (refs(), refs(f"{abi}.{patch + 1}.0"), refs(f"{version}0")):
-            with mock.patch.object(package, "output", return_value=found):
-                with self.assertRaisesRegex(SystemExit, "has not tagged"):
-                    package.std_published_go("kixel-ai/rust2")
+        with mock.patch.object(package.urllib.request, "urlopen", serves()):
+            self.assertEqual(package.std_published_go(), f"{package.STD_GO} v{version}")
+        self.assertEqual(asked, [url])
+        # The mirror lacks it while the tag or rust2.kixel.ai's page is missing; another
+        # failure is not that, and stays loud as it is.
+        for code in (404, 410):
+            with mock.patch.object(package.urllib.request, "urlopen", serves(code)):
+                with self.assertRaisesRegex(SystemExit, "does not serve"):
+                    package.std_published_go()
+        with mock.patch.object(package.urllib.request, "urlopen", serves(500)):
+            with self.assertRaises(urllib.error.HTTPError):
+                package.std_published_go()
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:

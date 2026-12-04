@@ -5547,13 +5547,20 @@ fn go_module() {
 	assert!(api.contains("\"example.com/app/sub/out/go/rt\""), "{api}");
 
 	// A go.mod in go/ itself makes it a module, as a release's is, which the export keeps
-	// as it is, above any other.
+	// as it is, above any other, but for the requirement of rust2-std's Go module, which its
+	// packages import.
 	let own = module.join("own");
 	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
 	let seed = module.join("own.mod");
 	step::write(&seed, go_mod);
 	fresh_export(&own, Some(&seed));
-	assert_eq!(std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(), go_mod);
+	let versions: BTreeMap<String, String> =
+		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
+	let std = go_std_module();
+	assert_eq!(
+		std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(),
+		format!("{go_mod}\nrequire {std} v{}\n", versions["go"])
+	);
 	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
 	vet(&own.join("go"));
@@ -5561,9 +5568,6 @@ fn go_module() {
 	// One in the export's own form, as the release builder writes it, takes this checkout's std
 	// requirement, but keeps a newer patch on its line, as a caller's pin of a fix; one requiring
 	// any other version is a caller's, kept as it is.
-	let versions: BTreeMap<String, String> =
-		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
-	let std = go_std_module();
 	let (abi, _) = versions["go"].split_once('.').unwrap();
 	let ours = format!(
 		"module example.com/bare\n\ngo 1.24\n\nrequire {std} v{}\n",

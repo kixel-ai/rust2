@@ -3,7 +3,7 @@
 // and Rust's standard types that Go has no lossless type for. It is pure Go: each export's
 // runtime makes the cgo calls, and registers what frees and shares Rust's buffers through
 // their owner's vtable, which serves a buffer of any export's library. Its module's major
-// version is the std ABI, so one program's exports all have the same one.
+// version is the std ABI, so no upgrade moves an export onto another ABI's.
 package std
 
 import (

@@ -1420,8 +1420,11 @@ crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
 which the export keeps as it is, as a release's names its module path, but for one in its
-own form, which it brings to its checkout's rust2-std requirement, or else of the
-`go.mod` above `--out`, with the path to `go/`, each as `go mod edit -json` reads it; or else
+own form, which it brings to its checkout's rust2-std requirement, and one requiring no
+version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
+above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
+(`go get rust2.kixel.ai/std@v<version>`, as Go's error says), each as `go mod edit -json`
+reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
 replaces with that directory, requiring rust2-std's Go module. The export needs `go` on
 PATH whenever it reads a go.mod other than one in its own form, `module <path>` and
@@ -1548,7 +1551,7 @@ take this one through a `go.work`.
   structs of their fields, flow label and scope too, and `std.IpAddr` and `std.SocketAddr`
   one of either family, made by `std.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
-  `Netip()` and `rt.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
+  `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
   number, and a zone converts by its number or its interface's name. Every one compares
   with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,

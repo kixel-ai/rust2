@@ -1193,6 +1193,7 @@ STD_GO = "rust2.kixel.ai/std" if STD_GO_ABI == 1 else f"rust2.kixel.ai/std/v{STD
 # rust2.kixel.ai's pages, one per module path, at that path below the host with `.html`, each
 # naming the same repository root, which serves every major version.
 STD_GO_SITE = ROOT / "ffi" / "release" / "site"
+STD_GO_PROXY = "https://proxy.golang.org"
 STD_GO_IMPORT = f'<meta name="go-import" content="rust2.kixel.ai/std git https://github.com/kixel-ai/rust2 {STD_GO_DIR}">'
 
 
@@ -1338,17 +1339,23 @@ def std_go_tag(version=None):
     return f"{STD_GO_DIR}/v{version or std_version('go')}"
 
 
-def std_published_go(repo):
-    """The tag of the Go std module in `repo` at this checkout's version, which a tagged export's
-    Go module requires. Unlike the other languages' range, it must be that version: Go resolves a
+def std_published_go():
+    """The Go std module at this checkout's version, as Go's module mirror serves it to a tagged
+    export's consumers. Unlike the other languages' range, it must be that version: Go resolves a
     requirement's own go.mod even where a newer one is selected, so a version std.yml's queue
-    skipped would leave the module unresolvable."""
-    tag = std_go_tag()
-    refs = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/git/matching-refs/tags/{tag}"))
-    if any(r["ref"] == f"refs/tags/{tag}" for page in refs for r in page):
-        return tag
-    raise SystemExit(f"{repo} has not tagged {tag}, the Go std module version this export's Go module requires: "
-                     f"run std.yml on {repo}'s main at a commit holding that version, then this one")
+    skipped would leave the module unresolvable. The mirror, not the tag, is the check: it serves
+    the version only once the tag exists and rust2.kixel.ai's page names it."""
+    version = std_version("go")
+    url = f"{STD_GO_PROXY}/{STD_GO}/@v/v{version}.info"
+    try:
+        with urllib.request.urlopen(url, timeout=60):
+            return f"{STD_GO} v{version}"
+    except urllib.error.HTTPError as error:
+        if error.code not in (404, 410):
+            raise
+    raise SystemExit(f"{STD_GO_PROXY} does not serve {STD_GO} v{version}, which this export's Go module requires: "
+                     f"check that https://{STD_GO}?go-get=1 serves its go-import page and that std.yml tagged "
+                     f"{std_go_tag()} on rust2's main, then re-run std.yml's Go job, then this one")
 
 
 def std_published(repo, languages=("c", "python")):
@@ -1357,7 +1364,7 @@ def std_published(repo, languages=("c", "python")):
     published, as while it is queued or after it failed, would leave the export's package
     uninstallable, so none in range fails. A newer one serves, since std.yml's queue may skip a
     version a later push replaced."""
-    checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "go": lambda: std_published_go(repo)}
+    checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "go": std_published_go}
     return [checks[language]() for language in languages]
 
 
@@ -5262,7 +5269,7 @@ def main():
     action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
-                        "Python one, or with --language go, REPO has tagged the Go one, this checkout's exports accept")
+                        "Python one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
     action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
                         "if it hosts the same bytes")
     action.add_argument("--tag", action="store_true", help="print the git tag that publishes the Go package, and its module path")

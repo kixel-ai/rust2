@@ -1300,9 +1300,10 @@ pub(crate) struct GoModule {
 
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
 /// its own, which the export keeps as it is but for one in its own form, which it brings to
-/// this checkout's requirement of rust2-std's Go module, or one above it; or else the module
-/// `prefix`, with the `go.mod` declaring it there and requiring rust2-std's Go module. The
-/// `go.mod` to write in `go/` comes with it.
+/// this checkout's requirement of rust2-std's Go module, and one requiring no version of it,
+/// which gains that requirement; or one above it, which its caller has require it; or else the
+/// module `prefix`, with the `go.mod` declaring it there and requiring rust2-std's Go module.
+/// The `go.mod` to write in `go/` comes with it.
 pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
 	// rust2-std's Go module, which the packages import, at least at this checkout's version.
@@ -1343,9 +1344,19 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 				module: path.to_string(),
 				go_mod: Some(format!("module {path}\n\ngo 1.24\n{require}")),
 			},
+			// The packages import rust2-std's Go module, which a caller's go.mod naming none
+			// gains, at this checkout's version.
 			None => GoModule {
 				module: module_path(&own)?,
-				go_mod: Some(text),
+				go_mod: Some(if text.split_whitespace().any(|word| word == crate::go::std_module()) {
+					text
+				} else {
+					format!(
+						"{}
+{require}",
+						text.trim_end_matches('\n')
+					)
+				}),
 			},
 		});
 	}

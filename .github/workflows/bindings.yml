@@ -1061,8 +1061,9 @@ jobs:
           cache: false
       # A tagged release's module requires rust2-std's Go module at exactly its rust2
       # checkout's version, which std.yml tags from rust2's main, as Go reads a required
-      # version's go.mod even where it selects a newer one: fail here rather than publish one no
-      # go command can resolve while that tag is queued or failed.
+      # version's go.mod even where it selects a newer one: fail here, unless Go's module mirror
+      # serves it, rather than publish one no go command can resolve while that tag is queued
+      # or failed, or rust2.kixel.ai does not serve its page.
       - name: Std package
         if: inputs.tag != ''
         env:

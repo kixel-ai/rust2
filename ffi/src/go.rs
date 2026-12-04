@@ -61,7 +61,7 @@ const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
 /// moves a binding onto another ABI's.
 pub(crate) fn std_module() -> String {
 	match crate::glue::STD_ABI {
-		0 | 1 => "rust2.kixel.ai/std".to_string(),
+		1 => "rust2.kixel.ai/std".to_string(),
 		abi => format!("rust2.kixel.ai/std/v{abi}"),
 	}
 }

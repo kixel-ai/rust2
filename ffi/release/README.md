@@ -453,14 +453,17 @@ each language, published once by rust2, so two exports in one program share it: 
   `rust2.kixel.ai/std`, which rust2.kixel.ai names with a `go-import` meta tag carrying that
   subdirectory (Go 1.25), from [`site/`](site): one page per module path, the path below the
   host with `.html`, which `package.py std --check` holds to the module, so a new ABI's
-  `std/v<N>.html` lands with it. The page's host serves `site/` as it is on main.
+  `std/v<N>.html` lands with it. The page's host serves `site/` as it is on main. A go
+  command older than 1.25 cannot read that field, so it fetches the module only through a
+  proxy such as Go's default, not directly (`GOPROXY=direct`, or `rust2.kixel.ai` in
+  `GOPRIVATE`).
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
   (`package.py std --published`), since its publish may still be queued, or have failed. Go's
-  requirement is exactly the checkout's version, which must be tagged, since Go reads a
-  required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
+  requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
+  reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C and Python consumers install the package
