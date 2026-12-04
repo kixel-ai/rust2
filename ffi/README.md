@@ -469,8 +469,8 @@ in the [generation benchmark](../bench/generation/README.md).
   threads: any number of them share the pin, while borrowing the lender directly fails with
   `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
   `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
-  lender, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED` too, though
-  Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
+  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
