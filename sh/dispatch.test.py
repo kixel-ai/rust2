@@ -158,11 +158,18 @@ class SelectTests(unittest.TestCase):
                 self.reset()
 
     def test_a_standalone_workspace_beside_the_members_selects_only_its_module(self):
-        # A fixture with its own lockfile is no member: cargo never reads it for the others.
+        # A crate in a workspace of its own, such as a fixture with its own lockfile, is no
+        # member: cargo never reads it for the others.
+        for root in ("ts/fixtures/bindgen", "driver/lean/tests/fixture"):
+            (self.repo / root).mkdir(parents=True)
+            (self.repo / root / "Cargo.toml").write_text("[package]\n\n[workspace]\n")
+        self.commit("driver/lean/tests/fixture/dep/Cargo.toml")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         for path, expected in (
             ("ts/fixtures/bindgen/Cargo.toml", ["lint", "quest", "ts"]),
             ("driver/lean/tests/fixture/Cargo.toml", ["lint", "quest", "driver", "lean"]),
-            ("ffi/corpus/Cargo.toml", ["lint", "quest", "ffi"]),
+            # A path dependency within it is its member, not the root's.
+            ("driver/lean/tests/fixture/dep/Cargo.toml", ["lint", "quest", "driver", "lean"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
@@ -170,7 +177,7 @@ class SelectTests(unittest.TestCase):
                 self.reset()
         for path, expected in (
             ("ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
-            ("ts/fixtures/model/tests/new.rs", ["lint", "quest", "ts"]),
+            ("ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "ts"]),
             ("driver/lean/tests/fixture/build.rs", ["lint", "quest", "driver", "lean"]),
         ):
             with self.subTest(path=path):
@@ -178,15 +185,17 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), expected)
                 self.reset()
 
-    def test_a_root_manifest_without_members_fails(self):
-        self.commit("Cargo.toml")
-        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = ["ts"]\n')
-        self.git("commit", "-qam", "members")
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        self.change("ts/src/lib.rs")
-        result = self.query()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("lists no workspace members", result.stderr)
+    def test_an_implicit_member_selects_the_nightly_workspace(self):
+        # Cargo makes a path dependency within the workspace a member, though the root
+        # manifest never lists it.
+        for path, own in (
+            ("go/fixtures/items/dep/Cargo.toml", ["go"]),
+            ("ts/fixtures/crates/dep/Cargo.toml", []),
+        ):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
+                self.reset()
 
     def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
         # Cargo lists a directory the root manifest's members glob, as it finds new members.
@@ -232,11 +241,14 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(self.select(), SHARED + ["lean"])
 
     def test_the_nightly_workspace_selects_each_project_on_it(self):
-        for path in ("rust-toolchain.toml", "Cargo.toml", "Cargo.lock", ".config/nextest.toml"):
+        for path in ("rust-toolchain.toml", "Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
                 self.reset()
+        # dispatch's tests read the root manifest too.
+        self.change("Cargo.toml")
+        self.assertEqual(self.select(), ["lint", "quest", "sh", "driver", "ffi", "ts"])
 
     def test_the_stable_toolchain_selects_everything(self):
         self.change("kla/rust-toolchain.toml")
