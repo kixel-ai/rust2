@@ -8,20 +8,24 @@ gain with the remaining bottleneck measured.
 
 ## Plan
 
-- **Dev C.** Once mbx gives moq's crates their own incremental state, a body
-  edit took 11 to 21 CPU s to export and 11 to 24 to build the glue, each
-  recompiling moq-net and every crate above it, since a body edit changes
-  moq-net's metadata. The glue's recompiles wait on rustc relinking instead
-  ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
-  [Steady-state timings](/bench/generation/README.md#incremental-checks-under-mbx-and-the-release-glue)
-- **Collection.** Of a 10.9 CPU s export, collection took 3.8 s over 9 passes
-  that each start from nothing; after the first's 1.4 s, each repeats 0.25 to
-  0.37 s of inferring instances and defining types to reach a few more types or
-  leave out an orphan object. Carry the walk's reach, inferred instances and the
-  trait solver's answers across passes, or fold newly reached types into the
-  running pass, then measure against `--verify`'s clean exports. Most of the rest
-  is checking moq-net and the crates above it.
+- **Dev C.** With mbx's learned incremental compiles on, a body edit took about
+  14 CPU s to export and 15 to build the glue, nearly all of it recompiling
+  moq-net and every crate above it in both, since every source edit changes
+  moq-net's SVH ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+  The glue crate itself is 8 s of rustc's fixed costs.
+  [Timings](/bench/generation/README.md#collections-trait-answers-and-what-an-edit-still-recompiles)
+- **Collection.** Collection keeps the trait solver's answers across its 9
+  passes and takes 3.35 to 3.7 s of a 5.9 CPU s export: 1.5 s in the first
+  pass, then about 0.24 s in each later one, re-inferring instances and
+  defining types to reach a few more types or leave out an orphan object.
+  Carry the inferred instances across passes, or fold newly reached types into
+  the running pass, then measure against `--verify`'s clean exports.
   [Collection profile](/bench/generation/README.md#the-exports-collection)
+- **Stale metadata.** Detecting stale metadata before the session loads can
+  save at most the stale first compile: 2.3 to 4.9 CPU s of a 31 to 35 s export
+  after a comment-only edit. Rustc discards the whole session either way, and
+  an incremental retry changes the metadata's SVH. The maintainer's choice is
+  pending in [#1334](https://github.com/kixel-ai/rust2/pull/1334).
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
 output with clean output and each edited caller's result with native Rust.
