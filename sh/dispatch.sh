@@ -142,8 +142,8 @@ else
         # has `[workspace]`, such as a fixture with its own lockfile.
         standalone=$(git ls-files --cached --others --exclude-standard -- '*/Cargo.toml' |
             grep -E '^(driver|ffi|go|ts)/' | while read -r manifest; do
-                [[ ! -f "$manifest" ]] || ! grep -q '^\[workspace\]' "$manifest" || dirname "$manifest"
-            done | sed 's/\./\\./g' | paste -sd '|' || true)
+            [[ ! -f "$manifest" ]] || ! grep -q '^\[workspace\]' "$manifest" || dirname "$manifest"
+        done | sed 's/\./\\./g' | paste -sd '|' || true)
         # A directory the root manifest's members name by glob is listed too, so anything
         # added beside its members is a member cargo may find.
         globs=$(sed -nE 's#^ *"(.+)/\*",?$#\1#p' Cargo.toml 2>/dev/null | paste -sd '|' || true)
