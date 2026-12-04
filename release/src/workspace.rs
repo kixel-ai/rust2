@@ -1,0 +1,397 @@
+//! The workspace as `cargo metadata` reports it, and its optional `[workspace.metadata.release]`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, bail, ensure};
+use semver::{Version, VersionReq};
+use serde::Deserialize;
+
+/// A workspace member.
+#[derive(Debug)]
+pub struct Crate {
+	pub name: String,
+	pub version: Version,
+	/// The directory holding its manifest.
+	pub dir: PathBuf,
+	pub publish: bool,
+	/// Ships a `bin`, `cdylib`, or `staticlib`.
+	pub artifact: bool,
+	pub deps: Vec<Dep>,
+	pub features: BTreeMap<String, Vec<String>>,
+	pub edition: String,
+	pub rust_version: Option<String>,
+	pub links: Option<String>,
+	/// The library, binaries, and build script it ships, not its tests, benches, or examples.
+	pub targets: BTreeSet<Target>,
+}
+
+/// A shipped build target, with its source relative to the crate.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Target {
+	pub name: String,
+	pub kind: Vec<String>,
+	pub crate_types: Vec<String>,
+	pub src_path: String,
+	pub edition: String,
+	pub required_features: Vec<String>,
+}
+
+/// A dependency as Cargo resolves it from a manifest.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Dep {
+	/// The package name, not the key it is renamed to.
+	pub package: String,
+	pub rename: Option<String>,
+	pub req: String,
+	/// `normal`, `build`, or `dev`.
+	pub kind: String,
+	pub optional: bool,
+	pub default_features: bool,
+	pub features: Vec<String>,
+	pub target: Option<String>,
+	/// Whether it names another crate by path.
+	pub path: bool,
+}
+
+/// The optional `[workspace.metadata.release]` table.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Config {
+	/// Named sets of crates sharing one `MAJOR.MINOR`, each with its own patch.
+	#[serde(default)]
+	pub groups: BTreeMap<String, Vec<String>>,
+	/// Run after the bumper edits manifests.
+	pub post_bump: Option<Vec<String>>,
+	/// Gates a direct patch push and every publish.
+	pub pre_release: Option<Vec<String>>,
+	/// An external semver checker.
+	pub check: Option<Vec<String>>,
+}
+
+#[derive(Debug)]
+pub struct Workspace {
+	pub root: PathBuf,
+	/// Cargo's target directory, where planning caches downloaded baselines.
+	pub target_dir: PathBuf,
+	pub crates: Vec<Crate>,
+	pub config: Config,
+}
+
+#[derive(Deserialize)]
+struct Metadata {
+	packages: Vec<Package>,
+	workspace_root: PathBuf,
+	target_directory: PathBuf,
+	metadata: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct Package {
+	name: String,
+	version: Version,
+	manifest_path: PathBuf,
+	publish: Option<Vec<String>>,
+	targets: Vec<MetaTarget>,
+	dependencies: Vec<MetaDep>,
+	features: BTreeMap<String, Vec<String>>,
+	edition: String,
+	rust_version: Option<String>,
+	links: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct MetaTarget {
+	name: String,
+	kind: Vec<String>,
+	crate_types: Vec<String>,
+	src_path: PathBuf,
+	edition: String,
+	#[serde(default, rename = "required-features")]
+	required_features: Vec<String>,
+}
+
+/// Run `cargo metadata --no-deps` with `args` and read every package it lists.
+pub fn metadata(args: &[&std::ffi::OsStr]) -> Result<(Vec<Crate>, PathBuf, PathBuf, Option<serde_json::Value>)> {
+	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+		.args(["metadata", "--no-deps", "--format-version", "1"])
+		.args(args)
+		.output()
+		.context("running cargo metadata")?;
+	ensure!(
+		output.status.success(),
+		"cargo metadata failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let meta: Metadata = serde_json::from_slice(&output.stdout).context("parsing cargo metadata")?;
+	Ok((
+		crates(meta.packages),
+		meta.workspace_root,
+		meta.target_directory,
+		meta.metadata,
+	))
+}
+
+fn crates(packages: Vec<Package>) -> Vec<Crate> {
+	let mut crates: Vec<Crate> = packages
+		.into_iter()
+		.map(|p| {
+			let dir = p
+				.manifest_path
+				.parent()
+				.expect("a manifest has a directory")
+				.to_path_buf();
+			let artifact = p
+				.targets
+				.iter()
+				.flat_map(|t| &t.kind)
+				.any(|k| matches!(k.as_str(), "bin" | "cdylib" | "staticlib"));
+			let targets = p
+				.targets
+				.into_iter()
+				.filter(|t| {
+					!t.kind
+						.iter()
+						.any(|k| matches!(k.as_str(), "test" | "bench" | "example"))
+				})
+				.map(|t| Target {
+					src_path: t
+						.src_path
+						.strip_prefix(&dir)
+						.map_or_else(|_| t.src_path.display().to_string(), |p| p.display().to_string()),
+					name: t.name,
+					kind: t.kind,
+					crate_types: t.crate_types,
+					edition: t.edition,
+					required_features: t.required_features,
+				})
+				.collect();
+			Crate {
+				name: p.name,
+				version: p.version,
+				dir,
+				// `publish = false` lists no registry; any list without crates.io skips it too.
+				publish: p.publish.is_none_or(|r| r.iter().any(|r| r == "crates-io")),
+				artifact,
+				deps: p
+					.dependencies
+					.into_iter()
+					.map(|d| Dep {
+						package: d.name,
+						rename: d.rename,
+						req: d.req,
+						kind: d.kind.unwrap_or_else(|| "normal".into()),
+						optional: d.optional,
+						default_features: d.uses_default_features,
+						features: d.features,
+						target: d.target,
+						path: d.path.is_some(),
+					})
+					.collect(),
+				features: p.features,
+				edition: p.edition,
+				rust_version: p.rust_version,
+				links: p.links,
+				targets,
+			}
+		})
+		.collect();
+	crates.sort_by(|a, b| a.name.cmp(&b.name));
+	crates
+}
+
+#[derive(Deserialize)]
+struct MetaDep {
+	name: String,
+	rename: Option<String>,
+	req: String,
+	kind: Option<String>,
+	optional: bool,
+	uses_default_features: bool,
+	features: Vec<String>,
+	target: Option<String>,
+	path: Option<PathBuf>,
+}
+
+impl Workspace {
+	/// Read the workspace at `manifest`, or the one around the current directory.
+	pub fn load(manifest: Option<&Path>) -> Result<Self> {
+		let mut args: Vec<&std::ffi::OsStr> = vec!["--locked".as_ref()];
+		if let Some(manifest) = manifest {
+			args.extend(["--manifest-path".as_ref(), manifest.as_os_str()]);
+		}
+		let (mut crates, root, target_dir, meta) = metadata(&args)?;
+		// Git and cargo report resolved paths, so compare against resolved ones.
+		for krate in &mut crates {
+			krate.dir = std::fs::canonicalize(&krate.dir)?;
+		}
+		Self::new(std::fs::canonicalize(root)?, target_dir, crates, meta)
+	}
+
+	fn new(root: PathBuf, target_dir: PathBuf, crates: Vec<Crate>, meta: Option<serde_json::Value>) -> Result<Self> {
+		let config = match meta.as_ref().and_then(|m| m.get("release")) {
+			None => Config::default(),
+			Some(value) => Config::deserialize(value).context("invalid [workspace.metadata.release]")?,
+		};
+		let workspace = Workspace {
+			root,
+			target_dir,
+			crates,
+			config,
+		};
+		workspace.validate()?;
+		Ok(workspace)
+	}
+
+	pub fn get(&self, name: &str) -> Option<&Crate> {
+		self.crates.iter().find(|c| c.name == name)
+	}
+
+	/// The group each crate belongs to.
+	pub fn group_of(&self, name: &str) -> Option<&str> {
+		self.config
+			.groups
+			.iter()
+			.find(|(_, members)| members.iter().any(|m| m == name))
+			.map(|(g, _)| g.as_str())
+	}
+
+	fn validate(&self) -> Result<()> {
+		let config = &self.config;
+		for (key, command) in [
+			("post-bump", &config.post_bump),
+			("pre-release", &config.pre_release),
+			("check", &config.check),
+		] {
+			if let Some(command) = command {
+				ensure!(
+					command.first().is_some_and(|program| !program.is_empty()),
+					"[workspace.metadata.release] {key} must name a program as its first element"
+				);
+			}
+		}
+		let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+		for (group, members) in &config.groups {
+			ensure!(
+				!members.is_empty(),
+				"[workspace.metadata.release] group {group} has no members"
+			);
+			let mut lines = BTreeSet::new();
+			for member in members {
+				if let Some(other) = seen.insert(member, group) {
+					ensure!(
+						other != group,
+						"[workspace.metadata.release] group {group} lists {member} twice"
+					);
+					bail!("[workspace.metadata.release] {member} is in both group {other} and group {group}");
+				}
+				let Some(krate) = self.get(member) else {
+					bail!("[workspace.metadata.release] group {group} names {member}, which is not a workspace member");
+				};
+				ensure!(
+					krate.publish,
+					"[workspace.metadata.release] group {group} names {member}, which is not published"
+				);
+				lines.insert((krate.version.major, krate.version.minor));
+			}
+			if lines.len() > 1 {
+				let versions: Vec<String> = members
+					.iter()
+					.map(|m| format!("{m} {}", self.get(m).unwrap().version))
+					.collect();
+				bail!(
+					"[workspace.metadata.release] group {group} must share one MAJOR.MINOR, but has {}",
+					versions.join(", ")
+				);
+			}
+		}
+		Ok(())
+	}
+
+	/// Each publishable crate's normal and build dependencies on other publishable members.
+	pub fn edges(&self, krate: &Crate) -> Result<Vec<(String, VersionReq)>> {
+		let mut edges = Vec::new();
+		for dep in &krate.deps {
+			if dep.kind == "dev" || !dep.path {
+				continue;
+			}
+			let Some(target) = self.get(&dep.package).filter(|t| t.publish) else {
+				continue;
+			};
+			let req = VersionReq::parse(&dep.req)
+				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
+			edges.push((target.name.clone(), req));
+		}
+		Ok(edges)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn workspace(release: serde_json::Value) -> Result<Workspace> {
+		let package = |name: &str, version: &str, publish: serde_json::Value| {
+			serde_json::json!({
+				"name": name, "version": version, "manifest_path": format!("/w/{name}/Cargo.toml"),
+				"publish": publish, "dependencies": [], "features": {}, "edition": "2024",
+				"targets": [{"name": name, "kind": ["lib"], "crate_types": ["lib"], "src_path": format!("/w/{name}/src/lib.rs"), "edition": "2024"}],
+			})
+		};
+		let meta = serde_json::json!({
+			"packages": [
+				package("kuic", "0.1.4", serde_json::Value::Null),
+				package("kongest", "0.1.0", serde_json::Value::Null),
+				package("kio", "0.7.0", serde_json::Value::Null),
+				package("internal", "0.0.0", serde_json::json!([])),
+			],
+			"workspace_root": "/w",
+			"target_directory": "/w/target",
+			"metadata": {"release": release, "other-tool": {"anything": true}},
+		});
+		let meta: Metadata = serde_json::from_value(meta).unwrap();
+		Workspace::new(
+			meta.workspace_root,
+			meta.target_directory,
+			crates(meta.packages),
+			meta.metadata,
+		)
+	}
+
+	fn refused(release: serde_json::Value) -> String {
+		format!("{:#}", workspace(release).unwrap_err())
+	}
+
+	#[test]
+	fn accepts_groups_and_commands() {
+		let w = workspace(serde_json::json!({
+			"groups": {"kuic": ["kuic", "kongest"]},
+			"post-bump": ["just", "rs", "cargo-nix"],
+			"pre-release": ["quest", "check", "--release"],
+			"check": ["just", "api-diff", "--json"],
+		}))
+		.unwrap();
+		assert_eq!(w.group_of("kongest"), Some("kuic"));
+		assert_eq!(w.group_of("kio"), None);
+		assert!(!w.get("internal").unwrap().publish);
+	}
+
+	#[test]
+	fn refuses_invalid_config() {
+		assert!(refused(serde_json::json!({"group": {}})).contains("unknown field `group`"));
+		assert!(
+			refused(serde_json::json!({"groups": {"g": ["nope"]}})).contains("nope, which is not a workspace member")
+		);
+		assert!(
+			refused(serde_json::json!({"groups": {"a": ["kuic"], "b": ["kuic"]}})).contains("both group a and group b")
+		);
+		assert!(refused(serde_json::json!({"groups": {"g": ["internal"]}})).contains("not published"));
+		assert!(refused(serde_json::json!({"groups": {"g": ["kuic", "kio"]}})).contains("must share one MAJOR.MINOR"));
+		assert!(refused(serde_json::json!({"groups": {"g": ["kuic", "kuic"]}})).contains("lists kuic twice"));
+		assert!(refused(serde_json::json!({"groups": {"g": []}})).contains("no members"));
+		assert!(refused(serde_json::json!({"post-bump": []})).contains("post-bump must name a program"));
+		assert!(refused(serde_json::json!({"check": "just api-diff"})).contains("invalid type"));
+		assert!(refused(serde_json::json!(["groups"])).contains("invalid [workspace.metadata.release]"));
+	}
+}

@@ -7,6 +7,7 @@ New Rust projects, each until it earns its own repository, as swole and crabx di
 - **Lean 4**: [rust2-lean](driver/lean/README.md), a spike on the drivers' front end, translates a pure Rust subset to Lean 4 for proofs.
 - **Model checking**: [kla](kla/README.md), an exhaustive model checker for pure Rust state machines, which checks moq's safety and liveness properties, under fairness, on the Rust itself, to replace its TLA+ specs.
 - **Public-visibility audit**: [rust2-pub](driver/pub/README.md), on the drivers' front end, finds the `pub` items no other crate needs and validates narrowing them.
+- **Releases**: [rust2-release](release/README.md) plans a Rust workspace's next release from git history and crates.io, to replace release-plz.
 - **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) of upstream's levers on moq.
 - **Benchmarks**: [swole](https://github.com/kixel-ai/swole), which counts the [binding benchmark](bench/ffi/README.md)'s instructions, lives in its own repository; `just ffi bench` times it.
 

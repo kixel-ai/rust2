@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "release", "kla", "driver", "ffi", "go", "ts", "lean"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "go", "ts", "lean"]
 # A shared input runs everything but go and lean, which only `just gate` and
 # their own diff select.
 SHARED = [m for m in EVERYTHING if m not in ("go", "lean")]
@@ -93,13 +93,14 @@ class SelectTests(unittest.TestCase):
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
             (["go/src/lib.rs"], ["lint", "quest", "go"]),
             (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
+            (["release/src/main.rs"], ["lint", "quest", "release"]),
             (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
-            # Cargo fingerprints ffi's package files, including the release module's inputs.
-            (["ffi/release/package.py"], ["lint", "quest", "release", "ffi"]),
-            (["ffi/release/README.md"], ["lint", "quest", "release", "ffi"]),
+            # Cargo fingerprints ffi's package files, including the binding release module's inputs.
+            (["ffi/release/package.py"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/release/README.md"], ["lint", "quest", "package", "ffi"]),
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             (["ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
@@ -244,19 +245,20 @@ class SelectTests(unittest.TestCase):
             "ts/justfile",
             "driver/justfile",
             "kla/justfile",
+            "release/justfile",
             "ts/fixtures/model/Cargo.toml",
         ):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "kla", "driver", "ffi", "ts"])
+                self.assertEqual(self.select(), ["lint", "quest", "release", "kla", "driver", "ffi", "ts"])
                 self.reset()
         # The parked go's own still selects it.
         self.change("go/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "kla", "driver", "ffi", "go", "ts"])
+        self.assertEqual(self.select(), ["lint", "quest", "release", "kla", "driver", "ffi", "go", "ts"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
-            ("ffi/release/coverage-probe\n", ["lint", "quest", "release", "ffi"]),
+            ("ffi/release/coverage-probe\n", ["lint", "quest", "package", "ffi"]),
             ("ffi/FACADE.md\n", ["lint", "quest", "ffi"]),
             ("flake.nix\nffi/FACADE.md\n", SHARED),
             ("", ["lint", "quest"]),

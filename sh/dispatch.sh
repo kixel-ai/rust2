@@ -24,7 +24,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 # What every `just` reads as it loads the root justfile: each module's justfile, and
 # the manifest ts's reads its moq pin from.
-justs='(ffi|go|ts|driver|kla)/justfile$|ts/fixtures/model/Cargo\.toml$'
+justs='(ffi|go|ts|driver|kla|release)/justfile$|ts/fixtures/model/Cargo\.toml$'
 # The nightly workspace's own files: its manifest, lockfile, toolchain, and nextest's config,
 # which every module on it reads. go, parked, still runs on its own diff only.
 nightly='Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.config/nextest\.toml$'
@@ -38,8 +38,10 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     [sh]='^sh/(dispatch|coverage)\.test\.py'
-    # The release builder's inputs and rust2-std, with the licenses it ships.
-    [release]='^(ffi/(release/|runtime/std/)|LICENSE-)'
+    # The binding release builder's inputs and rust2-std, with the licenses it ships.
+    [package]='^(ffi/(release/|runtime/std/)|LICENSE-)'
+    # rust2-release, the workspace release planner, on the repo's stable toolchain.
+    [release]="^(release/|$justs)"
     # The model checker, on the repo's stable toolchain.
     [kla]="^(kla/|$justs)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
@@ -60,7 +62,7 @@ declare -A scope=(
 # The modules only their own diff, or `just gate`, selects.
 own='^(go|lean)$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh release kla driver ffi go ts lean)
+modules=(lint quest sh package release kla driver ffi go ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
@@ -176,7 +178,7 @@ check_lint() {
 }
 check_quest() { quest check; }
 # rust2-std, its own workspace on moq's stable toolchain, which the dev shell's PATH holds.
-check_release() {
+check_package() {
     local std=ffi/runtime/std
     cargo clippy --locked --manifest-path "$std/Cargo.toml" --all-targets --all-features -- -D warnings
     cargo fmt --check --manifest-path "$std/Cargo.toml"
@@ -188,18 +190,20 @@ check_release() {
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_go() { just go "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
     python3 -I sh/dispatch.test.py
     python3 -I sh/coverage.test.py
 }
-test_release() {
+test_package() {
     python3 -I ffi/release/test_package.py
     python3 -I ffi/release/test_std.py
 }
 # rust2-std's version against crates.io's and the merge base's: a change to the crate needs a new one.
-test_release_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
+test_package_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
+test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock on x86_64 Linux, the queue's runner. They write ffi/target/export,
