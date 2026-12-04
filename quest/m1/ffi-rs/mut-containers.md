@@ -38,7 +38,7 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 
 Decided 2026-12-04 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7415673950)):
 
-- ✅ A `&mut` container borrows through [Ref and RefMut](/quest/m1/ffi-refs/references.md)'s rules: a `&mut Vec<T>` parameter takes the owned `std.Vec<T>` handle or a `RefMut<Vec<T>>`, a future holds it exclusively for its life, and a returned `&mut [T]` is a `RefMut<[T]>`; this quest keeps its handle types, per-`T` methods, and by-value rule, and builds no borrow machinery of its own (rejected: separate handle-borrow machinery).
+- ✅ A `&mut` container borrows through [Ref and RefMut](/quest/m1/ffi-refs/references.md)'s rules: a `&mut Vec<T>` parameter takes a `RefMut<Vec<T>>`, which the owned `std.Vec<T>` handle makes with `.as_mut()`, a future holds it exclusively for its life, and a returned `&mut [T]` is a `RefMut<[T]>`; this quest keeps its handle types, per-`T` methods, and by-value rule, and builds no borrow machinery of its own (rejected: separate handle-borrow machinery).
 
 Decided 2026-11-30 (maintainer, /quest-run):
 

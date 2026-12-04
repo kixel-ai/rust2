@@ -23,8 +23,16 @@ Decided 2026-12-04 (maintainer, on the [spike](/bench/ffi/refs.md) in [kixel-ai/
 
 - ✅ `Ref<T>` / `RefMut<T>` are values over type-stable lender nodes (rejected: handles like today's lent `Object`).
 - ✅ Returned `&str`, `&[u8]`, and `&[T: Copy]` are strict `Ref`s that callers copy explicitly, keeping the "`Copy` only" automatic-copy rule above (rejected: copying them into native strings, bytes, or arrays).
-- ✅ Borrowing structs on a `Send + !Sync` lender are `Send` modulo the lender (rejected: scoped callbacks; refusal).
-- ✅ One three-word C `std_ref` for every borrowed parameter and receiver, owned handles passing a null lender (rejected: a `_ref` entry point per method).
+- ✅ Borrowing structs on a `Send + !Sync` lender are `Send` modulo the lender (rejected: scoped callbacks; refusal). Superseded by round 2's Rust's own `Send` below.
+- ✅ One C `std_ref` for every borrowed parameter and receiver, owned handles passing a null lender (rejected: a `_ref` entry point per method). Round 2 makes it four words.
 - ✅ Nodes replace `Object::lent`, `Lender`, and `Object::lender_local` outright, since rust2-std has no real users yet; version and ABI follow the crate's rule (rejected: both lending paths under ABI 1).
 - ✅ The spike's Rust-side measurement and rs.md projection suffice (rejected: per-binding iterator programs first).
 - ✅ mut-containers borrows through `RefMut` and requires references; value-gaps keeps write-back for records' non-escaping `&mut self` (rejected: separate container borrow machinery).
+
+Decided 2026-12-04, round 2 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421236525) and its [addendum](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421239740)):
+
+- ✅ A borrowing struct with drop glue lends its items through its life lock: shared for a `Sync` referent and on one thread or exclusively otherwise, closing it neither bumps the root's epoch nor clears `LENT_MUT`, and the fallback to the root is atomic with its close (rejected: refusing such structs; a loud runtime limit).
+- ✅ One uniform four-word `std_ref` (`ptr`, `len`, `node`, `epoch_and_kind`) with one 63-bit epoch bumped on invalidation and node reuse, and join nodes reclaimed under atomic ownership or a refcount (rejected: a separate `std_slice_ref`; separate generation and epoch fields).
+- ✅ Rust's own `Send` for every borrowing struct, superseding round 1's `Send` modulo the lender; a `!Send` one lives on its home thread through `_homed` dispatch (rejected: `Send` modulo the lender; MIR provenance; a std-iterator list).
+- ✅ Automatic copying stays for sized `Copy + 'static` types only, documenting address identity as its one observable difference; a `Copy` type holding a borrow is a `Ref` (rejected: a strict `Ref` for every borrow).
+- ✅ `&T` / `&mut T` parameters take strictly `Ref<T>` / `RefMut<T>` in every binding via `.as_ref()` / `.as_mut()` and `std.Str.as_ref()`, while owned `T`, `Ref<T>`, and `RefMut<T>` receivers auto-ref (rejected: TS/Python unions, Go/Dart interfaces, Kotlin/Swift/C# overloads).
