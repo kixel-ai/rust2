@@ -410,7 +410,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	// An export that wrote no Python module fails the Python import, not the run.
 	let source = format!("{lib}.py");
 	match out.join("python").join(&source) {
-		from if from.exists() => step::copy(&from, &module.join(&source)),
+		from if from.exists() => super::copy_python(out, lib, &module),
 		_ => step::remove(&module.join(&source)),
 	}
 	let glue = shared.join("glue");

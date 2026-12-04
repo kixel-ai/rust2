@@ -633,10 +633,12 @@ The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.
 glue crate one library links, such as each of a family's crates', shares one borrow table,
 one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
 compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
-of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, or a breaking
-change to its Rust API bumps both, and any other change to the crate the patch version. The
-glue depends on the version the exporter ships, so on any release of that ABI at least as new,
-which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
+of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, a breaking
+change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
+gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
+any other change to the crate the patch version. The glue depends on the version the exporter
+ships, so on any release of that ABI at least as new, which cargo unifies across a library's
+glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
 The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
@@ -1234,7 +1236,13 @@ caller imports it with no ignores.
   error of a `Result`'s `Err`.
 - A **waker** is a `Waker(callback)`, which Rust may wake from any thread, calling
   `callback` on its event loop; `wake()` wakes it from any thread. One Rust returns is a
-  `Waker` too, which wakes through Rust and drops with its last reference.
+  `Waker` too, which wakes through Rust and drops with its last reference. Any export takes
+  another's: its node gives `std_waker()`, a capsule of a new `std_waker`, which wakes and
+  drops through the library that made it.
+- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, and each record's base are
+  the `rust2_std` package's, the PyPI project `rust2-std`, which every export's module
+  imports and re-exports, so two exports in one program agree on them. Its `ABI` is the
+  library's std ABI, and each module refuses another at import with an `ImportError`.
 - **The contract** is checked when the module imports, before any other call: a Python
   file and a library from different builds raise `ImportError`.
 
@@ -1848,7 +1856,8 @@ include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs),
 Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
 [`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs),
+[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
+Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include

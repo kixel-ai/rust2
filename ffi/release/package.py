@@ -342,6 +342,10 @@ def metadata(info, floor):
         if url:
             lines.append(f"Project-URL: {label}, {url}")
     lines.append(f"Requires-Python: >=3.{floor}")
+    # rust2-std's Python types, which the module imports: from the version of this checkout's
+    # Python std package within its ABI's line.
+    low, high = std_requirement(std_version("python"))
+    lines.append(f"Requires-Dist: {STD_PYTHON}>={low},<{high}")
     return "\n".join(lines) + "\n\n"
 
 
@@ -1167,6 +1171,7 @@ STD_FILES = {
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
+    "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
 }
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 
@@ -1196,9 +1201,13 @@ def std_version(language="c"):
     version = versions[language]
     abi, _ = std_parts(language, version)
     declared = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
-    if language == "kotlin":
-        source = STD_FILES["kotlin"]["rust2/std/std.kt"]
-        found = re.search(r"^val ABI: Int = ([0-9]+)$", source.read_text(encoding="utf-8"), re.M)
+    # The file of each language's package beside C's that states the std ABI, and how.
+    abi_sources = {"kotlin": ("rust2/std/std.kt", r"^val ABI: Int = ([0-9]+)$"),
+                   "python": ("rust2_std/__init__.py", r"^ABI = ([0-9]+)$")}
+    if language in abi_sources:
+        path, pattern = abi_sources[language]
+        source = STD_FILES[language][path]
+        found = re.search(pattern, source.read_text(encoding="utf-8"), re.M)
         if found is None or int(found.group(1)) != declared:
             raise SystemExit(f"{source} declares no ABI = {declared}, the std ABI std.h declares")
     if abi != declared:
@@ -1241,7 +1250,7 @@ def std_check(base=None):
 
 def std_built_at(base, tmp):
     """Each language's std package as the builder at git ref `base` writes it from that tree, by
-    the directory it writes it in, its language's name."""
+    the directory it writes it in."""
     tree = tmp / "base"
     tree.mkdir()
     paths = ["ffi/release", "ffi/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
@@ -1257,12 +1266,12 @@ def std_built_at(base, tmp):
 
 
 def archive_members(a, b):
-    """Each file path of two packages, a gzipped tarball's below its top directory, or a jar's,
-    with its bytes in each."""
+    """Each file path of two packages, a gzipped tarball's below its top directory, or a jar's or
+    wheel's, with its bytes in each."""
     def members(path):
-        if path.suffix == ".jar":
-            with zipfile.ZipFile(path) as jar:
-                return {name: jar.read(name) for name in jar.namelist()}
+        if path.suffix in (".jar", ".whl"):
+            with zipfile.ZipFile(path) as archive:
+                return {name: archive.read(name) for name in archive.namelist()}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1270,10 +1279,15 @@ def archive_members(a, b):
 
 
 def std_published(repo):
-    """A C std package release in `repo` within the range a tagged export's C archive requires:
+    """Each language's std package published within the range a tagged export's package requires:
     this checkout's version up to the next ABI's. One std.yml has not published, as while it is
-    queued or after it failed, would leave the archive uninstallable, so none in range fails. A
-    newer one serves, since std.yml's queue may skip a version a later push replaced."""
+    queued or after it failed, would leave the export's package uninstallable, so none in range
+    fails. A newer one serves, since std.yml's queue may skip a version a later push replaced."""
+    return [std_published_c(repo), std_published_python()]
+
+
+def std_published_c(repo):
+    """The C std package's release in `repo` that a tagged export's C archive takes."""
     low, high = std_requirement(std_version("c"))
     low, high = version_key(low), version_key(high)
     releases = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases"))
@@ -1287,7 +1301,44 @@ def std_published(repo):
                      f"which this export's C archive requires: re-run the failed std.yml run on {repo}'s main, then this one")
 
 
+def pypi_files(project):
+    """Each file PyPI hosts for `project`, yanked or not, as PyPI takes no name twice: by its name,
+    its SHA-256 and whether it is yanked, from its simple index."""
+    body = fetch_found(f"https://pypi.org/simple/{project}/", {"Accept": "application/vnd.pypi.simple.v1+json"})
+    files = json.loads(body)["files"] if body is not None else []
+    return {f["filename"]: (f["hashes"].get("sha256"), bool(f.get("yanked"))) for f in files}
+
+
+def std_published_python():
+    """The Python std package's version on PyPI that a tagged export's wheels take."""
+    version = std_version("python")
+    low, high = (version_key(v) for v in std_requirement(version))
+    for name in sorted(name for name, (_, yanked) in pypi_files(STD_PYTHON).items() if not yanked):
+        found = re.fullmatch(r"rust2_std-([0-9.]+)-py3-none-any\.whl", name)
+        if found and SEMVER.fullmatch(found.group(1)) and low <= version_key(found.group(1)) < high:
+            return f"{STD_PYTHON} {found.group(1)} on PyPI"
+    raise SystemExit(f"PyPI holds no {STD_PYTHON} from {version} below {std_requirement(version)[1]}, which this "
+                     f"export's wheels require: re-run the failed std.yml run on rust2's main, then this one")
+
+
+def std_pypi(wheel):
+    """`new` if PyPI lacks the Python std package's `wheel`, which std.yml then uploads, or
+    `published` if it hosts the same bytes; PyPI hosting other bytes under its name fails, as a
+    published version never changes."""
+    hosted = pypi_files(STD_PYTHON)
+    wheel = Path(wheel)
+    if wheel.name not in hosted:
+        return "new"
+    if hosted[wheel.name][0] != hashlib.sha256(wheel.read_bytes()).hexdigest():
+        raise SystemExit(f"PyPI hosts another {wheel.name}: bump the Python std package's patch in {STD_VERSIONS}")
+    return "published"
+
+
 STD_C = "rust2_std"
+STD_PYTHON = "rust2-std"
+# The oldest CPython the Python std package supports, which every export's extension's floor
+# is at least.
+STD_PYTHON_FLOOR = 11
 
 
 def std_c(out):
@@ -1350,6 +1401,35 @@ unset(_{STD_C}_prefix)
         ]) + "\n", newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
+
+
+def std_python(out):
+    """The Python std package, `rust2_std-<version>-py3-none-any.whl`: rust2-std's Python types, the
+    typed package `rust2_std`, which every export's wheel requires."""
+    version = std_version("python")
+    info = f"rust2_std-{version}.dist-info"
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    files = {path: (source.read_bytes().replace(b"\r\n", b"\n"), 0o644) for path, source in STD_FILES["python"].items()}
+    # PEP 561's marker, without which mypy and pyright skip an installed package.
+    files["rust2_std/py.typed"] = (b"", 0o644)
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        files[f"{info}/licenses/{license}"] = ((ROOT / license).read_bytes().replace(b"\r\n", b"\n"), 0o644)
+    files[f"{info}/METADATA"] = (("\n".join([
+        "Metadata-Version: 2.4",
+        f"Name: {STD_PYTHON}",
+        f"Version: {version}",
+        "Summary: rust2-std's Python types, which every rust2 export's Python module shares",
+        "License-Expression: MIT OR Apache-2.0",
+        "License-File: LICENSE-APACHE",
+        "License-File: LICENSE-MIT",
+        "Project-URL: Repository, https://github.com/kixel-ai/rust2",
+        f"Requires-Python: >=3.{STD_PYTHON_FLOOR}",
+    ]) + "\n\n").encode(), 0o644)
+    files[f"{info}/WHEEL"] = (b"Wheel-Version: 1.0\nGenerator: rust2-ffi\nRoot-Is-Purelib: true\nTag: py3-none-any\n", 0o644)
+    (out / "python").mkdir(parents=True, exist_ok=True)
+    path = out / "python" / f"rust2_std-{version}-py3-none-any.whl"
+    seal(path, files, ZIP_EPOCH)
+    return path
 
 
 def std_requirement(version):
@@ -1492,9 +1572,9 @@ def std_central_published():
                      f"this export's Maven package requires: re-run the failed std.yml run on rust2's main, then this one")
 
 
-def fetch_found(url):
+def fetch_found(url, headers=None):
     """The body at `url`, or None if it is not found."""
-    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release"})
+    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release", **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read()
@@ -1508,7 +1588,7 @@ def fetch_found(url):
 
 # What writes each language's std package under a directory, in a directory of its language's
 # name, returning its path.
-STD_PACKAGES = {"c": std_c, "kotlin": std_kotlin}
+STD_PACKAGES = {"c": std_c, "kotlin": std_kotlin, "python": std_python}
 
 
 def nm_symbols(listing):
@@ -5261,12 +5341,15 @@ def main():
     action.add_argument("--out", help="the directory each language's package goes under, each printed")
     action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
     action.add_argument("--version", help="print this language's package's version")
-    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
+                        "Python one, this checkout's exports accept")
     action.add_argument("--maven", metavar="DIR", help="write the Kotlin package's Maven repository in DIR, compiling its classes")
     action.add_argument("--central", action="store_true", help="print new if Central serves no POM of the Kotlin package's "
                         "version, or published")
     action.add_argument("--central-published", action="store_true", help="fail unless Central serves a Kotlin package "
                         "this checkout's exports accept")
+    action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
+                        "if it hosts the same bytes")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
     p.add_argument("--language", choices=sorted(STD_FILES), help="with --out, write only this language's package")
     p.add_argument("--local", action="store_true", help="with --maven, list the version in maven-metadata.xml, as a local "
@@ -5401,7 +5484,9 @@ def main():
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")
         elif args.published:
-            print(std_published(args.published))
+            print("\n".join(std_published(args.published)))
+        elif args.pypi:
+            print(std_pypi(args.pypi))
         else:
             print(std_version(args.version))
     elif args.command == "consume-c":

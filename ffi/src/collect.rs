@@ -245,8 +245,10 @@ struct Instantiation<'tcx> {
 	named: Vec<ty::GenericArg<'tcx>>,
 }
 
-struct Collector<'tcx> {
+struct Collector<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
+	/// The trait solver's answers, which every pass asks again.
+	answers: &'a Answers<'tcx>,
 	/// Each `pub` item and its shortest path, in the order the walk met them.
 	items: Vec<(DefId, Path)>,
 	/// How many leading segments of each item's path lie outside its crate, as
@@ -328,6 +330,53 @@ struct Collector<'tcx> {
 	/// The proofs of which calls are leaves.
 	leaves: crate::leaf::Leaves<'tcx>,
 	api: Api,
+}
+
+/// The trait solver's answers in collection, which passes over the same API ask again: each
+/// is a function of its question alone, as none holds an inference variable.
+#[derive(Default)]
+struct Answers<'tcx> {
+	/// Whether a trait holds, as `type_implements_trait` proves it modulo regions.
+	implements: std::cell::RefCell<rustc_data_structures::fx::FxHashMap<(TypingEnv<'tcx>, ty::TraitRef<'tcx>), bool>>,
+	/// Whether a clause must hold, as `predicate_must_hold_modulo_regions` proves it.
+	holds: std::cell::RefCell<rustc_data_structures::fx::FxHashMap<(TypingEnv<'tcx>, ty::Clause<'tcx>), bool>>,
+}
+
+impl<'tcx> Answers<'tcx> {
+	/// Whether `tr` holds of `params` in `env`, as `type_implements_trait` proves it modulo
+	/// regions.
+	fn implements(
+		&self,
+		tcx: TyCtxt<'tcx>,
+		env: TypingEnv<'tcx>,
+		tr: DefId,
+		params: impl IntoIterator<Item: Into<ty::GenericArg<'tcx>>>,
+	) -> bool {
+		let trait_ref = ty::TraitRef::new(tcx, tr, params);
+		debug_assert!(!trait_ref.has_infer(), "{trait_ref} holds an inference variable");
+		if let Some(&found) = self.implements.borrow().get(&(env, trait_ref)) {
+			return found;
+		}
+		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
+		let found = infcx
+			.type_implements_trait(tr, trait_ref.args, param_env)
+			.must_apply_modulo_regions();
+		self.implements.borrow_mut().insert((env, trait_ref), found);
+		found
+	}
+
+	/// Whether `clause` must hold in `env`, as `predicate_must_hold_modulo_regions` proves it.
+	fn must_hold(&self, tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, clause: ty::Clause<'tcx>) -> bool {
+		debug_assert!(!clause.has_infer(), "{clause} holds an inference variable");
+		if let Some(&found) = self.holds.borrow().get(&(env, clause)) {
+			return found;
+		}
+		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
+		let obligation = Obligation::new(tcx, ObligationCause::dummy(), param_env, clause);
+		let found = infcx.predicate_must_hold_modulo_regions(&obligation);
+		self.holds.borrow_mut().insert((env, clause), found);
+		found
+	}
 }
 
 /// jni's types a parameter takes, as [`Type::Jni`].
@@ -445,9 +494,11 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 		};
 		keys.insert(krate, key);
 	}
+	let answers = Answers::default();
 	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[DefId], barred: &[DefId]| {
 		let mut c = Collector {
 			tcx,
+			answers: &answers,
 			items: Vec::new(),
 			outside: Default::default(),
 			keys: keys.clone(),
@@ -572,7 +623,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 	}
 }
 
-impl<'tcx> Collector<'tcx> {
+impl<'tcx> Collector<'_, 'tcx> {
 	/// What collection found, and `path` without the facade's root.
 	fn report(&mut self, path: &[String]) -> (&mut Report, String) {
 		(&mut self.report, path[1..].join("::"))
@@ -1055,10 +1106,10 @@ impl<'tcx> Collector<'tcx> {
 		// Asked of a signature's type, whose lifetimes may be bound by it.
 		let ty = ty::fold_regions(self.tcx, ty, |_, _| self.tcx.lifetimes.re_erased);
 		// An iterator crosses as the array of its items instead, and a future as a future.
-		let iterator = implements(self.tcx, ty, did, sym::Iterator);
+		let iterator = implements(self.tcx, self.answers, ty, did, sym::Iterator);
 		let future = (self.tcx.lang_items().future_trait()).is_some_and(|tr| {
-			let (infcx, env) = (self.tcx.infer_ctxt()).build_with_typing_env(TypingEnv::fully_monomorphized());
-			infcx.type_implements_trait(tr, [ty], env).must_apply_modulo_regions()
+			self.answers
+				.implements(self.tcx, TypingEnv::fully_monomorphized(), tr, [ty])
 		});
 		(held
 			&& erasable
@@ -1096,7 +1147,7 @@ impl<'tcx> Collector<'tcx> {
 	/// Whether `did`, the type of `ty`, exports with its API by its public path in its own
 	/// crate once a signature names it: an error never does, crossing as its message.
 	fn reaches(&self, ty: Ty<'tcx>, did: DefId) -> bool {
-		self.reachable(did) && !implements(self.tcx, ty, did, rustc_span::Symbol::intern("Error"))
+		self.reachable(did) && !implements(self.tcx, self.answers, ty, did, rustc_span::Symbol::intern("Error"))
 	}
 
 	/// Whether `ty` is another crate's type that an opaque handle holds, by value or behind
@@ -1154,7 +1205,7 @@ impl<'tcx> Collector<'tcx> {
 			return false;
 		}
 		let ty = tcx.type_of(did).instantiate_identity().skip_norm_wip();
-		!self.opaque(did) && implements(tcx, ty, did, sym::Copy) && full(tcx, ty)
+		!self.opaque(did) && implements(tcx, self.answers, ty, did, sym::Copy) && full(tcx, ty)
 	}
 
 	/// Each type a signature the export maps names, bounds included, at every choice
@@ -1484,11 +1535,9 @@ impl<'tcx> Collector<'tcx> {
 		if self.depth(ty) > self.deepest {
 			return Some((key, Err(why(DEEPER, spelled))));
 		}
-		let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::fully_monomorphized());
 		for clause in tcx.clauses_of(def_id).instantiate(tcx, args).clauses {
 			let clause = clause.skip_norm_wip();
-			let obligation = Obligation::new(tcx, ObligationCause::dummy(), env, clause);
-			if !infcx.predicate_must_hold_modulo_regions(&obligation) {
+			if !self.answers.must_hold(tcx, TypingEnv::fully_monomorphized(), clause) {
 				return Some((key, Err(why("unmet bound of the instance", clause.to_string()))));
 			}
 		}
@@ -1959,9 +2008,9 @@ impl<'tcx> Collector<'tcx> {
 						*i = api.objects.len();
 						let ty = tcx.type_of(def_id).instantiate(tcx, site.args).skip_norm_wip();
 						// Only the thread a value that is not `Send` stays on borrows it.
-						let send = implements(tcx, ty, def_id, sym::Send);
-						let sync = send && implements(tcx, ty, def_id, sym::Sync);
-						let copy = implements(tcx, ty, def_id, sym::Copy);
+						let send = implements(tcx, self.answers, ty, def_id, sym::Send);
+						let sync = send && implements(tcx, self.answers, ty, def_id, sym::Sync);
+						let copy = implements(tcx, self.answers, ty, def_id, sym::Copy);
 						let lifetimes = tcx.generics_of(def_id).own_counts().lifetimes;
 						api.objects.push(Object {
 							path,
@@ -2292,7 +2341,7 @@ impl<'tcx> Collector<'tcx> {
 			deprecated: None,
 			sync: true,
 			send: true,
-			copy: implements(tcx, self_ty, def_id, sym::Copy),
+			copy: implements(tcx, self.answers, self_ty, def_id, sym::Copy),
 			shared: traits.clone && self.clone_shares(self_ty, def_id),
 			lifetimes: 0,
 			methods,
@@ -2406,7 +2455,7 @@ impl<'tcx> Collector<'tcx> {
 	/// time, and one that is not `Send` stays on the thread that made it.
 	fn object(&self, site: &Site<'tcx>) -> Decl {
 		let (tcx, ty, def_id) = (self.tcx, self.site_ty(site), site.key.def_id);
-		let copy = implements(tcx, ty, def_id, sym::Copy) && full(tcx, ty);
+		let copy = implements(tcx, self.answers, ty, def_id, sym::Copy) && full(tcx, ty);
 		if self.orphans.contains(&site.key) {
 			let construct = match copy {
 				true => "value no export returns",
@@ -2415,7 +2464,7 @@ impl<'tcx> Collector<'tcx> {
 			return Decl::Refused(why(construct, ""));
 		}
 		// A value that is not `Send` is an object, whose handle keeps it on its thread.
-		match implements(tcx, ty, def_id, sym::Send) && copy {
+		match implements(tcx, self.answers, ty, def_id, sym::Send) && copy {
 			true => Decl::Value(0),
 			false => Decl::Object(0),
 		}
@@ -2747,14 +2796,8 @@ impl<'tcx> Collector<'tcx> {
 			return Vec::new();
 		};
 		let env = TypingEnv::fully_monomorphized();
-		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
-		let implements = |tr: Option<DefId>, ty: Ty<'tcx>| {
-			tr.is_some_and(|tr| {
-				infcx
-					.type_implements_trait(tr, [ty], param_env)
-					.must_apply_modulo_regions()
-			})
-		};
+		let implements =
+			|tr: Option<DefId>, ty: Ty<'tcx>| tr.is_some_and(|tr| self.answers.implements(tcx, env, tr, [ty]));
 		let mut chain = Vec::new();
 		let mut mutable = true;
 		let mut seen = vec![ty];
@@ -3180,7 +3223,7 @@ impl<'tcx> Collector<'tcx> {
 	/// target of the same field, which reads it by `Copy`, may not have it so.
 	fn copies(&self, site: &Site<'tcx>, ty: Ty<'tcx>) -> bool {
 		let ty = self.tcx.erase_and_anonymize_regions(ty);
-		implements(self.tcx, ty, site.key.def_id, sym::Copy)
+		implements(self.tcx, self.answers, ty, site.key.def_id, sym::Copy)
 	}
 
 	/// Whether reading a field of type `ty` out unaligned, as `how` says, would race: a type
@@ -3293,28 +3336,16 @@ impl<'tcx> Collector<'tcx> {
 		}
 		let env = TypingEnv::post_analysis(tcx, def_id);
 		let implements = |item| {
-			tcx.get_diagnostic_item(item).is_some_and(|tr| {
-				let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
-				infcx
-					.type_implements_trait(tr, [self_ty], env)
-					.must_apply_modulo_regions()
-			})
+			tcx.get_diagnostic_item(item)
+				.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty]))
 		};
 		// `PartialOrd` with itself, as `PartialEq` is.
-		let partial_ord = tcx.lang_items().partial_ord_trait().is_some_and(|tr| {
-			let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
-			infcx
-				.type_implements_trait(tr, [self_ty, self_ty], env)
-				.must_apply_modulo_regions()
-		});
+		let partial_ord = (tcx.lang_items().partial_ord_trait())
+			.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty, self_ty]));
 		let mut traits = Traits {
 			clone: implements(sym::Clone),
-			eq: tcx.lang_items().eq_trait().is_some_and(|tr| {
-				let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
-				infcx
-					.type_implements_trait(tr, [self_ty, self_ty], env)
-					.must_apply_modulo_regions()
-			}),
+			eq: (tcx.lang_items().eq_trait())
+				.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty, self_ty])),
 			hash: implements(sym::Hash),
 			ord: match (partial_ord, implements(sym::Ord)) {
 				(false, _) => Order::None,
@@ -3479,11 +3510,8 @@ impl<'tcx> Collector<'tcx> {
 		}
 		let args = tcx.mk_args(&args);
 		let env = TypingEnv::post_analysis(tcx, imp);
-		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
-		let holds = tcx.clauses_of(imp).instantiate(tcx, args).clauses.iter().all(|clause| {
-			let obligation = Obligation::new(tcx, ObligationCause::dummy(), param_env, clause.skip_norm_wip());
-			infcx.predicate_must_hold_modulo_regions(&obligation)
-		});
+		let holds = (tcx.clauses_of(imp).instantiate(tcx, args).clauses.iter())
+			.all(|clause| self.answers.must_hold(tcx, env, clause.skip_norm_wip()));
 		holds.then_some(args)
 	}
 
@@ -4148,7 +4176,7 @@ impl<'tcx> Collector<'tcx> {
 						|| matches!(mapped, Err(why) if why.construct == "foreign type" || why.construct == BOTH)
 				};
 				let err = match err {
-					err if foreign(&err) && implements(tcx, error, def_id, rustc_span::sym::Display) => {
+					err if foreign(&err) && implements(tcx, self.answers, error, def_id, rustc_span::sym::Display) => {
 						Ok(Type::String)
 					}
 					err => err,
@@ -4440,7 +4468,6 @@ impl<'tcx> Collector<'tcx> {
 	fn unmet(&self, def_id: DefId, args: ty::GenericArgs<'tcx>, kept: &[Ty<'tcx>]) -> Option<ty::Clause<'tcx>> {
 		let tcx = self.tcx;
 		let env = TypingEnv::post_analysis(tcx, def_id);
-		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
 		let checked = |clause: ty::Clause<'tcx>| {
 			if !clause.has_non_region_param() {
 				return true;
@@ -4459,12 +4486,7 @@ impl<'tcx> Collector<'tcx> {
 		};
 		(tcx.clauses_of(def_id).instantiate(tcx, args).clauses.iter())
 			.map(|clause| clause.skip_norm_wip())
-			.find(|&clause| {
-				checked(clause) && {
-					let obligation = Obligation::new(tcx, ObligationCause::dummy(), param_env, clause);
-					!infcx.predicate_must_hold_modulo_regions(&obligation)
-				}
-			})
+			.find(|&clause| checked(clause) && !self.answers.must_hold(tcx, env, clause))
 	}
 
 	/// `def_id`'s bounds at `base`, with each they imply, such as a supertrait's.
@@ -5603,12 +5625,7 @@ impl<'tcx> Collector<'tcx> {
 		let tcx = self.tcx;
 		let iterator = tcx.get_diagnostic_item(sym::Iterator)?;
 		let into_iterator = tcx.get_diagnostic_item(sym::IntoIterator)?;
-		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
-		let implements = |tr, ty| {
-			infcx
-				.type_implements_trait(tr, [ty], param_env)
-				.must_apply_modulo_regions()
-		};
+		let implements = |tr, ty: Ty<'tcx>| self.answers.implements(tcx, env, tr, [ty]);
 		if !matches!(ty.kind(), ty::Adt(..)) || !implements(iterator, ty) {
 			return None;
 		}
@@ -5734,11 +5751,7 @@ impl<'tcx> Collector<'tcx> {
 		let tcx = self.tcx;
 		let future = tcx.lang_items().future_trait()?;
 		let output = tcx.lang_items().future_output()?;
-		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
-		if !infcx
-			.type_implements_trait(future, [ty], param_env)
-			.must_apply_modulo_regions()
-		{
+		if !self.answers.implements(tcx, env, future, [ty]) {
 			return None;
 		}
 		let projection = Ty::new_projection(tcx, ty::IsRigid::No, output, [ty]);
@@ -5774,6 +5787,7 @@ impl<'tcx> Collector<'tcx> {
 			&& !sig.inputs()[1..].iter().any(|&input| names(input))
 			&& !implements(
 				tcx,
+				self.answers,
 				ty::fold_regions(tcx, ok, |_, _| tcx.lifetimes.re_erased),
 				def_id,
 				sym::Copy,
@@ -5967,6 +5981,7 @@ impl<'tcx> Collector<'tcx> {
 					&& self.opaque_value(args.type_at(1)).is_some()
 					&& implements(
 						tcx,
+						self.answers,
 						ty::fold_regions(tcx, args.type_at(1), |_, _| tcx.lifetimes.re_erased),
 						def_id,
 						rustc_span::sym::Display,
@@ -6199,7 +6214,7 @@ impl<'tcx> Collector<'tcx> {
 				let foreign = self.foreign.iter().any(|&(ty, _)| ty == adt.did());
 				let opaque = foreign && self.opaque(adt.did());
 				let object = foreign || matches!(self.decl(adt.did(), *args), Some(Decl::Object(_)));
-				opaque || object && !implements(tcx, ty, adt.did(), sym::Copy)
+				opaque || object && !implements(tcx, self.answers, ty, adt.did(), sym::Copy)
 			}
 			_ => false,
 		})
@@ -6210,10 +6225,8 @@ impl<'tcx> Collector<'tcx> {
 		let Some(clone) = tcx.lang_items().clone_trait() else {
 			return false;
 		};
-		let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::fully_monomorphized());
-		infcx
-			.type_implements_trait(clone, [ty], env)
-			.must_apply_modulo_regions()
+		self.answers
+			.implements(tcx, TypingEnv::fully_monomorphized(), clone, [ty])
 	}
 
 	/// Whether a clone of the type `ty`, which `def_id` declares, is a value no shared
@@ -6336,9 +6349,9 @@ impl<'tcx> Collector<'tcx> {
 	/// Whether `ty` is `Sync`, as a handle shared across threads must be.
 	fn is_sync(&self, ty: Ty<'tcx>) -> bool {
 		let tcx = self.tcx;
-		tcx.lang_items().sync_trait().is_some_and(|sync| {
-			let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::fully_monomorphized());
-			infcx.type_implements_trait(sync, [ty], env).must_apply_modulo_regions()
+		(tcx.lang_items().sync_trait()).is_some_and(|sync| {
+			self.answers
+				.implements(tcx, TypingEnv::fully_monomorphized(), sync, [ty])
 		})
 	}
 
@@ -6347,10 +6360,7 @@ impl<'tcx> Collector<'tcx> {
 		let Some(send) = tcx.get_diagnostic_item(sym::Send) else {
 			return true;
 		};
-		let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
-		infcx
-			.type_implements_trait(send, [ty], param_env)
-			.must_apply_modulo_regions()
+		self.answers.implements(tcx, env, send, [ty])
 	}
 
 	/// A constant: a C constant if a `bool` or integer, or else a function returning it,
@@ -6644,11 +6654,9 @@ impl<'tcx> Collector<'tcx> {
 							Collection::BTreeSet => args.type_at(0),
 							_ => Ty::new_tup(tcx, &[args.type_at(0), args.type_at(1)]),
 						};
-						let builds = tcx.get_diagnostic_item(sym::FromIterator).is_some_and(|tr| {
-							let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::fully_monomorphized());
-							infcx
-								.type_implements_trait(tr, [ty, item], env)
-								.must_apply_modulo_regions()
+						let builds = (tcx.get_diagnostic_item(sym::FromIterator)).is_some_and(|tr| {
+							self.answers
+								.implements(tcx, TypingEnv::fully_monomorphized(), tr, [ty, item])
 						});
 						if !builds {
 							return Err(why("collection not built from its items", ty.to_string()));
@@ -6853,7 +6861,9 @@ impl<'tcx> Collector<'tcx> {
 						Some(Decl::Record(i) | Decl::Value(i)) => Type::Record(*i),
 						Some(Decl::Enum(i)) => Type::Enum(*i),
 						// A value holds only values, and handles it can copy.
-						Some(Decl::Object(_)) if pos == Pos::Field && !implements(tcx, ty, did, sym::Copy) => {
+						Some(Decl::Object(_))
+							if pos == Pos::Field && !implements(tcx, self.answers, ty, did, sym::Copy) =>
+						{
 							return Err(why("object in a value", name));
 						}
 						Some(Decl::Object(i)) => Type::Object(*i),
@@ -7768,14 +7778,15 @@ fn full<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
 }
 
 /// Whether `ty`, the type `def_id` at some arguments, implements the std trait `item`.
-fn implements<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, def_id: DefId, item: rustc_span::Symbol) -> bool {
-	let Some(tr) = tcx.get_diagnostic_item(item) else {
-		return false;
-	};
-	let (infcx, env) = tcx
-		.infer_ctxt()
-		.build_with_typing_env(TypingEnv::post_analysis(tcx, def_id));
-	infcx.type_implements_trait(tr, [ty], env).must_apply_modulo_regions()
+fn implements<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	answers: &Answers<'tcx>,
+	ty: Ty<'tcx>,
+	def_id: DefId,
+	item: rustc_span::Symbol,
+) -> bool {
+	(tcx.get_diagnostic_item(item))
+		.is_some_and(|tr| answers.implements(tcx, TypingEnv::post_analysis(tcx, def_id), tr, [ty]))
 }
 
 /// Whether `ty` is an instance of `pattern`, an impl's self type or a type a signature
