@@ -1,0 +1,5 @@
+[toolchain]
+# Stable, apart from the drivers' nightly at the repository root: moq's toolchain, which
+# kla/rust-toolchain.toml pins.
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]

@@ -69,7 +69,7 @@ export class of$located_Own {
 	}
 
 	at$Untracked(): rs.Location {
-		return Own.at$located_Untracked(this.v, { file: "fixtures/lang/panics/src/located.rs", line: 86, col: 5 });
+		return Own.at$located_Untracked(this.v, { file: "ts/fixtures/lang/panics/src/located.rs", line: 86, col: 5 });
 	}
 }
 
@@ -171,7 +171,7 @@ export function NOTE$init(): rs.RefCell<rs.String> {
 export function note(): rs.String {
 	return rs.localKeyWithBorrowMut(NOTE, (a0: rs.String): rs.String => {
 		return rs.replaceIn(a0, rs.stringNew());
-	}, { file: "fixtures/lang/panics/src/lib.rs", line: 56, col: 5 });
+	}, { file: "ts/fixtures/lang/panics/src/lib.rs", line: 56, col: 5 });
 }
 
 //# sourceMappingURL=lib.ts.map

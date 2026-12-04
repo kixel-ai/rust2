@@ -1,1 +1,1 @@
-fixtures/crates/src/lib.rs:alike+1:2: `alike::one::<fmt::Error>` and `alike::one::<std::fmt::Error>` would both be named `one$alike_fmt_Error` in lib.ts
+ts/fixtures/crates/src/lib.rs:alike+1:2: `alike::one::<fmt::Error>` and `alike::one::<std::fmt::Error>` would both be named `one$alike_fmt_Error` in lib.ts

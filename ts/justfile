@@ -1,7 +1,7 @@
 #!/usr/bin/env just --justfile
 #
-# The TypeScript driver, invoked from the repo root as `just ts <recipe>`. Its crates
-# are their own workspace on ts/rust-toolchain.toml's nightly, which the dev shell
+# The TypeScript driver, invoked from the repo root as `just ts <recipe>`. Its crates are
+# members of the nightly workspace, on rust-toolchain.toml's nightly, which the dev shell
 # exports as RUST2_TS_TOOLCHAIN; without it, rustup reads the same file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -10,6 +10,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
+# Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
+# for a command that would otherwise reach every module's: a recipe line's prefix. Paths
+# compare with forward slashes, as Windows' metadata names them with backslashes.
+own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 # The model fixture, its own workspace, which builds moq-net at the moq pin.
 model := "fixtures/model/Cargo.toml"
@@ -38,15 +42,13 @@ lint:
     cargo clippy --locked --all-targets --manifest-path {{ model }} -- -D warnings
     cargo clippy --locked --all-targets --manifest-path {{ bindgen }} -- -D warnings
     RUSTFLAGS=--cfg=web_sys_unstable_apis cargo clippy --locked --all-targets --manifest-path {{ encoder }} -- -D warnings
-    cargo fmt --check
+    {{ own }}cargo fmt --check $packages
     cargo fmt --check --manifest-path {{ model }}
     cargo fmt --check --manifest-path {{ bindgen }}
     cargo fmt --check --manifest-path {{ encoder }}
-    cargo shear
     cargo shear fixtures/model
     cargo shear fixtures/bindgen
     cargo shear fixtures/encoder
-    cargo sort --workspace --check --no-format
     cargo sort --check --no-format fixtures/model
     cargo sort --check --no-format fixtures/bindgen
     cargo sort --check --no-format fixtures/encoder
@@ -66,15 +68,13 @@ fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --manifest-path {{ model }}
     cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --manifest-path {{ bindgen }}
     RUSTFLAGS=--cfg=web_sys_unstable_apis cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --manifest-path {{ encoder }}
-    cargo fmt --all
+    {{ own }}cargo fmt $packages
     cargo fmt --manifest-path {{ model }}
     cargo fmt --manifest-path {{ bindgen }}
     cargo fmt --manifest-path {{ encoder }}
-    cargo shear --fix
     cargo shear --fix fixtures/model
     cargo shear --fix fixtures/bindgen
     cargo shear --fix fixtures/encoder
-    cargo sort --workspace --no-format
     cargo sort --no-format fixtures/model
     cargo sort --no-format fixtures/bindgen
     cargo sort --no-format fixtures/encoder
@@ -140,8 +140,8 @@ bench checkout="" route="": (moq checkout)
     # moq's hand-written TS imports its npm dependencies; its postinstall builds libav.
     (cd "$src" && bun install --frozen-lockfile --ignore-scripts --filter @moq/net)
     # rust2-ffi's export builds with the checkout's rust2-std, as ffi/justfile's do.
-    RUST2_STD="$PWD/../ffi/runtime/std" bun bench/main.ts --rust2-ts target/release/rust2-ts --rust2-ffi ../ffi/target/release/rust2-ffi --moq "$src" --out target/bench \
-        --native target/release/examples/bench --task-native target/release/examples/handoff "${route[@]}"
+    RUST2_STD="$PWD/../ffi/runtime/std" bun bench/main.ts --rust2-ts ../target/release/rust2-ts --rust2-ffi ../target/release/rust2-ffi --moq "$src" --out target/bench \
+        --native ../target/release/examples/bench --task-native ../target/release/examples/handoff "${route[@]}"
 
 # Run cargo on the pinned nightly.
 cargo *args:

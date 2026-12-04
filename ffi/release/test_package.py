@@ -1,5 +1,6 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -312,6 +313,8 @@ class Wheel(unittest.TestCase):
             self.assertIn("moq/libmoq.so", names)
             self.assertIn("moq_ffi-0.4.12.dist-info/licenses/LICENSE-MIT", names)
             self.assertIn("Requires-Python: >=3.11\n", meta)
+            low, high = package.std_requirement(package.std_version("python"))
+            self.assertIn(f"Requires-Dist: rust2-std>={low},<{high}\n", meta)
             self.assertIn("Summary: Media over QUIC, bindings\n", meta)
             self.assertIn("License-Expression: MIT OR Apache-2.0\n", meta)
             self.assertIn("Project-URL: Repository, https://github.com/moq-dev/moq\n", meta)
@@ -1012,11 +1015,13 @@ class Std(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
-                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                         "ffi/runtime/std.hpp", "ffi/runtime/std.py", "LICENSE-APACHE", "LICENSE-MIT"):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
-            version = package.std_version("c")
+            module = root / "ffi/runtime/std.py"
+            version, python = package.std_version("c"), package.std_version("python")
+            both = {"c": version, "python": python}
             abi, patch = package.std_parts("c", version)
 
             def git(*args):
@@ -1026,28 +1031,33 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
+                     "python": {"rust2_std/__init__.py": module}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files)):
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                self.assertEqual(package.std_check("HEAD"), both)
                 # Bytes, so a Windows checkout's line endings stay as they are.
-                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                for changed, name, language in ((header, "include/rust2/std.h", "c"),
+                                                (module, "rust2_std/__init__.py", "python"),
+                                                (license, "LICENSE-MIT", "c")):
                     original = changed.read_bytes()
                     changed.write_bytes(original + b"\n")
-                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                    with self.assertRaisesRegex(SystemExit, rf"{language} std package changes since HEAD \([^)]*{name}[^)]*\) "
+                                                            "under its version there"):
                         package.std_check("HEAD")
-                    self.assertEqual(package.std_check(), {"c": version})
+                    self.assertEqual(package.std_check(), both)
                     changed.write_bytes(original)
-                # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
-                original = license.read_bytes()
-                license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
-                license.write_bytes(original)
+                # A checkout with `core.autocrlf` gives CRLF files, which ship as git holds them.
+                for changed in (license, module):
+                    original = changed.read_bytes()
+                    changed.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                    self.assertEqual(package.std_check("HEAD"), both)
+                    changed.write_bytes(original)
                 header.write_bytes(header.read_bytes() + b"\n")
-                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
-                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
+                versions.write_text(json.dumps({**both, "c": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD"), {**both, "c": f"0.{abi}.{patch + 1}"})
                 git("commit", "-qam", "next")
-                versions.write_text(json.dumps({"c": version}))
+                versions.write_text(json.dumps(both))
                 with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
                     package.std_check("HEAD")
 
@@ -1064,12 +1074,69 @@ class Std(unittest.TestCase):
         for found, published in ((releases(f"rust2-std-c-v{version}"), f"rust2-std-c-v{version}"),
                                  (releases("moq-v1.0.0", newer), newer)):
             with mock.patch.object(package, "output", return_value=found):
-                self.assertEqual(package.std_published("kixel-ai/rust2"), published)
+                self.assertEqual(package.std_published_c("kixel-ai/rust2"), published)
         for found in (releases(), releases(f"rust2-std-c-v0.{abi + 1}.0"), releases(f"rust2-std-c-v{version}", asset=False),
                       *([releases(f"rust2-std-c-v0.{abi}.{patch - 1}")] if patch else [])):
             with mock.patch.object(package, "output", return_value=found):
                 with self.assertRaisesRegex(SystemExit, "has released no C std package"):
-                    package.std_published("kixel-ai/rust2")
+                    package.std_published_c("kixel-ai/rust2")
+
+    def test_a_tagged_build_needs_a_python_package_on_pypi_in_its_range(self):
+        version = package.std_version("python")
+        abi, patch = package.std_parts("python", version)
+
+        def wheels(*versions):
+            return {f"rust2_std-{v}-py3-none-any.whl": ("0" * 64, False) for v in versions}
+
+        for hosted, found in ((wheels(version), version), (wheels(f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
+            with mock.patch.object(package, "pypi_files", return_value=hosted):
+                self.assertEqual(package.std_published_python(), f"rust2-std {found} on PyPI")
+        yanked = {f"rust2_std-{version}-py3-none-any.whl": ("0" * 64, True)}
+        for hosted in ({}, wheels(f"0.{abi + 1}.0"), {f"rust2_std-{version}.tar.gz": ("0" * 64, False)}, yanked,
+                       *([wheels(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "pypi_files", return_value=hosted):
+                with self.assertRaisesRegex(SystemExit, "PyPI holds no rust2-std"):
+                    package.std_published_python()
+
+    def test_std_yml_uploads_only_a_wheel_pypi_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = package.std_python(Path(tmp))
+            digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+            for hosted, state in (({}, "new"), ({wheel.name: (digest, False)}, "published")):
+                with mock.patch.object(package, "pypi_files", return_value=hosted):
+                    self.assertEqual(package.std_pypi(wheel), state)
+            # A yanked file keeps its name, which PyPI takes no second upload of.
+            for other in (("0" * 64, False), ("0" * 64, True)):
+                with mock.patch.object(package, "pypi_files", return_value={wheel.name: other}):
+                    with self.assertRaisesRegex(SystemExit, "PyPI hosts another"):
+                        package.std_pypi(wheel)
+
+    def test_the_python_package_is_a_typed_pure_wheel(self):
+        version = package.std_version("python")
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = package.std_python(Path(tmp))
+            again = package.std_python(Path(tmp) / "again")
+            self.assertEqual(wheel.read_bytes(), again.read_bytes())
+            self.assertEqual(wheel.name, f"rust2_std-{version}-py3-none-any.whl")
+            package.check_wheel(wheel)
+            info = f"rust2_std-{version}.dist-info"
+            with zipfile.ZipFile(wheel) as archive:
+                self.assertEqual(set(archive.namelist()), {
+                    "rust2_std/__init__.py", "rust2_std/py.typed", f"{info}/licenses/LICENSE-APACHE",
+                    f"{info}/licenses/LICENSE-MIT", f"{info}/METADATA", f"{info}/WHEEL", f"{info}/RECORD"})
+                meta = archive.read(f"{info}/METADATA").decode()
+                module = archive.read("rust2_std/__init__.py")
+            self.assertIn(f"Name: rust2-std\nVersion: {version}\n", meta)
+            self.assertIn(f"Requires-Python: >=3.{package.STD_PYTHON_FLOOR}\n", meta)
+            self.assertEqual(module, package.STD_FILES["python"]["rust2_std/__init__.py"].read_bytes().replace(b"\r\n", b"\n"))
+
+    def test_the_python_package_declares_the_abi(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "std.py"
+            source.write_text("ABI = 999\n")
+            with mock.patch.object(package, "STD_FILES", {**package.STD_FILES, "python": {"rust2_std/__init__.py": source}}):
+                with self.assertRaisesRegex(SystemExit, "declares no ABI"):
+                    package.std_version("python")
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:

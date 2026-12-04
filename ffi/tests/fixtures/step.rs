@@ -303,7 +303,7 @@ fn find(name: &Path) -> PathBuf {
 /// program, in the target directory: it has no version to ask. Digested once in a process
 /// for each build of it, known by its time and size, as the exporter is large.
 fn built(program: &Path) -> Option<u64> {
-	let target = std::fs::canonicalize(super::scratch().parent()?).ok()?;
+	let target = std::fs::canonicalize(Path::new(env!("CARGO_TARGET_TMPDIR")).parent()?).ok()?;
 	if !program.starts_with(target) {
 		return None;
 	}
