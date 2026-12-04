@@ -102,6 +102,16 @@ fn check(cmd: &Command, output: &Output) {
 	);
 }
 
+fn native_libraries(built: &Output) -> Vec<String> {
+	String::from_utf8_lossy(&built.stderr)
+		.lines()
+		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
+		.expect("rustc prints the static library's native libraries")
+		.split_whitespace()
+		.map(str::to_string)
+		.collect()
+}
+
 /// Export the fixture `name` into `out` for `targets` into one binding, else the host,
 /// with these cargo args, which must succeed.
 fn export(name: &str, out: &Path, targets: &[&str], cargo: &[&str]) {
@@ -437,13 +447,7 @@ fn api() -> &'static Api {
 		step::copy(&out.join("python").join("api.py"), &python_dir.join("api.py"));
 		// The shared library Kotlin and Dart load.
 		let built = build(&target, "kotlin,dart");
-		let native = String::from_utf8_lossy(&built.stderr)
-			.lines()
-			.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-			.expect("rustc prints the static library's native libraries")
-			.split_whitespace()
-			.map(str::to_string)
-			.collect();
+		let native = native_libraries(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()
 				.args([
@@ -879,14 +883,10 @@ fn sanitized_glue(sanitizer: &str) -> (PathBuf, Vec<String>) {
 			"RUSTFLAGS",
 			format!("-D warnings -Zsanitizer={sanitizer} --print=native-static-libs{outline}"),
 		));
-	let native: Vec<String> = String::from_utf8_lossy(&built.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
-	(dir.join("glue").join(host()).join("debug").join("libapi.a"), native)
+	(
+		dir.join("glue").join(host()).join("debug").join("libapi.a"),
+		native_libraries(&built),
+	)
 }
 
 /// Every report fails the run, rather than only those the sanitizer deems fatal.
@@ -5669,9 +5669,22 @@ fn unreached_types() {
 				\tpub fn best(&self) -> impl Into<Counter> + '_ {\n\t\tself.counter()\n\t}\n}\n\n\
 				pub fn copied_again(items: &[u32]) -> impl Iterator<Item = u32> + '_ {\n\tcopied(items)\n}\n\n\
 				pub fn take(value: impl Into<conv::Value>) -> u32 {\n\tvalue.into().get()\n}\n\n\
-				pub fn entries() -> net::Entries {\n\tnet::entries()\n}\n\n\
+				pub fn entries() -> <net::Source as IntoIterator>::IntoIter {\n\tnet::Source.into_iter()\n}\n\n\
+				pub fn mode_entries() -> net::ModeEntries<net::Mode> {\n\tnet::mode_entries()\n}\n\n\
 				pub fn borrowed_entries(items: &[u32]) -> net::BorrowedEntries<'_> {\n\tnet::borrowed_entries(items)\n}\n\n\
-				pub fn paired_entries() -> net::GenericEntries<(u32, u32)> {\n\tnet::paired_entries()\n}\n",
+				pub fn borrowed_projected(items: &[u32]) -> <net::BorrowedSource<'_> as IntoIterator>::IntoIter {\n\t\
+				net::BorrowedSource(items).into_iter()\n}\n\n\
+				pub fn static_entries() -> net::BorrowedEntries<'static> {\n\tnet::borrowed_entries(&[9])\n}\n\n\
+				pub fn paired_entries() -> net::ModeEntries<(u32, u32)> {\n\tnet::paired_entries()\n}\n",
+			),
+			(
+				"examples/entries.rs",
+				"fn main() {\n\tlet mut projected = pkg::entries();\n\tlet mut generic = pkg::mode_entries();\n\t\
+				println!(\"{} {}\", projected.remaining(), generic.remaining());\n\t\
+				println!(\"{} {}\", projected.take_entry(), generic.take_entry());\n\t\
+				println!(\"{} {}\", projected.remaining(), generic.remaining());\n\t\
+				let items = [3, 5];\n\tlet mut borrowed = pkg::borrowed_projected(&items);\n\t\
+				println!(\"{} {}\", borrowed.next().unwrap(), borrowed.next().unwrap());\n}\n",
 			),
 			(
 				"net/Cargo.toml",
@@ -5690,15 +5703,26 @@ fn unreached_types() {
 				pub fn drain(items: &mut Vec<u32>) -> Drain<'_> {\n\tDrain(items)\n}\n\n\
 				impl Iterator for Drain<'_> {\n\ttype Item = u32;\n\n\tfn next(&mut self) -> Option<u32> {\n\t\tself.0.pop()\n\t}\n}\n\n\
 				pub struct Entries(Option<u32>);\n\n\
-				impl Entries {\n\tpub fn remaining(&self) -> bool {\n\t\tself.0.is_some()\n\t}\n}\n\n\
+				impl Entries {\n\tpub fn remaining(&self) -> bool {\n\t\tself.0.is_some()\n\t}\n\t\
+				pub fn take_entry(&mut self) -> u32 { self.next().unwrap().unwrap() }\n}\n\n\
 				impl Iterator for Entries {\n\ttype Item = Result<u32, Fault>;\n\n\tfn next(&mut self) -> Option<Self::Item> {\n\t\tself.0.take().map(Ok)\n\t}\n}\n\n\
-				pub fn entries() -> Entries {\n\tEntries(Some(2))\n}\n\n\
+				pub struct Source;\n\nimpl IntoIterator for Source {\n\ttype Item = Result<u32, Fault>;\n\ttype IntoIter = Entries;\n\n\t\
+				fn into_iter(self) -> Entries { Entries(Some(2)) }\n}\n\n\
+				pub struct Mode { pub entry: u32 }\n\npub struct ModeEntries<T>(Option<T>);\n\n\
+				impl ModeEntries<Mode> {\n\tpub fn remaining(&self) -> bool { self.0.is_some() }\n\t\
+				pub fn take_entry(&mut self) -> u32 { self.next().unwrap().unwrap() }\n}\n\n\
+				impl Iterator for ModeEntries<Mode> {\n\ttype Item = Result<u32, Fault>;\n\n\t\
+				fn next(&mut self) -> Option<Self::Item> { self.0.take().map(|mode| Ok(mode.entry)) }\n}\n\n\
+				pub fn mode_entries() -> ModeEntries<Mode> { ModeEntries(Some(Mode { entry: 7 })) }\n\n\
 				pub struct BorrowedEntries<'a>(std::slice::Iter<'a, u32>);\n\n\
 				impl Iterator for BorrowedEntries<'_> {\n\ttype Item = u32;\n\tfn next(&mut self) -> Option<u32> {\n\t\tself.0.next().copied()\n\t}\n}\n\n\
 				pub fn borrowed_entries(items: &[u32]) -> BorrowedEntries<'_> {\n\tBorrowedEntries(items.iter())\n}\n\n\
-				pub struct GenericEntries<T>(Option<T>);\n\n\
-				impl<T> Iterator for GenericEntries<T> {\n\ttype Item = T;\n\tfn next(&mut self) -> Option<T> {\n\t\tself.0.take()\n\t}\n}\n\n\
-				pub fn paired_entries() -> GenericEntries<(u32, u32)> {\n\tGenericEntries(Some((1, 2)))\n}\n",
+				pub struct BorrowedSource<'a>(pub &'a [u32]);\n\n\
+				impl<'a> IntoIterator for BorrowedSource<'a> {\n\ttype Item = u32;\n\ttype IntoIter = BorrowedEntries<'a>;\n\t\
+				fn into_iter(self) -> Self::IntoIter { borrowed_entries(self.0) }\n}\n\n\
+				impl Iterator for ModeEntries<(u32, u32)> {\n\ttype Item = (u32, u32);\n\t\
+				fn next(&mut self) -> Option<Self::Item> { self.0.take() }\n}\n\n\
+				pub fn paired_entries() -> ModeEntries<(u32, u32)> {\n\tModeEntries(Some((1, 2)))\n}\n",
 			),
 			(
 				"conv/Cargo.toml",
@@ -5738,6 +5762,7 @@ fn unreached_types() {
 	// The facade names this dependency type only in its return. Its inherent API still exports.
 	assert!(glue.contains("<::net_reached::Entries>::remaining("), "{glue}");
 	assert!(glue.contains("fn pkg_borrowed_entries_iterator_next("), "{glue}");
+	assert!(glue.contains("fn pkg_borrowed_projected_iterator_next("), "{glue}");
 	assert!(glue.contains("fn pkg_paired_entries_iterator_next("), "{glue}");
 	// A conversion target only an `impl Into` names is reached, and taken.
 	assert!(
@@ -5752,11 +5777,41 @@ fn unreached_types() {
 		"{glue}"
 	);
 	// Apart from the export's own build, which cleans the facade each time.
-	run(cargo()
+	let target = package.join("glue");
+	let built = run(cargo()
 		.arg("build")
 		.arg("--manifest-path")
 		.arg(out.join("Cargo.toml"))
-		.env("CARGO_TARGET_DIR", package.join("glue")));
+		.env("CARGO_TARGET_DIR", &target)
+		.env("RUSTFLAGS", "--print=native-static-libs"));
+	let cpp = package.join("entries.cpp");
+	step::write(
+		&cpp,
+		"#include \"pkg.hpp\"\n#include <iostream>\n\nint main() {\n\t\
+		auto projected = pkg::entries();\n\tauto generic = pkg::mode_entries();\n\t\
+		std::cout << std::boolalpha << projected.remaining() << ' ' << generic.remaining() << '\\n';\n\t\
+		std::cout << projected.take_entry() << ' ' << generic.take_entry() << '\\n';\n\t\
+		std::cout << projected.remaining() << ' ' << generic.remaining() << '\\n';\n\t\
+		const uint32_t items[] = { 3, 5 };\n\tauto borrowed = pkg::borrowed_projected(items);\n\t\
+		std::cout << borrowed.next().value() << ' ' << borrowed.next().value() << '\\n';\n}\n",
+	);
+	let link = Link {
+		include: out.join("include"),
+		staticlib: target.join("debug").join(if cfg!(target_env = "msvc") {
+			"pkg.lib"
+		} else {
+			"libpkg.a"
+		}),
+		native: &native_libraries(&built),
+		generated: None,
+	};
+	let exe = package.join(format!("entries{EXE_SUFFIX}"));
+	cxx(&link, 17, false, &cpp, &exe);
+	let native = run(cargo()
+		.args(["run", "--quiet", "--example", "entries"])
+		.current_dir(&package)
+		.env("CARGO_TARGET_DIR", package.join("build")));
+	assert_eq!(run(&mut Command::new(exe)).stdout, native.stdout);
 	// Staged on another host, with the checkout elsewhere, the merged export depends on the
 	// exporting host's `kio`, not the staging host's, though only the staged target reaches it.
 	let staged = package.join("wasm.json");
@@ -5808,10 +5863,11 @@ fn unreached_types() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let report = std::fs::read_to_string(census.join("unreached_types.md")).unwrap();
-	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, `Entries`, five returned iterator handles,
-	// and `conv::Value` export. An alias names `Sealed` without reaching its definition.
+	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, `Entries`, `Mode`, `ModeEntries<Mode>`,
+	// `BorrowedEntries`, six generated iterator handles, and `conv::Value` export. An alias names
+	// `Sealed` without reaching its definition.
 	// A handle holds `net`'s error by value, and `Failure`, which holds it, is an object.
-	assert!(report.contains("| Types | 12 | 0 |"), "{report}");
+	assert!(report.contains("| Types | 16 | 0 |"), "{report}");
 	assert!(
 		report.contains("- `Failure`: object in a value `net::Fault`"),
 		"{report}"

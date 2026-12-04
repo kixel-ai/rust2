@@ -251,6 +251,13 @@ struct Instantiation<'tcx> {
 	named: Vec<ty::GenericArg<'tcx>>,
 }
 
+/// A type discovered by an ordinary signature or by trying to preserve a named iterator.
+#[derive(Clone, Copy)]
+struct Reach {
+	did: DefId,
+	optional: bool,
+}
+
 struct Collector<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	/// Each `pub` item and its shortest path, in the order the walk met them.
@@ -318,11 +325,11 @@ struct Collector<'tcx> {
 	orphans: rustc_data_structures::fx::FxHashSet<Key<'tcx>>,
 	/// Types a signature names that the root does not reach, each exported by its public
 	/// path in its own crate.
-	reach: Vec<DefId>,
+	reach: Vec<Reach>,
 	/// The glue's dependency on each crate, as [`Facade::crates`].
 	dependencies: std::collections::BTreeMap<String, String>,
 	/// Such types this pass met that `reach` lacks.
-	unreached: std::cell::RefCell<Vec<DefId>>,
+	unreached: std::cell::RefCell<Vec<Reach>>,
 	/// Types an opaque `Arc` holds that a signature also names bare, which stay refused
 	/// rather than export twice.
 	barred: Vec<DefId>,
@@ -451,7 +458,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 		};
 		keys.insert(krate, key);
 	}
-	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[DefId], barred: &[DefId]| {
+	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[Reach], barred: &[DefId]| {
 		let mut c = Collector {
 			tcx,
 			items: Vec::new(),
@@ -549,18 +556,18 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 		let c = pass(&orphans, &reach, &barred);
 		// A reached type an opaque `Arc` also holds would export twice, so it stays refused,
 		// as it was before its crate was reached.
-		let held: Vec<DefId> = (reach.iter().copied())
+		let held: Vec<DefId> = (reach.iter().map(|r| r.did))
 			.filter(|&did| c.foreign.iter().any(|&(other, _)| other == did))
 			.collect();
 		if !held.is_empty() {
-			reach.retain(|did| !held.contains(did));
+			reach.retain(|r| !held.contains(&r.did));
 			barred.extend(held);
 			orphans.clear();
 			continue;
 		}
 		let more = c.orphans();
-		let unreached: Vec<DefId> = (c.unreached.take().into_iter())
-			.filter(|&did| !c.foreign.iter().any(|&(other, _)| other == did))
+		let unreached: Vec<Reach> = (c.unreached.take().into_iter())
+			.filter(|r| !c.foreign.iter().any(|&(other, _)| other == r.did))
 			.collect();
 		if more.is_empty() && unreached.is_empty() {
 			return Collected {
@@ -1632,7 +1639,7 @@ impl<'tcx> Collector<'tcx> {
 	fn walk_reach(&mut self, seen: &rustc_data_structures::fx::FxHashSet<DefId>) {
 		let tcx = self.tcx;
 		self.walked = self.crates.len();
-		for def_id in self.reach.clone() {
+		for Reach { did: def_id, .. } in self.reach.clone() {
 			if seen.contains(&def_id) {
 				continue;
 			}
@@ -1687,13 +1694,15 @@ impl<'tcx> Collector<'tcx> {
 
 	/// Walk `def_id` by its public path in its own crate in the next pass, unless the type
 	/// being mapped is only tried.
-	fn reached(&self, def_id: DefId) {
+	fn reached(&self, did: DefId, optional: bool) {
 		if self.probing.get() {
 			return;
 		}
 		let mut unreached = self.unreached.borrow_mut();
-		if !unreached.contains(&def_id) {
-			unreached.push(def_id);
+		if let Some(reached) = unreached.iter_mut().find(|r| r.did == did) {
+			reached.optional &= optional;
+		} else {
+			unreached.push(Reach { did, optional });
 		}
 	}
 
@@ -2656,6 +2665,11 @@ impl<'tcx> Collector<'tcx> {
 					continue;
 				}
 				if let Some(Decl::Refused(why)) = decl {
+					// An iterator factory can still cross through its generated handle. Ordinary
+					// uses of the refused type report the failure where they name it.
+					if !UNHELD.contains(&why.construct) && self.reach.iter().any(|r| r.did == def_id && r.optional) {
+						continue;
+					}
 					let kind = match kind {
 						_ if site.key.args.is_some() => "instance",
 						DefKind::Enum => "enum",
@@ -4371,7 +4385,13 @@ impl<'tcx> Collector<'tcx> {
 		let declared = success(declared_output);
 		let signature = success(unbound.output());
 		let declared_env = TypingEnv::new(tcx.param_env(def_id), ty::TypingMode::non_body_analysis());
-		let mut cursor = declared;
+		// Resolve projections without revealing the hidden type of a returned `impl Iterator`.
+		let mut cursor = if declared.has_aliases() {
+			tcx.try_normalize_erasing_regions(declared_env, ty::Unnormalized::new_wip(declared))
+				.unwrap_or(declared)
+		} else {
+			ok_ty
+		};
 		while let ty::Adt(adt, args) = cursor.kind()
 			&& adt.is_box()
 		{
@@ -4387,7 +4407,7 @@ impl<'tcx> Collector<'tcx> {
 				return false;
 			}
 			if matches!(
-				declared.kind(),
+				cursor.kind(),
 				ty::Alias(
 					_,
 					ty::AliasTy {
@@ -4399,12 +4419,22 @@ impl<'tcx> Collector<'tcx> {
 				return false;
 			}
 			let Ok(mapped) = self.probe(|| self.ret(ok_ty)) else {
-				let carried = exclusive.filter(|_| cursor == declared);
+				let carried = exclusive.filter(|_| cursor == ok_ty);
 				self.reach_iterator(cursor, signature, carried);
 				return false;
 			};
 			// Only a direct object return can carry the receiver's exclusive loan.
 			let carried = exclusive.filter(|_| matches!(mapped, Type::Object(_)));
+			let projected = signature.walk().filter_map(|arg| arg.as_type()).any(
+				|ty| matches!(ty.kind(), ty::Alias(_, alias) if matches!(alias.kind, ty::AliasTyKind::Projection { .. })),
+			);
+			if projected && ok_ty.walk().any(|arg| arg.as_region().is_some()) {
+				// A projection's loan may be in its inputs rather than a visible output type.
+				return signature
+					.walk()
+					.filter_map(|arg| arg.as_region())
+					.all(|r| r.is_static() || Some(r) == carried);
+			}
 			self.lifetimes(signature)
 				.0
 				.iter()
@@ -6444,7 +6474,8 @@ impl<'tcx> Collector<'tcx> {
 	fn reach_iterator(&self, cursor: Ty<'tcx>, signature: Ty<'tcx>, exclusive: Option<ty::Region<'tcx>>) {
 		let ty::Adt(adt, args) = cursor.kind() else { return };
 		let did = adt.did();
-		if self.decl(did, *args).is_some()
+		if self.probing.get()
+			|| !self.reaches(cursor, did)
 			|| signature
 				.walk()
 				.filter_map(|arg| arg.as_region())
@@ -6452,12 +6483,47 @@ impl<'tcx> Collector<'tcx> {
 		{
 			return;
 		}
-		let explicit = self.explicit(did, *args);
-		// A refused type argument must not turn a valid lazy return into an error.
-		if self.probe(|| self.args(*args, explicit)).is_ok() {
-			// Ordinary return mapping schedules reachable types for the next pass.
-			let _ = self.ret(cursor);
+		let mut pending = Vec::new();
+		if !self.probe(|| self.iterator_args(did, *args, &mut pending)) {
+			return;
 		}
+		// Decide how the argument types cross before declaring the iterator instance.
+		if pending.is_empty() && !self.listed.contains(&did) && !self.reach.iter().any(|r| r.did == did) {
+			pending.push(did);
+		}
+		for did in pending {
+			self.reached(did, true);
+		}
+	}
+
+	/// Collect the next types to declare if each explicit argument maps or can be discovered.
+	fn iterator_args(&self, did: DefId, args: ty::GenericArgs<'tcx>, pending: &mut Vec<DefId>) -> bool {
+		Self::shown_args(args, self.explicit(did, args))
+			.into_iter()
+			.all(|arg| match arg.kind() {
+				GenericArgKind::Const(ct) => self.const_arg(ct).is_ok(),
+				GenericArgKind::Type(ty) if self.arg(ty).is_ok() => true,
+				GenericArgKind::Type(ty) => {
+					let ty::Adt(adt, args) = ty.kind() else { return false };
+					let did = adt.did();
+					if !(adt.is_struct() || adt.is_enum())
+						|| self.listed.contains(&did)
+						|| self.reach.iter().any(|r| r.did == did)
+						|| !self.reaches(ty, did)
+					{
+						return false;
+					}
+					let before = pending.len();
+					if !self.iterator_args(did, *args, pending) {
+						return false;
+					}
+					if before == pending.len() {
+						pending.push(did);
+					}
+					true
+				}
+				GenericArgKind::Lifetime(_) => unreachable!("explicit arguments exclude lifetimes"),
+			})
 	}
 
 	/// The tuple `ty`, each element mapped as inside a value at `pos`.
@@ -7136,12 +7202,12 @@ impl<'tcx> Collector<'tcx> {
 						Pos::Field => return Err(why("object in a value", strip_args(tcx, did))),
 						_ => Type::Object(i),
 					}
-				} else if !self.walked(did.krate) && (self.erring.get() || !self.reach.contains(&did)) {
+				} else if !self.walked(did.krate) && (self.erring.get() || !self.reach.iter().any(|r| r.did == did)) {
 					// One public in its own crate exports by that path, in the next pass, unless
 					// it is an error: one in a `Result` crosses as its message, and one elsewhere
 					// is held by value, as above, or refused.
-					if !self.erring.get() && !self.reach.contains(&did) && self.reaches(ty, did) {
-						self.reached(did);
+					if !self.erring.get() && self.reaches(ty, did) {
+						self.reached(did, false);
 					}
 					return Err(why("foreign type", strip_args(tcx, did)));
 				} else {
@@ -7191,8 +7257,8 @@ impl<'tcx> Collector<'tcx> {
 								return Err(why);
 							}
 							// One public in its own crate exports by that path, in the next pass.
-							if !self.reach.contains(&did) && self.reachable(did) {
-								self.reached(did);
+							if !self.reach.iter().any(|r| r.did == did) && self.reachable(did) {
+								self.reached(did, false);
 							}
 							return Err(why("type not reachable from the crate root", name));
 						}
