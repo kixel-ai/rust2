@@ -353,6 +353,7 @@ impl<'tcx> Answers<'tcx> {
 		params: impl IntoIterator<Item: Into<ty::GenericArg<'tcx>>>,
 	) -> bool {
 		let trait_ref = ty::TraitRef::new(tcx, tr, params);
+		debug_assert!(!trait_ref.has_infer(), "{trait_ref} holds an inference variable");
 		if let Some(&found) = self.implements.borrow().get(&(env, trait_ref)) {
 			return found;
 		}
@@ -366,6 +367,7 @@ impl<'tcx> Answers<'tcx> {
 
 	/// Whether `clause` must hold in `env`, as `predicate_must_hold_modulo_regions` proves it.
 	fn must_hold(&self, tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, clause: ty::Clause<'tcx>) -> bool {
+		debug_assert!(!clause.has_infer(), "{clause} holds an inference variable");
 		if let Some(&found) = self.holds.borrow().get(&(env, clause)) {
 			return found;
 		}

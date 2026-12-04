@@ -377,7 +377,7 @@ On 2026-12-04, on the same host.
   walk (1.0 s), macro expansion (0.9 s), saving the dependency graph (0.8 s) and partitioning
   symbols (0.8 s). The rest is moq-net and every crate above it. Each source edit changes
   moq-net's SVH, which this nightly hashes from the encoded metadata, its source files
-  included. Every crate above it then rebuilds, in the export's check as well as the glue
+  included, and the crate's HIR. Every crate above it then rebuilds, in the export's check as well as the glue
   ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
 - **Stale metadata before the session loads.** After a comment-only edit, the export took 31
   to 35 CPU s, of which the stale first compile that the late check discards took 2.3 to

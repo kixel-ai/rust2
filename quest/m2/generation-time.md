@@ -9,10 +9,11 @@ gain with the remaining bottleneck measured.
 ## Plan
 
 - **Dev C.** With mbx's learned incremental compiles on, a body edit took about
-  14 CPU s to export and 15 to build the glue, nearly all of it recompiling
-  moq-net and every crate above it in both, since every source edit changes
-  moq-net's SVH ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
-  The glue crate itself is 8 s of rustc's fixed costs.
+  14 CPU s to export and 15 to build the glue. Both recompile moq-net and every
+  crate above it, since every source edit changes moq-net's SVH
+  ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+  In one glue build of 24.4 CPU s, the glue crate itself took 8.0 s of rustc's
+  fixed costs and those recompiles the rest.
   [Timings](/bench/generation/README.md#collections-trait-answers-and-what-an-edit-still-recompiles)
 - **Collection.** Collection keeps the trait solver's answers across its 9
   passes and takes 3.35 to 3.7 s of a 5.9 CPU s export: 1.5 s in the first
@@ -53,6 +54,8 @@ Decisions that constrain the remaining work:
   safe against concurrent builds; the late check stays as the fallback. Verify byte-identical
   warm and cold metadata for comment edits and new modules (rejected: its own quest;
   keeping only the late check).
+  Reopened with measurements in [#1334](https://github.com/kixel-ai/rust2/pull/1334); see
+  the Plan's stale metadata.
 
 ## Closes
 
