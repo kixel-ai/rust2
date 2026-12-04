@@ -86,7 +86,7 @@ layout with its own `config.json`. Planning never writes to the repository or it
     them: removing a public feature, or a public feature (`default` included) no longer enabling,
     transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
     counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
-  - Public dependencies**: each public item (reachable from the crate root through public items,
+  - **Public dependencies**: each public item (reachable from the crate root through public items,
     their signatures, fields, variants, and non-blanket impls), at each position of its signature,
     maps the external crates it names to the exact package instance that built the artifact rustdoc
     read, from `cargo doc`'s artifact messages, so renames, re-exports, features, and duplicate
@@ -103,7 +103,12 @@ layout with its own `config.json`. Planning never writes to the repository or it
     when it no longer accepts a SemVer line it accepted, whether or not that line has a release yet.
     It need not be the declaration that supplies the exposed version, so a narrowed private alias
     over-reports a major, which the Release PR gate then checks, while a removed declaration reports
-    nothing.
+    nothing. Two narrower cases can still miss a break
+    ([#1352](https://github.com/kixel-ai/rust2/issues/1352)): bounds of one trait whose arguments
+    share last path segments (`Handle<inbound::Frame, _>` and `Handle<outbound::Frame, _>`) share a
+    key, so one moving its dependency can be masked by the other; and a declaration split across
+    target tables is compared against all of its rename's current declarations together, so another
+    target's wider range can cover a narrowed one.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
