@@ -88,12 +88,15 @@ through that hold instead of locking the root again, so Rust's
   and on one thread or exclusively for one that is not, so two `Ref<Cell<u32>>` items, or
   an item and `it.next()`, cannot race across threads. A `RefMut` item's own node still
   locks exclusively, so passing one `RefMut` as both arguments of `swap(a, a)` fails.
+  Whether a `Ref` of a `!Sync` referent must also stay on the thread that made it, since
+  two lenders' locks cannot guard one aliased referent, is open in the PR's `## Waiting`.
 - **Closing keeps the epoch.** Releasing the life lock neither bumps the root's epoch nor
   clears `LENT_MUT`, so `let a = it.next(); drop(it); use(a);` works until the root itself
   is next used.
 - **Atomic handoff.** An item falls back from the struct's hold to locking the root
   directly in one atomic step with the struct's close, so no item runs during the struct's
-  `Drop`. The loom model below covers it.
+  `Drop`. The loom model below covers it. How items that have drop glue themselves, such
+  as guards, hold the root once the struct has closed is open in the PR's `## Waiting`.
 
 Such a struct, unlike a `Ref`, holds a lock between calls, so a binding whose collector finalizes it late keeps its lender locked until then,
 and a caller closes it deterministically (`use`, `with`, `defer`) to free the lender at once.
@@ -179,7 +182,11 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      `str` and `[T]`, unused otherwise), one lender's node, and its epoch with the kind in
      its low bit, with a join node for two or more lenders. Every common C ABI already
      passes a value over 16 bytes through memory, so the fourth word costs a sized borrow
-     little over three, and one type serves every borrow.
+     little over three, and one type serves every borrow. In C it is
+     `struct std_ref { const void *ptr; size_t len; void *node; uint64_t epoch_and_kind; }`,
+     whose epoch stays 64 bits on every target: 32 bytes on 64-bit targets and 24 on
+     wasm32, so each binding takes its size and offsets from the target's C ABI rather
+     than from a word count.
    - **Owned handles' nodes.** A `Ref` names its lender's node, which must outlive the
      handle, so an `Object`'s borrow state moves into a node of the slab, freed with a
      epoch bump when the handle is.
@@ -189,11 +196,13 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    `-enable-experimental-feature Lifetimes` (tested), and C++'s `[[clang::lifetimebound]]`
    only warns. So every binding returns `Ref<T>` for `&T` and `RefMut<T>` for `&mut T`, and
    takes them the same strict way:
-   - A `&T` parameter takes a `Ref<T>` or a `RefMut<T>` (as Rust reborrows `&*m`), and a
-     `&mut T` parameter a `RefMut<T>`, in every binding: no union in TypeScript or
-     Python, no interface in Go or Dart, and no overload or implicit conversion in C++,
-     Swift, Kotlin, or C#. A caller passes an owned object through `.as_ref()` or
-     `.as_mut()`, as C passes `<T>_as_ref`, and text through `std.Str`'s `.as_ref()`. One
+   - A `&T` parameter takes one concrete type, `Ref<T>`, and a `&mut T` parameter
+     `RefMut<T>`, in every binding: no union in TypeScript or Python, no interface in Go or
+     Dart, and no overload or implicit conversion in C++, Swift, Kotlin, or C#. A caller
+     passes an owned object through `.as_ref()` or `.as_mut()`, as C passes `<T>_as_ref`;
+     a `RefMut<T>` to a `&T` parameter through its own `.as_ref()`, Rust's reborrow `&*m`,
+     which keeps its lender and epoch; and text through `std.Str`'s `.as_ref()`. In C,
+     both are one `std_ref` type. One
      signature per method avoids the `3^k` overloads of accepting three forms in each of
      `k` borrowed parameters, and keeps Go's value `Ref`s off the heap, where an interface
      would move them.
@@ -205,7 +214,9 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      as the handle on each call, so it lives exactly as the handle does: after `_drop` a
      call fails with `STD_STATUS_MOVED`, and after `_free` it dangles as the handle does.
      [`std.Str`](/quest/m1/ffi-rs/check-once.md) passes a `&str` parameter a call-scoped
-     null-lender `std_ref` of its pointer and length the same way.
+     null-lender `std_ref` of its pointer and length the same way. What lender a returned
+     borrow of that `&str` names, as in `fn echo(s: &str) -> &str`, is open in the PR's
+     `## Waiting`.
    - `.clone()` exists on a `Ref<T>` only where `T: Clone`, runs Rust's `Clone`, and
      returns an owned `T`: a record's native value or an object's handle. A `Ref<Record>`
      reads a `Copy + 'static` field as its value and any other as a `Ref` of it.
