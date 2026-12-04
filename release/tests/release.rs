@@ -590,14 +590,27 @@ fn post_bump_runs_after_the_edits_and_a_failure_restores_the_tree() {
 
 	let fixture = Fixture::new(
 		&hook(
-			"git add -A; echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; exit 3",
+			"git add -A; echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; rm asset.up; rm kept.txt && mkdir -p kept.txt/sub && touch kept.txt/sub/file; rm -r alpha/src && touch alpha/src; exit 3",
 		),
 		&crates,
 	);
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	// A file whose worktree form differs from its blob, as a Git LFS file does: rollback must
+	// pass it through the checkout filter, not write the blob.
+	fixture.git(&["config", "filter.up.smudge", "tr a-z A-Z"]);
+	fixture.git(&["config", "filter.up.clean", "tr A-Z a-z"]);
+	fixture.edit(".gitattributes", "*.up filter=up\n");
+	fixture.edit("asset.up", "ASSET\n");
+	fixture.edit("kept.txt", "kept\n");
 	fixture.commit("fix(alpha): edge");
-	let (paths, status) = (dirty(&fixture), fixture.status());
+	let (mut paths, status) = (dirty(&fixture), fixture.status());
+	paths.extend(
+		["asset.up", "kept.txt", "alpha/src/lib.rs"]
+			.iter()
+			.map(|p| (p.to_string(), Some(fixture.read(p)))),
+	);
+	assert_eq!(fixture.git(&["cat-file", "blob", "HEAD:asset.up"]), "asset\n");
 	let err = fixture.bump().unwrap_err();
 	assert!(err.contains("post-bump failed"), "{err}");
 	assert!(err.contains("restored every file"), "{err}");

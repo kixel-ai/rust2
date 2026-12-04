@@ -2,6 +2,7 @@
 //! hook, and package every crate to publish, restoring the tree if any step fails.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -357,13 +358,26 @@ impl Snapshot {
 	fn restore(&self) -> Result<()> {
 		// The index keeps its old modification time too: git trusts a file's stat only when it
 		// predates the index, so a fresh time would hide a same-size edit made in the same tick.
+		// Written through git's lockfile and renamed into place, so an interruption never leaves a
+		// truncated index, and a git command holding the lock fails the restore loudly.
 		let (index, bytes, modified) = &self.index;
-		std::fs::write(index, bytes).with_context(|| format!("restoring {}", index.display()))?;
-		std::fs::File::options()
+		let mut lock = index.as_os_str().to_owned();
+		lock.push(".lock");
+		let lock = PathBuf::from(lock);
+		let mut file = std::fs::File::options()
 			.write(true)
-			.open(index)?
-			.set_modified(*modified)
-			.with_context(|| format!("restoring {}'s modification time", index.display()))?;
+			.create_new(true)
+			.open(&lock)
+			.with_context(|| format!("creating {}", lock.display()))?;
+		let written = file
+			.write_all(bytes)
+			.and_then(|()| file.set_modified(*modified))
+			.and_then(|()| file.sync_all());
+		drop(file);
+		if let Err(e) = written.and_then(|()| std::fs::rename(&lock, index)) {
+			let _ = std::fs::remove_file(&lock);
+			return Err(e).with_context(|| format!("restoring {}", index.display()));
+		}
 		// Each tracked path's mode and blob in the restored index.
 		let mut tracked = BTreeMap::new();
 		for entry in git::git(&self.root, &["ls-files", "-z", "--stage"])?.split('\0') {
@@ -373,29 +387,38 @@ impl Snapshot {
 				tracked.insert(path.to_string(), (mode.to_string(), blob.to_string()));
 			}
 		}
-		for path in status(&self.root)? {
-			if self.dirty.contains_key(&path) {
-				continue;
-			}
-			if let Some((mode, blob)) = tracked.get(&path) {
-				// Written from the blob, since `git checkout-index` skips a file whose stat the
-				// index still matches even when its content changed.
-				self.checkout(&path, mode, blob)?;
-			} else if !self
+		let changed: Vec<String> = status(&self.root)?
+			.into_iter()
+			.filter(|path| !self.dirty.contains_key(path))
+			.collect();
+		// New files go first, so a file the hook put where a tracked directory was is gone
+		// before that directory's files come back.
+		for path in changed.iter().filter(|path| !tracked.contains_key(*path)) {
+			if !self
 				.ignored
 				.iter()
-				.any(|i| path == *i || (i.ends_with('/') && path.starts_with(i.as_str())))
+				.any(|i| path == i || (i.ends_with('/') && path.starts_with(i.as_str())))
 			{
-				let full = self.root.join(&path);
+				let full = self.root.join(path);
 				std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
+			}
+		}
+		for path in &changed {
+			if let Some((mode, blob)) = tracked.get(path) {
+				// Written from the blob, since `git checkout-index` skips a file whose stat the
+				// index still matches even when its content changed.
+				self.checkout(path, mode, blob)?;
 			}
 		}
 		for (path, file) in &self.dirty {
 			let full = self.root.join(path);
+			if !matches!(file, Some(File::Other)) {
+				clear_dir(&full)?;
+			}
 			let current = std::fs::symlink_metadata(&full);
 			match file {
 				None => {
-					if current.is_ok_and(|m| !m.is_dir()) {
+					if current.is_ok() {
 						std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
 					}
 				}
@@ -439,13 +462,22 @@ impl Snapshot {
 			// A submodule, which a bump never touches.
 			return Ok(());
 		}
-		let output = Command::new("git")
-			.arg("-C")
-			.arg(&self.root)
-			.args(["cat-file", "blob", blob])
-			.output()
-			.context("running git cat-file")?;
-		ensure!(output.status.success(), "git cat-file blob {blob} failed");
+		// A file goes through the checkout filters (LFS, `eol`, `ident`) as `git checkout` would;
+		// a symlink's blob is its target as is.
+		let mut git = Command::new("git");
+		git.arg("-C").arg(&self.root).arg("cat-file");
+		if mode == "120000" {
+			git.args(["blob", blob]);
+		} else {
+			git.arg("--filters").arg(format!("--path={path}")).arg(blob);
+		}
+		let output = git.output().context("running git cat-file")?;
+		ensure!(
+			output.status.success(),
+			"git cat-file {blob} for {path} failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		clear_dir(&full)?;
 		if std::fs::symlink_metadata(&full).is_ok() {
 			std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
 		}
@@ -464,6 +496,15 @@ impl Snapshot {
 		}
 		Ok(())
 	}
+}
+
+/// Remove a directory a hook put at `path`, where the snapshot held a file or nothing. Everything
+/// in it is the hook's, since nothing stood there before.
+fn clear_dir(path: &Path) -> Result<()> {
+	if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+		std::fs::remove_dir_all(path).with_context(|| format!("removing {}", path.display()))?;
+	}
+	Ok(())
 }
 
 #[cfg(unix)]

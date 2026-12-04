@@ -38,7 +38,7 @@ pub struct Baselines {
 
 /// Fetch, verify, and unpack each `(name, entry)` under one synthetic workspace, and read
 /// every normalized manifest with one offline `cargo metadata`.
-pub fn load(index: &Index, cache: &Path, published: &[(String, Entry)]) -> Result<Baselines> {
+pub fn load(index: &Index, root: &Path, cache: &Path, published: &[(String, Entry)]) -> Result<Baselines> {
 	let scratch = tempfile::tempdir().context("creating a scratch directory")?;
 	if published.is_empty() {
 		return Ok(Baselines {
@@ -78,7 +78,11 @@ pub fn load(index: &Index, cache: &Path, published: &[(String, Entry)]) -> Resul
 		&manifest,
 		format!("[workspace]\nmembers = [{}]\nresolver = \"3\"\n", members.join(", ")),
 	)?;
-	let (crates, ..) = workspace::metadata(&["--offline".as_ref(), "--manifest-path".as_ref(), manifest.as_os_str()])
+	// From the workspace's root, so its toolchain reads the scratch manifest.
+	let (crates, ..) = workspace::metadata(
+		root,
+		&["--offline".as_ref(), "--manifest-path".as_ref(), manifest.as_os_str()],
+	)
 		.context("reading the published manifests")?;
 	let mut baselines = BTreeMap::new();
 	for krate in crates {

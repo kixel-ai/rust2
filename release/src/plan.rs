@@ -119,7 +119,10 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		.zip(&entries)
 		.filter_map(|(krate, entries)| Some((krate.name.clone(), index::latest(entries)?.clone())))
 		.collect();
-	let baselines = archive::load(index, &workspace.target_dir.join("rust2-release/crates"), &published)?;
+	let baselines = archive::load(
+		index,
+		&workspace.root,
+		&workspace.target_dir.join("rust2-release/crates"), &published)?;
 
 	// Each crate's comparison and git history is independent too.
 	let found: Vec<Result<Found>> = std::thread::scope(|scope| {
