@@ -1040,7 +1040,7 @@ class Std(unittest.TestCase):
                     changed.write_bytes(original)
                 # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
                 original = license.read_bytes()
-                license.write_bytes(original.replace(b"\n", b"\r\n"))
+                license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
                 self.assertEqual(package.std_check("HEAD"), {"c": version})
                 license.write_bytes(original)
                 header.write_bytes(header.read_bytes() + b"\n")
