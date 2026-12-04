@@ -509,6 +509,59 @@ internal static unsafe partial class Native
 	internal static CForeignFuture Future(Func<CancellationToken, Task> run) =>
 		new CForeignFuture { poll = Callbacks.FuturePoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
 
+	/// What tells a payload C# produced from any other before its data is read: an address
+	/// unique to this export's runtime, as another export or binding in the process has its own.
+	internal static readonly void* PayloadTag = (void*)Marshal.AllocHGlobal(1);
+
+	/// The C payload future of `run`, whose finished task, holding its output or exception,
+	/// is the payload Rust hands back to `Payload`.
+	internal static CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run) => DroppedFuture(run);
+
+	/// The C payload future of `run`, of any output, whose payload Rust only drops.
+	internal static CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) =>
+		new CPayloadFuture { poll = Callbacks.PayloadPoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
+
+	/// The output of the task a payload Rust handed back holds as `READY`, or its exception
+	/// as `ERROR`, the payload now the caller's. A task of another output aborts.
+	internal static int TakePayload<T>(CPayload payload, out T value, out Exception? error)
+	{
+		if (payload.tag != PayloadTag || payload.data == null)
+		{
+			Abort("a payload Rust handed back is not one this export's C# produced");
+		}
+		var task = Held<Task>(payload.data);
+		Release(payload.data);
+		value = default!;
+		error = null;
+		// What the task's function returned, or a task that threw before it returned one.
+		if (task is Task<T> typed && typed.Status == TaskStatus.RanToCompletion)
+		{
+			value = typed.Result;
+			return PollReady;
+		}
+		if (task.Status != TaskStatus.RanToCompletion)
+		{
+			try
+			{
+				task.GetAwaiter().GetResult();
+			}
+			catch (Exception e)
+			{
+				error = e;
+				return PollError;
+			}
+		}
+		Abort("a payload Rust handed back holds a task of another output");
+		return PollError;
+	}
+
+	/// The output of the task a payload holds, or its exception rethrown, as a call generic
+	/// over its input tasks' output returns it.
+	internal static ValueTask<T> Payload<T>(CPayload payload) =>
+		TakePayload<T>(payload, out var value, out var error) == PollReady
+			? new ValueTask<T>(value)
+			: new ValueTask<T>(Task.FromException<T>(error!));
+
 	/// The C reader of `reader`, lent for one call, whose data the caller releases after it.
 	internal static CForeignReader Reader(ISeekableReader reader) =>
 		new CForeignReader
@@ -2178,6 +2231,9 @@ internal sealed unsafe class ForeignFuture
 	readonly Func<CancellationToken, Task> run;
 	readonly CancellationTokenSource cancel = new CancellationTokenSource();
 	Task? task;
+
+	/// The task `run` returned, once it has: `task`, `Task.Run`'s proxy of it, holds no output.
+	Task? returned;
 	Native.CWaker waker;
 	bool hasWaker;
 
@@ -2189,11 +2245,13 @@ internal sealed unsafe class ForeignFuture
 		this.run = run;
 	}
 
-	internal bool Poll(Native.CWaker w)
+	/// Polls the task, which aborts once done unless it ran to completion. With `payload`,
+	/// it writes the finished task there instead, whatever its end, which the payload holds.
+	internal bool Poll(Native.CWaker w, Native.CPayload* payload = null)
 	{
 		lock (this)
 		{
-			task ??= Task.Run(() => run(cancel.Token));
+			task ??= Task.Run(() => returned = run(cancel.Token));
 			if (hasWaker)
 			{
 				Native.Drop(waker);
@@ -2202,7 +2260,16 @@ internal sealed unsafe class ForeignFuture
 			hasWaker = true;
 			if (task.IsCompleted)
 			{
-				Check(task);
+				if (payload == null)
+				{
+					Check(task);
+				}
+				else
+				{
+					// The task `run` returned, which holds its output, or `Run`'s, which holds the
+					// exception `run` threw before returning one.
+					*payload = new Native.CPayload { data = Native.Give(returned ?? task), free = Callbacks.PayloadFree, tag = Native.PayloadTag };
+				}
 				return true;
 			}
 			if (watched)
@@ -2262,6 +2329,12 @@ internal static unsafe partial class Callbacks
 	internal delegate byte FuturePollFn(void* data, Native.CWaker waker);
 	static readonly DataFn actionWake = ActionWakeImpl, actionDrop = ActionDropImpl, pendingWake = PendingWakeImpl, pendingDrop = PendingDropImpl, futureFree = FutureFreeImpl, release = ReleaseImpl, commit = CommitImpl;
 	static readonly FuturePollFn futurePoll = FuturePollImpl;
+	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+	internal delegate byte PayloadPollFn(void* data, Native.CWaker waker, Native.CPayload* payload);
+	static readonly PayloadPollFn payloadPoll = PayloadPollImpl;
+	static readonly DataFn payloadFree = PayloadFreeImpl;
+	internal static readonly IntPtr PayloadPoll = Marshal.GetFunctionPointerForDelegate(payloadPoll);
+	internal static readonly IntPtr PayloadFree = Marshal.GetFunctionPointerForDelegate(payloadFree);
 	internal static readonly IntPtr ActionWake = Marshal.GetFunctionPointerForDelegate(actionWake);
 	internal static readonly IntPtr ActionDrop = Marshal.GetFunctionPointerForDelegate(actionDrop);
 	internal static readonly IntPtr PendingWake = Marshal.GetFunctionPointerForDelegate(pendingWake);
@@ -2285,6 +2358,8 @@ internal static unsafe partial class Callbacks
 	internal static readonly IntPtr PendingDrop = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PendingDropImpl;
 	internal static readonly IntPtr FuturePoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, Native.CWaker, byte>)&FuturePollImpl;
 	internal static readonly IntPtr FutureFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&FutureFreeImpl;
+	internal static readonly IntPtr PayloadPoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, Native.CWaker, Native.CPayload*, byte>)&PayloadPollImpl;
+	internal static readonly IntPtr PayloadFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PayloadFreeImpl;
 	internal static readonly IntPtr Release = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ReleaseImpl;
 	internal static readonly IntPtr Commit = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&CommitImpl;
 	internal static readonly IntPtr ReaderRead = (IntPtr)(delegate* unmanaged[Cdecl]<void*, byte*, nuint, nuint*, Native.Buf*, byte>)&ReaderReadImpl;
@@ -2453,6 +2528,33 @@ internal static unsafe partial class Callbacks
 			return 0;
 		}
 	}
+
+#if UNITY_5_3_OR_NEWER
+	[AOT.MonoPInvokeCallback(typeof(PayloadPollFn))]
+#else
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+	static byte PayloadPollImpl(void* data, Native.CWaker waker, Native.CPayload* payload)
+	{
+		try
+		{
+			return Native.Held<ForeignFuture>(data).Poll(waker, payload) ? (byte)1 : (byte)0;
+		}
+		catch (Exception e)
+		{
+			Native.Abort("a future C# implements threw", e);
+			return 0;
+		}
+	}
+
+	/// Frees a payload Rust never handed back, from any thread: its task, whatever it holds,
+	/// is left to the collector, as dropping a value is in C#.
+#if UNITY_5_3_OR_NEWER
+	[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#else
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+	static void PayloadFreeImpl(void* data) => Native.Release(data);
 
 #if UNITY_5_3_OR_NEWER
 	[AOT.MonoPInvokeCallback(typeof(DataFn))]

@@ -4926,6 +4926,12 @@ fn api_csharp() {
 		for case in ["checks", "futures"] {
 			run(&mut csharp_run(exe, &[case]));
 		}
+		let payloads = run(&mut csharp_run(exe, &["payloads"]));
+		assert_eq!(
+			String::from_utf8_lossy(&payloads.stdout),
+			api.payloads,
+			"the C# payloads differ from the native ones"
+		);
 	}
 	for (case, message) in [
 		(

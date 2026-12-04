@@ -2774,7 +2774,9 @@ impl<'a> Gen<'a> {
 						Type::Payload => format!("Native.Payload<{PAYLOAD}>(o_out)"),
 						_ => format!("new ValueTask<{output}>({ready})"),
 					};
-					result.push(format!("if (p_ == Native.PollReady)\n\t\t{{\n\t\t\treturn {ready};\n\t\t}}"));
+					result.push(format!(
+						"if (p_ == Native.PollReady)\n\t\t{{\n\t\t\treturn {ready};\n\t\t}}"
+					));
 					if err.is_some() {
 						result.push(format!(
 							"if (p_ == Native.PollError)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>(Task.FromException<{output}>({error}));\n\t\t}}"
