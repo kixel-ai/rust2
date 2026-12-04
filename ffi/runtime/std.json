@@ -1,0 +1,17 @@
+{
+	"name": "@rust2/std",
+	"version": "$RUST2_STD_VERSION",
+	"description": "What every rust2-ffi binding for the web, Node, and React Native shares",
+	"license": "MIT OR Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/kixel-ai/rust2.git",
+		"directory": "ffi/runtime"
+	},
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": { "types": "./std.d.ts", "default": "./std.js" }
+	},
+	"files": ["std.js", "std.d.ts", "LICENSE-MIT", "LICENSE-APACHE"]
+}

@@ -8,10 +8,10 @@ import * as OriginConfig from "./web/OriginConfig.ts";
 import * as OriginDriver from "./web/OriginDriver.ts";
 import * as OriginProducer from "./web/OriginProducer.ts";
 import * as Waiter from "./web/Waiter.ts";
-import type * as rt from "./web/rt.ts";
+import type * as std from "@rust2/std";
 
 /** The value of `r`, which must be `Ok`. */
-export function ok<T, E>(r: rt.Result<T, E>, what: string): T {
+export function ok<T, E>(r: std.Result<T, E>, what: string): T {
 	if (!r.ok) throw new Error(`${what} failed`);
 	return r.value;
 }
@@ -27,7 +27,7 @@ export const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toS
 
 /** A driver: an origin's or a session's, which poll alike. */
 export type Driver = Disposable;
-type Poll<D> = (driver: D, now: ClockInstant.ClockInstant, waiter: Waiter.Waiter) => rt.Result<ClockInstant.ClockInstant | undefined, Error_.Error_>;
+type Poll<D> = (driver: D, now: ClockInstant.ClockInstant, waiter: Waiter.Waiter) => std.Result<ClockInstant.ClockInstant | undefined, Error_.Error_>;
 
 /**
  * Poll `driver` on each wake, posted rather than run inside a call into Rust, and at the

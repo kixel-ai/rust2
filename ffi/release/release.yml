@@ -99,6 +99,23 @@ jobs:
               exit 1
             fi
           done
+      # Each package takes as a peer the @rust2/std its rust2 generated it with, which rust2
+      # publishes, and the JSR package imports it from npm: a version npm serves is one any
+      # install, from npm or JSR, could resolve, so no registry takes this release before it.
+      - name: npm serves the @rust2 packages each takes
+        if: needs.build.outputs.web == 'true' || needs.build.outputs.react-native == 'true'
+        run: |
+          for manifest in npm/*/npm/package.json; do
+            peers=$(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$manifest")
+            while IFS=$'\t' read -r dep range; do
+              [[ -n "$dep" ]] || continue
+              # A range no version meets prints nothing and exits 0.
+              if ! found=$(npm view "$dep@$range" version 2> /dev/null) || [[ -z "$found" ]]; then
+                echo "::error::npm serves no $dep@$range, which $(jq -r .name "$manifest") takes as a peer: rust2 publishes it first"
+                exit 1
+              fi
+            done <<< "$peers"
+          done
 
   # Signs what the jobs below publish, before any of it is public, as this workflow's own
   # build of this commit. The permissions are this job's alone.

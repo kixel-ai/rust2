@@ -506,7 +506,7 @@ impl Scope<'_> {
 					"Ipv6Addr" => Type::IpAddr(Family::V6),
 					"Option" => {
 						// Each `None` but the innermost is the same value in a binding that
-						// marks one level apart, as the web's `rt.None` does for an option
+						// marks one level apart, as the web's `std.None` does for an option
 						// of an option or of `()`, which no `Box` or reference keeps apart.
 						let inner = arg();
 						if let Type::Option(middle) = inner.base()

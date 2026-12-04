@@ -1,5 +1,6 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
+import base64
 import hashlib
 import importlib.util
 import io
@@ -7,6 +8,7 @@ import json
 import os
 import plistlib
 import queue
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,6 +16,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
+import urllib.error
 import xml.etree.ElementTree
 from unittest import mock
 import zipfile
@@ -1034,7 +1037,7 @@ class Std(unittest.TestCase):
             files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
                      "python": {"rust2_std/__init__.py": module}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
-                  mock.patch.object(package, "STD_FILES", files)):
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ())):
                 self.assertEqual(package.std_check("HEAD"), both)
                 # Bytes, so a Windows checkout's line endings stay as they are.
                 for changed, name, language in ((header, "include/rust2/std.h", "c"),
@@ -1060,6 +1063,133 @@ class Std(unittest.TestCase):
                 versions.write_text(json.dumps(both))
                 with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
                     package.std_check("HEAD")
+
+    def test_a_changed_web_package_needs_its_next_patch_against_the_base(self):
+        # The base's record of what npm's package holds stands in for the package its exporter wrote.
+        read = b"export declare function bytesRead(n: number): number;\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = root / "ffi/release/std"
+            record.mkdir(parents=True)
+            (record / "web.d.ts").write_bytes(read)
+            (record / "web.json").write_bytes(b'{"std.js": "0"}\n')
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            with mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record):
+                package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                (record / "web.json").write_bytes(b'{"std.js": "1"}\n')
+                with self.assertRaisesRegex(SystemExit, r"changes since HEAD \(web\.json\) under its version there"):
+                    package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                for decl, compatible in [
+                    (b"export {};\n", False),
+                    (read.replace(b"n: number", b"n: string"), False),
+                    (read + b"export declare const added: number;\n", True),
+                    (read.replace(b"n: number", b"n: number, end?: number"), True),
+                ]:
+                    with self.subTest(decl=decl):
+                        (record / "web.d.ts").write_bytes(decl)
+                        if compatible:
+                            package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "bytesRead"):
+                                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                # A new ABI may break its callers.
+                package.std_web_check("HEAD", "0.2.0", "0.1.0")
+
+    def test_web_publishes_only_the_recorded_files(self):
+        def tarball(files, extra=(), form=tarfile.PAX_FORMAT):
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode="w:gz", format=form) as tar:
+                for name, contents in files.items():
+                    member = tarfile.TarInfo(name if "/" in name else f"package/{name}")
+                    member.size = len(contents)
+                    tar.addfile(member, io.BytesIO(contents))
+                for member in extra:
+                    tar.addfile(member, io.BytesIO(b"x" * member.size))
+            return data.getvalue()
+
+        recorded = {"std.d.ts": b"export {};\n", "std.js": b"export {};\n"}
+        packed = tarball(recorded)
+        changed = tarball({**recorded, "std.js": b"export const x = 1;\n"})
+        version = package.std_version("web")
+
+        def registry(versions, data=b""):
+            def urlopen(request, timeout):
+                url = request if isinstance(request, str) else request.full_url
+                if url != "https://registry.npmjs.org/@rust2%2Fstd":
+                    return io.BytesIO(data)
+                if versions is None:
+                    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+                return io.BytesIO(json.dumps({"versions": versions}).encode())
+            return mock.patch.object(package.urllib.request, "urlopen", urlopen)
+
+        def hosted(data, integrity=None):
+            digest = base64.b64encode(hashlib.sha512(data).digest()).decode()
+            dist = {"tarball": "https://registry.npmjs.org/t.tgz", "integrity": integrity or f"sha512-{digest}"}
+            return registry({version: {"dist": dist}}, data)
+
+        link = tarfile.TarInfo("package/extra.js")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        # Sparse, which npm skips: GNU's type, and PAX's headers on an ordinary type.
+        gnu = tarfile.TarInfo("package/extra.js")
+        gnu.type, gnu.size = tarfile.GNUTYPE_SPARSE, 1
+        pax = tarfile.TarInfo("package/extra.js")
+        pax.size, pax.pax_headers = 1, {"GNU.sparse.size": "1", "GNU.sparse.numblocks": "1",
+                                        "GNU.sparse.offset": "0", "GNU.sparse.numbytes": "1"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_WEB", Path(tmp)), \
+                mock.patch.dict(os.environ, {"UPDATE_EXPECT": "1"}):
+            package.std_web_record(packed, "packed", update=True)
+            self.assertEqual((Path(tmp) / "web.d.ts").read_bytes(), b"export {};\n")
+            package.std_web_record(packed, "packed")
+            with self.assertRaisesRegex(SystemExit, "changed packs other files"):
+                package.std_web_record(changed, "changed")
+            # npm publishes the tarball whole, so an entry the record cannot name fails.
+            for bad, message in [
+                (tarball(recorded, [link]), "package/extra.js, which is no ordinary file"),
+                (tarball(recorded, [gnu], tarfile.GNU_FORMAT), "package/extra.js, which is no ordinary file"),
+                (tarball(recorded, [pax]), "package/extra.js, which is no ordinary file"),
+                (tarball({**recorded, "package/std.js": b"export const x = 1;\n"}), "package/std.js twice"),
+                (tarball({**recorded, "package/../x.js": b""}), "package/../x.js, which is no ordinary file"),
+                (tarball({**recorded, "other/x.js": b""}), "other/x.js, which is no ordinary file"),
+            ]:
+                with self.subTest(message=message), self.assertRaisesRegex(SystemExit, re.escape(message)):
+                    package.std_web_record(bad, "bad")
+            with registry(None):
+                self.assertEqual(package.std_npm(), "new")
+            with registry({"0.0.1": {}}):
+                self.assertEqual(package.std_npm(), "new")
+            with hosted(packed):
+                self.assertEqual(package.std_npm(), "published")
+            # Even under UPDATE_EXPECT, npm's copy is compared, never recorded.
+            with hosted(changed), self.assertRaisesRegex(SystemExit, "other files"):
+                package.std_npm()
+            self.assertEqual(json.loads((Path(tmp) / "web.json").read_text())["std.js"],
+                             hashlib.sha256(b"export {};\n").hexdigest())
+            with hosted(packed, "sha512-AAAA"), self.assertRaisesRegex(SystemExit, "integrity"):
+                package.std_npm()
+
+    def test_web_callers_use_the_replacement_class_and_brand(self):
+        previous = (b"declare const brand: unique symbol;\n"
+                    b"export type Offset = number & { readonly [brand]: true };\n"
+                    b"export declare class Bytes { #private; private constructor(); at(index: number): number; }\n"
+                    b"export declare function bytesRead(b: Bytes, offset: Offset): number;\n")
+        package.std_web_compatible(previous, previous.replace(b"offset: Offset)", b"offset: Offset, end?: number)"), "0.1.2", "0.1.1")
+        with self.assertRaisesRegex(SystemExit, r"index|number"):
+            package.std_web_compatible(previous, previous.replace(b"at(index: number)", b"at(index: 1)"), "0.1.2", "0.1.1")
+
+    def test_web_callers_can_still_name_construct_and_mutate_types(self):
+        previous = b"export type Place<T = number> = { v: T, label?: string };"
+        for candidate in (previous.replace(b"v: T", b"readonly v: T"), previous.replace(b", label?: string", b""),
+                          previous.replace(b" = number", b""), previous.replace(b"export type", b"type")):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(SystemExit, "Place"):
+                package.std_web_compatible(previous, candidate, "0.1.2", "0.1.1")
 
     def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):
         version = package.std_version("c")
@@ -1922,12 +2052,12 @@ def web_export(root, version="0.4.12"):
     web = root / "web"
     web.mkdir(parents=True)
     for stem in ("index", "rt", "glue", "Session"):
-        (web / f"{stem}.ts").write_text(f"// {stem}\n")
+        (web / f"{stem}.ts").write_text(f'// {stem}\nimport * as std from "@rust2/std";\n')
         (web / f"{stem}.js").write_text(f"// {stem}\n")
         (web / f"{stem}.d.ts").write_text(f"// {stem}\n")
     manifest = {"name": "moq-ffi", "version": version, "description": "generated", "type": "module",
                 "sideEffects": False, "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
-                "files": ["*.js", "*.d.ts", "moq.wasm"]}
+                "peerDependencies": {"@rust2/std": "^0.1.1"}, "files": ["*.js", "*.d.ts", "moq.wasm"]}
     (web / "package.json").write_text(package.json.dumps(manifest))
     (root / "moq.wasm").write_bytes(b"\0asm\1\0\0\0")
     return web
@@ -1952,9 +2082,27 @@ class Web(unittest.TestCase):
             self.assertEqual(manifest["repository"], {"type": "git", "url": "git+https://github.com/moq-dev/moq"})
             self.assertEqual(manifest["exports"]["."]["types"], "./index.d.ts")
             self.assertIn("LICENSE-MIT", manifest["files"])
+            self.assertEqual(manifest["peerDependencies"], {"@rust2/std": "^0.1.1"})
+            self.assertNotIn("dependencies", manifest)
             config = package.json.loads((jsr / "jsr.json").read_text())
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
+            # JSR's modules import `@rust2/std` from npm, by the range npm's takes as a peer.
+            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "npm:@rust2/std@^0.1.1";\n')
+
+    def test_refuses_a_dependency_besides_std(self):
+        for field, change, refusal in [
+            ("peerDependencies", {"left-pad": "^0.1.1"}, "not @rust2/std alone"),
+            ("dependencies", {"@rust2/std": "^0.1.1"}, "has peers alone"),
+        ]:
+            with self.subTest(field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                web = web_export(root / "export")
+                manifest = package.json.loads((web / "package.json").read_text())
+                manifest.setdefault(field, {}).update(change)
+                (web / "package.json").write_text(package.json.dumps(manifest))
+                with self.assertRaisesRegex(SystemExit, refusal):
+                    package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
 
     def test_only_jsr_wasm_loses_the_name_section(self):
         with tempfile.TemporaryDirectory() as tmp:
