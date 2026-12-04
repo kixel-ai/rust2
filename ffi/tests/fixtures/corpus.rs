@@ -528,7 +528,12 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Swift",
 		"swift",
-		&[&out.join("swift"), &include, &super::collections_dir(), &super::std_swift_dir()],
+		&[
+			&out.join("swift"),
+			&include,
+			&super::collections_dir(),
+			&super::std_swift_dir(),
+		],
 		super::swiftc(&out.join("swift"), 15)
 			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
 			.arg(out.join("swift").join(format!("{lib}.swift"))),

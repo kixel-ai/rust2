@@ -3107,7 +3107,16 @@ fn api_swift() {
 	let exe = contract.join("contract");
 	let step = Step {
 		stamp: &step::stamp(&exe),
-		reads: &[&swift, &main, &nodump, &module, &include, &built, &std, &api.staticlib()],
+		reads: &[
+			&swift,
+			&main,
+			&nodump,
+			&module,
+			&include,
+			&built,
+			&std,
+			&api.staticlib(),
+		],
 		writes: &[&exe],
 	};
 	step.run(
