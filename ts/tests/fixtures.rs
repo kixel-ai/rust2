@@ -1192,7 +1192,8 @@ fn keyed(at: &str) -> (String, String, i64, i64) {
 		panic!("{at} is no file:line:col");
 	};
 	let (line, col): (i64, i64) = (line.parse().unwrap(), col.parse().unwrap());
-	let Ok(text) = std::fs::read_to_string(manifest_dir().join(file)) else {
+	// Relative to the nightly workspace's root, where cargo runs rustc.
+	let Ok(text) = std::fs::read_to_string(manifest_dir().parent().unwrap().join(file)) else {
 		return (file.to_string(), String::new(), line, col);
 	};
 	let lines: Vec<&str> = text.lines().collect();
