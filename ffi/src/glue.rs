@@ -1310,7 +1310,11 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		// One in the form the export writes, as the release builder writes it too, needs no
 		// go command to read.
 		let plain = (text.strip_prefix("module "))
-			.and_then(|rest| rest.strip_suffix(&require).unwrap_or(rest).strip_suffix("\n\ngo 1.24\n"))
+			.and_then(|rest| {
+				rest.strip_suffix(&require)
+					.unwrap_or(rest)
+					.strip_suffix("\n\ngo 1.24\n")
+			})
 			.filter(|path| {
 				!path.is_empty()
 					&& !path.contains("//")

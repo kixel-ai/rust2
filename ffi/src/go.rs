@@ -59,7 +59,10 @@ const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
 /// rust2-std's Go module, the `std` package every export's packages import, whose path names
 /// the std ABI, so no `go get -u` moves a binding onto another ABI's.
 pub(crate) fn std_module() -> String {
-	format!("github.com/kixel-ai/rust2/ffi/runtime/go/std/abi{}", crate::glue::STD_ABI)
+	format!(
+		"github.com/kixel-ai/rust2/ffi/runtime/go/std/abi{}",
+		crate::glue::STD_ABI
+	)
 }
 
 /// The version of [`std_module`] this checkout's `ffi/release/std.json` holds, with Go's `v`,

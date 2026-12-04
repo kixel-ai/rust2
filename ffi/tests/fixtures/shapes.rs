@@ -2486,7 +2486,13 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						.split(&format!("\ntype Sink{n} interface {{\n"))
 						.nth(1)
 						.expect("the Go declares the sink");
-					let echo = interface.lines().next().unwrap().trim().replace("p_rt.", "rt.").replace("p_std.", "std.");
+					let echo = interface
+						.lines()
+						.next()
+						.unwrap()
+						.trim()
+						.replace("p_rt.", "rt.")
+						.replace("p_std.", "std.");
 					let _ = writeln!(
 						sinks,
 						"type echo{n} struct{{}}\n\nfunc (echo{n}) {echo} {{\n\tfmt.Println(\"echoed\")\n\treturn v\n}}\n"
@@ -3143,7 +3149,10 @@ fn round_trip(built: &Built, language: &str) {
 				format!("module shapestest\n\ngo 1.24\n\nrequire {name} v0.0.0\n\nreplace {name} => ./export\n"),
 			);
 			step::mirror(&super::go_std(), &module.join("std"));
-			step::write(&module.join("go.work"), "go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n");
+			step::write(
+				&module.join("go.work"),
+				"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
+			);
 			let step = Step {
 				stamp: &step::stamp(&exe),
 				reads: &[&module, &built.staticlib()],

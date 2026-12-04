@@ -462,7 +462,8 @@ impl Emitter<'_> {
 
 	/// rust2-std's package, which holds the types every export shares, imported.
 	fn rs_std(&mut self) -> String {
-		self.imports.insert(format!("std \"{}\"", super::super::go_std_module()));
+		self.imports
+			.insert(format!("std \"{}\"", super::super::go_std_module()));
 		"std".to_string()
 	}
 

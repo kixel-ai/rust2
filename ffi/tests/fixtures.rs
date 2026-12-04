@@ -5402,7 +5402,10 @@ fn go_layout(api: &Api, module: &Path, main: &str) {
 		&module.join("go.mod"),
 		"module apitest\n\ngo 1.24\n\nrequire api v0.0.0\n\nreplace api => ./export\n",
 	);
-	step::write(&module.join("go.work"), "go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n");
+	step::write(
+		&module.join("go.work"),
+		"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
+	);
 }
 
 /// rust2-std's Go module in this checkout.
@@ -5413,7 +5416,12 @@ pub(crate) fn go_std() -> PathBuf {
 /// The path of [`go_std`]'s module.
 pub(crate) fn go_std_module() -> String {
 	let go_mod = std::fs::read_to_string(go_std().join("go.mod")).unwrap();
-	go_mod.lines().next().and_then(|line| line.strip_prefix("module ")).unwrap().to_string()
+	go_mod
+		.lines()
+		.next()
+		.and_then(|line| line.strip_prefix("module "))
+		.unwrap()
+		.to_string()
 }
 
 /// A workspace of the Go module holding `dir` and this checkout's rust2-std module, which the
@@ -5423,9 +5431,20 @@ pub(crate) fn go_work(dir: &Path) -> PathBuf {
 	// Real, as the go command finds the module from its working directory.
 	let dir = dir.canonicalize().unwrap();
 	let module = dir.ancestors().find(|dir| dir.join("go.mod").is_file()).unwrap();
-	let name = module.strip_prefix(scratch()).unwrap_or(module).to_string_lossy().replace(['/', '\\', ':'], "_");
+	let name = module
+		.strip_prefix(scratch())
+		.unwrap_or(module)
+		.to_string_lossy()
+		.replace(['/', '\\', ':'], "_");
 	let work = scratch().join("go-work").join(name).with_extension("work");
-	step::write(&work, format!("go 1.24\n\nuse (\n\t{}\n\t{}\n)\n", module.display(), go_std().display()));
+	step::write(
+		&work,
+		format!(
+			"go 1.24\n\nuse (\n\t{}\n\t{}\n)\n",
+			module.display(),
+			go_std().display()
+		),
+	);
 	work
 }
 
