@@ -606,7 +606,9 @@ fn a_dirty_tree_or_pending_operation_is_refused() {
 	fixture.git(&["checkout", "-q", "main"]);
 	fixture.edit("docs.txt", "main\n");
 	fixture.commit("docs: main");
-	let picked = Command::new("git")
+	let mut pick = Command::new("git");
+	isolate(&mut pick, &fixture.home);
+	let picked = pick
 		.current_dir(&fixture.root)
 		.args(["cherry-pick", "side~1", "side"])
 		.output()

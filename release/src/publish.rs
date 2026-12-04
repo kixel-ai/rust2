@@ -41,8 +41,6 @@ struct Step<'a> {
 	entries: Vec<Entry>,
 	upload: bool,
 	push_tag: bool,
-	/// Whether the checkout lacks the tag, which it then fetches from `origin`.
-	fetch_tag: bool,
 }
 
 /// Publish every crate at the release commit whose version is not yet uploaded, tagged on that
@@ -151,23 +149,11 @@ pub fn publish(options: Options) -> Result<()> {
 		{
 			bail!("tag {tag} points at {sha}, not the release commit {commit} that {tag} is published from");
 		}
-		// The checkout gets the tag too, so planning there finds this release. A stale local tag
-		// refuses here, before any upload, which can't be undone.
-		let fetch_tag = match git(
-			&root,
-			&["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}^{{commit}}")],
-		) {
-			Ok(local) if local.trim() == commit => false,
-			Ok(local) => bail!(
-				"local tag {tag} points at {}, not the release commit {commit}",
-				local.trim()
-			),
-			Err(_) => true,
-		};
+		// A stale local tag refuses here, before any upload, which can't be undone.
+		local_tag(&root, &tag, &commit)?;
 		steps.push(Step {
 			upload: uploaded.is_none(),
 			push_tag: !tags.contains_key(&tag),
-			fetch_tag,
 			krate,
 			tag,
 			entries,
@@ -231,7 +217,9 @@ pub fn publish(options: Options) -> Result<()> {
 			push_tag(&root, &step.tag, &commit)?;
 			eprintln!("tagged {} at {commit}", step.tag);
 		}
-		if step.fetch_tag {
+		// The checkout gets the tag too, so planning there finds this release. Checked again
+		// after the push, since something may have pruned it since the check above.
+		if !local_tag(&root, &step.tag, &commit)? {
 			git(
 				&root,
 				&[
@@ -259,6 +247,21 @@ pub fn publish(options: Options) -> Result<()> {
 		}
 	}
 	Ok(())
+}
+
+/// Whether the checkout has `tag` locally, refusing one at a commit other than `commit`.
+fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
+	match git(
+		root,
+		&["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}^{{commit}}")],
+	) {
+		Ok(local) if local.trim() == commit => Ok(true),
+		Ok(local) => bail!(
+			"local tag {tag} points at {}, not the release commit {commit}",
+			local.trim()
+		),
+		Err(_) => Ok(false),
+	}
 }
 
 /// The publishable crates, each after every crate it depends on (normal and build).
