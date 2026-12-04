@@ -1697,7 +1697,7 @@ impl Gen<'_> {
 				let next = rs(&self.abi.ty(&next.ok));
 				let collect = rs(&self.abi.ty(&collect.ok));
 				let send = if api.objects[*i].send { " + Send" } else { "" };
-				format!("::std::boxed::Box<dyn iter::Returned<{next}, {collect}>{send}>")
+				format!("::std::boxed::Box<dyn rt::ReturnedIterator<{next}, {collect}>{send}>")
 			}
 			Type::Object(i) => generic(&api.objects[*i].path, api.objects[*i].lifetimes, &api.objects[*i].args),
 			// A negative argument is an expression, which Rust takes only in braces.
@@ -2051,7 +2051,7 @@ impl Gen<'_> {
 				let alias = self.rust(ty);
 				let object = self.new_object(*i, "iterator");
 				format!(
-					"{{ let iterator: {alias} = Box::new(iter::returning({e}, |iterator| {step}, |iter::Holding(iterator, _guards)| {drain})); {object} }}"
+					"{{ let iterator: {alias} = Box::new(rt::returning_iterator({e}, |iterator| {step}, |holding| {{ let (iterator, _guards) = holding.into_parts(); {drain} }})); {object} }}"
 				)
 			}
 			Type::Object(i) if self.holding.get() => {
@@ -2137,12 +2137,6 @@ impl Gen<'_> {
 		self.line("#![allow(unused_mut, reason = \"a borrow is declared alike for every method\")]");
 		self.line("#![allow(unreachable_code, reason = \"a call returning an uninhabited type never returns\")]\n");
 		self.line("use rust2_std as rt;\n");
-		if api.objects.iter().any(|object| iterator_operations(object).is_some()) {
-			self.line(format!(
-				"#[allow(dead_code, reason = \"each binding uses only the iterator guards it needs\")]\nmod iter {{\n{}}}\n",
-				include_str!("iterator_glue.rs")
-			));
-		}
 		self.line("#[cfg(feature = \"kotlin\")]\nmod jni;\n");
 		self.line("#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\nmod python;\n");
 		self.line("#[cfg(feature = \"dart\")]\nmod dart;\n");
@@ -3918,7 +3912,7 @@ impl Gen<'_> {
 			} else {
 				format!("({held})")
 			};
-			map_success(call, &format!("iter::Holding(value, {holders})"))
+			map_success(call, &format!("rt::Holding::new(value, {holders})"))
 		} else {
 			call
 		};

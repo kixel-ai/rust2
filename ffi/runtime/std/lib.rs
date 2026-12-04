@@ -286,15 +286,21 @@ impl<T> Drop for Pinned<T> {
 	}
 }
 
-/// A future and the arguments it borrows, which drop after it: fields drop in order.
-pub struct Holding<F, H> {
-	future: F,
-	_held: H,
+/// A value and its borrowed arguments, which drop after it.
+pub struct Holding<T, H> {
+	value: T,
+	held: H,
 }
 
-impl<F, H> Holding<F, H> {
-	pub fn new(future: F, held: H) -> Self {
-		Self { future, _held: held }
+impl<T, H> Holding<T, H> {
+	/// Keep the arguments alive until the value drops.
+	pub fn new(value: T, held: H) -> Self {
+		Self { value, held }
+	}
+
+	/// Move out the value and the arguments that must outlive its use.
+	pub fn into_parts(self) -> (T, H) {
+		(self.value, self.held)
 	}
 }
 
@@ -304,8 +310,55 @@ impl<F: std::future::Future, H> std::future::Future for Holding<F, H> {
 	fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<F::Output> {
 		// The future is pinned with its holder and never moves out; the held values are
 		// never pinned.
-		unsafe { self.map_unchecked_mut(|holding| &mut holding.future) }.poll(cx)
+		unsafe { self.map_unchecked_mut(|holding| &mut holding.value) }.poll(cx)
 	}
+}
+
+impl<I: Iterator, H> Iterator for Holding<I, H> {
+	type Item = I::Item;
+
+	fn next(&mut self) -> Option<Self::Item> {
+		self.value.next()
+	}
+
+	fn size_hint(&self) -> (usize, Option<usize>) {
+		self.value.size_hint()
+	}
+}
+
+/// The binding operations of a returned iterator whose Rust type is erased.
+pub trait ReturnedIterator<N, C> {
+	/// Advance the iterator once and lower the item to its binding representation.
+	fn next(&mut self) -> N;
+	/// Consume the iterator and lower its remaining items.
+	fn collect(self: Box<Self>) -> C;
+}
+
+/// Erase an iterator's Rust type behind the binding's step and collection operations.
+pub fn returning_iterator<I, N, C, F, G>(source: I, next: F, collect: G) -> impl ReturnedIterator<N, C>
+where
+	F: Fn(&mut I) -> N,
+	G: FnOnce(I) -> C,
+{
+	struct Operations<I, F, G> {
+		source: I,
+		next: F,
+		collect: G,
+	}
+	impl<I, N, C, F, G> ReturnedIterator<N, C> for Operations<I, F, G>
+	where
+		F: Fn(&mut I) -> N,
+		G: FnOnce(I) -> C,
+	{
+		fn next(&mut self) -> N {
+			(self.next)(&mut self.source)
+		}
+
+		fn collect(self: Box<Self>) -> C {
+			(self.collect)(self.source)
+		}
+	}
+	Operations { source, next, collect }
 }
 
 /// Another crate's value, held erased by its handle, which the glue never names.

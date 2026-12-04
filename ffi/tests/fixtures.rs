@@ -5668,7 +5668,8 @@ fn unreached_types() {
 				impl Buffer {\n\tfn counter(&self) -> impl Into<Counter> + '_ {\n\t\tCounter(self.0[0])\n\t}\n\n\
 				\tpub fn best(&self) -> impl Into<Counter> + '_ {\n\t\tself.counter()\n\t}\n}\n\n\
 				pub fn copied_again(items: &[u32]) -> impl Iterator<Item = u32> + '_ {\n\tcopied(items)\n}\n\n\
-				pub fn take(value: impl Into<conv::Value>) -> u32 {\n\tvalue.into().get()\n}\n",
+				pub fn take(value: impl Into<conv::Value>) -> u32 {\n\tvalue.into().get()\n}\n\n\
+				pub fn entries() -> net::Entries {\n\tnet::entries()\n}\n",
 			),
 			(
 				"net/Cargo.toml",
@@ -5685,7 +5686,11 @@ fn unreached_types() {
 				pub fn connect() -> Result<Link, Fault> {\n\tOk(Link(1))\n}\n\n\
 				pub struct Drain<'a>(&'a mut Vec<u32>);\n\n\
 				pub fn drain(items: &mut Vec<u32>) -> Drain<'_> {\n\tDrain(items)\n}\n\n\
-				impl Iterator for Drain<'_> {\n\ttype Item = u32;\n\n\tfn next(&mut self) -> Option<u32> {\n\t\tself.0.pop()\n\t}\n}\n",
+				impl Iterator for Drain<'_> {\n\ttype Item = u32;\n\n\tfn next(&mut self) -> Option<u32> {\n\t\tself.0.pop()\n\t}\n}\n\n\
+				pub struct Entries(Option<u32>);\n\n\
+				impl Entries {\n\tpub fn remaining(&self) -> bool {\n\t\tself.0.is_some()\n\t}\n}\n\n\
+				impl Iterator for Entries {\n\ttype Item = Result<u32, Fault>;\n\n\tfn next(&mut self) -> Option<Self::Item> {\n\t\tself.0.take().map(Ok)\n\t}\n}\n\n\
+				pub fn entries() -> Entries {\n\tEntries(Some(2))\n}\n",
 			),
 			(
 				"conv/Cargo.toml",
@@ -5722,6 +5727,8 @@ fn unreached_types() {
 	assert!(glue.contains("fn pkg_copied_again_iterator_collect("), "{glue}");
 	// The custom iterator keeps the receiver borrowed and exposes one step at a time.
 	assert!(glue.contains("fn pkg_Buffer_drain_iterator_next("), "{glue}");
+	// The facade names this dependency type only in its return. Its inherent API still exports.
+	assert!(glue.contains("<::net_reached::Entries>::remaining("), "{glue}");
 	// A conversion target only an `impl Into` names is reached, and taken.
 	assert!(
 		glue.contains("rt::Object::<::conv_reached::Value>::reserve(p0, takes, w)"),
@@ -5791,10 +5798,10 @@ fn unreached_types() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let report = std::fs::read_to_string(census.join("unreached_types.md")).unwrap();
-	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, its three returned iterator handles,
+	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, `Entries`, three returned iterator handles,
 	// and `conv::Value` export. An alias names `Sealed` without reaching its definition.
 	// A handle holds `net`'s error by value, and `Failure`, which holds it, is an object.
-	assert!(report.contains("| Types | 9 | 0 |"), "{report}");
+	assert!(report.contains("| Types | 10 | 0 |"), "{report}");
 	assert!(
 		report.contains("- `Failure`: object in a value `net::Fault`"),
 		"{report}"

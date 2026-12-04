@@ -4382,10 +4382,6 @@ impl<'tcx> Collector<'tcx> {
 			_ => None,
 		};
 		let mapped_return = || {
-			// Advancing a mutable iterator reference must advance its source in place.
-			if mutable_cursor.is_some() {
-				return false;
-			}
 			if matches!(
 				declared.kind(),
 				ty::Alias(
@@ -4398,9 +4394,14 @@ impl<'tcx> Collector<'tcx> {
 			) {
 				return false;
 			}
-			let Ok(mapped) = self.probe(|| self.ret(ok_ty)) else {
+			// Resolve named types in the ordinary discovery pass before falling back to a handle.
+			let Ok(mapped) = self.ret(ok_ty) else {
 				return false;
 			};
+			// Advancing a mutable iterator reference must advance its source in place.
+			if mutable_cursor.is_some() {
+				return false;
+			}
 			// Only a direct object return can carry the receiver's exclusive loan.
 			let carried = exclusive.filter(|_| matches!(mapped, Type::Object(_)));
 			self.lifetimes(signature)
