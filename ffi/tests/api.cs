@@ -15,11 +15,12 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using api = Api;
+using std = Rust2.Std;
 
 /// Keeps even levels, as each language's implementation does, and says when Rust drops it.
 sealed class Print : api.Log, IDisposable
 {
-	public bool Log(byte level, api.Str line)
+	public bool Log(byte level, std.Str line)
 	{
 		Console.WriteLine($"log {level} {line}");
 		return level % 2 == 0;
@@ -45,7 +46,7 @@ sealed class CountLog : api.Log
 
 	public CountLog(Action f) => this.f = f;
 
-	public bool Log(byte level, api.Str line)
+	public bool Log(byte level, std.Str line)
 	{
 		f();
 		return false;
@@ -86,7 +87,7 @@ sealed class Loop : SynchronizationContext
 }
 
 /// A reader whose reads fail, and each seek lands at 0.
-sealed class Broken : api.ISeekableReader
+sealed class Broken : std.ISeekableReader
 {
 	public int Read(Span<byte> buffer) => throw new IOException("broken");
 
@@ -94,7 +95,7 @@ sealed class Broken : api.ISeekableReader
 }
 
 /// A reader that seeks anywhere, and is empty there.
-sealed class Far : api.ISeekableReader
+sealed class Far : std.ISeekableReader
 {
 	public int Read(Span<byte> buffer) => 0;
 
@@ -102,7 +103,7 @@ sealed class Far : api.ISeekableReader
 }
 
 /// A reader whose seek throws what is no I/O error.
-sealed class Thrower : api.ISeekableReader
+sealed class Thrower : std.ISeekableReader
 {
 	public int Read(Span<byte> buffer) => 0;
 
@@ -206,12 +207,12 @@ static partial class Script
 		return out_.ToString();
 	}
 
-	static string Hex(api.Bytes bytes) => _Hex(bytes.Span);
+	static string Hex(std.Bytes bytes) => _Hex(bytes.Span);
 
 	static string Hex(api.ArrayU8x4 bytes) => _Hex(bytes.ToArray());
 
 	/// A path's bytes as Rust's `escape_ascii` prints them.
-	static string Escaped(api.PathBuf path)
+	static string Escaped(std.PathBuf path)
 	{
 		var out_ = new StringBuilder();
 		foreach (var b in path.Bytes.Span)
@@ -241,15 +242,15 @@ static partial class Script
 		return out_.ToString();
 	}
 
-	static string PathHex(api.PathBuf path) => _Hex(path.Bytes.Span);
+	static string PathHex(std.PathBuf path) => _Hex(path.Bytes.Span);
 
 	/// A duration as its seconds and nine digits of nanoseconds.
-	static string Seconds(api.Duration d) => $"{d.Secs}.{d.Nanos:D9}";
+	static string Seconds(std.Duration d) => $"{d.Secs}.{d.Nanos:D9}";
 
 	/// A duration in whole milliseconds, cut to a `u64` as Rust's `as` does.
-	static ulong Millis(api.Duration d) => unchecked(d.Secs * 1000UL + d.Nanos / 1000000);
+	static ulong Millis(std.Duration d) => unchecked(d.Secs * 1000UL + d.Nanos / 1000000);
 
-	static uint Code(api.Scalar c) => c.Value;
+	static uint Code(std.Scalar c) => c.Value;
 
 	static T[] Reversed<T>(T[] list) => list.Reverse().ToArray();
 
@@ -260,20 +261,20 @@ static partial class Script
 
 	/// A socket address as its IP's bytes in hex, its port, flow label, and scope, each
 	/// IPv6's alone, apart by colons.
-	static string SocketHex(api.SocketAddr addr) => addr.V6 is api.SocketAddrV6 v6
+	static string SocketHex(std.SocketAddr addr) => addr.V6 is std.SocketAddrV6 v6
 		? $"{_Hex(v6.Ip.Octets())}:{v6.Port}:{v6.FlowInfo}:{v6.ScopeId}"
 		: $"{_Hex(addr.V4!.Value.Ip.Octets())}:{addr.V4!.Value.Port}";
 
 	/// An address's bytes in hex, so the length shows its family.
-	static string IpHex(api.IpAddr ip) => ip.V6 is api.Ipv6Addr v6 ? _Hex(v6.Octets()) : _Hex(ip.V4!.Value.Octets());
+	static string IpHex(std.IpAddr ip) => ip.V6 is std.Ipv6Addr v6 ? _Hex(v6.Octets()) : _Hex(ip.V4!.Value.Octets());
 
 	/// A path no Rust string spells: bytes that are not UTF-8, or on Windows, WTF-8's lone
 	/// surrogate.
-	static api.PathBuf Unspelled() =>
-		RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? new api.PathBuf(new byte[] { 0xed, 0xa0, 0x80 }) : api.Lib.Stray();
+	static std.PathBuf Unspelled() =>
+		RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? new std.PathBuf(new byte[] { 0xed, 0xa0, 0x80 }) : api.Lib.Stray();
 
 	/// Print each of `n`'s lists, its floats as their bits.
-	static void Numbers(api.Str what, api.Numbers n)
+	static void Numbers(std.Str what, api.Numbers n)
 	{
 		static string Of<T>(IEnumerable<T> items) => "[" + string.Join(", ", items) + "]";
 		Console.WriteLine($"{what} u16 {Of(n.U16s)}");
@@ -398,7 +399,7 @@ static partial class Script
 		File.WriteAllText(path, "hello world");
 		using (var file = File.OpenRead(path))
 		{
-			foreach (var reader in new api.ISeekableReader[] { new api.SeekableStream(file), new Broken() })
+			foreach (var reader in new std.ISeekableReader[] { new std.SeekableStream(file), new Broken() })
 			{
 				try
 				{
@@ -507,12 +508,12 @@ static partial class Script
 		// A string Rust cannot hold fails where it converts, not in the call.
 		// Built at run time: IL2CPP keeps a literal as UTF-8, which spells no lone surrogate.
 		var lead = new string((char)0xD800, 1);
-		Throws<ArgumentException>(() => _ = (api.Str)lead, "a lone surrogate is no Str");
-		Throws<ArgumentException>(() => _ = (api.Str)("a" + new string((char)0xDC00, 1) + lead), "a trail before a lead is no Str");
-		Check(((api.Str)"\ud83d\ude00").Length == 4, "a surrogate pair is one scalar's UTF-8");
-		Throws<ArgumentException>(() => api.Str.FromUtf8(new byte[] { 0xff }), "bytes that are not UTF-8 are no Str");
-		Throws<ArgumentException>(() => api.Str.FromUtf8(new byte[] { 0xed, 0xa0, 0x80 }), "a surrogate's UTF-8 is no Str");
-		Check(api.Str.FromUtf8(new byte[] { 0xed, 0x9f, 0xbf }).ToString() == "\ud7ff", "the scalar before the surrogates is a Str");
+		Throws<ArgumentException>(() => _ = (std.Str)lead, "a lone surrogate is no Str");
+		Throws<ArgumentException>(() => _ = (std.Str)("a" + new string((char)0xDC00, 1) + lead), "a trail before a lead is no Str");
+		Check(((std.Str)"\ud83d\ude00").Length == 4, "a surrogate pair is one scalar's UTF-8");
+		Throws<ArgumentException>(() => std.Str.FromUtf8(new byte[] { 0xff }), "bytes that are not UTF-8 are no Str");
+		Throws<ArgumentException>(() => std.Str.FromUtf8(new byte[] { 0xed, 0xa0, 0x80 }), "a surrogate's UTF-8 is no Str");
+		Check(std.Str.FromUtf8(new byte[] { 0xed, 0x9f, 0xbf }).ToString() == "\ud7ff", "the scalar before the surrogates is a Str");
 		Throws<FormatException>(() => Unspelled().ToText(), "a path that is not UTF-8 has no text");
 		// A call taking the value disposes the handle.
 		var moved = api.Counter.New("m", 0);
@@ -521,7 +522,7 @@ static partial class Script
 		Throws<ObjectDisposedException>(() => moved.Get(), "a moved handle throws", e => e.ObjectName == "Counter");
 		// A value's zero bits are a value Rust holds.
 		Check(default(api.NonZeroU64).Value == 1 && api.Lib.NextHop(default(api.NonZeroU64))?.Value == 2, "a default NonZero is one");
-		Check(default(api.IpAddr).V4?.Bits == 0 && default(api.SocketAddr).V4?.Port == 0, "a default address is IPv4's unspecified one");
+		Check(default(std.IpAddr).V4?.Bits == 0 && default(std.SocketAddr).V4?.Port == 0, "a default address is IPv4's unspecified one");
 		// An opaque value's zero bits may not be one, so only Rust makes it.
 		Throws<InvalidOperationException>(() => default(api.Moment).Millis(), "a default opaque value throws", e => e.Message == "a default Moment, which only Rust makes");
 		// An ordered object orders null first, as `IComparable` asks.
@@ -536,7 +537,7 @@ static partial class Script
 		}
 		// Bytes checked as text are the converted copy, which the caller's later change leaves.
 		var utf8 = new byte[] { (byte)'a' };
-		var text = api.Str.FromUtf8(utf8);
+		var text = std.Str.FromUtf8(utf8);
 		utf8[0] = 0xff;
 		Check(text.ToString() == "a", "checked text keeps its bytes");
 		Disposes();
@@ -544,7 +545,7 @@ static partial class Script
 		Raced();
 	}
 
-	static bool IsLent(api.Bytes bytes) => MemoryMarshal.TryGetMemoryManager<byte, MemoryManager<byte>>(bytes.Memory, out _);
+	static bool IsLent(std.Bytes bytes) => MemoryMarshal.TryGetMemoryManager<byte, MemoryManager<byte>>(bytes.Memory, out _);
 
 	/// Bytes a call returns past 512 lend Rust's buffer until disposed; fewer are copied.
 	static unsafe void Lends()
@@ -558,13 +559,13 @@ static partial class Script
 		var lent = api.Lib.Prefixed(big, null);
 		Check(IsLent(lent), "past 512 bytes returned are lent");
 		Check(lent.Span.SequenceEqual(big) && lent.ToArray().AsSpan().SequenceEqual(big), "a lend reads Rust's bytes");
-		Check(lent == (api.Bytes)big && lent.GetHashCode() == ((api.Bytes)big).GetHashCode(), "a lend equals and hashes by its bytes");
+		Check(lent == (std.Bytes)big && lent.GetHashCode() == ((std.Bytes)big).GetHashCode(), "a lend equals and hashes by its bytes");
 		// A lend passes back in place: at a call's top level, in a record, and sliced.
 		Check(api.Lib.Len(lent.Span) == (nuint)big.Length, "a lend passes back");
 		var back = api.Lib.LentBack(ValueTuple.Create(lent)).Item1;
 		Check(back == lent, "a lend passes back in a record");
 		back.Dispose();
-		Check(api.Lib.LentBack(ValueTuple.Create((api.Bytes)lent.Memory.Slice(5, 3))).Item1 == new api.Bytes(big.AsMemory(5, 3)), "a slice of a lend passes back");
+		Check(api.Lib.LentBack(ValueTuple.Create((std.Bytes)lent.Memory.Slice(5, 3))).Item1 == new std.Bytes(big.AsMemory(5, 3)), "a slice of a lend passes back");
 		// A read after dispose throws, and a second dispose does nothing.
 		lent.Dispose();
 		lent.Dispose();
@@ -677,7 +678,7 @@ static partial class Script
 	/// throws `borrowed`, as Rust refuses a drop under a borrow, and changes nothing, so the
 	/// next tries again.
 	static void Race<T>(T made, Func<T, bool> call, string borrowed, string? moved)
-		where T : api.RustObject
+		where T : std.RustObject
 	{
 		var ran = 0;
 		var failed = 0;
@@ -879,7 +880,7 @@ static partial class Script
 
 	/// What a call returns when Rust finds its input `task` done at the first poll.
 	static unsafe Task<uint> ReadyPayload(Task<uint> task) =>
-		api.Native.Payload<uint>(new api.Native.CPayload { data = api.Native.Give(task), tag = api.Native.PayloadTag }).AsTask();
+		std.Ffi.Payload<uint>(new std.Ffi.CPayload { data = std.Ffi.Give(task), tag = std.Ffi.PayloadTag }).AsTask();
 
 	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll
 	/// polls again.
@@ -966,7 +967,7 @@ static partial class Script
 		// poll returns.
 		using (var cancel = new CancellationTokenSource())
 		{
-			api.Waker? kept = null;
+			std.Waker? kept = null;
 			var polls = 0;
 			var cancelling = api.Lib.Drive(
 				start,

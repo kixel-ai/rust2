@@ -1,6 +1,6 @@
 [package]
 name = "rust2-release"
-description = "A fast, configless release planner for Rust workspaces"
+description = "A fast, configless releaser for Rust workspaces"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.88"
@@ -26,6 +26,7 @@ sha2 = "0.11.3"
 tar = "0.4.46"
 tempfile = "3.27.0"
 toml = "1.2.3"
+toml_edit = "0.25.21"
 ureq = "3.5.2"
 
 [lints]

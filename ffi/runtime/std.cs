@@ -1,32 +1,61 @@
-// The runtime every generated C# file includes, inside its namespace, beside the `Native`
-// half the generator writes: the C structs every export shares, the handles objects own,
-// text, bytes, and Rust's other std values as C# holds them exactly, the callbacks Rust
-// calls into C#, and the source a Rust future's `ValueTask` completes from.
+// rust2-std's C# runtime, the NuGet package Rust2.Std: what every rust2 export's generated C#
+// shares, whatever its prefix, so two exports in one program agree on its types. It holds the
+// C structs of std.h, the handles objects own, text, bytes, and Rust's other std values as C#
+// holds them exactly, the callbacks Rust calls into C#, and the source a Rust future's
+// `ValueTask` completes from. It names no export's C function: a buffer frees and shares
+// through its owner's vtable, and what only an export's library can do, such as draining a
+// closing handle's calls, an object's class does. Compiled once for .NET Standard 2.1, whose
+// callbacks are kept delegates, as Unity's IL2CPP needs, and once for .NET 10, with `NET`
+// defined, whose are `UnmanagedCallersOnly` methods.
 
-/// The C ABI's shared structs and the runtime's own helpers, beside the export's functions.
-internal static unsafe partial class Native
+#nullable enable
+#pragma warning disable CS1591, CS8500, CS0649
+
+namespace Rust2.Std
 {
-	/// `&lt;prefix&gt;_buf`: bytes Rust owns, or a view of the caller's.
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Threading.Tasks.Sources;
+using static global::Rust2.Std.Ffi;
+
+/// What generated bindings call: std.h's structs and the runtime's helpers over them. Only
+/// rust2-ffi's generated C# may use it, since a call it does not make can break what Rust relies
+/// on. Within one std ABI it only grows, as a binding takes any later patch of its line.
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static unsafe partial class Ffi
+{
+	/// The std ABI this runtime holds the types of, which every export's library must have:
+	/// read, not inlined, by a binding, so it checks the assembly it runs with.
+	public static readonly uint Abi = 1;
+
+	/// `std_buf`: bytes Rust owns, or a view of the caller's.
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct Buf
+	public struct Buf
 	{
 		public byte* ptr;
 		public nuint len;
 		public void* owner;
 	}
 
-	/// `&lt;prefix&gt;_waker`.
+	/// `std_waker`.
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CWaker
+	public struct CWaker
 	{
 		public IntPtr wake;
 		public IntPtr drop;
 		public void* data;
 	}
 
-	/// `&lt;prefix&gt;_foreign_future`: a future C# implements.
+	/// `std_foreign_future`: a future C# implements.
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CForeignFuture
+	public struct CForeignFuture
 	{
 		public IntPtr poll;
 		public IntPtr free;
@@ -34,9 +63,9 @@ internal static unsafe partial class Native
 	}
 
 	/// `&lt;prefix&gt;_payload`: what a task C# implements produced, which Rust only holds
-	/// and hands back.
+	/// and hands back. Every export's has this layout.
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CPayload
+	public struct CPayload
 	{
 		public void* data;
 		public IntPtr free;
@@ -45,16 +74,16 @@ internal static unsafe partial class Native
 
 	/// `&lt;prefix&gt;_payload_future`: a future C# implements of a payload.
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CPayloadFuture
+	public struct CPayloadFuture
 	{
 		public IntPtr poll;
 		public IntPtr free;
 		public void* data;
 	}
 
-	/// `&lt;prefix&gt;_foreign_reader`: a stream C# lends Rust for a call.
+	/// `std_foreign_reader`: a stream C# lends Rust for a call.
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CForeignReader
+	public struct CForeignReader
 	{
 		public IntPtr read;
 		public IntPtr seek;
@@ -62,54 +91,54 @@ internal static unsafe partial class Native
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CU128
+	public struct CU128
 	{
 		public ulong lo;
 		public ulong hi;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CDuration
+	public struct CDuration
 	{
 		public ulong secs;
 		public uint nanos;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CIpv4Addr
+	public struct CIpv4Addr
 	{
 		public fixed byte octets[4];
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CIpv6Addr
+	public struct CIpv6Addr
 	{
 		public fixed byte octets[16];
 	}
 
 	[StructLayout(LayoutKind.Explicit)]
-	internal struct CIpUnion
+	public struct CIpUnion
 	{
 		[FieldOffset(0)] public CIpv4Addr v4;
 		[FieldOffset(0)] public CIpv6Addr v6;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CIpAddr
+	public struct CIpAddr
 	{
 		public byte v6;
 		public CIpUnion ip;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CSocketAddrV4
+	public struct CSocketAddrV4
 	{
 		public CIpv4Addr ip;
 		public ushort port;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CSocketAddrV6
+	public struct CSocketAddrV6
 	{
 		public CIpv6Addr ip;
 		public ushort port;
@@ -118,50 +147,22 @@ internal static unsafe partial class Native
 	}
 
 	[StructLayout(LayoutKind.Explicit)]
-	internal struct CSocketUnion
+	public struct CSocketUnion
 	{
 		[FieldOffset(0)] public CSocketAddrV4 v4;
 		[FieldOffset(0)] public CSocketAddrV6 v6;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	internal struct CSocketAddr
+	public struct CSocketAddr
 	{
 		public byte v6;
 		public CSocketUnion addr;
 	}
 
-	internal const int PollPending = 0;
-	internal const int PollReady = 1;
-	internal const int PollError = 2;
-
-	/// The library's target, as its index among those this file serves, which `Native`'s
-	/// constructor reads after the contract check, since every field initializer runs before it.
-	internal static readonly int Target;
-
-	/// Throws unless the library's target is among those of `on`, as the item `what` is.
-	internal static void On(ulong on, string what)
-	{
-		if (((on >> Target) & 1) == 0)
-		{
-			throw new PlatformNotSupportedException(what + ": it is not on this library's target");
-		}
-	}
-
-	/// Throws what `status`, which a call of `what` wrote, says failed, if anything.
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	internal static void Check(int status, string what)
-	{
-		if (status != 0)
-		{
-			throw Failure(status, what);
-		}
-	}
-
-	/// The error a failed check throws: out of line, so each call that checks stays small.
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	internal static Exception Failure(int status, string what) =>
-		new InvalidOperationException(what + ": " + Marshal.PtrToStringUTF8((IntPtr)status_message(status)));
+	public const int PollPending = 0;
+	public const int PollReady = 1;
+	public const int PollError = 2;
 
 	/// Whether the platform is Windows, whose paths are WTF-8.
 	internal static readonly bool Windows = global::System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(global::System.Runtime.InteropServices.OSPlatform.Windows);
@@ -233,12 +234,9 @@ internal static unsafe partial class Native
 		return true;
 	}
 
-	/// Runs what other threads left a closing handle, or this thread, given none: whether any ran.
-	internal static bool CloseDrain(IntPtr raw) => close_drain(raw) != 0;
-
 	/// Ends the process with `message`, as Rust's panic would: where no caller can take an
 	/// exception, such as a callback Rust made.
-	internal static void Abort(string message, Exception? error = null)
+	public static void Abort(string message, Exception? error = null)
 	{
 		Console.Error.WriteLine(error == null ? message : message + " " + error);
 		Console.Error.Flush();
@@ -249,11 +247,11 @@ internal static unsafe partial class Native
 	internal static readonly byte* Empty = (byte*)Marshal.AllocHGlobal(1);
 
 	/// A view of `bytes`, pinned by `pin`, which Rust reads during the call and never frees.
-	internal static Buf View(ReadOnlySpan<byte> bytes, byte* pinned) =>
+	public static Buf View(ReadOnlySpan<byte> bytes, byte* pinned) =>
 		new Buf { ptr = bytes.Length == 0 ? Empty : pinned, len = (nuint)bytes.Length, owner = null };
 
 	/// A view of `bytes`, which `arena` keeps pinned until the call returns.
-	internal static Buf View(ReadOnlyMemory<byte> bytes, Arena arena)
+	public static Buf View(ReadOnlyMemory<byte> bytes, Arena arena)
 	{
 		if (bytes.Length == 0)
 		{
@@ -265,11 +263,11 @@ internal static unsafe partial class Native
 	}
 
 	/// The null view, `None`.
-	internal static Buf None => default;
+	public static Buf None => default;
 
 	/// The bytes of `buf`, which Rust returned: lent in place, or copied and freed up to
 	/// `Bytes.Copied` of them.
-	internal static Bytes TakeBytes(Buf buf)
+	public static Bytes TakeBytes(Buf buf)
 	{
 		if (buf.len <= (nuint)Bytes.Copied)
 		{
@@ -282,19 +280,40 @@ internal static unsafe partial class Native
 	internal static byte[] Take(Buf buf)
 	{
 		var bytes = Copy(buf);
-		buf_free(buf);
+		Free(buf);
 		return bytes;
 	}
 
+	/// Frees `buf`, which Rust returned, through its owner's vtable, whichever library made it;
+	/// one with no owner holds nothing to free.
+	public static void Free(Buf buf)
+	{
+		if (buf.owner != null)
+		{
+			Owner(buf)->free(buf.owner);
+		}
+	}
+
+	/// The vtable of `buf`'s owner, which must have this runtime's ABI.
+	static VTable* Owner(Buf buf)
+	{
+		var vtable = *(VTable**)buf.owner;
+		if (vtable->abi != Abi)
+		{
+			Abort("Rust2.Std: a buffer's library has std ABI " + vtable->abi + ", and this runtime " + Abi);
+		}
+		return vtable;
+	}
+
 	/// The bytes `buf` views, which Rust lends for a call, copied.
-	internal static byte[] Copy(Buf buf)
+	public static byte[] Copy(Buf buf)
 	{
 		var len = checked((int)buf.len);
 		if (len == 0)
 		{
 			return System.Array.Empty<byte>();
 		}
-#if NET5_0_OR_GREATER
+#if NET
 		var bytes = GC.AllocateUninitializedArray<byte>(len);
 #else
 		var bytes = new byte[len];
@@ -305,36 +324,104 @@ internal static unsafe partial class Native
 
 	/// `Some` bytes of `buf`, or null for its null pointer.
 	// Typed, as a bare `null` would convert to the empty bytes through `byte[]`.
-	internal static Bytes? OptionBytes(Buf buf) => buf.ptr == null ? (Bytes?)null : TakeBytes(buf);
+	public static Bytes? OptionBytes(Buf buf) => buf.ptr == null ? (Bytes?)null : TakeBytes(buf);
 
-	internal static Str String(Buf buf) => new Str(Take(buf));
+	/// The text of `buf`, which Rust returned, taken.
+	public static Str String(Buf buf) => new Str(Take(buf));
 
-	internal static Str? OptionString(Buf buf) => buf.ptr == null ? (Str?)null : String(buf);
+	public static Str? OptionString(Buf buf) => buf.ptr == null ? (Str?)null : String(buf);
 
-	internal static PathBuf Path(Buf buf) => new PathBuf(Take(buf), true);
+	/// The text `buf` views, which Rust lends for a call, copied.
+	public static Str CopyString(Buf buf) => new Str(Copy(buf));
 
-	internal static PathBuf? OptionPath(Buf buf) => buf.ptr == null ? (PathBuf?)null : Path(buf);
+	/// The path of `buf`, which Rust returned, taken.
+	public static PathBuf Path(Buf buf) => new PathBuf(Take(buf), true);
+
+	public static PathBuf? OptionPath(Buf buf) => buf.ptr == null ? (PathBuf?)null : Path(buf);
+
+	/// The path `buf` views, which Rust lends for a call, copied.
+	public static PathBuf CopyPath(Buf buf) => new PathBuf(Copy(buf), true);
+
+	/// The `char` Rust returned, a Unicode scalar value.
+	public static Scalar Scalar(uint value) => new Scalar(value, true);
+
+	/// A waker Rust returned.
+	public static Waker LiftWaker(CWaker waker) => new Waker(waker);
+
+	/// The C waker of a second owner of `waker`, which Rust takes.
+	public static CWaker Lower(Waker waker) => waker.Lower();
 
 	/// A new array of `n` elements, as a generic method writes one whatever `T`'s syntax.
-	internal static T[] NewArray<T>(int n) => new T[n];
+	public static T[] NewArray<T>(int n) => new T[n];
 
-	/// A buffer Rust owns, holding a copy of `bytes`: what a callback hands Rust.
+	/// `std_vtable`: what every owner of an owned buffer points at first.
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct VTable
+	{
+		public uint abi;
+		public delegate* unmanaged[Cdecl]<void*, void> free;
+		public delegate* unmanaged[Cdecl]<void*, void*> share;
+		public delegate* unmanaged[Cdecl]<void*, Buf> view;
+	}
+
+	/// An owner of bytes C# copied for Rust, in one block of native memory with the bytes after
+	/// it: Rust frees, shares, and views it through `Copied`'s vtable from any thread, and the
+	/// last of its owners to be freed frees the block.
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct CopiedOwner
+	{
+		internal VTable* vtable;
+		internal long owners;
+		internal nuint len;
+	}
+
+	/// The vtable of the owners C# makes, which lives as long as the process.
+	static readonly VTable* Copied = CopiedVTable();
+
+	static VTable* CopiedVTable()
+	{
+		var vtable = (VTable*)Marshal.AllocHGlobal(sizeof(VTable));
+		vtable->abi = Abi;
+		vtable->free = (delegate* unmanaged[Cdecl]<void*, void>)(void*)Callbacks.CopiedFree;
+		vtable->share = (delegate* unmanaged[Cdecl]<void*, void*>)(void*)Callbacks.CopiedShare;
+		vtable->view = (delegate* unmanaged[Cdecl]<void*, Buf>)(void*)Callbacks.CopiedView;
+		return vtable;
+	}
+
+	/// A buffer Rust owns, holding a copy of `bytes` in this runtime's own owner: what the
+	/// runtime hands Rust, which knows no export's `buf_copy`.
 	internal static Buf Owned(ReadOnlySpan<byte> bytes)
+	{
+		// At least one byte, so that even an empty buffer's pointer is not null, which is None.
+		var owner = (CopiedOwner*)Marshal.AllocHGlobal(sizeof(CopiedOwner) + Math.Max(bytes.Length, 1));
+		owner->vtable = Copied;
+		owner->owners = 1;
+		owner->len = (nuint)bytes.Length;
+		var data = (byte*)(owner + 1);
+		bytes.CopyTo(new Span<byte>(data, bytes.Length));
+		return new Buf { ptr = data, len = (nuint)bytes.Length, owner = owner };
+	}
+
+	/// An export's `buf_copy`: an owned copy of a view, in a buffer Rust frees without calling
+	/// back into C# and takes as a `Vec` without a second copy.
+	public delegate Buf BufCopy(Buf view);
+
+	/// A buffer Rust owns, holding a copy of `bytes` that `copy` made: what a callback hands Rust.
+	public static Buf Owned(ReadOnlySpan<byte> bytes, BufCopy copy)
 	{
 		fixed (byte* p = bytes)
 		{
-			return buf_copy(View(bytes, p));
+			return copy(View(bytes, p));
 		}
 	}
 
-	/// A buffer Rust owns, holding a copy of `bytes`, read with no view taken, so the
-	/// collector still frees a lend no one viewed.
-	internal static Buf OwnedBytes(Bytes bytes)
+	/// As `Owned`, read with no view taken, so the collector still frees a lend no one viewed.
+	public static Buf OwnedBytes(Bytes bytes, BufCopy copy)
 	{
 		var lease = bytes.Enter(out var span);
 		try
 		{
-			return Owned(span);
+			return Owned(span, copy);
 		}
 		finally
 		{
@@ -343,17 +430,17 @@ internal static unsafe partial class Native
 	}
 
 	/// A buffer Rust owns, holding `text`'s message: what a failed callback hands Rust.
-	internal static Buf Message(string text) => Owned(System.Text.Encoding.UTF8.GetBytes(text));
+	public static Buf Message(string text) => Owned(System.Text.Encoding.UTF8.GetBytes(text));
 
-	internal static CU128 U128(U128 v) => new CU128 { lo = v.Low, hi = v.High };
+	public static CU128 U128(U128 v) => new CU128 { lo = v.Low, hi = v.High };
 
-	internal static U128 U128(CU128 c) => new U128(c.hi, c.lo);
+	public static U128 U128(CU128 c) => new U128(c.hi, c.lo);
 
-	internal static CDuration Duration(Duration d) => new CDuration { secs = d.Secs, nanos = d.Nanos };
+	public static CDuration Duration(Duration d) => new CDuration { secs = d.Secs, nanos = d.Nanos };
 
-	internal static Duration Duration(CDuration c) => new Duration(c.secs, c.nanos);
+	public static Duration Duration(CDuration c) => new Duration(c.secs, c.nanos);
 
-	internal static CIpv4Addr Addr(Ipv4Addr a)
+	public static CIpv4Addr Addr(Ipv4Addr a)
 	{
 		var c = default(CIpv4Addr);
 		for (var k = 0; k < 4; k++)
@@ -363,7 +450,7 @@ internal static unsafe partial class Native
 		return c;
 	}
 
-	internal static Ipv4Addr Addr(CIpv4Addr c)
+	public static Ipv4Addr Addr(CIpv4Addr c)
 	{
 		uint bits = 0;
 		for (var k = 0; k < 4; k++)
@@ -373,7 +460,7 @@ internal static unsafe partial class Native
 		return new Ipv4Addr(bits);
 	}
 
-	internal static CIpv6Addr Addr(Ipv6Addr a)
+	public static CIpv6Addr Addr(Ipv6Addr a)
 	{
 		var c = default(CIpv6Addr);
 		for (var k = 0; k < 16; k++)
@@ -383,7 +470,7 @@ internal static unsafe partial class Native
 		return c;
 	}
 
-	internal static Ipv6Addr Addr(CIpv6Addr c)
+	public static Ipv6Addr Addr(CIpv6Addr c)
 	{
 		var octets = new byte[16];
 		for (var k = 0; k < 16; k++)
@@ -393,7 +480,7 @@ internal static unsafe partial class Native
 		return new Ipv6Addr(octets);
 	}
 
-	internal static CIpAddr Addr(IpAddr a)
+	public static CIpAddr Addr(IpAddr a)
 	{
 		var c = default(CIpAddr);
 		if (a.V6 is Ipv6Addr v6)
@@ -408,18 +495,18 @@ internal static unsafe partial class Native
 		return c;
 	}
 
-	internal static IpAddr Addr(CIpAddr c) => c.v6 != 0 ? new IpAddr(Addr(c.ip.v6)) : new IpAddr(Addr(c.ip.v4));
+	public static IpAddr Addr(CIpAddr c) => c.v6 != 0 ? new IpAddr(Addr(c.ip.v6)) : new IpAddr(Addr(c.ip.v4));
 
-	internal static CSocketAddrV4 Addr(SocketAddrV4 a) => new CSocketAddrV4 { ip = Addr(a.Ip), port = a.Port };
+	public static CSocketAddrV4 Addr(SocketAddrV4 a) => new CSocketAddrV4 { ip = Addr(a.Ip), port = a.Port };
 
-	internal static SocketAddrV4 Addr(CSocketAddrV4 c) => new SocketAddrV4(Addr(c.ip), c.port);
+	public static SocketAddrV4 Addr(CSocketAddrV4 c) => new SocketAddrV4(Addr(c.ip), c.port);
 
-	internal static CSocketAddrV6 Addr(SocketAddrV6 a) =>
+	public static CSocketAddrV6 Addr(SocketAddrV6 a) =>
 		new CSocketAddrV6 { ip = Addr(a.Ip), port = a.Port, flowinfo = a.FlowInfo, scope_id = a.ScopeId };
 
-	internal static SocketAddrV6 Addr(CSocketAddrV6 c) => new SocketAddrV6(Addr(c.ip), c.port, c.flowinfo, c.scope_id);
+	public static SocketAddrV6 Addr(CSocketAddrV6 c) => new SocketAddrV6(Addr(c.ip), c.port, c.flowinfo, c.scope_id);
 
-	internal static CSocketAddr Addr(SocketAddr a)
+	public static CSocketAddr Addr(SocketAddr a)
 	{
 		var c = default(CSocketAddr);
 		if (a.V6 is SocketAddrV6 v6)
@@ -434,11 +521,11 @@ internal static unsafe partial class Native
 		return c;
 	}
 
-	internal static SocketAddr Addr(CSocketAddr c) =>
+	public static SocketAddr Addr(CSocketAddr c) =>
 		c.v6 != 0 ? new SocketAddr(Addr(c.addr.v6)) : new SocketAddr(Addr(c.addr.v4));
 
 	/// An array of `len` C values Rust reads for the call, which `arena` frees once it returns.
-	internal static T* Array<T>(int len, Arena arena) where T : unmanaged
+	public static T* Array<T>(int len, Arena arena) where T : unmanaged
 	{
 		if (len == 0)
 		{
@@ -451,7 +538,7 @@ internal static unsafe partial class Native
 
 	/// The handle of each object in `items`, which the call borrows or takes, in an array
 	/// `arena` frees.
-	internal static IntPtr* Handles<T>(T[] items, Arena arena, bool take) where T : RustObject
+	public static IntPtr* Handles<T>(T[] items, Arena arena, bool take) where T : RustObject
 	{
 		var p = Array<IntPtr>(items.Length, arena);
 		for (var k = 0; k < items.Length; k++)
@@ -462,7 +549,7 @@ internal static unsafe partial class Native
 	}
 
 	/// The items of a block Rust returned, copied out whole.
-	internal static T[] Block<T>(void* ptr, nuint len) where T : unmanaged
+	public static T[] Block<T>(void* ptr, nuint len) where T : unmanaged
 	{
 		var n = checked((int)len);
 		if (n == 0)
@@ -475,16 +562,16 @@ internal static unsafe partial class Native
 	}
 
 	/// The `GCHandle` Rust holds as a callback's data, freed once Rust lets it go.
-	internal static void* Give(object target) => (void*)GCHandle.ToIntPtr(GCHandle.Alloc(target));
+	public static void* Give(object target) => (void*)GCHandle.ToIntPtr(GCHandle.Alloc(target));
 
 	/// The object behind data `Give` made.
-	internal static T Held<T>(void* data) where T : class => (T)GCHandle.FromIntPtr((IntPtr)data).Target!;
+	public static T Held<T>(void* data) where T : class => (T)GCHandle.FromIntPtr((IntPtr)data).Target!;
 
 	/// Frees data `Give` made.
-	internal static void Release(void* data) => GCHandle.FromIntPtr((IntPtr)data).Free();
+	public static void Release(void* data) => GCHandle.FromIntPtr((IntPtr)data).Free();
 
 	/// Wakes a waker Rust returned.
-	internal static void Wake(CWaker w)
+	public static void Wake(CWaker w)
 	{
 		if (w.wake != IntPtr.Zero)
 		{
@@ -493,7 +580,7 @@ internal static unsafe partial class Native
 	}
 
 	/// Drops a waker Rust returned.
-	internal static void Drop(CWaker w)
+	public static void Drop(CWaker w)
 	{
 		if (w.drop != IntPtr.Zero)
 		{
@@ -502,23 +589,24 @@ internal static unsafe partial class Native
 	}
 
 	/// The C waker of `wake`, a C# action, which Rust calls from any thread until it drops it.
-	internal static CWaker Waker(Action wake) =>
+	public static CWaker Waker(Action wake) =>
 		new CWaker { wake = Callbacks.ActionWake, drop = Callbacks.ActionDrop, data = Give(wake) };
 
 	/// The C future of `run`, which Rust polls from any thread until it drops it.
-	internal static CForeignFuture Future(Func<CancellationToken, Task> run) =>
+	public static CForeignFuture Future(Func<CancellationToken, Task> run) =>
 		new CForeignFuture { poll = Callbacks.FuturePoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
 
 	/// What tells a payload C# produced from any other before its data is read: an address
-	/// unique to this export's runtime, as another export or binding in the process has its own.
-	internal static readonly void* PayloadTag = (void*)Marshal.AllocHGlobal(1);
+	/// unique to this runtime, as another binding in the process has its own. Every export's
+	/// C# shares it, since this runtime reads each one's payload the same way.
+	public static readonly void* PayloadTag = (void*)Marshal.AllocHGlobal(1);
 
 	/// The C payload future of `run`, whose finished task, holding its output or exception,
 	/// is the payload Rust hands back to `Payload`.
-	internal static CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run) => DroppedFuture(run);
+	public static CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run) => DroppedFuture(run);
 
 	/// The C payload future of `run`, of any output, whose payload Rust only drops.
-	internal static CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) =>
+	public static CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) =>
 		new CPayloadFuture { poll = Callbacks.PayloadPoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
 
 	/// The task a payload Rust handed back holds, the payload now the caller's: the one the
@@ -527,7 +615,7 @@ internal static unsafe partial class Native
 	{
 		if (payload.tag != PayloadTag || payload.data == null)
 		{
-			Abort("a payload Rust handed back is not one this export's C# produced");
+			Abort("a payload Rust handed back is not one C# produced");
 		}
 		var task = Held<Task>(payload.data);
 		Release(payload.data);
@@ -536,7 +624,7 @@ internal static unsafe partial class Native
 
 	/// The output of the task a payload Rust handed back holds as `READY`, or its exception
 	/// as `ERROR`. A task of another output aborts.
-	internal static int TakePayload<T>(CPayload payload, out T value, out Exception? error)
+	public static int TakePayload<T>(CPayload payload, out T value, out Exception? error)
 	{
 		var task = TakeTask(payload);
 		value = default!;
@@ -567,7 +655,7 @@ internal static unsafe partial class Native
 	/// that succeeded or was cancelled, so a cancellation keeps its exception and token. A
 	/// faulted one is rethrown, as where the call pended, which reports a fault with an
 	/// `OperationCanceledException` as a cancellation too.
-	internal static ValueTask<T> Payload<T>(CPayload payload)
+	public static ValueTask<T> Payload<T>(CPayload payload)
 	{
 		var task = TakeTask(payload);
 		if (task is Task<T> typed && !typed.IsFaulted)
@@ -582,96 +670,123 @@ internal static unsafe partial class Native
 	}
 
 	/// The C reader of `reader`, lent for one call, whose data the caller releases after it.
-	internal static CForeignReader Reader(ISeekableReader reader) =>
+	public static CForeignReader Reader(ISeekableReader reader) =>
 		new CForeignReader
 		{
 			read = Callbacks.ReaderRead,
 			seek = Callbacks.ReaderSeek,
 			data = Give(reader ?? throw new ArgumentNullException(nameof(reader))),
 		};
-}
 
-// A part of `Native` outside its unsafe context, where an `async` method may await.
-internal static partial class Native
-{
-	/// What `task`, failed or cancelled, threw, rethrown by an `async` method, which keeps a
-	/// cancellation's own exception as the pending path's does.
-	static async Task<T> Rethrown<T>(Task task)
+	/// FNV-1a of `bytes`: what `Str`, `PathBuf`, `Bytes`, and a binding's byte arrays hash by.
+	public static int HashBytes(ReadOnlySpan<byte> bytes)
 	{
-		await task.ConfigureAwait(false);
-		throw new InvalidOperationException("a payload's failed task completed");
-	}
-}
-
-/// What a call lowers its arguments into that must outlive the C values but not the call:
-/// pins of C#'s memory, arrays it allocates, and holds of the objects it borrows.
-internal sealed unsafe class Arena : IDisposable
-{
-	List<MemoryHandle>? pins;
-	List<IntPtr>? allocs;
-	List<(RustObject, int, bool)>? holds;
-	List<GCHandle>? handles;
-
-	internal void Add(MemoryHandle pin) => (pins ??= new List<MemoryHandle>()).Add(pin);
-
-	internal void Add(void* alloc) => (allocs ??= new List<IntPtr>()).Add((IntPtr)alloc);
-
-	internal void Add(GCHandle handle) => (handles ??= new List<GCHandle>()).Add(handle);
-
-	/// The handle of `o`, held until the call returns; `take` closes it then, as Rust took its value.
-	internal IntPtr Hold(RustObject o, bool take)
-	{
-		var raw = o.enter(out var slot);
-		(holds ??= new List<(RustObject, int, bool)>()).Add((o, slot, take));
-		return raw;
+		unchecked
+		{
+			var h = (int)2166136261;
+			foreach (var b in bytes)
+			{
+				h = (h ^ b) * 16777619;
+			}
+			return h;
+		}
 	}
 
-	/// A pinned pointer to `bytes`, or the empty one, for a view.
-	internal Native.Buf View(ReadOnlyMemory<byte> bytes) => Native.View(bytes, this);
+	/// The handle of `o`, held for a call until `Exit` takes `slot`; throws once it is closed.
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static IntPtr Enter(RustObject o, out int slot) => o.enter(out slot);
 
-	internal Native.Buf View(Bytes bytes) => bytes.View(this);
-
-	internal Native.Buf View(Str text) => Native.View(text.Utf8, this);
-
-	internal Native.Buf View(PathBuf path) => Native.View(path.Bytes, this);
-
-	/// Whether the objects held next move into the call, as a value Rust takes does.
-	internal bool Take = true;
-
-	/// Whether the call ran, so each object it took moved out.
-	internal bool Ran;
-
-	public void Dispose()
+	/// The handle of `o`, or null for none, held as `Enter` holds it.
+	public static IntPtr EnterOption(RustObject? o, out int slot)
 	{
-		if (pins != null)
+		if (o == null)
 		{
-			foreach (var pin in pins)
-			{
-				pin.Dispose();
-			}
+			slot = -1;
+			return IntPtr.Zero;
 		}
-		if (allocs != null)
+		return o.enter(out slot);
+	}
+
+	/// Ends a call's hold of `o`, which `Enter` gave `slot`, if it holds one.
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void Exit(RustObject? o, int slot) => o?.exit(slot);
+
+	/// Closes `o`, if any, whose value a call moved out.
+	public static void Moved(RustObject? o) => o?.moved();
+
+	/// Ends `o`, a handle Rust lent for the call that returns now.
+	public static void End(RustObject o) => o.end();
+
+	/// What a call lowers its arguments into that must outlive the C values but not the call:
+	/// pins of C#'s memory, arrays it allocates, and holds of the objects it borrows.
+	public sealed unsafe class Arena : IDisposable
+	{
+		List<MemoryHandle>? pins;
+		List<IntPtr>? allocs;
+		List<(RustObject, int, bool)>? holds;
+		List<GCHandle>? handles;
+
+		internal void Add(MemoryHandle pin) => (pins ??= new List<MemoryHandle>()).Add(pin);
+
+		internal void Add(void* alloc) => (allocs ??= new List<IntPtr>()).Add((IntPtr)alloc);
+
+		internal void Add(GCHandle handle) => (handles ??= new List<GCHandle>()).Add(handle);
+
+		/// The handle of `o`, held until the call returns; `take` closes it then, as Rust took its value.
+		public IntPtr Hold(RustObject o, bool take)
 		{
-			foreach (var p in allocs)
-			{
-				Marshal.FreeHGlobal(p);
-			}
+			var raw = o.enter(out var slot);
+			(holds ??= new List<(RustObject, int, bool)>()).Add((o, slot, take));
+			return raw;
 		}
-		if (handles != null)
+
+		/// A pinned pointer to `bytes`, or the empty one, for a view.
+		public Buf View(ReadOnlyMemory<byte> bytes) => Ffi.View(bytes, this);
+
+		public Buf View(Bytes bytes) => bytes.View(this);
+
+		public Buf View(Str text) => Ffi.View(text.Utf8, this);
+
+		public Buf View(PathBuf path) => Ffi.View(path.Bytes, this);
+
+		/// Whether the objects held next move into the call, as a value Rust takes does.
+		public bool Take = true;
+
+		/// Whether the call ran, so each object it took moved out.
+		public bool Ran;
+
+		public void Dispose()
 		{
-			foreach (var h in handles)
+			if (pins != null)
 			{
-				h.Free();
-			}
-		}
-		if (holds != null)
-		{
-			foreach (var (o, slot, take) in holds)
-			{
-				o.exit(slot);
-				if (take && Ran)
+				foreach (var pin in pins)
 				{
-					o.moved();
+					pin.Dispose();
+				}
+			}
+			if (allocs != null)
+			{
+				foreach (var p in allocs)
+				{
+					Marshal.FreeHGlobal(p);
+				}
+			}
+			if (handles != null)
+			{
+				foreach (var h in handles)
+				{
+					h.Free();
+				}
+			}
+			if (holds != null)
+			{
+				foreach (var (o, slot, take) in holds)
+				{
+					o.exit(slot);
+					if (take && Ran)
+					{
+						o.moved();
+					}
 				}
 			}
 		}
@@ -721,7 +836,7 @@ public abstract unsafe class RustObject : IDisposable
 	/// The last key given, in steps of two, so a key's low bit is clear for `Revoked`.
 	static long keys;
 
-	internal RustObject(IntPtr raw, bool lent = false)
+	protected RustObject(IntPtr raw, bool lent = false)
 	{
 		this.raw = raw;
 		this.lent = lent;
@@ -732,16 +847,24 @@ public abstract unsafe class RustObject : IDisposable
 	}
 
 	/// Frees the handle.
-	internal abstract void free(IntPtr raw);
+	protected abstract void free(IntPtr raw);
 
 	/// Whether Rust checks its value, which `drop` then drops.
-	internal virtual bool dropped => false;
+	protected virtual bool dropped => false;
 
 	/// Drops the value now, as Rust's `drop` would, writing why it could not to `status`;
 	/// given `commit`, Rust calls it with `state` once the drop can no longer fail.
-	internal virtual void drop(IntPtr raw, int* status, IntPtr commit, long* state)
+	protected virtual void drop(IntPtr raw, int* status, IntPtr commit, long* state)
 	{
 	}
+
+	/// Runs what other threads left the closing handle `raw` in its library, or, given none,
+	/// what they left this thread: whether any ran. Only a class whose value Rust checks drains.
+	protected virtual bool drain(IntPtr raw) => false;
+
+	/// The error a refused drop throws, which wrote `status`, as its library words it.
+	protected virtual Exception failure(int status, string what) =>
+		new InvalidOperationException(what + ": status " + status);
 
 	/// The handle, held for a call until `exit` takes `slot`; throws once closed.
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -864,7 +987,7 @@ public abstract unsafe class RustObject : IDisposable
 		abandon();
 		if ((Volatile.Read(ref state) & ~Bias) != Closed)
 		{
-			Native.Abort(GetType().Name + ": a call still holds it when its lend ends", null);
+			Ffi.Abort(GetType().Name + ": a call still holds it when its lend ends", null);
 		}
 	}
 
@@ -995,11 +1118,11 @@ public abstract unsafe class RustObject : IDisposable
 			// draining what other threads left this one, which may end the borrow that
 			// refused it: drained, it tries again.
 			Volatile.Write(ref state, Held);
-			if (Native.CloseDrain(raw))
+			if (drain(raw))
 			{
 				continue;
 			}
-			throw Native.Failure(status, GetType().Name + ".Dispose");
+			throw failure(status, GetType().Name + ".Dispose");
 		}
 	}
 
@@ -1014,7 +1137,7 @@ public abstract unsafe class RustObject : IDisposable
 		// thread, finds it closed rather than waiting on itself.
 		if ((n & Closing) != 0)
 		{
-			Native.CloseDrain(IntPtr.Zero);
+			drain(IntPtr.Zero);
 			Thread.Yield();
 			return false;
 		}
@@ -1043,7 +1166,7 @@ public abstract unsafe class RustObject : IDisposable
 		}
 		if (status != 0)
 		{
-			throw Native.Failure(status, GetType().Name + ".Dispose");
+			throw failure(status, GetType().Name + ".Dispose");
 		}
 		abandon();
 		return true;
@@ -1118,7 +1241,7 @@ public readonly struct Str : IEquatable<Str>, IComparable<Str>
 
 	public override bool Equals(object? obj) => obj is Str other && Equals(other);
 
-	public override int GetHashCode() => Native.HashBytes(Utf8.Span);
+	public override int GetHashCode() => Ffi.HashBytes(Utf8.Span);
 
 	/// Rust's order of text: by its bytes.
 	public int CompareTo(Str other) => Utf8.Span.SequenceCompareTo(other.Utf8.Span);
@@ -1140,7 +1263,7 @@ public readonly struct PathBuf : IEquatable<PathBuf>
 	public PathBuf(ReadOnlySpan<byte> bytes)
 	{
 		var copy = bytes.ToArray();
-		if (Native.Windows && !Native.IsWtf8(copy))
+		if (Ffi.Windows && !Ffi.IsWtf8(copy))
 		{
 			throw new ArgumentException("bytes that are not WTF-8 are no Windows path", nameof(bytes));
 		}
@@ -1181,7 +1304,7 @@ public readonly struct PathBuf : IEquatable<PathBuf>
 
 	public override bool Equals(object? obj) => obj is PathBuf other && Equals(other);
 
-	public override int GetHashCode() => Native.HashBytes(Bytes.Span);
+	public override int GetHashCode() => Ffi.HashBytes(Bytes.Span);
 }
 
 /// Rust's bytes, a `Vec&lt;u8&gt;`, `&amp;[u8]`, or `bytes::Bytes`. Those a call returns lend Rust's
@@ -1270,7 +1393,7 @@ public readonly struct Bytes : IDisposable, IEquatable<Bytes>
 		var lease = Enter(out var bytes);
 		try
 		{
-			return Native.HashBytes(bytes);
+			return Ffi.HashBytes(bytes);
 		}
 		finally
 		{
@@ -1297,137 +1420,141 @@ public readonly struct Bytes : IDisposable, IEquatable<Bytes>
 	}
 
 	/// A view of it for a call, which `arena` holds until the call returns.
-	internal unsafe Native.Buf View(Arena arena)
+	internal unsafe Buf View(Arena arena)
 	{
 		if (!MemoryMarshal.TryGetMemoryManager(Memory, out Lease? lease, out var start, out var length) || lease == null)
 		{
-			return Native.View(Memory, arena);
+			return Ffi.View(Memory, arena);
 		}
 		lease.Enter();
 		arena.Add(new MemoryHandle(lease.Pointer(start), default, lease));
-		return new Native.Buf { ptr = length == 0 ? Native.Empty : lease.Pointer(start), len = (nuint)length, owner = null };
+		return new Buf { ptr = length == 0 ? Ffi.Empty : lease.Pointer(start), len = (nuint)length, owner = null };
 	}
+
 }
 
-/// A buffer Rust returned, which `Bytes` lends: freed once closed and no call reads it, or
-/// by the collector if no view of it was ever taken.
-internal sealed unsafe class Lease : MemoryManager<byte>
+public static unsafe partial class Ffi
 {
-	const int Closed = 1;
-	const int Hold = 2;
-
-	readonly Native.Buf buf;
-
-	/// The calls reading it, times `Hold`, and whether it is closed.
-	int state;
-
-	/// Whether a view was taken, which may outlive what the collector sees reaching it.
-	volatile bool viewed;
-
-	internal Lease(Native.Buf buf)
+	/// A buffer Rust returned, which `Bytes` lends: freed once closed and no call reads it, or
+	/// by the collector if no view of it was ever taken.
+	internal sealed unsafe class Lease : MemoryManager<byte>
 	{
-		this.buf = buf;
-	}
+		const int Closed = 1;
+		const int Hold = 2;
 
-	/// Its bytes from `start`, `length` of them, for a caller that holds it.
-	internal ReadOnlySpan<byte> Read(int start, int length) => new ReadOnlySpan<byte>(buf.ptr + start, length);
+		readonly Buf buf;
 
-	internal byte* Pointer(int start) => buf.ptr + start;
+		/// The calls reading it, times `Hold`, and whether it is closed.
+		int state;
 
-	/// Holds it for a read, throwing once it is closed.
-	internal void Enter()
-	{
-		while (true)
+		/// Whether a view was taken, which may outlive what the collector sees reaching it.
+		volatile bool viewed;
+
+		internal Lease(Buf buf)
 		{
-			var s = Volatile.Read(ref state);
-			if ((s & Closed) != 0)
+			this.buf = buf;
+		}
+
+		/// Its bytes from `start`, `length` of them, for a caller that holds it.
+		internal ReadOnlySpan<byte> Read(int start, int length) => new ReadOnlySpan<byte>(buf.ptr + start, length);
+
+		internal byte* Pointer(int start) => buf.ptr + start;
+
+		/// Holds it for a read, throwing once it is closed.
+		internal void Enter()
+		{
+			while (true)
+			{
+				var s = Volatile.Read(ref state);
+				if ((s & Closed) != 0)
+				{
+					throw new ObjectDisposedException(nameof(Bytes));
+				}
+				if (Interlocked.CompareExchange(ref state, s + Hold, s) == s)
+				{
+					return;
+				}
+			}
+		}
+
+		/// Ends a read, freeing the buffer if it was the last of a closed one.
+		internal void Exit()
+		{
+			if (Interlocked.Add(ref state, -Hold) == Closed)
+			{
+				Free();
+			}
+		}
+
+		/// Closes it, freeing the buffer once no read holds it.
+		internal void Close()
+		{
+			while (true)
+			{
+				var s = Volatile.Read(ref state);
+				if ((s & Closed) != 0)
+				{
+					return;
+				}
+				if (Interlocked.CompareExchange(ref state, s | Closed, s) == s)
+				{
+					if (s == 0)
+					{
+						Free();
+					}
+					return;
+				}
+			}
+		}
+
+		void Free()
+		{
+			GC.SuppressFinalize(this);
+			Ffi.Free(buf);
+		}
+
+		// The base's would call `GetSpan`, taking a view.
+		public override Memory<byte> Memory => CreateMemory(checked((int)buf.len));
+
+		public override Span<byte> GetSpan()
+		{
+			if ((Volatile.Read(ref state) & Closed) != 0)
 			{
 				throw new ObjectDisposedException(nameof(Bytes));
 			}
-			if (Interlocked.CompareExchange(ref state, s + Hold, s) == s)
+			viewed = true;
+			return new Span<byte>(buf.ptr, checked((int)buf.len));
+		}
+
+		/// Holds it until `Unpin`, as a call reading it in place does.
+		public override MemoryHandle Pin(int index = 0)
+		{
+			if (unchecked((uint)index) > buf.len)
 			{
-				return;
+				throw new ArgumentOutOfRangeException(nameof(index));
 			}
+			Enter();
+			viewed = true;
+			return new MemoryHandle(buf.ptr + index, default, this);
 		}
-	}
 
-	/// Ends a read, freeing the buffer if it was the last of a closed one.
-	internal void Exit()
-	{
-		if (Interlocked.Add(ref state, -Hold) == Closed)
-		{
-			Free();
-		}
-	}
+		public override void Unpin() => Exit();
 
-	/// Closes it, freeing the buffer once no read holds it.
-	internal void Close()
-	{
-		while (true)
-		{
-			var s = Volatile.Read(ref state);
-			if ((s & Closed) != 0)
-			{
-				return;
-			}
-			if (Interlocked.CompareExchange(ref state, s | Closed, s) == s)
-			{
-				if (s == 0)
-				{
-					Free();
-				}
-				return;
-			}
-		}
-	}
+		// `Bytes.Dispose()` closes it; disposing it another way, as through `MemoryMarshal`, does too.
+		protected override void Dispose(bool disposing) => Close();
 
-	void Free()
-	{
-		GC.SuppressFinalize(this);
-		Native.buf_free(buf);
-	}
-
-	// The base's would call `GetSpan`, taking a view.
-	public override Memory<byte> Memory => CreateMemory(checked((int)buf.len));
-
-	public override Span<byte> GetSpan()
-	{
-		if ((Volatile.Read(ref state) & Closed) != 0)
-		{
-			throw new ObjectDisposedException(nameof(Bytes));
-		}
-		viewed = true;
-		return new Span<byte>(buf.ptr, checked((int)buf.len));
-	}
-
-	/// Holds it until `Unpin`, as a call reading it in place does.
-	public override MemoryHandle Pin(int index = 0)
-	{
-		if (unchecked((uint)index) > buf.len)
-		{
-			throw new ArgumentOutOfRangeException(nameof(index));
-		}
-		Enter();
-		viewed = true;
-		return new MemoryHandle(buf.ptr + index, default, this);
-	}
-
-	public override void Unpin() => Exit();
-
-	// `Bytes.Dispose()` closes it; disposing it another way, as through `MemoryMarshal`, does too.
-	protected override void Dispose(bool disposing) => Close();
-
-	// CA2015 warns that a finalizer may free memory a `Span` still reads: this one frees only
-	// a lease no view of was ever taken.
+		// CA2015 warns that a finalizer may free memory a `Span` still reads: this one frees only
+		// a lease no view of was ever taken.
 #pragma warning disable CA2015
-	~Lease()
-	{
-		if (!viewed && (Volatile.Read(ref state) & Closed) == 0)
+		~Lease()
 		{
-			Native.buf_free(buf);
+			if (!viewed && (Volatile.Read(ref state) & Closed) == 0)
+			{
+				Ffi.Free(buf);
+			}
 		}
-	}
 #pragma warning restore CA2015
+	}
 }
 
 /// A Rust `char`: a Unicode scalar value, which C#'s `char` cannot hold past the BMP.
@@ -1496,7 +1623,7 @@ public readonly struct U128 : IEquatable<U128>, IComparable<U128>
 		return new U128((ulong)(v >> 64), (ulong)(v & ulong.MaxValue));
 	}
 
-#if NET7_0_OR_GREATER
+#if NET
 	public static implicit operator UInt128(U128 v) => new UInt128(v.High, v.Low);
 
 	public static implicit operator U128(UInt128 v) => new U128((ulong)(v >> 64), unchecked((ulong)v));
@@ -1819,7 +1946,7 @@ public readonly struct SocketAddr : IEquatable<SocketAddr>
 /// `Dispose`, or the garbage collector, drops it once.
 public sealed unsafe class Waker : IDisposable
 {
-	Native.CWaker waker;
+	CWaker waker;
 
 	/// Two per `Wake` in progress, plus one once disposed: the last of them to end drops the
 	/// C waker, so a dispose racing a wake never frees what the wake reads.
@@ -1828,7 +1955,7 @@ public sealed unsafe class Waker : IDisposable
 	/// Set once the C waker dropped.
 	int freed;
 
-	internal Waker(Native.CWaker waker)
+	internal Waker(CWaker waker)
 	{
 		this.waker = waker;
 	}
@@ -1842,7 +1969,7 @@ public sealed unsafe class Waker : IDisposable
 		}
 		try
 		{
-			Native.Wake(waker);
+			Ffi.Wake(waker);
 		}
 		finally
 		{
@@ -1862,13 +1989,13 @@ public sealed unsafe class Waker : IDisposable
 	{
 		if (Interlocked.Exchange(ref freed, 1) == 0)
 		{
-			Native.Drop(waker);
+			Ffi.Drop(waker);
 		}
 	}
 
 	/// The C waker of a second owner, for a call that takes one: it holds the C waker as a
 	/// wake in progress does, until Rust drops it, so a dispose of this one leaves it valid.
-	internal Native.CWaker Lower()
+	internal CWaker Lower()
 	{
 		int n;
 		do
@@ -1880,7 +2007,7 @@ public sealed unsafe class Waker : IDisposable
 			}
 		}
 		while (Interlocked.CompareExchange(ref state, n + 2, n) != n);
-		return new Native.CWaker { wake = Callbacks.PendingWake, drop = Callbacks.PendingDrop, data = Native.Give(new Owner(this)) };
+		return new CWaker { wake = Callbacks.PendingWake, drop = Callbacks.PendingDrop, data = Ffi.Give(new Owner(this)) };
 	}
 
 	/// A second owner Rust holds.
@@ -1893,7 +2020,7 @@ public sealed unsafe class Waker : IDisposable
 			this.waker = waker;
 		}
 
-		public void Wake() => Native.Wake(waker.waker);
+		public void Wake() => Ffi.Wake(waker.waker);
 
 		public void Dropped() => waker.release();
 	}
@@ -1967,644 +2094,728 @@ public sealed class SeekableStream : ISeekableReader
 		}
 		return (ulong)stream.Seek(offset, origin);
 	}
+
 }
 
-/// Each item of a Rust stream, as C# iterates one, by its `next`.
-internal static class Streams
+// Not unsafe, as an async method may not be.
+public static partial class Ffi
 {
-	internal static async IAsyncEnumerator<T> Classes<T>(Func<CancellationToken, ValueTask<T?>> next, CancellationToken token)
-		where T : class
+	/// What `task`, failed or cancelled, threw, rethrown by an `async` method, which keeps a
+	/// cancellation's own exception as the pending path's does.
+	static async Task<T> Rethrown<T>(Task task)
 	{
-		while (await next(token).ConfigureAwait(false) is T item)
-		{
-			yield return item;
-		}
+		await task.ConfigureAwait(false);
+		throw new InvalidOperationException("a payload's failed task completed");
 	}
 
-	internal static async IAsyncEnumerator<T> Structs<T>(Func<CancellationToken, ValueTask<T?>> next, CancellationToken token)
-		where T : struct
+	/// Each item of a Rust stream, as C# iterates one, by its `next`.
+	public static class Streams
 	{
-		while (await next(token).ConfigureAwait(false) is T item)
+		public static async IAsyncEnumerator<T> Classes<T>(Func<CancellationToken, ValueTask<T?>> next, CancellationToken token)
+			where T : class
 		{
-			yield return item;
-		}
-	}
-}
-
-/// What a waker Rust holds wakes.
-internal interface IWakeable
-{
-	void Wake();
-
-	/// Rust dropped the waker.
-	void Dropped();
-}
-
-/// A Rust future C# awaits as a `ValueTask`: polled again on the caller's
-/// `SynchronizationContext`, or the thread pool without one, after each wake, never inside it.
-internal abstract unsafe class Pending<T> : IValueTaskSource<T>, IValueTaskSource, IWakeable
-{
-	ManualResetValueTaskSourceCore<T> core;
-
-	/// The C future, until it finishes or is freed.
-	IntPtr future;
-
-	/// `Idle`, `Polling`, `Woken`, a poll scheduled, or `Done`.
-	int state;
-	const int Idle = 0, Polling = 1, Woken = 2, Scheduled = 3, Done = 4;
-
-	/// The waker each poll passes, the same one each time, which Rust drops once.
-	Native.CWaker waker;
-
-	/// Whether a poll passed the waker, so Rust drops it rather than this.
-	bool given;
-
-	SynchronizationContext? context;
-	CancellationTokenRegistration cancel;
-	readonly object gate = new object();
-
-	/// Whether Rust is polling the future now, under the gate.
-	bool polling;
-
-	/// 1 once the token is cancelled, which `cancelled` is.
-	int cancelling;
-	CancellationToken cancelled;
-
-	/// Polls the C future once with `waker`, writing its output or error on `READY` or `ERROR`.
-	protected abstract int Poll(IntPtr future, Native.CWaker waker, out T value, out Exception? error);
-
-	/// Frees the C future.
-	protected abstract void Free(IntPtr future);
-
-	/// Awaits `future`, which its first poll left pending; cancelling `token` frees it.
-	internal ValueTask<T> Start(IntPtr future, CancellationToken token)
-	{
-		Begin(future, token);
-		return new ValueTask<T>(this, core.Version);
-	}
-
-	/// [`Start`] for a future of `()`.
-	internal ValueTask StartVoid(IntPtr future, CancellationToken token)
-	{
-		Begin(future, token);
-		return new ValueTask(this, core.Version);
-	}
-
-	void Begin(IntPtr future, CancellationToken token)
-	{
-		this.future = future;
-		core.RunContinuationsAsynchronously = true;
-		context = SynchronizationContext.Current;
-		waker = new Native.CWaker { wake = Callbacks.PendingWake, drop = Callbacks.PendingDrop, data = Native.Give(this) };
-		// A token cancelled before the call cancels a future that pended, before any poll
-		// more could finish it.
-		if (token.IsCancellationRequested)
-		{
-			Cancel(token);
-			return;
-		}
-		// Listening before the first poll, so a cancel from another thread stops even a
-		// future that wakes itself in every poll.
-		if (token.CanBeCanceled)
-		{
-			var registration = token.Register(s => ((Pending<T>)s!).Cancel(token), this);
-			lock (gate)
+			while (await next(token).ConfigureAwait(false) is T item)
 			{
-				cancel = registration;
+				yield return item;
 			}
 		}
-		// Rust's first poll took no waker, so this one polls again at once, with one.
-		Run();
-	}
 
-	public void Dropped()
-	{
-	}
-
-	/// A wake from Rust, on any thread: polls again, after any poll running now.
-	public void Wake()
-	{
-		while (true)
+		public static async IAsyncEnumerator<T> Structs<T>(Func<CancellationToken, ValueTask<T?>> next, CancellationToken token)
+			where T : struct
 		{
-			var s = Volatile.Read(ref state);
-			var next = s switch
+			while (await next(token).ConfigureAwait(false) is T item)
 			{
-				Idle => Scheduled,
-				Polling => Woken,
-				_ => -1,
-			};
-			if (next < 0)
+				yield return item;
+			}
+		}
+	}
+
+}
+
+public static unsafe partial class Ffi
+{
+	/// What a waker Rust holds wakes.
+	internal interface IWakeable
+	{
+		void Wake();
+
+		/// Rust dropped the waker.
+		void Dropped();
+	}
+
+	/// A Rust future C# awaits as a `ValueTask`: polled again on the caller's
+	/// `SynchronizationContext`, or the thread pool without one, after each wake, never inside it.
+	public abstract unsafe class Pending<T> : IValueTaskSource<T>, IValueTaskSource, IWakeable
+	{
+		ManualResetValueTaskSourceCore<T> core;
+
+		/// The C future, until it finishes or is freed.
+		IntPtr future;
+
+		/// `Idle`, `Polling`, `Woken`, a poll scheduled, or `Done`.
+		int state;
+		const int Idle = 0, Polling = 1, Woken = 2, Scheduled = 3, Done = 4;
+
+		/// The waker each poll passes, the same one each time, which Rust drops once.
+		CWaker waker;
+
+		/// Whether a poll passed the waker, so Rust drops it rather than this.
+		bool given;
+
+		SynchronizationContext? context;
+		CancellationTokenRegistration cancel;
+		readonly object gate = new object();
+
+		/// Whether Rust is polling the future now, under the gate.
+		bool polling;
+
+		/// 1 once the token is cancelled, which `cancelled` is.
+		int cancelling;
+		CancellationToken cancelled;
+
+		/// Polls the C future once with `waker`, writing its output or error on `READY` or `ERROR`.
+		protected abstract int Poll(IntPtr future, CWaker waker, out T value, out Exception? error);
+
+		/// Frees the C future.
+		protected abstract void Free(IntPtr future);
+
+		/// Awaits `future`, which its first poll left pending; cancelling `token` frees it.
+		public ValueTask<T> Start(IntPtr future, CancellationToken token)
+		{
+			Begin(future, token);
+			return new ValueTask<T>(this, core.Version);
+		}
+
+		/// [`Start`] for a future of `()`.
+		public ValueTask StartVoid(IntPtr future, CancellationToken token)
+		{
+			Begin(future, token);
+			return new ValueTask(this, core.Version);
+		}
+
+		void Begin(IntPtr future, CancellationToken token)
+		{
+			this.future = future;
+			core.RunContinuationsAsynchronously = true;
+			context = SynchronizationContext.Current;
+			waker = new CWaker { wake = Callbacks.PendingWake, drop = Callbacks.PendingDrop, data = Ffi.Give(this) };
+			// A token cancelled before the call cancels a future that pended, before any poll
+			// more could finish it.
+			if (token.IsCancellationRequested)
 			{
+				Cancel(token);
 				return;
 			}
-			if (Interlocked.CompareExchange(ref state, next, s) == s)
+			// Listening before the first poll, so a cancel from another thread stops even a
+			// future that wakes itself in every poll.
+			if (token.CanBeCanceled)
 			{
-				if (next == Scheduled)
+				var registration = token.Register(s => ((Pending<T>)s!).Cancel(token), this);
+				lock (gate)
 				{
-					Schedule();
+					cancel = registration;
 				}
-				return;
 			}
+			// Rust's first poll took no waker, so this one polls again at once, with one.
+			Run();
 		}
-	}
 
-	void Schedule()
-	{
-		if (context != null)
+		public void Dropped()
 		{
-			context.Post(s => ((Pending<T>)s!).Run(), this);
 		}
-		else
-		{
-			ThreadPool.UnsafeQueueUserWorkItem(s => ((Pending<T>)s!).Run(), this);
-		}
-	}
 
-	void Run()
-	{
-		CancellationTokenRegistration? done = null;
-		bool again;
-		lock (gate)
+		/// A wake from Rust, on any thread: polls again, after any poll running now.
+		public void Wake()
 		{
-			again = Step(ref done);
-		}
-		// Outside the gate, as disposing waits for a cancel running now, which takes it.
-		done?.Dispose();
-		Cancelled();
-		if (again)
-		{
-			Schedule();
-		}
-	}
-
-	/// Polls the future under the gate while it is live and woken during its poll, setting
-	/// `done` to the cancel to stop once it finished, and returning whether to poll again on
-	/// a later turn of the caller's context.
-	bool Step(ref CancellationTokenRegistration? done)
-	{
-		while (future != IntPtr.Zero)
-		{
-			Volatile.Write(ref state, Polling);
-			int poll;
-			T value;
-			Exception? error;
-			given = true;
-			// A cancel while Rust polls, from a callback on this thread or on Rust's home,
-			// leaves the future to this poll rather than freeing it under Rust or waiting on
-			// the gate.
-			polling = true;
-			try
+			while (true)
 			{
-				poll = Poll(future, waker, out value, out error);
-			}
-			catch (Exception e)
-			{
-				polling = false;
-				done = Finish();
-				core.SetException(e);
-				return false;
-			}
-			polling = false;
-			if (poll == Native.PollPending)
-			{
-				// A wake during the poll polls again, as it may have come before Rust
-				// registered the waker, unless a cancel came, which `Run` carries out once it
-				// lets go. With a context, on a later turn of it, which keeps its thread and
-				// lets its other work run between a future's polls; without one, here, as
-				// a future that is not `Send` stays on this thread.
-				if (Interlocked.CompareExchange(ref state, Idle, Polling) == Polling
-					|| Interlocked.CompareExchange(ref cancelling, 0, 0) == 1)
+				var s = Volatile.Read(ref state);
+				var next = s switch
 				{
-					return false;
-				}
-				if (context != null)
+					Idle => Scheduled,
+					Polling => Woken,
+					_ => -1,
+				};
+				if (next < 0)
 				{
-					Volatile.Write(ref state, Scheduled);
-					return true;
+					return;
 				}
-				continue;
+				if (Interlocked.CompareExchange(ref state, next, s) == s)
+				{
+					if (next == Scheduled)
+					{
+						Schedule();
+					}
+					return;
+				}
 			}
-			done = Finish();
-			if (poll == Native.PollReady)
+		}
+
+		void Schedule()
+		{
+			if (context != null)
 			{
-				core.SetResult(value);
+				context.Post(s => ((Pending<T>)s!).Run(), this);
 			}
 			else
 			{
-				core.SetException(error!);
+				ThreadPool.UnsafeQueueUserWorkItem(s => ((Pending<T>)s!).Run(), this);
 			}
-			return false;
 		}
-		return false;
-	}
 
-	/// Frees the finished future, which drops the waker, returning the cancel to stop.
-	CancellationTokenRegistration Finish()
-	{
-		Volatile.Write(ref state, Done);
-		var f = future;
-		future = IntPtr.Zero;
-		Free(f);
-		return cancel;
-	}
-
-	/// Frees the future unless it finished, which cancels it in Rust and loses nothing.
-	void Cancel(CancellationToken token)
-	{
-		cancelled = token;
-		Interlocked.Exchange(ref cancelling, 1);
-		Cancelled();
-	}
-
-	/// Carries out a cancel once no poll runs, never waiting for one: whoever holds the gate
-	/// calls this again once it lets go, and the fenced read here pairs with `Cancel`'s write.
-	void Cancelled()
-	{
-		if (Interlocked.CompareExchange(ref cancelling, 0, 0) == 0 || !Monitor.TryEnter(gate))
+		void Run()
 		{
-			return;
-		}
-		try
-		{
-			if (polling || future == IntPtr.Zero)
+			CancellationTokenRegistration? done = null;
+			bool again;
+			lock (gate)
 			{
-				return;
+				again = Step(ref done);
 			}
-			var f = future;
-			future = IntPtr.Zero;
-			Volatile.Write(ref state, Done);
-			Free(f);
-			if (!given)
+			// Outside the gate, as disposing waits for a cancel running now, which takes it.
+			done?.Dispose();
+			Cancelled();
+			if (again)
 			{
-				Native.Release(waker.data);
+				Schedule();
 			}
-			core.SetException(new OperationCanceledException(cancelled));
 		}
-		finally
+
+		/// Polls the future under the gate while it is live and woken during its poll, setting
+		/// `done` to the cancel to stop once it finished, and returning whether to poll again on
+		/// a later turn of the caller's context.
+		bool Step(ref CancellationTokenRegistration? done)
 		{
-			Monitor.Exit(gate);
-		}
-	}
-
-	public T GetResult(short token) => core.GetResult(token);
-
-	void IValueTaskSource.GetResult(short token) => core.GetResult(token);
-
-	public ValueTaskSourceStatus GetStatus(short token) => core.GetStatus(token);
-
-	public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags) =>
-		core.OnCompleted(continuation, state, token, flags);
-}
-
-/// A future C# implements, which Rust polls from any thread until it is done, and frees.
-internal sealed unsafe class ForeignFuture
-{
-	readonly Func<CancellationToken, Task> run;
-	readonly CancellationTokenSource cancel = new CancellationTokenSource();
-	Task? task;
-
-	/// The task `run` returned, once it has: `task`, `Task.Run`'s proxy of it, holds no output.
-	Task? returned;
-	Native.CWaker waker;
-	bool hasWaker;
-
-	/// Whether the task wakes the latest waker once it ends, which one continuation does.
-	bool watched;
-
-	internal ForeignFuture(Func<CancellationToken, Task> run)
-	{
-		this.run = run;
-	}
-
-	/// Polls the task, which aborts once done unless it ran to completion. With `payload`,
-	/// it writes the finished task there instead, whatever its end, which the payload holds.
-	internal bool Poll(Native.CWaker w, Native.CPayload* payload = null)
-	{
-		lock (this)
-		{
-			if (task == null)
+			while (future != IntPtr.Zero)
 			{
-				task = Task.Run(() => returned = run(cancel.Token));
-				// `Run`'s proxy faults with the task `run` returned, whose own fault the payload
-				// carries: observed here, so a fault the caller already caught, or one in a payload
-				// Rust drops, never reaches `TaskScheduler.UnobservedTaskException`.
-				if (payload != null)
+				Volatile.Write(ref state, Polling);
+				int poll;
+				T value;
+				Exception? error;
+				given = true;
+				// A cancel while Rust polls, from a callback on this thread or on Rust's home,
+				// leaves the future to this poll rather than freeing it under Rust or waiting on
+				// the gate.
+				polling = true;
+				try
 				{
-					task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+					poll = Poll(future, waker, out value, out error);
 				}
-			}
-			if (hasWaker)
-			{
-				Native.Drop(waker);
-			}
-			waker = w;
-			hasWaker = true;
-			if (task.IsCompleted)
-			{
-				if (payload == null)
+				catch (Exception e)
 				{
-					Check(task);
+					polling = false;
+					done = Finish();
+					core.SetException(e);
+					return false;
+				}
+				polling = false;
+				if (poll == Ffi.PollPending)
+				{
+					// A wake during the poll polls again, as it may have come before Rust
+					// registered the waker, unless a cancel came, which `Run` carries out once it
+					// lets go. With a context, on a later turn of it, which keeps its thread and
+					// lets its other work run between a future's polls; without one, here, as
+					// a future that is not `Send` stays on this thread.
+					if (Interlocked.CompareExchange(ref state, Idle, Polling) == Polling
+						|| Interlocked.CompareExchange(ref cancelling, 0, 0) == 1)
+					{
+						return false;
+					}
+					if (context != null)
+					{
+						Volatile.Write(ref state, Scheduled);
+						return true;
+					}
+					continue;
+				}
+				done = Finish();
+				if (poll == Ffi.PollReady)
+				{
+					core.SetResult(value);
 				}
 				else
 				{
-					// The task `run` returned, which holds its output, or `Run`'s, which holds the
-					// exception `run` threw before returning one.
-					*payload = new Native.CPayload { data = Native.Give(returned ?? task), free = Callbacks.PayloadFree, tag = Native.PayloadTag };
+					core.SetException(error!);
 				}
-				return true;
-			}
-			if (watched)
-			{
 				return false;
 			}
-			watched = true;
+			return false;
 		}
-		task.ContinueWith((_, s) => ((ForeignFuture)s!).Woken(), this, TaskScheduler.Default);
-		return false;
+
+		/// Frees the finished future, which drops the waker, returning the cancel to stop.
+		CancellationTokenRegistration Finish()
+		{
+			Volatile.Write(ref state, Done);
+			var f = future;
+			future = IntPtr.Zero;
+			Free(f);
+			return cancel;
+		}
+
+		/// Frees the future unless it finished, which cancels it in Rust and loses nothing.
+		void Cancel(CancellationToken token)
+		{
+			cancelled = token;
+			Interlocked.Exchange(ref cancelling, 1);
+			Cancelled();
+		}
+
+		/// Carries out a cancel once no poll runs, never waiting for one: whoever holds the gate
+		/// calls this again once it lets go, and the fenced read here pairs with `Cancel`'s write.
+		void Cancelled()
+		{
+			if (Interlocked.CompareExchange(ref cancelling, 0, 0) == 0 || !Monitor.TryEnter(gate))
+			{
+				return;
+			}
+			try
+			{
+				if (polling || future == IntPtr.Zero)
+				{
+					return;
+				}
+				var f = future;
+				future = IntPtr.Zero;
+				Volatile.Write(ref state, Done);
+				Free(f);
+				if (!given)
+				{
+					Ffi.Release(waker.data);
+				}
+				core.SetException(new OperationCanceledException(cancelled));
+			}
+			finally
+			{
+				Monitor.Exit(gate);
+			}
+		}
+
+		public T GetResult(short token) => core.GetResult(token);
+
+		void IValueTaskSource.GetResult(short token) => core.GetResult(token);
+
+		public ValueTaskSourceStatus GetStatus(short token) => core.GetStatus(token);
+
+		public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags) =>
+			core.OnCompleted(continuation, state, token, flags);
 	}
 
-	void Woken()
+	/// A future C# implements, which Rust polls from any thread until it is done, and frees.
+	internal sealed unsafe class ForeignFuture
 	{
-		lock (this)
+		readonly Func<CancellationToken, Task> run;
+		readonly CancellationTokenSource cancel = new CancellationTokenSource();
+		Task? task;
+
+		/// The task `run` returned, once it has: `task`, `Task.Run`'s proxy of it, holds no output.
+		Task? returned;
+		CWaker waker;
+		bool hasWaker;
+
+		/// Whether the task wakes the latest waker once it ends, which one continuation does.
+		bool watched;
+
+		internal ForeignFuture(Func<CancellationToken, Task> run)
 		{
-			if (hasWaker)
+			this.run = run;
+		}
+
+		/// Polls the task, which aborts once done unless it ran to completion. With `payload`,
+		/// it writes the finished task there instead, whatever its end, which the payload holds.
+		internal bool Poll(CWaker w, CPayload* payload = null)
+		{
+			lock (this)
 			{
-				Native.Wake(waker);
+				if (task == null)
+				{
+					task = Task.Run(() => returned = run(cancel.Token));
+					// `Run`'s proxy faults with the task `run` returned, whose own fault the payload
+					// carries: observed here, so a fault the caller already caught, or one in a payload
+					// Rust drops, never reaches `TaskScheduler.UnobservedTaskException`.
+					if (payload != null)
+					{
+						task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+					}
+				}
+				if (hasWaker)
+				{
+					Ffi.Drop(waker);
+				}
+				waker = w;
+				hasWaker = true;
+				if (task.IsCompleted)
+				{
+					if (payload == null)
+					{
+						Check(task);
+					}
+					else
+					{
+						// The task `run` returned, which holds its output, or `Run`'s, which holds the
+						// exception `run` threw before returning one.
+						*payload = new CPayload { data = Give(returned ?? task), free = Callbacks.PayloadFree, tag = PayloadTag };
+					}
+					return true;
+				}
+				if (watched)
+				{
+					return false;
+				}
+				watched = true;
+			}
+			task.ContinueWith((_, s) => ((ForeignFuture)s!).Woken(), this, TaskScheduler.Default);
+			return false;
+		}
+
+		void Woken()
+		{
+			lock (this)
+			{
+				if (hasWaker)
+				{
+					Ffi.Wake(waker);
+				}
+			}
+		}
+
+		/// Aborts unless `task` ran to completion: one cancelled by a token of its own never
+		/// finished, so Rust may not take it as done.
+		static void Check(Task task)
+		{
+			if (task.Status != TaskStatus.RanToCompletion)
+			{
+				Ffi.Abort("a future C# implements threw or was cancelled", task.Exception);
+			}
+		}
+
+		internal void Free()
+		{
+			lock (this)
+			{
+				cancel.Cancel();
+				if (hasWaker)
+				{
+					hasWaker = false;
+					Ffi.Drop(waker);
+				}
 			}
 		}
 	}
 
-	/// Aborts unless `task` ran to completion: one cancelled by a token of its own never
-	/// finished, so Rust may not take it as done.
-	static void Check(Task task)
+	/// The C functions Rust calls into C#'s runtime through: each an `UnmanagedCallersOnly`
+	/// method's address on .NET, and under Unity's IL2CPP, which has none, a delegate's, kept
+	/// alive here, whose method is marked `MonoPInvokeCallback`.
+	public static unsafe class Callbacks
 	{
-		if (task.Status != TaskStatus.RanToCompletion)
-		{
-			Native.Abort("a future C# implements threw or was cancelled", task.Exception);
-		}
-	}
+#if !NET
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate void DataFn(void* data);
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate byte FuturePollFn(void* data, CWaker waker);
+		static readonly DataFn actionWake = ActionWakeImpl, actionDrop = ActionDropImpl, pendingWake = PendingWakeImpl, pendingDrop = PendingDropImpl, futureFree = FutureFreeImpl, release = ReleaseImpl, commit = CommitImpl;
+		static readonly FuturePollFn futurePoll = FuturePollImpl;
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate byte PayloadPollFn(void* data, CWaker waker, CPayload* payload);
+		static readonly PayloadPollFn payloadPoll = PayloadPollImpl;
+		static readonly DataFn payloadFree = PayloadFreeImpl;
+		internal static readonly IntPtr PayloadPoll = Marshal.GetFunctionPointerForDelegate(payloadPoll);
+		internal static readonly IntPtr PayloadFree = Marshal.GetFunctionPointerForDelegate(payloadFree);
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate void* ShareFn(void* owner);
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate Buf ViewFn(void* owner);
+		static readonly DataFn copiedFree = CopiedFreeImpl;
+		static readonly ShareFn copiedShare = CopiedShareImpl;
+		static readonly ViewFn copiedView = CopiedViewImpl;
+		internal static readonly IntPtr CopiedFree = Marshal.GetFunctionPointerForDelegate(copiedFree);
+		internal static readonly IntPtr CopiedShare = Marshal.GetFunctionPointerForDelegate(copiedShare);
+		internal static readonly IntPtr CopiedView = Marshal.GetFunctionPointerForDelegate(copiedView);
+		internal static readonly IntPtr ActionWake = Marshal.GetFunctionPointerForDelegate(actionWake);
+		internal static readonly IntPtr ActionDrop = Marshal.GetFunctionPointerForDelegate(actionDrop);
+		internal static readonly IntPtr PendingWake = Marshal.GetFunctionPointerForDelegate(pendingWake);
+		internal static readonly IntPtr PendingDrop = Marshal.GetFunctionPointerForDelegate(pendingDrop);
+		internal static readonly IntPtr FuturePoll = Marshal.GetFunctionPointerForDelegate(futurePoll);
+		internal static readonly IntPtr FutureFree = Marshal.GetFunctionPointerForDelegate(futureFree);
+		public static readonly IntPtr Release = Marshal.GetFunctionPointerForDelegate(release);
+		internal static readonly IntPtr Commit = Marshal.GetFunctionPointerForDelegate(commit);
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate byte ReadFn(void* data, byte* buf, nuint len, nuint* n, Buf* err);
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate byte SeekFn(void* data, int whence, long offset, ulong* position, Buf* err);
+		static readonly ReadFn readerRead = ReaderReadImpl;
+		static readonly SeekFn readerSeek = ReaderSeekImpl;
+		internal static readonly IntPtr ReaderRead = Marshal.GetFunctionPointerForDelegate(readerRead);
+		internal static readonly IntPtr ReaderSeek = Marshal.GetFunctionPointerForDelegate(readerSeek);
+#else
+		internal static readonly IntPtr ActionWake = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ActionWakeImpl;
+		internal static readonly IntPtr ActionDrop = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ActionDropImpl;
+		internal static readonly IntPtr PendingWake = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PendingWakeImpl;
+		internal static readonly IntPtr PendingDrop = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PendingDropImpl;
+		internal static readonly IntPtr FuturePoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, CWaker, byte>)&FuturePollImpl;
+		internal static readonly IntPtr FutureFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&FutureFreeImpl;
+		internal static readonly IntPtr PayloadPoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, CWaker, CPayload*, byte>)&PayloadPollImpl;
+		internal static readonly IntPtr PayloadFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PayloadFreeImpl;
+		public static readonly IntPtr Release = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ReleaseImpl;
+		internal static readonly IntPtr Commit = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&CommitImpl;
+		internal static readonly IntPtr ReaderRead = (IntPtr)(delegate* unmanaged[Cdecl]<void*, byte*, nuint, nuint*, Buf*, byte>)&ReaderReadImpl;
+		internal static readonly IntPtr ReaderSeek = (IntPtr)(delegate* unmanaged[Cdecl]<void*, int, long, ulong*, Buf*, byte>)&ReaderSeekImpl;
+		internal static readonly IntPtr CopiedFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&CopiedFreeImpl;
+		internal static readonly IntPtr CopiedShare = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void*>)&CopiedShareImpl;
+		internal static readonly IntPtr CopiedView = (IntPtr)(delegate* unmanaged[Cdecl]<void*, Buf>)&CopiedViewImpl;
+#endif
 
-	internal void Free()
-	{
-		lock (this)
+		/// Frees one owner of bytes C# copied for Rust, and the bytes with the last.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static void CopiedFreeImpl(void* owner)
 		{
-			cancel.Cancel();
-			if (hasWaker)
+			if (Interlocked.Decrement(ref ((CopiedOwner*)owner)->owners) == 0)
 			{
-				hasWaker = false;
-				Native.Drop(waker);
+				Marshal.FreeHGlobal((IntPtr)owner);
 			}
 		}
-	}
-}
 
-/// The C functions Rust calls into C#'s runtime through: each an `UnmanagedCallersOnly`
-/// method's address on .NET, and under Unity's IL2CPP, which has none, a delegate's, kept
-/// alive here, whose method is marked `MonoPInvokeCallback`.
-internal static unsafe partial class Callbacks
-{
-#if UNITY_5_3_OR_NEWER
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	internal delegate void DataFn(void* data);
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	internal delegate byte FuturePollFn(void* data, Native.CWaker waker);
-	static readonly DataFn actionWake = ActionWakeImpl, actionDrop = ActionDropImpl, pendingWake = PendingWakeImpl, pendingDrop = PendingDropImpl, futureFree = FutureFreeImpl, release = ReleaseImpl, commit = CommitImpl;
-	static readonly FuturePollFn futurePoll = FuturePollImpl;
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	internal delegate byte PayloadPollFn(void* data, Native.CWaker waker, Native.CPayload* payload);
-	static readonly PayloadPollFn payloadPoll = PayloadPollImpl;
-	static readonly DataFn payloadFree = PayloadFreeImpl;
-	internal static readonly IntPtr PayloadPoll = Marshal.GetFunctionPointerForDelegate(payloadPoll);
-	internal static readonly IntPtr PayloadFree = Marshal.GetFunctionPointerForDelegate(payloadFree);
-	internal static readonly IntPtr ActionWake = Marshal.GetFunctionPointerForDelegate(actionWake);
-	internal static readonly IntPtr ActionDrop = Marshal.GetFunctionPointerForDelegate(actionDrop);
-	internal static readonly IntPtr PendingWake = Marshal.GetFunctionPointerForDelegate(pendingWake);
-	internal static readonly IntPtr PendingDrop = Marshal.GetFunctionPointerForDelegate(pendingDrop);
-	internal static readonly IntPtr FuturePoll = Marshal.GetFunctionPointerForDelegate(futurePoll);
-	internal static readonly IntPtr FutureFree = Marshal.GetFunctionPointerForDelegate(futureFree);
-	internal static readonly IntPtr Release = Marshal.GetFunctionPointerForDelegate(release);
-	internal static readonly IntPtr Commit = Marshal.GetFunctionPointerForDelegate(commit);
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	internal delegate byte ReadFn(void* data, byte* buf, nuint len, nuint* n, Native.Buf* err);
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	internal delegate byte SeekFn(void* data, int whence, long offset, ulong* position, Native.Buf* err);
-	static readonly ReadFn readerRead = ReaderReadImpl;
-	static readonly SeekFn readerSeek = ReaderSeekImpl;
-	internal static readonly IntPtr ReaderRead = Marshal.GetFunctionPointerForDelegate(readerRead);
-	internal static readonly IntPtr ReaderSeek = Marshal.GetFunctionPointerForDelegate(readerSeek);
+		/// A second owner of the same bytes: the same block, counted once more.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(ShareFn))]
 #else
-	internal static readonly IntPtr ActionWake = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ActionWakeImpl;
-	internal static readonly IntPtr ActionDrop = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ActionDropImpl;
-	internal static readonly IntPtr PendingWake = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PendingWakeImpl;
-	internal static readonly IntPtr PendingDrop = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PendingDropImpl;
-	internal static readonly IntPtr FuturePoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, Native.CWaker, byte>)&FuturePollImpl;
-	internal static readonly IntPtr FutureFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&FutureFreeImpl;
-	internal static readonly IntPtr PayloadPoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, Native.CWaker, Native.CPayload*, byte>)&PayloadPollImpl;
-	internal static readonly IntPtr PayloadFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PayloadFreeImpl;
-	internal static readonly IntPtr Release = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ReleaseImpl;
-	internal static readonly IntPtr Commit = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&CommitImpl;
-	internal static readonly IntPtr ReaderRead = (IntPtr)(delegate* unmanaged[Cdecl]<void*, byte*, nuint, nuint*, Native.Buf*, byte>)&ReaderReadImpl;
-	internal static readonly IntPtr ReaderSeek = (IntPtr)(delegate* unmanaged[Cdecl]<void*, int, long, ulong*, Native.Buf*, byte>)&ReaderSeekImpl;
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
+		static void* CopiedShareImpl(void* owner)
+		{
+			Interlocked.Increment(ref ((CopiedOwner*)owner)->owners);
+			return owner;
+		}
 
-	/// Reads at most `len` bytes into `buf`, as Rust's `Read::read`; an `IOException` is
-	/// Rust's `io::Error` of its message, and any other exception aborts.
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(ReadFn))]
+		/// All of the bytes an owner holds, still its own.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(ViewFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static byte ReaderReadImpl(void* data, byte* buf, nuint len, nuint* n, Native.Buf* err)
-	{
-		try
+		static Buf CopiedViewImpl(void* owner)
 		{
-			var span = new Span<byte>(buf, (int)Math.Min(len, (nuint)int.MaxValue));
-			var read = Native.Held<ISeekableReader>(data).Read(span);
-			if (read < 0 || read > span.Length)
-			{
-				throw new InvalidOperationException("a read of " + span.Length + " bytes returned " + read);
-			}
-			*n = (nuint)read;
-			return 1;
+			var o = (CopiedOwner*)owner;
+			return new Buf { ptr = (byte*)(o + 1), len = o->len, owner = owner };
 		}
-		catch (IOException e)
-		{
-			*err = Native.Message(e.Message);
-			return 0;
-		}
-		catch (Exception e)
-		{
-			Native.Abort("a reader's read: a call into C# threw", e);
-			return 0;
-		}
-	}
 
-	/// Seeks as Rust's `Seek::seek`: `whence` is `SEEK_SET`, whose offset's bits are a `u64`,
-	/// `SEEK_CUR`, or `SEEK_END`.
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(SeekFn))]
+		/// Reads at most `len` bytes into `buf`, as Rust's `Read::read`; an `IOException` is
+		/// Rust's `io::Error` of its message, and any other exception aborts.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(ReadFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static byte ReaderSeekImpl(void* data, int whence, long offset, ulong* position, Native.Buf* err)
-	{
-		try
-		{
-			var origin = whence switch
-			{
-				0 => SeekOrigin.Begin,
-				1 => SeekOrigin.Current,
-				_ => SeekOrigin.End,
-			};
-			*position = Native.Held<ISeekableReader>(data).Seek(offset, origin);
-			return 1;
-		}
-		catch (IOException e)
-		{
-			*err = Native.Message(e.Message);
-			return 0;
-		}
-		catch (Exception e)
-		{
-			Native.Abort("a reader's seek: a call into C# threw", e);
-			return 0;
-		}
-	}
-
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
-#else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-#endif
-	static void ActionWakeImpl(void* data)
-	{
-		try
-		{
-			Native.Held<Action>(data)();
-		}
-		catch (Exception e)
-		{
-			Native.Abort("a waker threw", e);
-		}
-	}
-
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
-#else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-#endif
-	static void ActionDropImpl(void* data) => Native.Release(data);
-
-/// Stores a disposing handle's state closed once Rust's drop can no longer fail, before
-	/// the value's `Drop` runs, so a dispose waiting on it returns.
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
-#else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-#endif
-	static void CommitImpl(void* data) => Volatile.Write(ref *(long*)data, 1);
-
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
-#else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-#endif
-	static void ReleaseImpl(void* data)
-	{
-		var target = GCHandle.FromIntPtr((IntPtr)data).Target;
-		Native.Release(data);
-		if (target is IDisposable disposable)
+		static byte ReaderReadImpl(void* data, byte* buf, nuint len, nuint* n, Buf* err)
 		{
 			try
 			{
-				disposable.Dispose();
+				var span = new Span<byte>(buf, (int)Math.Min(len, (nuint)int.MaxValue));
+				var read = Ffi.Held<ISeekableReader>(data).Read(span);
+				if (read < 0 || read > span.Length)
+				{
+					throw new InvalidOperationException("a read of " + span.Length + " bytes returned " + read);
+				}
+				*n = (nuint)read;
+				return 1;
+			}
+			catch (IOException e)
+			{
+				*err = Ffi.Message(e.Message);
+				return 0;
 			}
 			catch (Exception e)
 			{
-				Native.Abort("an implementation's Dispose threw", e);
+				Ffi.Abort("a reader's read: a call into C# threw", e);
+				return 0;
 			}
 		}
-	}
 
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
+		/// Seeks as Rust's `Seek::seek`: `whence` is `SEEK_SET`, whose offset's bits are a `u64`,
+		/// `SEEK_CUR`, or `SEEK_END`.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(SeekFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static void PendingWakeImpl(void* data) => ((IWakeable)GCHandle.FromIntPtr((IntPtr)data).Target!).Wake();
+		static byte ReaderSeekImpl(void* data, int whence, long offset, ulong* position, Buf* err)
+		{
+			try
+			{
+				var origin = whence switch
+				{
+					0 => SeekOrigin.Begin,
+					1 => SeekOrigin.Current,
+					_ => SeekOrigin.End,
+				};
+				*position = Ffi.Held<ISeekableReader>(data).Seek(offset, origin);
+				return 1;
+			}
+			catch (IOException e)
+			{
+				*err = Ffi.Message(e.Message);
+				return 0;
+			}
+			catch (Exception e)
+			{
+				Ffi.Abort("a reader's seek: a call into C# threw", e);
+				return 0;
+			}
+		}
 
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static void PendingDropImpl(void* data)
-	{
-		var target = (IWakeable)GCHandle.FromIntPtr((IntPtr)data).Target!;
-		Native.Release(data);
-		try
+		static void ActionWakeImpl(void* data)
 		{
-			target.Dropped();
+			try
+			{
+				Ffi.Held<Action>(data)();
+			}
+			catch (Exception e)
+			{
+				Ffi.Abort("a waker threw", e);
+			}
 		}
-		catch (Exception e)
-		{
-			Native.Abort("a waker's drop threw", e);
-		}
-	}
 
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(FuturePollFn))]
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static byte FuturePollImpl(void* data, Native.CWaker waker)
-	{
-		try
-		{
-			return Native.Held<ForeignFuture>(data).Poll(waker) ? (byte)1 : (byte)0;
-		}
-		catch (Exception e)
-		{
-			Native.Abort("a future C# implements threw", e);
-			return 0;
-		}
-	}
+		static void ActionDropImpl(void* data) => Ffi.Release(data);
 
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(PayloadPollFn))]
+	/// Stores a disposing handle's state closed once Rust's drop can no longer fail, before
+		/// the value's `Drop` runs, so a dispose waiting on it returns.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static byte PayloadPollImpl(void* data, Native.CWaker waker, Native.CPayload* payload)
-	{
-		try
-		{
-			return Native.Held<ForeignFuture>(data).Poll(waker, payload) ? (byte)1 : (byte)0;
-		}
-		catch (Exception e)
-		{
-			Native.Abort("a future C# implements threw", e);
-			return 0;
-		}
-	}
+		static void CommitImpl(void* data) => Volatile.Write(ref *(long*)data, 1);
 
-	/// Frees a payload Rust never handed back, from any thread: its task, whatever it holds,
-	/// is left to the collector, as dropping a value is in C#.
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static void PayloadFreeImpl(void* data) => Native.Release(data);
+		static void ReleaseImpl(void* data)
+		{
+			var target = GCHandle.FromIntPtr((IntPtr)data).Target;
+			Ffi.Release(data);
+			if (target is IDisposable disposable)
+			{
+				try
+				{
+					disposable.Dispose();
+				}
+				catch (Exception e)
+				{
+					Ffi.Abort("an implementation's Dispose threw", e);
+				}
+			}
+		}
 
-#if UNITY_5_3_OR_NEWER
-	[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
 #else
-	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
-	static void FutureFreeImpl(void* data)
-	{
-		Native.Held<ForeignFuture>(data).Free();
-		Native.Release(data);
+		static void PendingWakeImpl(void* data) => ((IWakeable)GCHandle.FromIntPtr((IntPtr)data).Target!).Wake();
+
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static void PendingDropImpl(void* data)
+		{
+			var target = (IWakeable)GCHandle.FromIntPtr((IntPtr)data).Target!;
+			Ffi.Release(data);
+			try
+			{
+				target.Dropped();
+			}
+			catch (Exception e)
+			{
+				Ffi.Abort("a waker's drop threw", e);
+			}
+		}
+
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(FuturePollFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static byte FuturePollImpl(void* data, CWaker waker)
+		{
+			try
+			{
+				return Ffi.Held<ForeignFuture>(data).Poll(waker) ? (byte)1 : (byte)0;
+			}
+			catch (Exception e)
+			{
+				Ffi.Abort("a future C# implements threw", e);
+				return 0;
+			}
+		}
+
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(PayloadPollFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static byte PayloadPollImpl(void* data, CWaker waker, CPayload* payload)
+		{
+			try
+			{
+				return Ffi.Held<ForeignFuture>(data).Poll(waker, payload) ? (byte)1 : (byte)0;
+			}
+			catch (Exception e)
+			{
+				Ffi.Abort("a future C# implements threw", e);
+				return 0;
+			}
+		}
+
+		/// Frees a payload Rust never handed back, from any thread: its task, whatever it holds,
+		/// is left to the collector, as dropping a value is in C#.
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static void PayloadFreeImpl(void* data) => Ffi.Release(data);
+
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(DataFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static void FutureFreeImpl(void* data)
+		{
+			Ffi.Held<ForeignFuture>(data).Free();
+			Ffi.Release(data);
+		}
 	}
 }
+}
+
+#if !NET
+namespace AOT
+{
+	/// Marks a method Rust calls through a kept delegate's address, which Unity's IL2CPP finds
+	/// by this name and compiles a native entry for, as it does Unity's own attribute.
+	[System.AttributeUsage(System.AttributeTargets.Method)]
+	internal sealed class MonoPInvokeCallbackAttribute : System.Attribute
+	{
+		public MonoPInvokeCallbackAttribute(System.Type type)
+		{
+		}
+	}
+}
+#endif
