@@ -24,13 +24,13 @@ func Assert(holds bool) bool
 func Attempt(check func() error) error
 func AttemptFuturesIo(code int32) (uint32, error)
 func AttemptIo(code int32, message string, invalid bool) (uint32, error)
-func Awaited(ctx context.Context, future func(context.Context)) error
-func AwaitedSend(ctx context.Context, future func(context.Context)) error
+func Awaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
+func AwaitedSend[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
 func BoothCount(booth Booth) (uint64, error)
-func Both(ctx context.Context, first func(context.Context), second func(context.Context)) error
+func Both[T, U any](ctx context.Context, first func(context.Context) U, second func(context.Context) T) (T, error)
 func BoxedFloats(items []float64) []float64
 func BoxedName(boxed *Counter) (*string, error)
 func BoxedTuple(bytes p_rt.Bytes) p_rt.Bytes
@@ -257,7 +257,7 @@ func Spell(filter *p_tracingcore.Level) string
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
-func Started(ctx context.Context, future func(context.Context)) error
+func Started[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func Starts() uint32
 func Stored(receipt *Receipt) (uint32, error)
 func StoredText(stored string) (string, error)
@@ -309,8 +309,8 @@ func Wexitstatus(status int32) int32
 func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
-func Within(ctx context.Context, polls uint32, future func(context.Context)) error
-func WithinAt(ctx context.Context, now Stamp, deadline Stamp, future func(context.Context)) error
+func Within[T any](ctx context.Context, polls uint32, future func(context.Context) T) (T, error)
+func WithinAt[T any](ctx context.Context, now Stamp, deadline Stamp, future func(context.Context) T) (T, error)
 func Words(text string) ([]string, error)
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
@@ -2222,6 +2222,7 @@ FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)
 func BytesTake_(b Bytes) (unsafe.Pointer, int, unsafe.Pointer)
 func GoCall_() unsafe.Pointer
+func GoPollPayload_() unsafe.Pointer
 func GoPoll_() unsafe.Pointer
 func GoRead_() unsafe.Pointer
 func GoRelease_() unsafe.Pointer
@@ -2229,6 +2230,8 @@ func GoSeek_() unsafe.Pointer
 func Invalid_(what string) error
 func LiftWaker_(p unsafe.Pointer) func()
 func On_(on uint64, what string)
+func PayloadOut_[T any](data, tag unsafe.Pointer) T
+func PayloadPollable_[T any](parent context.Context, run func(context.Context) T) io.Closer
 func Pollable_(parent context.Context, run func(context.Context)) io.Closer
 func Reader_(r io.ReadSeeker) any
 func Status_(status int32, what string) error

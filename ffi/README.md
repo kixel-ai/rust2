@@ -1573,9 +1573,14 @@ other than one in its own form, `module <path>` and `go 1.24`.
   a call without one, so it carries the caller's values and deadline, and the caller's
   cancel reaches it; Rust dropping it cancels it too, and one dropped before it starts
   never runs. Once its context is done, it ends unfinished, so a cancelled call reports
-  the cancel even if the function returns. A poll taking one pinned through a waiter's own
-  method, as kio's `Waiter::poll_future` does, is a call of the package taking it
-  (`WaiterPollFuture`), whose future owns it.
+  the cancel even if the function returns. Where a type parameter leaves its output free,
+  as `Within` takes it, it is a `func(context.Context) T` of the function's own type
+  parameter `T`, which Rust hands back as the call's result, or `U` for one whose output
+  Rust only drops; a method, which Go gives no type parameters, takes `any`. A panic in it
+  is recovered as its payload and raised again on the caller's goroutine where Rust hands
+  it back. A payload Rust hands back that another runtime or type made panics. A poll
+  taking one pinned through a waiter's own method, as kio's `Waiter::poll_future` does, is
+  a call of the package taking it (`WaiterPollFuture`), whose future owns it.
 - A **waker** is a `func()`, which Rust may call from any thread. One Rust returns wakes
   through Rust, and the garbage collector drops it.
 - **The contract** is checked when `rt` loads, before any other call: Go packages and a

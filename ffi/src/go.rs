@@ -733,15 +733,13 @@ impl<'a> Gen<'a> {
 		let go = format!("{p}Go");
 		let std_abi = crate::glue::STD_ABI;
 		// What a future of a payload, which only an export taking one declares, polls and
-		// hands back. Its tag is a C static of this package's, so each export's runtime has
-		// its own, which a Go pointer could not be, stored in Rust's memory.
+		// hands back. Its tag is a byte of C memory this package allocates once, so each
+		// export's runtime has its own: a Go pointer may not be stored in Rust's memory, and a
+		// preamble beside an `//export` may define no C static.
 		let (payload_c, payload_go) = match self.abi.api.payloads() {
 			false => (String::new(), String::new()),
 			true => (
-				format!(
-					"extern bool {go}_poll_payload(void *data, std_waker waker, {p}_payload *out);\n\
-					static char {go}_payload_tag;\n"
-				),
+				format!("extern bool {go}_poll_payload(void *data, std_waker waker, {p}_payload *out);\n"),
 				format!(
 					"\n// GoPollPayload_ is the C function polling what PayloadPollable_ made, for the generated\n\
 					// packages' futures of a payload.\n\
@@ -750,13 +748,15 @@ impl<'a> Gen<'a> {
 					// the caller now owns, released here: the panic that took its place raised again. A\n\
 					// payload Go did not make, or of another type, panics. For the generated packages.\n\
 					func PayloadOut_[T any](data, tag unsafe.Pointer) T {{\n\
-					\tif data == nil || tag != unsafe.Pointer(&C.{go}_payload_tag) {{\n\t\tpanic(\"a payload Rust handed back is not one Go made\")\n\t}}\n\
+					\tif data == nil || tag != payloadTag_ {{\n\t\tpanic(\"a payload Rust handed back is not one Go made\")\n\t}}\n\
 					\toutcome, ok := given_(data).(*outcome_[T])\n\trelease_(data)\n\
 					\tif !ok {{\n\t\tpanic(\"a payload Rust handed back is not of the type the call returns\")\n\t}}\n\
 					\treturn outcome.result()\n}}\n\n\
 					//export {go}_poll_payload\nfunc {go}_poll_payload(data unsafe.Pointer, waker cWaker, out *C.{p}_payload) C.bool {{\n\
 					\tp := given_(data).(*pollable_)\n\tif !p.poll(waker) {{\n\t\treturn false\n\t}}\n\
-					\t*out = C.{p}_payload{{data: give_(p.outcome), free: goRelease, tag: unsafe.Pointer(&C.{go}_payload_tag)}}\n\treturn true\n}}\n"
+					\t*out = C.{p}_payload{{data: give_(p.outcome), free: goRelease, tag: payloadTag_}}\n\treturn true\n}}\n\n\
+					// payloadTag_ tells the payloads this runtime made from others' before their data is read.\n\
+					var payloadTag_ = C.malloc(1)\n"
 				),
 			),
 		};
@@ -3196,7 +3196,10 @@ impl<'a> Gen<'a> {
 			}
 			let go = match (&param.ty, generics.is_empty()) {
 				(Type::PayloadFuture(false), false) => {
-					format!("func(context.Context) {}", dropped.next().expect("a type parameter per input"))
+					format!(
+						"func(context.Context) {}",
+						dropped.next().expect("a type parameter per input")
+					)
 				}
 				(ty, _) => self.go_arg(ty),
 			};
