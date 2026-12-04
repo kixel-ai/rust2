@@ -369,7 +369,8 @@ fn probes<'a>(reqs: impl IntoIterator<Item = &'a VersionReq>) -> BTreeSet<Versio
 }
 
 /// Hold each package instance the published API exposed at an item to the line it exposed,
-/// against the current instances at that item, or anywhere when the item no longer exists. A
+/// against the current instances at that item, or anywhere when the item no longer names the
+/// package (whether that item or its signature changed is the lints' to judge). A
 /// current registry instance on the same line keeps it. Otherwise, when the workspace's own member
 /// supplies it now, the solver breaks the crate once that member's next version leaves the line,
 /// and the crate breaks now when nothing does. A direct requirement that no longer accepts a
@@ -392,7 +393,6 @@ fn dependencies(
 				.get(&n.package)
 				.is_some_and(|m| m.publish && m.version == n.version)
 	};
-	let none = BTreeSet::new();
 	let mut report = Report::default();
 	// Each package's published versions no current instance carries on, and the items that lost them.
 	let mut moved: BTreeMap<&str, (BTreeSet<&Version>, BTreeSet<&str>)> = BTreeMap::new();
@@ -402,10 +402,7 @@ fn dependencies(
 				// The API names it nowhere now; removing what named it is the lints' to judge.
 				continue;
 			};
-			let now = match after.get(item) {
-				Some(packages) => packages.get(package).unwrap_or(&none),
-				None => elsewhere,
-			};
+			let now = after.get(item).and_then(|p| p.get(package)).unwrap_or(elsewhere);
 			for t in then {
 				if now
 					.iter()
@@ -630,11 +627,21 @@ mod tests {
 			&[("lib::send", new), ("lib::receive", old)],
 		);
 		assert_eq!(split.breaks[0].items, ["lib::send"]);
-		// An item that went is the lints' to judge; one that moved is matched anywhere.
+		// An item that went, or no longer names http, is matched anywhere; the lints judge the rest.
 		assert!(
 			check(&base, &[("lib::old", old)], &[("lib::new", old)])
 				.breaks
 				.is_empty()
+		);
+		let local: &[_] = &[("types", "1.0.0", false)];
+		assert!(
+			check(
+				&base,
+				&[("lib::send", old), ("lib::receive", old)],
+				&[("lib::send", local), ("lib::receive", old)]
+			)
+			.breaks
+			.is_empty()
 		);
 
 		// A requirement narrowed to `^2` or `^1` drops a line even when both sides resolved the same

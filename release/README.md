@@ -91,7 +91,8 @@ layout with its own `config.json`. Planning never writes to the repository or it
     names to the exact package instance that built the artifact rustdoc read, from `cargo doc`'s
     artifact messages, so renames, re-exports, features, and duplicate versions need no inference.
     A version the published API exposed at an item stays when the current item exposes a
-    registry instance on its line (an item that went is matched anywhere in the API). When the
+    registry instance on its line (an item that went, or no longer names the package, is matched
+    anywhere in the API). When the
     workspace's own member supplies the item instead, the crate breaks once that member's next
     version leaves the line; when nothing does, the crate breaks now, even if every type keeps its
     shape and path. A direct requirement on an exposed registry package that no longer accepts a
