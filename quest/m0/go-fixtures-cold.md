@@ -30,4 +30,4 @@ for the prewarm.
 
 ## Related
 
-- [mbx-test-pool](/quest/m0/mbx-test-pool.md) - host contention that lengthens the same runs
+- [mbx-test-pool](https://github.com/kixel-ai/rust2/blob/cceac2122349c82cf04af3ff52ec8ebd6c8e7f42/quest/m0/mbx-test-pool.md) (deleted; now tracked by kixel-ai/dotfiles' reenable-test-pool quest) - host contention that lengthens the same runs
