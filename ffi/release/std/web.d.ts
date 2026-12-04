@@ -244,6 +244,11 @@ export declare function bytesFromCopy(copy: Uint8Array): Bytes;
 export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown;
 /** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
 export declare function bytesRelease(b: Bytes, lender: Lender): void;
+/**
+* A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
+* what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
+*/
+export declare function bytesIsLent(b: Bytes): boolean;
 /** A binding runtime's only: whether `b` is disposed. */
 export declare function bytesClosed(b: Bytes): boolean;
 /** A binding runtime's only: a copy's view, throwing if it is closed, or none for Rust's lent buffer. */

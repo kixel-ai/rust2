@@ -304,6 +304,13 @@ const bufferOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ty
 const offsetOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, "byteOffset")!.get!) as (
 	v: Uint8Array,
 ) => number;
+const lengthOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, "length")!.get!) as (
+	v: Uint8Array,
+) => number;
+// "Uint8Array" for a `Uint8Array` of any realm, whatever its prototype, and else no string.
+const kindOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, Symbol.toStringTag)!.get!) as (
+	v: unknown,
+) => string | undefined;
 
 /** A `slice` bound: `v` as an integer, from the end of `length` where negative, or `missing`. */
 function clamp(v: number | undefined, missing: number, length: number): number {
@@ -319,6 +326,7 @@ let bytesMade: (lender: Lender | undefined, lent: unknown, length: number, copy:
 let bytesReader: (b: Bytes, lender: Lender, hold: boolean) => unknown;
 let bytesReleaser: (b: Bytes, lender: Lender) => void;
 let bytesIsClosed: (b: Bytes) => boolean;
+let bytesLentOf: (b: Bytes) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
 
 /**
@@ -426,6 +434,7 @@ export class Bytes {
 			b.#release();
 		};
 		bytesIsClosed = (b) => b.#closed;
+		bytesLentOf = (b) => b.#lender !== undefined;
 		bytesCopyOf = (b) => {
 			if (b.#lender !== undefined) return undefined;
 			if (b.#closed) throw new Error("Bytes is closed");
@@ -442,10 +451,9 @@ export function bytesFromLender(lender: Lender, lent: unknown, length: number): 
 
 /** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no other holds. */
 export function bytesFromCopy(copy: Uint8Array): Bytes {
-	// A runtime tells a copy from a lent buffer by `instanceof`, so anything else, such as
-	// another realm's array, would cross as lent memory.
-	if (!(copy instanceof U8)) throw new TypeError("a copy of bytes is a Uint8Array of this realm");
-	return bytesMade(undefined, undefined, copy.length, copy);
+	// Read through the intrinsics, which no caller's prototype or getter changes.
+	if (kindOf(copy) !== "Uint8Array") throw new TypeError("a copy of bytes is a Uint8Array");
+	return bytesMade(undefined, undefined, lengthOf(copy), copy);
 }
 
 /**
@@ -460,6 +468,14 @@ export function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown {
 /** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
 export function bytesRelease(b: Bytes, lender: Lender): void {
 	bytesReleaser(b, lender);
+}
+
+/**
+ * A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
+ * what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
+ */
+export function bytesIsLent(b: Bytes): boolean {
+	return bytesLentOf(b);
 }
 
 /** A binding runtime's only: whether `b` is disposed. */

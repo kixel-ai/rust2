@@ -1066,6 +1066,13 @@ export async function lent(): Promise<void> {
 	check(small.length === most && [...small].every((b) => b === 1), "copied bytes read back");
 	close(small);
 	closed(() => small.at(0), "Bytes", "disposed copied bytes refuse a read");
+	// What minted bytes tells a copy from Rust's lent buffer, not its array's prototype.
+	const array = new Uint8Array([4, 5]);
+	const minted = std.bytesFromCopy(array);
+	Object.setPrototypeOf(array, null);
+	check(api.len(minted) === 2, "a copy whose array's prototype changed crosses as a copy");
+	const forged = { ptr: 0, length: 1 } as unknown as Uint8Array;
+	throws(() => std.bytesFromCopy(forged), TypeError, "a copy of no Uint8Array", (m) => m === "a copy of bytes is a Uint8Array");
 	for (const n of [most + 1, 65537]) {
 		const big = api.tokenBytes(2, n);
 		check(api.dropped() === before, `${n} bytes lend Rust's buffer`);

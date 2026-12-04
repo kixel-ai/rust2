@@ -9,6 +9,7 @@ import {
 	bytesClosed,
 	bytesFromCopy,
 	bytesFromLender,
+	bytesIsLent,
 	bytesRead,
 	bytesRelease,
 	Cancelled,
@@ -708,7 +709,7 @@ export function putStr(dst: number, text: string): void {
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
 		const read = bytesRead(data, lender, true);
-		if (!(read instanceof Uint8Array)) {
+		if (bytesIsLent(data)) {
 			const l = read as Lent;
 			held.push(data);
 			addrPut(dst, l.ptr);
@@ -716,7 +717,7 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
-		data = read;
+		data = read as Uint8Array;
 	}
 	// `set` copies as many bytes as the engine keeps, which no getter changes.
 	const n = typedLength(data, "Uint8Array");
@@ -733,10 +734,8 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes)) return;
-	const read = bytesRead(data, lender, false);
-	if (read instanceof Uint8Array) return;
-	const l = read as Lent;
+	if (!(data instanceof Bytes) || !bytesIsLent(data)) return;
+	const l = bytesRead(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
 	addrPut(view, l.ptr);
