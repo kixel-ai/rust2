@@ -119,7 +119,8 @@ is null, as for a direct push or a cherry-pick.
 
 ## `bump`
 
-`bump` plans, then edits the working tree to match, and prints the plan as `plan` does:
+`bump` refuses a working tree with anything to commit, untracked files included (ignored ones are
+fine). It then plans, edits the tree to match, and prints the plan as `plan` does:
 
 - Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
   `[workspace.package] version` when every publishable crate inheriting it moves to the same
@@ -135,9 +136,11 @@ is null, as for a direct push or a cherry-pick.
 - `cargo package --locked --allow-dirty` then packages every crate to publish together, so an
   unpublished sibling resolves from Cargo's local overlay rather than crates.io, and builds each.
 
-If any step fails, the tree and git's index are put back as they were: files that differed from
-the index keep their contents, other changed files return to the index, and new files go, except
-ones ignored before the hook ran. `bump` never commits, and never writes a `CHANGELOG.md`.
+If any step fails, `bump` resets the index and tree to the `HEAD` it started from and removes the
+untracked files it created, keeping ignored ones. It fails loudly instead, leaving the files as
+they are, if `HEAD` changed branch, if anything stands where `HEAD` has a file or directory (a
+reset would delete it, ignored files included), or if anything is left to commit afterwards.
+`bump` never commits, and never writes a `CHANGELOG.md`.
 
 ## `publish`
 

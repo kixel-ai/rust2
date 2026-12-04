@@ -1,8 +1,7 @@
 //! `rust2-release bump`: apply the plan to the manifests and `Cargo.lock`, run the `post-bump`
-//! hook, and package every crate to publish, restoring the tree if any step fails.
+//! hook, and package every crate to publish, resetting the tree to `HEAD` if any step fails.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -20,8 +19,9 @@ type Bumps = BTreeMap<String, (Version, Version)>;
 
 /// Bump the workspace at `manifest` to its plan against `index`, returning the plan.
 pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
-	let plan = plan::plan(manifest, index)?;
 	let workspace = Workspace::load(manifest)?;
+	let rollback = Rollback::take(&git::toplevel(&workspace.root)?)?;
+	let plan = plan::plan(manifest, index)?;
 	let mut bumps = Bumps::new();
 	let mut release = Vec::new();
 	for krate in &plan.crates {
@@ -36,10 +36,9 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if release.is_empty() {
 		return Ok(plan);
 	}
-	let snapshot = Snapshot::take(&git::toplevel(&workspace.root)?)?;
 	if let Err(e) = apply(&workspace, &mut bumps, &release) {
-		return Err(match snapshot.restore() {
-			Ok(()) => e.context("bump failed and restored every file"),
+		return Err(match rollback.restore() {
+			Ok(()) => e.context("bump failed and reset the tree to HEAD"),
 			Err(restore) => e.context(format!("bump failed, and restoring the tree failed too: {restore:#}")),
 		});
 	}
@@ -293,234 +292,96 @@ fn lock_entries(text: &str) -> Result<BTreeSet<LockEntry>> {
 		.collect()
 }
 
-/// The files git would commit that differ from its index, as they were, so a failed bump puts
-/// the tree back exactly: those are restored, and any other file it changed returns to the index.
-struct Snapshot {
+/// Where a failed bump returns: `HEAD` as it was, on a tree with nothing to commit.
+struct Rollback {
+	/// The repository's root.
 	root: PathBuf,
-	/// Paths `git status` reported, relative to `root`, with their contents where they exist.
-	dirty: BTreeMap<String, Option<File>>,
-	/// Ignored paths (a directory ending in `/`), which a hook unignoring them must not lose.
-	ignored: Vec<String>,
-	/// Git's index file, its bytes, and its modification time, which a hook may stage into.
-	index: (PathBuf, Vec<u8>, std::time::SystemTime),
+	/// `HEAD`'s commit, and the branch it is on if any, which a hook might move.
+	head: String,
+	branch: Option<String>,
 }
 
-enum File {
-	Data(Vec<u8>, std::fs::Permissions),
-	Link(PathBuf),
-	/// A submodule or other directory git lists as one path, left alone.
-	Other,
-}
-
-impl Snapshot {
+impl Rollback {
+	/// Refuse a tree with anything to commit, since a failed bump resets it to `HEAD`.
 	fn take(root: &Path) -> Result<Self> {
-		let mut dirty = BTreeMap::new();
-		for path in status(root)? {
-			let full = root.join(&path);
-			let file = match std::fs::symlink_metadata(&full) {
-				Ok(meta) if meta.is_symlink() => Some(File::Link(std::fs::read_link(&full)?)),
-				Ok(meta) if meta.is_file() => Some(File::Data(
-					std::fs::read(&full).with_context(|| format!("reading {}", full.display()))?,
-					meta.permissions(),
-				)),
-				Ok(_) => Some(File::Other),
-				Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-				Err(e) => return Err(e).with_context(|| format!("reading {}", full.display())),
-			};
-			dirty.insert(path, file);
-		}
-		let ignored = git::git(
-			root,
-			&[
-				"ls-files",
-				"-z",
-				"--others",
-				"--ignored",
-				"--exclude-standard",
-				"--directory",
-			],
-		)?
-		.split('\0')
-		.filter(|p| !p.is_empty())
-		.map(str::to_string)
-		.collect();
-		let index = root.join(git::git(root, &["rev-parse", "--git-path", "index"])?.trim());
-		let bytes = std::fs::read(&index).with_context(|| format!("reading {}", index.display()))?;
-		let modified = std::fs::metadata(&index)?.modified()?;
-		Ok(Snapshot {
+		let dirty = status(root)?;
+		ensure!(
+			dirty.is_empty(),
+			"bump needs a working tree with nothing to commit, since a failure resets it to HEAD; commit or stash: {}",
+			dirty.join(", ")
+		);
+		Ok(Rollback {
 			root: root.to_path_buf(),
-			dirty,
-			ignored,
-			index: (index, bytes, modified),
+			head: git::commit(root, "HEAD")?,
+			branch: branch(root)?,
 		})
 	}
 
+	/// Reset to `HEAD` and remove the untracked files the bump created. Anything in a tracked
+	/// path's way, which may hold ignored files the bump does not own, or anything left after,
+	/// fails loudly instead.
 	fn restore(&self) -> Result<()> {
-		// The index keeps its old modification time too: git trusts a file's stat only when it
-		// predates the index, so a fresh time would hide a same-size edit made in the same tick.
-		// Written through git's lockfile and renamed into place, so an interruption never leaves a
-		// truncated index, and a git command holding the lock fails the restore loudly.
-		let (index, bytes, modified) = &self.index;
-		let mut lock = index.as_os_str().to_owned();
-		lock.push(".lock");
-		let lock = PathBuf::from(lock);
-		let mut file = std::fs::File::options()
-			.write(true)
-			.create_new(true)
-			.open(&lock)
-			.with_context(|| format!("creating {}", lock.display()))?;
-		let written = file
-			.write_all(bytes)
-			.and_then(|()| file.set_modified(*modified))
-			.and_then(|()| file.sync_all());
-		drop(file);
-		if let Err(e) = written.and_then(|()| std::fs::rename(&lock, index)) {
-			let _ = std::fs::remove_file(&lock);
-			return Err(e).with_context(|| format!("restoring {}", index.display()));
-		}
-		// Each tracked path's mode and blob in the restored index.
-		let mut tracked = BTreeMap::new();
-		for entry in git::git(&self.root, &["ls-files", "-z", "--stage"])?.split('\0') {
-			if let Some((meta, path)) = entry.split_once('\t')
-				&& let [mode, blob, _] = meta.split(' ').collect::<Vec<_>>()[..]
-			{
-				tracked.insert(path.to_string(), (mode.to_string(), blob.to_string()));
-			}
-		}
-		let changed: Vec<String> = status(&self.root)?
-			.into_iter()
-			.filter(|path| !self.dirty.contains_key(path))
-			.collect();
-		// New files go first, so a file the hook put where a tracked directory was is gone
-		// before that directory's files come back.
-		for path in changed.iter().filter(|path| !tracked.contains_key(*path)) {
-			if !self
-				.ignored
-				.iter()
-				.any(|i| path == i || (i.ends_with('/') && path.starts_with(i.as_str())))
-			{
-				let full = self.root.join(path);
-				std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
-			}
-		}
-		for path in &changed {
-			if let Some((mode, blob)) = tracked.get(path) {
-				// Written from the blob, since `git checkout-index` skips a file whose stat the
-				// index still matches even when its content changed.
-				self.checkout(path, mode, blob)?;
-			}
-		}
-		for (path, file) in &self.dirty {
-			let full = self.root.join(path);
-			if !matches!(file, Some(File::Other)) {
-				clear_dir(&full)?;
-			}
-			let current = std::fs::symlink_metadata(&full);
-			match file {
-				None => {
-					if current.is_ok() {
-						std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
-					}
-				}
-				Some(File::Data(bytes, permissions)) => {
-					let same =
-						current.as_ref().is_ok_and(|m| m.is_file()) && std::fs::read(&full).is_ok_and(|b| b == *bytes);
-					if !same {
-						if current.is_ok_and(|m| m.is_symlink()) {
-							std::fs::remove_file(&full)?;
-						}
-						if let Some(parent) = full.parent() {
-							std::fs::create_dir_all(parent)?;
-						}
-						std::fs::write(&full, bytes).with_context(|| format!("restoring {}", full.display()))?;
-					}
-					std::fs::set_permissions(&full, permissions.clone())?;
-				}
-				Some(File::Link(target)) => {
-					if std::fs::read_link(&full).ok().as_ref() != Some(target) {
-						if current.is_ok() {
-							std::fs::remove_file(&full)?;
-						}
-						if let Some(parent) = full.parent() {
-							std::fs::create_dir_all(parent)?;
-						}
-						symlink(target, &full).with_context(|| format!("restoring {}", full.display()))?;
-					}
-				}
-				Some(File::Other) => {}
-			}
-		}
-		Ok(())
-	}
-}
-
-impl Snapshot {
-	/// Write `path` as the index holds it: blob `blob` with git mode `mode`.
-	fn checkout(&self, path: &str, mode: &str, blob: &str) -> Result<()> {
-		let full = self.root.join(path);
-		if mode == "160000" {
-			// A submodule, which a bump never touches.
-			return Ok(());
-		}
-		// A file goes through the checkout filters (LFS, `eol`, `ident`) as `git checkout` would;
-		// a symlink's blob is its target as is.
-		let mut git = Command::new("git");
-		git.arg("-C").arg(&self.root).arg("cat-file");
-		if mode == "120000" {
-			git.args(["blob", blob]);
-		} else {
-			git.arg("--filters").arg(format!("--path={path}")).arg(blob);
-		}
-		let output = git.output().context("running git cat-file")?;
+		let branch = branch(&self.root)?;
 		ensure!(
-			output.status.success(),
-			"git cat-file {blob} for {path} failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
+			branch == self.branch,
+			"HEAD moved from {} to {}; left as is",
+			self.branch.as_deref().unwrap_or("a detached HEAD"),
+			branch.as_deref().unwrap_or("a detached HEAD")
 		);
-		clear_dir(&full)?;
-		if std::fs::symlink_metadata(&full).is_ok() {
-			std::fs::remove_file(&full).with_context(|| format!("removing {}", full.display()))?;
+		// The index first, so a file the hook staged or committed is untracked again rather than
+		// deleted by the hard reset, and the clean below judges it by `HEAD`'s ignore rules.
+		git::git(&self.root, &["reset", "--quiet", &self.head])?;
+		// `git reset --hard` silently deletes whatever stands where `HEAD` has a file or a
+		// directory, ignored files included, so refuse before it touches the tree.
+		let tracked: BTreeSet<String> = git::git(&self.root, &["ls-files", "-z"])?
+			.split('\0')
+			.filter(|p| !p.is_empty())
+			.map(str::to_string)
+			.collect();
+		let mut in_way = BTreeSet::new();
+		for path in status(&self.root)?.into_iter().filter(|p| tracked.contains(p)) {
+			let full = self.root.join(&path);
+			if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) {
+				in_way.insert(path.clone());
+			}
+			for dir in Path::new(&path).ancestors().skip(1) {
+				if !dir.as_os_str().is_empty()
+					&& std::fs::symlink_metadata(self.root.join(dir)).is_ok_and(|m| !m.is_dir())
+				{
+					in_way.insert(dir.to_string_lossy().into_owned());
+				}
+			}
 		}
-		if let Some(parent) = full.parent() {
-			std::fs::create_dir_all(parent)?;
-		}
-		if mode == "120000" {
-			let target = String::from_utf8(output.stdout).context("a symlink target is not UTF-8")?;
-			return symlink(Path::new(&target), &full).with_context(|| format!("restoring {}", full.display()));
-		}
-		std::fs::write(&full, &output.stdout).with_context(|| format!("restoring {}", full.display()))?;
-		#[cfg(unix)]
-		if mode == "100755" {
-			use std::os::unix::fs::PermissionsExt;
-			std::fs::set_permissions(&full, std::fs::Permissions::from_mode(0o755))?;
-		}
+		ensure!(
+			in_way.is_empty(),
+			"something stands where HEAD has files; reset the index but left the files as they are: {}",
+			in_way.into_iter().collect::<Vec<_>>().join(", ")
+		);
+		git::git(&self.root, &["reset", "--quiet", "--hard", &self.head])?;
+		// After the reset, so the ignore rules are `HEAD`'s again and a file a hook unignored is
+		// kept. The tree had no untracked files to start, so every one left is the bump's.
+		git::git(&self.root, &["clean", "--quiet", "--force", "-d"])?;
+		let left = status(&self.root)?;
+		ensure!(left.is_empty(), "could not restore: {}", left.join(", "));
 		Ok(())
 	}
 }
 
-/// Remove a directory a hook put at `path`, where the snapshot held a file or nothing. Everything
-/// in it is the hook's, since nothing stood there before.
-fn clear_dir(path: &Path) -> Result<()> {
-	if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
-		std::fs::remove_dir_all(path).with_context(|| format!("removing {}", path.display()))?;
-	}
-	Ok(())
+/// The branch `HEAD` is on, or `None` when detached.
+fn branch(root: &Path) -> Result<Option<String>> {
+	let out = Command::new("git")
+		.arg("-C")
+		.arg(root)
+		.args(["symbolic-ref", "--quiet", "HEAD"])
+		.output()
+		.context("running git symbolic-ref")?;
+	Ok(out
+		.status
+		.success()
+		.then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()))
 }
 
-#[cfg(unix)]
-fn symlink(target: &Path, path: &Path) -> std::io::Result<()> {
-	std::os::unix::fs::symlink(target, path)
-}
-
-#[cfg(not(unix))]
-fn symlink(_: &Path, path: &Path) -> std::io::Result<()> {
-	Err(std::io::Error::other(format!(
-		"cannot restore symlink {} on this platform",
-		path.display()
-	)))
-}
-
-/// Paths under `root` that differ from git's index, untracked files included, relative to `root`.
+/// Every path git would commit or reports untracked, relative to `root`.
 fn status(root: &Path) -> Result<Vec<String>> {
 	let out = git::git(
 		root,

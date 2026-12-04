@@ -548,87 +548,76 @@ fn inherited_versions_move_together_or_not_at_all() {
 	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
 }
 
-/// A dirty tree: an edited tracked file, an untracked one, and a deleted one.
-fn dirty(fixture: &Fixture) -> Vec<(String, Option<String>)> {
-	fixture.edit("notes.txt", "scratch\n");
-	fixture.edit(".gitignore", "/target\n.env\n# local\n");
+/// The fixture with `alpha` published and a fix committed, ignoring a local `.env`, with
+/// `post-bump` running `script`.
+fn hooked(script: &str) -> Fixture {
+	let root = format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");
+	let fixture = Fixture::new(&root, &[("alpha", "version = \"0.1.0\"", "")]);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit(".gitignore", "/target\n.env\n");
+	fixture.commit("fix(alpha): edge");
 	fixture.edit(".env", "SECRET=1\n");
-	std::fs::remove_file(fixture.root.join("docs.txt")).unwrap();
-	[
-		"notes.txt",
-		".env",
-		".gitignore",
-		"docs.txt",
-		"alpha/Cargo.toml",
-		"Cargo.lock",
-		"Cargo.toml",
-	]
-	.iter()
-	.map(|p| (p.to_string(), std::fs::read_to_string(fixture.root.join(p)).ok()))
-	.collect()
+	fixture
 }
 
-fn contents(fixture: &Fixture, paths: &[(String, Option<String>)]) -> Vec<(String, Option<String>)> {
-	paths
-		.iter()
-		.map(|(p, _)| (p.clone(), std::fs::read_to_string(fixture.root.join(p)).ok()))
-		.collect()
+/// Every tracked file matches `HEAD`, nothing is untracked, and the ignored `.env` survives.
+fn assert_reset(fixture: &Fixture, err: &str) {
+	assert!(err.contains("reset the tree to HEAD"), "{err}");
+	assert_eq!(fixture.status(), "");
+	assert_eq!(fixture.git(&["diff", "--stat", "HEAD"]), "");
+	assert_eq!(fixture.read(".env"), "SECRET=1\n");
+	assert!(!fixture.root.join("generated.txt").exists());
 }
 
 #[test]
-fn post_bump_runs_after_the_edits_and_a_failure_restores_the_tree() {
-	let hook =
-		|script: &str| format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");
-	let crates = [("alpha", "version = \"0.1.0\"", "")];
-
-	let fixture = Fixture::new(&hook("grep ^version alpha/Cargo.toml > generated.txt"), &crates);
-	fixture.publish_by_hand();
-	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	fixture.commit("fix(alpha): edge");
+fn post_bump_runs_after_the_edits_and_a_failure_resets_the_tree() {
+	let fixture = hooked("grep ^version alpha/Cargo.toml > generated.txt");
 	fixture.bump().unwrap();
 	assert_eq!(fixture.read("generated.txt"), "version = \"0.1.1\"\n");
 
-	let fixture = Fixture::new(
-		&hook(
-			"git add -A; echo junk > generated.txt; echo more >> notes.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; rm asset.up; rm kept.txt && mkdir -p kept.txt/sub && touch kept.txt/sub/file; rm -r alpha/src && touch alpha/src; exit 3",
-		),
-		&crates,
+	// The hook stages, edits, deletes, adds files, unignores `.env`, and commits.
+	let fixture = hooked(
+		"echo junk > generated.txt; echo more >> docs.txt; rm Cargo.lock; mkdir -p new && touch new/file; printf '/target\\n' > .gitignore; git add -A; git commit -qm hooked; exit 3",
 	);
-	fixture.publish_by_hand();
-	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	// A file whose worktree form differs from its blob, as a Git LFS file does: rollback must
-	// pass it through the checkout filter, not write the blob.
-	fixture.git(&["config", "filter.up.smudge", "tr a-z A-Z"]);
-	fixture.git(&["config", "filter.up.clean", "tr A-Z a-z"]);
-	fixture.edit(".gitattributes", "*.up filter=up\n");
-	fixture.edit("asset.up", "ASSET\n");
-	fixture.edit("kept.txt", "kept\n");
-	fixture.commit("fix(alpha): edge");
-	let (mut paths, status) = (dirty(&fixture), fixture.status());
-	paths.extend(
-		["asset.up", "kept.txt", "alpha/src/lib.rs"]
-			.iter()
-			.map(|p| (p.to_string(), Some(fixture.read(p)))),
-	);
-	assert_eq!(fixture.git(&["cat-file", "blob", "HEAD:asset.up"]), "asset\n");
 	let err = fixture.bump().unwrap_err();
 	assert!(err.contains("post-bump failed"), "{err}");
-	assert!(err.contains("restored every file"), "{err}");
-	assert_eq!(fixture.status(), status);
-	assert_eq!(contents(&fixture, &paths), paths);
+	assert_reset(&fixture, &err);
+	assert!(!fixture.root.join("new").exists());
 }
 
 #[test]
-fn a_failed_package_dry_run_restores_the_tree() {
-	let fixture = Fixture::new(ROOT, &[("alpha", "version = \"0.1.0\"", "")]);
-	fixture.publish_by_hand();
+fn a_dirty_tree_is_refused() {
+	let fixture = hooked("touch generated.txt");
+	fixture.edit("docs.txt", "scratch\n");
+	fixture.edit("untracked.txt", "scratch\n");
+	let status = fixture.status();
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("nothing to commit"), "{err}");
+	assert!(err.contains("docs.txt") && err.contains("untracked.txt"), "{err}");
+	assert_eq!(fixture.status(), status);
+	assert!(!fixture.read("alpha/Cargo.toml").contains("0.1.1"));
+}
+
+#[test]
+fn rollback_refuses_to_delete_what_stands_in_heads_way() {
+	// The ignored `.env` moved into a directory where `HEAD` has `docs.txt`: a reset would
+	// delete it, so the tree stays as the hook left it.
+	let fixture = hooked("rm docs.txt && mkdir docs.txt && mv .env docs.txt/; exit 3");
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("stands where HEAD has files"), "{err}");
+	assert!(err.contains("docs.txt"), "{err}");
+	assert_eq!(fixture.read("docs.txt/.env"), "SECRET=1\n");
+}
+
+#[test]
+fn a_failed_package_dry_run_resets_the_tree() {
+	let fixture = hooked("true");
 	fixture.edit("alpha/src/lib.rs", "pub fn f() -> u8 { \"not a u8\" }\n");
 	fixture.commit("fix(alpha): break the build");
-	let (paths, status) = (dirty(&fixture), fixture.status());
 	let err = fixture.bump().unwrap_err();
 	assert!(err.contains("cargo package failed"), "{err}");
-	assert_eq!(fixture.status(), status);
-	assert_eq!(contents(&fixture, &paths), paths);
+	assert_reset(&fixture, &err);
 }
 
 /// A registry serving the fixture's index and archives over HTTP, accepting `cargo publish`,
