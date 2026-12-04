@@ -5669,7 +5669,9 @@ fn unreached_types() {
 				\tpub fn best(&self) -> impl Into<Counter> + '_ {\n\t\tself.counter()\n\t}\n}\n\n\
 				pub fn copied_again(items: &[u32]) -> impl Iterator<Item = u32> + '_ {\n\tcopied(items)\n}\n\n\
 				pub fn take(value: impl Into<conv::Value>) -> u32 {\n\tvalue.into().get()\n}\n\n\
-				pub fn entries() -> net::Entries {\n\tnet::entries()\n}\n",
+				pub fn entries() -> net::Entries {\n\tnet::entries()\n}\n\n\
+				pub fn borrowed_entries(items: &[u32]) -> net::BorrowedEntries<'_> {\n\tnet::borrowed_entries(items)\n}\n\n\
+				pub fn paired_entries() -> net::GenericEntries<(u32, u32)> {\n\tnet::paired_entries()\n}\n",
 			),
 			(
 				"net/Cargo.toml",
@@ -5690,7 +5692,13 @@ fn unreached_types() {
 				pub struct Entries(Option<u32>);\n\n\
 				impl Entries {\n\tpub fn remaining(&self) -> bool {\n\t\tself.0.is_some()\n\t}\n}\n\n\
 				impl Iterator for Entries {\n\ttype Item = Result<u32, Fault>;\n\n\tfn next(&mut self) -> Option<Self::Item> {\n\t\tself.0.take().map(Ok)\n\t}\n}\n\n\
-				pub fn entries() -> Entries {\n\tEntries(Some(2))\n}\n",
+				pub fn entries() -> Entries {\n\tEntries(Some(2))\n}\n\n\
+				pub struct BorrowedEntries<'a>(std::slice::Iter<'a, u32>);\n\n\
+				impl Iterator for BorrowedEntries<'_> {\n\ttype Item = u32;\n\tfn next(&mut self) -> Option<u32> {\n\t\tself.0.next().copied()\n\t}\n}\n\n\
+				pub fn borrowed_entries(items: &[u32]) -> BorrowedEntries<'_> {\n\tBorrowedEntries(items.iter())\n}\n\n\
+				pub struct GenericEntries<T>(Option<T>);\n\n\
+				impl<T> Iterator for GenericEntries<T> {\n\ttype Item = T;\n\tfn next(&mut self) -> Option<T> {\n\t\tself.0.take()\n\t}\n}\n\n\
+				pub fn paired_entries() -> GenericEntries<(u32, u32)> {\n\tGenericEntries(Some((1, 2)))\n}\n",
 			),
 			(
 				"conv/Cargo.toml",
@@ -5729,6 +5737,8 @@ fn unreached_types() {
 	assert!(glue.contains("fn pkg_Buffer_drain_iterator_next("), "{glue}");
 	// The facade names this dependency type only in its return. Its inherent API still exports.
 	assert!(glue.contains("<::net_reached::Entries>::remaining("), "{glue}");
+	assert!(glue.contains("fn pkg_borrowed_entries_iterator_next("), "{glue}");
+	assert!(glue.contains("fn pkg_paired_entries_iterator_next("), "{glue}");
 	// A conversion target only an `impl Into` names is reached, and taken.
 	assert!(
 		glue.contains("rt::Object::<::conv_reached::Value>::reserve(p0, takes, w)"),
@@ -5798,10 +5808,10 @@ fn unreached_types() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let report = std::fs::read_to_string(census.join("unreached_types.md")).unwrap();
-	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, `Entries`, three returned iterator handles,
+	// `Pending`, `Version`, `Link`, `Failure`, `Buffer`, `Entries`, five returned iterator handles,
 	// and `conv::Value` export. An alias names `Sealed` without reaching its definition.
 	// A handle holds `net`'s error by value, and `Failure`, which holds it, is an object.
-	assert!(report.contains("| Types | 10 | 0 |"), "{report}");
+	assert!(report.contains("| Types | 12 | 0 |"), "{report}");
 	assert!(
 		report.contains("- `Failure`: object in a value `net::Fault`"),
 		"{report}"
@@ -7444,6 +7454,76 @@ fn foreign_lib_name() {
 		],
 	);
 	export_and_build(&package, &[]);
+}
+
+/// A dependency reached by an iterator and used for a foreign role is built only
+/// on the targets that use it, with one alias for both mappings.
+#[test]
+fn iterator_foreign_dependency_targets() {
+	let package = package(
+		"iterator_foreign_dependency_targets",
+		&[
+			(
+				"Cargo.toml",
+				"[package]\nname = \"iterator_foreign_dependency_targets\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+				[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\nurl = { path = \"url\" }\n\n\
+				[workspace]\nexclude = [\"url\"]\n",
+			),
+			(
+				"src/lib.rs",
+				"#[cfg(not(target_arch = \"wasm32\"))]\npub fn entries() -> url::Entries { url::Entries::new() }\n\n\
+				pub fn both() -> u32 { 1 }\n",
+			),
+			(
+				"url/Cargo.toml",
+				"[package]\nname = \"url\"\nversion = \"2.0.0\"\nedition = \"2024\"\n",
+			),
+			(
+				"url/src/lib.rs",
+				"#[cfg(target_arch = \"wasm32\")]\ncompile_error!(\"host-only URL implementation\");\n\n\
+				#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]\npub struct Url(String);\n\n\
+				impl std::fmt::Display for Url {\n\tfn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { self.0.fmt(f) }\n}\n\n\
+				impl std::str::FromStr for Url {\n\ttype Err = std::convert::Infallible;\n\tfn from_str(value: &str) -> Result<Self, Self::Err> { Ok(Self(value.to_owned())) }\n}\n\n\
+				pub struct Entries(Option<u32>);\n\n\
+				impl Entries {\n\tpub fn new() -> Self { Self(Some(1)) }\n\tpub fn url(&self) -> Url { Url(\"https://example.com\".into()) }\n}\n\n\
+				impl Iterator for Entries {\n\ttype Item = u32;\n\tfn next(&mut self) -> Option<u32> { self.0.take() }\n}\n",
+			),
+		],
+	);
+	let out = package.join("out");
+	run(rust2_ffi()
+		.arg("--manifest-path")
+		.arg(package.join("Cargo.toml"))
+		.arg("--out")
+		.arg(&out)
+		.args(["--target", WASM, "--target", host(), "--", "--offline"])
+		.env("CARGO_TARGET_DIR", package.join("build")));
+	let manifest = std::fs::read_to_string(out.join("Cargo.toml")).unwrap();
+	let (before, after) = manifest
+		.split_once(&format!("[target.{:?}.dependencies]\n", host()))
+		.unwrap_or_else(|| panic!("host dependencies are missing:\n{manifest}"));
+	assert!(!before.contains("url_foreign = "), "{manifest}");
+	assert!(
+		after.lines().next().unwrap().starts_with("url_foreign = "),
+		"{manifest}"
+	);
+	let glue = std::fs::read_to_string(out.join("src/lib.rs")).unwrap();
+	assert!(glue.contains("<::url_foreign::Entries>::url("), "{glue}");
+	for target in [host(), WASM] {
+		run(cargo()
+			.args([
+				"check",
+				"--quiet",
+				"--locked",
+				"--offline",
+				"--target",
+				target,
+				"--manifest-path",
+			])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(package.join("glue")));
+	}
 }
 
 /// A facade's own types keep their names, even where a foreign type's path and role name

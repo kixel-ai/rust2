@@ -736,25 +736,40 @@ impl Crate<'_> {
 		// version the exports build with, as `bytes` does: one per major version per
 		// resolution. Its features are the ones the exports enable, so the glue adds none.
 		let api = self.abi.api;
-		let foreign_used = |krate: &str| {
-			(api.objects.iter()).any(|o| o.foreign && o.path[0] == krate)
-				|| (api.enums.iter()).any(|e| e.foreign && e.path[0] == krate)
+		let foreign_on = |krate: &str| {
+			let objects = api
+				.objects
+				.iter()
+				.filter(|o| o.foreign && o.opaque.is_none() && o.path[0] == krate);
+			let enums = api.enums.iter().filter(|e| e.foreign && e.path[0] == krate);
+			objects
+				.map(|o| o.on.0)
+				.chain(enums.map(|e| e.on.0))
+				.fold(0, |on, item| on | item)
 		};
-		let foreign: String = FOREIGN_DEPS
-			.into_iter()
-			.filter(|&(krate, ..)| foreign_used(krate) && !api.reached.iter().any(|r| r.krate == krate))
-			.map(|(krate, package, version)| {
-				format!(
+		let mut every = String::new();
+		let mut targeted: std::collections::BTreeMap<&str, String> = Default::default();
+		let mut dependency_on = |line: String, on: On| {
+			if api.everywhere(on) {
+				every.push_str(&line);
+			} else {
+				for target in api.named(on) {
+					targeted.entry(target).or_default().push_str(&line);
+				}
+			}
+		};
+		for (krate, package, version) in FOREIGN_DEPS {
+			if !api.reached.iter().any(|r| r.krate == krate) {
+				let line = format!(
 					"{} = {{ package = \"{package}\", version = \"{version}\", default-features = false }}\n",
 					foreign(krate)
-				)
-			})
-			.collect();
+				);
+				dependency_on(line, On(foreign_on(krate)));
+			}
+		}
 		// A crate the facade does not re-export, whose types an export names, as the facade
 		// resolves it, so they are the facade's types.
 		// One only some targets' APIs name builds on those alone, as the facade's does.
-		let mut every = String::new();
-		let mut targeted: std::collections::BTreeMap<&str, String> = Default::default();
 		// jni, on the targets of the functions that take its values, which the glue names
 		// through it. It routes no facade path, since a facade item may be named `jni`.
 		let methods = (api.records.iter().flat_map(|r| &r.methods))
@@ -783,11 +798,14 @@ impl Crate<'_> {
 				reached(&r.krate),
 				paths.dependency(keys, r.krate != "bytes")?
 			);
-			// Types the glue uses by role need the facade's dependency on every target.
-			match r.targets == api.targets || r.krate == "bytes" || foreign_used(&r.krate) {
-				true => every.push_str(&line),
-				false => (r.targets.iter()).for_each(|t| targeted.entry(t).or_default().push_str(&line)),
-			}
+			// The two mappings use the same alias on the union of their targets.
+			let on = match r.krate.as_str() {
+				"bytes" => api.all(),
+				krate => On((api.targets.iter().enumerate())
+					.filter(|(_, target)| r.targets.contains(target))
+					.fold(foreign_on(krate), |on, (i, _)| on | 1 << i)),
+			};
+			dependency_on(line, on);
 		}
 		let targeted: String = (targeted.into_iter())
 			.map(|(target, lines)| format!("[target.{target:?}.dependencies]\n{lines}\n"))
@@ -797,7 +815,7 @@ impl Crate<'_> {
 			true => "",
 			false => "bytes = \"1\"\n",
 		};
-		let dependencies = format!("{dependencies}{foreign}{every}{own}");
+		let dependencies = format!("{dependencies}{every}{own}");
 		// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
 		// though no older than its runtime needs; cargo checks the value's form.
 		let rust_version = match std::env::var("CARGO_PKG_RUST_VERSION") {

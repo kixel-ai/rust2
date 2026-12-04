@@ -1870,7 +1870,7 @@ impl<'tcx> Collector<'tcx> {
 			let mut changed = false;
 			for site in self.instances.clone() {
 				if !matches!(self.decls.get(&site.key), Some(Decl::Refused(_)) | None)
-					&& let Err(why) = self.args(&site)
+					&& let Err(why) = self.args(site.args, site.explicit)
 				{
 					self.decls.insert(site.key, Decl::Refused(why));
 					changed = true;
@@ -2361,8 +2361,8 @@ impl<'tcx> Collector<'tcx> {
 
 	/// The arguments an instance is named by, each type of which must export as a value or
 	/// a handle: Rust fills in the defaults after them, which may be any type.
-	fn args(&self, site: &Site<'tcx>) -> Result<Vec<Type>, Why> {
-		(Self::shown_args(site.args, site.explicit).into_iter())
+	fn args(&self, args: ty::GenericArgs<'tcx>, explicit: usize) -> Result<Vec<Type>, Why> {
+		(Self::shown_args(args, explicit).into_iter())
 			.map(|arg| match arg.kind() {
 				GenericArgKind::Const(ct) => self.const_arg(ct).map(Type::Const),
 				_ => self.arg(arg.expect_ty()),
@@ -2669,7 +2669,7 @@ impl<'tcx> Collector<'tcx> {
 					self.api.callbacks[index].methods = self.callback(def_id, &path).expect("settled");
 					continue;
 				}
-				let args = self.args(&site).expect("settled");
+				let args = self.args(site.args, site.explicit).expect("settled");
 				match decl {
 					Some(Decl::Record(index)) => {
 						if kind == DefKind::Struct {
@@ -4382,6 +4382,10 @@ impl<'tcx> Collector<'tcx> {
 			_ => None,
 		};
 		let mapped_return = || {
+			// Advancing a mutable iterator reference must advance its source in place.
+			if mutable_cursor.is_some() {
+				return false;
+			}
 			if matches!(
 				declared.kind(),
 				ty::Alias(
@@ -4394,14 +4398,11 @@ impl<'tcx> Collector<'tcx> {
 			) {
 				return false;
 			}
-			// Resolve named types in the ordinary discovery pass before falling back to a handle.
-			let Ok(mapped) = self.ret(ok_ty) else {
+			let Ok(mapped) = self.probe(|| self.ret(ok_ty)) else {
+				let carried = exclusive.filter(|_| cursor == declared);
+				self.reach_iterator(cursor, signature, carried);
 				return false;
 			};
-			// Advancing a mutable iterator reference must advance its source in place.
-			if mutable_cursor.is_some() {
-				return false;
-			}
 			// Only a direct object return can carry the receiver's exclusive loan.
 			let carried = exclusive.filter(|_| matches!(mapped, Type::Object(_)));
 			self.lifetimes(signature)
@@ -6436,6 +6437,26 @@ impl<'tcx> Collector<'tcx> {
 		match ty.kind() {
 			ty::Tuple(list) if !list.is_empty() => self.tuple(ty, Pos::Return),
 			_ => self.ty(ty, Pos::Return),
+		}
+	}
+
+	/// Discover a named iterator that can cross without a generated handle for its loans.
+	fn reach_iterator(&self, cursor: Ty<'tcx>, signature: Ty<'tcx>, exclusive: Option<ty::Region<'tcx>>) {
+		let ty::Adt(adt, args) = cursor.kind() else { return };
+		let did = adt.did();
+		if self.decl(did, *args).is_some()
+			|| signature
+				.walk()
+				.filter_map(|arg| arg.as_region())
+				.any(|r| !r.is_static() && Some(r) != exclusive)
+		{
+			return;
+		}
+		let explicit = self.explicit(did, *args);
+		// A refused type argument must not turn a valid lazy return into an error.
+		if self.probe(|| self.args(*args, explicit)).is_ok() {
+			// Ordinary return mapping schedules reachable types for the next pass.
+			let _ = self.ret(cursor);
 		}
 	}
 
