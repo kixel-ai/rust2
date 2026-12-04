@@ -35,3 +35,30 @@ pub fn commit(dir: &Path, rev: &str) -> Result<String> {
 		.with_context(|| format!("{rev} names no commit"))?;
 	Ok(sha.trim().to_string())
 }
+
+/// Whether the repository has commit `ancestor` and it is in `commit`'s history.
+pub fn is_ancestor(dir: &Path, ancestor: &str, commit: &str) -> Result<bool> {
+	let run = |args: &[&str]| {
+		Command::new("git")
+			.arg("-C")
+			.arg(dir)
+			.args(args)
+			.output()
+			.context("running git")
+	};
+	if !run(&["cat-file", "-e", &format!("{ancestor}^{{commit}}")])?
+		.status
+		.success()
+	{
+		return Ok(false);
+	}
+	let output = run(&["merge-base", "--is-ancestor", ancestor, commit])?;
+	match output.status.code() {
+		Some(0) => Ok(true),
+		Some(1) => Ok(false),
+		_ => anyhow::bail!(
+			"git merge-base --is-ancestor {ancestor} {commit} failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		),
+	}
+}

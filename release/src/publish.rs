@@ -41,6 +41,8 @@ struct Step<'a> {
 	entries: Vec<Entry>,
 	upload: bool,
 	push_tag: bool,
+	/// Whether the checkout lacks the tag, which it then fetches from `origin`.
+	fetch_tag: bool,
 }
 
 /// Publish every crate at the release commit whose version is not yet uploaded, tagged on that
@@ -112,11 +114,19 @@ pub fn publish(options: Options) -> Result<()> {
 					from.as_deref().unwrap_or("a tree no commit identifies")
 				),
 				Some(from) => match tagged {
-					None => bail!(
+					// Another batch's, still to finish, when it came before this one.
+					None if git::is_ancestor(&root, &from, &commit)? => bail!(
 						"{} {} is on the index but untagged, and was published from {from}, not {commit}: publish --commit {from}",
 						krate.name,
 						krate.version
 					),
+					None => {
+						eprintln!(
+							"warning: {} {} is on the index but untagged, and was published from {from}, which is not in {commit}'s history; tag it by hand",
+							krate.name, krate.version
+						);
+						false
+					}
 					Some(sha) if *sha == commit => {
 						bail!("tag {tag} points at the release commit {commit}, but {tag} was published from {from}")
 					}
@@ -141,9 +151,23 @@ pub fn publish(options: Options) -> Result<()> {
 		{
 			bail!("tag {tag} points at {sha}, not the release commit {commit} that {tag} is published from");
 		}
+		// The checkout gets the tag too, so planning there finds this release. A stale local tag
+		// refuses here, before any upload, which can't be undone.
+		let fetch_tag = match git(
+			&root,
+			&["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}^{{commit}}")],
+		) {
+			Ok(local) if local.trim() == commit => false,
+			Ok(local) => bail!(
+				"local tag {tag} points at {}, not the release commit {commit}",
+				local.trim()
+			),
+			Err(_) => true,
+		};
 		steps.push(Step {
 			upload: uploaded.is_none(),
 			push_tag: !tags.contains_key(&tag),
+			fetch_tag,
 			krate,
 			tag,
 			entries,
@@ -207,35 +231,18 @@ pub fn publish(options: Options) -> Result<()> {
 			push_tag(&root, &step.tag, &commit)?;
 			eprintln!("tagged {} at {commit}", step.tag);
 		}
-		// The checkout gets the tag too, so planning there finds this release.
-		match git(
-			&root,
-			&[
-				"rev-parse",
-				"-q",
-				"--verify",
-				&format!("refs/tags/{}^{{commit}}", step.tag),
-			],
-		) {
-			Ok(local) if local.trim() == commit => {}
-			Ok(local) => bail!(
-				"local tag {} points at {}, not the release commit {commit}",
-				step.tag,
-				local.trim()
-			),
-			Err(_) => {
-				git(
-					&root,
-					&[
-						"fetch",
-						"--quiet",
-						"--no-tags",
-						"origin",
-						&format!("refs/tags/{0}:refs/tags/{0}", step.tag),
-					],
-				)
-				.with_context(|| format!("fetching tag {}", step.tag))?;
-			}
+		if step.fetch_tag {
+			git(
+				&root,
+				&[
+					"fetch",
+					"--quiet",
+					"--no-tags",
+					"origin",
+					&format!("refs/tags/{0}:refs/tags/{0}", step.tag),
+				],
+			)
+			.with_context(|| format!("fetching tag {}", step.tag))?;
 		}
 		if !github.release_exists(&step.tag)? {
 			// Notes span the crate's own previous release, not whichever crate released last.
@@ -247,7 +254,7 @@ pub fn publish(options: Options) -> Result<()> {
 				.filter(|(_, t)| tags.contains_key(t))
 				.max()
 				.map(|(_, t)| t);
-			github.create_release(&step.tag, previous.as_deref(), notes.as_deref())?;
+			github.create_release(&step.tag, &step.krate.version, previous.as_deref(), notes.as_deref())?;
 			eprintln!("released {}", step.tag);
 		}
 	}
@@ -597,9 +604,16 @@ impl GitHub {
 	}
 
 	/// A release of `tag`, its notes `notes` then GitHub's generated ones since `previous`.
-	fn create_release(&self, tag: &str, previous: Option<&str>, notes: Option<&str>) -> Result<()> {
+	fn create_release(&self, tag: &str, version: &Version, previous: Option<&str>, notes: Option<&str>) -> Result<()> {
 		let mut body = notes.unwrap_or_default().trim_end().to_string();
-		let mut request = json!({"tag_name": tag, "name": tag});
+		// One crate's release never takes the repository's Latest badge, which a batch would
+		// otherwise hand to whichever crate released last.
+		let mut request = json!({
+			"tag_name": tag,
+			"name": tag,
+			"prerelease": !version.pre.is_empty(),
+			"make_latest": "false",
+		});
 		if let Some(previous) = previous {
 			let what = format!("generating notes for {tag}");
 			let (status, generated) = self.post(

@@ -594,6 +594,39 @@ fn a_dirty_tree_or_pending_operation_is_refused() {
 	let err = fixture.bump().unwrap_err();
 	assert!(err.contains("a merge is in progress"), "{err}");
 	assert!(!fixture.read("alpha/Cargo.toml").contains("0.1.1"));
+
+	// A cherry-pick sequence whose conflict was committed by hand: no `CHERRY_PICK_HEAD`, a
+	// clean tree, and picks still queued.
+	let fixture = hooked("true");
+	fixture.git(&["checkout", "-q", "-b", "side", "HEAD~1"]);
+	fixture.edit("docs.txt", "side\n");
+	fixture.commit("docs: side");
+	fixture.edit("notes.txt", "queued\n");
+	fixture.commit("docs: queued");
+	fixture.git(&["checkout", "-q", "main"]);
+	fixture.edit("docs.txt", "main\n");
+	fixture.commit("docs: main");
+	let picked = Command::new("git")
+		.current_dir(&fixture.root)
+		.args(["cherry-pick", "side~1", "side"])
+		.output()
+		.unwrap();
+	assert!(!picked.status.success());
+	fixture.edit("docs.txt", "resolved\n");
+	fixture.git(&["add", "docs.txt"]);
+	fixture.git(&["commit", "-q", "--no-edit"]);
+	assert_eq!(fixture.status(), "");
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("a cherry-pick or revert sequence is in progress"), "{err}");
+
+	// `--locked` needs a committed lockfile.
+	let fixture = hooked("true");
+	fixture.edit(".gitignore", "/target\nCargo.lock\n");
+	fixture.git(&["rm", "-q", "--cached", "Cargo.lock"]);
+	fixture.commit("chore: ignore the lockfile");
+	let err = fixture.bump().unwrap_err();
+	assert!(err.contains("no committed Cargo.lock"), "{err}");
+	assert!(!fixture.read("alpha/Cargo.toml").contains("0.1.1"));
 }
 
 /// A registry serving the fixture's index and archives over HTTP, accepting `cargo publish`,
@@ -872,7 +905,13 @@ fn publishes_in_dependency_order_tagging_only_after_the_index_shows_each() {
 	);
 	assert_eq!(
 		mock.state.lock().unwrap().releases["alpha-v0.1.0"],
-		json!({"tag_name": "alpha-v0.1.0", "name": "alpha-v0.1.0", "generate_release_notes": true})
+		json!({
+			"tag_name": "alpha-v0.1.0",
+			"name": "alpha-v0.1.0",
+			"prerelease": false,
+			"make_latest": "false",
+			"generate_release_notes": true,
+		})
 	);
 
 	// A patch release goes through Trusted Publishing alone, each token revoked after its upload.
@@ -1036,4 +1075,58 @@ fn refuses_a_release_tag_on_another_commit() {
 	);
 	assert_eq!(mock.uploads(), 0);
 	assert_eq!(fixture.events(), Vec::<String>::new());
+}
+
+#[test]
+fn a_stale_local_tag_refuses_before_any_upload() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	let first = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+	fixture.edit("gamma/src/lib.rs", "pub fn f() { let _ = 3; }\n");
+	let head = fixture.commit("fix(gamma): later");
+	// gamma publishes last, so a check at its turn would follow alpha's and beta's uploads.
+	fixture.git(&["tag", "gamma-v0.1.0", &first]);
+	let err = mock
+		.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
+		.unwrap_err();
+	assert!(
+		err.contains(&format!(
+			"local tag gamma-v0.1.0 points at {first}, not the release commit {head}"
+		)),
+		"{err}"
+	);
+	assert_eq!(mock.uploads(), 0);
+	assert_eq!(fixture.events(), Vec::<String>::new());
+}
+
+#[test]
+fn skips_an_untagged_version_from_outside_the_release_history() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	let main = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+	// A side branch publishes everything; gamma's tag never lands.
+	fixture.git(&["checkout", "-q", "-b", "side"]);
+	fixture.edit("internal/src/lib.rs", "pub fn side() {}\n");
+	let side = fixture.commit("chore: side");
+	write(&fixture.reject, "gamma\n");
+	mock.publish(&fixture, &[], &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)])
+		.unwrap_err();
+	write(&fixture.reject, "");
+	assert!(fixture.listed("gamma").contains("0.1.0"));
+	fixture.git(&["checkout", "-q", "main"]);
+	assert_eq!(fixture.git(&["rev-parse", "HEAD"]).trim(), main);
+
+	// From main, side is no ancestor, so gamma is skipped rather than blocking the run.
+	let uploads = mock.uploads();
+	write(&fixture.log, "");
+	mock.publish(&fixture, &[], &[]).unwrap();
+	assert_eq!(fixture.events(), Vec::<String>::new());
+	assert_eq!(mock.uploads(), uploads);
+
+	// From a later commit on side, it is still this history's unfinished batch.
+	fixture.git(&["checkout", "-q", "side"]);
+	fixture.edit("internal/src/lib.rs", "pub fn later() {}\n");
+	fixture.commit("chore: later");
+	let err = mock.publish(&fixture, &[], &[]).unwrap_err();
+	assert!(err.contains(&format!("publish --commit {side}")), "{err}");
 }

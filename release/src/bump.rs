@@ -22,6 +22,14 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	let workspace = Workspace::load(manifest)?;
 	let root = git::toplevel(&workspace.root)?;
 	ensure_clean(&root)?;
+	// `bump` and `publish` run Cargo with `--locked`, which a lockfile git doesn't hold can't
+	// satisfy in a fresh checkout.
+	git::git(&workspace.root, &["ls-files", "--error-unmatch", "Cargo.lock"]).with_context(|| {
+		format!(
+			"{} has no committed Cargo.lock, which bump and publish need",
+			workspace.root.display()
+		)
+	})?;
 	let plan = plan::plan(manifest, index)?;
 	let mut bumps = Bumps::new();
 	let mut release = Vec::new();
@@ -39,7 +47,7 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	}
 	apply(&workspace, &mut bumps, &release).with_context(|| {
 		format!(
-			"bump failed and left the tree as it is; to restore it, run `git reset --hard && git clean -fd` in {}",
+			"bump failed and left the tree as it is in {}: inspect it and keep any local data the hook moved, then restore it with `git reset --hard && git clean -fd`",
 			root.display()
 		)
 	})?;
@@ -294,7 +302,7 @@ fn lock_entries(text: &str) -> Result<BTreeSet<LockEntry>> {
 }
 
 /// Refuse a repository with anything to commit or a git operation in progress, so a failed
-/// bump's tree is the bump's alone and `git reset --hard && git clean -fd` restores it.
+/// bump's changes are the bump's and its hook's alone.
 fn ensure_clean(root: &Path) -> Result<()> {
 	for (state, operation) in [
 		("MERGE_HEAD", "merge"),
@@ -302,6 +310,8 @@ fn ensure_clean(root: &Path) -> Result<()> {
 		("REVERT_HEAD", "revert"),
 		("rebase-merge", "rebase"),
 		("rebase-apply", "rebase"),
+		// A multi-commit cherry-pick or revert, even once a conflict is committed by hand.
+		("sequencer", "cherry-pick or revert sequence"),
 	] {
 		let path = root.join(git::git(root, &["rev-parse", "--git-path", state])?.trim());
 		ensure!(
