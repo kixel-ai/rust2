@@ -460,7 +460,9 @@ each language, published once by rust2, so two exports in one program share it: 
   (`package.py std --published`), since its publish may still be queued, or have failed.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C and Python consumers install the package
-  `package.py std` writes beside the export's, the export writes the runtime's headers
+  `package.py std` writes beside the export's, the Dart consumers override `rust2_std` with the
+  package `package.py std` writes, rust2's own Dart tests import it from
+  [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), and the export writes the runtime's headers
   under `include/rust2/` for rust2's tests and for the packages that carry them until their
   language has a std package (Swift, Go, React Native), and writes `rust2_std` beside its
   Python module for rust2's tests. rust2's C# tests compile `runtime/std.cs` as the package
@@ -496,6 +498,7 @@ compiles it:
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
 | C# | `Rust2.Std`: the assembly of `std.cs` for .NET 10 and for .NET Standard 2.1, Unity's | `Rust2.Std.<version>.nupkg` on nuget.org, by trusted publishing |
+| Dart | `rust2_std`: `package:rust2_std/rust2_std.dart`, the types an app uses, and `ffi.dart`, the C layouts and conversions a binding uses | pub.dev, from the tag `rust2-std-dart-v<version>`, which `std.yml` pushes and [`std-pub.yml`](/.github/workflows/std-pub.yml) publishes from, as pub.dev takes a package by OIDC only from a run on a tag |
 | TypeScript (web, Node, React Native) | `@rust2/std`: `std.js` and `std.d.ts` | npm |
 | Python | `rust2_std`, a typed pure package of `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, which each export's extension takes and returns | the PyPI project `rust2-std`, as `rust2_std-<version>-py3-none-any.whl` |
 

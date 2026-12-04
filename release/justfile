@@ -1,6 +1,6 @@
 #!/usr/bin/env just --justfile
 #
-# rust2-release, the workspace release planner, invoked from the repo root as `just release <recipe>`. Its own workspace
+# rust2-release, the workspace releaser, invoked from the repo root as `just release <recipe>`. Its own workspace
 # on the repo's stable toolchain.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -11,7 +11,7 @@ clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(require("
 default:
     @just --list
 
-# Lint and format-check the planner.
+# Lint and format-check the releaser.
 check:
     cargo clippy --locked --all-targets -- -D warnings
     just lint

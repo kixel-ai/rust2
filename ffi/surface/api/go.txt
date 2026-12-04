@@ -1430,6 +1430,7 @@ func (self *Meter) Add(n uint64) (uint64, error)
 func (self *Meter) Close() error
 func (self *Meter) Count() (uint64, error)
 func (self *Meter) Reset() error
+func (self *Meter) SumLater(ctx context.Context, other_ *Meter) (uint64, error)
 type Meters struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2026,6 +2027,7 @@ func NewTallies() *Tallies
 func TalliesDefault() *Tallies
 func (self *Tallies) Close() error
 func (self *Tallies) First() (*Tally, error)
+func (self *Tallies) Meters() (*Meters, error)
 type Tally struct {
 	Handle_ *p_rt.Handle_
 }
