@@ -1840,7 +1840,12 @@ throws aborts, naming the call. The runtime every file includes is
   Rust future and throws `OperationCanceledException`; a token already cancelled cancels one
   that pends, not one ready at once. A wake polls again on the caller's
   `SynchronizationContext`, or the thread pool without one, never inline in Rust's wake. A
-  stream is `IAsyncEnumerable`.
+  stream is `IAsyncEnumerable`. A future the caller implements is a
+  `Func<CancellationToken, Task>`, whose token Rust's drop cancels. Where Rust passes its
+  output through, the call is generic, `Within<TOutput>(..., Func<CancellationToken,
+  Task<TOutput>>)` returning `ValueTask<TOutput>`: the payload holds the finished task, and
+  the call returns its output or rethrows its exception, while the timeout's own error
+  throws as any Rust error does. A payload from another export or binding aborts.
 - **Threads**: a value that is not `Send` throws when used on another thread than the one
   that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
   so a wake on any thread polls it; one a value's method makes stays on that value's thread,

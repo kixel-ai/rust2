@@ -134,6 +134,9 @@ static partial class Script
 			case "futures":
 				Futures().GetAwaiter().GetResult();
 				break;
+			case "payloads":
+				Payloads().GetAwaiter().GetResult();
+				break;
 			case string which:
 				Fail(which);
 				break;
@@ -725,6 +728,130 @@ static partial class Script
 
 	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll
 	/// polls again.
+	/// An input task named `name`, which says when Rust frees it, as `fixtures/api/examples/payloads.rs`'s
+	/// `Countdown` says when it drops: Rust's free cancels its token, which runs the
+	/// registration on Rust's thread, before the call it fed completes. `dropped` completes then too.
+	sealed class Countdown
+	{
+		readonly string name;
+		readonly TaskCompletionSource<bool> dropped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		internal Countdown(string name) => this.name = name;
+
+		/// The task of `body`, its token watched from its start.
+		internal Func<CancellationToken, Task<T>> Of<T>(Func<CancellationToken, Task<T>> body) => token =>
+		{
+			token.Register(() =>
+			{
+				Console.WriteLine("drop " + name);
+				dropped.SetResult(true);
+			});
+			return body(token);
+		};
+
+		/// Waits until Rust freed it, which a task Rust freed before it started reaches only
+		/// once the thread pool runs it.
+		internal Task Dropped() => Bounded(dropped.Task);
+	}
+
+	/// `error`, a deadline's, as the native transcript names it.
+	static string Deadline(Exception error)
+	{
+		Check(error is api.ErrorException e && e.Error is api.Error.Overflow, "within fails only by its deadline: " + error);
+		return "timeout";
+	}
+
+	/// What `within` and its kin make of tasks C# implements: each line as
+	/// `fixtures/api/examples/payloads.rs` prints it natively.
+	static async Task Payloads()
+	{
+		// The call polls twice before any wake, its start's poll and one with its waker, and a
+		// task already done may still pend in both, as the thread pool runs it: so each input
+		// that ends has two pending polls to spare, where the native one may have fewer.
+		var value = new Countdown("value");
+		try
+		{
+			Console.WriteLine("value ok " + await api.Lib.Within(3, value.Of(async _ => { await Task.Yield(); return 7u; })));
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("value " + Deadline(e));
+		}
+		// Pending at the first poll, with no poll to spare: its free may run before it starts.
+		var late = new Countdown("late");
+		try
+		{
+			var got = await api.Lib.Within(0, late.Of(async token => { await Task.Delay(System.Threading.Timeout.Infinite, token); return 1u; }));
+			await late.Dropped();
+			Console.WriteLine("late ok " + got);
+		}
+		catch (Exception e)
+		{
+			await late.Dropped();
+			Console.WriteLine("late " + Deadline(e));
+		}
+		var text = new Countdown("text");
+		try
+		{
+			Console.WriteLine("text ok " + await api.Lib.Within(2, text.Of(async _ => { await Task.Yield(); return "moved"; })));
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("text " + Deadline(e));
+		}
+		var unit = new Countdown("unit");
+		try
+		{
+			await api.Lib.Within(2, unit.Of(_ => Task.FromResult(new ValueTuple())));
+			Console.WriteLine("unit ok");
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("unit " + Deadline(e));
+		}
+		var awaited = new Countdown("awaited");
+		Console.WriteLine("awaited ok " + await api.Lib.Awaited(awaited.Of(async _ => { await Task.Yield(); return 9u; })));
+		var awaitedUnit = new Countdown("awaited unit");
+		await api.Lib.Awaited(awaitedUnit.Of(async _ => { await Task.Yield(); return new ValueTuple(); }));
+		Console.WriteLine("awaited unit ok");
+		// A binding's own task as the input, of a task C# implements.
+		var nested = new Countdown("nested");
+		Console.WriteLine("nested ok " + await api.Lib.Awaited(token => api.Lib.Awaited(nested.Of(async _ => { await Task.Yield(); return 4u; }), token).AsTask()));
+		var sent = new Countdown("sent");
+		Console.WriteLine("sent ok " + await api.Lib.AwaitedSend(sent.Of(async _ => { await Task.Yield(); return 6u; })));
+		var first = new Countdown("first");
+		var second = new Countdown("second");
+		Console.WriteLine("both ok " + await api.Lib.Both(first.Of(async _ => { await Task.Yield(); return "dropped"; }), second.Of(_ => Task.FromResult(5u))));
+		// An input that throws: its own exception, apart from the deadline's, as the native
+		// input's `Err` is.
+		var failed = new Countdown("failed");
+		try
+		{
+			Console.WriteLine("failed ok " + await api.Lib.Within(3, failed.Of<uint>(async _ => { await Task.Yield(); throw new InvalidOperationException("boom"); })));
+		}
+		catch (api.ErrorException e)
+		{
+			Console.WriteLine("failed " + Deadline(e));
+		}
+		catch (InvalidOperationException e)
+		{
+			Console.WriteLine("failed error " + e.Message);
+		}
+		var got_ = new Countdown("got");
+		try
+		{
+			Console.WriteLine("got ok " + await api.Lib.Within(3, got_.Of<uint>(_ => throw new InvalidOperationException("boom"))));
+		}
+		catch (api.ErrorException e)
+		{
+			Console.WriteLine("got " + Deadline(e));
+		}
+		catch (InvalidOperationException e)
+		{
+			Console.WriteLine("got error " + e.Message);
+		}
+	}
+
 	static async Task Futures()
 	{
 		using var channel = api.Channel.New();
