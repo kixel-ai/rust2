@@ -115,6 +115,18 @@ caller-sized relink exporting only the names a bundle uses
 Each uses matched profiles and correct cold starts. The maintainer picks from the report
 whether the relink ships, as an opt-in build mode or otherwise.
 
+Decided with the maintainer on 2026-12-04, in `/quest-plan`: ✅ reframe the gate's primary
+performance comparison around realistic browser DOM/Web-API boundary pipelines
+(WebTransport -> MoQ framing/state machine -> WebCodecs -> WebGPU, tracked in
+[dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md)) rather than CPU integer
+parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries sharing
+`@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
+`rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
+
+## Related
+
+- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m2/ts-simplify/dom-boundary-bench.md) - supplies the DOM/Web-API boundary measurement the gate evaluates
+
 ## Closes
 
 - [#1280](https://github.com/kixel-ai/rust2/issues/1280)
