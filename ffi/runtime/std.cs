@@ -5,8 +5,8 @@
 // `ValueTask` completes from. It names no export's C function: a buffer frees and shares
 // through its owner's vtable, and what only an export's library can do, such as draining a
 // closing handle's calls, an object's class does. Compiled once for .NET Standard 2.1, whose
-// callbacks are kept delegates, as Unity's IL2CPP needs, and once for .NET 10, whose are
-// `UnmanagedCallersOnly` methods.
+// callbacks are kept delegates, as Unity's IL2CPP needs, and once for .NET 10, with `NET`
+// defined, whose are `UnmanagedCallersOnly` methods.
 
 #nullable enable
 #pragma warning disable CS1591, CS8500, CS0649

@@ -1083,6 +1083,30 @@ class Std(unittest.TestCase):
                          "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)
 
+    def test_the_csharp_package_is_the_assembly_for_each_framework(self):
+        version = package.std_version("csharp")
+        with tempfile.TemporaryDirectory() as tmp:
+            nupkg = package.std_csharp(Path(tmp))
+            self.assertEqual(nupkg.name, f"Rust2.Std.{version}.nupkg")
+            self.assertEqual(nupkg.read_bytes(), package.std_csharp(Path(tmp) / "again").read_bytes())
+            with zipfile.ZipFile(nupkg) as archive:
+                names = set(archive.namelist())
+                nuspec = archive.read("Rust2.Std.nuspec").decode()
+            for framework in ("net10.0", "netstandard2.1"):
+                self.assertIn(f"lib/{framework}/Rust2.Std.dll", names)
+                self.assertIn(f"lib/{framework}/Rust2.Std.xml", names)
+            self.assertLessEqual({"[Content_Types].xml", "_rels/.rels", "LICENSE-MIT", "LICENSE-APACHE"}, names)
+            self.assertIn(f"<version>{version}</version>", nuspec)
+            self.assertIn('<license type="expression">MIT OR Apache-2.0</license>', nuspec)
+            # A runtime declaring another ABI than std.h's is refused, as its package's version would lie.
+            source = Path(tmp) / "std.cs"
+            text = package.STD_FILES["csharp"]["std.cs"].read_text(encoding="utf-8")
+            abi, _ = package.std_parts("csharp", version)
+            source.write_text(text.replace(f"public static readonly uint Abi = {abi};", f"public static readonly uint Abi = {abi + 1};"))
+            with mock.patch.object(package, "STD_FILES", {**package.STD_FILES, "csharp": {"std.cs": source}}):
+                with self.assertRaisesRegex(SystemExit, f"holds std ABI {abi + 1}, and std.h {abi}"):
+                    package.std_csharp(Path(tmp) / "mismatched")
+
 
 class CArchive(unittest.TestCase):
     def test_versions_compat_and_soname(self):

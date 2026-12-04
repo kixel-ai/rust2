@@ -103,3 +103,46 @@ jobs:
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std for C and C++ $version" --latest=false \
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
+
+  # C#: the NuGet package Rust2.Std, the assembly of rust2-std's C# runtime for .NET 10 and .NET
+  # Standard 2.1, at the C# package's own version, built in the dev shell, whose .NET SDK and
+  # .NET Standard reference assemblies the tests use. nuget.org trusts this workflow in the
+  # `release` environment as the package's trusted publisher, so no key is stored: the login
+  # trades the job's OIDC token for a short-lived one, as the account named by the NUGET_USER
+  # variable, which owns the policy. nuget.org refuses a version it holds, which the push skips.
+  csharp:
+    name: Publish rust2-std for C#
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Pack
+        id: pack
+        run: |
+          nupkg=$(nix develop --command python3 -I ffi/release/package.py std --language csharp --out dist)
+          echo "nupkg=$nupkg" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate
+        id: auth
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish
+        env:
+          NUGET_API_KEY: ${{ steps.auth.outputs.NUGET_API_KEY }}
+          NUPKG: ${{ steps.pack.outputs.nupkg }}
+        run: |
+          nix develop --command dotnet nuget push "$NUPKG" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate

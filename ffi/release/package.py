@@ -1155,12 +1155,13 @@ def cps(info, files, natives):
     return json.dumps(description, indent=2) + "\n"
 
 
-# rust2-std's binding packages, the same for every export: each language's files by their path in
-# its package, from this checkout's runtime. Each language's package has its own version on the
-# std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
-# (README.md's std packages).
+# rust2-std's binding packages, the same for every export: each language's files from this
+# checkout's runtime, by their path in its package, or a compiled one's sources by name. Each
+# language's package has its own version on the std ABI's line, `0.<ABI>.<patch>`, in
+# `std.json`, and rust2 publishes each version once (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
-STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
+STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+             "csharp": {"std.cs": RUNTIME / "std.cs"}}
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 
 
@@ -1212,7 +1213,7 @@ def std_check(base=None):
         if version != previous:
             continue
         with tempfile.TemporaryDirectory() as tmp:
-            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
+            ours, theirs = std_package(language, Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
             if ours.read_bytes() != theirs.read_bytes():
                 changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
@@ -1224,12 +1225,15 @@ def std_built_at(base, language, tmp):
     """`language`'s std package as the builder at git ref `base` writes it from that tree."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    paths = ["ffi/release", *(f"ffi/runtime/{source.name}" for source in STD_FILES[language].values()), "LICENSE-APACHE",
+             "LICENSE-MIT"]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
         archive.extractall(tree, filter="data")
-    built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
+    # C's builder takes no language, which a base older than another language's package lacks.
+    chosen = [] if language == "c" else ["--language", language]
+    built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs", *chosen],
                            capture_output=True, encoding="utf-8")
     if built.returncode != 0:
         raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
@@ -1237,8 +1241,11 @@ def std_built_at(base, language, tmp):
 
 
 def archive_members(a, b):
-    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+    """Each file path below the top directory of two gzipped tarballs, or in two ZIPs, with its bytes in each."""
     def members(path):
+        if path.suffix != ".gz":
+            with zipfile.ZipFile(path) as archive:
+                return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1264,6 +1271,11 @@ def std_published(repo):
 
 
 STD_C = "rust2_std"
+
+
+def std_package(language, out):
+    """`language`'s std package, written under `out`."""
+    return {"c": std_c, "csharp": std_csharp}[language](out)
 
 
 def std_c(out):
@@ -1326,6 +1338,113 @@ unset(_{STD_C}_prefix)
         ]) + "\n", newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
+
+
+# The NuGet package of rust2-std's C# runtime, and the frameworks its assembly is built for:
+# .NET 10's, whose callbacks are `UnmanagedCallersOnly` methods, and .NET Standard 2.1's, Unity's,
+# whose are kept delegates, which IL2CPP compiles; NuGet gives each consumer the nearest.
+STD_CSHARP = "Rust2.Std"
+STD_FRAMEWORKS = {"net10.0": ".NETCoreApp10.0", "netstandard2.1": ".NETStandard2.1"}
+
+
+def std_csharp(out):
+    """The C# std package, `Rust2.Std.<version>.nupkg`: rust2-std's C# runtime, `std.cs`, as the assembly
+    `Rust2.Std` for each of `STD_FRAMEWORKS`, which every rust2 export's C# references."""
+    version = std_version("csharp")
+    abi, _ = std_parts("csharp", version)
+    source = STD_FILES["csharp"]["std.cs"]
+    declared = re.search(r"^\tpublic static readonly uint Abi = ([0-9]+);$", source.read_text(encoding="utf-8"), re.M)
+    if declared is None or int(declared.group(1)) != abi:
+        raise SystemExit(f"{source} holds std ABI {declared and declared.group(1)}, and std.h {abi}")
+    url = "https://github.com/kixel-ai/rust2"
+    description = "rust2-std's C# runtime, which every rust2 export's C# binding references"
+    entries = {}
+    with tempfile.TemporaryDirectory() as raw:
+        work = Path(raw)
+        # The assembly's version is the ABI's line alone, so a binding built against one patch
+        # binds to any other; the file's and the informational version are the package's.
+        info = work / "AssemblyInfo.cs"
+        info.write_text(f"""[assembly: System.Reflection.AssemblyVersion("0.{abi}.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("{version}.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]
+[assembly: System.Reflection.AssemblyProduct("{STD_CSHARP}")]
+[assembly: System.Reflection.AssemblyDescription("{description}")]
+""", newline="\n", encoding="utf-8")
+        shutil.copy(source, work / "std.cs")
+        for framework in STD_FRAMEWORKS:
+            dll = work / framework / f"{STD_CSHARP}.dll"
+            dll.parent.mkdir()
+            csharp_compile(framework, dll, [work / "std.cs", info], work)
+            for built in (dll, dll.with_suffix(".xml")):
+                entries[f"lib/{framework}/{built.name}"] = built.read_bytes()
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        entries[license] = (ROOT / license).read_bytes().replace(b"\r\n", b"\n")
+    groups = "".join(f'      <group targetFramework="{moniker}" />\n' for moniker in STD_FRAMEWORKS.values())
+    nuspec = f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>{STD_CSHARP}</id>
+    <version>{version}</version>
+    <authors>kixel-ai</authors>
+    <license type="expression">MIT OR Apache-2.0</license>
+    <projectUrl>{url}</projectUrl>
+    <repository type="git" url="{url}.git" />
+    <description>{description}.</description>
+    <tags>rust ffi rust2</tags>
+    <dependencies>
+{groups}    </dependencies>
+  </metadata>
+</package>
+"""
+    # What NuGet writes beside the nuspec: the package's parts' types, and the nuspec's relationship.
+    types = """<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
+  <Default Extension="nuspec" ContentType="application/octet" />
+  <Default Extension="dll" ContentType="application/octet" />
+  <Default Extension="xml" ContentType="application/octet" />
+  <Default Extension="APACHE" ContentType="application/octet" />
+  <Default Extension="MIT" ContentType="application/octet" />
+</Types>
+"""
+    rels = f"""<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Type="http://schemas.microsoft.com/packaging/2010/07/manifest" Target="/{STD_CSHARP}.nuspec" Id="R0" />
+</Relationships>
+"""
+    files = [("_rels/.rels", rels.encode()), (f"{STD_CSHARP}.nuspec", nuspec.encode()), *sorted(entries.items()),
+             ("[Content_Types].xml", types.encode())]
+    (out / "csharp").mkdir(parents=True, exist_ok=True)
+    path = out / "csharp" / f"{STD_CSHARP}.{version}.nupkg"
+    backend.write_zip(path, [(name, data, 0o644) for name, data in files], ZIP_EPOCH)
+    return path
+
+
+def csharp_compile(framework, dll, sources, root):
+    """`sources` compiled by Roslyn into `dll` for `framework`, with its XML docs, warnings as errors,
+    the same bytes from the same compiler wherever `root`, which holds them, is."""
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise SystemExit("the C# std package needs the .NET SDK's dotnet on PATH, as the dev shell puts it")
+    sdk = Path(dotnet).resolve().parent
+    def newest(pattern):
+        found = sorted(sdk.glob(pattern), key=lambda p: [int(n) for n in re.findall(r"[0-9]+", p.relative_to(sdk).as_posix())])
+        if not found:
+            raise SystemExit(f"the .NET SDK at {sdk} holds no {pattern}")
+        return found[-1]
+    csc = newest("sdk/*/Roslyn/bincore/csc.dll")
+    if framework == "net10.0":
+        refs, flags = newest("packs/Microsoft.NETCore.App.Ref/*/ref/net10.0"), ["-define:NET"]
+    else:
+        refs = os.environ.get("NETSTANDARD_REF")
+        if not refs:
+            raise SystemExit("the C# std package needs NETSTANDARD_REF, .NET Standard 2.1's reference assemblies, as the dev shell sets")
+        refs, flags = Path(refs), ["-langversion:9"]
+    run("dotnet", "exec", csc, "-nologo", "-noconfig", "-nostdlib", "-unsafe", "-nullable:enable", "-warnaserror", "-optimize",
+        "-deterministic", "-debug-", f"-pathmap:{root}=/_/", "-target:library", *flags,
+        *(f"-r:{ref}" for ref in sorted(refs.glob("*.dll"))), f"-out:{dll}", f"-doc:{dll.with_suffix('.xml')}", *sources,
+        env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"})
 
 
 def std_requirement(version):
@@ -5053,6 +5172,7 @@ def main():
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
+    p.add_argument("--language", choices=sorted(STD_FILES), default="c", help="with --out, the language whose package to write")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -5166,8 +5286,10 @@ def main():
     elif args.command == "std":
         if args.base and not args.check:
             raise SystemExit("--base goes with --check")
+        if args.language != "c" and not args.out:
+            raise SystemExit("--language goes with --out")
         if args.out:
-            print(std_c(Path(args.out)))
+            print(std_package(args.language, Path(args.out)))
         elif args.check:
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")

@@ -5061,7 +5061,8 @@ fn csharp_protocol(dir: &str, scripts: &[protocol::Script]) {
 
 /// The same C# compiled ahead of time by NativeAOT, with its trim and AOT analyzers' warnings
 /// as errors, prints the native transcript and passes its checks: `dotnet publish`, from the
-/// packs the SDK carries, so it needs no network.
+/// packs the SDK carries and the NuGet package Rust2.Std as the release builder writes it, so
+/// it needs no network.
 #[test]
 #[ignore = "slow: just ffi aot"]
 fn api_csharp_aot() {
@@ -5070,6 +5071,15 @@ fn api_csharp_aot() {
 	let script = generated("csharp", "Transcript.cs", &transcript::csharp::emit(transcript())).join("Transcript.cs");
 	let binding = api.out.join("csharp").join("api.cs");
 	let tests = manifest_dir().join("tests/api.cs");
+	let std = dir.join("std");
+	let nupkg = run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("release/package.py"))
+		.args(["std", "--language", "csharp", "--out"])
+		.arg(&std));
+	let nupkg = PathBuf::from(String::from_utf8(nupkg.stdout).unwrap().trim());
+	let name = nupkg.file_stem().unwrap().to_str().unwrap();
+	let version = name.strip_prefix("Rust2.Std.").expect("the package is Rust2.Std's");
 	// Copied beside the project, so no character of the checkout's path reaches its XML. Its
 	// restore takes the ILCompiler from the SDK's own packs, and with no audit, which asks
 	// nuget.org, it needs no network.
@@ -5085,7 +5095,8 @@ fn api_csharp_aot() {
 	step::write(
 		&dir.join("api.csproj"),
 		format!(
-			"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net10.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    <PublishAot>true</PublishAot>\n    <InvariantGlobalization>true</InvariantGlobalization>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n    <NuGetAudit>false</NuGetAudit>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n  </PropertyGroup>\n  <ItemGroup>\n{compile}  </ItemGroup>\n</Project>\n"
+			"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net10.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    <PublishAot>true</PublishAot>\n    <InvariantGlobalization>true</InvariantGlobalization>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n    <NuGetAudit>false</NuGetAudit>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n    <RestoreAdditionalProjectSources>{}</RestoreAdditionalProjectSources>\n  </PropertyGroup>\n  <ItemGroup>\n{compile}    <PackageReference Include=\"Rust2.Std\" Version=\"{version}\" />\n  </ItemGroup>\n</Project>\n",
+			nupkg.parent().unwrap().display()
 		),
 	);
 	let rid = match (std::env::consts::OS, std::env::consts::ARCH) {
@@ -5122,7 +5133,8 @@ fn api_csharp_aot() {
 }
 
 /// The api fixture's C# test as a Unity project, into `RUST2_UNITY`: `tests/unity`, with the
-/// binding, `tests/api.cs`, and its script in `Assets`, the library in `Assets/Plugins/x86_64`,
+/// binding, `tests/api.cs`, and its script in `Assets`, `Rust2.Std.dll` in `Assets/Plugins`,
+/// the library in `Assets/Plugins/x86_64`,
 /// and the native transcript beside them as `transcript.txt`, which the nightly's player
 /// built with IL2CPP must print. Linux x64 alone, the one player the nightly builds.
 #[test]
@@ -5147,6 +5159,8 @@ fn api_unity() {
 	}
 	let assets = dir.join("Assets");
 	step::copy(&api.out.join("csharp").join("api.cs"), &assets.join("api.cs"));
+	// Rust2.Std's assembly as the NuGet package holds it for .NET Standard 2.1, a managed plugin.
+	step::copy(std_dll(Dotnet::Unity), &assets.join("Plugins").join("Rust2.Std.dll"));
 	step::copy(&manifest_dir().join("tests").join("api.cs"), &assets.join("Test.cs"));
 	step::write(&assets.join("Transcript.cs"), transcript::csharp::emit(transcript()));
 	step::copy(
