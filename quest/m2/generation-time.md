@@ -1,31 +1,27 @@
-# [L] Shorten C and TypeScript edit times
+# [L] Shorten the dev C edit time
 
 ## Goal
 
-Shorten the time from a Rust edit to a working C or TypeScript caller. Measure
-each route independently under the [performance plan](/quest/README.md#plan),
-aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
+Shorten the time from a Rust edit to a working C caller of a dev build, under
+the [performance plan](/quest/README.md#plan), aiming for 100× or a worthwhile
+gain with the remaining bottleneck measured.
 
 ## Plan
 
-- **Dev C.** Profile API collection during export and the recompilation of
-  `moq-net` and its dependents in the glue build. Before the linker change,
-  export took 26.13 s and the build took 28.85 s after a body edit. After a
-  signature edit they took 23.04 s and 38.15 s. Measure both stages separately.
-  A body edit changes moq-net's metadata, which recompiles every dependent in both
-  stages. [Stage timings](/bench/generation/README.md#the-static-c-caller) ·
-  [What an edit recompiles](/bench/generation/README.md#what-an-edit-recompiles-and-the-translators-own-build)
-- **Release C.** Building the glue archive with fat LTO took 284.41 s of the
-  306.50 s body-edit route on Linux. Focus on the glue build and measure through
-  the working C caller with the consumer's release profile.
-  [Stage timings](/bench/generation/README.md#the-static-c-caller)
-- **TypeScript.** Lowering took 2.74 s after the body edit and 2.93 s after the
-  signature edit, the largest stage inside the rustc callback, measured on the
-  unoptimized rust2-ts `just ts run` builds. A release build, which the benchmark
-  now times, cut the translation's CPU time by about a fifth. Profile lowering on
-  both edits with the release build and measure the full route through the
-  TypeScript caller.
-  [Callback timings](/bench/generation/README.md#typescript-after-write-reuse)
+- **Dev C.** Once mbx gives moq's crates their own incremental state, a body
+  edit took 11 to 21 CPU s to export and 11 to 24 to build the glue, each
+  recompiling moq-net and every crate above it, since a body edit changes
+  moq-net's metadata. The glue's recompiles wait on rustc relinking instead
+  ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+  [Steady-state timings](/bench/generation/README.md#incremental-checks-under-mbx-and-the-release-glue)
+- **Collection.** Of a 10.9 CPU s export, collection took 3.8 s over 9 passes
+  that each start from nothing; after the first's 1.4 s, each repeats 0.25 to
+  0.37 s of inferring instances and defining types to reach a few more types or
+  leave out an orphan object. Carry the walk's reach, inferred instances and the
+  trait solver's answers across passes, or fold newly reached types into the
+  running pass, then measure against `--verify`'s clean exports. Most of the rest
+  is checking moq-net and the crates above it.
+  [Collection profile](/bench/generation/README.md#the-exports-collection)
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
 output with clean output and each edited caller's result with native Rust.
