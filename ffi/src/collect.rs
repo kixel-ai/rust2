@@ -4412,7 +4412,7 @@ impl<'tcx> Collector<'tcx> {
 		if iterator
 			&& let Some(inner) = mutable_cursor
 			&& let ty::Adt(adt, args) = inner.kind()
-			&& matches!(self.decl(adt.did(), *args), Some(Decl::Object(i)) if !self.api.objects[i].foreign)
+			&& matches!(self.decl(adt.did(), *args), Some(Decl::Object(i)) if !self.api.objects[*i].foreign)
 		{
 			errs.push(why("mutable reference to an exported iterator", cursor.to_string()));
 		}

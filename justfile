@@ -14,6 +14,9 @@ mod go 'go/justfile'
 # The model checker, its own workspace on the repo's stable toolchain: `just kla <recipe>`.
 mod kla 'kla/justfile'
 
+# The workspace release planner, its own workspace on the repo's stable toolchain: `just release <recipe>`.
+mod release 'release/justfile'
+
 # The drivers' shared front end, its own workspace on the TypeScript driver's nightly: `just driver <recipe>`.
 mod driver 'driver/justfile'
 
@@ -55,3 +58,4 @@ fix:
     just go fix
     just driver fix
     just kla fix
+    just release fix

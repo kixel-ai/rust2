@@ -1113,6 +1113,10 @@ class StepWords internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun next(): kotlin.String?
 	fun collect(): kotlin.collections.List<kotlin.String>
 }
+class StepGuards internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("remaining") fun remaining(): kotlin.ULong
+}
 class StepCursor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
@@ -1381,6 +1385,7 @@ class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	@kotlin.jvm.JvmName("bump") fun bump(): kotlin.UInt
+	fun bumpOnce(): api.TallyBumpOnceIterator
 	@kotlin.jvm.JvmName("bumpLater") suspend fun bumpLater(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tally
@@ -1470,11 +1475,7 @@ class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 }
 class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.JvmName("visit") fun visit(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
-	@kotlin.jvm.JvmName("visitReady") suspend fun visitReady(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
 	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
-	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
-	fun view(): api.StepView
 	fun filtered(): api.StepsFilteredIterator
 	fun cursor(): api.StepCursor
 	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
@@ -1482,34 +1483,17 @@ class Steps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun stored(): api.StepsStoredIterator
 	fun boxedStored(): api.StepsBoxedStoredIterator
 	fun words(words: kotlin.collections.List<kotlin.String>): api.StepWords
+	fun guards(): api.StepGuards
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Steps
 		@kotlin.jvm.JvmStatic fun withLent(visit: (api.Steps) -> kotlin.Boolean): kotlin.Boolean
 	}
 }
-class StepView internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
-	fun threads(): api.StepViewThreadsIterator
-	@kotlin.jvm.JvmName("visitLater") suspend fun visitLater(before: (kotlin.ULong) -> kotlin.UInt, after: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.StepView
-	}
-}
 class LocalSteps internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
-	@kotlin.jvm.JvmName("visit") fun visit(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
-	@kotlin.jvm.JvmName("visitReady") suspend fun visitReady(visit: (kotlin.ULong) -> kotlin.UInt): kotlin.UInt
-	@kotlin.jvm.JvmName("pulls") fun pulls(): kotlin.UInt
-	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
-	fun view(): api.StepView
-	fun filtered(): api.LocalStepsFilteredIterator
-	fun cursor(): api.StepCursor
-	@kotlin.jvm.JvmName("trace") fun trace(): kotlin.UInt
-	@kotlin.jvm.JvmName("store") fun store(left: kotlin.UInt)
-	fun stored(): api.LocalStepsStoredIterator
-	fun boxedStored(): api.LocalStepsBoxedStoredIterator
-	fun words(words: kotlin.collections.List<kotlin.String>): api.StepWords
+	@kotlin.jvm.JvmName("bump") fun bump(): kotlin.UInt
+	fun bumpOnce(): api.LocalStepsBumpOnceIterator
+	@kotlin.jvm.JvmName("bumpLater") suspend fun bumpLater(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.LocalSteps
 	}
@@ -1752,6 +1736,11 @@ class TrailDrainIterator internal constructor(raw: Long, lent: Boolean = false) 
 	fun next(): api.Label?
 	fun collect(): kotlin.collections.List<api.Label>
 }
+class TallyBumpOnceIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
+	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
+}
 class StepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
@@ -1767,22 +1756,7 @@ class StepsBoxedStoredIterator internal constructor(raw: Long, lent: Boolean = f
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
 }
-class StepViewThreadsIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("next") fun next(): kotlin.ULong?
-	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.ULongArray
-}
-class LocalStepsFilteredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
-	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
-}
-class LocalStepsStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
-	override fun close()
-	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
-	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray
-}
-class LocalStepsBoxedStoredIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class LocalStepsBumpOnceIterator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("next") fun next(): kotlin.UInt?
 	@kotlin.jvm.JvmName("collect") fun collect(): kotlin.UIntArray

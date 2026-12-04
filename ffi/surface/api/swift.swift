@@ -1222,6 +1222,9 @@ public struct StepWords: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.String?
 	@inlinable public consuming func collect() throws -> [Swift.String]
 }
+public struct StepGuards: ~Copyable, @unchecked Sendable {
+	@inlinable public func remaining() throws -> Swift.UInt
+}
 public struct StepCursor: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
@@ -1430,6 +1433,7 @@ public struct Tally: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Tally
 	@inlinable public static func new() -> Tally
 	@inlinable public func bump() throws -> Swift.UInt32
+	@inlinable public mutating func bumpOnce() throws -> TallyBumpOnceIterator
 	@inlinable nonisolated(nonsending) public func bumpLater() async throws -> Swift.UInt32
 }
 public struct Tallies: ~Copyable, @unchecked Sendable {
@@ -1498,11 +1502,7 @@ public struct Stack: ~Copyable, @unchecked Sendable {
 public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Steps
 	@inlinable public static func withLent(_ visit: @Sendable (inout Steps) -> Swift.Bool) -> Swift.Bool
-	@inlinable public func visit(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) throws -> Swift.UInt32
-	@inlinable nonisolated(nonsending) public func visitReady(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) async throws -> Swift.UInt32
 	@inlinable public func pulls() throws -> Swift.UInt32
-	@inlinable public func threadNumber() throws -> Swift.UInt64
-	@inlinable public func view() throws -> StepView
 	@inlinable public func filtered() throws -> StepsFilteredIterator
 	@inlinable public mutating func cursor() throws -> StepCursor
 	@inlinable public func trace() throws -> Swift.UInt32
@@ -1510,27 +1510,13 @@ public struct Steps: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func stored() throws -> StepsStoredIterator
 	@inlinable public mutating func boxedStored() throws -> StepsBoxedStoredIterator
 	@inlinable public mutating func words(_ words: [Swift.String]) throws -> StepWords
-}
-public struct StepView: ~Copyable, @unchecked Sendable {
-	@inlinable public static func `default`() -> StepView
-	@inlinable public func threadNumber() throws -> Swift.UInt64
-	@inlinable public func threads() throws -> StepViewThreadsIterator
-	@inlinable nonisolated(nonsending) public func visitLater(_ before: @escaping @Sendable (Swift.UInt64) -> Swift.UInt32, _ after: @escaping @Sendable (Swift.UInt64) -> Swift.UInt32) async throws -> Swift.UInt32
+	@inlinable public mutating func guards() throws -> StepGuards
 }
 public struct LocalSteps: ~Copyable {
 	@inlinable public static func `default`() -> LocalSteps
-	@inlinable public func visit(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) throws -> Swift.UInt32
-	@inlinable nonisolated(nonsending) public func visitReady(_ visit: @Sendable (Swift.UInt64) -> Swift.UInt32) async throws -> Swift.UInt32
-	@inlinable public func pulls() throws -> Swift.UInt32
-	@inlinable public func threadNumber() throws -> Swift.UInt64
-	@inlinable public func view() throws -> StepView
-	@inlinable public func filtered() throws -> LocalStepsFilteredIterator
-	@inlinable public mutating func cursor() throws -> StepCursor
-	@inlinable public func trace() throws -> Swift.UInt32
-	@inlinable public mutating func store(_ left: Swift.UInt32) throws
-	@inlinable public mutating func stored() throws -> LocalStepsStoredIterator
-	@inlinable public mutating func boxedStored() throws -> LocalStepsBoxedStoredIterator
-	@inlinable public mutating func words(_ words: [Swift.String]) throws -> StepWords
+	@inlinable public func bump() throws -> Swift.UInt32
+	@inlinable public mutating func bumpOnce() throws -> LocalStepsBumpOnceIterator
+	@inlinable nonisolated(nonsending) public func bumpLater() async throws -> Swift.UInt32
 }
 public final class Refusal: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
@@ -1731,7 +1717,11 @@ public struct TrailDrainIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Label?
 	@inlinable public consuming func collect() throws -> [Label]
 }
-public struct StepsFilteredIterator: ~Copyable {
+public struct TallyBumpOnceIterator: ~Copyable {
+	@inlinable public mutating func next() throws -> Swift.UInt32?
+	@inlinable public consuming func collect() throws -> [Swift.UInt32]
+}
+public struct StepsFilteredIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }
@@ -1743,19 +1733,7 @@ public struct StepsBoxedStoredIterator: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }
-public struct StepViewThreadsIterator: ~Copyable {
-	@inlinable public mutating func next() throws -> Swift.UInt64?
-	@inlinable public consuming func collect() throws -> [Swift.UInt64]
-}
-public struct LocalStepsFilteredIterator: ~Copyable {
-	@inlinable public mutating func next() throws -> Swift.UInt32?
-	@inlinable public consuming func collect() throws -> [Swift.UInt32]
-}
-public struct LocalStepsStoredIterator: ~Copyable {
-	@inlinable public mutating func next() throws -> Swift.UInt32?
-	@inlinable public consuming func collect() throws -> [Swift.UInt32]
-}
-public struct LocalStepsBoxedStoredIterator: ~Copyable {
+public struct LocalStepsBumpOnceIterator: ~Copyable {
 	@inlinable public mutating func next() throws -> Swift.UInt32?
 	@inlinable public consuming func collect() throws -> [Swift.UInt32]
 }

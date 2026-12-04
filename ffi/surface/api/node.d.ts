@@ -1043,45 +1043,19 @@ export { default$ as default, new$ as new };
 
 // LocalSteps.ts
 import * as rt from "./rt.ts";
-import type { LocalStepsBoxedStoredIterator } from "./LocalStepsBoxedStoredIterator.ts";
-import type { LocalStepsFilteredIterator } from "./LocalStepsFilteredIterator.ts";
-import type { LocalStepsStoredIterator } from "./LocalStepsStoredIterator.ts";
-import type { StepCursor } from "./StepCursor.ts";
-import type { StepView } from "./StepView.ts";
-import type { StepWords } from "./StepWords.ts";
+import type { LocalStepsBumpOnceIterator } from "./LocalStepsBumpOnceIterator.ts";
 export type LocalSteps = rt.Handle<"LocalSteps">;
 export declare function default$(): LocalSteps;
-export declare function visit(self: LocalSteps, visit: (a0: rt.u64) => number): number;
-export declare function visitReady(self: LocalSteps, visit: (a0: rt.u64) => number): rt.Call<number>;
-export declare function pulls(self: LocalSteps): number;
-export declare function threadNumber(self: LocalSteps): rt.u64;
-export declare function view(self: LocalSteps): StepView;
-export declare function filtered(self: LocalSteps): LocalStepsFilteredIterator;
-export declare function cursor(self: LocalSteps): StepCursor;
-export declare function trace(self: LocalSteps): number;
-export declare function store(self: LocalSteps, left: number): void;
-export declare function stored(self: LocalSteps): LocalStepsStoredIterator;
-export declare function boxedStored(self: LocalSteps): LocalStepsBoxedStoredIterator;
-export declare function words(self: LocalSteps, words: string[]): StepWords;
+export declare function bump(self: LocalSteps): number;
+export declare function bumpOnce(self: LocalSteps): LocalStepsBumpOnceIterator;
+export declare function bumpLater(self: LocalSteps): rt.Call<number>;
 export { default$ as default };
 
-// LocalStepsBoxedStoredIterator.ts
+// LocalStepsBumpOnceIterator.ts
 import * as rt from "./rt.ts";
-export type LocalStepsBoxedStoredIterator = rt.Handle<"LocalStepsBoxedStoredIterator">;
-export declare function next(self: LocalStepsBoxedStoredIterator): number | undefined;
-export declare function collect(self: LocalStepsBoxedStoredIterator): Uint32Array;
-
-// LocalStepsFilteredIterator.ts
-import * as rt from "./rt.ts";
-export type LocalStepsFilteredIterator = rt.Handle<"LocalStepsFilteredIterator">;
-export declare function next(self: LocalStepsFilteredIterator): number | undefined;
-export declare function collect(self: LocalStepsFilteredIterator): Uint32Array;
-
-// LocalStepsStoredIterator.ts
-import * as rt from "./rt.ts";
-export type LocalStepsStoredIterator = rt.Handle<"LocalStepsStoredIterator">;
-export declare function next(self: LocalStepsStoredIterator): number | undefined;
-export declare function collect(self: LocalStepsStoredIterator): Uint32Array;
+export type LocalStepsBumpOnceIterator = rt.Handle<"LocalStepsBumpOnceIterator">;
+export declare function next(self: LocalStepsBumpOnceIterator): number | undefined;
+export declare function collect(self: LocalStepsBumpOnceIterator): Uint32Array;
 
 // LocalWaiter.ts
 import * as rt from "./rt.ts";
@@ -1909,21 +1883,10 @@ export type StepCursor = rt.Handle<"StepCursor">;
 export declare function next(self: StepCursor): number | undefined;
 export declare function collect(self: StepCursor): Uint32Array;
 
-// StepView.ts
+// StepGuards.ts
 import * as rt from "./rt.ts";
-import type { StepViewThreadsIterator } from "./StepViewThreadsIterator.ts";
-export type StepView = rt.Handle<"StepView">;
-export declare function default$(): StepView;
-export declare function threadNumber(self: StepView): rt.u64;
-export declare function threads(self: StepView): StepViewThreadsIterator;
-export declare function visitLater(self: StepView, before: (a0: rt.u64) => number, after: (a0: rt.u64) => number): rt.Call<number>;
-export { default$ as default };
-
-// StepViewThreadsIterator.ts
-import * as rt from "./rt.ts";
-export type StepViewThreadsIterator = rt.Handle<"StepViewThreadsIterator">;
-export declare function next(self: StepViewThreadsIterator): rt.u64 | undefined;
-export declare function collect(self: StepViewThreadsIterator): BigUint64Array;
+export type StepGuards = rt.Handle<"StepGuards">;
+export declare function remaining(self: StepGuards): rt.u64;
 
 // StepWords.ts
 import * as rt from "./rt.ts";
@@ -1934,7 +1897,7 @@ export declare function collect(self: StepWords): string[];
 // Steps.ts
 import * as rt from "./rt.ts";
 import type { StepCursor } from "./StepCursor.ts";
-import type { StepView } from "./StepView.ts";
+import type { StepGuards } from "./StepGuards.ts";
 import type { StepWords } from "./StepWords.ts";
 import type { StepsBoxedStoredIterator } from "./StepsBoxedStoredIterator.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
@@ -1942,11 +1905,7 @@ import type { StepsStoredIterator } from "./StepsStoredIterator.ts";
 export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
 export declare function withLent(visit: (a0: Steps) => boolean): boolean;
-export declare function visit(self: Steps, visit: (a0: rt.u64) => number): number;
-export declare function visitReady(self: Steps, visit: (a0: rt.u64) => number): rt.Call<number>;
 export declare function pulls(self: Steps): number;
-export declare function threadNumber(self: Steps): rt.u64;
-export declare function view(self: Steps): StepView;
 export declare function filtered(self: Steps): StepsFilteredIterator;
 export declare function cursor(self: Steps): StepCursor;
 export declare function trace(self: Steps): number;
@@ -1954,6 +1913,7 @@ export declare function store(self: Steps, left: number): void;
 export declare function stored(self: Steps): StepsStoredIterator;
 export declare function boxedStored(self: Steps): StepsBoxedStoredIterator;
 export declare function words(self: Steps, words: string[]): StepWords;
+export declare function guards(self: Steps): StepGuards;
 export { default$ as default };
 
 // StepsBoxedStoredIterator.ts
@@ -2007,14 +1967,22 @@ export { default$ as default, new$ as new };
 
 // Tally.ts
 import * as rt from "./rt.ts";
+import type { TallyBumpOnceIterator } from "./TallyBumpOnceIterator.ts";
 export type Tally = rt.Handle<"Tally">;
 export declare function debug(self: Tally): string;
 export declare function eq(a: Tally, b: Tally): boolean;
 export declare function default$(): Tally;
 export declare function new$(): Tally;
 export declare function bump(self: Tally): number;
+export declare function bumpOnce(self: Tally): TallyBumpOnceIterator;
 export declare function bumpLater(self: Tally): rt.Call<number>;
 export { default$ as default, new$ as new };
+
+// TallyBumpOnceIterator.ts
+import * as rt from "./rt.ts";
+export type TallyBumpOnceIterator = rt.Handle<"TallyBumpOnceIterator">;
+export declare function next(self: TallyBumpOnceIterator): number | undefined;
+export declare function collect(self: TallyBumpOnceIterator): Uint32Array;
 
 // Ticket.ts
 import * as rt from "./rt.ts";
@@ -2407,7 +2375,6 @@ export declare function f2(): bigint;
 export declare function f20(): bigint;
 export declare function f21(): bigint;
 export declare function f22(): bigint;
-export declare function f23(): bigint;
 export declare function f3(): bigint;
 export declare function f4(): bigint;
 export declare function f5(): bigint;
@@ -2458,9 +2425,7 @@ export declare const k_Layered: rt.Kind;
 export declare const k_Ledger: rt.Kind;
 export declare const k_Local: rt.Kind;
 export declare const k_LocalSteps: rt.Kind;
-export declare const k_LocalSteps_boxed_stored_iterator: rt.Kind;
-export declare const k_LocalSteps_filtered_iterator: rt.Kind;
-export declare const k_LocalSteps_stored_iterator: rt.Kind;
+export declare const k_LocalSteps_bump_once_iterator: rt.Kind;
 export declare const k_LocalWaiter: rt.Kind;
 export declare const k_LogThread: rt.Kind;
 export declare const k_Logger: rt.Kind;
@@ -2494,8 +2459,7 @@ export declare const k_Slot_u8: rt.Kind;
 export declare const k_Spawned: rt.Kind;
 export declare const k_Stack: rt.Kind;
 export declare const k_StepCursor: rt.Kind;
-export declare const k_StepView: rt.Kind;
-export declare const k_StepView_threads_iterator: rt.Kind;
+export declare const k_StepGuards: rt.Kind;
 export declare const k_StepWords: rt.Kind;
 export declare const k_Steps: rt.Kind;
 export declare const k_Steps_boxed_stored_iterator: rt.Kind;
@@ -2505,6 +2469,7 @@ export declare const k_Tab: rt.Kind;
 export declare const k_Tag: rt.Kind;
 export declare const k_Tallies: rt.Kind;
 export declare const k_Tally: rt.Kind;
+export declare const k_Tally_bump_once_iterator: rt.Kind;
 export declare const k_Token: rt.Kind;
 export declare const k_Trail: rt.Kind;
 export declare const k_Trail_beyond_iterator: rt.Kind;
@@ -2553,13 +2518,11 @@ export declare function p_Feed_next(f: number, w$: number): [boolean, rt.Result<
 export declare function p_Gauge_later(f: number, w$: number): [boolean, rt.u64];
 export declare function p_Gauge_reaches(f: number, w$: number): [boolean, boolean];
 export declare function p_Handle_later(f: number, w$: number): [boolean, Handle];
-export declare function p_LocalSteps_visit_ready(f: number, w$: number): [boolean, number];
+export declare function p_LocalSteps_bump_later(f: number, w$: number): [boolean, number];
 export declare function p_LocalWaiter_poll_ready_homed(f: number, w$: number): [boolean, number];
 export declare function p_Local_later(f: number, w$: number): [boolean, number];
 export declare function p_Local_poll_count(f: number, w$: number): [boolean, number];
 export declare function p_Retired_next(f: number, w$: number): [boolean, number | undefined];
-export declare function p_StepView_visit_later(f: number, w$: number): [boolean, number];
-export declare function p_Steps_visit_ready(f: number, w$: number): [boolean, number];
 export declare function p_Tally_bump_later_homed(f: number, w$: number): [boolean, number];
 export declare function p_Waiter_poll_future(f: number, w$: number): [boolean, void];
 export declare function p_after(f: number, w$: number): [boolean, number];
@@ -2761,31 +2724,29 @@ export declare function r_vec_vec_u32(p: number, o: boolean): Uint32Array[];
 export declare function r_vec_vec_u32_2(p: number, o: boolean): number[][];
 export declare function t0(f: (a0: rt.u64) => void, p0: rt.u64): void;
 export declare function t1(f: () => number): number;
-export declare function t10(f: (a0: Ticket) => Ticket, p0: number): number;
-export declare function t11(f: (a0: Ticket) => Ticket, p0: number): number;
-export declare function t12(f: () => rt.Result<undefined, string>, p0: number): number;
-export declare function t13(f: (a0: Moment) => Moment, r$: number, p0: number): void;
-export declare function t14(f: (a0: number) => void, p0: number): void;
-export declare function t15(f: (a0: number, a1: string) => boolean, p0: number, p1: number): number;
-export declare function t16(f: (a0: Gauge) => rt.u64, p0: number): rt.u64;
-export declare function t17(f: (a0: Cursor) => rt.u64, p0: number): rt.u64;
-export declare function t18(f: (a0: Tally) => number, p0: number): number;
-export declare function t19(f: (a0: number) => number, p0: number): number;
+export declare function t10(f: () => rt.Result<undefined, string>, p0: number): number;
+export declare function t11(f: (a0: Moment) => Moment, r$: number, p0: number): void;
+export declare function t12(f: (a0: number) => void, p0: number): void;
+export declare function t13(f: (a0: number, a1: string) => boolean, p0: number, p1: number): number;
+export declare function t14(f: (a0: Gauge) => rt.u64, p0: number): rt.u64;
+export declare function t15(f: (a0: Cursor) => rt.u64, p0: number): rt.u64;
+export declare function t16(f: (a0: Tally) => number, p0: number): number;
+export declare function t17(f: (a0: number) => number, p0: number): number;
+export declare function t18(f: (a0: number) => number, p0: number): number;
+export declare function t19(f: (a0: rt.PathBuf) => void, p0: number): void;
 export declare function t2(f: () => number): number;
-export declare function t20(f: (a0: number) => number, p0: number): number;
-export declare function t21(f: (a0: rt.PathBuf) => void, p0: number): void;
-export declare function t22(f: (a0: Uint8Array | undefined) => rt.u64, p0: number): rt.u64;
-export declare function t23(f: () => number): number;
-export declare function t24(f: () => rt.u64): rt.u64;
-export declare function t25(f: () => rt.i64): rt.i64;
-export declare function t26(f: () => void): void;
+export declare function t20(f: (a0: Uint8Array | undefined) => rt.u64, p0: number): rt.u64;
+export declare function t21(f: () => number): number;
+export declare function t22(f: () => rt.u64): rt.u64;
+export declare function t23(f: () => rt.i64): rt.i64;
+export declare function t24(f: () => void): void;
 export declare function t3(f: (a0: Counter) => boolean, p0: number): number;
 export declare function t4(f: (a0: Steps) => boolean, p0: number): number;
-export declare function t5(f: (a0: rt.u64) => number, p0: rt.u64): number;
-export declare function t6(f: (a0: rt.u64) => number, p0: rt.u64): number;
-export declare function t7(f: () => number): number;
-export declare function t8(f: (a0: Moment, a1: Waiter) => rt.Result<Moment | undefined, string>, p0: number, p1: number, p2: number, p3: number): number;
-export declare function t9(f: (a0: number) => string, r$: number, p0: number): void;
+export declare function t5(f: () => number): number;
+export declare function t6(f: (a0: Moment, a1: Waiter) => rt.Result<Moment | undefined, string>, p0: number, p1: number, p2: number, p3: number): number;
+export declare function t7(f: (a0: number) => string, r$: number, p0: number): void;
+export declare function t8(f: (a0: Ticket) => Ticket, p0: number): number;
+export declare function t9(f: (a0: Ticket) => Ticket, p0: number): number;
 export declare function t_Moment(p: number, v: Moment): void;
 export declare function t_Ticket(p: number, v: Ticket): void;
 export declare function t_option_Moment(p: number, v: Moment | undefined): void;
@@ -3012,28 +2973,27 @@ export declare const imports: {
     api_node_cb_clash_Source_wait: (data: number) => void;
     api_node_i_fn_0: (data: number, p0: rt.u64) => void;
     api_node_i_fn_1: (data: number) => number;
-    api_node_i_fn_10: (r$: number, data: number, p0: number) => void;
-    api_node_i_fn_11: (data: number, p0: number) => void;
-    api_node_i_fn_12: (data: number, p0: number, p1: number) => number;
+    api_node_i_fn_10: (data: number, p0: number) => void;
+    api_node_i_fn_11: (data: number, p0: number, p1: number) => number;
+    api_node_i_fn_12: (data: number, p0: number) => rt.u64;
     api_node_i_fn_13: (data: number, p0: number) => rt.u64;
-    api_node_i_fn_14: (data: number, p0: number) => rt.u64;
+    api_node_i_fn_14: (data: number, p0: number) => number;
     api_node_i_fn_15: (data: number, p0: number) => number;
     api_node_i_fn_16: (data: number, p0: number) => number;
-    api_node_i_fn_17: (data: number, p0: number) => number;
-    api_node_i_fn_18: (data: number, p0: number) => void;
-    api_node_i_fn_19: (data: number, p0: number) => rt.u64;
+    api_node_i_fn_17: (data: number, p0: number) => void;
+    api_node_i_fn_18: (data: number, p0: number) => rt.u64;
+    api_node_i_fn_19: (data: number) => number;
     api_node_i_fn_2: (data: number) => number;
-    api_node_i_fn_20: (data: number) => number;
-    api_node_i_fn_21: (data: number) => rt.u64;
-    api_node_i_fn_22: (data: number) => rt.i64;
-    api_node_i_fn_23: (data: number) => void;
+    api_node_i_fn_20: (data: number) => rt.u64;
+    api_node_i_fn_21: (data: number) => rt.i64;
+    api_node_i_fn_22: (data: number) => void;
     api_node_i_fn_3: (data: number, p0: number) => number;
     api_node_i_fn_4: (data: number, p0: number) => number;
-    api_node_i_fn_5: (data: number, p0: rt.u64) => number;
-    api_node_i_fn_6: (data: number, p0: number, p1: number, p2: number, p3: number) => number;
-    api_node_i_fn_7: (r$: number, data: number, p0: number) => void;
+    api_node_i_fn_5: (data: number, p0: number, p1: number, p2: number, p3: number) => number;
+    api_node_i_fn_6: (r$: number, data: number, p0: number) => void;
+    api_node_i_fn_7: (data: number, p0: number) => number;
     api_node_i_fn_8: (data: number, p0: number) => number;
-    api_node_i_fn_9: (data: number, p0: number) => number;
+    api_node_i_fn_9: (r$: number, data: number, p0: number) => void;
 };
 
 // index.ts

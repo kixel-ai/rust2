@@ -1809,6 +1809,9 @@ namespace Api {
 		public Str? Next();
 		public Str[] Collect();
 	}
+	public sealed unsafe partial class StepGuards : RustObject {
+		public nuint Remaining();
+	}
 	public sealed unsafe partial class StepCursor : RustObject {
 		public uint? Next();
 		public uint[] Collect();
@@ -2018,6 +2021,7 @@ namespace Api {
 		public static Tally Default();
 		public static Tally New();
 		public uint Bump();
+		public TallyBumpOnceIterator BumpOnce();
 		public ValueTask<uint> BumpLater(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class Tallies : RustObject {
@@ -2086,11 +2090,7 @@ namespace Api {
 	public sealed unsafe partial class Steps : RustObject {
 		public static Steps Default();
 		public static bool WithLent(Func<Steps, bool> visit);
-		public uint Visit(Func<ulong, uint> visit);
-		public ValueTask<uint> VisitReady(Func<ulong, uint> visit, CancellationToken cancellationToken = default);
 		public uint Pulls();
-		public ulong ThreadNumber();
-		public StepView View();
 		public StepsFilteredIterator Filtered();
 		public StepCursor Cursor();
 		public uint Trace();
@@ -2098,27 +2098,13 @@ namespace Api {
 		public StepsStoredIterator Stored();
 		public StepsBoxedStoredIterator BoxedStored();
 		public StepWords Words(Str[] words);
-	}
-	public sealed unsafe partial class StepView : RustObject {
-		public static StepView Default();
-		public ulong ThreadNumber();
-		public StepViewThreadsIterator Threads();
-		public ValueTask<uint> VisitLater(Func<ulong, uint> before, Func<ulong, uint> after, CancellationToken cancellationToken = default);
+		public StepGuards Guards();
 	}
 	public sealed unsafe partial class LocalSteps : RustObject {
 		public static LocalSteps Default();
-		public uint Visit(Func<ulong, uint> visit);
-		public ValueTask<uint> VisitReady(Func<ulong, uint> visit, CancellationToken cancellationToken = default);
-		public uint Pulls();
-		public ulong ThreadNumber();
-		public StepView View();
-		public LocalStepsFilteredIterator Filtered();
-		public StepCursor Cursor();
-		public uint Trace();
-		public void Store(uint left);
-		public LocalStepsStoredIterator Stored();
-		public LocalStepsBoxedStoredIterator BoxedStored();
-		public StepWords Words(Str[] words);
+		public uint Bump();
+		public LocalStepsBumpOnceIterator BumpOnce();
+		public ValueTask<uint> BumpLater(CancellationToken cancellationToken = default);
 	}
 	public sealed unsafe partial class Refusal : RustObject {
 		public override string ToString();
@@ -2343,6 +2329,10 @@ namespace Api {
 		public Label? Next();
 		public Label[] Collect();
 	}
+	public sealed unsafe partial class TallyBumpOnceIterator : RustObject {
+		public uint? Next();
+		public uint[] Collect();
+	}
 	public sealed unsafe partial class StepsFilteredIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
@@ -2355,19 +2345,7 @@ namespace Api {
 		public uint? Next();
 		public uint[] Collect();
 	}
-	public sealed unsafe partial class StepViewThreadsIterator : RustObject {
-		public ulong? Next();
-		public ulong[] Collect();
-	}
-	public sealed unsafe partial class LocalStepsFilteredIterator : RustObject {
-		public uint? Next();
-		public uint[] Collect();
-	}
-	public sealed unsafe partial class LocalStepsStoredIterator : RustObject {
-		public uint? Next();
-		public uint[] Collect();
-	}
-	public sealed unsafe partial class LocalStepsBoxedStoredIterator : RustObject {
+	public sealed unsafe partial class LocalStepsBumpOnceIterator : RustObject {
 		public uint? Next();
 		public uint[] Collect();
 	}

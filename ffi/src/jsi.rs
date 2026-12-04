@@ -99,7 +99,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"foreign_future",
 		"foreign_reader",
 	] {
-		let _ = writeln!(out, "using c_{t} = ::{p}_{t};");
+		let _ = writeln!(out, "using c_{t} = ::std_{t};");
 	}
 	let _ = write!(
 		out,
@@ -279,7 +279,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		\x20 s.authors = package[\"author\"] || \"rust2-ffi\"\n\
 		\x20 s.platforms = {{ :ios => min_ios_version_supported }}\n\
 		\x20 s.source = {{ :git => s.homepage, :tag => s.version.to_s }}\n\
-		\x20 s.source_files = \"cpp/*.{{h,cpp}}\", \"ios/*.mm\", \"include/*.h\"\n\
+		\x20 s.source_files = \"cpp/*.{{h,cpp}}\", \"ios/*.mm\", \"include/*.h\", \"include/rust2/*.h\"\n\
+		\x20 # include/<prefix>.h includes \"rust2/std.h\", which CocoaPods' flattened header links\n\
+		\x20 # lose, so the pod's own include/ is on its search path; install_modules_dependencies\n\
+		\x20 # adds React Native's to it.\n\
+		\x20 s.pod_target_xcconfig = {{ \"HEADER_SEARCH_PATHS\" => \"\\\"$(PODS_TARGET_SRCROOT)/include\\\"\" }}\n\
 		\x20 s.vendored_frameworks = \"libs/ios/{p}.xcframework\"\n\
 		\x20 install_modules_dependencies(s)\n\
 		end\n"

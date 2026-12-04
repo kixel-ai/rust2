@@ -232,6 +232,32 @@
                 # The tests run cargo on a fixture workspace: `just driver test` runs them.
                 doCheck = false;
               };
+          # The workspace release planner, on the repo's stable toolchain. It runs the
+          # caller's cargo, which matches the workspace it plans, and git from here if none.
+          rust2-release =
+            (pkgs.makeRustPlatform {
+              cargo = toolchain;
+              rustc = toolchain;
+            }).buildRustPackage
+              {
+                pname = "rust2-release";
+                version = "0.0.0";
+                src = pkgs.lib.fileset.toSource {
+                  root = ./release;
+                  fileset = pkgs.lib.fileset.unions [
+                    ./release/Cargo.toml
+                    ./release/Cargo.lock
+                    ./release/src
+                  ];
+                };
+                cargoLock.lockFile = ./release/Cargo.lock;
+                nativeBuildInputs = [ pkgs.makeWrapper ];
+                postInstall = ''
+                  wrapProgram $out/bin/rust2-release --suffix PATH : ${pkgs.git}/bin
+                '';
+                # The tests build scratch workspaces with git and cargo: `just release test` runs them.
+                doCheck = false;
+              };
           # The exporter, on the drivers' nightly, run by cargo as rustc under the caller's
           # cargo, whose rustc the glue builds with.
           rust2-ffi =
@@ -297,6 +323,7 @@
             ts = rust2-ts;
             pub = rust2-pub;
             ffi = rust2-ffi;
+            release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
             inherit hermes;
           };

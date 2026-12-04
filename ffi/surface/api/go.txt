@@ -1391,37 +1391,16 @@ type LocalSteps struct {
 	Handle_ *p_rt.Handle_
 }
 func LocalStepsDefault() *LocalSteps
-func (self *LocalSteps) BoxedStored() (*LocalStepsBoxedStoredIterator, error)
+func (self *LocalSteps) Bump() (uint32, error)
+func (self *LocalSteps) BumpLater(ctx context.Context) (uint32, error)
+func (self *LocalSteps) BumpOnce() (*LocalStepsBumpOnceIterator, error)
 func (self *LocalSteps) Close() error
-func (self *LocalSteps) Cursor() (*StepCursor, error)
-func (self *LocalSteps) Filtered() (*LocalStepsFilteredIterator, error)
-func (self *LocalSteps) Pulls() (uint32, error)
-func (self *LocalSteps) Store(left uint32) error
-func (self *LocalSteps) Stored() (*LocalStepsStoredIterator, error)
-func (self *LocalSteps) ThreadNumber() (uint64, error)
-func (self *LocalSteps) Trace() (uint32, error)
-func (self *LocalSteps) View() (*StepView, error)
-func (self *LocalSteps) Visit(visit func(uint64) uint32) (uint32, error)
-func (self *LocalSteps) VisitReady(ctx context.Context, visit func(uint64) uint32) (uint32, error)
-func (self *LocalSteps) Words(words []string) (*StepWords, error)
-type LocalStepsBoxedStoredIterator struct {
+type LocalStepsBumpOnceIterator struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *LocalStepsBoxedStoredIterator) Close() error
-func (self *LocalStepsBoxedStoredIterator) Collect() ([]uint32, error)
-func (self *LocalStepsBoxedStoredIterator) Next() (*uint32, error)
-type LocalStepsFilteredIterator struct {
-	Handle_ *p_rt.Handle_
-}
-func (self *LocalStepsFilteredIterator) Close() error
-func (self *LocalStepsFilteredIterator) Collect() ([]uint32, error)
-func (self *LocalStepsFilteredIterator) Next() (*uint32, error)
-type LocalStepsStoredIterator struct {
-	Handle_ *p_rt.Handle_
-}
-func (self *LocalStepsStoredIterator) Close() error
-func (self *LocalStepsStoredIterator) Collect() ([]uint32, error)
-func (self *LocalStepsStoredIterator) Next() (*uint32, error)
+func (self *LocalStepsBumpOnceIterator) Close() error
+func (self *LocalStepsBumpOnceIterator) Collect() ([]uint32, error)
+func (self *LocalStepsBumpOnceIterator) Next() (*uint32, error)
 type LocalWaiter struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2134,20 +2113,11 @@ type StepCursor struct {
 func (self *StepCursor) Close() error
 func (self *StepCursor) Collect() ([]uint32, error)
 func (self *StepCursor) Next() (*uint32, error)
-type StepView struct {
+type StepGuards struct {
 	Handle_ *p_rt.Handle_
 }
-func StepViewDefault() *StepView
-func (self *StepView) Close() error
-func (self *StepView) ThreadNumber() (uint64, error)
-func (self *StepView) Threads() (*StepViewThreadsIterator, error)
-func (self *StepView) VisitLater(ctx context.Context, before func(uint64) uint32, after func(uint64) uint32) (uint32, error)
-type StepViewThreadsIterator struct {
-	Handle_ *p_rt.Handle_
-}
-func (self *StepViewThreadsIterator) Close() error
-func (self *StepViewThreadsIterator) Collect() ([]uint64, error)
-func (self *StepViewThreadsIterator) Next() (*uint64, error)
+func (self *StepGuards) Close() error
+func (self *StepGuards) Remaining() (uint, error)
 type StepWords struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2162,14 +2132,11 @@ func (self *Steps) BoxedStored() (*StepsBoxedStoredIterator, error)
 func (self *Steps) Close() error
 func (self *Steps) Cursor() (*StepCursor, error)
 func (self *Steps) Filtered() (*StepsFilteredIterator, error)
+func (self *Steps) Guards() (*StepGuards, error)
 func (self *Steps) Pulls() (uint32, error)
 func (self *Steps) Store(left uint32) error
 func (self *Steps) Stored() (*StepsStoredIterator, error)
-func (self *Steps) ThreadNumber() (uint64, error)
 func (self *Steps) Trace() (uint32, error)
-func (self *Steps) View() (*StepView, error)
-func (self *Steps) Visit(visit func(uint64) uint32) (uint32, error)
-func (self *Steps) VisitReady(ctx context.Context, visit func(uint64) uint32) (uint32, error)
 func (self *Steps) Words(words []string) (*StepWords, error)
 type StepsBoxedStoredIterator struct {
 	Handle_ *p_rt.Handle_
@@ -2219,9 +2186,16 @@ func NewTally() *Tally
 func TallyDefault() *Tally
 func (self *Tally) Bump() (uint32, error)
 func (self *Tally) BumpLater(ctx context.Context) (uint32, error)
+func (self *Tally) BumpOnce() (*TallyBumpOnceIterator, error)
 func (self *Tally) Close() error
 func (self *Tally) Equal(other *Tally) (bool, error)
 func (self *Tally) GoString() string
+type TallyBumpOnceIterator struct {
+	Handle_ *p_rt.Handle_
+}
+func (self *TallyBumpOnceIterator) Close() error
+func (self *TallyBumpOnceIterator) Collect() ([]uint32, error)
+func (self *TallyBumpOnceIterator) Next() (*uint32, error)
 type Ticket struct {
 	Bytes_ [1]uint32
 	Made_ bool
@@ -2593,6 +2567,8 @@ type U32Error struct {
 	Value uint32
 }
 func (e U32Error) Error() string
+
+package rust2 // import "api/rt/rust2"
 
 package serdejson // import "api/serdejson"
 

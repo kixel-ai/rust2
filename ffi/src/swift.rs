@@ -97,18 +97,18 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		swift,
 		"/// The runtime, and its names for the export's C types and functions.\nenum Native {{\n\
 		\tstatic let file = \"{p}.swift\"\n\n\
-		\ttypealias Buf = {p}_buf\n\
-		\ttypealias CWaker = {p}_waker\n\
-		\ttypealias CForeignFuture = {p}_foreign_future\n\
-		\ttypealias CForeignReader = {p}_foreign_reader\n\
-		\ttypealias CU128 = {p}_u128\n\
-		\ttypealias CDuration = {p}_duration\n\
-		\ttypealias CIpv4Addr = {p}_ipv4_addr\n\
-		\ttypealias CIpv6Addr = {p}_ipv6_addr\n\
-		\ttypealias CIpAddr = {p}_ip_addr\n\
-		\ttypealias CSocketAddrV4 = {p}_socket_addr_v4\n\
-		\ttypealias CSocketAddrV6 = {p}_socket_addr_v6\n\
-		\ttypealias CSocketAddr = {p}_socket_addr\n\n\
+		\ttypealias Buf = std_buf\n\
+		\ttypealias CWaker = std_waker\n\
+		\ttypealias CForeignFuture = std_foreign_future\n\
+		\ttypealias CForeignReader = std_foreign_reader\n\
+		\ttypealias CU128 = std_u128\n\
+		\ttypealias CDuration = std_duration\n\
+		\ttypealias CIpv4Addr = std_ipv4_addr\n\
+		\ttypealias CIpv6Addr = std_ipv6_addr\n\
+		\ttypealias CIpAddr = std_ip_addr\n\
+		\ttypealias CSocketAddrV4 = std_socket_addr_v4\n\
+		\ttypealias CSocketAddrV6 = std_socket_addr_v6\n\
+		\ttypealias CSocketAddr = std_socket_addr\n\n\
 		\tstatic func contract() -> Swift.Bool {{\n\t\t{p}_contract() == 0x{contract:016x} && {upper}_CONTRACT == 0x{contract:016x}\n\t}}\n\n\
 		\tstatic func stdAbi() -> Swift.Bool {{\n\t\t{p}_std_abi() == {std_abi} && {upper}_STD_ABI == {std_abi}\n\t}}\n\n\
 		\t/// The index of the library's target among those this file serves.\n\
@@ -464,22 +464,21 @@ impl<'a> Gen<'a> {
 
 	/// The Swift spelling of a C type, for a local the call writes.
 	fn c_sw(&self, ty: &Ty) -> String {
-		let abi = self.abi;
 		match ty {
 			Ty::Bool => "Swift.Bool".to_string(),
 			Ty::Int(int) => c_int(*int).to_string(),
 			Ty::F32 => "Swift.Float".to_string(),
 			Ty::F64 => "Swift.Double".to_string(),
 			Ty::Char => "Swift.UInt32".to_string(),
-			Ty::Buf => abi.rt("buf"),
-			Ty::U128 => abi.rt("u128"),
-			Ty::Duration => abi.rt("duration"),
-			Ty::SocketAddr(family) => abi.rt(abi::addr(true, *family)),
-			Ty::IpAddr(family) => abi.rt(abi::addr(false, *family)),
+			Ty::Buf => abi::std_c("buf"),
+			Ty::U128 => abi::std_c("u128"),
+			Ty::Duration => abi::std_c("duration"),
+			Ty::SocketAddr(family) => abi::std_c(abi::addr(true, *family)),
+			Ty::IpAddr(family) => abi::std_c(abi::addr(false, *family)),
 			Ty::Struct(n) | Ty::Enum(n) => n.clone(),
 			Ty::Handle { .. } | Ty::Future(_) => "OpaquePointer?".to_string(),
-			Ty::Waker => abi.rt("waker"),
-			Ty::Payload => abi.rt("payload"),
+			Ty::Waker => abi::std_c("waker"),
+			Ty::Payload => self.abi.rt("payload"),
 			other => unreachable!("no local is {other:?}"),
 		}
 	}
@@ -892,8 +891,7 @@ impl<'a> Gen<'a> {
 	/// A struct for a range or pair of bounds, or an enum for a bound, and its conversions.
 	fn range(&mut self, c: &str, ty: &Type) {
 		let name = self.class(c);
-		let p = &self.abi.prefix;
-		let upper = format!("{}_BOUND", p.to_uppercase());
+		let upper = "STD_BOUND";
 		let code = match ty {
 			Type::Range(int) => {
 				let sw = sw_int(*int);
@@ -2301,15 +2299,11 @@ impl<'a> Gen<'a> {
 				Type::Unit => "()".to_string(),
 				_ => self.lift_outs(&function.ok, &ok),
 			};
-			let upper = abi.prefix.to_uppercase();
 			// `.some` explicitly, since a `nil` output would read as the poll's pending.
-			let mut cases = vec![format!("case {upper}_POLL_READY: return .some({ready})")];
+			let mut cases = vec![format!("case STD_POLL_READY: return .some({ready})")];
 			if let (Some(err), Some(thrown)) = (&err, &thrown) {
 				let lifted = self.lift(err, "c_err_");
-				cases.push(format!(
-					"case {upper}_POLL_ERROR: throw {}",
-					thrown_value(thrown, &lifted)
-				));
+				cases.push(format!("case STD_POLL_ERROR: throw {}", thrown_value(thrown, &lifted)));
 			}
 			cases.push("default: return nil".to_string());
 			let cases = cases.join("\n");

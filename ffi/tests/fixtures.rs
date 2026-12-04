@@ -1034,6 +1034,29 @@ fn api_cpp() {
 	step::parallel(jobs);
 }
 
+/// Two exports in one translation unit share rust2-std: each header includes its own copy of
+/// `rust2/std.h` and `rust2/std.hpp`, the same files, so each type is declared once and
+/// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes.
+#[test]
+fn two_exports_share_std() {
+	let api = api();
+	let out = scratch().join("edge").join("std");
+	export("edge", &out, &[], &[]);
+	let src = out.join("both.cpp");
+	step::write(
+		&src,
+		"#include \"api.hpp\"\n#include \"edge.hpp\"\n\n#include <type_traits>\n\n\
+		static_assert(std::is_same_v<api::buf, edge::buf>, \"one rs::buf\");\n\
+		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
+		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
+	);
+	let link = Link {
+		generated: Some(out.join("include")),
+		..api.link()
+	};
+	run(&mut cxx_command(&link, 17, true, &src, &out.join("both.o"), false));
+}
+
 /// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
 /// matches the native one, and each broken contract aborts with its message.
 fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {

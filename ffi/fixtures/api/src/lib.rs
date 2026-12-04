@@ -4947,18 +4947,18 @@ impl<'a> Iterator for StepGuards<'a> {
 
 /// Holds steps on the thread where it was made.
 #[derive(Default)]
-pub struct LocalSteps(Steps, std::marker::PhantomData<std::sync::MutexGuard<'static, ()>>);
+pub struct LocalSteps(Tally, std::marker::PhantomData<std::rc::Rc<()>>);
 
 impl std::ops::Deref for LocalSteps {
-	type Target = Steps;
+	type Target = Tally;
 
-	fn deref(&self) -> &Steps {
+	fn deref(&self) -> &Tally {
 		&self.0
 	}
 }
 
 impl std::ops::DerefMut for LocalSteps {
-	fn deref_mut(&mut self) -> &mut Steps {
+	fn deref_mut(&mut self) -> &mut Tally {
 		&mut self.0
 	}
 }

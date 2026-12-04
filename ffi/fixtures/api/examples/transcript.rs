@@ -1033,7 +1033,7 @@ fn main() {
 	println!("cursor collect gap {:?}", cursor.next());
 	let remainder = cursor.collect::<Vec<_>>();
 	println!("cursor collected {remainder:?} {}", steps.trace());
-	let mut stored = api::LocalSteps::default();
+	let mut stored = api::Steps::default();
 	stored.store(3);
 	let first = stored.stored();
 	println!("stored first {:?}", first.next());

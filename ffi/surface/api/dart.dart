@@ -1439,6 +1439,9 @@ final class StepWords extends _Object {
 	String? next();
 	List<String> collect();
 }
+final class StepGuards extends _Object {
+	U64 remaining();
+}
 final class StepCursor extends _Object {
 	int? next();
 	typed.Uint32List collect();
@@ -1646,6 +1649,7 @@ final class Tally extends _Object {
 	factory Tally.default_();
 	factory Tally();
 	int bump();
+	TallyBumpOnceIterator bumpOnce();
 	Cancelable<int> bumpLater();
 }
 final class Tallies extends _Object {
@@ -1711,11 +1715,7 @@ final class Stack extends _Object {
 final class Steps extends _Object {
 	factory Steps.default_();
 	static bool withLent(bool Function(Steps) visit);
-	int visit(int Function(U64) visit);
-	Cancelable<int> visitReady(int Function(U64) visit);
 	int pulls();
-	U64 threadNumber();
-	StepView view();
 	StepsFilteredIterator filtered();
 	StepCursor cursor();
 	int trace();
@@ -1723,27 +1723,13 @@ final class Steps extends _Object {
 	StepsStoredIterator stored();
 	StepsBoxedStoredIterator boxedStored();
 	StepWords words(List<String> words);
-}
-final class StepView extends _Object {
-	factory StepView.default_();
-	U64 threadNumber();
-	StepViewThreadsIterator threads();
-	Cancelable<int> visitLater(int Function(U64) before, int Function(U64) after);
+	StepGuards guards();
 }
 final class LocalSteps extends _Object {
 	factory LocalSteps.default_();
-	int visit(int Function(U64) visit);
-	Cancelable<int> visitReady(int Function(U64) visit);
-	int pulls();
-	U64 threadNumber();
-	StepView view();
-	LocalStepsFilteredIterator filtered();
-	StepCursor cursor();
-	int trace();
-	void store(int left);
-	LocalStepsStoredIterator stored();
-	LocalStepsBoxedStoredIterator boxedStored();
-	StepWords words(List<String> words);
+	int bump();
+	LocalStepsBumpOnceIterator bumpOnce();
+	Cancelable<int> bumpLater();
 }
 final class Refusal extends _Object implements Exception {
 	@override String toString();
@@ -1947,6 +1933,10 @@ final class TrailDrainIterator extends _Object {
 	Label? next();
 	List<Label> collect();
 }
+final class TallyBumpOnceIterator extends _Object {
+	int? next();
+	typed.Uint32List collect();
+}
 final class StepsFilteredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
@@ -1959,19 +1949,7 @@ final class StepsBoxedStoredIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }
-final class StepViewThreadsIterator extends _Object {
-	U64? next();
-	List<U64> collect();
-}
-final class LocalStepsFilteredIterator extends _Object {
-	int? next();
-	typed.Uint32List collect();
-}
-final class LocalStepsStoredIterator extends _Object {
-	int? next();
-	typed.Uint32List collect();
-}
-final class LocalStepsBoxedStoredIterator extends _Object {
+final class LocalStepsBumpOnceIterator extends _Object {
 	int? next();
 	typed.Uint32List collect();
 }

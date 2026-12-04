@@ -1043,45 +1043,19 @@ export { default$ as default, new$ as new };
 
 // LocalSteps.ts
 import * as rt from "./rt.ts";
-import type { LocalStepsBoxedStoredIterator } from "./LocalStepsBoxedStoredIterator.ts";
-import type { LocalStepsFilteredIterator } from "./LocalStepsFilteredIterator.ts";
-import type { LocalStepsStoredIterator } from "./LocalStepsStoredIterator.ts";
-import type { StepCursor } from "./StepCursor.ts";
-import type { StepView } from "./StepView.ts";
-import type { StepWords } from "./StepWords.ts";
+import type { LocalStepsBumpOnceIterator } from "./LocalStepsBumpOnceIterator.ts";
 export type LocalSteps = rt.Handle<"LocalSteps">;
 export declare function default$(): LocalSteps;
-export declare function visit(self: LocalSteps, visit: (a0: rt.u64) => number): number;
-export declare function visitReady(self: LocalSteps, visit: (a0: rt.u64) => number): rt.Call<number>;
-export declare function pulls(self: LocalSteps): number;
-export declare function threadNumber(self: LocalSteps): rt.u64;
-export declare function view(self: LocalSteps): StepView;
-export declare function filtered(self: LocalSteps): LocalStepsFilteredIterator;
-export declare function cursor(self: LocalSteps): StepCursor;
-export declare function trace(self: LocalSteps): number;
-export declare function store(self: LocalSteps, left: number): void;
-export declare function stored(self: LocalSteps): LocalStepsStoredIterator;
-export declare function boxedStored(self: LocalSteps): LocalStepsBoxedStoredIterator;
-export declare function words(self: LocalSteps, words: string[]): StepWords;
+export declare function bump(self: LocalSteps): number;
+export declare function bumpOnce(self: LocalSteps): LocalStepsBumpOnceIterator;
+export declare function bumpLater(self: LocalSteps): rt.Call<number>;
 export { default$ as default };
 
-// LocalStepsBoxedStoredIterator.ts
+// LocalStepsBumpOnceIterator.ts
 import * as rt from "./rt.ts";
-export type LocalStepsBoxedStoredIterator = rt.Handle<"LocalStepsBoxedStoredIterator">;
-export declare function next(self: LocalStepsBoxedStoredIterator): number | undefined;
-export declare function collect(self: LocalStepsBoxedStoredIterator): Uint32Array;
-
-// LocalStepsFilteredIterator.ts
-import * as rt from "./rt.ts";
-export type LocalStepsFilteredIterator = rt.Handle<"LocalStepsFilteredIterator">;
-export declare function next(self: LocalStepsFilteredIterator): number | undefined;
-export declare function collect(self: LocalStepsFilteredIterator): Uint32Array;
-
-// LocalStepsStoredIterator.ts
-import * as rt from "./rt.ts";
-export type LocalStepsStoredIterator = rt.Handle<"LocalStepsStoredIterator">;
-export declare function next(self: LocalStepsStoredIterator): number | undefined;
-export declare function collect(self: LocalStepsStoredIterator): Uint32Array;
+export type LocalStepsBumpOnceIterator = rt.Handle<"LocalStepsBumpOnceIterator">;
+export declare function next(self: LocalStepsBumpOnceIterator): number | undefined;
+export declare function collect(self: LocalStepsBumpOnceIterator): Uint32Array;
 
 // LocalWaiter.ts
 import * as rt from "./rt.ts";
@@ -1909,21 +1883,10 @@ export type StepCursor = rt.Handle<"StepCursor">;
 export declare function next(self: StepCursor): number | undefined;
 export declare function collect(self: StepCursor): Uint32Array;
 
-// StepView.ts
+// StepGuards.ts
 import * as rt from "./rt.ts";
-import type { StepViewThreadsIterator } from "./StepViewThreadsIterator.ts";
-export type StepView = rt.Handle<"StepView">;
-export declare function default$(): StepView;
-export declare function threadNumber(self: StepView): rt.u64;
-export declare function threads(self: StepView): StepViewThreadsIterator;
-export declare function visitLater(self: StepView, before: (a0: rt.u64) => number, after: (a0: rt.u64) => number): rt.Call<number>;
-export { default$ as default };
-
-// StepViewThreadsIterator.ts
-import * as rt from "./rt.ts";
-export type StepViewThreadsIterator = rt.Handle<"StepViewThreadsIterator">;
-export declare function next(self: StepViewThreadsIterator): rt.u64 | undefined;
-export declare function collect(self: StepViewThreadsIterator): BigUint64Array;
+export type StepGuards = rt.Handle<"StepGuards">;
+export declare function remaining(self: StepGuards): rt.u64;
 
 // StepWords.ts
 import * as rt from "./rt.ts";
@@ -1934,7 +1897,7 @@ export declare function collect(self: StepWords): string[];
 // Steps.ts
 import * as rt from "./rt.ts";
 import type { StepCursor } from "./StepCursor.ts";
-import type { StepView } from "./StepView.ts";
+import type { StepGuards } from "./StepGuards.ts";
 import type { StepWords } from "./StepWords.ts";
 import type { StepsBoxedStoredIterator } from "./StepsBoxedStoredIterator.ts";
 import type { StepsFilteredIterator } from "./StepsFilteredIterator.ts";
@@ -1942,11 +1905,7 @@ import type { StepsStoredIterator } from "./StepsStoredIterator.ts";
 export type Steps = rt.Handle<"Steps">;
 export declare function default$(): Steps;
 export declare function withLent(visit: (a0: Steps) => boolean): boolean;
-export declare function visit(self: Steps, visit: (a0: rt.u64) => number): number;
-export declare function visitReady(self: Steps, visit: (a0: rt.u64) => number): rt.Call<number>;
 export declare function pulls(self: Steps): number;
-export declare function threadNumber(self: Steps): rt.u64;
-export declare function view(self: Steps): StepView;
 export declare function filtered(self: Steps): StepsFilteredIterator;
 export declare function cursor(self: Steps): StepCursor;
 export declare function trace(self: Steps): number;
@@ -1954,6 +1913,7 @@ export declare function store(self: Steps, left: number): void;
 export declare function stored(self: Steps): StepsStoredIterator;
 export declare function boxedStored(self: Steps): StepsBoxedStoredIterator;
 export declare function words(self: Steps, words: string[]): StepWords;
+export declare function guards(self: Steps): StepGuards;
 export { default$ as default };
 
 // StepsBoxedStoredIterator.ts
@@ -2007,14 +1967,22 @@ export { default$ as default, new$ as new };
 
 // Tally.ts
 import * as rt from "./rt.ts";
+import type { TallyBumpOnceIterator } from "./TallyBumpOnceIterator.ts";
 export type Tally = rt.Handle<"Tally">;
 export declare function debug(self: Tally): string;
 export declare function eq(a: Tally, b: Tally): boolean;
 export declare function default$(): Tally;
 export declare function new$(): Tally;
 export declare function bump(self: Tally): number;
+export declare function bumpOnce(self: Tally): TallyBumpOnceIterator;
 export declare function bumpLater(self: Tally): rt.Call<number>;
 export { default$ as default, new$ as new };
+
+// TallyBumpOnceIterator.ts
+import * as rt from "./rt.ts";
+export type TallyBumpOnceIterator = rt.Handle<"TallyBumpOnceIterator">;
+export declare function next(self: TallyBumpOnceIterator): number | undefined;
+export declare function collect(self: TallyBumpOnceIterator): Uint32Array;
 
 // Ticket.ts
 import * as rt from "./rt.ts";

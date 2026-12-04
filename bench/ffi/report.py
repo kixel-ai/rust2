@@ -105,8 +105,8 @@ RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "thread.rs", "f
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
 BINDINGS = [
-	("C", ["include/moq.h"], None, ["src/lib.rs", *RUNTIME]),
-	("C++", ["include/moq.hpp", "include/moq"], None, []),
+	("C", ["include/moq.h", "include/rust2/std.h"], None, ["src/lib.rs", *RUNTIME]),
+	("C++", ["include/moq.hpp", "include/moq", "include/rust2/std.hpp"], None, []),
 	("Kotlin", ["kotlin/moq.kt", "kotlin/moq.pro"], None, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	("Swift", ["swift"], None, []),

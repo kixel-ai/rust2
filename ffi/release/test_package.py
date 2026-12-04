@@ -31,7 +31,7 @@ def info(root, **overrides):
         "license": "MIT OR Apache-2.0", "license_file": None, "repository": "https://github.com/moq-dev/moq",
         "homepage": None, "readme": None, "authors": [], "lib": "moq", "dir": str(root), "workspace": str(root),
         "examples": [],
-        "epoch": 1_700_000_000, "sbom": b"{}\n",
+        "epoch": 1_700_000_000, "sbom": b"{}\n", "std": "1.2.0",
     }
     return {**base, **overrides}
 
@@ -987,6 +987,103 @@ public final class rust2.check.Check extends android.app.Instrumentation {
         self.assertIn('dependencies: ["MoqFFI", "MoqPrivacy", .product(name: "BasicContainers", package: "swift-collections")]', text)
 
 
+class Std(unittest.TestCase):
+    def test_each_package_is_on_the_abi_line_its_header_declares(self):
+        abi = package.std_abi(package.STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+        self.assertEqual(package.std_parts("c", package.std_version("c"))[0], abi)
+        with tempfile.TemporaryDirectory() as tmp:
+            versions = Path(tmp) / "std.json"
+            versions.write_text(json.dumps({"c": f"0.{abi + 1}.0"}))
+            with mock.patch.object(package, "STD_VERSIONS", versions):
+                with self.assertRaisesRegex(SystemExit, f"not on std ABI {abi}'s line"):
+                    package.std_version("c")
+        for version in ("1.1.0", "0.1", "0.01.0", "0.1.0-rc.1"):
+            with self.assertRaises(SystemExit, msg=version):
+                package.std_parts("c", version)
+
+    def test_an_export_takes_its_std_versions_abi_line(self):
+        self.assertEqual(package.std_requirement("0.1.4"), ("0.1.4", "0.2.0"))
+        self.assertEqual(package.std_requirement("0.0.3"), ("0.0.3", "0.0.4"))
+        self.assertEqual(package.std_requirement("2.3.0"), ("2.3.0", "3.0.0"))
+
+    def test_a_changed_package_needs_its_next_patch_against_the_base(self):
+        # In a repository of its own holding the builder, as `just ci` runs it against the merge base,
+        # whose builder writes the base's package to compare.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
+                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(package.ROOT / path, root / path)
+            versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
+            version = package.std_version("c")
+            abi, patch = package.std_parts("c", version)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "STD_FILES", files)):
+                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                # Bytes, so a Windows checkout's line endings stay as they are.
+                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                    original = changed.read_bytes()
+                    changed.write_bytes(original + b"\n")
+                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                        package.std_check("HEAD")
+                    self.assertEqual(package.std_check(), {"c": version})
+                    changed.write_bytes(original)
+                # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
+                original = license.read_bytes()
+                license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                license.write_bytes(original)
+                header.write_bytes(header.read_bytes() + b"\n")
+                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
+                git("commit", "-qam", "next")
+                versions.write_text(json.dumps({"c": version}))
+                with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
+                    package.std_check("HEAD")
+
+    def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):
+        version = package.std_version("c")
+        abi, patch = package.std_parts("c", version)
+
+        def releases(*tags, asset=True):
+            return json.dumps([[{"tag_name": t, "draft": False,
+                                 "assets": [{"name": f"rust2-std-{t.removeprefix('rust2-std-c-v')}.tar.gz"}] if asset else []}
+                                for t in tags]])
+
+        newer = f"rust2-std-c-v0.{abi}.{patch + 1}"
+        for found, published in ((releases(f"rust2-std-c-v{version}"), f"rust2-std-c-v{version}"),
+                                 (releases("moq-v1.0.0", newer), newer)):
+            with mock.patch.object(package, "output", return_value=found):
+                self.assertEqual(package.std_published("kixel-ai/rust2"), published)
+        for found in (releases(), releases(f"rust2-std-c-v0.{abi + 1}.0"), releases(f"rust2-std-c-v{version}", asset=False),
+                      *([releases(f"rust2-std-c-v0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=found):
+                with self.assertRaisesRegex(SystemExit, "has released no C std package"):
+                    package.std_published("kixel-ai/rust2")
+
+    def test_the_c_package_is_the_headers_found_three_ways(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = package.std_c(Path(tmp))
+            again = package.std_c(Path(tmp) / "again")
+            self.assertEqual(archive.read_bytes(), again.read_bytes())
+            with tarfile.open(archive) as tar:
+                names = set(tar.getnames())
+            root = f"rust2-std-{package.std_version('c')}"
+            for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
+                         "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
+                self.assertIn(f"{root}/{path}", names)
+
+
 class CArchive(unittest.TestCase):
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
@@ -1023,17 +1120,22 @@ class CArchive(unittest.TestCase):
         files = package.c_files("moq", "aarch64-apple-darwin", "0.4.12")
         pc = package.pkg_config(info("/src"), natives)
         self.assertIn("Libs: -L${libdir} -lmoq\nLibs.private: -framework Security -liconv\n", pc)
+        self.assertIn("Requires: rust2_std >= 1.2.0, rust2_std < 2.0.0\n", pc)
         self.assertIn("Description: Media over QUIC, bindings\n", pc)
         config = package.cmake_config(info("/src"), "aarch64-apple-darwin", files, natives)
         self.assertIn("add_library(moq::moq STATIC IMPORTED)", config)
         self.assertIn("add_library(moq::moq_shared SHARED IMPORTED)", config)
         self.assertIn('IMPORTED_LOCATION "${_moq_prefix}/lib/libmoq.0.4.12.dylib"', config)
-        self.assertIn("INTERFACE_LINK_LIBRARIES [==[-framework Security;iconv]==]", config)
+        self.assertIn("INTERFACE_LINK_LIBRARIES [==[rust2_std::rust2_std;-framework Security;iconv]==]", config)
+        self.assertIn("find_dependency(rust2_std 1.2.0...<2.0.0)", config)
+        self.assertIn("INTERFACE_LINK_LIBRARIES rust2_std::rust2_std\n", config)
         self.assertEqual(config.count('INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"'), 2)
         self.assertIn('VERSION_LESS "0.4.0"', package.cmake_version(info("/src")))
         cps = json.loads(package.cps(info("/src"), files, natives))
         self.assertEqual((cps["name"], cps["version"], cps["compat_version"]), ("moq", "0.4.12", "0.4.0"))
         self.assertEqual(cps["default_components"], ["moq"])
+        self.assertEqual(cps["requires"], {"rust2_std": {"version": "1.2.0"}})
+        self.assertEqual(cps["components"]["moq_shared"]["requires"], ["rust2_std:rust2_std"])
         self.assertEqual(cps["components"]["moq"]["link_libraries"], ["-framework Security", "iconv"])
         self.assertEqual(cps["components"]["moq_shared"]["location"], "@prefix@/lib/libmoq.0.4.12.dylib")
         self.assertEqual(cps["website"], "https://github.com/moq-dev/moq")
