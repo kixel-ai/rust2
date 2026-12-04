@@ -8836,6 +8836,8 @@ type U128 struct {
 func U128Of(v *big.Int) (U128, error)
 func (v U128) Big() *big.Int
 
+package rust2 // import "moq/rt/rust2"
+
 package rustls // import "moq/rustls"
 
 TYPES

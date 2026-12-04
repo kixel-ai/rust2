@@ -967,6 +967,10 @@ impl Crate<'_> {
 		output.file(&out.join("src/lib.rs"), &unwinding(&generator.out, &generator.unwind));
 		output.file(&out.join("build.rs"), &build(self.abi.api));
 		output.file(&out.join("include").join(format!("{}.h", self.abi.prefix)), &header);
+		// rust2-std's headers, which the C and C++ packages depend on, and every other
+		// package the C header reaches carries beside it.
+		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
+		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}
@@ -1025,6 +1029,7 @@ impl Crate<'_> {
 			}
 			// The C header the module calls, which the package's native builds include.
 			output.file(&dir.join("include").join(format!("{}.h", self.abi.prefix)), &header);
+			output.file(&dir.join("include/rust2/std.h"), crate::c::STD_H);
 		}
 		let swift_dir = out.join("swift");
 		output.file(&swift_dir.join(format!("{}.swift", self.abi.prefix)), &swift.swift);
@@ -1043,6 +1048,7 @@ impl Crate<'_> {
 		}
 		// The header the packages include, inside their module, as a module's zip holds it.
 		output.file(&go_dir.join("rt").join(format!("{}.h", self.abi.prefix)), &header);
+		output.file(&go_dir.join("rt/rust2/std.h"), crate::c::STD_H);
 		// Cargo names a path package's units by its name, version, and path in its
 		// workspace, the same for every export of one facade, and judges them fresh by
 		// mtimes, which an unchanged file keeps. So two exports in one target directory

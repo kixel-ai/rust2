@@ -2361,6 +2361,8 @@ type U32Error struct {
 }
 func (e U32Error) Error() string
 
+package rust2 // import "api/rt/rust2"
+
 package serdejson // import "api/serdejson"
 
 TYPES

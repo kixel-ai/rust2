@@ -243,12 +243,12 @@ runtime is small next to a binding: `rt.kt` is 43 KB of net's 1,137 KB `moqnet.k
 |---|---|---|
 | web, Node, React Native | `@rust2/rs` | `rt.ts`'s `Bytes`, `Duration`, `U128`, `NonZero`, status and future helpers; the Node and JSI loaders stay per family |
 | Kotlin | Maven `rs` | `rt.kt` and `types.kt`; `FastNative.kt` only in raw-source builds, from this one package, as `ffi/release/package.py` already leaves it out of the AAR built against `android.jar` |
-| Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `rs.h`'s types alone |
+| Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `std.h`'s types alone |
 | Python | `rust2_rs` | `rt.py` and `native.py`'s types; the CPython extension stays per family |
 | Go | `rt` | `rt.go`'s pure Go types; the cgo calls and the `#cgo LDFLAGS` linking the archive stay in the family's module |
 | Dart | `rust2_rs` | `rt.dart`; `hook.dart` stays per family |
 | C# | `Rust2.Rs` | `rt.cs` |
-| C, C++ | `rs.h`, `rs.hpp` | the `rs_*` C types (`rs_buf`, `rs_duration`, ...) and `rt.hpp`; functions stay family-prefixed |
+| C, C++ | `rust2_std` (`rust2/std.h`, `rust2/std.hpp`) | the `std_*` C types (`std_buf`, `std_duration`, ...) and `std.hpp`, the C++ runtime in the namespace `rs`; functions stay family-prefixed |
 
 Each package holds what is the same in every export. It names no family's C symbol, and today's
 runtimes call their family's (`moq_buf_free`). So the contract has to say how a shared type

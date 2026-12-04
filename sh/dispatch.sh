@@ -38,8 +38,9 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     [sh]='^sh/(dispatch|coverage)\.test\.py'
-    # The binding release builder's inputs and rust2-std, with the licenses it ships.
-    [package]='^(ffi/(release/|runtime/std/)|LICENSE-)'
+    # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
+    # packages' files beside it (`runtime/std.h`, `std.hpp`), whose versions it checks.
+    [package]='^(ffi/(release/|runtime/std)|LICENSE-)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]="^(release/|$justs)"
     # The model checker, on the repo's stable toolchain.
@@ -201,8 +202,12 @@ test_package() {
     python3 -I ffi/release/test_package.py
     python3 -I ffi/release/test_std.py
 }
-# rust2-std's version against crates.io's and the merge base's: a change to the crate needs a new one.
-test_package_std() { python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}; }
+# rust2-std's version against crates.io's and the merge base's, and each std package's against
+# the merge base's: a change to the crate, or to a package's files, needs a new one.
+test_package_std() {
+    python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}
+    python3 -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}
+}
 test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
