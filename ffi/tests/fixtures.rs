@@ -5176,14 +5176,19 @@ fn dotnet_root() -> PathBuf {
 }
 
 /// `sources` compiled by Roslyn into `out`, warnings as errors, a program for `Net` and
-/// `NetUnity` and a library for `Library` and `Unity`.
+/// `NetUnity` and a library for `Library` and `Unity`, with the runtime's `Rust2.Std.dll` it
+/// references beside it, where `dotnet` loads it from.
 fn csc(target: Dotnet, out: &Path, sources: &[&Path]) {
+	let runtime = std_dll(target);
+	let mut reads = sources.to_vec();
+	reads.push(runtime);
 	let step = Step {
 		stamp: &out.with_extension("stamp"),
-		reads: sources,
+		reads: &reads,
 		writes: &[out],
 	};
 	step.run(&mut csc_command(target, out, sources));
+	step::copy(runtime, &out.with_file_name("Rust2.Std.dll"));
 	if let Dotnet::Net | Dotnet::NetUnity = target {
 		step::write(
 			&out.with_extension("runtimeconfig.json"),
@@ -5192,17 +5197,66 @@ fn csc(target: Dotnet, out: &Path, sources: &[&Path]) {
 	}
 }
 
+/// The NuGet package Rust2.Std's assembly of `runtime/std.cs` that a compile for `target`
+/// references, as the package's `lib` holds it: .NET 10's for .NET, and .NET Standard 2.1's,
+/// whose callbacks are delegates, for Unity's code, which `NetUnity` runs on CoreCLR.
+fn std_dll(target: Dotnet) -> &'static Path {
+	static NET: OnceLock<PathBuf> = OnceLock::new();
+	static STANDARD: OnceLock<PathBuf> = OnceLock::new();
+	let (built, flavor, standard) = match target {
+		Dotnet::Net | Dotnet::Library => (&NET, "net10.0", false),
+		Dotnet::NetUnity | Dotnet::Unity => (&STANDARD, "netstandard2.1", true),
+	};
+	built.get_or_init(|| {
+		let out = scratch().join("rust2-std").join(flavor).join("Rust2.Std.dll");
+		let source = manifest_dir().join("runtime").join("std.cs");
+		let mut cmd = roslyn(standard);
+		cmd.arg("-target:library");
+		match standard {
+			true => cmd.arg("-langversion:9"),
+			false => cmd.arg("-define:NET"),
+		};
+		cmd.arg(format!("-out:{}", out.display()))
+			.arg(format!("-doc:{}", out.with_extension("xml").display()))
+			.arg(&source);
+		std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+		Step {
+			stamp: &out.with_extension("stamp"),
+			reads: &[&source],
+			writes: &[&out],
+		}
+		.run(&mut cmd);
+		out
+	})
+}
+
 /// The Roslyn command [`csc`] runs, for a caller that takes its failure.
 fn csc_command(target: Dotnet, out: &Path, sources: &[&Path]) -> Command {
+	let mut cmd = roslyn(matches!(target, Dotnet::Unity));
+	match target {
+		Dotnet::Net => cmd.arg("-target:exe"),
+		Dotnet::Library => cmd.arg("-target:library"),
+		Dotnet::NetUnity => cmd.args(["-target:exe", "-define:UNITY_5_3_OR_NEWER", "-checked"]),
+		Dotnet::Unity => cmd.args(["-target:library", "-langversion:9", "-define:UNITY_5_3_OR_NEWER"]),
+	};
+	// Writing the XML docs checks every doc comment is well-formed, as a consumer's
+	// `GenerateDocumentationFile` with warnings as errors does.
+	cmd.arg(format!("-r:{}", std_dll(target).display()))
+		.arg(format!("-out:{}", out.display()))
+		.arg(format!("-doc:{}", out.with_extension("xml").display()))
+		.args(sources);
+	std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+	cmd
+}
+
+/// Roslyn, warnings as errors, against .NET 10's reference assemblies, or .NET Standard 2.1's
+/// as Unity compiles.
+fn roslyn(standard: bool) -> Command {
 	let root = dotnet_root();
 	let csc = newest(&root.join("sdk"), "Roslyn/bincore/csc.dll");
-	let refs = match target {
-		Dotnet::Net | Dotnet::NetUnity | Dotnet::Library => {
-			newest(&root.join("packs/Microsoft.NETCore.App.Ref"), "ref/net10.0")
-		}
-		Dotnet::Unity => {
-			PathBuf::from(std::env::var_os("NETSTANDARD_REF").expect("the dev shell sets NETSTANDARD_REF"))
-		}
+	let refs = match standard {
+		false => newest(&root.join("packs/Microsoft.NETCore.App.Ref"), "ref/net10.0"),
+		true => PathBuf::from(std::env::var_os("NETSTANDARD_REF").expect("the dev shell sets NETSTANDARD_REF")),
 	};
 	let mut cmd = Command::new("dotnet");
 	cmd.arg("exec").arg(csc).args([
@@ -5215,24 +5269,12 @@ fn csc_command(target: Dotnet, out: &Path, sources: &[&Path]) -> Command {
 		"-warn:9999",
 		"-optimize",
 	]);
-	match target {
-		Dotnet::Net => cmd.arg("-target:exe"),
-		Dotnet::Library => cmd.arg("-target:library"),
-		Dotnet::NetUnity => cmd.args(["-target:exe", "-define:UNITY_5_3_OR_NEWER", "-checked"]),
-		Dotnet::Unity => cmd.args(["-target:library", "-langversion:9", "-define:UNITY_5_3_OR_NEWER"]),
-	};
 	for dll in std::fs::read_dir(&refs).unwrap() {
 		let dll = dll.unwrap().path();
 		if dll.extension().is_some_and(|e| e == "dll") {
 			cmd.arg(format!("-r:{}", dll.display()));
 		}
 	}
-	// Writing the XML docs checks every doc comment is well-formed, as a consumer's
-	// `GenerateDocumentationFile` with warnings as errors does.
-	cmd.arg(format!("-out:{}", out.display()))
-		.arg(format!("-doc:{}", out.with_extension("xml").display()))
-		.args(sources);
-	std::fs::create_dir_all(out.parent().unwrap()).unwrap();
 	cmd
 }
 

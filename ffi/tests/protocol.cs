@@ -18,6 +18,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Api;
+using Rust2.Std;
 
 static class Protocol
 {

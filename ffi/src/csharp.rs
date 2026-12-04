@@ -12,8 +12,9 @@
 //! enum with data an abstract class of a sealed class per variant; a tuple a `ValueTuple`;
 //! a trait an interface; a closure a `Func` or `Action`; a reader an `ISeekableReader`,
 //! which `SeekableStream` makes of a `Stream`; a future a `ValueTask`; an error a thrown
-//! `<E>Exception`. The runtime they share, [`runtime/rt.cs`](../runtime/rt.cs), holds the
-//! handles, text, bytes, and std values, and the source each future completes from.
+//! `<E>Exception`. The runtime every export's C# shares, the NuGet package `Rust2.Std`
+//! of [`runtime/std.cs`](../runtime/std.cs), holds the handles, text, bytes, and std values,
+//! and the source each future completes from; the file imports its namespace.
 //!
 //! A callback Rust calls into C# is an `UnmanagedCallersOnly` method's address on .NET,
 //! and under Unity (`UNITY_5_3_OR_NEWER`), whose IL2CPP has none, a delegate's, kept alive,
@@ -25,8 +26,6 @@ use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, Receiver, Type};
-
-const RUNTIME: &str = include_str!("../runtime/rt.cs");
 
 /// What the generator writes: the C# file, and its public names for the API lock.
 pub(crate) struct Output {
@@ -60,6 +59,7 @@ const TAKEN: &[&str] = &[
 	"Duration",
 	"Environment",
 	"Exception",
+	"Ffi",
 	"FieldOffset",
 	"FieldOffsetAttribute",
 	"ForeignFuture",
@@ -324,10 +324,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		using System.Runtime.InteropServices;\n\
 		using System.Threading;\n\
 		using System.Threading.Tasks;\n\
-		using System.Threading.Tasks.Sources;\n\n"
+		using System.Threading.Tasks.Sources;\n\
+		using global::Rust2.Std;\n\
+		using static global::Rust2.Std.Ffi;\n\n"
 	);
-	cs.push_str(RUNTIME);
-	cs.push('\n');
 	// The C functions and the runtime's, each blittable.
 	let unity_lib = "__Internal";
 	let _ = write!(
@@ -337,8 +337,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		#if UNITY_IOS && !UNITY_EDITOR\n\tconst string Lib = \"{unity_lib}\";\n#else\n\tconst string Lib = \"{p}\";\n#endif\n\n\
 		\t/// The contract of the header this file was generated with.\n\
 		\tinternal const ulong Contract = 0x{contract:016x};\n\n\
-		\t/// The std ABI this file was generated with.\n\
+		\t/// The std ABI this file was generated with, which the library and Rust2.Std must have.\n\
 		\tinternal const uint StdAbi = {std_abi};\n\n\
+		\t/// The library's target, as its index among those this file serves, which the static\n\
+		\t/// constructor reads after the contract check, since every field initializer runs before it.\n\
+		\tinternal static readonly int Target;\n\n\
 		\t/// Checks, before any other call, that the library is the one this file was generated with,\n\
 		\t/// then reads its target: at the first use, not at load, so a `DllImportResolver` the\n\
 		\t/// program sets first finds the library, and under Unity, which has no module initializer.\n\
@@ -346,17 +349,23 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tstatic Native()\n\t{{\n\
 		\t\tif (contract() != Contract)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library are from different builds\");\n\t\t}}\n\
 		\t\tif (std_abi() != StdAbi)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and the library use different std ABIs\");\n\t\t}}\n\
+		\t\tif (Ffi.Abi != StdAbi)\n\t\t{{\n\t\t\tthrow new InvalidOperationException(\"{p}.cs and Rust2.Std use different std ABIs\");\n\t\t}}\n\
 		\t\tTarget = (int)target();\n\t}}\n\n\
-		\tinternal static int HashBytes(ReadOnlySpan<byte> bytes)\n\t{{\n\t\tunchecked\n\t\t{{\n\t\t\tvar h = (int)2166136261;\n\t\t\tforeach (var b in bytes)\n\t\t\t{{\n\t\t\t\th = (h ^ b) * 16777619;\n\t\t\t}}\n\t\t\treturn h;\n\t\t}}\n\t}}\n\n",
+		\t/// Throws unless the library's target is among those of `on`, as the item `what` is.\n\
+		\tinternal static void On(ulong on, string what)\n\t{{\n\t\tif (((on >> Target) & 1) == 0)\n\t\t{{\n\t\t\tthrow new PlatformNotSupportedException(what + \": it is not on this library's target\");\n\t\t}}\n\t}}\n\n\
+		\t/// Throws what `status`, which a call of `what` wrote, says failed, if anything.\n\
+		\t[MethodImpl(MethodImplOptions.AggressiveInlining)]\n\
+		\tinternal static void Check(int status, string what)\n\t{{\n\t\tif (status != 0)\n\t\t{{\n\t\t\tthrow Failure(status, what);\n\t\t}}\n\t}}\n\n\
+		\t/// The error a failed check throws: out of line, so each call that checks stays small.\n\
+		\t[MethodImpl(MethodImplOptions.NoInlining)]\n\
+		\tinternal static Exception Failure(int status, string what) =>\n\
+		\t\tnew InvalidOperationException(what + \": \" + Marshal.PtrToStringUTF8((IntPtr)status_message(status)));\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
 	for (name, params, ret) in [
 		("contract", "", "ulong"),
 		("std_abi", "", "uint"),
 		("target", "", "uint"),
-		("buf_free", "Buf buf", "void"),
-		("buf_copy", "Buf view", "Buf"),
-		("buf_clone", "Buf buf", "Buf"),
 		("status_message", "int status", "byte*"),
 		("close_drain", "IntPtr handle", "byte"),
 	] {
@@ -630,23 +639,23 @@ impl<'a> Gen<'a> {
 			Ty::F32 => "float".to_string(),
 			Ty::F64 => "double".to_string(),
 			Ty::Char => "uint".to_string(),
-			Ty::Buf => "Native.Buf".to_string(),
-			Ty::U128 => "Native.CU128".to_string(),
-			Ty::Duration => "Native.CDuration".to_string(),
-			Ty::SocketAddr(Family::Any) => "Native.CSocketAddr".to_string(),
-			Ty::SocketAddr(Family::V4) => "Native.CSocketAddrV4".to_string(),
-			Ty::SocketAddr(Family::V6) => "Native.CSocketAddrV6".to_string(),
-			Ty::IpAddr(Family::Any) => "Native.CIpAddr".to_string(),
-			Ty::IpAddr(Family::V4) => "Native.CIpv4Addr".to_string(),
-			Ty::IpAddr(Family::V6) => "Native.CIpv6Addr".to_string(),
+			Ty::Buf => "Ffi.Buf".to_string(),
+			Ty::U128 => "Ffi.CU128".to_string(),
+			Ty::Duration => "Ffi.CDuration".to_string(),
+			Ty::SocketAddr(Family::Any) => "Ffi.CSocketAddr".to_string(),
+			Ty::SocketAddr(Family::V4) => "Ffi.CSocketAddrV4".to_string(),
+			Ty::SocketAddr(Family::V6) => "Ffi.CSocketAddrV6".to_string(),
+			Ty::IpAddr(Family::Any) => "Ffi.CIpAddr".to_string(),
+			Ty::IpAddr(Family::V4) => "Ffi.CIpv4Addr".to_string(),
+			Ty::IpAddr(Family::V6) => "Ffi.CIpv6Addr".to_string(),
 			Ty::Struct(name) => format!("Native.{name}"),
 			Ty::Enum(_) => "int".to_string(),
 			Ty::Handle { .. } | Ty::Future(_) => "IntPtr".to_string(),
-			Ty::Waker => "Native.CWaker".to_string(),
-			Ty::ForeignFuture => "Native.CForeignFuture".to_string(),
+			Ty::Waker => "Ffi.CWaker".to_string(),
+			Ty::ForeignFuture => "Ffi.CForeignFuture".to_string(),
 			Ty::PayloadFuture => "Native.CPayloadFuture".to_string(),
 			Ty::Payload => "Native.CPayload".to_string(),
-			Ty::ForeignReader => "Native.CForeignReader".to_string(),
+			Ty::ForeignReader => "Ffi.CForeignReader".to_string(),
 			Ty::Poll | Ty::Status => "int".to_string(),
 			Ty::Out(inner) | Ty::In(inner) | Ty::InOut(inner) => format!("{}*", self.raw(inner)),
 			Ty::Fn(..) => "IntPtr".to_string(),
@@ -698,7 +707,7 @@ impl<'a> Gen<'a> {
 		let of = self.abi.rt("payload_future_of");
 		self.declare_raw(&of, &[("future", "CForeignFuture".to_string())], "CPayloadFuture");
 		self.c_struct(&Ty::Payload);
-		format!("Native.{of}(Native.Future({e}))")
+		format!("Native.{of}(Ffi.Future({e}))")
 	}
 
 	/// Declares the C struct of `ty`, if it is one, after those it holds.
@@ -878,9 +887,9 @@ impl<'a> Gen<'a> {
 			Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
 			Type::NonZero(_) => format!("{e}.Value"),
 			Type::Char => format!("{e}.Value"),
-			Type::U128 => format!("Native.U128({e})"),
-			Type::Duration => format!("Native.Duration({e})"),
-			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Native.Addr({e})"),
+			Type::U128 => format!("Ffi.U128({e})"),
+			Type::Duration => format!("Ffi.Duration({e})"),
+			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Ffi.Addr({e})"),
 			Type::Array(_) => format!("{e}.c_"),
 			Type::Str | Type::String | Type::Path | Type::PathBuf | Type::Slice | Type::Vec | Type::Bytes => {
 				format!("a_.View({e})")
@@ -902,8 +911,8 @@ impl<'a> Gen<'a> {
 				self.helper(ty);
 				format!("Native.Lower_{}({e})", abi.enumeration(*i))
 			}
-			Type::Waker => format!("{e}.Lower()"),
-			Type::Future => format!("Native.Future({e})"),
+			Type::Waker => format!("Ffi.Lower({e})"),
+			Type::Future => format!("Ffi.Future({e})"),
 			Type::PayloadFuture(_) => self.payload_future(e),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
@@ -939,22 +948,22 @@ impl<'a> Gen<'a> {
 				self.nonzero(*int);
 				format!("new {}({e}, true)", nonzero_name(*int))
 			}
-			Type::Char => format!("new Scalar({e}, true)"),
-			Type::U128 => format!("Native.U128({e})"),
-			Type::Duration => format!("Native.Duration({e})"),
-			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Native.Addr({e})"),
+			Type::Char => format!("Ffi.Scalar({e})"),
+			Type::U128 => format!("Ffi.U128({e})"),
+			Type::Duration => format!("Ffi.Duration({e})"),
+			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Ffi.Addr({e})"),
 			Type::Array(n) => format!("new {}({e})", Abi::array_class(*n)),
-			Type::Str | Type::String => format!("Native.String({e})"),
-			Type::Path | Type::PathBuf => format!("Native.Path({e})"),
-			Type::Slice | Type::Vec | Type::Bytes => format!("Native.TakeBytes({e})"),
+			Type::Str | Type::String => format!("Ffi.String({e})"),
+			Type::Path | Type::PathBuf => format!("Ffi.Path({e})"),
+			Type::Slice | Type::Vec | Type::Bytes => format!("Ffi.TakeBytes({e})"),
 			Type::Object(_) => format!("new {}({e})", self.cs(ty)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
-			Type::Waker => format!("new Waker({e})"),
+			Type::Waker => format!("Ffi.LiftWaker({e})"),
 			Type::Option(inner) if Abi::nullable(inner) => match inner.base() {
 				Type::Object(_) => format!("({e} == IntPtr.Zero ? null : {})", self.lift(inner, e)),
-				Type::Str | Type::String => format!("Native.OptionString({e})"),
-				Type::Path | Type::PathBuf => format!("Native.OptionPath({e})"),
-				Type::Slice | Type::Vec | Type::Bytes => format!("Native.OptionBytes({e})"),
+				Type::Str | Type::String => format!("Ffi.OptionString({e})"),
+				Type::Path | Type::PathBuf => format!("Ffi.OptionPath({e})"),
+				Type::Slice | Type::Vec | Type::Bytes => format!("Ffi.OptionBytes({e})"),
 				_ => format!("({e}.ptr == null ? null : {})", self.lift(inner, e)),
 			},
 			Type::Enum(i) if abi.api.enums[*i].plain() => format!("({}){e}", self.cs(ty)),
@@ -974,9 +983,9 @@ impl<'a> Gen<'a> {
 	/// its call: bytes and text copied, an object lent, and anything else as it lifts.
 	fn lift_lent(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
-			Type::Str | Type::String => format!("new Str(Native.Copy({e}))"),
-			Type::Path | Type::PathBuf => format!("new PathBuf(Native.Copy({e}), true)"),
-			Type::Slice | Type::Vec | Type::Bytes => format!("new Bytes(Native.Copy({e}))"),
+			Type::Str | Type::String => format!("Ffi.CopyString({e})"),
+			Type::Path | Type::PathBuf => format!("Ffi.CopyPath({e})"),
+			Type::Slice | Type::Vec | Type::Bytes => format!("new Bytes(Ffi.Copy({e}))"),
 			Type::Option(inner) if Abi::is_buf(inner) => {
 				let lifted = self.lift_lent(inner, e);
 				format!("({e}.ptr == null ? null : ({}?){lifted})", self.cs(inner))
@@ -1059,19 +1068,19 @@ impl<'a> Gen<'a> {
 				let elem_cs = self.cs(elem);
 				let lower = match ty.block() {
 					Some(_) => format!(
-						"{{\n\t\tvar p = Native.Array<{raw}>(v.Length, a_);\n\t\tnew ReadOnlySpan<{raw}>(v).CopyTo(new Span<{raw}>(p, v.Length));\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
+						"{{\n\t\tvar p = Ffi.Array<{raw}>(v.Length, a_);\n\t\tnew ReadOnlySpan<{raw}>(v).CopyTo(new Span<{raw}>(p, v.Length));\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
 					),
 					None => {
 						let item = self.lower(elem, "v[k]");
 						format!(
-							"{{\n\t\tvar p = Native.Array<{raw}>(v.Length, a_);\n\t\tfor (var k = 0; k < v.Length; k++)\n\t\t{{\n\t\t\tp[k] = {item};\n\t\t}}\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
+							"{{\n\t\tvar p = Ffi.Array<{raw}>(v.Length, a_);\n\t\tfor (var k = 0; k < v.Length; k++)\n\t\t{{\n\t\t\tp[k] = {item};\n\t\t}}\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
 						)
 					}
 				};
 				let free = abi::join(&name, "free");
 				let lift = match ty.block() {
 					Some(_) => format!(
-						"{{\n\t\tvar r = Native.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
+						"{{\n\t\tvar r = Ffi.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
 					),
 					None => {
 						let item = self.lift(elem, &format!("(({raw}*)c.ptr)[k]"));
@@ -1627,7 +1636,7 @@ impl<'a> Gen<'a> {
 			\tpublic byte this[int index]\n\t{{\n\t\tget\n\t\t{{\n\t\t\tif (unchecked((uint)index) >= {n})\n\t\t\t{{\n\t\t\t\tthrow new IndexOutOfRangeException();\n\t\t\t}}\n\t\t\treturn c_.items[index];\n\t\t}}\n\t}}\n\n\
 			\tpublic int Length => {n};\n\n\
 			\tpublic byte[] ToArray()\n\t{{\n\t\tvar bytes = new byte[{n}];\n\t\tfor (var k = 0; k < {n}; k++)\n\t\t{{\n\t\t\tbytes[k] = c_.items[k];\n\t\t}}\n\t\treturn bytes;\n\t}}\n\n\
-			\tpublic bool Equals({name} other) => ToArray().AsSpan().SequenceEqual(other.ToArray());\n\n\tpublic override bool Equals(object? obj) => obj is {name} other && Equals(other);\n\n\tpublic override int GetHashCode() => Native.HashBytes(ToArray());\n}}\n\n"
+			\tpublic bool Equals({name} other) => ToArray().AsSpan().SequenceEqual(other.ToArray());\n\n\tpublic override bool Equals(object? obj) => obj is {name} other && Equals(other);\n\n\tpublic override int GetHashCode() => Ffi.HashBytes(ToArray());\n}}\n\n"
 		);
 	}
 
@@ -1648,8 +1657,8 @@ impl<'a> Gen<'a> {
 			match ty {
 				Type::Object(_) => {
 					opens.push((
-						format!("var h{k}_ = {e}.enter(out var o{k}_);\n\t\ttry\n\t\t{{\n"),
-						format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\t{e}.exit(o{k}_);\n\t\t}}\n"),
+						format!("var h{k}_ = Ffi.Enter({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
+						format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
 					));
 					args.push(format!("h{k}_"));
 				}
@@ -1860,14 +1869,14 @@ impl<'a> Gen<'a> {
 		}
 		if traits.display {
 			let f = abi::join(&c_name, "to_string");
-			declare(self, &f, &[("self", ptr.clone())], "Native.Buf");
+			declare(self, &f, &[("self", ptr.clone())], "Ffi.Buf");
 			let name = match plain {
 				true => self.trait_name(ty, "Display"),
 				false => "ToString".to_string(),
 			};
 			members.push(name.clone());
 			crate::lock::trait_member(&mut self.locked, &shown, "Display", &name);
-			let body = self.trait_body(ty, &f, &[this], "Native.Buf", "Native.String(r_).ToString()");
+			let body = self.trait_body(ty, &f, &[this], "Ffi.Buf", "Ffi.String(r_).ToString()");
 			let head = match plain {
 				true => head(&name, "string"),
 				false => "\tpublic override string ToString()".to_string(),
@@ -1876,11 +1885,11 @@ impl<'a> Gen<'a> {
 		}
 		if traits.debug {
 			let f = abi::join(&c_name, "debug");
-			declare(self, &f, &[("self", ptr.clone())], "Native.Buf");
+			declare(self, &f, &[("self", ptr.clone())], "Ffi.Buf");
 			let name = self.trait_name(ty, "Debug");
 			members.push(name.clone());
 			crate::lock::trait_member(&mut self.locked, &shown, "Debug", &name);
-			let body = self.trait_body(ty, &f, &[this], "Native.Buf", "Native.String(r_).ToString()");
+			let body = self.trait_body(ty, &f, &[this], "Ffi.Buf", "Ffi.String(r_).ToString()");
 			let _ = write!(
 				out,
 				"\t/// Its text, as Rust's `Debug`.\n{}\n{body}\n\n",
@@ -2117,7 +2126,7 @@ impl<'a> Gen<'a> {
 		let mut members = self.base_members(&owner.ty, &name);
 		crate::lock::trait_member(&mut self.locked, &object.shown, "Drop", "Dispose");
 		let mut body = format!(
-			"\tinternal {name}(IntPtr raw, bool lent = false) : base(raw, lent)\n\t{{\n\t}}\n\n\tinternal override void free(IntPtr raw) => Native.{free}(raw);\n\n"
+			"\tinternal {name}(IntPtr raw, bool lent = false) : base(raw, lent)\n\t{{\n\t}}\n\n\tprotected override void free(IntPtr raw) => Native.{free}(raw);\n\n"
 		);
 		if abi.checked[i] {
 			// The header leaves `_drop_signal` out: C#'s dispose passes `commit`.
@@ -2134,7 +2143,9 @@ impl<'a> Gen<'a> {
 			);
 			let _ = write!(
 				body,
-				"\tinternal override bool dropped => true;\n\n\tinternal override void drop(IntPtr raw, int* status, IntPtr commit, long* state) => Native.{drop}(raw, status, commit, state);\n\n"
+				"\tprotected override bool dropped => true;\n\n\tprotected override void drop(IntPtr raw, int* status, IntPtr commit, long* state) => Native.{drop}(raw, status, commit, state);\n\n\
+				\tprotected override bool drain(IntPtr raw) => Native.close_drain(raw) != 0;\n\n\
+				\tprotected override Exception failure(int status, string what) => Native.Failure(status, what);\n\n"
 			);
 		}
 		let traits = self.traits(&Type::Object(i), &owner, &mut members);
@@ -2254,7 +2265,7 @@ impl<'a> Gen<'a> {
 			|_, name| OBJECT_MEMBERS.contains(&name) || QUALIFIERS.contains(&name),
 			abi::underscored,
 		);
-		let mut slots = vec!["Callbacks.Release".to_string()];
+		let mut slots = vec!["Ffi.Callbacks.Release".to_string()];
 		for (method, mname) in callback.methods.iter().zip(&names) {
 			let ps: Vec<Ty> = method.params.iter().map(|p| abi.ty(&p.ty)).collect();
 			let ret = abi.ty(&method.ok);
@@ -2265,7 +2276,7 @@ impl<'a> Gen<'a> {
 				raw_params.push(format!("{} p{k}", self.raw(c)));
 				lifted.push(self.lift_lent(&p.ty, &format!("p{k}")));
 			}
-			let call = format!("Native.Held<{iface}>(data).{mname}({})", lifted.join(", "));
+			let call = format!("Ffi.Held<{iface}>(data).{mname}({})", lifted.join(", "));
 			let raw_ret = self.raw(&ret);
 			let body = match method.ok {
 				Type::Unit => format!("{call};"),
@@ -2296,9 +2307,9 @@ impl<'a> Gen<'a> {
 	/// a buffer `buf_copy` made, anything else as it lowers, with no arena.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
-			Type::Str | Type::String => format!("Native.Owned({e}.Utf8.Span)"),
-			Type::PathBuf | Type::Path => format!("Native.Owned({e}.Bytes.Span)"),
-			Type::Vec | Type::Bytes | Type::Slice => format!("Native.OwnedBytes({e})"),
+			Type::Str | Type::String => format!("Ffi.Owned({e}.Utf8.Span)"),
+			Type::PathBuf | Type::Path => format!("Ffi.Owned({e}.Bytes.Span)"),
+			Type::Vec | Type::Bytes | Type::Slice => format!("Ffi.OwnedBytes({e})"),
 			Type::Option(inner) if Abi::is_buf(inner) => {
 				let v = self.fresh("v");
 				let some = self.returned(inner, &v);
@@ -2328,7 +2339,7 @@ impl<'a> Gen<'a> {
 		let what = what.replace('"', "\\\"");
 		let _ = write!(
 			self.callbacks,
-			"#if UNITY_5_3_OR_NEWER\n\t[UnmanagedFunctionPointer(CallingConvention.Cdecl)]\n\tinternal delegate {ret} {field}Fn({});\n\tstatic readonly {field}Fn {field}Keep = {field}Impl;\n\tinternal static readonly IntPtr {field} = Marshal.GetFunctionPointerForDelegate({field}Keep);\n\n\t[AOT.MonoPInvokeCallback(typeof({field}Fn))]\n#else\n\tinternal static readonly IntPtr {field} = (IntPtr)(delegate* unmanaged[Cdecl]<{}>)&{field}Impl;\n\n\t[UnmanagedCallersOnly(CallConvs = new[] {{ typeof(CallConvCdecl) }})]\n#endif\n\tstatic {ret} {field}Impl({})\n\t{{\n\t\ttry\n\t\t{{\n\t\t\t{body}\n\t\t}}\n\t\tcatch (Exception e)\n\t\t{{\n\t\t\tNative.Abort(\"{what}: a call into C# threw\", e);{fallback}\n\t\t}}\n\t}}\n\n",
+			"#if UNITY_5_3_OR_NEWER\n\t[UnmanagedFunctionPointer(CallingConvention.Cdecl)]\n\tinternal delegate {ret} {field}Fn({});\n\tstatic readonly {field}Fn {field}Keep = {field}Impl;\n\tinternal static readonly IntPtr {field} = Marshal.GetFunctionPointerForDelegate({field}Keep);\n\n\t[AOT.MonoPInvokeCallback(typeof({field}Fn))]\n#else\n\tinternal static readonly IntPtr {field} = (IntPtr)(delegate* unmanaged[Cdecl]<{}>)&{field}Impl;\n\n\t[UnmanagedCallersOnly(CallConvs = new[] {{ typeof(CallConvCdecl) }})]\n#endif\n\tstatic {ret} {field}Impl({})\n\t{{\n\t\ttry\n\t\t{{\n\t\t\t{body}\n\t\t}}\n\t\tcatch (Exception e)\n\t\t{{\n\t\t\tFfi.Abort(\"{what}: a call into C# threw\", e);{fallback}\n\t\t}}\n\t}}\n\n",
 			params.join(", "),
 			sig.join(", "),
 			params.join(", ")
@@ -2358,13 +2369,13 @@ impl<'a> Gen<'a> {
 			match ty {
 				Type::Ref(_, inner) if matches!(**inner, Type::Object(_)) => {
 					pre.push(format!("var l{k} = new {}(p{k}, true);", self.cs(inner)));
-					ends.push(format!("l{k}.end();"));
+					ends.push(format!("Ffi.End(l{k});"));
 					args.push(format!("l{k}"));
 				}
 				ty => args.push(self.lift_lent(ty, &format!("p{k}"))),
 			}
 		}
-		let call = format!("Native.Held<{delegate}>(data)({})", args.join(", "));
+		let call = format!("Ffi.Held<{delegate}>(data)({})", args.join(", "));
 		let mut body = pre;
 		let ret = self.raw(&c_ret);
 		match &closure.err {
@@ -2439,9 +2450,9 @@ impl<'a> Gen<'a> {
 					true => {
 						let d = format!("d{k}_");
 						arg.checks.push(null_check(e));
-						arg.gives.push(format!("var {d} = Native.Give({e});"));
+						arg.gives.push(format!("var {d} = Ffi.Give({e});"));
 						arg.exprs.push(d);
-						arg.exprs.push("Callbacks.Release".to_string());
+						arg.exprs.push("Ffi.Callbacks.Release".to_string());
 					}
 					false => {
 						let g = format!("g{k}_");
@@ -2459,16 +2470,16 @@ impl<'a> Gen<'a> {
 			(Type::Ref(_, inner), Ty::ForeignReader) if **inner == Type::Reader => {
 				let r = format!("r{k}_");
 				arg.opens.push((
-					format!("var {r} = Native.Reader({e});\n\t\ttry\n\t\t{{\n"),
-					format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tNative.Release({r}.data);\n\t\t}}\n"),
+					format!("var {r} = Ffi.Reader({e});\n\t\ttry\n\t\t{{\n"),
+					format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Release({r}.data);\n\t\t}}\n"),
 				));
 				arg.exprs.push(r);
 				(arg, false)
 			}
 			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::Callback(..), _) => {
 				let give = match ty {
-					Type::Waker => format!("Native.Waker({e})"),
-					Type::Future => format!("Native.Future({e})"),
+					Type::Waker => format!("Ffi.Waker({e})"),
+					Type::Future => format!("Ffi.Future({e})"),
 					Type::PayloadFuture(_) => self.payload_future(e),
 					Type::Callback(i, _) => {
 						self.vtable(*i);
@@ -2492,7 +2503,7 @@ impl<'a> Gen<'a> {
 				};
 				arg.opens
 					.push((format!("fixed (byte* {b} = {span})\n\t\t{{\n"), "\t\t}\n".to_string()));
-				arg.exprs.push(format!("Native.View({span}, {b})"));
+				arg.exprs.push(format!("Ffi.View({span}, {b})"));
 				(arg, false)
 			}
 			// A block at the top level is a view of C#'s array, pinned for the call.
@@ -2518,24 +2529,21 @@ impl<'a> Gen<'a> {
 					true => {
 						arg.opens.push((
 							format!(
-								"var o{k}_ = -1;\n\t\tvar {h} = {e} != null ? {e}.enter(out o{k}_) : IntPtr.Zero;\n\t\ttry\n\t\t{{\n"
+								"var {h} = Ffi.EnterOption({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"
 							),
-							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\t{e}?.exit(o{k}_);\n\t\t}}\n"),
+							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
 						));
 					}
 					false => {
 						arg.opens.push((
-							format!("var {h} = {e}.enter(out var o{k}_);\n\t\ttry\n\t\t{{\n"),
-							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\t{e}.exit(o{k}_);\n\t\t}}\n"),
+							format!("var {h} = Ffi.Enter({e}, out var o{k}_);\n\t\ttry\n\t\t{{\n"),
+							format!("\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\tFfi.Exit({e}, o{k}_);\n\t\t}}\n"),
 						));
 					}
 				}
 				arg.exprs.push(h);
 				if self.moved(ty) {
-					arg.after.push(match optional {
-						true => format!("{e}?.moved();"),
-						false => format!("{e}.moved();"),
-					});
+					arg.after.push(format!("Ffi.Moved({e});"));
 				}
 				(arg, false)
 			}
@@ -2642,13 +2650,13 @@ impl<'a> Gen<'a> {
 			match c {
 				Ty::Handle { .. } => {
 					arg.opens.push((
-						"var h_ = enter(out var o_);\n\t\ttry\n\t\t{\n".to_string(),
-						"\t\t}\n\t\tfinally\n\t\t{\n\t\t\texit(o_);\n\t\t}\n".to_string(),
+						"var h_ = Ffi.Enter(this, out var o_);\n\t\ttry\n\t\t{\n".to_string(),
+						"\t\t}\n\t\tfinally\n\t\t{\n\t\t\tFfi.Exit(this, o_);\n\t\t}\n".to_string(),
 					));
 					arg.exprs.push("h_".to_string());
 					let copy = matches!(owner.ty, Type::Object(i) if abi.api.objects[i].copy);
 					if receiver == Receiver::Owned && !copy {
-						arg.after.push("moved();".to_string());
+						arg.after.push("Ffi.Moved(this);".to_string());
 					}
 				}
 				_ => {
@@ -2805,21 +2813,21 @@ impl<'a> Gen<'a> {
 				Some(output) => {
 					ret_cs = format!("ValueTask<{output}>");
 					result.push(format!(
-						"if (p_ == Native.PollReady)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>({ready});\n\t\t}}"
+						"if (p_ == Ffi.PollReady)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>({ready});\n\t\t}}"
 					));
 					if err.is_some() {
 						result.push(format!(
-							"if (p_ == Native.PollError)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>(Task.FromException<{output}>({error}));\n\t\t}}"
+							"if (p_ == Ffi.PollError)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>(Task.FromException<{output}>({error}));\n\t\t}}"
 						));
 					}
 					result.push(format!("return new Native.{class}().Start(f_, cancellationToken);"));
 				}
 				None => {
 					ret_cs = "ValueTask".to_string();
-					result.push("if (p_ == Native.PollReady)\n\t\t{\n\t\t\treturn default;\n\t\t}".to_string());
+					result.push("if (p_ == Ffi.PollReady)\n\t\t{\n\t\t\treturn default;\n\t\t}".to_string());
 					if err.is_some() {
 						result.push(format!(
-							"if (p_ == Native.PollError)\n\t\t{{\n\t\t\treturn new ValueTask(Task.FromException({error}));\n\t\t}}"
+							"if (p_ == Ffi.PollError)\n\t\t{{\n\t\t\treturn new ValueTask(Task.FromException({error}));\n\t\t}}"
 						));
 					}
 					result.push(format!("return new Native.{class}().StartVoid(f_, cancellationToken);"));
