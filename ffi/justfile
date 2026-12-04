@@ -79,7 +79,7 @@ test *args:
 shapes:
     {{ nextest }} --profile nightly --run-ignored only --test fixtures shapes::nightly
 
-# Census and export each crate of corpus/crates.txt through a facade, and build every language's binding of it, as the nightly does, with the exporter optimized, which the time spent exporting repays: CORPUS_SHARD=i/n runs a slice, CORPUS_CRATES=a,b those crates. It runs their build scripts, so run it where that is safe. The report goes to target/tmp/corpus/report.md, or a shard's directory.
+# Census and export each crate of corpus/crates.txt through a facade, and build every language's binding of it, as the nightly does, with the exporter optimized, which the time spent exporting repays: CORPUS_SHARD=i/n runs a slice, CORPUS_CRATES=a,b those crates. It runs their build scripts, so run it where that is safe. The report goes to target/tmp/rust2-ffi/corpus/report.md, from the repository root, or a shard's directory.
 corpus:
     {{ nextest }} --profile nightly --run-ignored only --release --test fixtures -- --exact corpus::nightly
 

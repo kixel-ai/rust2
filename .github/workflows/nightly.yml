@@ -306,7 +306,7 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
-        run: cat target/tmp/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # The api fixture's web test in headless Chromium, Firefox, and WebKit, which only the bench shell
   # carries: a job of its own, so a browser's failure hides no other result.
