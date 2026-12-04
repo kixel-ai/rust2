@@ -24,6 +24,9 @@ Plan each publishable crate's next version from its changes since its latest cra
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)";
 
 fn main() -> ExitCode {
+	if let Some(inner) = std::env::var_os(rustdoc::CAP_LINTS) {
+		rustdoc::cap_lints(inner);
+	}
 	match run(std::env::args().skip(1).collect()) {
 		Ok(()) => ExitCode::SUCCESS,
 		Err(e) => {

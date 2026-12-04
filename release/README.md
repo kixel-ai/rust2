@@ -73,8 +73,8 @@ layout with its own `config.json`. Planning never writes to the repository or it
   (`--locked`, into its target directory), and the unpacked archives', whose members resolve each
   other through `[patch.crates-io]` and whose lints are capped (into
   `<target-dir>/rust2-release/baseline-target`; it resolves their dependencies from crates.io,
-  the one step that needs the network beyond the index). Each baseline's JSON and dependency
-  graph are cached in `<target-dir>/rust2-release/rustdoc` by crate, version, archive checksum,
+  the one step that needs the network beyond the index). Each baseline's JSON and artifact
+  map are cached in `<target-dir>/rust2-release/rustdoc` by crate, version, archive checksum,
   `rustc -vV`, and feature set, so the published side builds once per release. Both sides build
   with every feature, except that a crate defining a private `_` feature builds alone with every
   other feature, so neither its own private items nor feature unification with its siblings
@@ -86,14 +86,18 @@ layout with its own `config.json`. Planning never writes to the repository or it
     them: removing a public feature, or a public feature (`default` included) no longer enabling,
     transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
     counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
-  - **Public dependencies**: a library the public API names (reachable from the crate root
-    through public items, their signatures, fields, variants, and non-blanket impls, on either
-    side) breaks callers when the package defining it moves to an incompatible version, even if
-    every type keeps its shape and path. Each side's resolved graph of normal dependencies maps the
-    library to its package, so a renamed dependency or a type re-exported through another crate
-    counts too. A workspace member breaks the crate once its next version is incompatible with the
-    version the published side resolved; any other package breaks it when its resolved version
-    moved to an incompatible one.
+  - **Public dependencies**: each public item (reachable from the crate root through public
+    items, their signatures, fields, variants, and non-blanket impls) maps the external crates it
+    names to the exact package instance that built the artifact rustdoc read, from `cargo doc`'s
+    artifact messages, so renames, re-exports, features, and duplicate versions need no inference.
+    A version the published API exposed at an item stays when the current item exposes a
+    registry instance on its line (an item that went is matched anywhere in the API). When the
+    workspace's own member supplies the item instead, the crate breaks once that member's next
+    version leaves the line; when nothing does, the crate breaks now, even if every type keeps its
+    shape and path. A direct requirement on an exposed registry package that no longer accepts a
+    SemVer line it accepted, whether or not that line has a release yet, breaks the crate too.
+  - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
+    chaining any wrapper already set), so no rustflags configuration can fail published code.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or

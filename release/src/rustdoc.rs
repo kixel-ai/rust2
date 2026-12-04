@@ -15,6 +15,26 @@ use sha2::{Digest, Sha256};
 const FLAGS: &str =
 	"-Z unstable-options --document-private-items --document-hidden-items --output-format=json --cap-lints=allow";
 
+/// Names the wrapper Cargo's `RUSTC_WORKSPACE_WRAPPER` held (empty for none) when this binary
+/// stands in for it to cap a baseline build's lints.
+pub const CAP_LINTS: &str = "RUST2_RELEASE_CAP_LINTS";
+
+/// Run as a workspace wrapper: `<rustc> <args>`, through `inner` if not empty, with lints capped.
+pub fn cap_lints(inner: std::ffi::OsString) -> ! {
+	let mut args = std::env::args_os().skip(1);
+	let mut rustc = match inner.is_empty() {
+		true => Command::new(args.next().expect("Cargo passes rustc to its wrapper")),
+		false => Command::new(inner),
+	};
+	match rustc.args(args).arg("--cap-lints=allow").status() {
+		Ok(status) => std::process::exit(status.code().unwrap_or(101)),
+		Err(e) => {
+			eprintln!("error: rust2-release running rustc: {e}");
+			std::process::exit(101)
+		}
+	}
+}
+
 /// One crate to document.
 pub struct Request<'a> {
 	pub name: &'a str,
@@ -103,22 +123,21 @@ pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 			.arg(&side.target)
 			.env("RUSTC_BOOTSTRAP", "1")
 			.env("RUSTDOCFLAGS", FLAGS)
-			.stdout(Stdio::piped());
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped());
 		if !side.locked {
 			// Published code built anew, whose warnings a newer toolchain or `-D warnings` must not
-			// fail. Added to the flags in effect rather than replacing them.
-			if let Some(flags) = std::env::var_os("CARGO_ENCODED_RUSTFLAGS") {
-				let mut flags = flags;
-				flags.push("\u{1f}--cap-lints=allow");
-				cargo.env("CARGO_ENCODED_RUSTFLAGS", flags);
-			} else if let Some(flags) = std::env::var_os("RUSTFLAGS") {
-				let mut flags = flags;
-				flags.push(" --cap-lints=allow");
-				cargo.env("RUSTFLAGS", flags);
-			} else {
-				// Merged with any `build.rustflags` from configuration, as Cargo concatenates arrays.
-				cargo.args(["--config", "build.rustflags=[\"--cap-lints=allow\"]"]);
-			}
+			// fail. A workspace wrapper reaches exactly the unpacked members, which Cargo does not
+			// cap as it does registry packages, whatever rustflags configuration is in effect.
+			cargo
+				.env(
+					"RUSTC_WORKSPACE_WRAPPER",
+					std::env::current_exe().context("locating rust2-release")?,
+				)
+				.env(
+					CAP_LINTS,
+					std::env::var_os("RUSTC_WORKSPACE_WRAPPER").unwrap_or_default(),
+				);
 		}
 		for krate in packages {
 			cargo.arg("-p").arg(format!("{}@{}", krate.name, krate.version));
@@ -132,9 +151,17 @@ pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 		};
 		let output = cargo.output().context("running cargo doc")?;
 		let names: Vec<&str> = packages.iter().map(|k| k.name).collect();
-		ensure!(output.status.success(), "cargo doc failed for {}", names.join(", "));
-		for line in output.stdout.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
-			let message: Message = serde_json::from_slice(line).context("parsing cargo's JSON messages")?;
+		ensure!(
+			output.status.success(),
+			"cargo doc failed for {}:\n{}",
+			names.join(", "),
+			String::from_utf8_lossy(&output.stderr)
+		);
+		for line in output.stdout.split(|&b| b == b'\n') {
+			// Build scripts and proc macros may print their own lines among Cargo's messages.
+			let Ok(message) = serde_json::from_slice::<Message>(line) else {
+				continue;
+			};
 			if message.reason != "compiler-artifact" {
 				continue;
 			}
@@ -308,11 +335,12 @@ pub fn toolchain(dir: &Path) -> Result<String> {
 	Ok(String::from_utf8(output.stdout)?)
 }
 
-/// The external crates whose items the crate's public API names, by the file name of the
-/// artifact rustdoc read each from (see [`Artifacts`]):
-/// reachable from its root through public items, their signatures, fields, variants, trait
-/// items, and every non-blanket impl on them.
-pub fn exposed(doc: &Value) -> Result<BTreeSet<String>> {
+/// The external crates the crate's public API names, by the file name of the artifact rustdoc
+/// read each from (see [`Artifacts`]), for each public item that names them: reachable from its
+/// root through public items, their signatures, fields, variants, trait items, and every
+/// non-blanket impl on them. An item is keyed by its path, or under the item that reached it when
+/// it has none, as a field, an impl (`S::<impl Trait>`), or its items do.
+pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 	let index = doc["index"].as_object().context("rustdoc JSON has no index")?;
 	let paths = doc["paths"].as_object().context("rustdoc JSON has no paths")?;
 	let crates = doc["external_crates"]
@@ -320,33 +348,50 @@ pub fn exposed(doc: &Value) -> Result<BTreeSet<String>> {
 		.context("rustdoc JSON has no external_crates")?;
 	let root = doc["root"].as_u64().context("rustdoc JSON has no root")?;
 	let mut seen = BTreeSet::new();
-	let mut stack = vec![root];
-	let mut found = BTreeSet::new();
-	while let Some(id) = stack.pop() {
-		if !seen.insert(id) {
+	// Each item to visit, with the key of the item that reached it.
+	let mut stack = vec![(root, String::new())];
+	let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+	while let Some((id, from)) = stack.pop() {
+		let key = id.to_string();
+		// An item from another crate, named by its path summary or inlined where this crate
+		// re-exports it: it counts at each item that reaches it.
+		let krate = match index.get(&key) {
+			Some(item) => item["crate_id"].as_u64(),
+			None => paths.get(&key).and_then(|p| p["crate_id"].as_u64()),
+		};
+		if let Some(krate) = krate.filter(|&k| k != 0) {
+			if let Some(name) = artifact(crates, krate) {
+				found.entry(from).or_default().insert(name);
+			}
 			continue;
 		}
-		let key = id.to_string();
-		let Some(item) = index.get(&key) else {
-			// An item from another crate: its path summary names the crate.
-			if let Some(krate) = paths.get(&key).and_then(|p| p["crate_id"].as_u64())
-				&& krate != 0
-				&& let Some(name) = artifact(crates, krate)
-			{
-				found.insert(name);
-			}
-			continue;
-		};
-		// An item another crate defines, inlined where this crate re-exports it.
-		if let Some(krate) = item["crate_id"].as_u64().filter(|&k| k != 0) {
-			if let Some(name) = artifact(crates, krate) {
-				found.insert(name);
-			}
+		let Some(item) = index.get(&key) else { continue };
+		if !seen.insert(id) {
 			continue;
 		}
 		let Some((kind, inner)) = item["inner"].as_object().and_then(|o| o.iter().next()) else {
 			continue;
 		};
+		let name = match kind.as_str() {
+			"impl" => match inner["trait"]["path"].as_str() {
+				Some(t) => format!("<impl {t}>"),
+				None => "<impl>".to_string(),
+			},
+			_ => item["name"]
+				.as_str()
+				.or_else(|| inner["name"].as_str())
+				.unwrap_or_default()
+				.to_string(),
+		};
+		let path = paths
+			.get(&key)
+			.and_then(|p| p["path"].as_array())
+			.map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("::"))
+			.unwrap_or_else(|| match (from.is_empty(), name.is_empty()) {
+				(true, _) => name,
+				(false, true) => from,
+				(false, false) => format!("{from}::{name}"),
+			});
 		// Children of this item that are part of the API: public module members, public
 		// fields and inherent methods, and every variant, trait item, and trait impl item.
 		let mut children: Vec<u64> = Vec::new();
@@ -369,10 +414,12 @@ pub fn exposed(doc: &Value) -> Result<BTreeSet<String>> {
 		for child in children {
 			match index.get(&child.to_string()) {
 				Some(c) if !matches!(c["visibility"].as_str(), Some("public" | "default")) => {}
-				_ => stack.push(child),
+				_ => stack.push((child, path.clone())),
 			}
 		}
-		references(inner, &mut stack);
+		let mut named = Vec::new();
+		references(inner, &mut named);
+		stack.extend(named.into_iter().map(|id| (id, path.clone())));
 	}
 	Ok(found)
 }
@@ -434,10 +481,10 @@ mod tests {
 	use super::*;
 	use serde_json::json;
 
-	fn item(id: u64, visibility: &str, inner: Value) -> (String, Value) {
+	fn item(id: u64, name: Option<&str>, visibility: &str, inner: Value) -> (String, Value) {
 		(
 			id.to_string(),
-			json!({"id": id, "visibility": visibility, "inner": inner}),
+			json!({"id": id, "crate_id": 0, "name": name, "visibility": visibility, "inner": inner}),
 		)
 	}
 
@@ -450,6 +497,9 @@ mod tests {
 			"root": 0,
 			"index": items.into_iter().collect::<serde_json::Map<_, _>>(),
 			"paths": {
+				"0": {"crate_id": 0, "path": ["lib"], "kind": "module"},
+				"1": {"crate_id": 0, "path": ["lib", "S"], "kind": "struct"},
+				"40": {"crate_id": 0, "path": ["lib", "Local"], "kind": "struct"},
 				"100": {"crate_id": 1, "path": ["pubdep", "P"], "kind": "struct"},
 				"101": {"crate_id": 2, "path": ["privdep", "Q"], "kind": "struct"},
 				"102": {"crate_id": 3, "path": ["traitdep", "T"], "kind": "trait"},
@@ -487,66 +537,99 @@ mod tests {
 	#[test]
 	fn walks_only_what_callers_can_name() {
 		let doc = doc(vec![
-			item(0, "public", json!({"module": {"items": [1, 2, 3, 4, 9]}})),
+			item(
+				0,
+				Some("lib"),
+				"public",
+				json!({"module": {"items": [1, 2, 3, 4, 5, 9]}}),
+			),
 			// pub struct S { pub p: pubdep::P, q: privdep::Q } with a trait impl and a blanket impl.
 			item(
 				1,
+				Some("S"),
 				"public",
 				json!({"struct": {"kind": {"plain": {"fields": [10, 11]}}, "impls": [12, 13, 14]}}),
 			),
-			item(10, "public", json!({"struct_field": path(100)})),
-			item(11, "crate", json!({"struct_field": path(101)})),
+			item(10, Some("p"), "public", json!({"struct_field": path(100)})),
+			item(11, Some("q"), "crate", json!({"struct_field": path(101)})),
 			item(
 				12,
+				None,
 				"default",
 				json!({"impl": {"trait": {"path": "T", "id": 102}, "for": path(1), "items": [], "is_synthetic": false, "blanket_impl": null}}),
 			),
 			item(
 				13,
+				None,
 				"default",
 				json!({"impl": {"trait": {"path": "B", "id": 103}, "for": path(1), "items": [], "is_synthetic": false, "blanket_impl": {"generic": "T"}}}),
 			),
 			// An inherent impl whose private method takes a privdep type.
 			item(
 				14,
+				None,
 				"default",
 				json!({"impl": {"trait": null, "for": path(1), "items": [15], "is_synthetic": false, "blanket_impl": null}}),
 			),
 			item(
 				15,
+				Some("m"),
 				"crate",
 				json!({"function": {"sig": {"inputs": [["q", path(101)]]}}}),
 			),
 			// pub use reexported::R;
-			item(2, "public", json!({"use": {"source": "reexported::R", "id": 104}})),
+			item(
+				2,
+				None,
+				"public",
+				json!({"use": {"source": "reexported::R", "name": "R", "id": 104}}),
+			),
 			// A private module whose `pub` items no caller can reach.
-			item(3, "crate", json!({"module": {"items": [30]}})),
+			item(3, Some("private"), "crate", json!({"module": {"items": [30]}})),
 			item(
 				30,
+				Some("g"),
 				"public",
 				json!({"function": {"sig": {"inputs": [["q", path(101)]]}}}),
 			),
 			// pub fn f() -> Local, where Local is unnameable but reachable.
-			item(4, "public", json!({"function": {"sig": {"output": path(40)}}})),
+			item(
+				4,
+				Some("f"),
+				"public",
+				json!({"function": {"sig": {"output": path(40)}}}),
+			),
 			item(
 				40,
+				Some("Local"),
 				"crate",
 				json!({"struct": {"kind": {"plain": {"fields": [41]}}, "impls": []}}),
 			),
-			item(41, "public", json!({"struct_field": path(105)})),
-			item(9, "public", json!({"constant": {"type": {"primitive": "u8"}}})),
+			item(41, Some("h"), "public", json!({"struct_field": path(105)})),
+			// pub fn send(p: pubdep::P), which names pubdep apart from S's field.
+			item(
+				5,
+				Some("send"),
+				"public",
+				json!({"function": {"sig": {"inputs": [["p", path(100)]]}}}),
+			),
+			item(
+				9,
+				Some("C"),
+				"public",
+				json!({"constant": {"type": {"primitive": "u8"}}}),
+			),
 		]);
-		assert_eq!(
-			exposed(&doc).unwrap(),
-			BTreeSet::from(
-				[
-					"libpubdep-1.rmeta",
-					"libtraitdep-3.rmeta",
-					"libreexported-5.rmeta",
-					"libhidden-6.rmeta"
-				]
-				.map(String::from)
-			)
-		);
+		let expected: BTreeMap<String, BTreeSet<String>> = [
+			("lib::R", "libreexported-5.rmeta"),
+			("lib::Local::h", "libhidden-6.rmeta"),
+			("lib::S::<impl T>", "libtraitdep-3.rmeta"),
+			("lib::S::p", "libpubdep-1.rmeta"),
+			("lib::send", "libpubdep-1.rmeta"),
+		]
+		.into_iter()
+		.map(|(item, file)| (item.to_string(), BTreeSet::from([file.to_string()])))
+		.collect();
+		assert_eq!(exposed(&doc).unwrap(), expected);
 	}
 }

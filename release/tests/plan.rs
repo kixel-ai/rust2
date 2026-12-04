@@ -1576,3 +1576,53 @@ fn library_targets_added_and_removed() {
 	assert_eq!(krate(&plan, "tool")["api_checked"], false);
 	assert_eq!(krate(&plan, "both")["breaks"][0]["source"], "library");
 }
+
+#[test]
+fn baseline_builds_under_target_rustflags_and_chatty_macros() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("noisy", "0.1.0", "[lib]\nproc-macro = true\n"),
+			(
+				"alpha",
+				"0.1.0",
+				"[dependencies]\nnoisy = { path = \"../noisy\", version = \"0.1.0\" }\n",
+			),
+			(
+				"beta",
+				"0.1.0",
+				"[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\n",
+			),
+		],
+	);
+	// Target flags win over `build.rustflags`, and a proc macro prints among Cargo's messages.
+	fixture.edit(
+		".cargo/config.toml",
+		"[target.'cfg(all())']\nrustflags = [\"-D\", \"warnings\"]\n",
+	);
+	fixture.edit(
+		"noisy/src/lib.rs",
+		"#[proc_macro]\npub fn noisy(_: proc_macro::TokenStream) -> proc_macro::TokenStream {\n    println!(\"not a Cargo message\");\n    proc_macro::TokenStream::new()\n}\n",
+	);
+	// The published alpha warns, which the denied lints would fail as beta's dependency.
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"noisy::noisy!();\npub fn f() {\n    let unused = 1;\n}\n",
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\n");
+	fixture.commit("feat: init", "");
+	fixture.publish();
+	fixture.edit("alpha/src/lib.rs", "noisy::noisy!();\npub fn f() {}\n");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
+	fixture.commit("fix: quiet", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.1", "patch"),
+			("noisy", "0.1.0", "none"),
+		],
+	);
+	assert_eq!(krate(&plan, "beta")["api_checked"], true);
+}
