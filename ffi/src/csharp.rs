@@ -364,7 +364,12 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tinternal static Exception Failure(int status, string what) =>\n\
 		\t\tnew InvalidOperationException(what + \": \" + Marshal.PtrToStringUTF8((IntPtr)status_message(status)));\n\n\
 		\t/// The library's `buf_copy`, which copies what a callback returns Rust into a buffer Rust owns.\n\
-		\tinternal static readonly global::Rust2.Std.Ffi.BufCopy Copy = view => buf_copy(view);\n\n",
+		\tinternal static readonly global::Rust2.Std.Ffi.BufCopy Copy = view => buf_copy(view);\n\n\
+		\t/// Rust2.Std's handles Rust frees, made here so the checks above run first: a rejected\n\
+		\t/// library throws before any is allocated, rather than leaking it.\n\
+		\tinternal static global::Rust2.Std.Ffi.CWaker Waker(Action wake) => global::Rust2.Std.Ffi.Waker(wake);\n\n\
+		\tinternal static global::Rust2.Std.Ffi.CForeignFuture Future(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.Future(run);\n\n\
+		\tinternal static void* Give(object target) => global::Rust2.Std.Ffi.Give(target);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
 	for (name, params, ret) in [
@@ -737,7 +742,7 @@ impl<'a> Gen<'a> {
 			"CPayloadFuture",
 		);
 		self.c_struct(&Ty::Payload);
-		format!("Native.{of}(global::Rust2.Std.Ffi.Future({e}))")
+		format!("Native.{of}(Native.Future({e}))")
 	}
 
 	/// Declares the C struct of `ty`, if it is one, after those it holds.
@@ -942,7 +947,7 @@ impl<'a> Gen<'a> {
 				format!("Native.Lower_{}({e})", abi.enumeration(*i))
 			}
 			Type::Waker => format!("global::Rust2.Std.Ffi.Lower({e})"),
-			Type::Future => format!("global::Rust2.Std.Ffi.Future({e})"),
+			Type::Future => format!("Native.Future({e})"),
 			Type::PayloadFuture(_) => self.payload_future(e),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
@@ -2497,7 +2502,7 @@ impl<'a> Gen<'a> {
 					true => {
 						let d = format!("d{k}_");
 						arg.checks.push(null_check(e));
-						arg.gives.push(format!("var {d} = global::Rust2.Std.Ffi.Give({e});"));
+						arg.gives.push(format!("var {d} = Native.Give({e});"));
 						arg.exprs.push(d);
 						arg.exprs.push("global::Rust2.Std.Ffi.Callbacks.Release".to_string());
 					}
@@ -2525,8 +2530,8 @@ impl<'a> Gen<'a> {
 			}
 			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::Callback(..), _) => {
 				let give = match ty {
-					Type::Waker => format!("global::Rust2.Std.Ffi.Waker({e})"),
-					Type::Future => format!("global::Rust2.Std.Ffi.Future({e})"),
+					Type::Waker => format!("Native.Waker({e})"),
+					Type::Future => format!("Native.Future({e})"),
 					Type::PayloadFuture(_) => self.payload_future(e),
 					Type::Callback(i, _) => {
 						self.vtable(*i);

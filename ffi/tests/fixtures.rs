@@ -5100,7 +5100,8 @@ fn api_csharp_aot() {
 	let name = nupkg.file_stem().unwrap().to_str().unwrap();
 	let version = name.strip_prefix("Rust2.Std.").expect("the package is Rust2.Std's");
 	// Copied beside the project, so no character of the checkout's path reaches its XML. Its
-	// restore takes the ILCompiler from the SDK's own packs, and with no audit, which asks
+	// restore takes the ILCompiler from the SDK's own packs and Rust2.Std from the package's
+	// directory alone, its only source, so never nuget.org's copy, and with no audit, which asks
 	// nuget.org, it needs no network.
 	let mut compile = String::new();
 	for (source, name) in [
@@ -5114,7 +5115,7 @@ fn api_csharp_aot() {
 	step::write(
 		&dir.join("api.csproj"),
 		format!(
-			"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net10.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    <PublishAot>true</PublishAot>\n    <InvariantGlobalization>true</InvariantGlobalization>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n    <NuGetAudit>false</NuGetAudit>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n    <RestoreAdditionalProjectSources>{}</RestoreAdditionalProjectSources>\n  </PropertyGroup>\n  <ItemGroup>\n{compile}    <PackageReference Include=\"Rust2.Std\" Version=\"{version}\" />\n  </ItemGroup>\n</Project>\n",
+			"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net10.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    <PublishAot>true</PublishAot>\n    <InvariantGlobalization>true</InvariantGlobalization>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n    <NuGetAudit>false</NuGetAudit>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n    <RestoreSources>{}</RestoreSources>\n  </PropertyGroup>\n  <ItemGroup>\n{compile}    <PackageReference Include=\"Rust2.Std\" Version=\"{version}\" />\n  </ItemGroup>\n</Project>\n",
 			nupkg.parent().unwrap().display()
 		),
 	);
@@ -5246,7 +5247,8 @@ fn std_dll(target: Dotnet) -> &'static Path {
 		Dotnet::Net | Dotnet::Library => (&NET, "net10.0", false),
 		Dotnet::NetUnity | Dotnet::Unity => (&STANDARD, "netstandard2.1", true),
 	};
-	built.get_or_init(|| {
+	// Once per run across the test processes, which all reference the one file.
+	step::once(built, &format!("rust2-std-{flavor}"), || {
 		let out = scratch().join("rust2-std").join(flavor).join("Rust2.Std.dll");
 		let source = manifest_dir().join("runtime").join("std.cs");
 		let mut cmd = roslyn(standard);

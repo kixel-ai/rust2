@@ -1014,6 +1014,8 @@ class Std(unittest.TestCase):
         # whose builder writes the base's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            # std.cs for the base's builder, which writes every language's package; the C# package's
+            # own test covers it, so the mocked packages below leave it out.
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
                          "ffi/runtime/std.hpp", "ffi/runtime/std.py", "ffi/runtime/std.cs", "LICENSE-APACHE", "LICENSE-MIT"):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -1021,7 +1023,7 @@ class Std(unittest.TestCase):
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
             module = root / "ffi/runtime/std.py"
             version = package.std_version("c")
-            both = {language: package.std_version(language) for language in ("c", "csharp", "python")}
+            both = {"c": version, "python": package.std_version("python")}
             abi, patch = package.std_parts("c", version)
 
             def git(*args):
@@ -1032,7 +1034,7 @@ class Std(unittest.TestCase):
             git("add", ".")
             git("commit", "-q", "-m", "base")
             files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
-                     "csharp": {"std.cs": root / "ffi/runtime/std.cs"}, "python": {"rust2_std/__init__.py": module}}
+                     "python": {"rust2_std/__init__.py": module}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files)):
                 self.assertEqual(package.std_check("HEAD"), both)

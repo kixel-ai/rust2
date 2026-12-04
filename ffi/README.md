@@ -533,8 +533,8 @@ in the [generation benchmark](../bench/generation/README.md).
   from any thread, one call at a time. `read` writes at most the length it was given,
   `seek` takes `SEEK_SET`, whose offset's bits are a `uint64_t` that may pass
   `INT64_MAX`, `SEEK_CUR`, or `SEEK_END`, and either fails by returning false
-  with a buffer `<prefix>_buf_copy` made, which Rust raises as an `io::Error` of that
-  message. A null function, or a read past the length, aborts.
+  with an owned buffer, such as one `<prefix>_buf_copy` made or one its own `std_vtable`
+  frees, which Rust raises as an `io::Error` of that message. A null function, or a read past the length, aborts.
 - **The contract** is a hash of the header's declarations, its docs included: the header
   defines it as `<PREFIX>_CONTRACT`, and `<prefix>_contract()` returns it from the library
   built with the header. A binding checks the two match before any other call, so a header
