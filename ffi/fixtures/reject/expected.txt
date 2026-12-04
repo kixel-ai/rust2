@@ -178,6 +178,12 @@ ffi/fixtures/reject/src/lib.rs:170:1: rust2-ffi: cannot export fn `sealed`: refu
 	help: fix the refusal of the type it names first, or use a type that exports
 ffi/fixtures/reject/src/lib.rs:1713:2: rust2-ffi: cannot export field `Ledger::dial`: unaligned interior-mutable field `Dial`
 	help: hold the field behind an `Arc<T>` or a `Box<T>`, or take `repr(packed)` off the struct, since copying out an atomic or `Cell` unaligned would race a write through `&self`
+ffi/fixtures/reject/src/lib.rs:1737:1: rust2-ffi: cannot export fn `plain`: callback bound `Make`
+	ffi/fixtures/reject/src/lib.rs:1731:1: note: C cannot implement `Make`: associated type `Value`
+	help: fix the refusal of the trait it names first, or take a concrete type
+ffi/fixtures/reject/src/lib.rs:1743:1: rust2-ffi: cannot export fn `made`: callback bound `std::future::Future + Make`
+	ffi/fixtures/reject/src/lib.rs:1731:1: note: C cannot implement `Make`: associated type `Value`
+	help: fix the refusal of the trait it names first, or take a concrete type
 ffi/fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 ffi/fixtures/reject/src/lib.rs:204:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`

@@ -4687,8 +4687,26 @@ impl<'tcx> Collector<'_, 'tcx> {
 					}
 				})
 			};
-			foreign && !met() || matches!(self.trait_decl(tr), Some(Decl::Refused(_)))
+			foreign && !met()
 		});
+		// One of the crate's own traits that C cannot implement, which no instance met: the
+		// function is refused with the trait's reason, rather than left out with no word.
+		let refused = (bounds.iter().map(|b| b.def_id()))
+			.find_map(|tr| match self.trait_decl(tr) {
+				Some(Decl::Refused(left)) => Some((tr, left)),
+				_ => None,
+			});
+		if let Some((tr, left)) = refused {
+			let reason = match left.detail.is_empty() {
+				true => left.construct.to_string(),
+				false => format!("{} `{}`", left.construct, left.detail),
+			};
+			return Err(Why {
+				construct: "callback bound",
+				detail: names.join(" + "),
+				note: Some((tcx.def_span(tr), format!("C cannot implement `{}`: {reason}", tcx.def_path_str(tr)))),
+			});
+		}
 		match local[..] {
 			[_] => Err(why("callback bound", names.join(" + "))),
 			[] if unmet => Err(why(UNMET, names.join(" + "))),
