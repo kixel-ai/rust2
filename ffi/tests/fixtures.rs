@@ -4524,7 +4524,7 @@ fn dart_small_api_lints() {
 	);
 	let step = Step {
 		stamp: &dir.join("analyze.stamp"),
-		reads: &[&lint],
+		reads: &[&lint, &std_dart()],
 		writes: &[],
 	};
 	step.run(Command::new("dart").args(["analyze", "--fatal-infos"]).arg(&lint));
@@ -4547,7 +4547,7 @@ fn api_dart() {
 	);
 	let step = Step {
 		stamp: &dir.join("analyze.stamp"),
-		reads: &[&lint],
+		reads: &[&lint, &std_dart()],
 		writes: &[],
 	};
 	step.run(Command::new("dart").args(["analyze", "--fatal-infos"]).arg(&lint));
@@ -4760,7 +4760,7 @@ fn api_dart_protocol_nightly() {
 fn dart_compile(name: &str, dir: &Path, package: &Path, lib: &Path, main: &Path, others: &[(&str, &Path)]) -> PathBuf {
 	let (mut cmd, kernel) = dart_kernel(name, dir, package, lib, main, others);
 	// The snapshot names the library by path, so a change to it rebuilds nothing.
-	let mut reads: Vec<&Path> = vec![main, package, &kernel.config, &kernel.assets, &kernel.version];
+	let mut reads: Vec<&Path> = vec![main, package, &kernel.std, &kernel.config, &kernel.assets, &kernel.version];
 	reads.extend(others.iter().map(|(_, root)| *root));
 	let step = Step {
 		stamp: &step::stamp(&kernel.dill),
@@ -4773,6 +4773,8 @@ fn dart_compile(name: &str, dir: &Path, package: &Path, lib: &Path, main: &Path,
 
 /// What a Dart kernel compile reads and writes besides its program and package.
 struct Kernel {
+	/// rust2-std's Dart package, which the package config names.
+	std: PathBuf,
 	config: PathBuf,
 	assets: PathBuf,
 	/// The SDK's version file, which keys a rebuild on the SDK.
@@ -4843,6 +4845,7 @@ fn dart_kernel(
 		.arg(&dill)
 		.arg(main);
 	let kernel = Kernel {
+		std,
 		config,
 		assets,
 		version: sdk.join("version"),
@@ -4884,7 +4887,7 @@ fn dart_std_lints() {
 	}
 	let step = Step {
 		stamp: &dir.join("analyze.stamp"),
-		reads: &[&lint],
+		reads: &[&lint, &std_dart()],
 		writes: &[],
 	};
 	step.run(Command::new("dart").args(["analyze", "--fatal-infos"]).arg(&lint));

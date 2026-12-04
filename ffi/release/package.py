@@ -1238,7 +1238,9 @@ def std_check(base=None):
                 raise SystemExit(f"the builder at {base} writes no {language} std package, whose version there is "
                                  f"{versions[language]}")
             changed = sorted(path for path, (a, b) in package_files(ours, theirs[language]).items() if a != b)
-            if changed:
+            # An archive changes with its bytes, metadata and all, which a registry hashes; a
+            # directory, as pub packs it, with its files.
+            if changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()):
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
                                  f"its version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
     return versions
