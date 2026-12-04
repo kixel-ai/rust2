@@ -371,7 +371,7 @@ where it was while its file is unchanged.
 The lock compares the API and the names each generator gives it, not the signatures each
 language renders, so a generator change alone, such as a Kotlin type for a Rust one, passes
 it. rust2 locks those too: [`surface/`](surface) holds each binding's API as its language
-renders it, for the api fixture and moq's stand-in, and `just ci` fails where a generator
+renders it, for the api fixture, moq's stand-in, and the std packages, and `just ci` fails where a generator
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
 the diff. Each is the language's own reading where one needs no build: Python's `ast` for
 the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web
@@ -1899,6 +1899,29 @@ ships the JavaScript and declarations with the module `cargo build` puts beside 
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 
+What every export shares is the npm package `@rust2/std`, which each module imports as
+`std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+was generated with. A peer asks for one copy, but does not guarantee it: npm resolves a
+conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
+parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
+reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
+`std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
+and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
+value one returns has the type another takes. The web, Node, and React Native bindings
+import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
+its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
+`std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
+to a call into another export's library throws, as that library cannot read the memory of
+the one that lent it; a copy crosses. Its version, `0.<ABI>.<patch>`, is its own, in
+[`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
+compatible change bumps the patch ([std packages](release/README.md#std-packages)).
+rust2 publishes each version once, from main, through
+[`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
+`<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
+`node_modules`, as npm would, and the release builder packs beside a binding for its
+consumers, so neither waits on a registry.
+
 - **The platform** is the web's: the module's std is `wasm32-wasip1`'s, whose imports are a
   detail between the generated module and its binding, which implements each with the web
   API for it, so nothing of WASI ships. Its clocks are `performance.now`, from
@@ -1937,25 +1960,25 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.
 - **Values**: a record is a plain object of its fields in camel case, positional ones `_0`,
-  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only Rust makes. A plain
+  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only this export's Rust makes, so no other export's value of the same name passes. A plain
   enum is a union of its variants' names, and an enum with data a union of objects tagged
-  by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | rt.None` where `T`
-  can already be `undefined`, `Result<T, E>` an `rt.Result`, `{ ok: true, value }` or `{ ok:
+  by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | std.None` where `T`
+  can already be `undefined`, `Result<T, E>` a `std.Result`, `{ ok: true, value }` or `{ ok:
   false, error }`, and an error is that value, never thrown. `u8` through `u32`, `usize`,
   `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
-  `rt.f32` and `rt.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
+  `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
   once it optimizes, canonicalizes a NaN in any number it converts. A NaN's form follows
   its bits, which wasm leaves arithmetic to choose by host: Rust's `0.0 / 0.0` is `NaN` on
   ARM, but on x86 it has its sign set, so it is `{ bits: 0xffc00000 }`. A number passed for an
-  `f32` must be one exactly, and `rt.f32Number` or `rt.f64Number` give a plain number,
+  `f32` must be one exactly, and `std.f32Number` or `std.f64Number` give a plain number,
   dropping a NaN's bits. `u64`, `i64`,
-  and `u128` are rust2-ts's `rt.u64` and so on, a number while a safe integer and 32-bit
+  and `u128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
   getter 9% over returning that `bigint` as it is. `String` and `&str` are strings, bytes a
-  `Uint8Array`, or an `rt.Bytes` where a call returns them (below), a `Vec` of numbers the
-  typed array holding them exactly, any other `Vec` an array, a path an `rt.PathBuf` of its
-  bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is an `rt.Place`, whose `v` the call writes back, and a
+  `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
+  typed array holding them exactly, any other `Vec` an array, a path a `std.PathBuf` of its
+  bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
   value's `&mut self` method returns it first, as Dart's does.
 - **Memory**: each call lowers what it passes onto a stack of the binding's in linear
   memory, which it gives back once the call returns, and reads what Rust returns at the
@@ -1967,8 +1990,8 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   Text Rust returns is copied out, and its buffer freed at once, so no view outlives a
   growth of memory, which detaches it; what Rust lends a closure or trait is copied before
   any call it makes can grow memory.
-- **Bytes** a call returns, its own result or inside an `Option`, `rt.Result`, or `rt.Call`,
-  are an `rt.Bytes`, the runtime's own type: `length`, `at(i)`, iteration, and `slice()`,
+- **Bytes** a call returns, its own result or inside an `Option`, `std.Result`, or `std.Call`,
+  are a `std.Bytes`, `@rust2/std`'s: `length`, `at(i)`, iteration, and `slice()`,
   which copies them into the idiomatic `Uint8Array`. Past 64 bytes it lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
@@ -1980,7 +2003,7 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   past a quarter of memory lent and not yet freed, or once memory has grown by a third
   since none were, a call copies instead, so bytes nobody disposes grow memory by no more
   than a third, even a slice keeping a larger buffer whole. Held lent bytes therefore
-  turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, an `rt.Bytes` crosses
+  turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, a `std.Bytes` crosses
   in place for one that reads it, as a second owner of Rust's buffer for one that takes a
   `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone. Bytes
   inside another value, such as a record's field or a list's item, are copied into a
@@ -1990,7 +2013,7 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at
   1 KiB, and 97 µs at 1 MiB; [the benchmark](../bench/ffi/README.md#lending-returned-bytes)
   has each engine's.
-- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `rt` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. Of a
+- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `@rust2/std` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. Of a
   checked type, disposing it drops the value through Rust's own `_drop`, which fails while
   a call borrows it; of any other, it throws while a call holds it. The handle is freed once
   disposed and no call holds it, so one disposed while a later argument lowers fails the
@@ -2009,13 +2032,13 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   module: `toString`, `debug`, an object's `clone`, `eq`, with `Hash` `hash`, `partialCmp`
   from `PartialOrd`, undefined when unordered, `cmp` from `Ord`, the shape
   `Array.prototype.sort` takes, and `default`.
-- **Futures** are an `rt.Call`, a `Promise` with `cancel()`: the call polls once as it is
+- **Futures** are a `std.Call`, a `Promise` with `cancel()`: the call polls once as it is
   made, and each wake polls again on a microtask, never inside the wake. Cancelling frees
-  the future in Rust, losing nothing, and rejects with `rt.Cancelled`. A future JavaScript
-  implements is any promise, a waker a function, and a reader an `rt.Reader`.
+  the future in Rust, losing nothing, and rejects with `std.Cancelled`. A future JavaScript
+  implements is any promise, a waker a function, and a reader a `std.Reader`.
 - **Streams** are an `AsyncIterableIterator` from the type's `values(self)`, as a
   `ReadableStream`'s `values()` is, which `for await` takes: of `T` for `Option<T>`, and for
-  `Result<Option<T>, E>` of `rt.Result<T, E>`, whose `Err` comes last, since an error is a
+  `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
   still gives its item.
@@ -2049,10 +2072,10 @@ the header's wrappers would, and it needs only `jsi.h`.
   without React Native installed it, then checks the contract and target as the web's
   does. The module installs once in a runtime, and checks each value its runtime's helpers
   return, so no JavaScript that installs it first with a kit of its own reaches memory.
-- **Values** are the web's, but for `usize` and `isize`, which are `rt.u64` and `rt.i64`,
+- **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
   since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
   fails as it crosses in. A constant only some of the package's targets have is a function
-  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). An `rt.Bytes` past 4 KiB holds Rust's own
+  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). A `std.Bytes` past 4 KiB holds Rust's own
   buffer, which disposing or the collector frees, and passed back crosses in place, as the
   web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
   cost, as [the benchmark](../bench/ffi/README.md#react-native) measures. JavaScript reads Rust's buffer only through the module, by `at` and `slice`, which check
@@ -2093,7 +2116,7 @@ target but wasm32's, whose layouts its TypeScript reads.
   or give Rust a value, reads its handles' ids after that lowering, refusing a closed
   one, and checks its 64-bit integers before it gives Rust anything, so no check the addon
   makes after can fail and leave a value given in vain. A 64-bit
-  integer crosses as a number while it is a safe integer, else as `rt.u64`'s or `rt.i64`'s
+  integer crosses as a number while it is a safe integer, else as `std.u64`'s or `std.i64`'s
   limbs. A compound value lowers into the addon's scratch memory, one reservation as large
   as wasm32's memory, committed as the stack reaches it and viewed by one `ArrayBuffer`, as
   the web's lowers into the module's memory, but at the native C ABI's layouts: a Node-API
@@ -2102,9 +2125,9 @@ target but wasm32's, whose layouts its TypeScript reads.
   it: its slot's index and the slot's generation, which each free bumps, so the addon
   refuses an id read before its handle closed as closed, whatever JavaScript ran before it
   held it, rather than take it for the object in its slot now.
-- **Values** are React Native's: `usize` and `isize` are `rt.u64` and `rt.i64`, and a
+- **Values** are React Native's: `usize` and `isize` are `std.u64` and `std.i64`, and a
   constant only some targets have fails the export. A function only some targets have
-  throws, naming it, on the others. An `rt.Bytes` past 64 bytes is Rust's own buffer,
+  throws, naming it, on the others. A `std.Bytes` past 64 bytes is Rust's own buffer,
   which `at` and `slice` read through the addon, so no view of it reaches JavaScript; the
   addon tells the collector of the bytes lent.
 - **Threads**: JavaScript runs on its own thread alone, while Rust calls a trait, closure,

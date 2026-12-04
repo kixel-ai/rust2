@@ -25,7 +25,7 @@ const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
 
 /// The `key` of `rust2-std`'s `[package]`: its `version`, `0.<ABI>.<patch>`, which the glue
 /// depends on, so any release of the runtime's ABI at least as new; or its `rust-version`.
-fn runtime(key: &str) -> String {
+pub(crate) fn runtime(key: &str) -> String {
 	let manifest: toml::Table = RUNTIME.parse().expect("rust2-std's manifest is TOML");
 	let value = manifest["package"][key].as_str();
 	value

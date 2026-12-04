@@ -1,0 +1,270 @@
+// @rust2/std: what every rust2-ffi binding for the web, Node, and React Native shares, the
+// same in every export, so two exports in one app agree on each type: Rust's integers past
+// 32 bits and its floats' NaNs, `Result`, `Duration`, addresses, `Bytes` a call returned,
+// the errors of run-time checks, and futures as promises. It names no export's C function:
+// a `Bytes` reaches the library that lent it through that binding's runtime, its `Lender`.
+// Its version, `0.<ABI>.<patch>`, is its own, in ffi/release/std.json, on the std ABI's line.
+declare const brand: unique symbol;
+/** A `u64` past 2^53: its high and low 32 bits, each a uint32. */
+export type U64Limbs = {
+	readonly hi: number;
+	readonly lo: number;
+	readonly [brand]: "u64";
+};
+/** An `i64` past 2^53 in magnitude: its high 32 bits as an int32, and its low as a uint32. */
+export type I64Limbs = {
+	readonly hi: number;
+	readonly lo: number;
+	readonly [brand]: "i64";
+};
+/** A `u128` past 2^53: four 32-bit limbs, `hi`, `w2`, `w1`, and `lo`, each a uint32. */
+export type U128Limbs = {
+	readonly hi: number;
+	readonly w2: number;
+	readonly w1: number;
+	readonly lo: number;
+	readonly [brand]: "u128";
+};
+/**
+* A number of the Rust integer type `T`: its brand is type-only, so a plain number, such
+* as a literal, passes for any.
+*/
+type Num<T extends string> = number & {
+	readonly [brand]?: T;
+};
+/**
+* Rust's `u64`: a number while it is a safe integer, at most 2^53 - 1, and its limbs past
+* that. Each value has one form, so two compare with `===` only as numbers.
+*/
+export type u64 = Num<"u64"> | U64Limbs;
+/** Rust's `i64`: a number while it is a safe integer, and its limbs past that. */
+export type i64 = Num<"i64"> | I64Limbs;
+/** Rust's `u128`: a number while it is a safe integer, and its limbs past that. */
+export type u128 = Num<"u128"> | U128Limbs;
+/** An `f32` NaN other than `NaN`, which stands for Rust's `f32::NAN`: its bits, a uint32. */
+export type F32Nan = {
+	readonly bits: number;
+	readonly [brand]: "f32";
+};
+/** An `f64` NaN other than `NaN`, which stands for Rust's `f64::NAN`: its high and low 32
+* bits, each a uint32. */
+export type F64Nan = {
+	readonly hi: number;
+	readonly lo: number;
+	readonly [brand]: "f64";
+};
+/**
+* Rust's `f32`: a number, `NaN` among them as Rust's `f32::NAN`, and the bits of any other
+* NaN, which no number keeps: an engine may quiet or canonicalize a NaN it converts. Each
+* value has one form.
+*/
+export type f32 = Num<"f32"> | F32Nan;
+/** Rust's `f64`: a number, `NaN` as `f64::NAN`, and the bits of any other NaN. */
+export type f64 = Num<"f64"> | F64Nan;
+/** Rust's `Result`: `{ ok: true, value }` or `{ ok: false, error }`. */
+export type Result<
+	T,
+	E
+> = {
+	readonly ok: true;
+	readonly value: T;
+} | {
+	readonly ok: false;
+	readonly error: E;
+};
+/** An `Ok`. */
+export declare function Ok<T>(value: T): Result<T, never>;
+/** An `Err`. */
+export declare function Err<E>(error: E): Result<never, E>;
+/**
+* The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. Registered,
+* so two copies of this package in one app, as npm's and JSR's are, agree on it.
+*/
+export declare const None: unique symbol;
+export type None = typeof None;
+/** A place a call writes back what Rust left a `&mut` value as, in `v`. */
+export type Place<T> = {
+	v: T;
+};
+/** Rust's `Duration`: whole seconds, and the nanoseconds below one. */
+export type Duration = {
+	readonly secs: u64;
+	readonly nanos: number;
+};
+/** Rust's `PathBuf`: the path's bytes as the OS holds them, which may not be UTF-8. */
+export type PathBuf = {
+	readonly bytes: Uint8Array;
+};
+/** Rust's `Ipv4Addr`: its 4 bytes in network order. */
+export type Ipv4Addr = {
+	readonly octets: Uint8Array;
+};
+/** Rust's `Ipv6Addr`: its 16 bytes in network order. */
+export type Ipv6Addr = {
+	readonly octets: Uint8Array;
+};
+/** Rust's `IpAddr`. */
+export type IpAddr = {
+	readonly tag: "V4";
+	readonly _0: Ipv4Addr;
+} | {
+	readonly tag: "V6";
+	readonly _0: Ipv6Addr;
+};
+/** Rust's `SocketAddrV4`. */
+export type SocketAddrV4 = {
+	readonly ip: Ipv4Addr;
+	readonly port: number;
+};
+/** Rust's `SocketAddrV6`: with its flow label and scope. */
+export type SocketAddrV6 = {
+	readonly ip: Ipv6Addr;
+	readonly port: number;
+	readonly flowinfo: number;
+	readonly scopeId: number;
+};
+/** Rust's `SocketAddr`. */
+export type SocketAddr = {
+	readonly tag: "V4";
+	readonly _0: SocketAddrV4;
+} | {
+	readonly tag: "V6";
+	readonly _0: SocketAddrV6;
+};
+/** Where a reader's seek counts from, as Rust's `SeekFrom` does. */
+export type SeekFrom = "Start" | "Current" | "End";
+/**
+* Bytes Rust reads and seeks, as its `Read + Seek`, lent for the call it is passed to.
+* What either method throws reaches Rust as an `io::Error` of its message.
+*/
+export interface Reader {
+	/** Read up to `buffer.length` bytes into `buffer`, returning how many: 0 only at the end. */
+	read(buffer: Uint8Array): number;
+	/**
+	* Move to `offset` from `from`, returning the position from the start. From `"Start"`,
+	* `offset` is a `u64`, else an `i64`.
+	*/
+	seek(offset: u64 | i64, from: SeekFrom): u64;
+}
+/** The value of a call into Rust's async API: a promise of its result, which `cancel` cancels. */
+export type Call<T> = Promise<T> & {
+	/** Cancel it in Rust unless it finished, losing nothing: it then rejects with `Cancelled`. */
+	cancel(): void;
+};
+/** What a cancelled `Call` rejects with. */
+export declare class Cancelled extends Error {
+	constructor();
+}
+/** A waker Rust returned: `wake` wakes its task through Rust, and disposing it drops it. */
+export type Waker = {
+	wake(): void;
+	[Symbol.dispose](): void;
+};
+/** `v`, unless it is no integer from `min` through `max`, which throws naming `what`. */
+export declare function int(v: number, min: number, max: number, what: string): number;
+/** A `NonZero`'s integer, which throws if zero. */
+export declare function nonZero<T extends number | u64 | i64>(v: T): T;
+/** An `f32` as a number: a NaN of its own bits as `NaN`, which loses them. */
+export declare function f32Number(v: f32): number;
+/** An `f64` as a number: a NaN of its own bits as `NaN`, which loses them. */
+export declare function f64Number(v: f64): number;
+/** A `char`: a Unicode scalar value. */
+export declare function char(v: number): number;
+/** The `u64` of its halves, each a uint32. */
+export declare function u64Of(hi: number, lo: number): u64;
+/** The `i64` of its halves, `hi` an int32 and `lo` a uint32. */
+export declare function i64Of(hi: number, lo: number): i64;
+/** A `u64`'s halves, `[hi, lo]`, each a uint32: one out of range throws. */
+export declare function u64Halves(v: u64): [number, number];
+/** An `i64`'s halves, `[hi, lo]`, `hi` an int32 and `lo` a uint32: one out of range throws. */
+export declare function i64Halves(v: i64): [number, number];
+/** A `u64` as the `bigint` a wasm `i64` takes. */
+export declare function u64Big(v: u64): bigint;
+/** An `i64` as the `bigint` a wasm `i64` takes. */
+export declare function i64Big(v: i64): bigint;
+/** The `u64` of what a wasm `i64` returned. */
+export declare function u64OfBig(v: bigint): u64;
+/** The `i64` of what a wasm `i64` returned. */
+export declare function i64OfBig(v: bigint): i64;
+/** A `u64` as a `bigint`, for printing or arithmetic. */
+export declare function u64ToBig(v: u64): bigint;
+/** An `i64` as a `bigint`. */
+export declare function i64ToBig(v: i64): bigint;
+/** A `u128` as a `bigint`. */
+export declare function u128ToBig(v: u128): bigint;
+/** The `u64` of a `bigint`, which throws outside its range. */
+export declare function u64FromBig(v: bigint): u64;
+/** The `i64` of a `bigint`, which throws outside its range. */
+export declare function i64FromBig(v: bigint): i64;
+/** The `u128` of a `bigint`, which throws outside its range. */
+export declare function u128FromBig(v: bigint): u128;
+/**
+* The runtime of the library whose buffer a `Bytes` lends, which reads and frees it: each
+* binding's own, which keeps what it needs of the buffer as `lent`. A binding runtime's only.
+*/
+export interface Lender {
+	/** The byte at `i` of the buffer, an index in bounds. */
+	at(lent: unknown, b: Bytes, i: number): number;
+	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
+	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
+	free(lent: unknown, b: Bytes): void;
+}
+/**
+* Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
+* passed to a call into the library that returned them, they cross with no copy. Past a
+* length the binding picks, they are Rust's own buffer, lent in place, which disposing
+* frees, as `using` does, or else the garbage collector; up to it, a copy, which reads and
+* disposes the same. A read after disposing throws. No view of Rust's buffer reaches a
+* caller: it would outlive the buffer, and write what other owners of the bytes read.
+*/
+export declare class Bytes {
+	#private;
+	private constructor();
+	/** How many bytes it holds. */
+	get length(): number;
+	/** The byte at `index`, from the end where it is negative, as `Uint8Array`'s `at`. */
+	at(index: number): number | undefined;
+	/** A copy of the bytes from `start` up to `end`, as `Uint8Array`'s `slice`. */
+	slice(start?: number, end?: number): Uint8Array<ArrayBuffer>;
+	/** Each byte in turn, each read as `at` reads it. */
+	[Symbol.iterator](): IterableIterator<number>;
+	/** Free Rust's buffer, once no call views it; again, it does nothing. */
+	[Symbol.dispose](): void;
+}
+/** A binding runtime's only: `length` bytes of Rust's buffer `lender` lends, keeping `lent` of it. */
+export declare function bytesFromLender(lender: Lender, lent: unknown, length: number): Bytes;
+/** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no other holds. */
+export declare function bytesFromCopy(copy: Uint8Array): Bytes;
+/**
+* A binding runtime's only: what a call into `lender`'s library reads of `b`, a copy's view or
+* else what `lender` keeps of Rust's buffer, which throws if another lent it. With `hold`, it
+* throws if `b` is closed, and a lent buffer stays until [bytesRelease].
+*/
+export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown;
+/** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
+export declare function bytesRelease(b: Bytes, lender: Lender): void;
+/**
+* A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
+* what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
+*/
+export declare function bytesIsLent(b: Bytes): boolean;
+/** A binding runtime's only: whether `b` is disposed. */
+export declare function bytesClosed(b: Bytes): boolean;
+/** A binding runtime's only: a copy's view, throwing if it is closed, or none for Rust's lent buffer. */
+export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
+/** A binding runtime's only: the error of the call `what`, which failed a run-time check with status `n`. */
+export declare function statusError(n: number, what: string): Error;
+/** The `Call` of a future ready at its first poll, with `value`. */
+export declare function ready<T>(value: T): Call<T>;
+/** The `Call` of a future whose first poll failed with `error`. */
+export declare function failed<T>(error: unknown): Call<T>;
+/** A stream's items, as `for await` takes them, by a name no export's can hide. */
+export type Stream<T> = AsyncIterableIterator<T>;
+/**
+* A stream's items, as an async iterator calling `next` once for each: it ends where
+* `next` gives `none`, or with `fallible` at an `Ok` of `none`, and yields an `Err` last.
+* It reads nothing ahead, and `return` cancels a pending `next` in Rust.
+*/
+export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
+export {};
