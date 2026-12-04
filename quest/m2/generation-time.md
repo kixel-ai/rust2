@@ -41,3 +41,15 @@ Decisions that constrain the remaining work:
 - Land the measured Lean and C improvements while this quest tracks the default
   mbx metadata failure. Strict verification still covers every exported byte.
   [Scope decision](https://github.com/kixel-ai/rust2/pull/1244#issuecomment-7354558917)
+- Decided with the maintainer on 2026-12-04, in /quest-import: ✅ detecting stale
+  incremental metadata before the session loads, instead of
+  [#1274](https://github.com/kixel-ai/rust2/pull/1274)'s check after analysis that then
+  recompiles (about 17 CPU s per comment-only edit on the moq stand-in), is a Dev C lever
+  here. Keep it only if it selects and invalidates the same prior session rustc would pick,
+  safe against concurrent builds; the late check stays as the fallback. Verify byte-identical
+  warm and cold metadata for comment edits and new modules (rejected: its own quest;
+  keeping only the late check).
+
+## Closes
+
+- [#1296](https://github.com/kixel-ai/rust2/issues/1296)
