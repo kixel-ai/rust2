@@ -637,7 +637,8 @@ impl Scope<'_> {
 						&& !matches!(
 							unref(&value.ty).base(),
 							Type::Int(int) | Type::NonZero(int) if !int.signed()
-						) && !matches!(unref(&value.ty).base(), Type::U128)
+						)
+						&& !matches!(unref(&value.ty).base(), Type::U128)
 					{
 						fail(&lit, format!("hex of {}", self.describe(&value.ty)));
 					}
