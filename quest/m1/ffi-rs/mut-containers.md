@@ -47,7 +47,7 @@ Decided 2026-11-30 (maintainer, /quest-run):
 ## Required
 
 - [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where the `std.*` container handles live
-- [Ref and iterator spike](/quest/m1/ffi-refs/spike.md) - reconciles `&mut` container handles with general `RefMut<T>`
+- [Ref and RefMut](/quest/m1/ffi-refs/references.md) - a `&mut` container handle borrows through `RefMut<T>`'s rules, as the [Ref and iterator spike](/bench/ffi/refs.md) reconciles them
 
 ## Related
 
