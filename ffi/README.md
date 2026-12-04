@@ -1754,7 +1754,12 @@ fails.
 - A **future Dart implements** is any `Future<void>`, already running as Dart's futures
   are, which Rust polls until it completes, or which a poll owns, as
   `Waiter.pollFuture` does. Rust dropping it cancels it if it is a `Cancelable` still
-  running, and one that fails while Rust holds it aborts.
+  running, and one that fails while Rust holds it aborts. Where a type parameter leaves its
+  output free, as `within`'s, the function is generic, `Cancelable<T> within<T>(int polls,
+  Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
+  Rust holds as its payload: the returned call completes with that value, or with that
+  error and its stack trace, and a payload Rust drops is released on the isolate's event
+  loop. An input whose output Rust only drops is a `Future<Object?>`.
 - A **waker** is a `void Function()`, which runs on the isolate's event loop. One Rust
   returns is a `Waker`, an object whose `call()` wakes through Rust and whose `close()`
   drops it; one never closed is dropped once the garbage collector finds it unreachable,
