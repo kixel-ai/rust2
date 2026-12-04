@@ -442,6 +442,9 @@ export function bytesFromLender(lender: Lender, lent: unknown, length: number): 
 
 /** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no other holds. */
 export function bytesFromCopy(copy: Uint8Array): Bytes {
+	// A runtime tells a copy from a lent buffer by `instanceof`, so anything else, such as
+	// another realm's array, would cross as lent memory.
+	if (!(copy instanceof U8)) throw new TypeError("a copy of bytes is a Uint8Array of this realm");
 	return bytesMade(undefined, undefined, copy.length, copy);
 }
 

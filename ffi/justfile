@@ -1020,6 +1020,7 @@ caller-size rounds="5" checkout="": (standin checkout "web")
     cp moq/bench/launch.ts "$dir/"
     cp moq/bench/caller/*.ts "$dir/caller/"
     cp -r target/export/moq-web/web "$dir/caller/web"
+    {{ quote(just_executable()) }} std-install "$dir"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
         '"allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "skipLibCheck": true, "types": []},' \
