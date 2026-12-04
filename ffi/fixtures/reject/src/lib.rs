@@ -1565,6 +1565,38 @@ pub fn park<F: Future>(future: F) -> Parked<F> {
 	Parked(future)
 }
 
+/// Refused: a boxed `Any` of its own, which no foreign future produced, as a foreign
+/// future's payload would be.
+pub async fn boxed_any() -> Box<dyn std::any::Any + Send + Sync> {
+	Box::new(1u8)
+}
+
+/// Refused as `boxed_any` is, though it takes a future of `()`.
+pub async fn boxed_after<F: Future<Output = ()>>(future: F) -> Box<dyn std::any::Any + Send + Sync> {
+	future.await;
+	Box::new(1u8)
+}
+
+/// Refused: either future's output, which a bound equates.
+pub async fn either<A: Future, B: Future<Output = A::Output>>(first: A, second: B, pick: bool) -> A::Output {
+	match pick {
+		true => first.await,
+		false => second.await,
+	}
+}
+
+/// Refused: an output a bound fixes as a boxed `Any`, which Rust inspects.
+pub async fn inspect<F: Future<Output = Box<dyn std::any::Any + Send + Sync>>>(future: F) -> bool {
+	future.await.is::<u32>()
+}
+
+/// Refused as `inspect` is: a boxed future whose type spells its boxed `Any` output.
+pub async fn inspect_boxed(
+	future: std::pin::Pin<Box<dyn Future<Output = Box<dyn std::any::Any + Send + Sync>> + Send>>,
+) -> bool {
+	future.await.is::<u32>()
+}
+
 /// Refused at the instance `bits` names, as any union is, as zerovec's `NichedOptionULE`.
 #[derive(Clone, Copy)]
 pub union Bits<T: Copy> {

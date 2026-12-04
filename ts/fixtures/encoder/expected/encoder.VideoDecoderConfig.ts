@@ -4,12 +4,7 @@ import * as rs from "./rs.ts";
 import * as Dimensions from "./encoder.Dimensions.ts";
 
 export function fmt$fmt_Debug(self: VideoDecoderConfig, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	const _3: string = "VideoDecoderConfig";
-	const _4: string = "codec";
-	const _5: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(self.codec.v, f);
-	const _7: string = "resolution";
-	const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self.resolution, f, (value: Dimensions.Dimensions, f: rs.Formatter) => Dimensions.fmt$fmt_Debug(value, f));
-	return rs.debugStructFinish(rs.debugStructField(rs.debugStructField(rs.fmtDebugStruct(f, _3), _4, _5), _7, _8));
+	return rs.fmtDebugFields(f, "VideoDecoderConfig codec resolution", [(f: rs.Formatter) => rs.fmtStr(self.codec.v, f), (f: rs.Formatter) => rs.fmtOption(self.resolution, f, (value: Dimensions.Dimensions, f: rs.Formatter) => Dimensions.fmt$fmt_Debug(value, f))]);
 }
 
 export function clone$Clone(self: VideoDecoderConfig): VideoDecoderConfig {

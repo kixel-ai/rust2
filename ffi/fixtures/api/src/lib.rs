@@ -1825,20 +1825,68 @@ pub async fn after(first: impl Future<Output = ()> + Send, value: u32) -> u32 {
 	value * 2
 }
 
+/// What `future` produces, awaited: an infallible `async fn` whose output is its input's.
+pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+	future.await
+}
+
+/// As `awaited`, with a bound restating what `IntoFuture` holds of the future `future`
+/// becomes, besides that it is `Send`.
+pub async fn awaited_send<F: IntoFuture>(future: F) -> F::Output
+where
+	F::IntoFuture: Future<Output = F::Output> + Send,
+{
+	future.await
+}
+
+static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// `future`, counted in `starts` as the call is made, before any poll: a function that is
+/// not `async` starting work the caller cannot take back.
+pub fn started<F: IntoFuture>(future: F) -> impl Future<Output = F::Output> {
+	STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+	future.into_future()
+}
+
+/// How many calls of `started` were made.
+pub fn starts() -> u32 {
+	STARTS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
+/// outputs of their own.
+pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
+	first.await;
+	second.await
+}
+
+/// How many futures ran: one, taking `fallback` of the same output, so the future produces
+/// what Rust also takes from the caller.
+pub async fn consume<F: Future>(future: F, fallback: F::Output) -> u32 {
+	drop(fallback);
+	future.await;
+	1
+}
+
 /// Runs `future` until it pends more than `polls` times, which fails with `Overflow`: a
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.
 pub fn within<F: IntoFuture>(polls: u32, future: F) -> Within<F::IntoFuture> {
+	within_at(Stamp::from_millis(0), Stamp::from_millis(u64::from(polls)), future)
+}
+
+/// Run the input until the deadline on a test clock that advances one millisecond per pending poll.
+pub fn within_at<F: IntoFuture>(now: Stamp, deadline: Stamp, future: F) -> Within<F::IntoFuture> {
 	Within {
 		future: Box::pin(future.into_future()),
-		left: polls,
+		left: deadline.millis.saturating_sub(now.millis),
 	}
 }
 
 /// The future [`within`] returns.
 pub struct Within<F> {
 	future: std::pin::Pin<Box<F>>,
-	left: u32,
+	left: u64,
 }
 
 impl<F: Future> Future for Within<F> {

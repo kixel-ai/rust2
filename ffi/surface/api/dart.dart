@@ -1711,6 +1711,7 @@ final class Stack extends _Object {
 final class Steps extends _Object {
 	factory Steps.default_();
 	static bool withLent(bool Function(Steps) visit);
+	int visit(int Function(U64) visit);
 	int pulls();
 	U64 threadNumber();
 	StepView view();
@@ -1729,6 +1730,7 @@ final class StepView extends _Object {
 }
 final class LocalSteps extends _Object {
 	factory LocalSteps.default_();
+	int visit(int Function(U64) visit);
 	int pulls();
 	U64 threadNumber();
 	StepView view();
@@ -2156,7 +2158,14 @@ U64 seekTo(SeekableReader file, U64 at);
 Cancelable<int?> halved(int n);
 Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
+Cancelable<void> awaited(Future<void> future);
+Cancelable<void> awaitedSend(Future<void> future);
+Cancelable<void> started(Future<void> future);
+int starts();
+Cancelable<void> both(Future<void> first, Future<void> second);
+Cancelable<int> consume(Future<void> future);
 Cancelable<void> within(int polls, Future<void> future);
+Cancelable<void> withinAt(Stamp now, Stamp deadline, Future<void> future);
 Stamp past(Stamp at, Stamp deadline);
 int odd(int n);
 Moment momentAt(U64 ticks, U64 rate);

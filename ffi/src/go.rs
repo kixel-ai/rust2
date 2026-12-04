@@ -844,6 +844,8 @@ impl<'a> Gen<'a> {
 				Ty::Out(inner) => match **inner {
 					Ty::Status => ("status".to_string(), inner, "c_status_ :=".to_string()),
 					Ty::Future(_) => (format!("p{i}"), inner, "f_ =".to_string()),
+					// The empty payload of a future of nothing Go passed.
+					Ty::Payload => (format!("p{i}"), inner, "_ =".to_string()),
 					_ => (format!("p{i}"), inner, format!("c_{n}_ :=")),
 				},
 				Ty::InOut(inner) => (format!("p{i}"), inner, format!("c_{n}_ =")),
@@ -992,7 +994,7 @@ impl<'a> Gen<'a> {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("[{n}]byte"),
-			Type::Unit => unreachable!("no value is unit"),
+			Type::Unit | Type::Payload => unreachable!("no value is unit"),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) | Type::NonZero(int) => go_int(*int).to_string(),
 			Type::F32 => "float32".to_string(),
@@ -1007,7 +1009,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("[]{}", self.go(inner)),
 			Type::Waker => "func()".to_string(),
 			Type::Reader => "io.ReadSeeker".to_string(),
-			Type::Future => "func(context.Context)".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "func(context.Context)".to_string(),
 			Type::Option(inner) => match inner.base() {
 				// Already a pointer, nil for none.
 				Type::Object(_) => self.go(inner),
@@ -1105,6 +1107,7 @@ impl<'a> Gen<'a> {
 			Ty::Handle { name, .. } | Ty::Future(name) => format!("*C.{name}"),
 			Ty::Waker => "cWaker".to_string(),
 			Ty::ForeignFuture => "cForeignFuture".to_string(),
+			Ty::Payload => format!("C.{}", self.abi.rt("payload")),
 			// What a closure Go implements writes its value and error through.
 			Ty::Out(inner) => format!("*{}", self.c_go(inner)),
 			other => unreachable!("no local is {other:?}"),
@@ -1198,7 +1201,7 @@ impl<'a> Gen<'a> {
 			Type::Str | Type::String => format!("a_.bufString({e})"),
 			Type::Path | Type::PathBuf => format!("a_.bufPath({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("a_.bufView({e})"),
-			Type::Unit => unreachable!("no value is unit"),
+			Type::Unit | Type::Payload => unreachable!("no value is unit"),
 			Type::Bool => format!("C.bool({e})"),
 			Type::Int(int) => format!("C.{}({e})", c_int(*int)),
 			Type::NonZero(int) => format!("C.{}(nonZero_(a_, {e}))", c_int(*int)),
@@ -1210,7 +1213,9 @@ impl<'a> Gen<'a> {
 			Type::SocketAddr(family) => format!("lower{}_({e})", pascal(abi::addr(true, *family))),
 			Type::IpAddr(family) => format!("lower{}_({e})", pascal(abi::addr(false, *family))),
 			Type::Waker => format!("waker_({e})"),
-			Type::Reader | Type::Future => unreachable!("{ty:?} crosses only as a parameter"),
+			Type::Reader | Type::Future | Type::PayloadFuture(_) => {
+				unreachable!("{ty:?} crosses only as a parameter")
+			}
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => {
 				self.convert(ty);
 				format!("lower_{}({e})", abi.range(ty))
@@ -2971,8 +2976,9 @@ impl<'a> Gen<'a> {
 
 		// A tuple of one returned whole is its element, written through its one out pointer.
 		// Only a tuple returned whole is written element by element.
+		// The empty payload of a future of nothing Go passed returns nothing.
 		let oks: Vec<Type> = match &function.ok {
-			Type::Unit => Vec::new(),
+			Type::Unit | Type::Payload => Vec::new(),
 			Type::Tuple(elements) => elements.iter().map(strip_refs).collect(),
 			ok => vec![strip_refs(ok)],
 		};
@@ -3121,6 +3127,15 @@ impl<'a> Gen<'a> {
 						false => "context.Background()",
 					};
 					args.push(format!("future_({ctx}, {name})"))
+				}
+				// A future of nothing, as the empty payload's future.
+				(Type::PayloadFuture(_), _) => {
+					let ctx = match function.future {
+						true => "ctx",
+						false => "context.Background()",
+					};
+					let of = abi.rt("payload_future_of");
+					args.push(format!("C.{of}(future_({ctx}, {name}))"))
 				}
 				// Checked before the call, as a char lowered in the arena is, but needing none.
 				(Type::Char, _) => {

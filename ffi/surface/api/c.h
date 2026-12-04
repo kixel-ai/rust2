@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xbfcc64d142f83c26ULL)
+#define API_CONTRACT ((uint64_t)0x6f97ed5cfa332848ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -91,6 +91,17 @@ typedef struct api_foreign_future {
 	void (*free)(void *data);
 	void *data;
 } api_foreign_future;
+typedef struct api_payload {
+	void *data;
+	void (*free)(void *data);
+	const void *tag;
+} api_payload;
+typedef struct api_payload_future {
+	bool (*poll)(void *data, api_waker waker, api_payload *out);
+	void (*free)(void *data);
+	void *data;
+} api_payload_future;
+API_MUST_USE api_payload_future api_payload_future_of(api_foreign_future future);
 typedef struct api_foreign_reader {
 	bool (*read)(void *data, uint8_t *buf, size_t len, size_t *n, api_buf *err);
 	bool (*seek)(void *data, int whence, int64_t offset, uint64_t *position, api_buf *err);
@@ -1955,6 +1966,7 @@ API_MUST_USE api_poll api_Local_later_start(const api_Local *self, uint32_t *out
 API_MUST_USE api_poll api_Local_later_poll(api_Local_later_future *future, api_waker waker, uint32_t *out, api_status *status);
 void api_Local_later_future_free(api_Local_later_future *future);
 uint32_t api_Local_visit(const api_Local *self, uint32_t (*f)(void *data), void *f_data, api_status *status);
+uint32_t api_Local_visit_homed(const api_Local *self, uint32_t (*f)(void *data), void *f_data, api_status *status);
 typedef struct api_Local_poll_count_future api_Local_poll_count_future;
 API_MUST_USE api_Local_poll_count_future *api_Local_poll_count(const api_Local *self, api_status *status);
 API_MUST_USE api_poll api_Local_poll_count_start(const api_Local *self, uint32_t *out, api_Local_poll_count_future **future, api_status *status);
@@ -2382,6 +2394,8 @@ void api_Steps_free(api_Steps *self);
 void api_Steps_drop(api_Steps *self, api_status *status);
 API_MUST_USE api_Steps *api_Steps_default(void);
 bool api_Steps_with_lent(bool (*visit)(void *data, api_Steps *), void *visit_data);
+uint32_t api_Steps_visit(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+uint32_t api_Steps_visit_homed(const api_Steps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
 uint32_t api_Steps_pulls(const api_Steps *self, api_status *status);
 uint64_t api_Steps_thread_number(const api_Steps *self, api_status *status);
 API_MUST_USE api_StepView *api_Steps_view(const api_Steps *self, api_status *status);
@@ -2403,6 +2417,8 @@ void api_LocalSteps_free(api_LocalSteps *self);
 void api_LocalSteps_drop(api_LocalSteps *self, api_status *status);
 API_MUST_USE api_LocalSteps *api_LocalSteps_default(void);
 API_MUST_USE api_LocalSteps *api_LocalSteps_default_homed(void);
+uint32_t api_LocalSteps_visit(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
+uint32_t api_LocalSteps_visit_homed(const api_LocalSteps *self, uint32_t (*visit)(void *data, uint64_t), void *visit_data, api_status *status);
 uint32_t api_LocalSteps_pulls(const api_LocalSteps *self, api_status *status);
 uint64_t api_LocalSteps_thread_number(const api_LocalSteps *self, api_status *status);
 API_MUST_USE api_StepView *api_LocalSteps_view(const api_LocalSteps *self, api_status *status);
@@ -2759,11 +2775,42 @@ API_MUST_USE api_after_future *api_after(api_foreign_future first, uint32_t valu
 API_MUST_USE api_poll api_after_start(api_foreign_future first, uint32_t value, uint32_t *out, api_after_future **future);
 API_MUST_USE api_poll api_after_poll(api_after_future *future, api_waker waker, uint32_t *out);
 void api_after_future_free(api_after_future *future);
+typedef struct api_awaited_future api_awaited_future;
+API_MUST_USE api_awaited_future *api_awaited(api_payload_future future_);
+API_MUST_USE api_poll api_awaited_start(api_payload_future future_, api_payload *out, api_awaited_future **future);
+API_MUST_USE api_poll api_awaited_poll(api_awaited_future *future, api_waker waker, api_payload *out);
+void api_awaited_future_free(api_awaited_future *future);
+typedef struct api_awaited_send_future api_awaited_send_future;
+API_MUST_USE api_awaited_send_future *api_awaited_send(api_payload_future future_);
+API_MUST_USE api_poll api_awaited_send_start(api_payload_future future_, api_payload *out, api_awaited_send_future **future);
+API_MUST_USE api_poll api_awaited_send_poll(api_awaited_send_future *future, api_waker waker, api_payload *out);
+void api_awaited_send_future_free(api_awaited_send_future *future);
+typedef struct api_started_future api_started_future;
+API_MUST_USE api_started_future *api_started(api_payload_future future_);
+API_MUST_USE api_poll api_started_start(api_payload_future future_, api_payload *out, api_started_future **future);
+API_MUST_USE api_poll api_started_poll(api_started_future *future, api_waker waker, api_payload *out);
+void api_started_future_free(api_started_future *future);
+uint32_t api_starts(void);
+typedef struct api_both_future api_both_future;
+API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_future second);
+API_MUST_USE api_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);
+API_MUST_USE api_poll api_both_poll(api_both_future *future, api_waker waker, api_payload *out);
+void api_both_future_free(api_both_future *future);
+typedef struct api_consume_future api_consume_future;
+API_MUST_USE api_consume_future *api_consume(api_foreign_future future_);
+API_MUST_USE api_poll api_consume_start(api_foreign_future future_, uint32_t *out, api_consume_future **future);
+API_MUST_USE api_poll api_consume_poll(api_consume_future *future, api_waker waker, uint32_t *out);
+void api_consume_future_free(api_consume_future *future);
 typedef struct api_within_future api_within_future;
-API_MUST_USE api_within_future *api_within(uint32_t polls, api_foreign_future future_);
-API_MUST_USE api_poll api_within_start(uint32_t polls, api_foreign_future future_, api_Error *err, api_within_future **future);
-API_MUST_USE api_poll api_within_poll(api_within_future *future, api_waker waker, api_Error *err);
+API_MUST_USE api_within_future *api_within(uint32_t polls, api_payload_future future_);
+API_MUST_USE api_poll api_within_start(uint32_t polls, api_payload_future future_, api_payload *out, api_Error *err, api_within_future **future);
+API_MUST_USE api_poll api_within_poll(api_within_future *future, api_waker waker, api_payload *out, api_Error *err);
 void api_within_future_free(api_within_future *future);
+typedef struct api_within_at_future api_within_at_future;
+API_MUST_USE api_within_at_future *api_within_at(api_Stamp now, api_Stamp deadline, api_payload_future future_);
+API_MUST_USE api_poll api_within_at_start(api_Stamp now, api_Stamp deadline, api_payload_future future_, api_payload *out, api_Error *err, api_within_at_future **future);
+API_MUST_USE api_poll api_within_at_poll(api_within_at_future *future, api_waker waker, api_payload *out, api_Error *err);
+void api_within_at_future_free(api_within_at_future *future);
 API_MUST_USE bool api_past(api_Stamp at, api_Stamp deadline, api_Stamp *out, api_Stamp *err);
 API_MUST_USE bool api_odd(uint32_t n, uint32_t *out, uint32_t *err);
 API_MUST_USE bool api_moment_at(uint64_t ticks, uint64_t rate, api_Moment *out, api_buf *err);
@@ -2830,6 +2877,7 @@ uint32_t api_shift(uint32_t (*by_)(void *data), void *by_data, uint32_t c_by_);
 uint64_t api_walk(uint64_t steps, uint64_t (*visit)(void *data, const api_Cursor *), void *visit_data);
 uint32_t api_each(uint32_t steps, void (*visit)(void *data, uint32_t), void *visit_data);
 uint32_t api_peek(const api_Tally *tally, uint32_t (*peek)(void *data, const api_Tally *), void *peek_data, api_status *status);
+uint32_t api_peek_homed(const api_Tally *tally, uint32_t (*peek)(void *data, const api_Tally *), void *peek_data, api_status *status);
 size_t api_len(api_buf payload);
 API_MUST_USE api_buf api_hex(api_buf payload);
 API_MUST_USE api_buf api_timed_hex(api_buf payload);

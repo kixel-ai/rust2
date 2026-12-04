@@ -751,7 +751,9 @@ impl<'a> Gen<'a> {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
-			Type::Unit => "void".to_string(),
+			// A payload crosses Dart as nothing: Dart passes futures of nothing, whose payload is
+			// empty.
+			Type::Unit | Type::Payload => "void".to_string(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) | Type::NonZero(int) => int_dt(*int).to_string(),
 			Type::F32 | Type::F64 => "double".to_string(),
@@ -768,7 +770,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("List<{}>", self.dt(inner)),
 			Type::Waker => "void Function()".to_string(),
 			Type::Reader => "SeekableReader".to_string(),
-			Type::Future => "Future<void>".to_string(),
+			Type::Future | Type::PayloadFuture(_) => "Future<void>".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
 					let inner = self.dt(inner.base());
@@ -849,6 +851,8 @@ impl<'a> Gen<'a> {
 				| Ty::Struct(_)
 				| Ty::Waker
 				| Ty::ForeignFuture
+				| Ty::PayloadFuture
+				| Ty::Payload
 				| Ty::ForeignReader
 		)
 	}
@@ -864,6 +868,19 @@ impl<'a> Gen<'a> {
 			Ty::IpAddr(family) => return format!("_{}", addr_class(false, *family)),
 			Ty::Waker => return "_Waker".to_string(),
 			Ty::ForeignFuture => return "_ForeignFuture".to_string(),
+			Ty::PayloadFuture | Ty::Payload => {
+				if !self.structs.contains_key("payload") {
+					self.structs.insert(
+						"payload".to_string(),
+						"/// What a future produced, which Dart passes empty.\nfinal class _Payload extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> data;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> tag;\n}\n\n/// A future of a payload.\nfinal class _PayloadFuture extends ffi.Struct {\n\texternal ffi.Pointer<ffi.Void> poll;\n\texternal ffi.Pointer<ffi.Void> free;\n\texternal ffi.Pointer<ffi.Void> data;\n}\n\n".to_string(),
+					);
+				}
+				return match ty {
+					Ty::Payload => "_Payload",
+					_ => "_PayloadFuture",
+				}
+				.to_string();
+			}
 			Ty::ForeignReader => return "_ForeignReader".to_string(),
 			Ty::Struct(name) => name.clone(),
 			other => unreachable!("{other:?} is no struct"),
@@ -2995,6 +3012,18 @@ impl<'a> Gen<'a> {
 					args.push(format!("_n.future({name})"));
 					gave = true;
 				}
+				// A future of nothing, as the empty payload's future.
+				(Type::PayloadFuture(_), _) => {
+					let of = abi.rt("payload_future_of");
+					let sig = Sig {
+						name: of.clone(),
+						params: vec![("future".to_string(), Ty::ForeignFuture)],
+						ret: Ty::PayloadFuture,
+					};
+					let of = self.declare(&of, &sig, true);
+					args.push(format!("{of}(_n.future({name}))"));
+					gave = true;
+				}
 				(ty, c) if Self::scalar(c) => {
 					let lowered = self.lower(ty, &name);
 					if gave {
@@ -3034,7 +3063,11 @@ impl<'a> Gen<'a> {
 		}
 
 		// A tuple of one returned whole is its element, written through its one out pointer.
-		let ok = strip_refs(&function.ok);
+		// The empty payload of a future of nothing Dart passed returns nothing.
+		let ok = match strip_refs(&function.ok) {
+			Type::Payload => Type::Unit,
+			ok => ok,
+		};
 		let err = function.err.as_ref().map(strip_refs);
 		let thrown = err.as_ref().map(|e| self.thrown(e));
 		// A waker Dart gets is one it can close, unlike one it gives.

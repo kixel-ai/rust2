@@ -87,6 +87,14 @@ const COVERED: &[(&str, &str)] = &[
 	("List", "Vec, Set, Map, and JsonMap"),
 	("Waker", "none: a waker holds no value"),
 	("Future", "none: a foreign future is of (), which holds no value"),
+	(
+		"PayloadFuture",
+		"none: a foreign future of a payload, which `within` in the api fixture and its payloads example prove",
+	),
+	(
+		"Payload",
+		"none: what a foreign future produced, which only a future returns and the api fixture's `within` proves",
+	),
 	("Reader", "none: a foreign reader is lent for a call and holds no value"),
 	("Jni", "none: lent for a Kotlin call, which api.kt passes"),
 	("Option", "Option"),

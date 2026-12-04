@@ -1330,6 +1330,7 @@ impl Wake for Count {
 
 /// A channel's futures, polled by hand: what each language says with its own futures.
 fn channel() {
+	timeout_output();
 	let channel = Channel::new();
 	let count = Arc::new(Count(AtomicUsize::new(0)));
 	let waker = Waker::from(count.clone());
@@ -1406,6 +1407,71 @@ fn channel() {
 	waiter.waker().clone().wake();
 	waiter.context().waker().clone().wake();
 	println!("woken {}", count.0.load(Ordering::Relaxed));
+}
+
+/// The native ownership checks for a timeout wrapping a value-producing input.
+fn timeout_output() {
+	use std::future::{pending, ready};
+	use std::sync::mpsc;
+
+	let mut cx = Context::from_waker(Waker::noop());
+	let before = api::dropped();
+	let mut success = Box::pin(api::within(0, ready(api::Token::new(u32::MAX))));
+	let Poll::Ready(Ok(token)) = success.as_mut().poll(&mut cx) else {
+		panic!("a ready input wins at the deadline");
+	};
+	drop(success);
+	assert_eq!(token.id, u32::MAX);
+	assert_eq!(api::dropped(), before);
+	drop(token);
+	assert_eq!(api::dropped(), before + 1);
+
+	let now = Stamp::from_millis(u64::MAX);
+	let past = Stamp::from_millis(1);
+	let mut at = pin!(api::within_at(now, past, ready(u64::MAX)));
+	assert!(matches!(at.as_mut().poll(&mut cx), Poll::Ready(Ok(u64::MAX))));
+	let mut at = pin!(api::within_at(now, past, pending::<u64>()));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Err(api::Error::Overflow))
+	));
+	let input = ready(Err::<u64, _>(api::Error::Overflow));
+	let mut at = pin!(api::within_at(now, past, input));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Ok(Err(api::Error::Overflow)))
+	));
+
+	let held = api::Token::new(1);
+	let unpolled = api::within(1, async move {
+		pending::<()>().await;
+		held
+	});
+	drop(unpolled);
+	assert_eq!(api::dropped(), before + 2);
+
+	// A producer that finishes after the timeout still owns the undelivered output.
+	let (send, receive) = mpsc::channel::<api::Token>();
+	let input = std::future::poll_fn(move |_| match receive.try_recv() {
+		Ok(token) => Poll::Ready(token),
+		Err(mpsc::TryRecvError::Empty) => Poll::Pending,
+		Err(mpsc::TryRecvError::Disconnected) => panic!("producer dropped before the timeout"),
+	});
+	let timeout = api::within(0, input);
+	{
+		let mut timeout = pin!(timeout);
+		assert!(matches!(
+			timeout.as_mut().poll(&mut cx),
+			Poll::Ready(Err(api::Error::Overflow))
+		));
+	}
+	let late = send
+		.send(api::Token::new(2))
+		.expect_err("timeout dropped the receiver")
+		.0;
+	assert_eq!(api::dropped(), before + 2);
+	drop(late);
+	assert_eq!(api::dropped(), before + 3);
 }
 
 /// A kept closure: called again at the instant it asks for, then once its waiter wakes.

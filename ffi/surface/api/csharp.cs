@@ -2086,6 +2086,7 @@ namespace Api {
 	public sealed unsafe partial class Steps : RustObject {
 		public static Steps Default();
 		public static bool WithLent(Func<Steps, bool> visit);
+		public uint Visit(Func<ulong, uint> visit);
 		public uint Pulls();
 		public ulong ThreadNumber();
 		public StepView View();
@@ -2104,6 +2105,7 @@ namespace Api {
 	}
 	public sealed unsafe partial class LocalSteps : RustObject {
 		public static LocalSteps Default();
+		public uint Visit(Func<ulong, uint> visit);
 		public uint Pulls();
 		public ulong ThreadNumber();
 		public StepView View();
@@ -2568,7 +2570,14 @@ namespace Api {
 		public static ValueTask<uint?> Halved(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Yielded(uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
+		public static ValueTask Awaited(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask AwaitedSend(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask Started(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static uint Starts();
+		public static ValueTask Both(Func<CancellationToken, Task> first, Func<CancellationToken, Task> second, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> Consume(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static ValueTask Within(uint polls, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask WithinAt(Stamp now, Stamp deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
 		public static Stamp Past(Stamp at, Stamp deadline);
 		public static uint Odd(uint n);
 		public static Moment MomentAt(ulong ticks, ulong rate);

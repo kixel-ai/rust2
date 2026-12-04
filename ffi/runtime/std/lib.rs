@@ -36,7 +36,7 @@ use std::ops::{Deref, DerefMut};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicBool, AtomicUsize, Ordering};
-use std::task::Context;
+use std::task::Poll;
 
 #[cfg(target_os = "android")]
 mod android;
@@ -2604,46 +2604,73 @@ impl ForeignFuture {
 	/// from any thread, one call at a time, and the Rust future now owns it, so neither it
 	/// nor any copy of it is used again.
 	pub unsafe fn lift(self, what: &str) -> Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
-		let Some(poll) = self.poll else {
-			fail(what, "a future's poll is null");
-		};
-		Box::pin(Polled {
-			poll,
-			free: self.free,
-			data: self.data,
-		})
+		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
+		// SAFETY: the caller's contract.
+		unsafe {
+			owned(self.free, self.data, move |data, waker| {
+				// SAFETY: the foreign future's contract; C owns the waker it is given.
+				match unsafe { poll(data, waker) } {
+					true => Poll::Ready(()),
+					false => Poll::Pending,
+				}
+			})
+		}
 	}
 }
 
-/// A [`ForeignFuture`] Rust holds, whose poll is not null.
-struct Polled {
-	poll: unsafe extern "C" fn(*mut c_void, Waker) -> bool,
+/// A future C implements whose ready poll writes its output, a `C`, to the slot it is given.
+/// It crosses no C boundary yet, so it is not `#[repr(C)]` and not in the ABI.
+#[derive(Clone, Copy)]
+pub struct ForeignOutput<C> {
+	pub poll: Option<unsafe extern "C" fn(*mut c_void, Waker, *mut C) -> bool>,
+	pub free: Option<unsafe extern "C" fn(*mut c_void)>,
+	pub data: *mut c_void,
+}
+
+impl<C: 'static> ForeignOutput<C> {
+	/// The Rust future around it, lifting the output C writes on readiness with `lift` and
+	/// leaving a pending poll's slot unread, which frees it when dropped.
+	///
+	/// # Safety
+	/// As [`ForeignFuture::lift`], and a ready poll initializes the slot with an output whose
+	/// ownership passes to Rust.
+	pub unsafe fn lift<T>(
+		self,
+		what: &str,
+		lift: impl Fn(C) -> T + Send + 'static,
+	) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
+		// SAFETY: the caller's contract.
+		unsafe {
+			owned(self.free, self.data, move |data, waker| {
+				let mut output = MaybeUninit::uninit();
+				// SAFETY: the caller's contract. C owns the waker even on a pending poll.
+				if unsafe { poll(data, waker, output.as_mut_ptr()) } {
+					// SAFETY: a ready poll initialized the slot and handed the value to Rust.
+					Poll::Ready(lift(unsafe { output.assume_init() }))
+				} else {
+					Poll::Pending
+				}
+			})
+		}
+	}
+}
+
+/// A future polling `data` through `call` with a waker of each poll's own, which frees `data`
+/// through `free` when dropped, polled or not.
+///
+/// # Safety
+/// As [`ForeignFuture::lift`].
+unsafe fn owned<T>(
 	free: Option<unsafe extern "C" fn(*mut c_void)>,
 	data: *mut c_void,
-}
-
-// SAFETY: the foreign future's contract: it may be polled and freed from any thread.
-unsafe impl Send for Polled {}
-
-impl std::future::Future for Polled {
-	type Output = ();
-
-	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<()> {
-		// SAFETY: the foreign future's contract; C owns the waker it is given.
-		match unsafe { (self.poll)(self.data, Waker::lower(cx.waker().clone())) } {
-			true => std::task::Poll::Ready(()),
-			false => std::task::Poll::Pending,
-		}
-	}
-}
-
-impl Drop for Polled {
-	fn drop(&mut self) {
-		if let Some(free) = self.free {
-			// SAFETY: the foreign future's contract; Rust drops it once.
-			unsafe { free(self.data) };
-		}
-	}
+	mut call: impl FnMut(*mut c_void, Waker) -> Poll<T> + Send + 'static,
+) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+	// SAFETY: the caller's contract.
+	let owner = unsafe { Kept::new(data, free) };
+	Box::pin(std::future::poll_fn(move |cx| {
+		call(owner.get(), Waker::lower(cx.waker().clone()))
+	}))
 }
 
 /// The data of a function C lends for a call, which Rust only passes back to it.
@@ -2666,27 +2693,34 @@ impl Data {
 	}
 }
 
-/// The data of a function C implements that Rust keeps, which it frees once dropped.
+/// A foreign-owned payload and the function Rust calls once when it drops the payload.
 pub struct Kept {
 	data: *mut c_void,
 	free: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
-// SAFETY: the kept function's contract: it, and its free, may be called from any thread.
+// SAFETY: Rust only hands the pointer back to the foreign implementation, including
+// when dropping it. The implementation supplies a free callable from any thread.
 unsafe impl Send for Kept {}
 // SAFETY: as above.
 unsafe impl Sync for Kept {}
 
 impl Kept {
 	/// # Safety
-	/// `data` is a kept function's, which `free`, if any, frees: the `Kept` now owns it, so
-	/// it frees it once it drops, from any thread, and nothing else frees it.
+	/// `data` is a foreign-owned payload, such as a kept function's or a future's, which
+	/// `free`, if any, releases: the `Kept` now owns it, so it frees it once it drops, from
+	/// any thread, and nothing else frees it.
 	pub unsafe fn new(data: *mut c_void, free: Option<unsafe extern "C" fn(*mut c_void)>) -> Self {
 		Self { data, free }
 	}
 
 	pub fn get(&self) -> *mut c_void {
 		self.data
+	}
+
+	/// Transfer the payload and its release hook back to its foreign owner.
+	pub fn into_parts(mut self) -> (*mut c_void, Option<unsafe extern "C" fn(*mut c_void)>) {
+		(self.data, self.free.take())
 	}
 }
 

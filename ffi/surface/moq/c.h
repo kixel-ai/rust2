@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x2089542079c7d89eULL)
+#define MOQ_CONTRACT ((uint64_t)0x955d4ec51bfa09bfULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)1)
@@ -91,6 +91,17 @@ typedef struct moq_foreign_future {
 	void (*free)(void *data);
 	void *data;
 } moq_foreign_future;
+typedef struct moq_payload {
+	void *data;
+	void (*free)(void *data);
+	const void *tag;
+} moq_payload;
+typedef struct moq_payload_future {
+	bool (*poll)(void *data, moq_waker waker, moq_payload *out);
+	void (*free)(void *data);
+	void *data;
+} moq_payload_future;
+MOQ_MUST_USE moq_payload_future moq_payload_future_of(moq_foreign_future future);
 typedef struct moq_foreign_reader {
 	bool (*read)(void *data, uint8_t *buf, size_t len, size_t *n, moq_buf *err);
 	bool (*seek)(void *data, int whence, int64_t offset, uint64_t *position, moq_buf *err);
@@ -10465,14 +10476,14 @@ MOQ_MUST_USE moq_poll moq_clock_sleep_until_start(moq_clock_Instant at, moq_cloc
 MOQ_MUST_USE moq_poll moq_clock_sleep_until_poll(moq_clock_sleep_until_future *future, moq_waker waker);
 void moq_clock_sleep_until_future_free(moq_clock_sleep_until_future *future);
 typedef struct moq_clock_timeout_future moq_clock_timeout_future;
-MOQ_MUST_USE moq_clock_timeout_future *moq_clock_timeout(moq_duration duration, moq_foreign_future future_);
-MOQ_MUST_USE moq_poll moq_clock_timeout_start(moq_duration duration, moq_foreign_future future_, moq_clock_Elapsed *err, moq_clock_timeout_future **future);
-MOQ_MUST_USE moq_poll moq_clock_timeout_poll(moq_clock_timeout_future *future, moq_waker waker, moq_clock_Elapsed *err);
+MOQ_MUST_USE moq_clock_timeout_future *moq_clock_timeout(moq_duration duration, moq_payload_future future_);
+MOQ_MUST_USE moq_poll moq_clock_timeout_start(moq_duration duration, moq_payload_future future_, moq_payload *out, moq_clock_Elapsed *err, moq_clock_timeout_future **future);
+MOQ_MUST_USE moq_poll moq_clock_timeout_poll(moq_clock_timeout_future *future, moq_waker waker, moq_payload *out, moq_clock_Elapsed *err);
 void moq_clock_timeout_future_free(moq_clock_timeout_future *future);
 typedef struct moq_clock_timeout_at_future moq_clock_timeout_at_future;
-MOQ_MUST_USE moq_clock_timeout_at_future *moq_clock_timeout_at(moq_clock_Instant deadline, moq_foreign_future future_);
-MOQ_MUST_USE moq_poll moq_clock_timeout_at_start(moq_clock_Instant deadline, moq_foreign_future future_, moq_clock_Elapsed *err, moq_clock_timeout_at_future **future);
-MOQ_MUST_USE moq_poll moq_clock_timeout_at_poll(moq_clock_timeout_at_future *future, moq_waker waker, moq_clock_Elapsed *err);
+MOQ_MUST_USE moq_clock_timeout_at_future *moq_clock_timeout_at(moq_clock_Instant deadline, moq_payload_future future_);
+MOQ_MUST_USE moq_poll moq_clock_timeout_at_start(moq_clock_Instant deadline, moq_payload_future future_, moq_payload *out, moq_clock_Elapsed *err, moq_clock_timeout_at_future **future);
+MOQ_MUST_USE moq_poll moq_clock_timeout_at_poll(moq_clock_timeout_at_future *future, moq_waker waker, moq_payload *out, moq_clock_Elapsed *err);
 void moq_clock_timeout_at_future_free(moq_clock_timeout_at_future *future);
 MOQ_MUST_USE moq_buf moq_path_escape(moq_buf content);
 MOQ_MUST_USE moq_path_parts_iterator *moq_path_parts(moq_buf path);

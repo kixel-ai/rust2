@@ -114,6 +114,12 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		"iterator borrowing a value written back" | "iterator borrowing a call-only argument" => {
 			"take an owned value, or borrow an object handle the iterator can keep alive"
 		}
+		"Box<dyn Any> but as a foreign future's output" => {
+			"return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value"
+		}
+		"future whose output another future's bound names" => {
+			"drop the bound equating the outputs and return one input's, as `B::Output`: each future input's output is its own type"
+		}
 		"unit outside a return" => "leave `()` out of fields, collections, and options, or use a `bool`",
 		"unit error" => {
 			"return a `bool` for `Result<(), ()>` or an `Option<T>` for `Result<T, ()>`, or give the error a value, such as a `String` or an error type of yours"

@@ -137,50 +137,60 @@ fixtures/reject/src/lib.rs:1556:1: rust2-ffi: cannot export fn `race`: instance 
 	help: name a future of `()` C implements, or make the instance own no future
 fixtures/reject/src/lib.rs:1564:1: rust2-ffi: cannot export fn `park`: instance holding a foreign future `reject::Parked<std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ()> + std::marker::Send>>>`
 	help: name a future of `()` C implements, or make the instance own no future
-fixtures/reject/src/lib.rs:1570:1: rust2-ffi: cannot export instance `Bits<u32>`: union
+fixtures/reject/src/lib.rs:1570:1: rust2-ffi: cannot export fn `boxed_any`: Box<dyn Any> but as a foreign future's output `std::boxed::Box<dyn std::any::Any + std::marker::Send + std::marker::Sync>`
+	help: return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value
+fixtures/reject/src/lib.rs:1575:1: rust2-ffi: cannot export fn `boxed_after`: Box<dyn Any> but as a foreign future's output `std::boxed::Box<dyn std::any::Any + std::marker::Send + std::marker::Sync>`
+	help: return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value
+fixtures/reject/src/lib.rs:1581:1: rust2-ffi: cannot export fn `either`: future whose output another future's bound names `A`
+	help: drop the bound equating the outputs and return one input's, as `B::Output`: each future input's output is its own type
+fixtures/reject/src/lib.rs:1589:1: rust2-ffi: cannot export fn `inspect`: Box<dyn Any> but as a foreign future's output `std::boxed::Box<(dyn std::any::Any + std::marker::Send + std::marker::Sync + 'static)>`
+	help: return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value
+fixtures/reject/src/lib.rs:1594:1: rust2-ffi: cannot export fn `inspect_boxed`: Box<dyn Any> but as a foreign future's output `std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = std::boxed::Box<dyn std::any::Any + std::marker::Send + std::marker::Sync>> + std::marker::Send>>`
+	help: return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value
+fixtures/reject/src/lib.rs:1602:1: rust2-ffi: cannot export instance `Bits<u32>`: union
 	help: use a struct or an enum
-fixtures/reject/src/lib.rs:1576:1: rust2-ffi: cannot export fn `bits`: refused type `reject::Bits<u32>`
+fixtures/reject/src/lib.rs:1608:1: rust2-ffi: cannot export fn `bits`: refused type `reject::Bits<u32>`
 	help: fix the refusal of the type it names first, or use a type that exports
-fixtures/reject/src/lib.rs:1582:1: rust2-ffi: cannot export instance `Tail<u8>`: unsized type
+fixtures/reject/src/lib.rs:1614:1: rust2-ffi: cannot export instance `Tail<u8>`: unsized type
 	help: pass `&str` or `&[T]` instead, or return an owned `String` or `Vec<T>`; a struct whose last field is unsized needs a sized form
-fixtures/reject/src/lib.rs:1585:1: rust2-ffi: cannot export fn `tail`: 'static borrow `&'static Tail<u8>`; refused type `reject::Tail<u8>`
+fixtures/reject/src/lib.rs:1617:1: rust2-ffi: cannot export fn `tail`: 'static borrow `&'static Tail<u8>`; refused type `reject::Tail<u8>`
 	help: take an owned value, such as a `String` or an `Arc<T>`, where the handle keeps it; only `&str` and `&[u8]` may be kept
 	help: fix the refusal of the type it names first, or use a type that exports
-fixtures/reject/src/lib.rs:1591:1: rust2-ffi: cannot export fn `cows_later`: Cow a future returns inside a collection `std::vec::Vec<std::borrow::Cow<'_, str>>`
+fixtures/reject/src/lib.rs:1623:1: rust2-ffi: cannot export fn `cows_later`: Cow a future returns inside a collection `std::vec::Vec<std::borrow::Cow<'_, str>>`
 	help: return the `Cow` itself, in an `Option`, or in a tuple, or collect owned `String`s or `Vec<u8>`s instead
-fixtures/reject/src/lib.rs:1597:1: rust2-ffi: cannot export fn `cow_error_later`: Cow a future returns in its error `std::borrow::Cow<'_, [u8]>`
+fixtures/reject/src/lib.rs:1629:1: rust2-ffi: cannot export fn `cow_error_later`: Cow a future returns in its error `std::borrow::Cow<'_, [u8]>`
 	help: make the future's error `Cow<str>`, which crosses as its message, or an owned value
-fixtures/reject/src/lib.rs:1602:1: rust2-ffi: cannot export fn `cow_param`: Cow other than a returned string or bytes `std::borrow::Cow<'_, str>`
-	help: take `&str`, `&[u8]`, or an owned value instead, and return `Cow` only as a whole `Cow<str>` or `Cow<[u8]>`
-fixtures/reject/src/lib.rs:1623:2: rust2-ffi: cannot export method `Knot<reject::Rope<u8>>::tie`: instance deeper than any type the API spells `reject::Tie<reject::Knot<reject::Rope<u8>>>`
-	help: spell the instance in a signature of its own, such as a function returning it, or stop nesting generic types in a method's signature
 fixtures/reject/src/lib.rs:162:1: rust2-ffi: cannot export fn `measure`: foreign type `tls::held::Local`
 	help: use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-fixtures/reject/src/lib.rs:1643:2: rust2-ffi: cannot export field `Packed::lone`: lent unaligned field `Lone`
+fixtures/reject/src/lib.rs:1634:1: rust2-ffi: cannot export fn `cow_param`: Cow other than a returned string or bytes `std::borrow::Cow<'_, str>`
+	help: take `&str`, `&[u8]`, or an owned value instead, and return `Cow` only as a whole `Cow<str>` or `Cow<[u8]>`
+fixtures/reject/src/lib.rs:1655:2: rust2-ffi: cannot export method `Knot<reject::Rope<u8>>::tie`: instance deeper than any type the API spells `reject::Tie<reject::Knot<reject::Rope<u8>>>`
+	help: spell the instance in a signature of its own, such as a function returning it, or stop nesting generic types in a method's signature
+fixtures/reject/src/lib.rs:1675:2: rust2-ffi: cannot export field `Packed::lone`: lent unaligned field `Lone`
 	help: make the field `Clone` or a type aligned within the packing, or take `repr(packed)` off the struct, since rustc refuses a reference to an unaligned field and a handle cannot be lent from a copy
 fixtures/reject/src/lib.rs:167:1: rust2-ffi: cannot export instance `Cell<std::vec::Vec<String>>`: type argument `std::vec::Vec<String>`
 	help: instantiate it at types that map, such as integers, `String`, or an exported type; `&str`, `Cow`, and other borrows do not
 fixtures/reject/src/lib.rs:167:1: rust2-ffi: cannot export instance `Cell<tls::held::Cert>`: type argument `tls::held::Cert`
 	help: instantiate it at types that map, such as integers, `String`, or an exported type; `&str`, `Cow`, and other borrows do not
-fixtures/reject/src/lib.rs:1681:2: rust2-ffi: cannot export field `Ledger::dial`: unaligned interior-mutable field `Dial`
-	help: hold the field behind an `Arc<T>` or a `Box<T>`, or take `repr(packed)` off the struct, since copying out an atomic or `Cell` unaligned would race a write through `&self`
-fixtures/reject/src/lib.rs:1699:1: rust2-ffi: cannot export fn `optional_items`: nested Option `std::option::Option<std::option::Option<u8>>`
-	help: use one `Option`, or wrap the inner one in an enum, since C has one `None` per option
 fixtures/reject/src/lib.rs:16:1: rust2-ffi: cannot export fn `generic`: generic parameter `std::marker::Copy`
 	help: bound it by a trait the exporter maps, such as `Into<String>`, `AsRef<str>`, `Fn(..)`, or `IntoIterator`, or one of the crate's own traits, or take a concrete type
-fixtures/reject/src/lib.rs:1704:1: rust2-ffi: cannot export fn `unit_items`: unit outside a return
-	help: leave `()` out of fields, collections, and options, or use a `bool`
-fixtures/reject/src/lib.rs:1709:1: rust2-ffi: cannot export fn `borrowed_items`: iterator item that carries a borrow `Text<'_>`
-	help: yield an owned item that can outlive the iterator
 fixtures/reject/src/lib.rs:170:1: rust2-ffi: cannot export fn `sealed`: refused type `reject::Cell<tls::held::Cert>`
 	help: fix the refusal of the type it names first, or use a type that exports
-fixtures/reject/src/lib.rs:1714:1: rust2-ffi: cannot export fn `mutable_items`: iterator item that is a mutable reference `&'static mut u8`
+fixtures/reject/src/lib.rs:1713:2: rust2-ffi: cannot export field `Ledger::dial`: unaligned interior-mutable field `Dial`
+	help: hold the field behind an `Arc<T>` or a `Box<T>`, or take `repr(packed)` off the struct, since copying out an atomic or `Cell` unaligned would race a write through `&self`
+fixtures/reject/src/lib.rs:1731:1: rust2-ffi: cannot export fn `optional_items`: nested Option `std::option::Option<std::option::Option<u8>>`
+	help: use one `Option`, or wrap the inner one in an enum, since C has one `None` per option
+fixtures/reject/src/lib.rs:1736:1: rust2-ffi: cannot export fn `unit_items`: unit outside a return
+	help: leave `()` out of fields, collections, and options, or use a `bool`
+fixtures/reject/src/lib.rs:1741:1: rust2-ffi: cannot export fn `borrowed_items`: iterator item that carries a borrow `Text<'_>`
+	help: yield an owned item that can outlive the iterator
+fixtures/reject/src/lib.rs:1746:1: rust2-ffi: cannot export fn `mutable_items`: iterator item that is a mutable reference `&'static mut u8`
 	help: yield an owned item instead of a mutable reference
-fixtures/reject/src/lib.rs:1719:1: rust2-ffi: cannot export fn `borrowed_iterator_error`: returned object that borrows `std::result::Result<std::vec::IntoIter<u8>, Text<'_>>`
+fixtures/reject/src/lib.rs:1751:1: rust2-ffi: cannot export fn `borrowed_iterator_error`: returned object that borrows `std::result::Result<std::vec::IntoIter<u8>, Text<'_>>`
 	help: return an owned object that borrows nothing, or a guard of a `&mut self` method borrowing the receiver alone
-fixtures/reject/src/lib.rs:1729:1: rust2-ffi: cannot export fn `static_iterator`: iterator borrow with a lifetime-specific bound `&'a str`
+fixtures/reject/src/lib.rs:1761:1: rust2-ffi: cannot export fn `static_iterator`: iterator borrow with a lifetime-specific bound `&'a str`
 	help: make the bound hold for an ordinary borrow, or give the iterator an owned value
-fixtures/reject/src/lib.rs:1737:1: rust2-ffi: cannot export fn `waker_iterator`: iterator borrowing a call-only argument `cx`
+fixtures/reject/src/lib.rs:1769:1: rust2-ffi: cannot export fn `waker_iterator`: iterator borrowing a call-only argument `cx`
 	help: take an owned value, or borrow an object handle the iterator can keep alive
 fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
