@@ -34,11 +34,12 @@ pub(crate) struct Output {
 	pub(crate) csharp: String,
 }
 
-/// The runtime's names and the standard library's the generated code names unqualified,
-/// which an exported type would shadow inside the namespace: of the framework's, each that
-/// the api fixture's and moq's assemblies reference, by their metadata, and the attributes'
-/// short names.
+/// The runtime's names, a payload call's type parameter, and the standard library's the
+/// generated code names unqualified, which an exported type would shadow inside the
+/// namespace: of the framework's, each that the api fixture's and moq's assemblies
+/// reference, by their metadata, and the attributes' short names.
 const TAKEN: &[&str] = &[
+	PAYLOAD,
 	"Action",
 	"Arena",
 	"ArgumentException",

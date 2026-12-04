@@ -1669,6 +1669,15 @@ func payloads() {
 		second := countdown("second", uint32(5), false)
 		fmt.Printf("both ok %d\n", must(api.Both(ctx, first, second)))
 	}
+	{
+		var dropped func(context.Context) uint32
+		panicked := func() (r any) {
+			defer func() { r = recover() }()
+			_, _ = api.Both(ctx, dropped, func(context.Context) uint32 { return 1 })
+			return nil
+		}()
+		check(panicked == "a nil future", fmt.Sprintf("a nil input panics before the call: %v", panicked))
+	}
 	// An input that panics: its panic is raised again where Rust hands back its payload,
 	// apart from the deadline's error, as the native input's own error is.
 	for _, name := range []string{"failed", "got"} {

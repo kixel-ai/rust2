@@ -1764,8 +1764,10 @@ fails.
   nothing ahead. An error is its last event.
 - A **future Dart implements** is any `Future<void>`, already running as Dart's futures
   are, which Rust polls until it completes, or which a poll owns, as
-  `Waiter.pollFuture` does. Rust dropping it cancels it if it is a `Cancelable` still
-  running, and one that fails while Rust holds it aborts. Where a type parameter leaves its
+  `Waiter.pollFuture` does. A future that has already completed is still pending at Rust's
+  first poll, since Dart hands a future's result only to a later microtask, so a deadline
+  that poll checks, as `within(0, future)`'s, wins. Rust dropping it cancels it if it is a
+  `Cancelable` still running, and one that fails while Rust holds it aborts. Where a type parameter leaves its
   output free, as `within`'s, the function is generic, `Cancelable<T> within<T>(int polls,
   Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
   Rust holds as its payload: the returned call completes with that value, or with that

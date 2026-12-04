@@ -714,8 +714,10 @@ impl<'a> Gen<'a> {
 			let _ = write!(
 				out,
 				"\n// payloadFuture_ is run as a future Rust polls, as future_ is, whose payload is its result,\n\
-				// or the panic that took its place.\n\
+				// or the panic that took its place. A nil run panics here, as a nil trait object does,\n\
+				// since its panic would otherwise be a payload Rust may drop unread.\n\
 				func payloadFuture_[T any](ctx context.Context, run func(context.Context) T) C.{p}_payload_future {{\n\
+				\tif run == nil {{\n\t\tpanic(\"a nil future\")\n\t}}\n\
 				\treturn C.{p}_payload_future{{poll: goPollPayload, free: goRelease, data: give_(rt.PayloadPollable_(ctx, run))}}\n}}\n\n\
 				// payloadOut_ is the result of a payload Rust handed back, which a Go function made: the\n\
 				// panic that took its place raised again.\n\
