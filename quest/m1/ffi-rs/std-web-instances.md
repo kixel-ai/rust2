@@ -7,12 +7,9 @@ On the web, two rust2 families in one page are separate WebAssembly instances, w
 ## Plan
 
 - Track the source instance on each `std` value in `@rust2/std`. A crossing within one instance stays zero-copy.
+- A `std.Bytes` already keeps the runtime that lent it, its `Lender`, and `bytesRead` throws when another runtime reads a lent one (`ffi/runtime/std.ts`): replace that throw with the copy into the destination's memory.
 - Test byte equality across two instances, and check that the source dropped its buffer.
 
 Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
-
-## Required
-
-- [@rust2/std](/quest/m1/ffi-rs/std-packages/web.md) - the shared web package that holds the values

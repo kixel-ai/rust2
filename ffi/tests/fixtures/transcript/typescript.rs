@@ -17,7 +17,7 @@ const PRELUDE: &str = r#"
 const _decoder = new TextDecoder();
 
 /** Bytes as UTF-8 text, what is not replaced. */
-export function _text(data: Uint8Array | rt.Bytes): string {
+export function _text(data: Uint8Array | std.Bytes): string {
 	return _decoder.decode(data.slice());
 }
 
@@ -59,9 +59,9 @@ export function _option<T>(value: T | undefined, show: (value: T) => string): st
 	return value === undefined ? "None" : `Some(${show(value)})`;
 }
 
-/** An option whose `None` is `rt.None`, shown as Debug does. */
-export function _optionN<T>(value: T | rt.None, show: (value: T) => string): string {
-	return value === rt.None ? "None" : `Some(${show(value as T)})`;
+/** An option whose `None` is `std.None`, shown as Debug does. */
+export function _optionN<T>(value: T | std.None, show: (value: T) => string): string {
+	return value === std.None ? "None" : `Some(${show(value as T)})`;
 }
 
 /** `show` of `value`, which it reads more than once, evaluated once. */
@@ -77,16 +77,16 @@ export function _bound<T>(
 }
 
 /** A `u64` in decimal: its form, or a block's `bigint`. */
-export function _u64(v: rt.u64 | bigint): string {
-	return typeof v === "bigint" ? `${v}` : `${rt.u64ToBig(v)}`;
+export function _u64(v: std.u64 | bigint): string {
+	return typeof v === "bigint" ? `${v}` : `${std.u64ToBig(v)}`;
 }
 
-export function _i64(v: rt.i64 | bigint): string {
-	return typeof v === "bigint" ? `${v}` : `${rt.i64ToBig(v)}`;
+export function _i64(v: std.i64 | bigint): string {
+	return typeof v === "bigint" ? `${v}` : `${std.i64ToBig(v)}`;
 }
 
-export function _u128(v: rt.u128): string {
-	return `${rt.u128ToBig(v)}`;
+export function _u128(v: std.u128): string {
+	return `${std.u128ToBig(v)}`;
 }
 
 /** An integer in hex, zero-padded to `width` digits. */
@@ -95,13 +95,13 @@ export function _hex(v: bigint, width: number): string {
 }
 
 /** The value of a result that must be `Ok`. */
-export function _ok<T, E>(r: rt.Result<T, E>): T {
+export function _ok<T, E>(r: std.Result<T, E>): T {
 	if (!r.ok) throw new Error(`an unexpected Err: ${String(r.error)}`);
 	return r.value;
 }
 
 /** The error of a result that must be `Err`. */
-export function _err<T, E>(r: rt.Result<T, E>): E {
+export function _err<T, E>(r: std.Result<T, E>): E {
 	if (r.ok) throw new Error("an unexpected Ok");
 	return r.error;
 }
@@ -112,9 +112,9 @@ export function _some<T>(value: T | undefined): T {
 	return value;
 }
 
-/** The value of an option whose `None` is `rt.None`, which must be `Some`. */
-export function _someN<T>(value: T | rt.None): T {
-	if (value === rt.None) throw new Error("an unwrap of None");
+/** The value of an option whose `None` is `std.None`, which must be `Some`. */
+export function _someN<T>(value: T | std.None): T {
+	if (value === std.None) throw new Error("an unwrap of None");
 	return value as T;
 }
 
@@ -122,8 +122,8 @@ export function _mapOr<T, U>(value: T | undefined, none: U, some: (value: T) => 
 	return value === undefined ? none : some(value);
 }
 
-export function _mapOrN<T, U>(value: T | rt.None, none: U, some: (value: T) => U): U {
-	return value === rt.None ? none : some(value as T);
+export function _mapOrN<T, U>(value: T | std.None, none: U, some: (value: T) => U): U {
+	return value === std.None ? none : some(value as T);
 }
 
 /** Its elements as a tuple, not an array. */
@@ -201,6 +201,7 @@ pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
 		"// Generated from fixtures/api/examples/transcript.rs by tests/fixtures/transcript.\n\n\
 		import * as api from \"./{dir}/index.ts\";\n\
 		import * as rt from \"./{dir}/rt.ts\";\n\
+		import * as std from \"@rust2/std\";\n\
 		import * as hook from \"./api.ts\";\n",
 	);
 	for module in &e.modules {
@@ -213,7 +214,7 @@ pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
 	out
 }
 
-/// The locals a call takes `&mut` that are values, not objects: each is an `rt.Place`,
+/// The locals a call takes `&mut` that are values, not objects: each is a `std.Place`,
 /// whose `v` the script reads.
 fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>) {
 	let mut visit = |expr: &Expr| {
@@ -240,7 +241,7 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>) {
 pub(crate) enum Binding {
 	/// The web's, for wasm32, whose pointer-sized integers are numbers.
 	Web,
-	/// React Native's, for 64-bit targets, whose pointer-sized integers are `rt.u64` and `rt.i64`.
+	/// React Native's, for 64-bit targets, whose pointer-sized integers are `std.u64` and `std.i64`.
 	ReactNative,
 	/// Node's, for 64-bit targets as React Native's.
 	Node,
@@ -251,7 +252,7 @@ struct Emitter<'t> {
 	/// Whether `usize` and `isize` are 64 bits, and so wide.
 	p64: bool,
 	depth: usize,
-	/// The locals each an `rt.Place`.
+	/// The locals each a `std.Place`.
 	mutated: Vec<String>,
 	fresh: usize,
 	/// How many closures the expression being written is inside, where nothing awaits.
@@ -275,7 +276,7 @@ const RESERVED: &str = "\
 	break case catch class const continue debugger default delete do else enum export extends false \
 	finally for function if import in instanceof new null return super switch this throw true try \
 	typeof var void while with yield let static implements interface package private protected \
-	public await arguments eval undefined NaN Infinity api rt hook console Array String Number \
+	public await arguments eval undefined NaN Infinity api rt std hook console Array String Number \
 	BigInt Symbol Math Error Uint8Array Uint16Array Uint32Array Int8Array Int16Array Int32Array \
 	BigUint64Array BigInt64Array Float32Array Float64Array TextDecoder";
 
@@ -320,7 +321,7 @@ fn block(ty: &Type) -> Option<&Type> {
 	}
 }
 
-/// Whether `ty` is an integer the binding holds as `rt.u64`, `rt.i64`, or `rt.u128`, each
+/// Whether `ty` is an integer the binding holds as `std.u64`, `std.i64`, or `std.u128`, each
 /// with its `bigint` conversion.
 fn wide(ty: &Type, p64: bool) -> Option<&'static str> {
 	match ty {
@@ -449,7 +450,7 @@ impl Emitter<'_> {
 					Pat::Name(name, ty) if self.mutated.contains(name) => {
 						self.vars.insert(name.clone(), ty.clone());
 						let ty = self.ts(ty);
-						self.line(out, &format!("let {}: rt.Place<{ty}> = {{ v: {v} }};", ident(name)));
+						self.line(out, &format!("let {}: std.Place<{ty}> = {{ v: {v} }};", ident(name)));
 					}
 					pat => {
 						let annotate = literal(value);
@@ -524,7 +525,7 @@ impl Emitter<'_> {
 					let ty = self.ts(&ty);
 					self.line(
 						out,
-						&format!("let {}: rt.Place<{ty}> = {{ v: {element} }};", ident(&name)),
+						&format!("let {}: std.Place<{ty}> = {{ v: {element} }};", ident(&name)),
 					);
 				}
 			}
@@ -549,7 +550,7 @@ impl Emitter<'_> {
 			.into_iter()
 			.map(|(element, name, ty)| {
 				let ty = self.ts(&ty);
-				format!("let {}: rt.Place<{ty}> = {{ v: {element} }};", ident(&name))
+				format!("let {}: std.Place<{ty}> = {{ v: {element} }};", ident(&name))
 			})
 			.collect()
 	}
@@ -665,18 +666,18 @@ impl Emitter<'_> {
 		match ty {
 			Type::Unit => "undefined".to_string(),
 			Type::Bool => "boolean".to_string(),
-			ty if wide(ty, self.p64).is_some() => format!("rt.{}", wide(ty, self.p64).unwrap()),
+			ty if wide(ty, self.p64).is_some() => format!("std.{}", wide(ty, self.p64).unwrap()),
 			Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64 | Type::Char => "number".to_string(),
 			Type::Str | Type::String => "string".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
-			Type::Path | Type::PathBuf => "rt.PathBuf".to_string(),
-			Type::Duration => "rt.Duration".to_string(),
-			Type::SocketAddr(Family::Any) => "rt.SocketAddr".to_string(),
-			Type::SocketAddr(Family::V4) => "rt.SocketAddrV4".to_string(),
-			Type::SocketAddr(Family::V6) => "rt.SocketAddrV6".to_string(),
-			Type::IpAddr(Family::Any) => "rt.IpAddr".to_string(),
-			Type::IpAddr(Family::V4) => "rt.Ipv4Addr".to_string(),
-			Type::IpAddr(Family::V6) => "rt.Ipv6Addr".to_string(),
+			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
+			Type::Duration => "std.Duration".to_string(),
+			Type::SocketAddr(Family::Any) => "std.SocketAddr".to_string(),
+			Type::SocketAddr(Family::V4) => "std.SocketAddrV4".to_string(),
+			Type::SocketAddr(Family::V6) => "std.SocketAddrV6".to_string(),
+			Type::IpAddr(Family::Any) => "std.IpAddr".to_string(),
+			Type::IpAddr(Family::V4) => "std.Ipv4Addr".to_string(),
+			Type::IpAddr(Family::V6) => "std.Ipv6Addr".to_string(),
 			Type::List(_, item) => {
 				let item = self.ts(item);
 				match item.contains(' ') {
@@ -684,7 +685,7 @@ impl Emitter<'_> {
 					false => format!("{item}[]"),
 				}
 			}
-			Type::Option(inner) if undefinable(inner) => format!("{} | rt.None", self.ts(inner)),
+			Type::Option(inner) if undefinable(inner) => format!("{} | std.None", self.ts(inner)),
 			Type::Option(inner) => format!("{} | undefined", self.ts(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.ts(inner),
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => {
@@ -711,7 +712,7 @@ impl Emitter<'_> {
 			}
 			Type::Result(ok, err) => {
 				let (ok, err) = (self.ts(ok), self.ts(err));
-				format!("rt.Result<{ok}, {err}>")
+				format!("std.Result<{ok}, {err}>")
 			}
 			ty => panic!("the TypeScript type of {ty:?}"),
 		}
@@ -804,7 +805,7 @@ impl Emitter<'_> {
 			Type::Int(_) | Type::NonZero(_) => format!("`${{{v}}}`"),
 			Type::String | Type::Str => format!("_quoted({v})"),
 			Type::Option(inner) => {
-				// Typed, as TypeScript infers no `T` of `T | rt.None` apart from the symbol.
+				// Typed, as TypeScript infers no `T` of `T | std.None` apart from the symbol.
 				let helper = match undefinable(inner) {
 					true => format!("_optionN<{}>", self.ts(inner)),
 					false => "_option".to_string(),
@@ -919,7 +920,7 @@ impl Emitter<'_> {
 				}
 			}
 			Kind::None => match unref(want).base() {
-				Type::Option(inner) if undefinable(inner) => "rt.None".to_string(),
+				Type::Option(inner) if undefinable(inner) => "std.None".to_string(),
 				_ => "undefined".to_string(),
 			},
 			Kind::Some(inner) => {
@@ -1051,7 +1052,7 @@ impl Emitter<'_> {
 				let mut items = self.expr(items);
 				// A block's wide items are `bigint`s, which the body takes as the binding's form.
 				if let (true, Some(wide)) = (block, wide(&item, self.p64)) {
-					items = format!("Array.from({items}, (v) => rt.{wide}FromBig(v))");
+					items = format!("Array.from({items}, (v) => std.{wide}FromBig(v))");
 				}
 				let target = self.param(pat, &item);
 				let places = self.places();
@@ -1137,7 +1138,7 @@ impl Emitter<'_> {
 						let joined = format!("{} {symbol} {}", big(&x, &ty, self.p64), big(&y, &ty, self.p64));
 						match op {
 							Op::Lt | Op::Le | Op::Gt | Op::Ge => format!("({joined})"),
-							_ => format!("rt.{}FromBig({joined})", wide(&ty, self.p64).unwrap()),
+							_ => format!("std.{}FromBig({joined})", wide(&ty, self.p64).unwrap()),
 						}
 					}
 					None if matches!(ty, Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64) => {
@@ -1209,7 +1210,7 @@ impl Emitter<'_> {
 		};
 		match element {
 			Type::Int(int @ (Int::U64 | Int::I64)) => {
-				let convert = format!("rt.{}ToBig", wide(element, p64).unwrap());
+				let convert = format!("std.{}ToBig", wide(element, p64).unwrap());
 				let parts = each(
 					&|k| match k {
 						Kind::Int(n) => Some(format!("{n}n")),
@@ -1308,15 +1309,15 @@ impl Emitter<'_> {
 	}
 }
 
-/// Whether a value of `ty` can be `undefined`, so its `Option` keeps `None` apart as `rt.None`.
+/// Whether a value of `ty` can be `undefined`, so its `Option` keeps `None` apart as `std.None`.
 fn undefinable(ty: &Type) -> bool {
 	matches!(ty.base(), Type::Unit | Type::Option(_))
 }
 
-/// The `None` of the option `ty`: `rt.None` where its `Some` may be `undefined`.
+/// The `None` of the option `ty`: `std.None` where its `Some` may be `undefined`.
 fn none(ty: &Type) -> &'static str {
 	match unref(ty).base() {
-		Type::Option(inner) if undefinable(inner) => "rt.None",
+		Type::Option(inner) if undefinable(inner) => "std.None",
 		_ => "undefined",
 	}
 }
@@ -1341,7 +1342,7 @@ fn typed_array(elem: &Type) -> &'static str {
 /// `v`, a value of the integer type `ty`, as a `bigint`.
 fn big(v: &str, ty: &Type, p64: bool) -> String {
 	match wide(ty, p64) {
-		Some(wide) => format!("rt.{wide}ToBig({v})"),
+		Some(wide) => format!("std.{wide}ToBig({v})"),
 		None => format!("BigInt({v})"),
 	}
 }
@@ -1352,7 +1353,7 @@ fn int(n: Num, ty: &Type, p64: bool) -> String {
 	match ty {
 		ty if wide(ty, p64).is_some() => match n.magnitude <= SAFE {
 			true => n.to_string(),
-			false => format!("rt.{}FromBig({n}n)", wide(ty, p64).unwrap()),
+			false => format!("std.{}FromBig({n}n)", wide(ty, p64).unwrap()),
 		},
 		// Otherwise the target is wasm32, whose pointer is 32 bits: a literal past them,
 		// which no Rust for wasm32 spells, is the bound `MAX` or `MIN` is on a 64-bit host.

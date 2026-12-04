@@ -15,6 +15,7 @@
 import * as transcript from "./transcript.ts";
 import * as api from "./web/index.ts";
 import * as rt from "./web/rt.ts";
+import * as std from "@rust2/std";
 import * as g from "./web/glue.ts";
 import * as Batch from "./web/Batch.ts";
 import * as Board from "./web/Board.ts";
@@ -66,20 +67,20 @@ declare const process: {
 const print = (line: string) => console.log(line);
 
 /** A `u64` in decimal. */
-const dec = (v: rt.u64) => (typeof v === "number" ? `${v}` : `${rt.u64ToBig(v)}`);
+const dec = (v: std.u64) => (typeof v === "number" ? `${v}` : `${std.u64ToBig(v)}`);
 
 /** A `u64` as a number, which it must be. */
-function num(v: rt.u64): number {
+function num(v: std.u64): number {
 	if (typeof v !== "number") throw new RangeError(`${dec(v)} is past a safe integer`);
 	return v;
 }
 
-const U64_MAX = rt.u64FromBig(0xffffffffffffffffn);
+const U64_MAX = std.u64FromBig(0xffffffffffffffffn);
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const enc = (text: string) => encoder.encode(text);
-const text = (data: Uint8Array | rt.Bytes) => decoder.decode(data.slice());
+const text = (data: Uint8Array | std.Bytes) => decoder.decode(data.slice());
 const bytes = (...values: number[]) => new Uint8Array(values);
 
 /** A list as Rust's `Debug` prints one. */
@@ -92,7 +93,7 @@ const bits32 = (v: Float32Array) => list(new Uint32Array(v.buffer, v.byteOffset,
 const bits64 = (v: Float64Array) => list(new BigUint64Array(v.buffer, v.byteOffset, v.length));
 
 /** The value of a result that must be `Ok`. */
-function unwrap<T, E>(r: rt.Result<T, E>): T {
+function unwrap<T, E>(r: std.Result<T, E>): T {
 	if (!r.ok) throw new Error(`an unexpected Err: ${String(r.error)}`);
 	return r.value;
 }
@@ -218,19 +219,19 @@ async function within<T>(promise: Promise<T>, what: string): Promise<T> {
 	}
 }
 
-/** `promise` rejects with `rt.Cancelled`. */
+/** `promise` rejects with `std.Cancelled`. */
 async function cancelled(promise: Promise<unknown>, what: string): Promise<void> {
 	try {
 		await within(promise, what);
 	} catch (e) {
-		check(e instanceof rt.Cancelled, `${what}: ${String(e)}`);
+		check(e instanceof std.Cancelled, `${what}: ${String(e)}`);
 		return;
 	}
 	check(false, what);
 }
 
 /** Bytes a reader of `data` reads and seeks, as Rust's `Cursor` does. */
-class BytesReader implements rt.Reader {
+class BytesReader implements std.Reader {
 	at = 0n;
 	readonly data: Uint8Array;
 	readonly then: () => void;
@@ -249,34 +250,34 @@ class BytesReader implements rt.Reader {
 		return n;
 	}
 
-	seek(offset: rt.u64 | rt.i64, from: rt.SeekFrom): rt.u64 {
-		const by = from === "Start" ? rt.u64ToBig(offset as rt.u64) : rt.i64ToBig(offset as rt.i64);
+	seek(offset: std.u64 | std.i64, from: std.SeekFrom): std.u64 {
+		const by = from === "Start" ? std.u64ToBig(offset as std.u64) : std.i64ToBig(offset as std.i64);
 		const base = from === "Start" ? 0n : from === "Current" ? this.at : BigInt(this.data.length);
 		if (base + by < 0n) throw new Error("invalid seek to a negative or overflowing position");
 		this.at = base + by;
-		return rt.u64FromBig(this.at);
+		return std.u64FromBig(this.at);
 	}
 }
 
 /** A reader whose reads fail, as the transcript's: each seek lands at 0. */
-class Broken implements rt.Reader {
+class Broken implements std.Reader {
 	read(_buffer: Uint8Array): number {
 		throw new Error("broken");
 	}
 
-	seek(_offset: rt.u64 | rt.i64, _from: rt.SeekFrom): rt.u64 {
+	seek(_offset: std.u64 | std.i64, _from: std.SeekFrom): std.u64 {
 		return 0;
 	}
 }
 
 /** A reader of nothing, which seeks anywhere from its start, as Rust's `Cursor` does. */
-class Far implements rt.Reader {
+class Far implements std.Reader {
 	read(_buffer: Uint8Array): number {
 		return 0;
 	}
 
-	seek(offset: rt.u64 | rt.i64, _from: rt.SeekFrom): rt.u64 {
-		return offset as rt.u64;
+	seek(offset: std.u64 | std.i64, _from: std.SeekFrom): std.u64 {
+		return offset as std.u64;
 	}
 }
 
@@ -291,7 +292,7 @@ export async function channel(): Promise<void> {
 	const channel = Channel.new();
 	let wakes = 0;
 	// Polled at the call, it pends, and the wake the send posts resumes it from the event loop.
-	let got: rt.Bytes | undefined;
+	let got: std.Bytes | undefined;
 	const recv = Channel.recv(channel);
 	void recv.then((payload) => (got = payload));
 	await step();
@@ -359,15 +360,15 @@ export async function drive(): Promise<void> {
 	const stopped = await within(
 		api.drive(start, (now, waiter) => {
 			calls++;
-			if (calls === 1) return rt.Ok(Moment.after(now, 5));
+			if (calls === 1) return std.Ok(Moment.after(now, 5));
 			if (calls === 2) {
 				print(`drive ${num(Moment.millis(now)) - num(Moment.millis(start))}`);
 				const woken = Waiter.waker(waiter);
 				woken.wake();
 				close(woken);
-				return rt.Ok(undefined);
+				return std.Ok(undefined);
 			}
-			return rt.Err(`stopped after ${calls}`);
+			return std.Err(`stopped after ${calls}`);
 		}),
 		"a kept closure wakes its future",
 	);
@@ -430,17 +431,17 @@ export async function localLater(local: Local.Local): Promise<void> {
 }
 
 /** A path no Rust string spells: on wasm32, as on Unix, bytes that are not UTF-8. */
-export function unspelled(): rt.PathBuf {
+export function unspelled(): std.PathBuf {
 	return api.stray();
 }
 
 /** Lowercase hex of `data`, two digits each. */
-export function hex(data: Uint8Array | rt.Bytes): string {
+export function hex(data: Uint8Array | std.Bytes): string {
 	return [...data.slice()].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** A path's bytes as Rust's `escape_ascii` prints them. */
-export function escaped(path: rt.PathBuf): string {
+export function escaped(path: std.PathBuf): string {
 	let out = "";
 	for (const b of path.bytes) {
 		if (b === 0x09) out += "\\t";
@@ -454,18 +455,18 @@ export function escaped(path: rt.PathBuf): string {
 }
 
 /** A path's bytes in hex. */
-export function pathHex(path: rt.PathBuf): string {
+export function pathHex(path: std.PathBuf): string {
 	return hex(path.bytes);
 }
 
 /** A duration as its seconds and nine digits of nanoseconds. */
-export function seconds(d: rt.Duration): string {
+export function seconds(d: std.Duration): string {
 	return `${dec(d.secs)}.${`${d.nanos}`.padStart(9, "0")}`;
 }
 
 /** A duration in whole milliseconds. */
-export function millis(d: rt.Duration): rt.u64 {
-	return rt.u64FromBig(rt.u64ToBig(d.secs) * 1000n + BigInt(Math.floor(d.nanos / 1e6)));
+export function millis(d: std.Duration): std.u64 {
+	return std.u64FromBig(std.u64ToBig(d.secs) * 1000n + BigInt(Math.floor(d.nanos / 1e6)));
 }
 
 /** A char's code point, which is how the binding holds one. */
@@ -485,15 +486,15 @@ export function f64Bits(floats: Float64Array): BigUint64Array {
 
 /** A socket address as its IP's bytes in hex, its port, flow label, and scope, each IPv6's
  * alone, apart by colons. */
-export function socketHex(addr: rt.SocketAddr | rt.SocketAddrV4 | rt.SocketAddrV6): string {
-	const one: rt.SocketAddrV4 | rt.SocketAddrV6 = "tag" in addr ? addr._0 : addr;
+export function socketHex(addr: std.SocketAddr | std.SocketAddrV4 | std.SocketAddrV6): string {
+	const one: std.SocketAddrV4 | std.SocketAddrV6 = "tag" in addr ? addr._0 : addr;
 	if (one.ip.octets.length === 4) return `${hex(one.ip.octets)}:${one.port}`;
-	const v6 = one as rt.SocketAddrV6;
+	const v6 = one as std.SocketAddrV6;
 	return `${hex(v6.ip.octets)}:${v6.port}:${v6.flowinfo}:${v6.scopeId}`;
 }
 
 /** An address's bytes in hex, so the length shows its family. */
-export function ipHex(ip: rt.IpAddr | rt.Ipv4Addr | rt.Ipv6Addr): string {
+export function ipHex(ip: std.IpAddr | std.Ipv4Addr | std.Ipv6Addr): string {
 	return hex("tag" in ip ? ip._0.octets : ip.octets);
 }
 
@@ -513,7 +514,7 @@ export function numbers(what: string, n: Numbers.Numbers): void {
 
 /** What the transcript's script says only in Rust: the binding's own errors. */
 export function checks(): void {
-	check(`${rt.i64ToBig(api.FAR)}` === "9223372036854775807", "a constant past a safe integer keeps its type");
+	check(`${std.i64ToBig(api.FAR)}` === "9223372036854775807", "a constant past a safe integer keeps its type");
 	// Only Rust makes an opaque value: a caller's throws, and so does a lookalike passed in.
 	const Forged = rt.Opaque as unknown as new (bytes: Uint8Array) => Moment.Moment;
 	throws(() => new Forged(new Uint8Array(16)), TypeError, "a caller's opaque value");
@@ -1110,6 +1111,13 @@ export async function lent(): Promise<void> {
 	check(small.length === most && [...small].every((b) => b === 1), "copied bytes read back");
 	close(small);
 	closed(() => small.at(0), "Bytes", "disposed copied bytes refuse a read");
+	// What minted bytes tells a copy from Rust's lent buffer, not its array's prototype.
+	const array = new Uint8Array([4, 5]);
+	const minted = std.bytesFromCopy(array);
+	Object.setPrototypeOf(array, null);
+	check(api.len(minted) === 2, "a copy whose array's prototype changed crosses as a copy");
+	const forged = { ptr: 0, length: 1 } as unknown as Uint8Array;
+	throws(() => std.bytesFromCopy(forged), TypeError, "a copy of no Uint8Array", (m) => m === "a copy of bytes is a Uint8Array");
 	for (const n of [most + 1, 65537]) {
 		const big = api.tokenBytes(2, n);
 		check(api.dropped() === before, `${n} bytes lend Rust's buffer`);
@@ -1119,6 +1127,11 @@ export async function lent(): Promise<void> {
 		// A copy out is the caller's, which reaches nothing of Rust's.
 		copy[0] = 3;
 		check(big.at(0) === 2, "a copy out of lent bytes is the caller's");
+		// Only the runtime that lent them gives back a hold, so no caller frees Rust's buffer
+		// under them.
+		const lender: std.Lender = { at: () => 0, slice: () => new Uint8Array(), free() {} };
+		throws(() => std.bytesRelease(big, lender), Error, "a caller's release of lent bytes", (m) => m === "Bytes is no buffer this library lent");
+		check(api.dropped() === before && big.at(0) === 2, "a refused release frees nothing");
 		close(big);
 		check(api.dropped() === ++before, `disposing ${n} lent bytes frees Rust's buffer`);
 		close(big);
@@ -1128,7 +1141,7 @@ export async function lent(): Promise<void> {
 	}
 	// Disposed while a read converts its index, lent bytes refuse the read rather than read
 	// what Rust freed.
-	for (const read of [(b: rt.Bytes, i: number) => b.at(i), (b: rt.Bytes, i: number) => b.slice(i)]) {
+	for (const read of [(b: std.Bytes, i: number) => b.at(i), (b: std.Bytes, i: number) => b.slice(i)]) {
 		const disposing = api.tokenBytes(7, lends);
 		const index = { valueOf: () => (close(disposing), 0) } as unknown as number;
 		closed(() => read(disposing, index), "Bytes", "lent bytes disposed as a read's index converts refuse it");
@@ -1254,7 +1267,7 @@ function memoryLending(): void {
 	// Past a quarter of memory lent and not yet freed, bytes are copied, so bytes nobody
 	// disposed, which the collector frees only once its own heap prompts it, grow memory by
 	// no more than a third.
-	const kept: rt.Bytes[] = [];
+	const kept: std.Bytes[] = [];
 	for (let lending = true; lending; ) {
 		const dropped = api.dropped();
 		kept.push(api.tokenBytes(7, 1 << 20));
@@ -1267,7 +1280,7 @@ function memoryLending(): void {
 	check(api.dropped() === before + kept.length - 1, "disposing frees each lent");
 	// A slice keeps its whole buffer, which its length does not show, so lending also stops
 	// once memory has grown by a third since none were lent.
-	const slices: rt.Bytes[] = [];
+	const slices: std.Bytes[] = [];
 	for (let lending = true; lending; ) {
 		const dropped = api.dropped();
 		slices.push(api.tokenSlice(9, 100, 1 << 20));
@@ -1299,8 +1312,8 @@ export function bounds(): void {
 	check(api.nextChar(0x61) === 0x62 && api.nextChar(0x1f600) === 0x1f601, "a char");
 	for (const c of [0xd800, 0xdfff, 0x110000, -1, 1.5]) throws(() => api.nextChar(c), RangeError, `${c} is no char`);
 	check(api.nextChar(0xd7ff) === undefined, "the scalar before the surrogates");
-	throws(() => rt.u128FromBig(1n << 128n), RangeError, "an int past u128");
-	throws(() => rt.u128FromBig(-1n), RangeError, "a negative int for a u128");
+	throws(() => std.u128FromBig(1n << 128n), RangeError, "an int past u128");
+	throws(() => std.u128FromBig(-1n), RangeError, "a negative int for a u128");
 
 	// Text is UTF-8 in Rust, which a lone surrogate has no form in.
 	check(api.sameString("\u{1f600}é\u{10ffff}") === "\u{1f600}é\u{10ffff}", "a pair of surrogates");
@@ -1314,15 +1327,15 @@ export function bounds(): void {
 	throws(() => api.fartherHop({ left: 0, right: 1 }), RangeError, "a zero NonZero field");
 
 	// An integer is a number of its range, or for one past 2^53, its limbs.
-	const max = rt.u64FromBig(0xffffffffffffffffn);
-	check(rt.u64ToBig(api.sameU64(max)) === 0xffffffffffffffffn, "u64::MAX crosses whole");
+	const max = std.u64FromBig(0xffffffffffffffffn);
+	check(std.u64ToBig(api.sameU64(max)) === 0xffffffffffffffffn, "u64::MAX crosses whole");
 	check(api.sameU64(2 ** 53 - 1) === 2 ** 53 - 1, "the last safe integer is a number");
-	check(rt.u64ToBig(api.sameU64(rt.u64FromBig(2n ** 53n))) === 2n ** 53n, "the first unsafe one is limbs");
+	check(std.u64ToBig(api.sameU64(std.u64FromBig(2n ** 53n))) === 2n ** 53n, "the first unsafe one is limbs");
 	for (const v of [-1, 1.5, 2 ** 53, NaN]) throws(() => api.sameU64(v), RangeError, `${v} is no u64`);
-	throws(() => rt.u64FromBig(1n << 64n), RangeError, "a bigint past u64");
-	throws(() => rt.u64FromBig(-1n), RangeError, "a negative bigint for a u64");
-	throws(() => rt.i64FromBig(1n << 63n), RangeError, "a bigint past i64");
-	check(rt.i64ToBig(rt.i64FromBig(-(1n << 63n))) === -(1n << 63n), "i64::MIN as its limbs");
+	throws(() => std.u64FromBig(1n << 64n), RangeError, "a bigint past u64");
+	throws(() => std.u64FromBig(-1n), RangeError, "a negative bigint for a u64");
+	throws(() => std.i64FromBig(1n << 63n), RangeError, "a bigint past i64");
+	check(std.i64ToBig(std.i64FromBig(-(1n << 63n))) === -(1n << 63n), "i64::MIN as its limbs");
 	if (api.platform().tag === "Native") {
 		// A 64-bit target's are a u64's and an i64's, as wide.
 		check(api.sameUsize(2 ** 32) === 2 ** 32 && api.sameIsize(-(2 ** 31) - 1) === -(2 ** 31) - 1, "past 32 bits");
@@ -1340,7 +1353,7 @@ export function bounds(): void {
 	// A Rust Duration is its seconds and nanoseconds, each checked.
 	const longest = { secs: max, nanos: 999999999 };
 	const same = api.extended(longest, { secs: 0, nanos: 0 })!;
-	check(rt.u64ToBig(same.secs) === 0xffffffffffffffffn && same.nanos === 999999999, "the longest Duration crosses whole");
+	check(std.u64ToBig(same.secs) === 0xffffffffffffffffn && same.nanos === 999999999, "the longest Duration crosses whole");
 	check(api.extended(longest, { secs: 0, nanos: 1 }) === undefined, "past the longest");
 	for (const nanos of [1000000000, -1, 0.5]) {
 		throws(() => api.sameDuration({ secs: 0, nanos }), RangeError, `${nanos} nanoseconds`);
@@ -1507,7 +1520,7 @@ export function grown(): void {
 			return ++lengths;
 		},
 	});
-	check(rt.u64ToBig(api.worth(lengthening, [])) === 6n && lengths === 1, "a list's length read once as memory grows");
+	check(std.u64ToBig(api.worth(lengthening, [])) === 6n && lengths === 1, "a list's length read once as memory grows");
 	close(second);
 	const corner = {
 		get x() {
@@ -1537,7 +1550,7 @@ export function grown(): void {
 			return tags++ === 0 ? "V6" : "V4";
 		},
 		_0: { octets: ipv6(1) },
-	} as rt.IpAddr;
+	} as std.IpAddr;
 	check(api.sameIpAddr(family).tag === "V6" && tags === 1, "an address's family read once");
 	const socket = {
 		ip: { octets: ipv6(1) },
@@ -1553,23 +1566,23 @@ export function grown(): void {
 }
 
 /** A reader whose seek throws. */
-class Thrower implements rt.Reader {
+class Thrower implements std.Reader {
 	read(_buffer: Uint8Array): number {
 		return 0;
 	}
 
-	seek(_offset: rt.u64 | rt.i64, _from: rt.SeekFrom): rt.u64 {
+	seek(_offset: std.u64 | std.i64, _from: std.SeekFrom): std.u64 {
 		throw new Error("a seek failed");
 	}
 }
 
 /** A reader that reads more than it was asked. */
-class Overreader implements rt.Reader {
+class Overreader implements std.Reader {
 	read(buffer: Uint8Array): number {
 		return buffer.length + 1;
 	}
 
-	seek(_offset: rt.u64 | rt.i64, _from: rt.SeekFrom): rt.u64 {
+	seek(_offset: std.u64 | std.i64, _from: std.SeekFrom): std.u64 {
 		return 0;
 	}
 }
@@ -1629,10 +1642,10 @@ export async function broken(which: string): Promise<void> {
 				api.drive(Moment.new(0, 1000)!, (_now, waiter) => {
 					if (!woken) {
 						wakers[Number(fail)] = Waiter.waker(waiter);
-						return rt.Ok(undefined);
+						return std.Ok(undefined);
 					}
 					if (fail) api.tail(new Overreader(), 1);
-					return rt.Err("woken");
+					return std.Err("woken");
 				});
 			const settled = (p: Promise<unknown>) => p.then(() => "resolved", (e: unknown) => e);
 			const failing = settled(pend(true));
@@ -1656,7 +1669,7 @@ export async function broken(which: string): Promise<void> {
 				throw new Error("a poll failed");
 			});
 			break;
-		// What a reader throws is its io::Error, as rt.Reader says, so what breaks its contract
+		// What a reader throws is its io::Error, as std.Reader says, so what breaks its contract
 		// is a read of more than it was asked.
 		case "reader threw": {
 			const r = api.tail(new Thrower(), 1);

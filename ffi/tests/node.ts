@@ -9,6 +9,7 @@ import * as api from "./node/index.ts";
 import * as copy from "./copy/index.ts";
 import * as check from "./api.ts";
 import * as rt from "./node/rt.ts";
+import * as std from "@rust2/std";
 import * as Channel from "./node/Channel.ts";
 import * as Counter from "./node/Counter.ts";
 import type { Log } from "./node/Log.ts";
@@ -67,7 +68,7 @@ class CountLog implements Log {
 	}
 }
 
-const text = (data: Uint8Array | rt.Bytes) => new TextDecoder().decode(data.slice());
+const text = (data: Uint8Array | std.Bytes) => new TextDecoder().decode(data.slice());
 
 /**
  * What Rust calls from its other threads reaches JavaScript on its own thread: a call the
@@ -121,7 +122,7 @@ async function threads(): Promise<void> {
 		await accepted;
 		ok(false, "a cancelled accepted future completed");
 	} catch (e) {
-		ok(e instanceof rt.Cancelled, "an accepted foreign future cancels");
+		ok(e instanceof std.Cancelled, "an accepted foreign future cancels");
 	}
 	acceptedCounter[Symbol.dispose]();
 	ok(api.onFirstThread(), "cancelling the accepted future releases its token");
@@ -138,7 +139,7 @@ async function threads(): Promise<void> {
 			return 0x200000;
 		},
 		lo: 0,
-	} as unknown as rt.u64;
+	} as unknown as std.u64;
 	let moved = "";
 	try {
 		Counter.offset(victim, limbs, 0);
@@ -159,7 +160,7 @@ async function threads(): Promise<void> {
 				throw conversionError;
 			},
 			lo: 0,
-		} as unknown as rt.u64, 0);
+		} as unknown as std.u64, 0);
 	} catch (e) {
 		caught = e;
 	}
@@ -260,7 +261,7 @@ async function threads(): Promise<void> {
 		await dropping;
 		ok(false, "a cancelled future completed");
 	} catch (e) {
-		ok(e instanceof rt.Cancelled, `a cancelled future rejects with Cancelled: ${e}`);
+		ok(e instanceof std.Cancelled, `a cancelled future rejects with Cancelled: ${e}`);
 	}
 	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
 }

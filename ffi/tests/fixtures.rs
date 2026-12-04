@@ -381,6 +381,8 @@ fn api_surface() {
 		.arg("-I")
 		.arg(manifest_dir().join("surface").join("surface.py"))
 		.args(check)
+		.arg("--std")
+		.arg(std_web().parent().unwrap())
 		.arg(&api().out)
 		.arg(manifest_dir().join("surface").join("api")));
 }
@@ -3364,6 +3366,7 @@ fn web() -> &'static Web {
 			.args(["--target", WEB, "--features", "web"])
 			.env("RUSTFLAGS", "-D warnings"));
 		step::mirror(&api.out.join("web"), &dir.join("web"));
+		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("api.ts"), &dir.join("api.ts"));
 		let scripts = generated(
 			"typescript",
@@ -3391,6 +3394,27 @@ fn web() -> &'static Web {
 			transcript: wasm_transcript(),
 		}
 	})
+}
+
+/// `@rust2/std` as this rust2-ffi holds it, which `--std` writes: the package every web,
+/// Node, and React Native binding imports, as npm installs it.
+fn std_web() -> &'static Path {
+	static BUILT: OnceLock<PathBuf> = OnceLock::new();
+	step::once(&BUILT, "std", || {
+		let dir = scratch().join("std");
+		run(rust2_ffi().arg("--std").arg(&dir));
+		dir.join("web")
+	})
+}
+
+/// `@rust2/std` installed into `dir`, as npm installs it into a caller's project, from this
+/// rust2-ffi's own copy, with a `package.json` beside it, through which Deno resolves it.
+fn install_std(dir: &Path) {
+	step::mirror(std_web(), &dir.join("node_modules").join("@rust2").join("std"));
+	let manifest = dir.join("package.json");
+	if !manifest.exists() {
+		step::write(&manifest, "{ \"type\": \"module\", \"private\": true }\n");
+	}
 }
 
 /// What a run of `tests/api.ts` did: whether it finished, and what it printed.
@@ -3615,13 +3639,18 @@ fn api_web() {
 	);
 }
 
-/// Where the engine lacks `Symbol.dispose`, as stable Safari does, the web runtime defines it
-/// as the registry's symbol before its classes key a method on it, which `dispose.ts` checks.
+/// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
+/// the registry's symbol before its classes, or the web runtime's importing it, key a method
+/// on it, which `dispose.ts` checks of each.
 #[test]
 fn web_without_dispose() {
-	run(Command::new("node")
-		.arg(manifest_dir().join("tests").join("dispose.ts"))
-		.arg(manifest_dir().join("runtime").join("rt.ts")));
+	let runtime = manifest_dir().join("runtime");
+	for entry in ["std.ts", "rt.ts"] {
+		run(Command::new("node")
+			.arg(manifest_dir().join("tests").join("dispose.ts"))
+			.arg(runtime.join(entry))
+			.arg(runtime.join("std.ts")));
+	}
 }
 
 /// The web binding as a registry serves it: packed by npm with the module beside it,
@@ -3656,7 +3685,20 @@ fn api_web_package() {
 	if consumer.exists() {
 		std::fs::remove_dir_all(&consumer).unwrap();
 	}
-	let dependency = serde_json::json!({ name: format!("file:{}", tarball.display()) });
+	// `@rust2/std` as npm packs this rust2-ffi's, which the binding depends on.
+	let packed_std = run(npm(std_web())
+		.args(["pack", "--silent", "--pack-destination"])
+		.arg(&dir));
+	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
+	run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("release/package.py"))
+		.args(["std", "--record"])
+		.arg(&std_tarball));
+	let dependency = serde_json::json!({
+		name: format!("file:{}", tarball.display()),
+		"@rust2/std": format!("file:{}", std_tarball.display()),
+	});
 	step::write(
 		&consumer.join("package.json"),
 		serde_json::json!({ "type": "module", "private": true, "dependencies": dependency }).to_string(),
@@ -3743,6 +3785,7 @@ fn node_dir() -> &'static Path {
 			.env("RUSTFLAGS", "-D warnings"));
 		step::mirror(&api.out.join("node"), &dir.join("node"));
 		step::mirror(&api.out.join("node"), &dir.join("copy"));
+		install_std(&dir);
 		// The library cargo builds, which Node loads by its name.
 		#[cfg(not(windows))]
 		assert_only_entries(&target.join("debug").join(PYTHON_LIB), &["napi_register_module_v1"]);
@@ -3968,6 +4011,7 @@ fn api_react_native_host() {
 	let api = api();
 	let dir = scratch().join("api").join("react-native");
 	step::mirror(&api.out.join("react-native"), &dir.join("react-native"));
+	install_std(&dir);
 	step::write(
 		&dir.join("transcript.ts"),
 		transcript::typescript::emit(transcript(), transcript::typescript::Binding::ReactNative),
@@ -4364,6 +4408,12 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 		.arg(dir)
 		.arg(package));
 	let tarball = dir.join(String::from_utf8_lossy(&packed.stdout).trim());
+	// `@rust2/std` as npm packs this rust2-ffi's, which the package depends on.
+	let packed_std = run(Command::new("npm")
+		.args(["pack", "--silent", "--pack-destination"])
+		.arg(dir)
+		.arg(std_web()));
+	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
 	let app = dir.join("Consumer");
 	if !app.exists() {
 		run(Command::new("npx")
@@ -4390,6 +4440,7 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 			"--silent",
 			"@babel/plugin-transform-explicit-resource-management@^7",
 		])
+		.arg(&std_tarball)
 		.arg(&tarball)
 		.current_dir(&app));
 	let files = manifest_dir().join("tests").join("react-native-app");

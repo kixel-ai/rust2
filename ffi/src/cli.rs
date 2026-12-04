@@ -33,7 +33,11 @@ that now names another item. Commit api.json beside Cargo.lock as the baseline, 
 replace it to accept a break.
 
 --census writes a Markdown report, <dir>/<package>.md, of what exports and of every
-construct the export refuses, instead of exporting.";
+construct the export refuses, instead of exporting.
+
+rust2-ffi --std <dir> writes the std packages every export's bindings depend on, as this
+rust2-ffi holds them, instead: <dir>/web, the npm package @rust2/std, which the web, Node,
+and React Native bindings import.";
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
 	match try_run(args) {
@@ -46,6 +50,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 }
 
 fn try_run(args: &[String]) -> Result<ExitCode, String> {
+	if args.first().is_some_and(|a| a == "--std") {
+		let [_, dir] = args else {
+			return Err(format!("--std takes a directory and nothing else\n\n{USAGE}"));
+		};
+		crate::web::write_std(&absolute(dir)?.join("web"))?;
+		return Ok(ExitCode::SUCCESS);
+	}
 	let (own, args) = Own::parse(args)?;
 	let Some(mut args) = Args::parse_configless(&args, USAGE)? else {
 		return Ok(ExitCode::SUCCESS);
