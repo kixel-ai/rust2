@@ -56,7 +56,7 @@ hash can cut off: the `edit-hub` marker is public and appended to the crate
 root, whose module span is the whole file, so it always changes the hash.
 `edit-async` is the case the replay says it misses.
 Record the result in [the fork ledger](/quest/m4/fork.md), whose early cutoff it
-measures, and delete that ledger's Parked item.
+measures, deleting its Parked item only if the result adds a reason or a measured gain.
 
 Public API: a benchmark variant.
 
