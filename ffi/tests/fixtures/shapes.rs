@@ -3187,9 +3187,10 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&config, super::TSCONFIG.replace("\"api.ts\"", "\"main.ts\""));
 			let checked = dir.join("checked");
 			let web = dir.join("web");
+			let std = dir.join("node_modules").join("@rust2").join("std");
 			let step = Step {
 				stamp: &step::stamp(&checked),
-				reads: &[&main, &web, &config],
+				reads: &[&main, &web, &config, &std],
 				writes: &[],
 			};
 			step.run(Command::new("tsc").arg("-p").arg(&dir));

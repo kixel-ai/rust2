@@ -1890,8 +1890,11 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
 
 What every export shares is the npm package `@rust2/std`, which each module imports as
 `std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
-was generated with, so an app holds one copy, or its install fails, never two whose classes
-disagree; Yarn installs no peer, so an app on Yarn adds `@rust2/std` itself: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
+was generated with. A peer asks for one copy, but does not guarantee it: npm resolves a
+conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
+parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
+reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web, Node, and React Native bindings

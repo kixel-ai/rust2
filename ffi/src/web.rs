@@ -669,9 +669,8 @@ const REACT_NATIVE: &str = "0.88.1";
 
 /// The npm package the binding is, named and versioned as the facade: each module by its
 /// name, the runtime as `<package>/rt`, and the module `cargo build` makes, which the
-/// package holds beside them, with `@rust2/std` as a peer: the app's one copy, which npm, pnpm,
-/// and Bun install, or fail to resolve, rather than nest a second whose `None` and classes no
-/// other export's values match.
+/// package holds beside them, with `@rust2/std` as a peer, which asks for the app's one copy
+/// rather than nesting a second whose classes no other export's values match.
 fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	// By hand, since a condition's order is its precedence: `types` before `default`.
 	let json = |s: &str| serde_json::Value::from(s).to_string();
@@ -2893,8 +2892,9 @@ fn constant_local(name: &str) -> String {
 /// The names of a trait's methods, one scope's, in camel case as [`abi::named`] keeps them
 /// apart, each with `$` appended if a reserved word or `close`.
 pub(crate) fn method_names(methods: &[Function]) -> Vec<String> {
-	// `close` is the hook Rust calls once it drops an implementation.
-	let escape = |name: &str| match RESERVED.contains(&name) || name == "close" {
+	// `close` is the hook Rust calls once it drops an implementation. `std`, reserved for the
+	// `@rust2/std` import a local would shadow, stays as it is: a member never shadows it.
+	let escape = |name: &str| match (RESERVED.contains(&name) && name != "std") || name == "close" {
 		true => format!("{name}$"),
 		false => name.to_string(),
 	};

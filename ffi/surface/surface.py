@@ -945,7 +945,11 @@ def web_declarations(root, std):
             "types": [], "rootDir": str(root.resolve()), "outDir": str(Path(tmp).resolve()),
         }
         if std is not None:
-            options["paths"] = {"@rust2/std": [str((std / "web" / "std.d.ts").resolve())]}
+            declarations = std / "web" / "std.d.ts"
+            # Else tsc would fall back to an installed `@rust2/std`'s.
+            if not declarations.is_file():
+                raise Malformed(f"--std {std} holds no web/std.d.ts")
+            options["paths"] = {"@rust2/std": [str(declarations.resolve())]}
         config = Path(tmp) / "tsconfig.json"
         config.write_text(json.dumps({
             "compilerOptions": options,

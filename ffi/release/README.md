@@ -67,7 +67,7 @@ either, the lines that would are written commented out. Then, outside the reposi
 
 The web and React Native packages take `@rust2/std` as a peer dependency, which rust2 publishes
 itself ([std packages](#std-packages)): the caller publishes its own packages alone, and the
-`npm` job refuses one whose `@rust2/std` npm does not serve yet.
+`tag` job refuses a release whose `@rust2/std` npm does not serve yet.
 
 Releasing is pushing `<crate>-v<version>`, the crate's version. The generated workflow
 passes the tag as the builder's optional `tag` input, checked in `facts` before any target builds.
@@ -477,10 +477,12 @@ compiles it:
   compares that record with the base's, and on one ABI's line type-checks each use of the
   base's declarations against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed
   export or an incompatible signature needs the next ABI.
-- **Depending on it.** A binding takes `^<version>` as a peer, so an app holds one copy, which
-  npm, pnpm, and Bun install or fail to resolve, and Yarn leaves to the app. The builder packs
-  it beside each package that depends on it, as `std/`, for the consumers to install. A
-  binding release's `npm` job refuses to publish until npm serves a version in that range.
+- **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
+  copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
+  conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no
+  peer. The builder packs it beside each package that depends on it, as `std/`, for the
+  consumers to install. A binding release's `tag` job fails until npm serves a version in
+  that range, before any registry takes the release.
 - **Publishing it.** `std.yml` packs it in a job without the release identity, and its `npm`
   job publishes it with provenance, skipping a version npm holds with the same files and
   failing on one it holds with others.

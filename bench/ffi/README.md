@@ -1305,7 +1305,11 @@ copy, against a bare `Uint8Array` before. Since [the nursery](#the-nursery), a l
 skips its `FinalizationRegistry` entry and costs 205 to 255 ns on all three engines (Node 207
 at 100 B against 421, Firefox 246 against 913), so SpiderMonkey's crossover falls from near
 4 KiB to between 64 and 100 B, and the one threshold suits V8 and SpiderMonkey alike;
-JavaScriptCore's was not remeasured.
+JavaScriptCore's was not remeasured. Moving `std.Bytes` into `@rust2/std` gave each lend a
+second object, the `Lender`'s record, which moved Node's `payload[size]` medians for lent
+sizes by +0.6% to +7.4%, about 10 ns on 170, within the 13% the medians varied between
+rounds (fedora, 5 rounds each against rust2 `c34b2116`); the threshold was not
+remeasured.
 
 A lend needs a dispose: the collector cannot see wasm memory, so it never hurries to free
 what it lends. In a probe of a million 100 B lends left to the collector on Node, all

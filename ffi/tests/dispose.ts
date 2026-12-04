@@ -6,13 +6,14 @@
 // usage: node dispose.ts <runtime-entry> <std.ts>
 
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import vm from "node:vm";
 
 const [entry, std] = process.argv.slice(2);
 if (!entry || !std) throw new Error("usage: dispose.ts <runtime-entry> <std.ts>");
 const code = execFileSync(
 	"esbuild",
-	[entry, "--bundle", "--format=iife", "--global-name=runtime", "--target=es2022", `--alias:@rust2/std=${std}`],
+	[entry, "--bundle", "--format=iife", "--global-name=runtime", "--target=es2022", `--alias:@rust2/std=${path.resolve(std)}`],
 	{ encoding: "utf8" },
 );
 

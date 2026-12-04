@@ -276,7 +276,7 @@ const RESERVED: &str = "\
 	break case catch class const continue debugger default delete do else enum export extends false \
 	finally for function if import in instanceof new null return super switch this throw true try \
 	typeof var void while with yield let static implements interface package private protected \
-	public await arguments eval undefined NaN Infinity api rt hook console Array String Number \
+	public await arguments eval undefined NaN Infinity api rt std hook console Array String Number \
 	BigInt Symbol Math Error Uint8Array Uint16Array Uint32Array Int8Array Int16Array Int32Array \
 	BigUint64Array BigInt64Array Float32Array Float64Array TextDecoder";
 
