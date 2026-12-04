@@ -33,7 +33,8 @@ count each single-threaded case nightly on main for Kixel Quest.
 copied values in these programs. [Multi-package exports](multi-package.md) measures
 splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime. [Caller
 size](caller-size.md) measures the web module cut to what one caller names, by metadce and
-by linking its LTO object again.
+by linking its LTO object again. [Ref, RefMut, and lazy iterators](refs.md) models runtime-checked
+borrows and lazy borrowing iterators against today's lent handles and eager collection.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|

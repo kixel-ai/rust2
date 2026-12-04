@@ -29,7 +29,7 @@ these needs a handle or disposal.
   Python, Swift, Dart, and C#; Go's `error`; a value in C, C++, and TypeScript); a `Result`
   inside another type is `rs.Result<T, E>`, and `Result<T, ()>` throws or returns the
   runtime's unit error.
-- `&mut self` on a record writes back the caller's copy, as an opaque value's does.
+- `&mut self` on a record writes back the caller's copy, as an opaque value's does, only in a sync call whose borrow does not escape; an `async` one, or one a future keeps, takes a `RefMut<Record>` under [Ref and RefMut](/quest/m1/ffi-refs/references.md), which mutates in place, and one returning a borrow of the record stays refused, as the [Ref and iterator spike](/bench/ffi/refs.md) settled.
 - Differential tests against native Rust for each, in the api fixture.
 
 Decided 2026-11-30 (maintainer, /quest-run):
@@ -43,4 +43,3 @@ Decided 2026-11-30 (maintainer, /quest-run):
 ## Required
 
 - [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Option`, `std.Result`, and `std.I128` live
-- [Ref and iterator spike](/quest/m1/ffi-refs/spike.md) - settles `&mut self` on records/enums before shipping a temporary copy-and-write-back signature
