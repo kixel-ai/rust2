@@ -705,7 +705,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// Argument `n`, a `std.u64`: a safe integer, or else what `std.ts`'s `u64Big` makes of
+	/// Argument `n`, an `rt.u64`: a safe integer, or else what `rt.ts`'s `u64Big` makes of
 	/// it, which throws for what no `u64` is.
 	#[inline]
 	pub fn u64(&self, n: usize) -> Result<u64, ()> {
@@ -715,7 +715,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// Argument `n`, a `std.i64`, as [`Cx::u64`] takes a `u64`.
+	/// Argument `n`, an `rt.i64`, as [`Cx::u64`] takes a `u64`.
 	#[inline]
 	pub fn i64(&self, n: usize) -> Result<i64, ()> {
 		match self.safe(n) {
@@ -757,7 +757,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// `v` as a `std.u64`: a number while a safe integer, and its limbs past that.
+	/// `v` as an `rt.u64`: a number while a safe integer, and its limbs past that.
 	#[inline]
 	pub fn u64v(&self, v: u64) -> Value {
 		match v as f64 <= MAX_SAFE {
@@ -766,7 +766,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// `v` as a `std.i64`, as [`Cx::u64v`] makes a `u64`'s.
+	/// `v` as an `rt.i64`, as [`Cx::u64v`] makes a `u64`'s.
 	#[inline]
 	pub fn i64v(&self, v: i64) -> Value {
 		match (v as f64).abs() <= MAX_SAFE {
@@ -775,7 +775,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// The limbs `{ hi, lo }` of a 64-bit integer past 2^53, as `std.ts` makes them.
+	/// The limbs `{ hi, lo }` of a 64-bit integer past 2^53, as `rt.ts` makes them.
 	#[cold]
 	fn limbs(&self, hi: Value, lo: u32) -> Value {
 		let mut o = null_mut();
@@ -972,7 +972,7 @@ pub const RUNTIME_IMPORTS: [&CStr; 9] = [
 	c"rust2_i64",
 ];
 
-/// The index of `rust2_u64`, before `rust2_i64`'s: `std.ts`'s `u64Big` and `i64Big`, which
+/// The index of `rust2_u64`, before `rust2_i64`'s: `rt.ts`'s `u64Big` and `i64Big`, which
 /// make a `bigint` of a 64-bit integer that is no safe one, or throw for what is no integer.
 const WIDE: usize = 7;
 
@@ -1038,12 +1038,12 @@ impl Out {
 		self.cx().boolean(b)
 	}
 
-	/// `v` as a `std.u64`.
+	/// `v` as an `rt.u64`.
 	pub fn u64v(&self, v: u64) -> Value {
 		self.cx().u64v(v)
 	}
 
-	/// `v` as a `std.i64`.
+	/// `v` as an `rt.i64`.
 	pub fn i64v(&self, v: i64) -> Value {
 		self.cx().i64v(v)
 	}
@@ -1213,7 +1213,7 @@ impl Out {
 		.big(0)
 	}
 
-	/// What JavaScript returned, a `std.u64`, aborting on what is none, as on what it throws.
+	/// What JavaScript returned, an `rt.u64`, aborting on what is none, as on what it throws.
 	///
 	/// # Safety
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
@@ -1232,7 +1232,7 @@ impl Out {
 		}
 	}
 
-	/// What JavaScript returned, a `std.i64`, as [`Out::u64`] reads a `u64`.
+	/// What JavaScript returned, an `rt.i64`, as [`Out::u64`] reads a `u64`.
 	///
 	/// # Safety
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
