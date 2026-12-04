@@ -4,9 +4,9 @@ name: rust2-std
 # whenever main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each
 # language's std package whenever main holds a version of it not yet released, which every
 # export's package of the language requires at least (ffi/release/README.md, "std packages").
-# Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io
-# trusts this workflow in the `release` environment, which only main may deploy to, as the
-# crate's trusted publisher, so no token is stored. ffi/release/std.py refuses a version
+# Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
+# and PyPI for the Python package, trust this workflow in the `release` environment, which only
+# main may deploy to, as the trusted publisher, so no token is stored. ffi/release/std.py refuses a version
 # crates.io holds with other contents, and a change to abi.txt within one ABI number; `just ci`
 # runs it too, so main never holds such a version, and `package.py std --check` does the same
 # for each package's files. A package job skips a version already published. If publishing
@@ -35,10 +35,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      # The runner's stable toolchain, at least the crate's rust-version, rather than the
-      # pinned nightly the repository's rust-toolchain.toml names, which it would install.
-      RUSTUP_TOOLCHAIN: stable
 
     steps:
       - name: Checkout
@@ -57,11 +53,14 @@ jobs:
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
+      # From the crate's directory, so the runner's rustup installs the stable channel its own
+      # rust-toolchain.toml names, and cargo reads its own workspace's lockfile.
       - name: Publish
         if: steps.check.outputs.state == 'new'
+        working-directory: ffi/runtime/std
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: cargo publish --locked --manifest-path ffi/runtime/std/Cargo.toml
+        run: cargo publish --locked
 
   # C and C++: rust2/std.h and rust2/std.hpp, found as rust2_std by CMake, CPS, and pkg-config,
   # as a release of this repository, `rust2-std-c-v<version>`, at the C package's own version.
@@ -99,7 +98,46 @@ jobs:
             fi
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
           fi
-          archive=$(python -I ffi/release/package.py std --out dist)
+          archive=$(python -I ffi/release/package.py std --language c --out dist)
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "rust2-std for C and C++ $version" --latest=false \
             --notes "rust2-std's C and C++ headers, $version, which a rust2 export's C and C++ package requires at least."
+
+  # Python: the pure wheel of the typed package rust2_std, as the PyPI project rust2-std, at the
+  # Python package's own version, through the trusted publisher PyPI registers for this workflow
+  # and the `release` environment.
+  python:
+    name: Publish rust2-std for Python
+    runs-on: ubuntu-24.04
+    environment:
+      name: release
+      url: https://pypi.org/p/rust2-std
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      # PyPI hosting the version's wheel with the same bytes skips it, and with other bytes
+      # fails: a published version never changes.
+      - name: Check
+        id: check
+        run: |
+          wheel=$(python -I ffi/release/package.py std --language python --out dist)
+          state=$(python -I ffi/release/package.py std --pypi "$wheel")
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        if: steps.check.outputs.state == 'new'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist/python/
