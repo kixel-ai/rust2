@@ -43,3 +43,7 @@ Decided 2026-11-30 (maintainer, /quest-run):
 ## Required
 
 - [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Option`, `std.Result`, and `std.I128` live
+
+## Related
+
+- [Ref and iterator spike](/quest/m1/ffi-refs/spike.md) - aligns `&mut self` on records/enums and `Option<Option<T>>` / `Result` items with `Ref<T>`/`RefMut<T>`
