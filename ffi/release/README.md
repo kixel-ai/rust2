@@ -453,7 +453,9 @@ each language, published once by rust2, so two exports in one program share it: 
   language's package goes where its exports' packages are found. The Kotlin package's
   classes, which a newer kotlinc compiles to other bytes, are compiled and published only for
   a version Central does not serve yet (`package.py std --central`), so its sources stand for
-  it in `--check`.
+  it in `--check`. Central has no trusted publishing, so rust2's `release` environment, not an
+  export's `publish`, holds the `ai.kixel` namespace's Portal user token and signing key, under
+  the names the Kotlin library's setup above gives them.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version, which Gradle's
   module metadata makes strict, so two exports on different ABIs fail to resolve rather than
