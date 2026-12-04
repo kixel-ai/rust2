@@ -33,6 +33,25 @@ internal static unsafe partial class Native
 		public void* data;
 	}
 
+	/// `&lt;prefix&gt;_payload`: what a task C# implements produced, which Rust only holds
+	/// and hands back.
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct CPayload
+	{
+		public void* data;
+		public IntPtr free;
+		public void* tag;
+	}
+
+	/// `&lt;prefix&gt;_payload_future`: a future C# implements of a payload.
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct CPayloadFuture
+	{
+		public IntPtr poll;
+		public IntPtr free;
+		public void* data;
+	}
+
 	/// `&lt;prefix&gt;_foreign_reader`: a stream C# lends Rust for a call.
 	[StructLayout(LayoutKind.Sequential)]
 	internal struct CForeignReader
