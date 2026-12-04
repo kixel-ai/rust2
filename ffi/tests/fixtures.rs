@@ -4706,17 +4706,14 @@ fn dart_small_api_lints() {
 	let out = scratch().join("edge").join("out");
 	export("edge", &out, &[WASM, host()], &[]);
 	let lint = dir.join("lint");
-	step::write(
-		&lint.join("analysis_options.yaml"),
-		std::fs::read_to_string(manifest_dir().join("tests/dart_lints.yaml")).unwrap(),
-	);
+	dart_lint_dir(&lint);
 	step::write(
 		&lint.join("edge.dart"),
 		std::fs::read_to_string(out.join("dart/lib/edge.dart")).unwrap(),
 	);
 	let step = Step {
 		stamp: &dir.join("analyze.stamp"),
-		reads: &[&lint],
+		reads: &[&lint, &std_dart()],
 		writes: &[],
 	};
 	step.run(Command::new("dart").args(["analyze", "--fatal-infos"]).arg(&lint));
@@ -4732,17 +4729,14 @@ fn api_dart() {
 	let generated = api.out.join("dart/lib");
 	// The analyzer reads its options from the analyzed directory, so analyze a copy with them.
 	let lint = dir.join("lint");
-	step::write(
-		&lint.join("analysis_options.yaml"),
-		std::fs::read_to_string(manifest_dir().join("tests/dart_lints.yaml")).unwrap(),
-	);
+	dart_lint_dir(&lint);
 	step::write(
 		&lint.join("api.dart"),
 		std::fs::read_to_string(generated.join("api.dart")).unwrap(),
 	);
 	let step = Step {
 		stamp: &dir.join("analyze.stamp"),
-		reads: &[&lint],
+		reads: &[&lint, &std_dart()],
 		writes: &[],
 	};
 	step.run(Command::new("dart").args(["analyze", "--fatal-infos"]).arg(&lint));
@@ -4889,6 +4883,36 @@ fn api_dart() {
 	);
 }
 
+/// Two exports' Dart in one program share rust2-std's package: importing both, each type
+/// they share names one declaration, which the program names unqualified with no ambiguity.
+#[test]
+fn two_dart_exports_share_std() {
+	let api = api();
+	let out = scratch().join("edge").join("dart-std");
+	export("edge", &out, &[], &[]);
+	let dir = out.join("program");
+	let main = dir.join("main.dart");
+	step::write(
+		&main,
+		"import 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
+		void main() {\n  final Object shared = [U64.max, RustDuration.zero, PathBuf('a'), Mut(0), const Cancelled(), SeekFrom.end];\n  \
+		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n",
+	);
+	let exe = dart_compile(
+		"api",
+		&dir,
+		&api.out.join("dart/lib"),
+		&api.lib.join(PYTHON_LIB),
+		&main,
+		&[("edge", &out.join("dart/lib"))],
+	);
+	let output = run(&mut dart_run(&exe, &[]));
+	assert_eq!(
+		String::from_utf8_lossy(&output.stdout),
+		"[-1, 0.000000000s, a, Instance of 'Mut<int>', Cancelled, SeekFrom.end] null null\n"
+	);
+}
+
 /// The gate's Dart protocol scripts, fewer than C's, as each step costs Dart more.
 const DART_PROTOCOL_SEEDS: u64 = 100;
 
@@ -4925,7 +4949,14 @@ fn api_dart_protocol_nightly() {
 fn dart_compile(name: &str, dir: &Path, package: &Path, lib: &Path, main: &Path, others: &[(&str, &Path)]) -> PathBuf {
 	let (mut cmd, kernel) = dart_kernel(name, dir, package, lib, main, others);
 	// The snapshot names the library by path, so a change to it rebuilds nothing.
-	let mut reads: Vec<&Path> = vec![main, package, &kernel.config, &kernel.assets, &kernel.version];
+	let mut reads: Vec<&Path> = vec![
+		main,
+		package,
+		&kernel.std,
+		&kernel.config,
+		&kernel.assets,
+		&kernel.version,
+	];
 	reads.extend(others.iter().map(|(_, root)| *root));
 	let step = Step {
 		stamp: &step::stamp(&kernel.dill),
@@ -4938,6 +4969,8 @@ fn dart_compile(name: &str, dir: &Path, package: &Path, lib: &Path, main: &Path,
 
 /// What a Dart kernel compile reads and writes besides its program and package.
 struct Kernel {
+	/// rust2-std's Dart package, which the package config names.
+	std: PathBuf,
 	config: PathBuf,
 	assets: PathBuf,
 	/// The SDK's version file, which keys a rebuild on the SDK.
@@ -4965,7 +4998,9 @@ fn dart_kernel(
 	// Each program's own, as two compiled in one directory at once would race on one.
 	let stem = main.file_stem().unwrap().to_string_lossy();
 	let config = dir.join(format!("{stem}.package_config.json"));
-	let packages: Vec<String> = std::iter::once((name, package))
+	let std = std_dart();
+	let packages: Vec<String> = [(name, package), ("rust2_std", std.as_path())]
+		.into_iter()
 		.chain(others.iter().copied())
 		.map(|(name, root)| {
 			let root = url(root);
@@ -5006,12 +5041,52 @@ fn dart_kernel(
 		.arg(&dill)
 		.arg(main);
 	let kernel = Kernel {
+		std,
 		config,
 		assets,
 		version: sdk.join("version"),
 		dill,
 	};
 	(cmd, kernel)
+}
+
+/// rust2-std's Dart package as the checkout holds it, its `lib/`, which every binding imports.
+fn std_dart() -> PathBuf {
+	manifest_dir().join("runtime").join("rust2_std")
+}
+
+/// `lint`, a directory of generated Dart analyzed with pub.dev's lints, given those lints
+/// and the package config naming rust2-std's package, which the analyzer reads from there.
+fn dart_lint_dir(lint: &Path) {
+	step::write(
+		&lint.join("analysis_options.yaml"),
+		std::fs::read_to_string(manifest_dir().join("tests/dart_lints.yaml")).unwrap(),
+	);
+	step::write(
+		&lint.join(".dart_tool").join("package_config.json"),
+		format!(
+			"{{\"configVersion\": 2, \"packages\": [{{\"name\": \"rust2_std\", \"rootUri\": \"{}/\", \"packageUri\": \"./\"}}]}}\n",
+			url(&std_dart())
+		),
+	);
+}
+
+/// rust2-std's Dart package analyzes with pub.dev's lints, which score it.
+#[test]
+fn dart_std_lints() {
+	let dir = scratch().join("std").join("dart");
+	let lint = dir.join("lint");
+	dart_lint_dir(&lint);
+	let std = std_dart();
+	for file in ["rust2_std.dart", "ffi.dart", "src/std.dart"] {
+		step::copy(&std.join(file), &lint.join("lib").join(file));
+	}
+	let step = Step {
+		stamp: &dir.join("analyze.stamp"),
+		reads: &[&lint, &std_dart()],
+		writes: &[],
+	};
+	step.run(Command::new("dart").args(["analyze", "--fatal-infos"]).arg(&lint));
 }
 
 /// The Dart VM running a kernel snapshot, with asserts on.

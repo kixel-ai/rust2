@@ -1169,6 +1169,7 @@ RUNTIME = ROOT / "ffi" / "runtime"
 STD_FILES = {
     "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
     "csharp": {"std.cs": RUNTIME / "std.cs"},
+    "dart": {f"lib/{path}": RUNTIME / "rust2_std" / path for path in ("rust2_std.dart", "ffi.dart", "src/std.dart")},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
@@ -1214,6 +1215,8 @@ def std_version(language="c"):
     if abi != declared:
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
                          f"0.{declared}.x: set it in {STD_VERSIONS}")
+    if language == "dart" and f"\nconst stdAbi = {declared};\n" not in STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8"):
+        raise SystemExit(f"rust2_std's Dart declares no stdAbi of std ABI {declared}, which std.h defines")
     return version
 
 
@@ -1244,8 +1247,10 @@ def std_check(base=None):
             if language not in theirs:
                 raise SystemExit(f"the builder at {base} writes no {language} std package, whose version there is "
                                  f"{versions[language]}")
-            if ours.read_bytes() != theirs[language].read_bytes():
-                changed = sorted(path for path, (a, b) in archive_members(ours, theirs[language]).items() if a != b)
+            changed = sorted(path for path, (a, b) in package_files(ours, theirs[language]).items() if a != b)
+            # An archive changes with its bytes, metadata and all, which a registry hashes; a
+            # directory, as pub packs it, with its files.
+            if changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()):
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
                                  f"its version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
     return versions
@@ -1375,10 +1380,12 @@ def std_built_at(base, tmp):
     return {Path(line).parent.name: Path(line) for line in built.stdout.splitlines()}
 
 
-def archive_members(a, b):
-    """Each file path of two packages, a gzipped tarball's below its top directory, or a ZIP's
-    (a wheel or a nupkg), with its bytes in each."""
+def package_files(a, b):
+    """Each file path of two packages, a gzipped tarball's below its top directory, a ZIP's (a wheel
+    or a nupkg), or a directory's, with its bytes in each."""
     def members(path):
+        if path.is_dir():
+            return {f.relative_to(path).as_posix(): f.read_bytes() for f in path.rglob("*") if f.is_file()}
         if path.suffix != ".gz":
             with zipfile.ZipFile(path) as archive:
                 return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
@@ -1621,6 +1628,42 @@ def csharp_compile(framework, dll, sources, root):
         env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"})
 
 
+STD_DART = "rust2_std"
+
+
+def std_dart(out):
+    """The Dart std package, the directory `rust2_std` pub publishes: rust2-std's types for
+    Dart, which every export's Dart package imports, for every target."""
+    version = std_version("dart")
+    root = out / "dart" / STD_DART
+    if root.exists():
+        shutil.rmtree(root)
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for path, source in STD_FILES["dart"].items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+    # pub takes a license from a file named LICENSE alone, so it holds both.
+    licenses = [(ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+                for name in ("LICENSE-MIT", "LICENSE-APACHE")]
+    (root / "LICENSE").write_text("\n\n".join(licenses) + "\n", newline="\n", encoding="utf-8")
+    (root / "pubspec.yaml").write_text(f"""name: {STD_DART}
+description: rust2-std's types for Dart, which every Dart binding rust2-ffi generates shares, so two in one app agree on them.
+version: {version}
+repository: https://github.com/kixel-ai/rust2
+
+environment:
+  sdk: ^3.10.0
+""", newline="\n", encoding="utf-8")
+    (root / "README.md").write_text(f"""# {STD_DART}
+
+rust2-std's types for Dart: Rust's values that no Dart type holds exactly, such as `U64`,
+`RustDuration`, and `PathBuf`. Every Dart binding rust2-ffi generates imports and exports
+them, so two in one app agree on them. `package:{STD_DART}/ffi.dart` holds the C layouts
+and conversions a generated binding uses.
+""", newline="\n", encoding="utf-8")
+    return root
+
+
 def std_python(out):
     """The Python std package, `rust2_std-<version>-py3-none-any.whl`: rust2-std's Python types, the
     typed package `rust2_std`, which every export's wheel requires."""
@@ -1806,7 +1849,7 @@ def fetch_found(url, headers=None):
 
 # What writes each language's std package under a directory, in a directory of its language's
 # name, returning its path.
-STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "kotlin": std_kotlin, "python": std_python}
+STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "dart": std_dart, "kotlin": std_kotlin, "python": std_python}
 
 
 def nm_symbols(listing):
@@ -3399,12 +3442,15 @@ def dart_entry(lib, check, app):
 
 
 def dart_app(work, name, package, lib):
-    """A new app depending on the package by path, as on a hosted one."""
+    """A new app depending on the package by path, as on a hosted one, with the Dart std
+    package as this checkout makes it in place of pub.dev's."""
     app = Path(work) / name
     (app / "bin").mkdir(parents=True)
+    std = std_dart(Path(work) / f"{name}-std")
     (app / "pubspec.yaml").write_text(
         f"name: {name}\npublish_to: none\n\nenvironment:\n  sdk: ^3.10.0\n\n"
-        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n", encoding="utf-8")
+        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n\n"
+        f"dependency_overrides:\n  {STD_DART}:\n    path: {json.dumps(std.resolve().as_posix())}\n", encoding="utf-8")
     run("dart", "pub", "get", cwd=app, capture_output=True)
     return app
 
@@ -3697,6 +3743,11 @@ def consume_flutter(package, libs, lib, check, native, device):
         app = work / "consumer"
         run("flutter", "create", "--platforms", "android", "--empty", "--project-name", "consumer", "--org", "dev.rust2",
             app, capture_output=True)
+        # The Dart std package as this checkout makes it, in place of pub.dev's, which may not
+        # host it yet: written first, as adding the package resolves at once.
+        std = json.dumps(std_dart(work / "std").resolve().as_posix())
+        (app / "pubspec_overrides.yaml").write_text(f"dependency_overrides:\n  {STD_DART}:\n    path: {std}\n",
+                                                    encoding="utf-8")
         run("flutter", "pub", "add", lib, "--path", local_package(package, work / "package", served.url), cwd=app,
             capture_output=True)
         dart_check(lib, check, app / "lib")

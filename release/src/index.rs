@@ -19,6 +19,8 @@ pub struct Index {
 	source: Source,
 	/// The `dl` template from the index's `config.json`.
 	dl: String,
+	/// The registry's web API, from `config.json`, which `publish` exchanges tokens with.
+	pub api: Option<String>,
 	agent: ureq::Agent,
 }
 
@@ -40,6 +42,7 @@ pub struct Entry {
 #[derive(Deserialize)]
 struct Config {
 	dl: String,
+	api: Option<String>,
 }
 
 impl Index {
@@ -63,6 +66,7 @@ impl Index {
 		let mut index = Index {
 			source,
 			dl: String::new(),
+			api: None,
 			agent,
 		};
 		let config = index
@@ -71,7 +75,16 @@ impl Index {
 		let config: Config =
 			serde_json::from_slice(&config).with_context(|| format!("parsing {location}'s config.json"))?;
 		index.dl = config.dl;
+		index.api = config.api.map(|api| api.trim_end_matches('/').to_string());
 		Ok(index)
+	}
+
+	/// The index's URL, unless it is a directory.
+	pub fn url(&self) -> Option<&str> {
+		match &self.source {
+			Source::Http(base) => Some(base),
+			Source::Dir(_) => None,
+		}
 	}
 
 	/// A file of the index, or none where the index says it does not exist.
