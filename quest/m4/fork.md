@@ -4,7 +4,8 @@
 
 Whether rust2 should carry its own rustc and cargo fork, installed as a rustup
 toolchain so moq needs no code changes. This quest is the evidence ledger.
-Later reports append their data points here.
+Later reports append their data points here, and one that adds a reason or a
+measured gain deletes the Parked item.
 
 ## Plan
 
@@ -40,6 +41,10 @@ Each names what the fork changes, the measured gain on moq, and its source.
   5.2 to 6 s to build and run. The 100× that quest aims for leaves about 25 ms
   beside moq-relay's own 31 ms to reach the edited code, which only compiling
   the changed functions alone can meet, not a crate-level cutoff.
+  Context, not a gain: by [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844)'s
+  own estimate, upstream's draft hash costs about 3% of a non-incremental build
+  and about 25% of an incremental rebuild that changes nothing, and it disables
+  upstream monomorphizations instead of checking symbols at link.
 
 ### Not reasons
 
@@ -71,3 +76,12 @@ remain open. The ledger stays (rejected: fork now; deleting the ledger).
   2026-11-29 decision, decide whether the reasons to fork add up to enough to pay for
   maintaining one. An agent can only gather the evidence; the cost of carrying a fork is
   the maintainer's to weigh.
+
+## Parked
+
+- until a report adds a reason or a measured gain - none has since the 2026-11-29
+  decision. The two reports expected to add one wait on outside parties: the
+  [warm edit](/quest/m2/warm-edit.md)'s Blaze variant on a Blaze release that builds
+  moq-relay on x86-64 Linux, and [relink](/quest/m3/relink.md)'s measured cutoff on
+  upstream's flags reaching nightly. Deleting this item puts the decision under
+  Waiting back before the maintainer.

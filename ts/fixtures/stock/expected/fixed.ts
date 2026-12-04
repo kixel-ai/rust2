@@ -80,7 +80,7 @@ export function strings(data: rs.ByteSlice, out: rs.ByteVec): void {
 				}
 				if (_23 === 6) {
 					if (ArrayString.remainingCapacity$12(s) >= rs.charLenUtf8(c)) {
-						ArrayString.pushStr$12(s, rs.charEncodeUtf8(c, rs.byteSliceFrom(rs.bytes(4))).v, { file: "fixtures/stock/src/fixed.rs", line: 37, col: 62 });
+						ArrayString.pushStr$12(s, rs.charEncodeUtf8(c, rs.byteSliceFrom(rs.bytes(4))).v, { file: "ts/fixtures/stock/src/fixed.rs", line: 37, col: 62 });
 						break b2;
 					}
 				}

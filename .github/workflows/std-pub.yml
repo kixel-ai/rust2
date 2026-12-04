@@ -47,7 +47,7 @@ jobs:
             exit 1
           fi
           # Outside the checkout, whose .gitignore pub would apply.
-          python -I ffi/release/package.py std --out "$RUNNER_TEMP/std" > /dev/null
+          python -I ffi/release/package.py std --language dart --out "$RUNNER_TEMP/std" > /dev/null
           cd "$RUNNER_TEMP/std/dart/rust2_std"
           if url=$(curl -sf "https://pub.dev/api/packages/rust2_std/versions/$version" | jq -er .archive_url); then
             mkdir ../hosted

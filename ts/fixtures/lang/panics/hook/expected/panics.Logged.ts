@@ -18,7 +18,7 @@ export class Logged {
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1, { file: "fixtures/lang/panics/src/panics.rs", line: 21, col: 16 });
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 21, col: 16 });
 	rs.byteVecPush(_5.value, self._0);
 	rs.refMutRelease(_5);
 }

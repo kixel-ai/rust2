@@ -1,31 +1,32 @@
-# [L] Shorten C and TypeScript edit times
+# [L] Shorten the dev C edit time
 
 ## Goal
 
-Shorten the time from a Rust edit to a working C or TypeScript caller. Measure
-each route independently under the [performance plan](/quest/README.md#plan),
-aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
+Shorten the time from a Rust edit to a working C caller of a dev build, under
+the [performance plan](/quest/README.md#plan), aiming for 100× or a worthwhile
+gain with the remaining bottleneck measured.
 
 ## Plan
 
-- **Dev C.** Profile API collection during export and the recompilation of
-  `moq-net` and its dependents in the glue build. Before the linker change,
-  export took 26.13 s and the build took 28.85 s after a body edit. After a
-  signature edit they took 23.04 s and 38.15 s. Measure both stages separately.
-  A body edit changes moq-net's metadata, which recompiles every dependent in both
-  stages. [Stage timings](/bench/generation/README.md#the-static-c-caller) ·
-  [What an edit recompiles](/bench/generation/README.md#what-an-edit-recompiles-and-the-translators-own-build)
-- **Release C.** Building the glue archive with fat LTO took 284.41 s of the
-  306.50 s body-edit route on Linux. Focus on the glue build and measure through
-  the working C caller with the consumer's release profile.
-  [Stage timings](/bench/generation/README.md#the-static-c-caller)
-- **TypeScript.** Lowering took 2.74 s after the body edit and 2.93 s after the
-  signature edit, the largest stage inside the rustc callback, measured on the
-  unoptimized rust2-ts `just ts run` builds. A release build, which the benchmark
-  now times, cut the translation's CPU time by about a fifth. Profile lowering on
-  both edits with the release build and measure the full route through the
-  TypeScript caller.
-  [Callback timings](/bench/generation/README.md#typescript-after-write-reuse)
+- **Dev C.** With mbx's learned incremental compiles on, a body edit took about
+  14 CPU s to export and 15 to build the glue. Both recompile moq-net and every
+  crate above it, since every source edit changes moq-net's SVH
+  ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+  In one glue build of 24.4 CPU s, the glue crate itself took 8.0 s of rustc's
+  fixed costs and those recompiles the rest.
+  [Timings](/bench/generation/README.md#collections-trait-answers-and-what-an-edit-still-recompiles)
+- **Collection.** Collection keeps the trait solver's answers across its 9
+  passes and takes 3.35 to 3.7 s of a 5.9 CPU s export: 1.5 s in the first
+  pass, then about 0.24 s in each later one, re-inferring instances and
+  defining types to reach a few more types or leave out an orphan object.
+  Carry the inferred instances across passes, or fold newly reached types into
+  the running pass, then measure against `--verify`'s clean exports.
+  [Collection profile](/bench/generation/README.md#the-exports-collection)
+- **Stale metadata.** Detecting stale metadata before the session loads can
+  save at most the stale first compile: 2.3 to 4.9 CPU s of a 31 to 35 s export
+  after a comment-only edit. Rustc discards the whole session either way, and
+  an incremental retry changes the metadata's SVH. The maintainer's choice is
+  pending in [#1334](https://github.com/kixel-ai/rust2/pull/1334).
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
 output with clean output and each edited caller's result with native Rust.
@@ -45,3 +46,17 @@ Decisions that constrain the remaining work:
 - Land the measured Lean and C improvements while this quest tracks the default
   mbx metadata failure. Strict verification still covers every exported byte.
   [Scope decision](https://github.com/kixel-ai/rust2/pull/1244#issuecomment-7354558917)
+- Decided with the maintainer on 2026-12-04, in /quest-import: ✅ detecting stale
+  incremental metadata before the session loads, instead of
+  [#1274](https://github.com/kixel-ai/rust2/pull/1274)'s check after analysis that then
+  recompiles (about 17 CPU s per comment-only edit on the moq stand-in), is a Dev C lever
+  here. Keep it only if it selects and invalidates the same prior session rustc would pick,
+  safe against concurrent builds; the late check stays as the fallback. Verify byte-identical
+  warm and cold metadata for comment edits and new modules (rejected: its own quest;
+  keeping only the late check).
+  Reopened with measurements in [#1334](https://github.com/kixel-ai/rust2/pull/1334); see
+  the Plan's stale metadata.
+
+## Closes
+
+- [#1296](https://github.com/kixel-ai/rust2/issues/1296)

@@ -987,6 +987,8 @@ impl Crate<'_> {
 		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
+		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);
+		output.file(&out.join("python/rust2_std/py.typed"), "");
 		output.file(
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),
 			&python.python,
