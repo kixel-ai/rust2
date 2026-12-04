@@ -824,7 +824,7 @@ class Go(unittest.TestCase):
             # A newer patch a caller pinned stays, once.
             abi, _ = package.std_parts("go", package.std_version("go"))
             (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\nrequire {package.STD_GO} v0.{abi}.999\n")
-            pinned, *_ = package.go_modules(facts, built, go_libs(root), root / "pinned")
+            pinned, *_ = package.go_modules(facts, built, root / "libs", root / "pinned")
             mod = pinned.with_suffix(".mod").read_text()
             self.assertIn(f"\t{package.STD_GO} v0.{abi}.999\n", mod)
             self.assertEqual(mod.count(package.STD_GO), 1)
