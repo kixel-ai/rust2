@@ -18,14 +18,18 @@ between a bump's merge and its publish. Found by review of
 Decided with the maintainer on 2026-12-04, in /quest-import:
 
 - ✅ `bindings-test.yml`'s fixture exports opt into the checkout's runtime through the
-  export, the reproduction build and the web exports. Jobs that rebuild from the export on
-  another runner (sdist consumers, Go, web) get that runtime as an artifact staged at the
-  same SHA, never through the build runner's absolute path, which `RUST2_STD`'s patch keeps
-  for local use (rejected: skipping the export when the version is unpublished, which tests
-  nothing for exactly the PRs that change std).
+  export, the reproduction build and the web exports (rejected: skipping the export when the
+  version is unpublished, which tests nothing for exactly the PRs that change std).
+- Each build points `RUST2_STD` at the runtime in its own checkout (`source/`,
+  `again/source/`), never a shared one: `sdist()` lays out local crates relative to their
+  common ancestor, so a shared path would make identical sources produce different archives.
+  The sdist already bundles and relocates local dependencies, and the Go and web consumers
+  use prebuilt Rust artifacts, so no separate runtime artifact is needed. Confirm that while
+  building; if a consumer does rebuild the runtime, it takes it from the sdist, never from
+  the build runner's absolute path.
 
-Verify with an unpublished bump on a branch: every consumer job rebuilds without the
-original checkout, and a default release export still resolves crates.io.
+Verify with an unpublished bump on a branch: every consumer job passes without the
+original checkout, the two builds' sdists match byte for byte, and a default release export still resolves crates.io.
 
 ## Closes
 

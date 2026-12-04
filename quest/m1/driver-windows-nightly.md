@@ -15,8 +15,9 @@ the FFI checks.
 
 Add a separate nightly job on a hosted Windows runner, with the driver's pinned toolchain
 and the usual nextest bounds, independent of FFI staging. Confirm, by dispatching it on the
-branch, that the pub audit fixture and Lean's refusal-census fixture actually run, and that
-failures are reported where nightly failures already go.
+branch, that the pub audit fixture and Lean's refusal-census fixture actually run. The
+`report` job runs only on scheduled events, so check that the new job is listed in its
+`needs` rather than expecting a dispatch to reach the nightly issue.
 
 ## Closes
 

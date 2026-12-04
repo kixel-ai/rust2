@@ -14,17 +14,21 @@ works around it with `Server.withTimeout(server, undefined)`.
 
 Decided with the maintainer on 2026-12-04, in /quest-import:
 
-- ✅ Route kio's deadlines through the web driver's poll, which already returns deadlines,
-  for every entry path that can arm a timer, including a future created before its first
-  poll. Keep the existing Wasm target
+- ✅ Route kio's deadlines through the web module's own deadline queue, which the web
+  driver's poll already reports, rather than through a Tokio reactor. The deadline context
+  must exist during future creation and every future poll, not only once a session's
+  `Driver` exists: `Server.acceptSession` resolves before the caller receives the `Driver`,
+  so with no handshake traffic its deadline has to wake the pending accept on its own. Keep
+  the existing Wasm target
   ([#851](https://github.com/kixel-ai/rust2/pull/851#issuecomment-6935375951)). Rejected: a
-  `setTimeout`-backed timer beside the driver; refusing timer-arming APIs on the web.
+  separate `setTimeout`-backed timer system beside the scheduler; refusing timer-arming APIs
+  on the web.
 - [kio's clock contract](https://github.com/moq-dev/moq/blob/main/rs/kio/src/clock/mod.rs)
   says turning off `runtime` alone still leaves ambient waits panicking unless an alternate
   deadline context is installed. Check both the feature graph and that context.
   Changes kio itself needs are filed in moq-dev/moq.
 
-Verify with a deterministic clock: expiry with no traffic, success before expiry, and
+Verify with a deterministic clock: an accept's expiry with no handshake traffic and no driver yet, success before expiry, and
 cancellation without a lingering wake. Node and Deno run in the gate, browsers in the
 nightly lane.
 
