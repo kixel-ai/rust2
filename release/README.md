@@ -87,18 +87,20 @@ layout with its own `config.json`. Planning never writes to the repository or it
     transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
     counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
   - **Public dependencies**: each public item (reachable from the crate root through public
-    items, their signatures, fields, variants, and non-blanket impls) maps the external crates it
-    names to the exact package instance that built the artifact rustdoc read, from `cargo doc`'s
+    items, their signatures, fields, variants, and non-blanket impls), at each position of its
+    signature, maps the external crates it names to the exact package instance that built the artifact rustdoc read, from `cargo doc`'s
     artifact messages, so renames, re-exports, features, and duplicate versions need no inference.
-    A version the published API exposed at an item stays when the current item exposes a
-    registry instance on its line (an item that went, or no longer names the package, is matched
-    anywhere in the API). When the
+    A version the published API exposed at a position stays when the current API exposes a
+    registry instance on its line there (a position that went, or no longer names the package, is
+    matched anywhere in the API). When the
     workspace's own member supplies the item instead, the crate breaks once that member's next
     version leaves the line; when nothing does, the crate breaks now, even if every type keeps its
-    shape and path. A direct requirement on an exposed registry package that no longer accepts a
-    SemVer line it accepted, whether or not that line has a release yet, breaks the crate too.
+    shape and path. A direct requirement on an exposed registry package, among the declarations
+    supplying an exposed version, that no longer accepts a SemVer line it accepted, whether or not
+    that line has a release yet, breaks the crate too.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
-    chaining any wrapper already set), so no rustflags configuration can fail published code.
+    chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
+    configuration can fail published code.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or

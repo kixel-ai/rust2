@@ -20,11 +20,16 @@ const FLAGS: &str =
 pub const CAP_LINTS: &str = "RUST2_RELEASE_CAP_LINTS";
 
 /// Run as a workspace wrapper: `<rustc> <args>`, through `inner` if not empty, with lints capped.
+/// An outer wrapper probing this one as a compiler (`-vV`) passes no rustc, so `$RUSTC` answers.
 pub fn cap_lints(inner: std::ffi::OsString) -> ! {
-	let mut args = std::env::args_os().skip(1);
-	let mut rustc = match inner.is_empty() {
-		true => Command::new(args.next().expect("Cargo passes rustc to its wrapper")),
-		false => Command::new(inner),
+	let mut args = std::env::args_os().skip(1).peekable();
+	let probe = args.peek().is_none_or(|a| a.to_string_lossy().starts_with('-'));
+	let mut rustc = if probe {
+		Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+	} else if inner.is_empty() {
+		Command::new(args.next().expect("a rustc path was peeked"))
+	} else {
+		Command::new(inner)
 	};
 	match rustc.args(args).arg("--cap-lints=allow").status() {
 		Ok(status) => std::process::exit(status.code().unwrap_or(101)),
@@ -116,6 +121,10 @@ impl Side<'_> {
 /// one for each crate keeping its private features off, recording which package built each artifact.
 pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 	let artifacts = std::cell::RefCell::new(Artifacts::new());
+	let wrapper = match side.locked {
+		true => std::ffi::OsString::new(),
+		false => workspace_wrapper(side.root)?,
+	};
 	let doc = |packages: &[&Request], features: Option<&[&str]>| -> Result<()> {
 		let mut cargo = side.cargo(&["doc", "--lib", "--no-deps", "--message-format=json-render-diagnostics"]);
 		cargo
@@ -134,10 +143,7 @@ pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 					"RUSTC_WORKSPACE_WRAPPER",
 					std::env::current_exe().context("locating rust2-release")?,
 				)
-				.env(
-					CAP_LINTS,
-					std::env::var_os("RUSTC_WORKSPACE_WRAPPER").unwrap_or_default(),
-				);
+				.env(CAP_LINTS, &wrapper);
 		}
 		for krate in packages {
 			cargo.arg("-p").arg(format!("{}@{}", krate.name, krate.version));
@@ -339,7 +345,8 @@ pub fn toolchain(dir: &Path) -> Result<String> {
 /// read each from (see [`Artifacts`]), for each public item that names them: reachable from its
 /// root through public items, their signatures, fields, variants, trait items, and every
 /// non-blanket impl on them. An item is keyed by its path, or under the item that reached it when
-/// it has none, as a field, an impl (`S::<impl Trait>`), or its items do.
+/// it has none, as a field, an impl (`S::<impl Trait>`), or its items do, and a crate its
+/// signature names by where it names it (`f at sig.inputs.1.1.resolved_path`).
 pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 	let index = doc["index"].as_object().context("rustdoc JSON has no index")?;
 	let paths = doc["paths"].as_object().context("rustdoc JSON has no paths")?;
@@ -348,10 +355,11 @@ pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 		.context("rustdoc JSON has no external_crates")?;
 	let root = doc["root"].as_u64().context("rustdoc JSON has no root")?;
 	let mut seen = BTreeSet::new();
-	// Each item to visit, with the key of the item that reached it.
-	let mut stack = vec![(root, String::new())];
+	// Each item to visit, with the key of the item that reached it and where in that item's
+	// signature, if it was named there.
+	let mut stack = vec![(root, String::new(), String::new())];
 	let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-	while let Some((id, from)) = stack.pop() {
+	while let Some((id, from, at)) = stack.pop() {
 		let key = id.to_string();
 		// An item from another crate, named by its path summary or inlined where this crate
 		// re-exports it: it counts at each item that reaches it.
@@ -361,7 +369,8 @@ pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 		};
 		if let Some(krate) = krate.filter(|&k| k != 0) {
 			if let Some(name) = artifact(crates, krate) {
-				found.entry(from).or_default().insert(name);
+				let key = if at.is_empty() { from } else { format!("{from} at {at}") };
+				found.entry(key).or_default().insert(name);
 			}
 			continue;
 		}
@@ -414,12 +423,12 @@ pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 		for child in children {
 			match index.get(&child.to_string()) {
 				Some(c) if !matches!(c["visibility"].as_str(), Some("public" | "default")) => {}
-				_ => stack.push((child, path.clone())),
+				_ => stack.push((child, path.clone(), String::new())),
 			}
 		}
 		let mut named = Vec::new();
-		references(inner, &mut named);
-		stack.extend(named.into_iter().map(|id| (id, path.clone())));
+		references(inner, "", &mut named);
+		stack.extend(named.into_iter().map(|(id, at)| (id, path.clone(), at)));
 	}
 	Ok(found)
 }
@@ -428,6 +437,45 @@ pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 fn artifact(crates: &serde_json::Map<String, Value>, id: u64) -> Option<String> {
 	let path = crates.get(&id.to_string())?["path"].as_str()?;
 	Some(Path::new(path).file_name()?.to_str()?.to_string())
+}
+
+/// The workspace wrapper Cargo runs from `root`, empty for none: `RUSTC_WORKSPACE_WRAPPER`, or
+/// else `build.rustc-workspace-wrapper`, which, as a path with a `/`, is relative to the directory
+/// holding the `.cargo` that defines it (or `root`, for an environment variable or `--config`).
+fn workspace_wrapper(root: &Path) -> Result<std::ffi::OsString> {
+	if let Some(wrapper) = std::env::var_os("RUSTC_WORKSPACE_WRAPPER") {
+		return Ok(wrapper);
+	}
+	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+		.args(["-Zunstable-options", "config", "get", "--show-origin"])
+		.env("RUSTC_BOOTSTRAP", "1")
+		.current_dir(root)
+		.output()
+		.context("running cargo config get")?;
+	ensure!(
+		output.status.success(),
+		"cargo config get failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let text = String::from_utf8(output.stdout).context("cargo config get printed invalid UTF-8")?;
+	let Some(line) = text.lines().find(|l| l.starts_with("build.rustc-workspace-wrapper = ")) else {
+		return Ok(Default::default());
+	};
+	let (setting, origin) = line
+		.rsplit_once(" # ")
+		.with_context(|| format!("cargo config get printed no origin: {line}"))?;
+	let setting: toml::Table = toml::from_str(setting).with_context(|| format!("parsing {setting}"))?;
+	let value = setting["build"]["rustc-workspace-wrapper"]
+		.as_str()
+		.context("build.rustc-workspace-wrapper is not a string")?;
+	if !value.contains('/') {
+		return Ok(value.into());
+	}
+	let base = match Path::new(origin).parent().and_then(Path::parent) {
+		Some(dir) if Path::new(origin).is_absolute() => dir,
+		_ => root,
+	};
+	Ok(base.join(value).into_os_string())
 }
 
 /// Every integer under `value`, which holds only item ids where this reads it.
@@ -452,23 +500,27 @@ fn impls(index: &serde_json::Map<String, Value>, list: &Value) -> Vec<u64> {
 		.collect()
 }
 
-/// Every path this item's own signature names (a type, trait, or bound), skipping the child
-/// lists the walk follows itself.
-fn references(value: &Value, out: &mut Vec<u64>) {
+/// Every path this item's own signature names (a type, trait, or bound), with where it names it
+/// (such as `sig.inputs.1.1`), skipping the child lists the walk follows itself.
+fn references(value: &Value, at: &str, out: &mut Vec<(u64, String)>) {
+	let child = |step: &dyn std::fmt::Display| match at {
+		"" => step.to_string(),
+		_ => format!("{at}.{step}"),
+	};
 	match value {
-		Value::Array(a) => a.iter().for_each(|v| references(v, out)),
+		Value::Array(a) => a.iter().enumerate().for_each(|(i, v)| references(v, &child(&i), out)),
 		Value::Object(o) => {
 			if o.get("path").is_some_and(Value::is_string)
 				&& let Some(id) = o.get("id").and_then(Value::as_u64)
 			{
-				out.push(id);
+				out.push((id, at.to_string()));
 			}
 			for (key, v) in o {
 				if !matches!(
 					key.as_str(),
 					"items" | "impls" | "variants" | "fields" | "implementations"
 				) {
-					references(v, out);
+					references(v, &child(key), out);
 				}
 			}
 		}
@@ -541,7 +593,7 @@ mod tests {
 				0,
 				Some("lib"),
 				"public",
-				json!({"module": {"items": [1, 2, 3, 4, 5, 9]}}),
+				json!({"module": {"items": [1, 2, 3, 4, 5, 6, 9]}}),
 			),
 			// pub struct S { pub p: pubdep::P, q: privdep::Q } with a trait impl and a blanket impl.
 			item(
@@ -613,6 +665,13 @@ mod tests {
 				"public",
 				json!({"function": {"sig": {"inputs": [["p", path(100)]]}}}),
 			),
+			// pub fn merge(dst: pubdep::P, src: pubdep::P), whose two uses count apart.
+			item(
+				6,
+				Some("merge"),
+				"public",
+				json!({"function": {"sig": {"inputs": [["dst", path(100)], ["src", path(100)]]}}}),
+			),
 			item(
 				9,
 				Some("C"),
@@ -622,10 +681,12 @@ mod tests {
 		]);
 		let expected: BTreeMap<String, BTreeSet<String>> = [
 			("lib::R", "libreexported-5.rmeta"),
-			("lib::Local::h", "libhidden-6.rmeta"),
-			("lib::S::<impl T>", "libtraitdep-3.rmeta"),
-			("lib::S::p", "libpubdep-1.rmeta"),
-			("lib::send", "libpubdep-1.rmeta"),
+			("lib::Local::h at resolved_path", "libhidden-6.rmeta"),
+			("lib::S::<impl T> at trait", "libtraitdep-3.rmeta"),
+			("lib::S::p at resolved_path", "libpubdep-1.rmeta"),
+			("lib::send at sig.inputs.0.1.resolved_path", "libpubdep-1.rmeta"),
+			("lib::merge at sig.inputs.0.1.resolved_path", "libpubdep-1.rmeta"),
+			("lib::merge at sig.inputs.1.1.resolved_path", "libpubdep-1.rmeta"),
 		]
 		.into_iter()
 		.map(|(item, file)| (item.to_string(), BTreeSet::from([file.to_string()])))

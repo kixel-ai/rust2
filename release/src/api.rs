@@ -382,10 +382,16 @@ fn dependencies(
 	before: &Exposure,
 	after: &Exposure,
 ) -> Result<Report> {
-	let mut anywhere: BTreeMap<&str, BTreeSet<Instance>> = BTreeMap::new();
-	for (package, now) in after.values().flatten() {
-		anywhere.entry(package).or_default().extend(now.iter().cloned());
-	}
+	let anywhere = |exposure: &Exposure| {
+		let mut out: BTreeMap<String, BTreeSet<Instance>> = BTreeMap::new();
+		for (package, instances) in exposure.values().flatten() {
+			out.entry(package.clone())
+				.or_default()
+				.extend(instances.iter().cloned());
+		}
+		out
+	};
+	let (published, anywhere) = (anywhere(before), anywhere(after));
 	// The workspace's own publishable member, as the current side builds it.
 	let local = |n: &Instance| {
 		n.path
@@ -394,11 +400,13 @@ fn dependencies(
 				.is_some_and(|m| m.publish && m.version == n.version)
 	};
 	let mut report = Report::default();
-	// Each package's published versions no current instance carries on, and the items that lost them.
-	let mut moved: BTreeMap<&str, (BTreeSet<&Version>, BTreeSet<&str>)> = BTreeMap::new();
+	// Each package's published versions no current instance carries on, the versions now at the
+	// places that exposed them, and those places.
+	type Moved<'a> = (BTreeSet<&'a Version>, BTreeSet<&'a Version>, BTreeSet<&'a str>);
+	let mut moved: BTreeMap<&str, Moved> = BTreeMap::new();
 	for (item, packages) in before {
 		for (package, then) in packages {
-			let Some(elsewhere) = anywhere.get(package.as_str()) else {
+			let Some(elsewhere) = anywhere.get(package) else {
 				// The API names it nowhere now; removing what named it is the lints' to judge.
 				continue;
 			};
@@ -417,15 +425,16 @@ fn dependencies(
 					}
 					continue;
 				}
-				let (versions, items) = moved.entry(package).or_default();
+				let (versions, current, items) = moved.entry(package).or_default();
 				versions.insert(&t.version);
+				current.extend(now.iter().map(|n| &n.version));
 				items.insert(item);
 			}
 		}
 	}
-	for (package, (versions, items)) in &moved {
+	for (package, (versions, current, items)) in &moved {
 		let then: Vec<String> = versions.iter().map(|v| v.to_string()).collect();
-		let now: Vec<String> = anywhere[package].iter().map(|n| n.version.to_string()).collect();
+		let now: Vec<String> = current.iter().map(|v| v.to_string()).collect();
 		report.breaks.push(Break {
 			source: Source::PublicDependency,
 			id: None,
@@ -438,24 +447,28 @@ fn dependencies(
 		});
 	}
 
-	let reqs = |krate: &Crate, package: &str| -> Result<Vec<VersionReq>> {
-		krate
-			.deps
-			.iter()
-			.filter(|d| d.kind == "normal" && d.package == package)
-			.map(|d| VersionReq::parse(&d.req).with_context(|| format!("{}'s requirement on {package}", krate.name)))
-			.collect()
+	// The requirements of the declarations that supply an exposed instance, not those of another
+	// line used privately under another name.
+	let reqs = |krate: &Crate, package: &str, exposed: &BTreeSet<Instance>| -> Result<Vec<VersionReq>> {
+		let mut out = Vec::new();
+		for dep in krate.deps.iter().filter(|d| d.kind == "normal" && d.package == package) {
+			let req =
+				VersionReq::parse(&dep.req).with_context(|| format!("{}'s requirement on {package}", krate.name))?;
+			if exposed.iter().any(|i| req.matches(&i.version)) {
+				out.push(req);
+			}
+		}
+		Ok(out)
 	};
-	let exposed: BTreeSet<&str> = before.values().flat_map(|p| p.keys()).map(String::as_str).collect();
-	for package in exposed {
+	for (package, exposed) in &published {
 		// The solver holds a workspace member's line, and a moved package already broke.
 		let Some(supplied) = anywhere.get(package) else {
 			continue;
 		};
-		if moved.contains_key(package) || supplied.iter().any(&local) {
+		if moved.contains_key(package.as_str()) || supplied.iter().any(&local) {
 			continue;
 		}
-		let (then, now) = (reqs(baseline, package)?, reqs(current, package)?);
+		let (then, now) = (reqs(baseline, package, exposed)?, reqs(current, package, supplied)?);
 		if then.is_empty() || now.is_empty() {
 			continue;
 		}
@@ -626,7 +639,18 @@ mod tests {
 			&[("lib::send", old), ("lib::receive", old)],
 			&[("lib::send", new), ("lib::receive", old)],
 		);
+		assert_eq!(
+			messages(&split),
+			["public API exposes http 1.3.0 where it exposed 0.2.12"]
+		);
 		assert_eq!(split.breaks[0].items, ["lib::send"]);
+		// Within one signature too: `merge(dst, src)` moving only `dst` breaks at `dst`.
+		let merge = check(
+			&base,
+			&[("lib::merge at sig.inputs.0", old), ("lib::merge at sig.inputs.1", old)],
+			&[("lib::merge at sig.inputs.0", new), ("lib::merge at sig.inputs.1", old)],
+		);
+		assert_eq!(merge.breaks[0].items, ["lib::merge at sig.inputs.0"]);
 		// An item that went, or no longer names http, is matched anywhere; the lints judge the rest.
 		assert!(
 			check(&base, &[("lib::old", old)], &[("lib::new", old)])
@@ -658,6 +682,14 @@ mod tests {
 			messages(&check(&narrowed, &[("lib::f", resolved)], &[("lib::f", resolved)])),
 			["public API exposes http, whose requirement no longer accepts 2"]
 		);
+		// Only the declaration supplying the exposed instance counts: dropping http 1, used
+		// privately beside the exposed 0.2, drops no exposed line.
+		let aliased = krate("lib", "0.4.0", &[("http", "0.2", false), ("http", "1", false)]);
+		let private_dropped = krate("lib", "0.4.0", &[("http", "0.2", false)]);
+		let exposed: &[_] = &[("http", "0.2.12", false)];
+		let (before, after) = (exposure(&[("lib::f", exposed)]), exposure(&[("lib::f", exposed)]));
+		let report = dependencies(&workspace, &aliased, &private_dropped, &before, &after).unwrap();
+		assert!(report.breaks.is_empty());
 		let widened = krate("lib", "0.4.0", &[("http", ">=0.2, <4", false)]);
 		assert!(
 			check(&widened, &[("lib::f", resolved)], &[("lib::f", resolved)])

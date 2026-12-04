@@ -170,7 +170,14 @@ impl Fixture {
 	}
 
 	fn run(&self) -> Result<Value, String> {
-		let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
+		self.run_with(|_| {})
+	}
+
+	/// Plan with `setup` adjusting the command, such as its environment.
+	fn run_with(&self, setup: impl FnOnce(&mut Command)) -> Result<Value, String> {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
+		setup(&mut command);
+		let output = command
 			.args(["plan", "--json", "--index"])
 			.arg(&self.index)
 			.arg("--manifest-path")
@@ -188,6 +195,16 @@ impl Fixture {
 		self.run().unwrap_or_else(|e| panic!("plan failed: {e}"))
 	}
 }
+
+fn executable(fixture: &Fixture, script: &str) {
+	let path = fixture.root.join(script);
+	let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+	std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+	std::fs::set_permissions(&path, permissions).unwrap();
+}
+
+/// An outer wrapper that probes whatever it wraps as a compiler first, as sccache does.
+const PROBE: &str = "#!/bin/sh\n\"$1\" -vV > /dev/null || exit 1\nexec \"$@\"\n";
 
 fn write(path: &Path, text: &str) {
 	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1615,7 +1632,17 @@ fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 	fixture.edit("alpha/src/lib.rs", "noisy::noisy!();\npub fn f() {}\n");
 	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
 	fixture.commit("fix: quiet", "");
-	let plan = fixture.plan();
+	// Lints are capped through no other workspace wrapper, under an outer one that probes it.
+	fixture.edit("tools/probe", PROBE);
+	executable(&fixture, "tools/probe");
+	let probe = fixture.root.join("tools/probe");
+	let plan = fixture
+		.run_with(|command| {
+			command
+				.env_remove("RUSTC_WORKSPACE_WRAPPER")
+				.env("RUSTC_WRAPPER", &probe);
+		})
+		.unwrap_or_else(|e| panic!("plan failed: {e}"));
 	expect(
 		&plan,
 		&[
@@ -1624,5 +1651,58 @@ fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 			("noisy", "0.1.0", "none"),
 		],
 	);
+	assert_eq!(krate(&plan, "beta")["api_checked"], true);
+}
+
+#[test]
+fn baseline_keeps_the_configured_workspace_wrapper() {
+	let cfg = "\n[lints.rust]\nunexpected_cfgs = { level = \"warn\", check-cfg = [\"cfg(fixture_wrapped)\"] }\n";
+	let fixture = Fixture::new(
+		"",
+		&[
+			("alpha", "0.1.0", cfg),
+			(
+				"beta",
+				"0.1.0",
+				"[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\n",
+			),
+		],
+	);
+	// A configured workspace wrapper supplies a cfg the published alpha needs to compile, and an
+	// outer wrapper probes whatever it wraps as a compiler first, as sccache does.
+	fixture.edit(
+		".cargo/config.toml",
+		"[build]\nrustc-workspace-wrapper = \"tools/wrap\"\n",
+	);
+	fixture.edit(
+		"tools/wrap",
+		"#!/bin/sh\ncase \"$1\" in -*) exec rustc \"$@\" ;; esac\nexec \"$@\" --cfg fixture_wrapped\n",
+	);
+	fixture.edit("tools/probe", PROBE);
+	executable(&fixture, "tools/wrap");
+	executable(&fixture, "tools/probe");
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"#[cfg(not(any(doc, fixture_wrapped)))]\ncompile_error!(\"built without the workspace wrapper\");\npub fn f() {}\n",
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\n");
+	fixture.commit("feat: init", "");
+	fixture.publish();
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"#[cfg(not(any(doc, fixture_wrapped)))]\ncompile_error!(\"built without the workspace wrapper\");\npub fn f() {}\npub fn g() {}\n",
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
+	fixture.commit("fix: more", "");
+	let probe = fixture.root.join("tools/probe");
+	let plan = fixture
+		.run_with(|command| {
+			// The configuration's wrapper, not one from the environment, as the test runner sets.
+			command
+				.env_remove("RUSTC_WORKSPACE_WRAPPER")
+				.env("RUSTC_WRAPPER", &probe);
+		})
+		.unwrap_or_else(|e| panic!("plan failed: {e}"));
+	expect(&plan, &[("alpha", "0.1.1", "patch"), ("beta", "0.1.1", "patch")]);
 	assert_eq!(krate(&plan, "beta")["api_checked"], true);
 }
