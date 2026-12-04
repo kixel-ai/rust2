@@ -18,7 +18,7 @@ Decided 2026-12-02 (maintainer, /quest-import):
 
 ## Waiting
 
-- Maintainer (action): upgrade every host's mbx from 1.31.0 (Nix profile) to [v2.0.0](https://github.com/jdx/mr-boxington/releases/tag/v2.0.0) or later, which ships [jdx/mr-boxington#1076](https://github.com/jdx/mr-boxington/pull/1076); steps 2-3 route through the host's mbx, since the dev shell ships none. 2.0.0's breaking notes: under `CI`, workspace crates recompile once and some `target/` files become read-only hardlinks (`MBX_STORE_HARDLINK=0` restores copies). Verify with `mbx --version` on each host, then resume at step 2.
+- kixel-ai/dotfiles: hosts run mbx [v2.0.0](https://github.com/jdx/mr-boxington/releases/tag/v2.0.0) or later, which ships [jdx/mr-boxington#1076](https://github.com/jdx/mr-boxington/pull/1076); steps 2-3 route through the host's mbx, since the dev shell ships none. The fleet-wide bump (`nix/mbx.nix` with its runner, land-fixer and workflow pins) is in progress in dotfiles; hosts install it within the hour of its merge via `dotfiles-update`. Check `mbx --version` on each host, then resume at step 2.
 
 ## Closes
 
