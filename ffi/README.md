@@ -1054,6 +1054,13 @@ the rest cross encoded.
   starts never runs. Once cancelled, it ends unfinished, so a cancelled call reports the
   cancel even if the lambda returns. One that throws otherwise aborts. A poll borrowing
   one, as `Waiter.pollFuture` does, is a `suspend fun` taking it, whose future owns it.
+- A function **generic over its input future's output**, as `within` is, takes a
+  `suspend () -> T` and returns `T`: `suspend fun <T> within(polls: UInt, future: suspend
+  () -> T): T`. What the lambda returns, or what it throws, crosses Rust as a payload
+  holding a global reference, which Rust deletes from any thread if it never hands it back.
+  One handed back returns its value, or throws the very exception the lambda threw, with
+  its own stack trace; a payload of another producer aborts before Kotlin reads it. An
+  input whose output Rust only drops, as `both`'s `first`, is a `suspend () -> Any?`.
 - A **waker** is a `Waker`, which Rust may call from any thread. One Rust returns wakes
   through Rust, and the garbage collector drops it.
 - A function taking a **JNI env**, `&mut jni::Env`, exports to Kotlin alone, since no
