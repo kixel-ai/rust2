@@ -3460,6 +3460,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		let run = ran(Some(case));
 		assert!(run.ok, "{runtime}'s {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = ran(Some("payloads"));
+	assert!(payloads.ok, "{runtime}'s payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api().payloads),
+		"{runtime}'s payloads differ from the native ones"
+	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3477,6 +3484,15 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 			);
 		}
 	}
+}
+
+/// The lines of `payloads`, native Rust's, but the drop of each input: a promise JavaScript
+/// passes has no hook that says when Rust drops it.
+fn undropped(payloads: &str) -> String {
+	(payloads.lines())
+		.filter(|line| !line.starts_with("drop "))
+		.map(|line| format!("{line}\n"))
+		.collect()
 }
 
 /// `tests/api.ts`'s script on `runtime`, Node, Deno, or Bun, with `case`, from beside the
@@ -3806,6 +3822,11 @@ fn api_node() {
 		for case in NODE_CASES {
 			ran(Some(case), true);
 		}
+		assert_eq!(
+			ran(Some("payloads"), true).stdout,
+			undropped(&api().payloads),
+			"{runtime}'s payloads differ from the native ones"
+		);
 		for (case, message) in WEB_BROKEN {
 			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -4034,6 +4055,13 @@ fn api_react_native_host() {
 		let run = script(Some(case));
 		assert!(run.ok, "Hermes's {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = script(Some("payloads"));
+	assert!(payloads.ok, "Hermes's payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api.payloads),
+		"Hermes's payloads differ from the native ones"
+	);
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
 	let reload = hermes(&["--reload", "bundle.js"], "reload");
