@@ -340,3 +340,16 @@ On 2026-12-03, on the shared x86_64 Linux host, mbx 1.31.0.
   91.6 MB. A cold release build, moq's dependencies from mbx's local cache, took 540 s.
 - The benchmark copies each translator it builds out of its target directory, which mbx
   collected during one run here when its disk ran short, removing `rust2-ffi` mid-run.
+
+### The export's collection
+
+On 2026-12-03, on the same host, timing each step of the facade's compile after a body edit,
+with mbx's learned incremental already on: the export took 10.9 CPU s. The facade's own
+compile was about a third of its samples, collection 3.8 s of it, and checking moq-net
+and the crates above it most of the rest. Collection runs 9 passes, each from nothing: the
+walk reached 42 more types after the first, then 62, 73, 77, 79 and 81 in all, and the last
+two passes followed 52 and 53 objects no export returns. The first pass took 1.4 s, 0.65 s
+of it declaring the types and 0.57 s defining them; each later pass took 0.25 to 0.37 s,
+0.14 to 0.17 s inferring instances and 0.1 to 0.2 s defining. Rustc's trait solver was about
+a quarter of the facade's samples and rust2-ffi's own code another quarter, spread over many
+functions; `perf` records no call graphs on this host.

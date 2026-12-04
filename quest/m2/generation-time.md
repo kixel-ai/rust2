@@ -1,25 +1,27 @@
-# [L] Shorten C and TypeScript edit times
+# [L] Shorten the dev C edit time
 
 ## Goal
 
-Shorten the time from a Rust edit to a working C or TypeScript caller. Measure
-each route independently under the [performance plan](/quest/README.md#plan),
-aiming for 100× or a worthwhile gain with the remaining bottleneck measured.
+Shorten the time from a Rust edit to a working C caller of a dev build, under
+the [performance plan](/quest/README.md#plan), aiming for 100× or a worthwhile
+gain with the remaining bottleneck measured.
 
 ## Plan
 
 - **Dev C.** Once mbx gives moq's crates their own incremental state, a body
   edit took 11 to 21 CPU s to export and 11 to 24 to build the glue, each
   recompiling moq-net and every crate above it, since a body edit changes
-  moq-net's metadata. Profile API collection in the export, which the trait
-  solver dominates, and look for a glue build that relinks instead of
-  recompiling the dependents ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+  moq-net's metadata. The glue's recompiles wait on rustc relinking instead
+  ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
   [Steady-state timings](/bench/generation/README.md#incremental-checks-under-mbx-and-the-release-glue)
-- **Release C.** The glue crate's fat-LTO build took 367 s wall: 76 s optimizing
-  its own codegen unit, then 108 s optimizing and 133 s generating the merged
-  module, each on one thread. More codegen units in the glue did not shorten it.
-  Cutting it further changes the consumer's profile or what the glue exports.
-  [Release glue profile](/bench/generation/README.md#incremental-checks-under-mbx-and-the-release-glue)
+- **Collection.** Of a 10.9 CPU s export, collection took 3.8 s over 9 passes
+  that each start from nothing; after the first's 1.4 s, each repeats 0.25 to
+  0.37 s of inferring instances and defining types to reach a few more types or
+  leave out an orphan object. Carry the walk's reach, inferred instances and the
+  trait solver's answers across passes, or fold newly reached types into the
+  running pass, then measure against `--verify`'s clean exports. Most of the rest
+  is checking moq-net and the crates above it.
+  [Collection profile](/bench/generation/README.md#the-exports-collection)
 
 Use the [generation benchmark](/bench/generation/README.md) to compare warm
 output with clean output and each edited caller's result with native Rust.
