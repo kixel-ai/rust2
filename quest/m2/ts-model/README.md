@@ -45,7 +45,7 @@ Decided with the maintainer on 2026-10-27, from a census of the model's 22 publi
   the translator is specific to moq: dependencies follow general rules, and moq's own
   changes (to its `unsafe` and its address keys, dropping or binding `hashlink` and
   `slab`) are one research-tier quest in moq's tree,
-  [rs2ts-model-subset](https://github.com/moq-dev/moq/blob/main/quest/m4/rs2ts-model-subset.md).
+  [rs2ts-model-subset](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-model-subset.md).
 - A dependency containing `unsafe` translates when it uses only the `unsafe`
   [m3's unsafe policy](/quest/m3/README.md) translates; a common crate whose `unsafe` it
   does not is mapped into the runtime at its safe API, as hashbrown is. Decided with the
@@ -57,7 +57,9 @@ Decided with the maintainer on 2026-10-27, from a census of the model's 22 publi
 - The end-to-end work stays here: the model's roots, its differential harness, and the
   `frames.ts` workload. moq writes the binding files `model.toml` names, in its own tree.
 
-The census at the pin on 2026-11-29 (moq `860db61`): 47 refusals, all moq's, for its research quest.
+The census at the pin on 2026-12-04 (moq `16d03a8`): 47 refusals, all moq's, for its research quest.
+moq-net's auth now reads the wall clock through `kio::clock::wall`, outside the model's own
+clock module, so `model.toml` binds that too, as the rest of the clock.
 `Timestamp` alone refuses nothing, and the [model fixture](/ts/README.md#tests)'s harness
 runs it against native moq-net at the pin; each case it adds as a type translates. Every
 other root reaches the rest of the model: kio's `log.rs` casts pointers to bytes and back as its segments (4 refusals), and retires
@@ -94,6 +96,6 @@ Public API: the translator's output for moq-net's model.
 
 ## Waiting
 
-- moq-dev/moq: [rs2ts-model-subset](https://github.com/moq-dev/moq/blob/main/quest/m4/rs2ts-model-subset.md)
+- moq-dev/moq: [rs2ts-model-subset](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-model-subset.md)
   lands: moq rewrites kio's `log.rs` and its own `unsafe` in safe Rust, or drops them from the
-  model's path. moq defers it to its m4. Check by the model census at the pin.
+  model's path. moq defers it to its m5. Check by the model census at the pin.

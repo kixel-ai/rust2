@@ -142,7 +142,7 @@ macros:
 run *args:
     {{ if env("RUST2_STD", "") == "" { "unset RUST2_STD; " } else { "" } }}{{ exporter }} {{ args }}
 
-# Write surface/, each binding's API as its language renders it, from the api fixture's export and moq's stand-in's at the pinned moq revision: --check fails where a committed file differs instead, but for the api fixture's, which its test `api_surface` checks. The files are x86_64 Linux's exports, whose targets they name.
+# Write surface/ for the std packages, the api fixture and moq's stand-in at the pinned moq revision. --check compares the committed files, with api_surface checking the fixture. These exports name their x86_64 Linux targets.
 surface *flags: (moq-write "") (standin "" "web")
     #!/usr/bin/env bash
     set -euo pipefail
@@ -158,9 +158,13 @@ surface *flags: (moq-write "") (standin "" "web")
     # The api fixture's, from the export its tests make, which its test checks: written here.
     if [ "{{ flags }}" != --check ]; then UPDATE_EXPECT=1 {{ nextest }} api_surface; fi
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/surface/moq-web
-    python3 -I surface/surface.py {{ flags }} target/export/moq surface/moq
+    # The std packages every binding imports, whose declarations the bindings read.
+    rm -rf target/surface/std
+    {{ exporter }} --std target/surface/std
+    python3 -I surface/surface.py {{ flags }} target/surface/std surface/std
+    python3 -I surface/surface.py {{ flags }} --std target/surface/std target/export/moq surface/moq
     # Its other bindings are moq's on wasm32, which no one ships.
-    python3 -I surface/surface.py {{ flags }} target/surface/moq-web surface/moq-web web.d.ts
+    python3 -I surface/surface.py {{ flags }} --std target/surface/std target/surface/moq-web surface/moq-web web.d.ts
 
 # Census the stand-in facade into target/census/moq-ffi.md, from the pinned moq revision or a checkout.
 census checkout="": (standin checkout)
@@ -723,6 +727,19 @@ go-module dir main:
     cp {{ main }} "$dir/main.go"
     printf 'module moqtest\n\ngo 1.24\n\nrequire moq v0.0.0\n\nreplace moq => ./export\n' > "$dir/go.mod"
 
+# Install @rust2/std, as this rust2-ffi holds it, into <dir>'s node_modules as npm would, with a package.json beside it, through which Deno resolves it.
+[private]
+std-install dir:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    written=$(mktemp -d)
+    trap 'rm -rf "$written"' EXIT
+    {{ exporter }} --std "$written"
+    rm -rf {{ quote(dir) }}/node_modules/@rust2/std
+    mkdir -p {{ quote(dir) }}/node_modules/@rust2
+    cp -r "$written/web" {{ quote(dir) }}/node_modules/@rust2/std
+    [ -f {{ quote(dir) }}/package.json ] || printf '{ "type": "module", "private": true }\n' > {{ quote(dir) }}/package.json
+
 # Lay out target/bench-ts as the TypeScript benchmark beside target/export/moq-web's binding, as a caller imports it, and check it with tsc as api_web checks its script.
 [private]
 ts-program:
@@ -732,6 +749,7 @@ ts-program:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq-web/web "$dir/web"
+    {{ quote(just_executable()) }} std-install "$dir"
     cp moq/bench/export.ts moq/bench/browser.ts moq/bench/launch.ts "$dir/"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
@@ -772,6 +790,7 @@ node-program dir script:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq/node "$dir/node"
+    {{ quote(just_executable()) }} std-install "$dir"
     cp {{ script }} "$dir/main.ts"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
@@ -790,6 +809,7 @@ rn-program dir script:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r "$out/react-native" "$dir/react-native"
+    {{ quote(just_executable()) }} std-install "$dir"
     cp {{ script }} "$dir/main.ts"
     # What `load` reaches of React Native only where no host installed the module.
     printf '%s\n' 'export const TurboModuleRegistry = {' \
@@ -1009,6 +1029,7 @@ caller-size rounds="5" checkout="": (standin checkout "web")
     cp moq/bench/launch.ts "$dir/"
     cp moq/bench/caller/*.ts "$dir/caller/"
     cp -r target/export/moq-web/web "$dir/caller/web"
+    {{ quote(just_executable()) }} std-install "$dir"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
         '"allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "skipLibCheck": true, "types": []},' \
