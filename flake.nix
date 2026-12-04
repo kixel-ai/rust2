@@ -233,7 +233,8 @@
                 doCheck = false;
               };
           # The workspace release planner, on the repo's stable toolchain. It runs the
-          # caller's cargo, which matches the workspace it plans, and git from here if none.
+          # caller's cargo, which matches the workspace it plans, and git and
+          # cargo-semver-checks from here if none.
           rust2-release =
             (pkgs.makeRustPlatform {
               cargo = toolchain;
@@ -253,7 +254,8 @@
                 cargoLock.lockFile = ./release/Cargo.lock;
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-release --suffix PATH : ${pkgs.git}/bin
+                  wrapProgram $out/bin/rust2-release \
+                    --suffix PATH : ${pkgs.git}/bin:${pkgs.cargo-semver-checks}/bin
                 '';
                 # The tests build scratch workspaces with git and cargo: `just release test` runs them.
                 doCheck = false;
@@ -360,6 +362,8 @@
               gh
               cargo-nextest
               cargo-deny
+              # rust2-release's API checks run it.
+              cargo-semver-checks
               cargo-shear
               cargo-sort
               actionlint

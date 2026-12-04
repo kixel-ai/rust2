@@ -38,5 +38,4 @@ Tests: end-to-end integration tests against a local bare git remote plus mock Gi
 
 ## Required
 
-- [Shared-build cargo-semver-checks and external API-diff hook](/quest/m1/release/semver.md) - detects breaking changes and populates structured break diagnostics
 - [Manifest bumping, post-bump hooks, and resumable OIDC publishing](/quest/m1/release/bump-and-publish.md) - applies bumps, runs post-bump hooks, and publishes via OIDC

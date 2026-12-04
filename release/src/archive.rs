@@ -32,8 +32,15 @@ pub struct Baseline {
 
 /// The unpacked baselines, which live as long as this does.
 pub struct Baselines {
-	_scratch: tempfile::TempDir,
+	scratch: tempfile::TempDir,
 	pub crates: BTreeMap<String, Baseline>,
+}
+
+impl Baselines {
+	/// The synthetic workspace holding every unpacked archive.
+	pub fn root(&self) -> &Path {
+		self.scratch.path()
+	}
 }
 
 /// Fetch, verify, and unpack each `(name, entry)` under one synthetic workspace, and read
@@ -42,7 +49,7 @@ pub fn load(index: &Index, cache: &Path, published: &[(String, Entry)]) -> Resul
 	let scratch = tempfile::tempdir().context("creating a scratch directory")?;
 	if published.is_empty() {
 		return Ok(Baselines {
-			_scratch: scratch,
+			scratch,
 			crates: BTreeMap::new(),
 		});
 	}
@@ -100,7 +107,7 @@ pub fn load(index: &Index, cache: &Path, published: &[(String, Entry)]) -> Resul
 		files.keys().collect::<Vec<_>>()
 	);
 	Ok(Baselines {
-		_scratch: scratch,
+		scratch,
 		crates: baselines,
 	})
 }

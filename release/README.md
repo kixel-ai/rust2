@@ -1,9 +1,10 @@
 # rust2-release
 
 A release planner for Rust workspaces, replacing release-plz. `rust2-release plan` reads git
-history, crates.io's sparse index, and each crate's published `.crate`, and prints each publishable
-crate's next version and why. It never edits a manifest, runs a semver checker, or publishes; the
-bumper and publisher build on its plan ([epic](/quest/m1/release/README.md)).
+history, crates.io's sparse index, and each crate's published `.crate`, checks each changed
+library's API against the published one, and prints each publishable crate's next version and why.
+It never edits a manifest or publishes; the bumper and publisher build on its plan
+([epic](/quest/m1/release/README.md)).
 
 ```bash
 rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
@@ -64,6 +65,30 @@ layout with its own `config.json`. Planning never writes to the repository or it
   workspace crate it depends on, transitively, moves. A library whose requirements still accept its
   dependencies' next versions does not.
 
+- **API checks**: a publishable library that changed, or depends (transitively) on a workspace
+  crate taking an incompatible bump, is checked against its published baseline, and any break
+  floors it at an incompatible bump. The checks run on rustdoc JSON from one `cargo doc` per side:
+  the workspace's (`--locked`, into its target directory), and the unpacked archives', whose
+  members resolve each other through `[patch.crates-io]` (into
+  `<target-dir>/rust2-release/baseline-target`). Each baseline's JSON is cached in
+  `<target-dir>/rust2-release/rustdoc` by crate, version, `rustc -vV`, and feature set, so the
+  published side builds once per release. Both sides build with every feature, except that a crate
+  defining a private `_` feature builds alone with every other feature, so neither its own private
+  items nor feature unification with its siblings reach the API.
+  - `cargo-semver-checks` (on `PATH`; the dev shell and the Nix package provide it) runs on every
+    checked crate at once, as if the release were compatible, so each lint needing an incompatible
+    one is a break.
+  - **Features**, from each side's manifest, since rustdoc built with every feature cannot see
+    them: removing a public feature, or a public feature (`default` included) no longer enabling,
+    transitively, a public feature, `dep:` dependency, or dependency feature it did, is a break.
+  - **Public dependencies**: a dependency whose items the public API names (reachable from the
+    crate root through public items, their signatures, fields, variants, and non-blanket impls,
+    on either side) breaks callers when it moves to an incompatible version, even if every type
+    keeps its shape and path. A workspace dependency breaks the crate once its next version leaves
+    the crate's published requirement; another breaks it when its requirement moved to an
+    incompatible line. A type re-exported through an intermediate crate is attributed to the crate
+    defining it, so it counts only when that crate is a direct dependency.
+
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or
 incompatible jump over its published one; otherwise the release is patch-only. Prereleases are
@@ -81,9 +106,24 @@ groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] 
 post-bump = ["just", "rs", "cargo-nix"]
 # Gates a direct patch push and every publish.
 pre-release = ["quest", "check", "--release"]
-# An external semver checker.
+# An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 ```
+
+`check` runs once per plan from the workspace root, its stdin empty and its stderr passed through.
+It exits `0` whenever its analysis finished, breaks found included, and prints on stdout:
+
+```json
+[{"package": "moq-ffi", "bump": "major", "breaks": ["removed moq_session_close from the C API"]}]
+```
+
+`bump` is `none`, `patch`, `minor` (a compatible addition), or `major` (an incompatible change),
+and `breaks`, allowed only with `major`, lists what broke for the release notes. A `minor` or
+`patch` takes a patch, a `major` an incompatible bump. Any other exit, output that is not this
+JSON, or a package that is not a publishable workspace member fails the plan: a checker that exits
+nonzero on a break, as `just api-diff --deny` and `rust2-ffi --baseline` do, needs a mode or a
+wrapper that reports the break this way instead, so the break gates a Release PR rather than
+aborting the release.
 
 An unknown key, a group naming a crate that is not a published member or is in two groups, or a
 group whose members' manifests differ in `MAJOR.MINOR` is an error.
@@ -102,13 +142,19 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
     "manifest_changes": [],
     "requirement_updates": [],
     "recheck": false,
+    "api_checked": true,
+    "breaks": [],
     "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
   }]
 }
 ```
 
 `kind` is `none`, `patch`, `minor`, `major`, or `new` (never published: the manifest's version
-publishes as is). `requirement_updates` lists `{dependency, req, version}`. Each commit's `pr` is
+publishes as is). `requirement_updates` lists `{dependency, req, version}`. `api_checked` says the
+API checks ran on the crate, and `breaks` lists each break they or `check` found as
+`{source, id, message, items}`: `source` is `cargo-semver-checks` (with the lint's `id`, its
+title as `message`, and each `items` entry naming an item and its file and line, relative to the
+crate), `feature`, `public-dependency`, or `external`. Each commit's `pr` is
 the pull request its subject names as `(#N)`. Planning stays offline and credential-free, so it
 never reads a pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
