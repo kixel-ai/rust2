@@ -1107,7 +1107,7 @@ export type Meter = rt.Handle<"Meter">;
 export declare function default$(): Meter;
 export declare function add(self: Meter, n: rt.u64): rt.u64;
 export declare function count(self: Meter): rt.u64;
-export declare function countLater(self: Meter): rt.Call<rt.u64>;
+export declare function sumLater(self: Meter, other: Meter): rt.Call<rt.u64>;
 export declare function reset(self: Meter): void;
 export { default$ as default };
 

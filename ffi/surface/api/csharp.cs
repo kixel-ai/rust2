@@ -1843,7 +1843,7 @@ namespace Api {
 		public static Meter Default();
 		public ulong Add(ulong n);
 		public ulong Count();
-		public ValueTask<ulong> CountLater(CancellationToken cancellationToken = default);
+		public ValueTask<ulong> SumLater(Meter other, CancellationToken cancellationToken = default);
 		public void Reset();
 	}
 	public sealed unsafe partial class Meters : RustObject {

@@ -697,10 +697,11 @@ impl Meter {
 		self.0.load(std::sync::atomic::Ordering::Relaxed)
 	}
 
-	/// Reads the count after yielding.
-	pub async fn count_later(&self) -> u64 {
+	/// Sums both counts after yielding: a future holding two meters, which one lender may
+	/// have lent.
+	pub async fn sum_later(&self, other: &Meter) -> u64 {
 		yielded(0).await;
-		self.count()
+		self.count() + other.count()
 	}
 
 	/// Zeroes the count: through `&mut self`, which a lent handle refuses.
@@ -2697,7 +2698,7 @@ impl Tallies {
 		&self.first
 	}
 
-	/// Lends meters whose own views can be used by a `Send` future.
+	/// Lends meters, whose own lent meters a `Send` future may hold.
 	pub fn meters(&self) -> &Meters {
 		&self.meters
 	}

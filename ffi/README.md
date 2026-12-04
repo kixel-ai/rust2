@@ -394,8 +394,7 @@ in the [generation benchmark](../bench/generation/README.md).
   decides are initialized, as an `Option<u32>` in it does, is copied out instead, leaving
   its handle as it was. A
   value that is not `Sync` is shared on one thread at a time, and held exclusively by a
-  future, which may be polled on any thread. This also applies to every such lender of
-  a `Sync` view the future borrows. A borrow Rust would refuse at compile time,
+  future, which may be polled on any thread. A borrow Rust would refuse at compile time,
   or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
   and frees each buffer the caller handed it, as a call that ran would:
   a function whose handles can fail a check takes a trailing `std_status *status`,
@@ -465,8 +464,12 @@ in the [generation benchmark](../bench/generation/README.md).
   `value` Rust's write replaces, before any error raises.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
-  moved out, or freed, which Rust's borrow checker would refuse. Borrowing a lent handle
-  exclusively, or moving it out, fails with `STD_STATUS_LENT`, as Rust lent it.
+  moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
+  pins a lender that is not `Sync` instead, as its uses and futures may run on any thread:
+  any number of them share the pin, while borrowing the lender directly fails with
+  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
+  `STD_STATUS_BORROWED`. Borrowing a lent handle exclusively, or moving it out, fails with
+  `STD_STATUS_LENT`, as Rust lent it.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as

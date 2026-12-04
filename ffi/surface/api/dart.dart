@@ -1469,7 +1469,7 @@ final class Meter extends _Object {
 	factory Meter.default_();
 	U64 add(U64 n);
 	U64 count();
-	Cancelable<U64> countLater();
+	Cancelable<U64> sumLater(Meter other);
 	void reset();
 }
 final class Meters extends _Object {

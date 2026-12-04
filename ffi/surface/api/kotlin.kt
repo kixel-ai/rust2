@@ -1166,7 +1166,7 @@ class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun close()
 	@kotlin.jvm.JvmName("add") fun add(n: kotlin.ULong): kotlin.ULong
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.ULong
-	@kotlin.jvm.JvmName("countLater") suspend fun countLater(): kotlin.ULong
+	@kotlin.jvm.JvmName("sumLater") suspend fun sumLater(other: api.Meter): kotlin.ULong
 	fun reset()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Meter
