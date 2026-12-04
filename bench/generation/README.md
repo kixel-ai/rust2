@@ -299,3 +299,57 @@ On the same Linux host, an export after growing and then shortening a trailing c
 `moq-net/src/stats.rs` recorded the previous length, 125273 bytes for a 125229-byte file,
 before the change, and matched the clean export after it. In one round each, the repeated
 compile made that export about 17 CPU seconds slower than the stale one. [Reproduction and controls](https://github.com/kixel-ai/rust2/issues/1248)
+
+### Incremental checks under mbx, and the release glue
+
+On 2026-12-03, on the shared x86_64 Linux host, mbx 1.31.0.
+
+- **TypeScript.** mbx's Cargo shim forces `CARGO_INCREMENTAL=0` and keeps incremental state
+  itself, only for the compiles it caches, and rust2-ts runs every crate as cargo's
+  `RUSTC_WRAPPER`, which mbx does not cache. Its own `CARGO_INCREMENTAL=1` therefore did
+  nothing on a host with mbx: moq-net's incremental directory stayed empty and its self-profile
+  ran every `typeck` and `mir_borrowck` afresh after each edit. A check that wraps every crate
+  now also sets `MBX_INCREMENTAL=1` unless the caller did, which hands the choice back to
+  cargo ([`driver/src/cargo.rs`](../../driver/src/cargo.rs)). `--route ts --rounds 3 --verify`
+  before, at loads of 23 to 37, and after, at 10 to 18, medians:
+
+  | edit | translate CPU before → after | translate wall before → after | total wall before → after |
+  |---|---|---|---|
+  | body | 9.24 → 4.43 | 10.96 → 3.73 | 11.66 → 4.44 |
+  | sig | 13.05 → 5.17 | 20.79 → 4.00 | 22.73 → 4.75 |
+
+  A self-profile of moq-net's compile after a signature edit, after the change: lowering took
+  0.76 s, 0.49 s of it rust2-ts's own work. Macro expansion, HIR lowering, name resolution
+  and metadata, which rustc's incremental compilation does not skip, took about 1.6 s, and
+  loading and saving the dependency graph 0.3 s. `tsc` and Node take under a second.
+- **The dev C route.** mbx gives a crate outside the consumer's workspace its own incremental
+  state after three consecutive misses with changed sources, so a benchmark round's first
+  edits compile moq-net and its dependents from nothing in both the export's check and the
+  glue build. One `--route ffi-dev` round, at loads of 7 to 44, took 29.9 CPU s to export and
+  51.2 to build after the body edit. Once mbx had switched, both stages counted seven and nine
+  `incremental` compiles, and four edits in a row took 11 to 21 CPU s to export and 11 to 24
+  to build. Handing incremental compilation to cargo in the export's check, with
+  `MBX_INCREMENTAL=1` and `CARGO_PROFILE_RELEASE_INCREMENTAL=true`, turned mbx's switch off
+  and cargo's never on, and the export took 27 to 35 CPU s. The glue build still recompiles
+  moq-net and every crate above it, as above.
+- **The release glue.** A self-profile of the glue crate's fat-LTO build, the last crate every
+  edit recompiles: 76 s optimizing its own codegen unit,
+  108 s optimizing the merged module and 133 s generating its code, each on one thread, for
+  367 s wall and 340 CPU s. The glue with 16 codegen units took 397 s wall and 351 CPU s, as
+  fat LTO still optimizes and generates one merged module, and grew `libmoq.a` from 87.5 to
+  91.6 MB. A cold release build, moq's dependencies from mbx's local cache, took 540 s.
+- The benchmark copies each translator it builds out of its target directory, which mbx
+  collected during one run here when its disk ran short, removing `rust2-ffi` mid-run.
+
+### The export's collection
+
+On 2026-12-03, on the same host, timing each step of the facade's compile after a body edit,
+with mbx's learned incremental already on: the export took 10.9 CPU s. The facade's own
+compile was about a third of its samples, collection 3.8 s of it, and checking moq-net
+and the crates above it most of the rest. Collection runs 9 passes, each from nothing: the
+walk reached 42 more types after the first, then 62, 73, 77, 79 and 81 in all, and the last
+two passes followed 52 and 53 objects no export returns. The first pass took 1.4 s, 0.65 s
+of it declaring the types and 0.57 s defining them; each later pass took 0.25 to 0.37 s,
+0.14 to 0.17 s inferring instances and 0.1 to 0.2 s defining. Rustc's trait solver was about
+a quarter of the facade's samples and rust2-ffi's own code another quarter, spread over many
+functions; `perf` records no call graphs on this host.

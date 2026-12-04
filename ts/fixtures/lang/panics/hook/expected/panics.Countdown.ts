@@ -10,7 +10,7 @@ export interface Countdown {
 export function poll$Future(self: Countdown, cx: rs.Context): rs.Poll<rs.u8> {
 	if (!(self._0 === 0)) {
 		const _7: Countdown = self;
-		_7._0 = rs.u8Sub(_7._0, 1, { file: "fixtures/lang/panics/src/panics.rs", line: 227, col: 9 });
+		_7._0 = rs.u8Sub(_7._0, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 227, col: 9 });
 		cx.wakeByRef();
 		return rs.Pending;
 	}

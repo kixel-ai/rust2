@@ -235,7 +235,7 @@ pub struct Streams {
 
 /// Census and export every crate of the corpus, or of `CORPUS_SHARD`'s `i/n`, the `i`th of
 /// `n` slices, or those `CORPUS_CRATES` names, and build each binding, writing the report
-/// to `target/tmp/corpus/report.md`, or a shard's to `target/tmp/corpus-<i>-of-<n>/report.md`.
+/// to `target/tmp/rust2-ffi/corpus/report.md`, or a shard's to `target/tmp/rust2-ffi/corpus-<i>-of-<n>/report.md`.
 #[test]
 #[ignore = "the nightly's: every crate of the corpus, just ffi corpus"]
 fn nightly() {
