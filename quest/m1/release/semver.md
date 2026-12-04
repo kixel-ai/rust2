@@ -8,7 +8,7 @@ Non-goals: building language-specific parsers for TypeScript, Python, Swift, Kot
 
 ## Plan
 
-Builds on [the deterministic planner](/quest/m1/release/planner.md) for [rust2-release](/quest/m1/release/README.md):
+Builds on [the deterministic planner](/release/README.md) for [rust2-release](/quest/m1/release/README.md):
 
 - **Skip unchanged crates first:** only run rustdoc and semver checks on publishable library crates that either have a packaged source change since their published baseline OR depend (directly or transitively) on a workspace crate taking a breaking bump (to catch re-exported type breaks). Binary-only and unpublished crates are skipped.
 - **One shared rustdoc build per side (matching `moq`'s `sh/api-diff/run.sh` speedup):**
@@ -26,7 +26,3 @@ Builds on [the deterministic planner](/quest/m1/release/planner.md) for [rust2-r
   - Because existing checkers such as `moq`'s `just api-diff --deny` (Markdown + nonzero exit on break) and `rust2-ffi --baseline` (compiler errors + nonzero exit on break) exit nonzero on breaks, document and test a thin adapter / `--json` mode contract so detected breaks flow cleanly into `plan --json` and open a gated breaking Release PR instead of aborting the release workflow.
 
 Tests: fixture workspace tests covering (1) additive vs breaking public Rust API change detection, (2) removing a feature from `[features].default` (such as `moq-auth`'s `client` feature) caught as a breaking change despite `--all-features` rustdoc builds, (3) incompatible upgrade of a publicly exposed dependency (`0.1 -> 0.2`) with identical type shapes caught as a breaking change on the dependent crate vs internal-only dependency upgrade (patch only), (4) private `_`-feature isolation, (5) baseline rustdoc cache reuse on repeated runs, (6) exit-0 external checker JSON adapter integration (including detected breaks opening a gated plan rather than aborting) and nonzero/malformed-output refusal, and (7) measured wall-time benchmark running `rust2-release plan` against `moq-dev/moq` compared to `release-plz` recorded in the PR.
-
-## Required
-
-- [Workspace change detection, shared-minor version groups, and deterministic plan](/quest/m1/release/planner.md) - provides the workspace graph, change detection, group solver, and JSON plan schema

@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh release driver kla]
+        modules: [ffi, ts, lint quest sh package release driver kla]
 
     steps:
       - name: Checkout
