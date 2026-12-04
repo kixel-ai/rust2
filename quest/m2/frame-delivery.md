@@ -26,7 +26,7 @@ the shape the coordinator picked under afk:
 - ✅ The batch write borrows a slice or an iterator of frames (rejected:
   `write_batch(Vec<(Timestamp, Bytes)>)`).
 - ✅ Kept from the earlier pick: a short read that returns once one frame is ready; each
-  frame carries its `Timestamp`, payload, and `arrived` instant; and the
+  frame carries its `Timestamp`, payload, and `created` instant; and the
   whole batch is checked before any frame publishes, so a frame the track refuses, such as a
   mismatched timestamp, fails the call with the group unchanged, and only what fails the
   group frame at a time too (too large for the cache, or held differently by another copy)
@@ -45,13 +45,12 @@ Decided the same day by the maintainer
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7260737043)): the batch
 carries moq's own `Frame`, not tuples, and if `Frame` crossing as a handle costs the
 measured gain, the exporter fixes that (rejected: `(Timestamp, Bytes, Instant)` and
-`(Timestamp, Bytes)` tuples). At the pin `1aa86d5e6` it does: `Frame`'s private `arrived`
-makes it neither a record, whose fields are all `pub`, nor an opaque value, which is `Copy`,
-so it is an object, a handle a frame. moq has since renamed it `created` and made it `pub`
-([moq-dev/moq#9967](https://github.com/moq-dev/moq/pull/9967),
-[moq-dev/moq#10034](https://github.com/moq-dev/moq/pull/10034);
-[maintainer](https://github.com/kixel-ai/rust2/pull/1133#issuecomment-7287067908)), so
-[refreshing the pin](/quest/m2/ffi-moq-pin.md) makes `Frame` a record. The API:
+`(Timestamp, Bytes)` tuples). At `1aa86d5e6`, the private `arrived` field required a
+handle per frame. moq renamed it `created` and made it public, so the current pin
+exports `Frame` as a record. [Timestamp rename](https://github.com/moq-dev/moq/pull/9967)
+[Public field](https://github.com/moq-dev/moq/pull/10034)
+
+The maintainer chose the following signatures.
 
 ```rust
 impl group::Consumer {
@@ -72,8 +71,7 @@ empty.
 `write_batch` stamps each frame's `created` with the clock as it enters the group, as
 `write_frame` stamps the frame it makes, whatever the caller's `Frame` held.
 
-Once moq has them at the pin, with `Frame` a record there, and rust2-ffi exports the
-`&mut Vec`:
+Once moq has them at the pin and rust2-ffi exports the `&mut Vec<Frame>`:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
   `read_batch` and the binding's read of the reused `Vec`'s frames together, at 100 B,
@@ -104,13 +102,8 @@ already pays and a batch amortizes.
 
 ## Waiting
 
-- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; moq tracks it as [`quest/m3/group-batch-frames.md`](https://github.com/moq-dev/moq/blob/main/quest/m3/group-batch-frames.md); check that `ffi/justfile`'s `moq_rev` reaches a moq whose `rs/moq-net/src/model/group.rs` has them public.
+- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; moq tracks it as [`quest/m3/group-batch-frames.md`](https://github.com/moq-dev/moq/blob/main/quest/m3/group-batch-frames.md). Neither is public at `ad55afde`. Check both in `rs/moq-net/src/model/group.rs` at `ffi/justfile`'s `moq_rev`.
 
 ## Required
 
-- [Refresh the moq pin](/quest/m2/ffi-moq-pin.md) - the pinned Frame exposes its created field and crosses as a record
 - [Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle](/quest/m1/ffi-rs/mut-containers.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
-
-## Related
-
-- [A struct with private fields by value](/quest/m2/private-field-value.md) - parked until a consumer's struct has a private field; moq's `Frame` needs it only while `created` is private

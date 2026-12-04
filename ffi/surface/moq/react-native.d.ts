@@ -2,14 +2,11 @@
 import * as rt from "./rt.ts";
 import type { OriginRouteInfo } from "./OriginRouteInfo.ts";
 import type { Path } from "./Path.ts";
-import type { Pattern } from "./Pattern.ts";
 export type AnnounceAnnounce = rt.Handle<"AnnounceAnnounce">;
 export declare function debug(self: AnnounceAnnounce): string;
 export declare function clone(self: AnnounceAnnounce): AnnounceAnnounce;
 export declare function prefixGet(self: AnnounceAnnounce): Path;
 export declare function prefixSet(self: AnnounceAnnounce, value: Path): void;
-export declare function capturesGet(self: AnnounceAnnounce): Pattern[] | undefined;
-export declare function capturesSet(self: AnnounceAnnounce, value: Pattern[] | undefined): void;
 export declare function routeGet(self: AnnounceAnnounce): OriginRouteInfo;
 export declare function routeSet(self: AnnounceAnnounce, value: OriginRouteInfo): void;
 
@@ -47,19 +44,19 @@ export declare function answered(self: AuthCredential): rt.Call<rt.Result<undefi
 
 // AuthGrant.ts
 import * as rt from "./rt.ts";
-import type { ClockInstant } from "./ClockInstant.ts";
-import type { Patterns } from "./Patterns.ts";
+import type { ClockWall } from "./ClockWall.ts";
+import type { Prefixes } from "./Prefixes.ts";
 export type AuthGrant = rt.Handle<"AuthGrant">;
 export declare function debug(self: AuthGrant): string;
 export declare function clone(self: AuthGrant): AuthGrant;
 export declare function eq(a: AuthGrant, b: AuthGrant): boolean;
 export declare function default$(): AuthGrant;
-export declare function publishGet(self: AuthGrant): Patterns;
-export declare function publishSet(self: AuthGrant, value: Patterns): void;
-export declare function subscribeGet(self: AuthGrant): Patterns;
-export declare function subscribeSet(self: AuthGrant, value: Patterns): void;
-export declare function expiresGet(self: AuthGrant): ClockInstant | undefined;
-export declare function expiresSet(self: AuthGrant, value: ClockInstant | undefined): void;
+export declare function publishGet(self: AuthGrant): Prefixes;
+export declare function publishSet(self: AuthGrant, value: Prefixes): void;
+export declare function subscribeGet(self: AuthGrant): Prefixes;
+export declare function subscribeSet(self: AuthGrant, value: Prefixes): void;
+export declare function expiresGet(self: AuthGrant): ClockWall | undefined;
+export declare function expiresSet(self: AuthGrant, value: ClockWall | undefined): void;
 export declare function all(): AuthGrant;
 export { default$ as default };
 
@@ -283,12 +280,14 @@ import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { BroadcastTracks } from "./BroadcastTracks.ts";
 import type { DatagramConsumer } from "./DatagramConsumer.ts";
 import type { Error_ } from "./Error_.ts";
+import type { MetaConsumer } from "./MetaConsumer.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
 export type BroadcastConsumer = rt.Handle<"BroadcastConsumer">;
 export declare function clone(self: BroadcastConsumer): BroadcastConsumer;
 export declare function tracks(self: BroadcastConsumer): rt.Result<BroadcastTracks, Error_>;
 export declare function info(self: BroadcastConsumer): BroadcastInfo;
 export declare function track(self: BroadcastConsumer, name: string): rt.Result<TrackConsumer, Error_>;
+export declare function meta(self: BroadcastConsumer, name: string): rt.Result<MetaConsumer, Error_>;
 export declare function datagrams(self: BroadcastConsumer, name: string): rt.Result<DatagramConsumer, Error_>;
 export declare function isClosed(self: BroadcastConsumer): boolean;
 export declare function closed(self: BroadcastConsumer): rt.Call<void>;
@@ -314,7 +313,7 @@ export declare function wantedChanged(self: BroadcastDemand): rt.Call<rt.Result<
 import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { CachePool } from "./CachePool.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { Path } from "./Path.ts";
 export type BroadcastInfo = rt.Handle<"BroadcastInfo">;
 export declare function debug(self: BroadcastInfo): string;
@@ -326,8 +325,8 @@ export declare function cacheDurationGet(self: BroadcastInfo): rt.Duration | und
 export declare function cacheDurationSet(self: BroadcastInfo, value: rt.Duration | undefined): void;
 export declare function pathGet(self: BroadcastInfo): Path;
 export declare function pathSet(self: BroadcastInfo, value: Path): void;
-export declare function instanceGet(self: BroadcastInfo): Instance | undefined;
-export declare function instanceSet(self: BroadcastInfo, value: Instance | undefined): void;
+export declare function identityGet(self: BroadcastInfo): Identity | undefined;
+export declare function identitySet(self: BroadcastInfo, value: Identity | undefined): void;
 export declare function new$(): BroadcastInfo;
 export declare function produce(self: BroadcastInfo): BroadcastProducer;
 export { default$ as default, new$ as new };
@@ -360,7 +359,6 @@ import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { BroadcastRequests } from "./BroadcastRequests.ts";
 import type { DatagramInfo } from "./DatagramInfo.ts";
 import type { DatagramProducer } from "./DatagramProducer.ts";
-import type { Error_ } from "./Error_.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequest } from "./TrackRequest.ts";
@@ -369,11 +367,11 @@ export declare function clone(self: BroadcastProducer): BroadcastProducer;
 export declare function new$(info: BroadcastInfo): BroadcastProducer;
 export declare function info(self: BroadcastProducer): BroadcastInfo;
 export declare function demand(self: BroadcastProducer): BroadcastDemand;
-export declare function createTrack(self: BroadcastProducer, name: string, info: TrackInfo | undefined): rt.Result<TrackProducer, Error_>;
-export declare function createDatagrams(self: BroadcastProducer, name: string, info: DatagramInfo): rt.Result<DatagramProducer, Error_>;
-export declare function reserveTrack(self: BroadcastProducer, name: string): rt.Result<TrackRequest, Error_>;
-export declare function reserveUnlistedTrack(self: BroadcastProducer, name: string): rt.Result<TrackRequest, Error_>;
-export declare function uniqueTrack(self: BroadcastProducer, suffix: string, info: TrackInfo | undefined): rt.Result<TrackProducer, Error_>;
+export declare function createTrack(self: BroadcastProducer, name: string, info: TrackInfo | undefined): TrackProducer | undefined;
+export declare function createDatagrams(self: BroadcastProducer, name: string, info: DatagramInfo): DatagramProducer | undefined;
+export declare function reserveTrack(self: BroadcastProducer, name: string): TrackRequest | undefined;
+export declare function reserveUnlistedTrack(self: BroadcastProducer, name: string): TrackRequest | undefined;
+export declare function uniqueTrack(self: BroadcastProducer, suffix: string, info: TrackInfo | undefined): TrackProducer;
 export declare function uniqueName(self: BroadcastProducer, suffix: string): string;
 export declare function requests(self: BroadcastProducer): BroadcastRequests;
 export declare function consume(self: BroadcastProducer): BroadcastConsumer;
@@ -439,6 +437,7 @@ export declare function new$(config: CacheConfig): CachePool;
 export declare function unbounded(): CachePool;
 export declare function capacity(self: CachePool): rt.u64 | undefined;
 export declare function used(self: CachePool): rt.u64;
+export declare function pinned(self: CachePool): rt.u64;
 export declare function resize(self: CachePool, capacity: rt.u64 | undefined): void;
 export declare function expiry(self: CachePool): rt.Duration | undefined;
 export declare function poll(self: CachePool, now: ClockInstant, waiter: Waiter): ClockInstant | undefined;
@@ -464,7 +463,6 @@ import type { Error_ } from "./Error_.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
 import type { OriginCost } from "./OriginCost.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
-import type { QmuxSession } from "./QmuxSession.ts";
 import type { Session } from "./Session.ts";
 import type { SessionLimits } from "./SessionLimits.ts";
 import type { SetupToken } from "./SetupToken.ts";
@@ -491,8 +489,7 @@ export declare function withAuth(self: Client, auth: AuthHandle): Client;
 export declare function withImplementation(self: Client, implementation: string): Client;
 export declare function withCost(self: Client, cost: OriginCost): Client;
 export declare function withPeerNode(self: Client, node: rt.u64): Client;
-export declare function connectMemorySession(self: Client, now: ClockInstant, session: TransportMemorySession): rt.Call<rt.Result<[Session, Driver], Error_>>;
-export declare function connectQmuxSession(self: Client, now: ClockInstant, session: QmuxSession): rt.Call<rt.Result<[Session, Driver], Error_>>;
+export declare function connectSession(self: Client, now: ClockInstant, session: TransportMemorySession): rt.Call<rt.Result<[Session, Driver], Error_>>;
 export { default$ as default, new$ as new };
 
 // ClockClock.ts
@@ -506,6 +503,7 @@ export declare function eq(a: ClockClock, b: ClockClock): boolean;
 export declare function current(): ClockClock;
 export declare function now(self: ClockClock): ClockInstant;
 export declare function wall(self: ClockClock): ClockWall;
+export declare function suspended(self: ClockClock): rt.Duration;
 
 // ClockDeadline.ts
 import * as rt from "./rt.ts";
@@ -590,8 +588,11 @@ export declare function WALL_START(): ClockWall;
 export declare function new$(): ClockManual;
 export declare function now(self: ClockManual): ClockInstant;
 export declare function wall(self: ClockManual): ClockWall;
+export declare function suspended(self: ClockManual): rt.Duration;
 export declare function advance(self: ClockManual, duration: rt.Duration): void;
 export declare function stepWall(self: ClockManual, wall: ClockWall): void;
+export declare function setDrift(self: ClockManual, ppm: number): void;
+export declare function suspend(self: ClockManual, duration: rt.Duration): void;
 export { default$ as default, new$ as new };
 
 // ClockMissedTickBehavior.ts
@@ -613,7 +614,7 @@ export declare function hash(self: ClockWall): rt.u64;
 export declare function partialCmp(a: ClockWall, b: ClockWall): number | undefined;
 export declare function cmp(a: ClockWall, b: ClockWall): number;
 export declare function UNIX_EPOCH(): ClockWall;
-export declare function MOQ_EPOCH(): ClockWall;
+export declare function fromUnixSecs(secs: rt.u64): ClockWall;
 export declare function now(): ClockWall;
 export declare function checkedDurationSince(self: ClockWall, earlier: ClockWall): rt.Duration | undefined;
 export declare function saturatingDurationSince(self: ClockWall, earlier: ClockWall): rt.Duration;
@@ -660,12 +661,13 @@ export declare function setPriority(self: DatagramConsumer, priority: number): v
 import * as rt from "./rt.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type DatagramDatagram = {
-    sequence: rt.u64;
     timestamp: Timestamp;
     payload: Uint8Array;
 };
 export declare function debug(self: DatagramDatagram): string;
 export declare function eq(a: DatagramDatagram, b: DatagramDatagram): boolean;
+export declare function new$(timestamp: Timestamp, payload: Uint8Array | rt.Bytes): DatagramDatagram;
+export { new$ as new };
 
 // DatagramInfo.ts
 import * as rt from "./rt.ts";
@@ -692,13 +694,11 @@ import type { DatagramConsumer } from "./DatagramConsumer.ts";
 import type { DatagramDatagram } from "./DatagramDatagram.ts";
 import type { DatagramInfo } from "./DatagramInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { Timestamp } from "./Timestamp.ts";
 export type DatagramProducer = rt.Handle<"DatagramProducer">;
 export declare function clone(self: DatagramProducer): DatagramProducer;
 export declare function name(self: DatagramProducer): string;
 export declare function info(self: DatagramProducer): DatagramInfo;
-export declare function append(self: DatagramProducer, timestamp: Timestamp, payload: Uint8Array | rt.Bytes): rt.Result<rt.u64, Error_>;
-export declare function insert(self: DatagramProducer, datagram: DatagramDatagram): rt.Result<undefined, Error_>;
+export declare function write(self: DatagramProducer, datagram: DatagramDatagram): rt.Result<undefined, Error_>;
 export declare function consume(self: DatagramProducer): DatagramConsumer;
 export declare function finish(self: DatagramProducer): void;
 export declare function abort(self: DatagramProducer, err: Error_): void;
@@ -768,15 +768,13 @@ export declare function timestampGet(self: FrameConsumer): Timestamp;
 import * as rt from "./rt.ts";
 import type { ClockInstant } from "./ClockInstant.ts";
 import type { Timestamp } from "./Timestamp.ts";
-export type FrameFrame = rt.Handle<"FrameFrame">;
+export type FrameFrame = {
+    timestamp: Timestamp;
+    payload: Uint8Array;
+    created: ClockInstant;
+};
 export declare function debug(self: FrameFrame): string;
-export declare function clone(self: FrameFrame): FrameFrame;
-export declare function timestampGet(self: FrameFrame): Timestamp;
-export declare function timestampSet(self: FrameFrame, value: Timestamp): void;
-export declare function payloadGet(self: FrameFrame): rt.Bytes;
-export declare function payloadSet(self: FrameFrame, value: Uint8Array | rt.Bytes): void;
 export declare function new$(timestamp: Timestamp, payload: Uint8Array | rt.Bytes): FrameFrame;
-export declare function arrived(self: FrameFrame): ClockInstant;
 export { new$ as new };
 
 // FrameInfo.ts
@@ -798,7 +796,7 @@ export declare function group(self: FrameProducer): GroupProducer;
 export declare function remaining(self: FrameProducer): rt.u64;
 export declare function write(self: FrameProducer, chunk: Uint8Array | rt.Bytes): rt.Result<undefined, Error_>;
 export declare function finish(self: FrameProducer): rt.Result<GroupProducer, Error_>;
-export declare function abort(self: FrameProducer, err: Error_): rt.Result<undefined, Error_>;
+export declare function abort(self: FrameProducer): void;
 export declare function sizeGet(self: FrameProducer): rt.u64;
 export declare function timestampGet(self: FrameProducer): Timestamp;
 
@@ -834,7 +832,7 @@ import type { Timescale } from "./Timescale.ts";
 export type GroupConsumer = rt.Handle<"GroupConsumer">;
 export declare function clone(self: GroupConsumer): GroupConsumer;
 export declare function timescale(self: GroupConsumer): Timescale | undefined;
-export declare function arrived(self: GroupConsumer): ClockInstant;
+export declare function created(self: GroupConsumer): ClockInstant;
 export declare function index(self: GroupConsumer): rt.u64;
 export declare function withRange(self: GroupConsumer, frames: {
     start: {
@@ -882,18 +880,13 @@ export declare function clone(self: GroupFetch): GroupFetch;
 export declare function default$(): GroupFetch;
 export declare function priorityGet(self: GroupFetch): number;
 export declare function prioritySet(self: GroupFetch, value: number): void;
-export declare function maxDelayGet(self: GroupFetch): rt.Duration | undefined;
-export declare function maxDelaySet(self: GroupFetch, value: rt.Duration | undefined): void;
 export declare function withPriority(self: GroupFetch, priority: number): GroupFetch;
-export declare function withMaxDelay(self: GroupFetch, maxDelay: rt.Duration): GroupFetch;
 export { default$ as default };
 
 // GroupFinished.ts
 import * as rt from "./rt.ts";
-import type { Error_ } from "./Error_.ts";
 import type { GroupConsumer } from "./GroupConsumer.ts";
 export type GroupFinished = rt.Handle<"GroupFinished">;
-export declare function abort(self: GroupFinished, err: Error_): rt.Result<undefined, Error_>;
 export declare function frameCount(self: GroupFinished): rt.u64;
 export declare function consume(self: GroupFinished): GroupConsumer;
 export declare function startGet(self: GroupFinished): rt.u64;
@@ -912,6 +905,7 @@ export declare function cmp(a: GroupInfo, b: GroupInfo): number;
 // GroupProducer.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
 import type { FrameInfo } from "./FrameInfo.ts";
 import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupConsumer } from "./GroupConsumer.ts";
@@ -921,14 +915,15 @@ import type { Timescale } from "./Timescale.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type GroupProducer = rt.Handle<"GroupProducer">;
 export declare function timescale(self: GroupProducer): Timescale | undefined;
-export declare function startAt(self: GroupProducer, index: rt.u64): rt.Result<undefined, Error_>;
-export declare function writeFrame(self: GroupProducer, timestamp: Timestamp, data: Uint8Array | rt.Bytes): rt.Result<undefined, Error_>;
+export declare function writeFrame(self: GroupProducer, frame: FrameFrame): rt.Result<undefined, Error_>;
 export declare function createFrame(self: GroupProducer, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finishAt(self: GroupProducer, end: rt.u64): rt.Result<GroupFinished, Error_>;
 export declare function finish(self: GroupProducer): rt.Result<GroupFinished, Error_>;
-export declare function abort(self: GroupProducer, err: Error_): rt.Result<undefined, Error_>;
+export declare function abort(self: GroupProducer): void;
+export declare function skip(self: GroupProducer): void;
 export declare function ready(self: GroupProducer, frame: FrameInfo): rt.Call<void>;
 export declare function frameCount(self: GroupProducer): rt.u64;
+export declare function latest(self: GroupProducer): Timestamp | undefined;
 export declare function consume(self: GroupProducer): GroupConsumer;
 export declare function closed(self: GroupProducer): rt.Call<rt.Result<undefined, Error_>>;
 export declare function demand(self: GroupProducer): GroupDemand;
@@ -1050,7 +1045,6 @@ import * as rt from "./rt.ts";
 import type { HangCatalogAudioCodec } from "./HangCatalogAudioCodec.ts";
 import type { HangCatalogAudioLayout } from "./HangCatalogAudioLayout.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
-import type { Instance } from "./Instance.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type HangCatalogAudioConfig = rt.Handle<"HangCatalogAudioConfig">;
 export declare function debug(self: HangCatalogAudioConfig): string;
@@ -1060,8 +1054,6 @@ export declare function broadcastGet(self: HangCatalogAudioConfig): PathRelative
 export declare function broadcastSet(self: HangCatalogAudioConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: HangCatalogAudioConfig): string | undefined;
 export declare function trackSet(self: HangCatalogAudioConfig, value: string | undefined): void;
-export declare function instanceGet(self: HangCatalogAudioConfig): Instance | undefined;
-export declare function instanceSet(self: HangCatalogAudioConfig, value: Instance | undefined): void;
 export declare function labelGet(self: HangCatalogAudioConfig): string | undefined;
 export declare function labelSet(self: HangCatalogAudioConfig, value: string | undefined): void;
 export declare function codecGet(self: HangCatalogAudioConfig): HangCatalogAudioCodec;
@@ -1142,7 +1134,6 @@ export { default$ as default };
 // HangCatalogBinaryConfig.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogMode } from "./HangCatalogMode.ts";
-import type { Instance } from "./Instance.ts";
 import type { Json } from "./Json.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type HangCatalogBinaryConfig = rt.Handle<"HangCatalogBinaryConfig">;
@@ -1153,8 +1144,6 @@ export declare function broadcastGet(self: HangCatalogBinaryConfig): PathRelativ
 export declare function broadcastSet(self: HangCatalogBinaryConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: HangCatalogBinaryConfig): string | undefined;
 export declare function trackSet(self: HangCatalogBinaryConfig, value: string | undefined): void;
-export declare function instanceGet(self: HangCatalogBinaryConfig): Instance | undefined;
-export declare function instanceSet(self: HangCatalogBinaryConfig, value: Instance | undefined): void;
 export declare function modeGet(self: HangCatalogBinaryConfig): HangCatalogMode;
 export declare function modeSet(self: HangCatalogBinaryConfig, value: HangCatalogMode): void;
 export declare function mimeGet(self: HangCatalogBinaryConfig): string | undefined;
@@ -1187,9 +1176,8 @@ import type { Timestamp } from "./Timestamp.ts";
 export type HangCatalogClock = rt.Opaque<"HangCatalogClock">;
 export declare function debug(self: HangCatalogClock): string;
 export declare function eq(a: HangCatalogClock, b: HangCatalogClock): boolean;
-export declare function wallGet(self: HangCatalogClock): Timestamp;
-export declare function wallSet(self: HangCatalogClock, value: Timestamp): HangCatalogClock;
 export declare function new$(wall: Timestamp): rt.Result<HangCatalogClock, HangError>;
+export declare function wall(self: HangCatalogClock): Timestamp;
 export declare function wallClock(self: HangCatalogClock, pts: Timestamp): rt.Result<ClockWall, HangError>;
 export { new$ as new };
 
@@ -1226,8 +1214,10 @@ import * as rt from "./rt.ts";
 import type { HangError } from "./HangError.ts";
 import type { MoqJsonTimedCatalog } from "./MoqJsonTimedCatalog.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
 export type HangCatalogConsumer = rt.Handle<"HangCatalogConsumer">;
 export declare function new$(track: TrackConsumer, delay: rt.Duration): HangCatalogConsumer;
+export declare function pollInfo(self: HangCatalogConsumer): rt.Call<rt.Result<TrackInfo, HangError>>;
 export declare function pollNext(self: HangCatalogConsumer): rt.Call<rt.Result<MoqJsonTimedCatalog | undefined, HangError>>;
 export { new$ as new };
 
@@ -1319,57 +1309,6 @@ export declare function toVec(self: HangCatalogExt): rt.Result<rt.Bytes, HangErr
 export declare function toWriter(self: HangCatalogExt, writer: Uint8Array | rt.Bytes): rt.Result<undefined, HangError>;
 export { default$ as default };
 
-// HangCatalogExtra.ts
-import * as rt from "./rt.ts";
-import type { HangCatalog } from "./HangCatalog.ts";
-import type { HangCatalogAudio } from "./HangCatalogAudio.ts";
-import type { HangCatalogBinary } from "./HangCatalogBinary.ts";
-import type { HangCatalogEcho } from "./HangCatalogEcho.ts";
-import type { HangCatalogInclude } from "./HangCatalogInclude.ts";
-import type { HangCatalogJson } from "./HangCatalogJson.ts";
-import type { HangCatalogSkipped } from "./HangCatalogSkipped.ts";
-import type { HangCatalogStats } from "./HangCatalogStats.ts";
-import type { HangCatalogText } from "./HangCatalogText.ts";
-import type { HangCatalogTimeline } from "./HangCatalogTimeline.ts";
-import type { HangCatalogVideo } from "./HangCatalogVideo.ts";
-import type { HangError } from "./HangError.ts";
-import type { MuxCatalogHangExtra } from "./MuxCatalogHangExtra.ts";
-export type HangCatalogExtra = rt.Handle<"HangCatalogExtra">;
-export declare function debug(self: HangCatalogExtra): string;
-export declare function clone(self: HangCatalogExtra): HangCatalogExtra;
-export declare function eq(a: HangCatalogExtra, b: HangCatalogExtra): boolean;
-export declare function default$(): HangCatalogExtra;
-export declare function videoGet(self: HangCatalogExtra): HangCatalogVideo;
-export declare function videoSet(self: HangCatalogExtra, value: HangCatalogVideo): void;
-export declare function audioGet(self: HangCatalogExtra): HangCatalogAudio;
-export declare function audioSet(self: HangCatalogExtra, value: HangCatalogAudio): void;
-export declare function syncGet(self: HangCatalogExtra): HangCatalogTimeline;
-export declare function syncSet(self: HangCatalogExtra, value: HangCatalogTimeline): void;
-export declare function textGet(self: HangCatalogExtra): HangCatalogText;
-export declare function textSet(self: HangCatalogExtra, value: HangCatalogText): void;
-export declare function jsonGet(self: HangCatalogExtra): HangCatalogJson;
-export declare function jsonSet(self: HangCatalogExtra, value: HangCatalogJson): void;
-export declare function binaryGet(self: HangCatalogExtra): HangCatalogBinary;
-export declare function binarySet(self: HangCatalogExtra, value: HangCatalogBinary): void;
-export declare function statsGet(self: HangCatalogExtra): HangCatalogStats | undefined;
-export declare function statsSet(self: HangCatalogExtra, value: HangCatalogStats | undefined): void;
-export declare function echoGet(self: HangCatalogExtra): HangCatalogEcho | undefined;
-export declare function echoSet(self: HangCatalogExtra, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: HangCatalogExtra): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: HangCatalogExtra, value: ([string, HangCatalogInclude])[]): void;
-export declare function extGet(self: HangCatalogExtra): MuxCatalogHangExtra;
-export declare function extSet(self: HangCatalogExtra, value: MuxCatalogHangExtra): void;
-export declare function skippedGet(self: HangCatalogExtra): HangCatalogSkipped;
-export declare function skippedSet(self: HangCatalogExtra, value: HangCatalogSkipped): void;
-export declare function checkRenditions(self: HangCatalogExtra): rt.Result<undefined, HangError>;
-export declare function withoutExt(self: HangCatalogExtra): HangCatalog;
-export declare function fromSlice(v: Uint8Array | rt.Bytes): rt.Result<HangCatalogExtra, HangError>;
-export declare function fromReader(reader: Uint8Array | rt.Bytes): rt.Result<HangCatalogExtra, HangError>;
-export declare function toJson(self: HangCatalogExtra): rt.Result<string, HangError>;
-export declare function toVec(self: HangCatalogExtra): rt.Result<rt.Bytes, HangError>;
-export declare function toWriter(self: HangCatalogExtra, writer: Uint8Array | rt.Bytes): rt.Result<undefined, HangError>;
-export { default$ as default };
-
 // HangCatalogH264.ts
 export type HangCatalogH264 = {
     inline: boolean;
@@ -1397,7 +1336,6 @@ export declare function eq(a: HangCatalogH265, b: HangCatalogH265): boolean;
 
 // HangCatalogInclude.ts
 import * as rt from "./rt.ts";
-import type { Instance } from "./Instance.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type HangCatalogInclude = rt.Handle<"HangCatalogInclude">;
 export declare function debug(self: HangCatalogInclude): string;
@@ -1405,8 +1343,6 @@ export declare function clone(self: HangCatalogInclude): HangCatalogInclude;
 export declare function eq(a: HangCatalogInclude, b: HangCatalogInclude): boolean;
 export declare function broadcastGet(self: HangCatalogInclude): PathRelative;
 export declare function broadcastSet(self: HangCatalogInclude, value: PathRelative): void;
-export declare function instanceGet(self: HangCatalogInclude): Instance | undefined;
-export declare function instanceSet(self: HangCatalogInclude, value: Instance | undefined): void;
 export declare function new$(broadcast: PathRelative): HangCatalogInclude;
 export { new$ as new };
 
@@ -1429,7 +1365,6 @@ export { default$ as default };
 // HangCatalogJsonConfig.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogMode } from "./HangCatalogMode.ts";
-import type { Instance } from "./Instance.ts";
 import type { Json } from "./Json.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type HangCatalogJsonConfig = rt.Handle<"HangCatalogJsonConfig">;
@@ -1440,8 +1375,6 @@ export declare function broadcastGet(self: HangCatalogJsonConfig): PathRelative 
 export declare function broadcastSet(self: HangCatalogJsonConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: HangCatalogJsonConfig): string | undefined;
 export declare function trackSet(self: HangCatalogJsonConfig, value: string | undefined): void;
-export declare function instanceGet(self: HangCatalogJsonConfig): Instance | undefined;
-export declare function instanceSet(self: HangCatalogJsonConfig, value: Instance | undefined): void;
 export declare function modeGet(self: HangCatalogJsonConfig): HangCatalogMode;
 export declare function modeSet(self: HangCatalogJsonConfig, value: HangCatalogMode): void;
 export declare function schemaGet(self: HangCatalogJsonConfig): string | undefined;
@@ -1483,6 +1416,11 @@ export type HangCatalogMode = {
 export declare function toString(self: HangCatalogMode): string;
 export declare function debug(self: HangCatalogMode): string;
 export declare function eq(a: HangCatalogMode, b: HangCatalogMode): boolean;
+
+// HangCatalogOrientation.ts
+export type HangCatalogOrientation = "Landscape" | "Portrait";
+export declare function debug(self: HangCatalogOrientation): string;
+export declare function of(width: number, height: number): HangCatalogOrientation | undefined;
 
 // HangCatalogPriorities.ts
 import * as rt from "./rt.ts";
@@ -1577,7 +1515,6 @@ import * as rt from "./rt.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { HangCatalogTextFormat } from "./HangCatalogTextFormat.ts";
 import type { HangCatalogTextRole } from "./HangCatalogTextRole.ts";
-import type { Instance } from "./Instance.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type HangCatalogTextConfig = rt.Handle<"HangCatalogTextConfig">;
 export declare function debug(self: HangCatalogTextConfig): string;
@@ -1587,8 +1524,6 @@ export declare function broadcastGet(self: HangCatalogTextConfig): PathRelative 
 export declare function broadcastSet(self: HangCatalogTextConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: HangCatalogTextConfig): string | undefined;
 export declare function trackSet(self: HangCatalogTextConfig, value: string | undefined): void;
-export declare function instanceGet(self: HangCatalogTextConfig): Instance | undefined;
-export declare function instanceSet(self: HangCatalogTextConfig, value: Instance | undefined): void;
 export declare function formatGet(self: HangCatalogTextConfig): HangCatalogTextFormat;
 export declare function formatSet(self: HangCatalogTextConfig, value: HangCatalogTextFormat): void;
 export declare function roleGet(self: HangCatalogTextConfig): HangCatalogTextRole;
@@ -1656,6 +1591,7 @@ export { default$ as default };
 // HangCatalogVideo.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogDisplay } from "./HangCatalogDisplay.ts";
+import type { HangCatalogOrientation } from "./HangCatalogOrientation.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 import type { HangCatalogVideoProperties } from "./HangCatalogVideoProperties.ts";
 import type { HangError } from "./HangError.ts";
@@ -1677,6 +1613,7 @@ export declare function remove(self: HangCatalogVideo, name: string): HangCatalo
 export declare function isEmpty(self: HangCatalogVideo): boolean;
 export declare function enabled(self: HangCatalogVideo): ([string, HangCatalogVideoConfig])[];
 export declare function ranked(self: HangCatalogVideo): ([string, HangCatalogVideoConfig])[];
+export declare function orientation(self: HangCatalogVideo, config: HangCatalogVideoConfig): HangCatalogOrientation | undefined;
 export declare function setProperties(self: HangCatalogVideo, properties: HangCatalogVideoProperties): rt.Result<undefined, HangError>;
 export { default$ as default };
 
@@ -1720,7 +1657,6 @@ import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { HangCatalogProjection } from "./HangCatalogProjection.ts";
 import type { HangCatalogStereo } from "./HangCatalogStereo.ts";
 import type { HangCatalogVideoCodec } from "./HangCatalogVideoCodec.ts";
-import type { Instance } from "./Instance.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type HangCatalogVideoConfig = rt.Handle<"HangCatalogVideoConfig">;
 export declare function debug(self: HangCatalogVideoConfig): string;
@@ -1730,8 +1666,6 @@ export declare function broadcastGet(self: HangCatalogVideoConfig): PathRelative
 export declare function broadcastSet(self: HangCatalogVideoConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: HangCatalogVideoConfig): string | undefined;
 export declare function trackSet(self: HangCatalogVideoConfig, value: string | undefined): void;
-export declare function instanceGet(self: HangCatalogVideoConfig): Instance | undefined;
-export declare function instanceSet(self: HangCatalogVideoConfig, value: Instance | undefined): void;
 export declare function labelGet(self: HangCatalogVideoConfig): string | undefined;
 export declare function labelSet(self: HangCatalogVideoConfig, value: string | undefined): void;
 export declare function codecGet(self: HangCatalogVideoConfig): HangCatalogVideoCodec;
@@ -1809,6 +1743,74 @@ export declare function eq(a: HangCatalogVp9, b: HangCatalogVp9): boolean;
 export declare function default$(): HangCatalogVp9;
 export { default$ as default };
 
+// HangCatalog_Extra.ts
+import * as rt from "./rt.ts";
+import type { HangCatalog } from "./HangCatalog.ts";
+import type { HangCatalogAudio } from "./HangCatalogAudio.ts";
+import type { HangCatalogBinary } from "./HangCatalogBinary.ts";
+import type { HangCatalogEcho } from "./HangCatalogEcho.ts";
+import type { HangCatalogInclude } from "./HangCatalogInclude.ts";
+import type { HangCatalogJson } from "./HangCatalogJson.ts";
+import type { HangCatalogSkipped } from "./HangCatalogSkipped.ts";
+import type { HangCatalogStats } from "./HangCatalogStats.ts";
+import type { HangCatalogText } from "./HangCatalogText.ts";
+import type { HangCatalogTimeline } from "./HangCatalogTimeline.ts";
+import type { HangCatalogVideo } from "./HangCatalogVideo.ts";
+import type { HangCatalog_Extra_ } from "./HangCatalog_Extra_.ts";
+import type { HangError } from "./HangError.ts";
+export type HangCatalog_Extra = rt.Handle<"HangCatalog_Extra">;
+export declare function debug(self: HangCatalog_Extra): string;
+export declare function clone(self: HangCatalog_Extra): HangCatalog_Extra;
+export declare function eq(a: HangCatalog_Extra, b: HangCatalog_Extra): boolean;
+export declare function default$(): HangCatalog_Extra;
+export declare function videoGet(self: HangCatalog_Extra): HangCatalogVideo;
+export declare function videoSet(self: HangCatalog_Extra, value: HangCatalogVideo): void;
+export declare function audioGet(self: HangCatalog_Extra): HangCatalogAudio;
+export declare function audioSet(self: HangCatalog_Extra, value: HangCatalogAudio): void;
+export declare function syncGet(self: HangCatalog_Extra): HangCatalogTimeline;
+export declare function syncSet(self: HangCatalog_Extra, value: HangCatalogTimeline): void;
+export declare function textGet(self: HangCatalog_Extra): HangCatalogText;
+export declare function textSet(self: HangCatalog_Extra, value: HangCatalogText): void;
+export declare function jsonGet(self: HangCatalog_Extra): HangCatalogJson;
+export declare function jsonSet(self: HangCatalog_Extra, value: HangCatalogJson): void;
+export declare function binaryGet(self: HangCatalog_Extra): HangCatalogBinary;
+export declare function binarySet(self: HangCatalog_Extra, value: HangCatalogBinary): void;
+export declare function statsGet(self: HangCatalog_Extra): HangCatalogStats | undefined;
+export declare function statsSet(self: HangCatalog_Extra, value: HangCatalogStats | undefined): void;
+export declare function echoGet(self: HangCatalog_Extra): HangCatalogEcho | undefined;
+export declare function echoSet(self: HangCatalog_Extra, value: HangCatalogEcho | undefined): void;
+export declare function includeGet(self: HangCatalog_Extra): ([string, HangCatalogInclude])[];
+export declare function includeSet(self: HangCatalog_Extra, value: ([string, HangCatalogInclude])[]): void;
+export declare function extGet(self: HangCatalog_Extra): HangCatalog_Extra_;
+export declare function extSet(self: HangCatalog_Extra, value: HangCatalog_Extra_): void;
+export declare function skippedGet(self: HangCatalog_Extra): HangCatalogSkipped;
+export declare function skippedSet(self: HangCatalog_Extra, value: HangCatalogSkipped): void;
+export declare function checkRenditions(self: HangCatalog_Extra): rt.Result<undefined, HangError>;
+export declare function withoutExt(self: HangCatalog_Extra): HangCatalog;
+export declare function fromSlice(v: Uint8Array | rt.Bytes): rt.Result<HangCatalog_Extra, HangError>;
+export declare function fromReader(reader: Uint8Array | rt.Bytes): rt.Result<HangCatalog_Extra, HangError>;
+export declare function toJson(self: HangCatalog_Extra): rt.Result<string, HangError>;
+export declare function toVec(self: HangCatalog_Extra): rt.Result<rt.Bytes, HangError>;
+export declare function toWriter(self: HangCatalog_Extra, writer: Uint8Array | rt.Bytes): rt.Result<undefined, HangError>;
+export { default$ as default };
+
+// HangCatalog_Extra_.ts
+import * as rt from "./rt.ts";
+import type { HangError } from "./HangError.ts";
+import type { Json } from "./Json.ts";
+export type HangCatalog_Extra_ = rt.Handle<"HangCatalog_Extra_">;
+export declare function debug(self: HangCatalog_Extra_): string;
+export declare function clone(self: HangCatalog_Extra_): HangCatalog_Extra_;
+export declare function eq(a: HangCatalog_Extra_, b: HangCatalog_Extra_): boolean;
+export declare function default$(): HangCatalog_Extra_;
+export declare function get(self: HangCatalog_Extra_, name: string): Json | undefined;
+export declare function iter(self: HangCatalog_Extra_): ([string, Json])[];
+export declare function len(self: HangCatalog_Extra_): rt.u64;
+export declare function isEmpty(self: HangCatalog_Extra_): boolean;
+export declare function set(self: HangCatalog_Extra_, name: string, value: Json): rt.Result<undefined, HangError>;
+export declare function remove(self: HangCatalog_Extra_, name: string): Json | undefined;
+export { default$ as default };
+
 // HangContainerFrame.ts
 import * as rt from "./rt.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
@@ -1881,12 +1883,228 @@ export declare function renditionsGet(self: HangEchoSnapshot): ([string, HangEch
 export declare function renditionsSet(self: HangEchoSnapshot, value: ([string, HangEchoRendition])[]): void;
 export { default$ as default };
 
+// HangEchoSnapshotString.ts
+import * as rt from "./rt.ts";
+import type { HangEchoRendition } from "./HangEchoRendition.ts";
+import type { HangStatsTransport } from "./HangStatsTransport.ts";
+export type HangEchoSnapshotString = rt.Handle<"HangEchoSnapshotString">;
+export declare function debug(self: HangEchoSnapshotString): string;
+export declare function clone(self: HangEchoSnapshotString): HangEchoSnapshotString;
+export declare function eq(a: HangEchoSnapshotString, b: HangEchoSnapshotString): boolean;
+export declare function default$(): HangEchoSnapshotString;
+export declare function transportGet(self: HangEchoSnapshotString): HangStatsTransport;
+export declare function transportSet(self: HangEchoSnapshotString, value: HangStatsTransport): void;
+export declare function renditionsGet(self: HangEchoSnapshotString): ([string, HangEchoRendition])[];
+export declare function renditionsSet(self: HangEchoSnapshotString, value: ([string, HangEchoRendition])[]): void;
+export declare function extGet(self: HangEchoSnapshotString): string;
+export declare function extSet(self: HangEchoSnapshotString, value: string): void;
+export { default$ as default };
+
 // HangError.ts
 import * as rt from "./rt.ts";
 export type HangError = rt.Handle<"HangError">;
 export declare function toString(self: HangError): string;
 export declare function debug(self: HangError): string;
 export declare function clone(self: HangError): HangError;
+
+// HangHealthConnection.ts
+import * as rt from "./rt.ts";
+import type { HangHealthEvidence } from "./HangHealthEvidence.ts";
+import type { HangHealthVerdict } from "./HangHealthVerdict.ts";
+export type HangHealthConnection = rt.Handle<"HangHealthConnection">;
+export declare function debug(self: HangHealthConnection): string;
+export declare function clone(self: HangHealthConnection): HangHealthConnection;
+export declare function eq(a: HangHealthConnection, b: HangHealthConnection): boolean;
+export declare function default$(): HangHealthConnection;
+export declare function verdictGet(self: HangHealthConnection): HangHealthVerdict;
+export declare function verdictSet(self: HangHealthConnection, value: HangHealthVerdict): void;
+export declare function evidenceGet(self: HangHealthConnection): HangHealthEvidence[];
+export declare function evidenceSet(self: HangHealthConnection, value: HangHealthEvidence[]): void;
+export declare function staleGet(self: HangHealthConnection): boolean;
+export declare function staleSet(self: HangHealthConnection, value: boolean): void;
+export declare function lostBytesGet(self: HangHealthConnection): rt.u64 | undefined;
+export declare function lostBytesSet(self: HangHealthConnection, value: rt.u64 | undefined): void;
+export declare function lostPacketsGet(self: HangHealthConnection): rt.u64 | undefined;
+export declare function lostPacketsSet(self: HangHealthConnection, value: rt.u64 | undefined): void;
+export { default$ as default };
+
+// HangHealthEvidence.ts
+import * as rt from "./rt.ts";
+import type { HangHealthInput } from "./HangHealthInput.ts";
+import type { HangHealthVerdict } from "./HangHealthVerdict.ts";
+export type HangHealthEvidence = rt.Handle<"HangHealthEvidence">;
+export declare function debug(self: HangHealthEvidence): string;
+export declare function clone(self: HangHealthEvidence): HangHealthEvidence;
+export declare function eq(a: HangHealthEvidence, b: HangHealthEvidence): boolean;
+export declare function inputGet(self: HangHealthEvidence): HangHealthInput;
+export declare function inputSet(self: HangHealthEvidence, value: HangHealthInput): void;
+export declare function valueGet(self: HangHealthEvidence): rt.f64 | undefined;
+export declare function valueSet(self: HangHealthEvidence, value: rt.f64 | undefined): void;
+export declare function verdictGet(self: HangHealthEvidence): HangHealthVerdict;
+export declare function verdictSet(self: HangHealthEvidence, value: HangHealthVerdict): void;
+
+// HangHealthInput.ts
+export type HangHealthInput = "Rtt" | "Loss" | "Headroom" | "Skipped" | "Late" | "Errors" | "Stalled";
+export declare function debug(self: HangHealthInput): string;
+
+// HangHealthLimitsDuration.ts
+import * as rt from "./rt.ts";
+export type HangHealthLimitsDuration = {
+    degraded: rt.Duration;
+    unhealthy: rt.Duration;
+};
+export declare function debug(self: HangHealthLimitsDuration): string;
+export declare function eq(a: HangHealthLimitsDuration, b: HangHealthLimitsDuration): boolean;
+
+// HangHealthLimitsF64.ts
+import * as rt from "./rt.ts";
+export type HangHealthLimitsF64 = {
+    degraded: rt.f64;
+    unhealthy: rt.f64;
+};
+export declare function debug(self: HangHealthLimitsF64): string;
+export declare function eq(a: HangHealthLimitsF64, b: HangHealthLimitsF64): boolean;
+
+// HangHealthObserver.ts
+import * as rt from "./rt.ts";
+import type { Identity } from "./Identity.ts";
+import type { Path } from "./Path.ts";
+export type HangHealthObserver = rt.Handle<"HangHealthObserver">;
+export declare function debug(self: HangHealthObserver): string;
+export declare function clone(self: HangHealthObserver): HangHealthObserver;
+export declare function eq(a: HangHealthObserver, b: HangHealthObserver): boolean;
+export declare function pathGet(self: HangHealthObserver): Path;
+export declare function pathSet(self: HangHealthObserver, value: Path): void;
+export declare function identityGet(self: HangHealthObserver): Identity | undefined;
+export declare function identitySet(self: HangHealthObserver, value: Identity | undefined): void;
+export declare function new$(path: Path, identity: Identity | undefined): HangHealthObserver;
+export { new$ as new };
+
+// HangHealthPublisherThresholds.ts
+import * as rt from "./rt.ts";
+import type { HangHealthLimitsF64 } from "./HangHealthLimitsF64.ts";
+export type HangHealthPublisherThresholds = rt.Handle<"HangHealthPublisherThresholds">;
+export declare function debug(self: HangHealthPublisherThresholds): string;
+export declare function clone(self: HangHealthPublisherThresholds): HangHealthPublisherThresholds;
+export declare function eq(a: HangHealthPublisherThresholds, b: HangHealthPublisherThresholds): boolean;
+export declare function skippedGet(self: HangHealthPublisherThresholds): HangHealthLimitsF64;
+export declare function skippedSet(self: HangHealthPublisherThresholds, value: HangHealthLimitsF64): void;
+
+// HangHealthRendition.ts
+import * as rt from "./rt.ts";
+import type { HangHealthEvidence } from "./HangHealthEvidence.ts";
+import type { HangHealthVerdict } from "./HangHealthVerdict.ts";
+export type HangHealthRendition = rt.Handle<"HangHealthRendition">;
+export declare function debug(self: HangHealthRendition): string;
+export declare function clone(self: HangHealthRendition): HangHealthRendition;
+export declare function eq(a: HangHealthRendition, b: HangHealthRendition): boolean;
+export declare function default$(): HangHealthRendition;
+export declare function verdictGet(self: HangHealthRendition): HangHealthVerdict;
+export declare function verdictSet(self: HangHealthRendition, value: HangHealthVerdict): void;
+export declare function evidenceGet(self: HangHealthRendition): HangHealthEvidence[];
+export declare function evidenceSet(self: HangHealthRendition, value: HangHealthEvidence[]): void;
+export declare function framesGet(self: HangHealthRendition): rt.u64 | undefined;
+export declare function framesSet(self: HangHealthRendition, value: rt.u64 | undefined): void;
+export declare function bytesGet(self: HangHealthRendition): rt.u64 | undefined;
+export declare function bytesSet(self: HangHealthRendition, value: rt.u64 | undefined): void;
+export declare function bitrateGet(self: HangHealthRendition): rt.u64 | undefined;
+export declare function bitrateSet(self: HangHealthRendition, value: rt.u64 | undefined): void;
+export { default$ as default };
+
+// HangHealthReportEchoSnapshotString.ts
+import * as rt from "./rt.ts";
+import type { HangEchoSnapshotString } from "./HangEchoSnapshotString.ts";
+import type { HangHealthObserver } from "./HangHealthObserver.ts";
+export type HangHealthReportEchoSnapshotString = rt.Handle<"HangHealthReportEchoSnapshotString">;
+export declare function debug(self: HangHealthReportEchoSnapshotString): string;
+export declare function clone(self: HangHealthReportEchoSnapshotString): HangHealthReportEchoSnapshotString;
+export declare function eq(a: HangHealthReportEchoSnapshotString, b: HangHealthReportEchoSnapshotString): boolean;
+export declare function observerGet(self: HangHealthReportEchoSnapshotString): HangHealthObserver;
+export declare function observerSet(self: HangHealthReportEchoSnapshotString, value: HangHealthObserver): void;
+export declare function snapshotGet(self: HangHealthReportEchoSnapshotString): HangEchoSnapshotString;
+export declare function snapshotSet(self: HangHealthReportEchoSnapshotString, value: HangEchoSnapshotString): void;
+export declare function new$(observer: HangHealthObserver, snapshot: HangEchoSnapshotString): HangHealthReportEchoSnapshotString;
+export { new$ as new };
+
+// HangHealthReportStatsSnapshotString.ts
+import * as rt from "./rt.ts";
+import type { HangHealthObserver } from "./HangHealthObserver.ts";
+import type { HangStatsSnapshotString } from "./HangStatsSnapshotString.ts";
+export type HangHealthReportStatsSnapshotString = rt.Handle<"HangHealthReportStatsSnapshotString">;
+export declare function debug(self: HangHealthReportStatsSnapshotString): string;
+export declare function clone(self: HangHealthReportStatsSnapshotString): HangHealthReportStatsSnapshotString;
+export declare function eq(a: HangHealthReportStatsSnapshotString, b: HangHealthReportStatsSnapshotString): boolean;
+export declare function observerGet(self: HangHealthReportStatsSnapshotString): HangHealthObserver;
+export declare function observerSet(self: HangHealthReportStatsSnapshotString, value: HangHealthObserver): void;
+export declare function snapshotGet(self: HangHealthReportStatsSnapshotString): HangStatsSnapshotString;
+export declare function snapshotSet(self: HangHealthReportStatsSnapshotString, value: HangStatsSnapshotString): void;
+export declare function new$(observer: HangHealthObserver, snapshot: HangStatsSnapshotString): HangHealthReportStatsSnapshotString;
+export { new$ as new };
+
+// HangHealthReset.ts
+export type HangHealthReset = "Decrease" | "Replaced";
+export declare function debug(self: HangHealthReset): string;
+
+// HangHealthRole.ts
+export type HangHealthRole = "Publisher" | "Viewer";
+export declare function debug(self: HangHealthRole): string;
+
+// HangHealthThresholds.ts
+import * as rt from "./rt.ts";
+import type { HangHealthPublisherThresholds } from "./HangHealthPublisherThresholds.ts";
+import type { HangHealthTransportThresholds } from "./HangHealthTransportThresholds.ts";
+import type { HangHealthViewerThresholds } from "./HangHealthViewerThresholds.ts";
+export type HangHealthThresholds = rt.Handle<"HangHealthThresholds">;
+export declare function debug(self: HangHealthThresholds): string;
+export declare function clone(self: HangHealthThresholds): HangHealthThresholds;
+export declare function eq(a: HangHealthThresholds, b: HangHealthThresholds): boolean;
+export declare function default$(): HangHealthThresholds;
+export declare function staleGet(self: HangHealthThresholds): rt.Duration;
+export declare function staleSet(self: HangHealthThresholds, value: rt.Duration): void;
+export declare function transportGet(self: HangHealthThresholds): HangHealthTransportThresholds;
+export declare function transportSet(self: HangHealthThresholds, value: HangHealthTransportThresholds): void;
+export declare function publisherGet(self: HangHealthThresholds): HangHealthPublisherThresholds;
+export declare function publisherSet(self: HangHealthThresholds, value: HangHealthPublisherThresholds): void;
+export declare function viewerGet(self: HangHealthThresholds): HangHealthViewerThresholds;
+export declare function viewerSet(self: HangHealthThresholds, value: HangHealthViewerThresholds): void;
+export { default$ as default };
+
+// HangHealthTransportThresholds.ts
+import * as rt from "./rt.ts";
+import type { HangHealthLimitsDuration } from "./HangHealthLimitsDuration.ts";
+import type { HangHealthLimitsF64 } from "./HangHealthLimitsF64.ts";
+export type HangHealthTransportThresholds = rt.Handle<"HangHealthTransportThresholds">;
+export declare function debug(self: HangHealthTransportThresholds): string;
+export declare function clone(self: HangHealthTransportThresholds): HangHealthTransportThresholds;
+export declare function eq(a: HangHealthTransportThresholds, b: HangHealthTransportThresholds): boolean;
+export declare function rttGet(self: HangHealthTransportThresholds): HangHealthLimitsDuration;
+export declare function rttSet(self: HangHealthTransportThresholds, value: HangHealthLimitsDuration): void;
+export declare function lossGet(self: HangHealthTransportThresholds): HangHealthLimitsF64;
+export declare function lossSet(self: HangHealthTransportThresholds, value: HangHealthLimitsF64): void;
+export declare function headroomGet(self: HangHealthTransportThresholds): HangHealthLimitsF64;
+export declare function headroomSet(self: HangHealthTransportThresholds, value: HangHealthLimitsF64): void;
+
+// HangHealthVerdict.ts
+export type HangHealthVerdict = "Unknown" | "Healthy" | "Degraded" | "Unhealthy";
+export declare function debug(self: HangHealthVerdict): string;
+export declare function partialCmp(a: HangHealthVerdict, b: HangHealthVerdict): number | undefined;
+export declare function cmp(a: HangHealthVerdict, b: HangHealthVerdict): number;
+export declare function default$(): HangHealthVerdict;
+export { default$ as default };
+
+// HangHealthViewerThresholds.ts
+import * as rt from "./rt.ts";
+import type { HangHealthLimitsF64 } from "./HangHealthLimitsF64.ts";
+export type HangHealthViewerThresholds = rt.Handle<"HangHealthViewerThresholds">;
+export declare function debug(self: HangHealthViewerThresholds): string;
+export declare function clone(self: HangHealthViewerThresholds): HangHealthViewerThresholds;
+export declare function eq(a: HangHealthViewerThresholds, b: HangHealthViewerThresholds): boolean;
+export declare function lateGet(self: HangHealthViewerThresholds): HangHealthLimitsF64;
+export declare function lateSet(self: HangHealthViewerThresholds, value: HangHealthLimitsF64): void;
+export declare function errorsGet(self: HangHealthViewerThresholds): HangHealthLimitsF64;
+export declare function errorsSet(self: HangHealthViewerThresholds, value: HangHealthLimitsF64): void;
+export declare function stalledGet(self: HangHealthViewerThresholds): HangHealthLimitsF64;
+export declare function stalledSet(self: HangHealthViewerThresholds, value: HangHealthLimitsF64): void;
 
 // HangStatsRendition.ts
 import * as rt from "./rt.ts";
@@ -1922,6 +2140,23 @@ export declare function renditionsGet(self: HangStatsSnapshot): ([string, HangSt
 export declare function renditionsSet(self: HangStatsSnapshot, value: ([string, HangStatsRendition])[]): void;
 export { default$ as default };
 
+// HangStatsSnapshotString.ts
+import * as rt from "./rt.ts";
+import type { HangStatsRendition } from "./HangStatsRendition.ts";
+import type { HangStatsTransport } from "./HangStatsTransport.ts";
+export type HangStatsSnapshotString = rt.Handle<"HangStatsSnapshotString">;
+export declare function debug(self: HangStatsSnapshotString): string;
+export declare function clone(self: HangStatsSnapshotString): HangStatsSnapshotString;
+export declare function eq(a: HangStatsSnapshotString, b: HangStatsSnapshotString): boolean;
+export declare function default$(): HangStatsSnapshotString;
+export declare function transportGet(self: HangStatsSnapshotString): HangStatsTransport;
+export declare function transportSet(self: HangStatsSnapshotString, value: HangStatsTransport): void;
+export declare function renditionsGet(self: HangStatsSnapshotString): ([string, HangStatsRendition])[];
+export declare function renditionsSet(self: HangStatsSnapshotString, value: ([string, HangStatsRendition])[]): void;
+export declare function extGet(self: HangStatsSnapshotString): string;
+export declare function extSet(self: HangStatsSnapshotString, value: string): void;
+export { default$ as default };
+
 // HangStatsTransport.ts
 import * as rt from "./rt.ts";
 export type HangStatsTransport = rt.Handle<"HangStatsTransport">;
@@ -1937,23 +2172,27 @@ export declare function lostBytesGet(self: HangStatsTransport): rt.u64 | undefin
 export declare function lostBytesSet(self: HangStatsTransport, value: rt.u64 | undefined): void;
 export declare function lostPacketsGet(self: HangStatsTransport): rt.u64 | undefined;
 export declare function lostPacketsSet(self: HangStatsTransport, value: rt.u64 | undefined): void;
+export declare function sentBytesGet(self: HangStatsTransport): rt.u64 | undefined;
+export declare function sentBytesSet(self: HangStatsTransport, value: rt.u64 | undefined): void;
+export declare function uptimeGet(self: HangStatsTransport): rt.Duration | undefined;
+export declare function uptimeSet(self: HangStatsTransport, value: rt.Duration | undefined): void;
 export declare function ageGet(self: HangStatsTransport): rt.Duration | undefined;
 export declare function ageSet(self: HangStatsTransport, value: rt.Duration | undefined): void;
 export { default$ as default };
 
-// Instance.ts
+// Identity.ts
 import * as rt from "./rt.ts";
-export type Instance = rt.Handle<"Instance">;
-export declare function toString(self: Instance): string;
-export declare function debug(self: Instance): string;
-export declare function clone(self: Instance): Instance;
-export declare function eq(a: Instance, b: Instance): boolean;
-export declare function hash(self: Instance): rt.u64;
-export declare function partialCmp(a: Instance, b: Instance): number | undefined;
-export declare function cmp(a: Instance, b: Instance): number;
-export declare function random(): Instance;
-export declare function asStr(self: Instance): string;
-export declare function isMinted(self: Instance): boolean;
+export type Identity = rt.Handle<"Identity">;
+export declare function toString(self: Identity): string;
+export declare function debug(self: Identity): string;
+export declare function clone(self: Identity): Identity;
+export declare function eq(a: Identity, b: Identity): boolean;
+export declare function hash(self: Identity): rt.u64;
+export declare function partialCmp(a: Identity, b: Identity): number | undefined;
+export declare function cmp(a: Identity, b: Identity): number;
+export declare function random(): Identity;
+export declare function asStr(self: Identity): string;
+export declare function isMinted(self: Identity): boolean;
 
 // Instant.ts
 import * as rt from "./rt.ts";
@@ -1965,25 +2204,21 @@ export declare function hash(self: Instant): rt.u64;
 export declare function partialCmp(a: Instant, b: Instant): number | undefined;
 export declare function cmp(a: Instant, b: Instant): number;
 
-// IntersectionError.ts
-export type IntersectionError = "TooManyPatterns";
-export declare function toString(self: IntersectionError): string;
-export declare function debug(self: IntersectionError): string;
-
-// InvalidPattern.ts
-export type InvalidPattern = {
+// InvalidPrefix.ts
+export type InvalidPrefix = {
+    tag: "Wildcard";
+    _0: string;
+} | {
     tag: "EmptySegment";
 } | {
     tag: "InvalidSegment";
     _0: string;
 } | {
-    tag: "MultipleGlobstars";
-} | {
     tag: "TooManySegments";
 };
-export declare function toString(self: InvalidPattern): string;
-export declare function debug(self: InvalidPattern): string;
-export declare function eq(a: InvalidPattern, b: InvalidPattern): boolean;
+export declare function toString(self: InvalidPrefix): string;
+export declare function debug(self: InvalidPrefix): string;
+export declare function eq(a: InvalidPrefix, b: InvalidPrefix): boolean;
 
 // IoError.ts
 import * as rt from "./rt.ts";
@@ -2010,11 +2245,132 @@ export type Json = rt.Handle<"Json">;
 export declare function parse(input: string): rt.Result<Json, string>;
 export declare function toText(self: Json): string;
 
+// KuicLimits.ts
+import * as rt from "./rt.ts";
+import type { KuicRate } from "./KuicRate.ts";
+export type KuicLimits = rt.Handle<"KuicLimits">;
+export declare function debug(self: KuicLimits): string;
+export declare function clone(self: KuicLimits): KuicLimits;
+export declare function eq(a: KuicLimits, b: KuicLimits): boolean;
+export declare function default$(): KuicLimits;
+export declare function maxStreamsGet(self: KuicLimits): rt.u64 | undefined;
+export declare function maxStreamsSet(self: KuicLimits, value: rt.u64 | undefined): void;
+export declare function receiveWindowGet(self: KuicLimits): rt.u64 | undefined;
+export declare function receiveWindowSet(self: KuicLimits, value: rt.u64 | undefined): void;
+export declare function streamReceiveWindowGet(self: KuicLimits): rt.u64 | undefined;
+export declare function streamReceiveWindowSet(self: KuicLimits, value: rt.u64 | undefined): void;
+export declare function sendWindowGet(self: KuicLimits): rt.u64 | undefined;
+export declare function sendWindowSet(self: KuicLimits, value: rt.u64 | undefined): void;
+export declare function receiveRateGet(self: KuicLimits): KuicRate | undefined;
+export declare function receiveRateSet(self: KuicLimits, value: KuicRate | undefined): void;
+export declare function sendRateGet(self: KuicLimits): KuicRate | undefined;
+export declare function sendRateSet(self: KuicLimits, value: KuicRate | undefined): void;
+export declare function pingIntervalGet(self: KuicLimits): rt.Duration | undefined;
+export declare function pingIntervalSet(self: KuicLimits, value: rt.Duration | undefined): void;
+export declare function validate(self: KuicLimits): rt.Result<undefined, string>;
+export { default$ as default };
+
+// KuicRate.ts
+import * as rt from "./rt.ts";
+export type KuicRate = {
+    tag: "Unlimited";
+} | {
+    tag: "BytesPerSecond";
+    _0: rt.u64;
+};
+export declare function debug(self: KuicRate): string;
+export declare function eq(a: KuicRate, b: KuicRate): boolean;
+
+// KuicSockAdmissionAdmission.ts
+import * as rt from "./rt.ts";
+import type { ClockInstant } from "./ClockInstant.ts";
+import type { KuicSockAdmissionAdmitted } from "./KuicSockAdmissionAdmitted.ts";
+export type KuicSockAdmissionAdmission = rt.Handle<"KuicSockAdmissionAdmission">;
+export declare function debug(self: KuicSockAdmissionAdmission): string;
+export declare function clone(self: KuicSockAdmissionAdmission): KuicSockAdmissionAdmission;
+export declare function default$(): KuicSockAdmissionAdmission;
+export declare function enter(self: KuicSockAdmissionAdmission): KuicSockAdmissionAdmitted | undefined;
+export declare function drain(self: KuicSockAdmissionAdmission): void;
+export declare function close(self: KuicSockAdmissionAdmission): rt.Call<ClockInstant>;
+export { default$ as default };
+
+// KuicSockAdmissionAdmitted.ts
+import * as rt from "./rt.ts";
+export type KuicSockAdmissionAdmitted = rt.Handle<"KuicSockAdmissionAdmitted">;
+export declare function debug(self: KuicSockAdmissionAdmitted): string;
+
+// KuicSockDemuxCounters.ts
+import * as rt from "./rt.ts";
+import type { KuicSockDemuxDiscard } from "./KuicSockDemuxDiscard.ts";
+export type KuicSockDemuxCounters = rt.Handle<"KuicSockDemuxCounters">;
+export declare function debug(self: KuicSockDemuxCounters): string;
+export declare function clone(self: KuicSockDemuxCounters): KuicSockDemuxCounters;
+export declare function default$(): KuicSockDemuxCounters;
+export declare function discard(self: KuicSockDemuxCounters, reason: KuicSockDemuxDiscard): void;
+export declare function get(self: KuicSockDemuxCounters, reason: KuicSockDemuxDiscard): rt.u64;
+export { default$ as default };
+
+// KuicSockDemuxDiscard.ts
+export type KuicSockDemuxDiscard = "Stun" | "Unknown" | "Unclaimed" | "Overflow";
+export declare function debug(self: KuicSockDemuxDiscard): string;
+export declare function ALL(): KuicSockDemuxDiscard[];
+export declare function asStr(self: KuicSockDemuxDiscard): string;
+
+// KuicSockDemuxPin.ts
+import * as rt from "./rt.ts";
+export type KuicSockDemuxPin = rt.Handle<"KuicSockDemuxPin">;
+export declare function debug(self: KuicSockDemuxPin): string;
+
+// KuicSockUdpEcnCodepoint.ts
+export type KuicSockUdpEcnCodepoint = "Ect0" | "Ect1" | "Ce";
+export declare function debug(self: KuicSockUdpEcnCodepoint): string;
+export declare function fromBits(x: number): KuicSockUdpEcnCodepoint | undefined;
+
 // Level.ts
 export type Level = "Error" | "Warn" | "Info" | "Debug" | "Trace";
 export declare function toString(self: Level): string;
 export declare function partialCmp(a: Level, b: Level): number | undefined;
 export declare function cmp(a: Level, b: Level): number;
+
+// MetaConsumer.ts
+import * as rt from "./rt.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MetaSubscriber } from "./MetaSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MetaConsumer = rt.Handle<"MetaConsumer">;
+export declare function clone(self: MetaConsumer): MetaConsumer;
+export declare function name(self: MetaConsumer): string;
+export declare function broadcast(self: MetaConsumer): BroadcastInfo;
+export declare function subscribe(self: MetaConsumer, subscription: TrackSubscription | undefined): rt.Call<rt.Result<MetaSubscriber, Error_>>;
+
+// MetaGroup.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+export type MetaGroup = rt.Handle<"MetaGroup">;
+export declare function debug(self: MetaGroup): string;
+export declare function index(self: MetaGroup): rt.u64;
+export declare function nextHeader(self: MetaGroup): rt.Call<rt.Result<FrameInfo | undefined, Error_>>;
+export declare function startGet(self: MetaGroup): rt.u64;
+
+// MetaSubscriber.ts
+import * as rt from "./rt.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MetaGroup } from "./MetaGroup.ts";
+import type { TrackControl } from "./TrackControl.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MetaSubscriber = rt.Handle<"MetaSubscriber">;
+export declare function info(self: MetaSubscriber): TrackInfo;
+export declare function name(self: MetaSubscriber): string;
+export declare function broadcast(self: MetaSubscriber): BroadcastInfo;
+export declare function control(self: MetaSubscriber): TrackControl;
+export declare function recvGroup(self: MetaSubscriber): rt.Call<rt.Result<MetaGroup | undefined, Error_>>;
+export declare function finished(self: MetaSubscriber): rt.Call<rt.Result<TrackPosition, Error_>>;
+export declare function update(self: MetaSubscriber, subscription: TrackSubscription): rt.Result<undefined, Error_>;
 
 // MoqJsonTimedCatalog.ts
 import * as rt from "./rt.ts";
@@ -2031,6 +2387,36 @@ export declare function atSet(self: MoqJsonTimedCatalog, value: Timestamp): void
 export declare function new$(value: HangCatalog, at: Timestamp): MoqJsonTimedCatalog;
 export { new$ as new };
 
+// MoqJsonTimedCatalogExt.ts
+import * as rt from "./rt.ts";
+import type { HangCatalogExt } from "./HangCatalogExt.ts";
+import type { Timestamp } from "./Timestamp.ts";
+export type MoqJsonTimedCatalogExt = rt.Handle<"MoqJsonTimedCatalogExt">;
+export declare function debug(self: MoqJsonTimedCatalogExt): string;
+export declare function clone(self: MoqJsonTimedCatalogExt): MoqJsonTimedCatalogExt;
+export declare function eq(a: MoqJsonTimedCatalogExt, b: MoqJsonTimedCatalogExt): boolean;
+export declare function valueGet(self: MoqJsonTimedCatalogExt): HangCatalogExt;
+export declare function valueSet(self: MoqJsonTimedCatalogExt, value: HangCatalogExt): void;
+export declare function atGet(self: MoqJsonTimedCatalogExt): Timestamp;
+export declare function atSet(self: MoqJsonTimedCatalogExt, value: Timestamp): void;
+export declare function new$(value: HangCatalogExt, at: Timestamp): MoqJsonTimedCatalogExt;
+export { new$ as new };
+
+// MoqJsonTimedCatalogExtra.ts
+import * as rt from "./rt.ts";
+import type { HangCatalog_Extra } from "./HangCatalog_Extra.ts";
+import type { Timestamp } from "./Timestamp.ts";
+export type MoqJsonTimedCatalogExtra = rt.Handle<"MoqJsonTimedCatalogExtra">;
+export declare function debug(self: MoqJsonTimedCatalogExtra): string;
+export declare function clone(self: MoqJsonTimedCatalogExtra): MoqJsonTimedCatalogExtra;
+export declare function eq(a: MoqJsonTimedCatalogExtra, b: MoqJsonTimedCatalogExtra): boolean;
+export declare function valueGet(self: MoqJsonTimedCatalogExtra): HangCatalog_Extra;
+export declare function valueSet(self: MoqJsonTimedCatalogExtra, value: HangCatalog_Extra): void;
+export declare function atGet(self: MoqJsonTimedCatalogExtra): Timestamp;
+export declare function atSet(self: MoqJsonTimedCatalogExtra, value: Timestamp): void;
+export declare function new$(value: HangCatalog_Extra, at: Timestamp): MoqJsonTimedCatalogExtra;
+export { new$ as new };
+
 // MoqJsonTimedJson.ts
 import * as rt from "./rt.ts";
 import type { Json } from "./Json.ts";
@@ -2045,75 +2431,6 @@ export declare function atGet(self: MoqJsonTimedJson): Timestamp;
 export declare function atSet(self: MoqJsonTimedJson, value: Timestamp): void;
 export declare function new$(value: Json, at: Timestamp): MoqJsonTimedJson;
 export { new$ as new };
-
-// MoqQuicConnectionMuxVersion.ts
-export type MoqQuicConnectionMuxVersion = "QMux00" | "QMux01" | "QMux02";
-export declare function debug(self: MoqQuicConnectionMuxVersion): string;
-export declare function ALL(): MoqQuicConnectionMuxVersion[];
-export declare function usesRecords(self: MoqQuicConnectionMuxVersion): boolean;
-export declare function alpn(self: MoqQuicConnectionMuxVersion): string;
-export declare function prefix(self: MoqQuicConnectionMuxVersion): string;
-
-// MoqQuicLimits.ts
-import * as rt from "./rt.ts";
-import type { MoqQuicRate } from "./MoqQuicRate.ts";
-export type MoqQuicLimits = rt.Handle<"MoqQuicLimits">;
-export declare function debug(self: MoqQuicLimits): string;
-export declare function clone(self: MoqQuicLimits): MoqQuicLimits;
-export declare function eq(a: MoqQuicLimits, b: MoqQuicLimits): boolean;
-export declare function default$(): MoqQuicLimits;
-export declare function maxStreamsGet(self: MoqQuicLimits): rt.u64 | undefined;
-export declare function maxStreamsSet(self: MoqQuicLimits, value: rt.u64 | undefined): void;
-export declare function receiveWindowGet(self: MoqQuicLimits): rt.u64 | undefined;
-export declare function receiveWindowSet(self: MoqQuicLimits, value: rt.u64 | undefined): void;
-export declare function streamReceiveWindowGet(self: MoqQuicLimits): rt.u64 | undefined;
-export declare function streamReceiveWindowSet(self: MoqQuicLimits, value: rt.u64 | undefined): void;
-export declare function sendWindowGet(self: MoqQuicLimits): rt.u64 | undefined;
-export declare function sendWindowSet(self: MoqQuicLimits, value: rt.u64 | undefined): void;
-export declare function receiveRateGet(self: MoqQuicLimits): MoqQuicRate | undefined;
-export declare function receiveRateSet(self: MoqQuicLimits, value: MoqQuicRate | undefined): void;
-export declare function sendRateGet(self: MoqQuicLimits): MoqQuicRate | undefined;
-export declare function sendRateSet(self: MoqQuicLimits, value: MoqQuicRate | undefined): void;
-export declare function validate(self: MoqQuicLimits): rt.Result<undefined, string>;
-export { default$ as default };
-
-// MoqQuicRate.ts
-import * as rt from "./rt.ts";
-export type MoqQuicRate = {
-    tag: "Unlimited";
-} | {
-    tag: "BytesPerSecond";
-    _0: rt.u64;
-};
-export declare function debug(self: MoqQuicRate): string;
-export declare function eq(a: MoqQuicRate, b: MoqQuicRate): boolean;
-
-// MoqSockDemuxCounters.ts
-import * as rt from "./rt.ts";
-import type { MoqSockDemuxDiscard } from "./MoqSockDemuxDiscard.ts";
-export type MoqSockDemuxCounters = rt.Handle<"MoqSockDemuxCounters">;
-export declare function debug(self: MoqSockDemuxCounters): string;
-export declare function clone(self: MoqSockDemuxCounters): MoqSockDemuxCounters;
-export declare function default$(): MoqSockDemuxCounters;
-export declare function discard(self: MoqSockDemuxCounters, reason: MoqSockDemuxDiscard): void;
-export declare function get(self: MoqSockDemuxCounters, reason: MoqSockDemuxDiscard): rt.u64;
-export { default$ as default };
-
-// MoqSockDemuxDiscard.ts
-export type MoqSockDemuxDiscard = "Stun" | "Unknown" | "Unclaimed" | "Overflow";
-export declare function debug(self: MoqSockDemuxDiscard): string;
-export declare function ALL(): MoqSockDemuxDiscard[];
-export declare function asStr(self: MoqSockDemuxDiscard): string;
-
-// MoqSockDemuxPin.ts
-import * as rt from "./rt.ts";
-export type MoqSockDemuxPin = rt.Handle<"MoqSockDemuxPin">;
-export declare function debug(self: MoqSockDemuxPin): string;
-
-// MoqSockUdpEcnCodepoint.ts
-export type MoqSockUdpEcnCodepoint = "Ect0" | "Ect1" | "Ce";
-export declare function debug(self: MoqSockUdpEcnCodepoint): string;
-export declare function fromBits(x: number): MoqSockUdpEcnCodepoint | undefined;
 
 // MoqTokioAcceptFailure.ts
 import type { IoError } from "./IoError.ts";
@@ -2264,6 +2581,10 @@ export declare function statsSet(self: MoqTokioConnectionSnapshot, value: Sessio
 export declare function versionGet(self: MoqTokioConnectionSnapshot): Version;
 export declare function versionSet(self: MoqTokioConnectionSnapshot, value: Version): void;
 
+// MoqTokioHold.ts
+import * as rt from "./rt.ts";
+export type MoqTokioHold = rt.Handle<"MoqTokioHold">;
+
 // MoqTokioListenForward.ts
 import * as rt from "./rt.ts";
 export type MoqTokioListenForward = rt.Handle<"MoqTokioListenForward">;
@@ -2352,28 +2673,28 @@ export declare function dataSet(self: MoqTokioQuicDemuxDatagram, value: Uint8Arr
 
 // MoqTokioQuicDemuxDemux.ts
 import * as rt from "./rt.ts";
-import type { MoqSockDemuxCounters } from "./MoqSockDemuxCounters.ts";
+import type { KuicSockDemuxCounters } from "./KuicSockDemuxCounters.ts";
 import type { MoqTokioQuicDemuxWebRtc } from "./MoqTokioQuicDemuxWebRtc.ts";
 export type MoqTokioQuicDemuxDemux = rt.Handle<"MoqTokioQuicDemuxDemux">;
 export declare function debug(self: MoqTokioQuicDemuxDemux): string;
 export declare function clone(self: MoqTokioQuicDemuxDemux): MoqTokioQuicDemuxDemux;
 export declare function default$(): MoqTokioQuicDemuxDemux;
-export declare function counters(self: MoqTokioQuicDemuxDemux): MoqSockDemuxCounters;
+export declare function counters(self: MoqTokioQuicDemuxDemux): KuicSockDemuxCounters;
 export declare function webrtc(self: MoqTokioQuicDemuxDemux): MoqTokioQuicDemuxWebRtc;
 export { default$ as default };
 
 // MoqTokioQuicDemuxWebRtc.ts
 import * as rt from "./rt.ts";
-import type { MoqSockDemuxPin } from "./MoqSockDemuxPin.ts";
+import type { KuicSockDemuxPin } from "./KuicSockDemuxPin.ts";
 import type { MoqTokioQuicDemuxDatagram } from "./MoqTokioQuicDemuxDatagram.ts";
 export type MoqTokioQuicDemuxWebRtc = rt.Handle<"MoqTokioQuicDemuxWebRtc">;
 export declare function debug(self: MoqTokioQuicDemuxWebRtc): string;
 export declare function recv(self: MoqTokioQuicDemuxWebRtc): rt.Call<MoqTokioQuicDemuxDatagram | undefined>;
-export declare function pin(self: MoqTokioQuicDemuxWebRtc, remote: rt.SocketAddr): MoqSockDemuxPin;
+export declare function pin(self: MoqTokioQuicDemuxWebRtc, remote: rt.SocketAddr): KuicSockDemuxPin;
 
 // MoqTokioQuicResolved.ts
 import * as rt from "./rt.ts";
-import type { MoqQuicLimits } from "./MoqQuicLimits.ts";
+import type { KuicLimits } from "./KuicLimits.ts";
 import type { MoqTokioQuicCongestionControl } from "./MoqTokioQuicCongestionControl.ts";
 export type MoqTokioQuicResolved = rt.Handle<"MoqTokioQuicResolved">;
 export declare function debug(self: MoqTokioQuicResolved): string;
@@ -2385,8 +2706,8 @@ export declare function gsoGet(self: MoqTokioQuicResolved): boolean | undefined;
 export declare function gsoSet(self: MoqTokioQuicResolved, value: boolean | undefined): void;
 export declare function idleTimeoutGet(self: MoqTokioQuicResolved): rt.Duration | undefined;
 export declare function idleTimeoutSet(self: MoqTokioQuicResolved, value: rt.Duration | undefined): void;
-export declare function keepAliveGet(self: MoqTokioQuicResolved): rt.Duration | undefined;
-export declare function keepAliveSet(self: MoqTokioQuicResolved, value: rt.Duration | undefined): void;
+export declare function pingIntervalGet(self: MoqTokioQuicResolved): rt.Duration | undefined;
+export declare function pingIntervalSet(self: MoqTokioQuicResolved, value: rt.Duration | undefined): void;
 export declare function mtuDiscoveryGet(self: MoqTokioQuicResolved): boolean;
 export declare function mtuDiscoverySet(self: MoqTokioQuicResolved, value: boolean): void;
 export declare function congestionControlGet(self: MoqTokioQuicResolved): MoqTokioQuicCongestionControl;
@@ -2401,8 +2722,7 @@ export declare function qlogGet(self: MoqTokioQuicResolved): rt.PathBuf | undefi
 export declare function qlogSet(self: MoqTokioQuicResolved, value: rt.PathBuf | undefined): void;
 export declare function keylogGet(self: MoqTokioQuicResolved): rt.PathBuf | undefined;
 export declare function keylogSet(self: MoqTokioQuicResolved, value: rt.PathBuf | undefined): void;
-export declare function keepAliveInterval(self: MoqTokioQuicResolved): rt.Duration;
-export declare function limits(self: MoqTokioQuicResolved): MoqQuicLimits;
+export declare function limits(self: MoqTokioQuicResolved): KuicLimits;
 export { default$ as default };
 
 // MoqTokioQuicServerId.ts
@@ -2421,11 +2741,11 @@ export { default$ as default };
 
 // MoqTokioServerQuicLimits.ts
 import * as rt from "./rt.ts";
-import type { MoqQuicLimits } from "./MoqQuicLimits.ts";
+import type { KuicLimits } from "./KuicLimits.ts";
 export type MoqTokioServerQuicLimits = rt.Handle<"MoqTokioServerQuicLimits">;
 export declare function debug(self: MoqTokioServerQuicLimits): string;
 export declare function clone(self: MoqTokioServerQuicLimits): MoqTokioServerQuicLimits;
-export declare function set(self: MoqTokioServerQuicLimits, limits: MoqQuicLimits): rt.Result<undefined, string>;
+export declare function set(self: MoqTokioServerQuicLimits, limits: KuicLimits): rt.Result<undefined, string>;
 
 // MoqTokioServerStreams.ts
 import * as rt from "./rt.ts";
@@ -2507,14 +2827,12 @@ import * as rt from "./rt.ts";
 import type { MoqTokioAcceptHealth } from "./MoqTokioAcceptHealth.ts";
 import type { MoqTokioQuicResolved } from "./MoqTokioQuicResolved.ts";
 import type { MoqTokioWebsocketError } from "./MoqTokioWebsocketError.ts";
-import type { QmuxSession } from "./QmuxSession.ts";
 export type MoqTokioWebsocketListener = rt.Handle<"MoqTokioWebsocketListener">;
 export declare function bind(addr: rt.SocketAddr): rt.Call<rt.Result<MoqTokioWebsocketListener, MoqTokioWebsocketError>>;
 export declare function withProtocols(self: MoqTokioWebsocketListener, protocols: string[]): rt.Result<MoqTokioWebsocketListener, MoqTokioWebsocketError>;
 export declare function withQuic(self: MoqTokioWebsocketListener, quic: MoqTokioQuicResolved): MoqTokioWebsocketListener;
 export declare function localAddr(self: MoqTokioWebsocketListener): rt.Result<rt.SocketAddr, MoqTokioWebsocketError>;
 export declare function acceptHealth(self: MoqTokioWebsocketListener): MoqTokioAcceptHealth;
-export declare function accept(self: MoqTokioWebsocketListener): rt.Call<rt.Result<QmuxSession, MoqTokioWebsocketError>>;
 
 // MoqTokioWebsocketResolved.ts
 import * as rt from "./rt.ts";
@@ -2549,14 +2867,14 @@ import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { HangCatalog } from "./HangCatalog.ts";
 import type { HangCatalogExt } from "./HangCatalogExt.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
+import type { HangCatalog_Extra } from "./HangCatalog_Extra.ts";
 import type { MuxCatalogConfigExt } from "./MuxCatalogConfigExt.ts";
 import type { MuxCatalogConfigExtra } from "./MuxCatalogConfigExtra.ts";
 import type { MuxClock } from "./MuxClock.ts";
 export type MuxCatalogConfig = rt.Handle<"MuxCatalogConfig">;
 export declare function clone(self: MuxCatalogConfig): MuxCatalogConfig;
 export declare function default$(): MuxCatalogConfig;
-export declare function withCatalogExtra(self: MuxCatalogConfig, catalog: HangCatalogExtra): MuxCatalogConfigExtra;
+export declare function withCatalogExtra(self: MuxCatalogConfig, catalog: HangCatalog_Extra): MuxCatalogConfigExtra;
 export declare function withCatalogExt(self: MuxCatalogConfig, catalog: HangCatalogExt): MuxCatalogConfigExt;
 export declare function withCatalogUnit(self: MuxCatalogConfig, catalog: HangCatalog): MuxCatalogConfig;
 export declare function withClock(self: MuxCatalogConfig, clock: MuxClock): MuxCatalogConfig;
@@ -2569,13 +2887,13 @@ import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { HangCatalog } from "./HangCatalog.ts";
 import type { HangCatalogExt } from "./HangCatalogExt.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
+import type { HangCatalog_Extra } from "./HangCatalog_Extra.ts";
 import type { MuxCatalogConfig } from "./MuxCatalogConfig.ts";
 import type { MuxCatalogConfigExtra } from "./MuxCatalogConfigExtra.ts";
 import type { MuxClock } from "./MuxClock.ts";
 export type MuxCatalogConfigExt = rt.Handle<"MuxCatalogConfigExt">;
 export declare function clone(self: MuxCatalogConfigExt): MuxCatalogConfigExt;
-export declare function withCatalogExtra(self: MuxCatalogConfigExt, catalog: HangCatalogExtra): MuxCatalogConfigExtra;
+export declare function withCatalogExtra(self: MuxCatalogConfigExt, catalog: HangCatalog_Extra): MuxCatalogConfigExtra;
 export declare function withCatalogExt(self: MuxCatalogConfigExt, catalog: HangCatalogExt): MuxCatalogConfigExt;
 export declare function withCatalogUnit(self: MuxCatalogConfigExt, catalog: HangCatalog): MuxCatalogConfig;
 export declare function withClock(self: MuxCatalogConfigExt, clock: MuxClock): MuxCatalogConfigExt;
@@ -2587,13 +2905,13 @@ import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { HangCatalog } from "./HangCatalog.ts";
 import type { HangCatalogExt } from "./HangCatalogExt.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
+import type { HangCatalog_Extra } from "./HangCatalog_Extra.ts";
 import type { MuxCatalogConfig } from "./MuxCatalogConfig.ts";
 import type { MuxCatalogConfigExt } from "./MuxCatalogConfigExt.ts";
 import type { MuxClock } from "./MuxClock.ts";
 export type MuxCatalogConfigExtra = rt.Handle<"MuxCatalogConfigExtra">;
 export declare function clone(self: MuxCatalogConfigExtra): MuxCatalogConfigExtra;
-export declare function withCatalogExtra(self: MuxCatalogConfigExtra, catalog: HangCatalogExtra): MuxCatalogConfigExtra;
+export declare function withCatalogExtra(self: MuxCatalogConfigExtra, catalog: HangCatalog_Extra): MuxCatalogConfigExtra;
 export declare function withCatalogExt(self: MuxCatalogConfigExtra, catalog: HangCatalogExt): MuxCatalogConfigExt;
 export declare function withCatalogUnit(self: MuxCatalogConfigExtra, catalog: HangCatalog): MuxCatalogConfig;
 export declare function withClock(self: MuxCatalogConfigExtra, clock: MuxClock): MuxCatalogConfigExtra;
@@ -2750,9 +3068,9 @@ import type { HangCatalogStats } from "./HangCatalogStats.ts";
 import type { HangCatalogText } from "./HangCatalogText.ts";
 import type { HangCatalogTimeline } from "./HangCatalogTimeline.ts";
 import type { HangCatalogVideo } from "./HangCatalogVideo.ts";
+import type { HangCatalog_Extra_ } from "./HangCatalog_Extra_.ts";
 import type { HangError } from "./HangError.ts";
 import type { Json } from "./Json.ts";
-import type { MuxCatalogHangExtra } from "./MuxCatalogHangExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxCatalogGuardExtra = rt.Handle<"MuxCatalogGuardExtra">;
 export declare function commit(self: MuxCatalogGuardExtra): rt.Result<undefined, MuxError>;
@@ -2776,8 +3094,8 @@ export declare function echoGet(self: MuxCatalogGuardExtra): HangCatalogEcho | u
 export declare function echoSet(self: MuxCatalogGuardExtra, value: HangCatalogEcho | undefined): void;
 export declare function includeGet(self: MuxCatalogGuardExtra): ([string, HangCatalogInclude])[];
 export declare function includeSet(self: MuxCatalogGuardExtra, value: ([string, HangCatalogInclude])[]): void;
-export declare function extGet(self: MuxCatalogGuardExtra): MuxCatalogHangExtra;
-export declare function extSet(self: MuxCatalogGuardExtra, value: MuxCatalogHangExtra): void;
+export declare function extGet(self: MuxCatalogGuardExtra): HangCatalog_Extra_;
+export declare function extSet(self: MuxCatalogGuardExtra, value: HangCatalog_Extra_): void;
 export declare function skippedGet(self: MuxCatalogGuardExtra): HangCatalogSkipped;
 export declare function skippedSet(self: MuxCatalogGuardExtra, value: HangCatalogSkipped): void;
 export declare function checkRenditions(self: MuxCatalogGuardExtra): rt.Result<undefined, HangError>;
@@ -2788,94 +3106,89 @@ export declare function toWriter(self: MuxCatalogGuardExtra, writer: Uint8Array 
 
 // MuxCatalogHangConsumer.ts
 import * as rt from "./rt.ts";
-import type { HangCatalog } from "./HangCatalog.ts";
+import type { MoqJsonTimedCatalog } from "./MoqJsonTimedCatalog.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
 export type MuxCatalogHangConsumer = rt.Handle<"MuxCatalogHangConsumer">;
 export declare function new$(track: TrackConsumer): MuxCatalogHangConsumer;
-export declare function next(self: MuxCatalogHangConsumer): rt.Call<rt.Result<HangCatalog | undefined, MuxError>>;
-export declare function values(self: MuxCatalogHangConsumer): rt.Stream<rt.Result<HangCatalog, MuxError>>;
+export declare function info(self: MuxCatalogHangConsumer): rt.Call<rt.Result<TrackInfo, MuxError>>;
+export declare function next(self: MuxCatalogHangConsumer): rt.Call<rt.Result<MoqJsonTimedCatalog | undefined, MuxError>>;
+export declare function values(self: MuxCatalogHangConsumer): rt.Stream<rt.Result<MoqJsonTimedCatalog, MuxError>>;
 export { new$ as new };
 
 // MuxCatalogHangConsumerExt.ts
 import * as rt from "./rt.ts";
-import type { HangCatalogExt } from "./HangCatalogExt.ts";
+import type { MoqJsonTimedCatalogExt } from "./MoqJsonTimedCatalogExt.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
 export type MuxCatalogHangConsumerExt = rt.Handle<"MuxCatalogHangConsumerExt">;
 export declare function new$(track: TrackConsumer): MuxCatalogHangConsumerExt;
-export declare function next(self: MuxCatalogHangConsumerExt): rt.Call<rt.Result<HangCatalogExt | undefined, MuxError>>;
-export declare function values(self: MuxCatalogHangConsumerExt): rt.Stream<rt.Result<HangCatalogExt, MuxError>>;
+export declare function info(self: MuxCatalogHangConsumerExt): rt.Call<rt.Result<TrackInfo, MuxError>>;
+export declare function next(self: MuxCatalogHangConsumerExt): rt.Call<rt.Result<MoqJsonTimedCatalogExt | undefined, MuxError>>;
+export declare function values(self: MuxCatalogHangConsumerExt): rt.Stream<rt.Result<MoqJsonTimedCatalogExt, MuxError>>;
 export { new$ as new };
 
 // MuxCatalogHangConsumerExtra.ts
 import * as rt from "./rt.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
+import type { MoqJsonTimedCatalogExtra } from "./MoqJsonTimedCatalogExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
 export type MuxCatalogHangConsumerExtra = rt.Handle<"MuxCatalogHangConsumerExtra">;
 export declare function new$(track: TrackConsumer): MuxCatalogHangConsumerExtra;
-export declare function next(self: MuxCatalogHangConsumerExtra): rt.Call<rt.Result<HangCatalogExtra | undefined, MuxError>>;
-export declare function values(self: MuxCatalogHangConsumerExtra): rt.Stream<rt.Result<HangCatalogExtra, MuxError>>;
+export declare function info(self: MuxCatalogHangConsumerExtra): rt.Call<rt.Result<TrackInfo, MuxError>>;
+export declare function next(self: MuxCatalogHangConsumerExtra): rt.Call<rt.Result<MoqJsonTimedCatalogExtra | undefined, MuxError>>;
+export declare function values(self: MuxCatalogHangConsumerExtra): rt.Stream<rt.Result<MoqJsonTimedCatalogExtra, MuxError>>;
 export { new$ as new };
 
-// MuxCatalogHangContainer.ts
+// MuxCatalogHangWire.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
+import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerKind } from "./MuxContainerKind.ts";
 import type { MuxError } from "./MuxError.ts";
-export type MuxCatalogHangContainer = rt.Handle<"MuxCatalogHangContainer">;
-export declare function new$(container: HangCatalogContainer, kind: MuxContainerKind): rt.Result<MuxCatalogHangContainer, MuxError>;
+export type MuxCatalogHangWire = rt.Handle<"MuxCatalogHangWire">;
+export declare function legacy(kind: MuxContainerKind): MuxCatalogHangWire;
+export declare function cmaf(wire: MuxContainerFmp4Wire): MuxCatalogHangWire;
+export declare function loc(kind: MuxContainerKind): MuxCatalogHangWire;
+export declare function raw(kind: MuxContainerKind): MuxCatalogHangWire;
+export declare function cts(kind: MuxContainerKind): MuxCatalogHangWire;
+export declare function new$(container: HangCatalogContainer, kind: MuxContainerKind): rt.Result<MuxCatalogHangWire, MuxError>;
 export { new$ as new };
-
-// MuxCatalogHangExtra.ts
-import * as rt from "./rt.ts";
-import type { Json } from "./Json.ts";
-import type { MuxError } from "./MuxError.ts";
-export type MuxCatalogHangExtra = rt.Handle<"MuxCatalogHangExtra">;
-export declare function debug(self: MuxCatalogHangExtra): string;
-export declare function clone(self: MuxCatalogHangExtra): MuxCatalogHangExtra;
-export declare function eq(a: MuxCatalogHangExtra, b: MuxCatalogHangExtra): boolean;
-export declare function default$(): MuxCatalogHangExtra;
-export declare function get(self: MuxCatalogHangExtra, name: string): Json | undefined;
-export declare function iter(self: MuxCatalogHangExtra): ([string, Json])[];
-export declare function len(self: MuxCatalogHangExtra): rt.u64;
-export declare function isEmpty(self: MuxCatalogHangExtra): boolean;
-export declare function set(self: MuxCatalogHangExtra, name: string, value: Json): rt.Result<undefined, MuxError>;
-export declare function remove(self: MuxCatalogHangExtra, name: string): Json | undefined;
-export { default$ as default };
 
 // MuxCatalogMsfConsumer.ts
 import * as rt from "./rt.ts";
-import type { HangCatalog } from "./HangCatalog.ts";
+import type { MoqJsonTimedCatalog } from "./MoqJsonTimedCatalog.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxCatalogMsfConsumer = rt.Handle<"MuxCatalogMsfConsumer">;
 export declare function new$(track: TrackSubscriber): MuxCatalogMsfConsumer;
-export declare function next(self: MuxCatalogMsfConsumer): rt.Call<rt.Result<HangCatalog | undefined, MuxError>>;
-export declare function values(self: MuxCatalogMsfConsumer): rt.Stream<rt.Result<HangCatalog, MuxError>>;
+export declare function next(self: MuxCatalogMsfConsumer): rt.Call<rt.Result<MoqJsonTimedCatalog | undefined, MuxError>>;
+export declare function values(self: MuxCatalogMsfConsumer): rt.Stream<rt.Result<MoqJsonTimedCatalog, MuxError>>;
 export { new$ as new };
 
 // MuxCatalogMsfConsumerExt.ts
 import * as rt from "./rt.ts";
-import type { HangCatalogExt } from "./HangCatalogExt.ts";
+import type { MoqJsonTimedCatalogExt } from "./MoqJsonTimedCatalogExt.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxCatalogMsfConsumerExt = rt.Handle<"MuxCatalogMsfConsumerExt">;
 export declare function new$(track: TrackSubscriber): MuxCatalogMsfConsumerExt;
-export declare function next(self: MuxCatalogMsfConsumerExt): rt.Call<rt.Result<HangCatalogExt | undefined, MuxError>>;
-export declare function values(self: MuxCatalogMsfConsumerExt): rt.Stream<rt.Result<HangCatalogExt, MuxError>>;
+export declare function next(self: MuxCatalogMsfConsumerExt): rt.Call<rt.Result<MoqJsonTimedCatalogExt | undefined, MuxError>>;
+export declare function values(self: MuxCatalogMsfConsumerExt): rt.Stream<rt.Result<MoqJsonTimedCatalogExt, MuxError>>;
 export { new$ as new };
 
 // MuxCatalogMsfConsumerExtra.ts
 import * as rt from "./rt.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
+import type { MoqJsonTimedCatalogExtra } from "./MoqJsonTimedCatalogExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxCatalogMsfConsumerExtra = rt.Handle<"MuxCatalogMsfConsumerExtra">;
 export declare function new$(track: TrackSubscriber): MuxCatalogMsfConsumerExtra;
-export declare function next(self: MuxCatalogMsfConsumerExtra): rt.Call<rt.Result<HangCatalogExtra | undefined, MuxError>>;
-export declare function values(self: MuxCatalogMsfConsumerExtra): rt.Stream<rt.Result<HangCatalogExtra, MuxError>>;
+export declare function next(self: MuxCatalogMsfConsumerExtra): rt.Call<rt.Result<MoqJsonTimedCatalogExtra | undefined, MuxError>>;
+export declare function values(self: MuxCatalogMsfConsumerExtra): rt.Stream<rt.Result<MoqJsonTimedCatalogExtra, MuxError>>;
 export { new$ as new };
 
 // MuxCatalogMsfError.ts
@@ -2963,23 +3276,29 @@ import type { HangStatsRendition } from "./HangStatsRendition.ts";
 import type { MuxCatalogConfig } from "./MuxCatalogConfig.ts";
 import type { MuxCatalogGuard } from "./MuxCatalogGuard.ts";
 import type { MuxCatalogHangConsumer } from "./MuxCatalogHangConsumer.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxClock } from "./MuxClock.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { MuxContainerProducerContainerAudioConfig } from "./MuxContainerProducerContainerAudioConfig.ts";
-import type { MuxContainerProducerContainerBinaryConfig } from "./MuxContainerProducerContainerBinaryConfig.ts";
-import type { MuxContainerProducerContainerJsonConfig } from "./MuxContainerProducerContainerJsonConfig.ts";
-import type { MuxContainerProducerContainerTextConfig } from "./MuxContainerProducerContainerTextConfig.ts";
-import type { MuxContainerProducerContainerVideoConfig } from "./MuxContainerProducerContainerVideoConfig.ts";
+import type { MuxContainerProducerCtsWireAudioConfig } from "./MuxContainerProducerCtsWireAudioConfig.ts";
+import type { MuxContainerProducerCtsWireBinaryConfig } from "./MuxContainerProducerCtsWireBinaryConfig.ts";
+import type { MuxContainerProducerCtsWireJsonConfig } from "./MuxContainerProducerCtsWireJsonConfig.ts";
+import type { MuxContainerProducerCtsWireTextConfig } from "./MuxContainerProducerCtsWireTextConfig.ts";
+import type { MuxContainerProducerCtsWireVideoConfig } from "./MuxContainerProducerCtsWireVideoConfig.ts";
 import type { MuxContainerProducerFmp4WireAudioConfig } from "./MuxContainerProducerFmp4WireAudioConfig.ts";
 import type { MuxContainerProducerFmp4WireBinaryConfig } from "./MuxContainerProducerFmp4WireBinaryConfig.ts";
 import type { MuxContainerProducerFmp4WireJsonConfig } from "./MuxContainerProducerFmp4WireJsonConfig.ts";
 import type { MuxContainerProducerFmp4WireTextConfig } from "./MuxContainerProducerFmp4WireTextConfig.ts";
 import type { MuxContainerProducerFmp4WireVideoConfig } from "./MuxContainerProducerFmp4WireVideoConfig.ts";
+import type { MuxContainerProducerHangWireAudioConfig } from "./MuxContainerProducerHangWireAudioConfig.ts";
+import type { MuxContainerProducerHangWireBinaryConfig } from "./MuxContainerProducerHangWireBinaryConfig.ts";
+import type { MuxContainerProducerHangWireJsonConfig } from "./MuxContainerProducerHangWireJsonConfig.ts";
+import type { MuxContainerProducerHangWireTextConfig } from "./MuxContainerProducerHangWireTextConfig.ts";
+import type { MuxContainerProducerHangWireVideoConfig } from "./MuxContainerProducerHangWireVideoConfig.ts";
 import type { MuxContainerProducerLegacyWireAudioConfig } from "./MuxContainerProducerLegacyWireAudioConfig.ts";
 import type { MuxContainerProducerLegacyWireBinaryConfig } from "./MuxContainerProducerLegacyWireBinaryConfig.ts";
 import type { MuxContainerProducerLegacyWireJsonConfig } from "./MuxContainerProducerLegacyWireJsonConfig.ts";
@@ -2990,6 +3309,12 @@ import type { MuxContainerProducerLocWireBinaryConfig } from "./MuxContainerProd
 import type { MuxContainerProducerLocWireJsonConfig } from "./MuxContainerProducerLocWireJsonConfig.ts";
 import type { MuxContainerProducerLocWireTextConfig } from "./MuxContainerProducerLocWireTextConfig.ts";
 import type { MuxContainerProducerLocWireVideoConfig } from "./MuxContainerProducerLocWireVideoConfig.ts";
+import type { MuxContainerProducerRawWireAudioConfig } from "./MuxContainerProducerRawWireAudioConfig.ts";
+import type { MuxContainerProducerRawWireBinaryConfig } from "./MuxContainerProducerRawWireBinaryConfig.ts";
+import type { MuxContainerProducerRawWireJsonConfig } from "./MuxContainerProducerRawWireJsonConfig.ts";
+import type { MuxContainerProducerRawWireTextConfig } from "./MuxContainerProducerRawWireTextConfig.ts";
+import type { MuxContainerProducerRawWireVideoConfig } from "./MuxContainerProducerRawWireVideoConfig.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { MuxJsonConfig } from "./MuxJsonConfig.ts";
 import type { MuxJsonOptions } from "./MuxJsonOptions.ts";
@@ -3003,29 +3328,41 @@ export declare function clone(self: MuxCatalogProducer): MuxCatalogProducer;
 export declare function new$(broadcast: BroadcastProducer, config: MuxCatalogConfig): rt.Result<MuxCatalogProducer, MuxError>;
 export declare function trackInfo(self: MuxCatalogProducer, priority: number): TrackInfo;
 export declare function timestamp(self: MuxCatalogProducer, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function mutate(self: MuxCatalogProducer, f: (a0: HangCatalog) => void): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxCatalogProducer): rt.Result<MuxCatalogGuard, MuxError>;
+export declare function mutate(self: MuxCatalogProducer, f: (a0: HangCatalog) => void, timestamp: Timestamp): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxCatalogProducer, timestamp: Timestamp): rt.Result<MuxCatalogGuard, MuxError>;
+export declare function nextTimestamp(self: MuxCatalogProducer): Timestamp;
 export declare function snapshot(self: MuxCatalogProducer): HangCatalog;
 export declare function clock(self: MuxCatalogProducer): MuxClock;
 export declare function timebase(self: MuxCatalogProducer): MuxCatalogTimebase;
 export declare function reserve(self: MuxCatalogProducer): MuxCatalogReserved;
-export declare function videoContainer(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
+export declare function videoHangWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function videoCtsWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
 export declare function videoFmp4Wire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
 export declare function videoLegacyWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLegacyWireVideoConfig, MuxError>;
 export declare function videoLocWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
-export declare function audioContainer(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
+export declare function videoRawWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function audioHangWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function audioCtsWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
 export declare function audioFmp4Wire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerFmp4WireAudioConfig, MuxError>;
 export declare function audioLegacyWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLegacyWireAudioConfig, MuxError>;
 export declare function audioLocWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
-export declare function textContainer(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function audioRawWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function textHangWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function textCtsWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function textFmp4Wire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerFmp4WireTextConfig, MuxError>;
 export declare function textLegacyWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLegacyWireTextConfig, MuxError>;
 export declare function textLocWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
-export declare function trackContainerJsonConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerContainerJsonConfig, MuxError>;
-export declare function trackContainerBinaryConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerContainerBinaryConfig, MuxError>;
-export declare function trackContainerVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
-export declare function trackContainerAudioConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
-export declare function trackContainerTextConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function textRawWire(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
+export declare function trackHangWireJsonConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerHangWireJsonConfig, MuxError>;
+export declare function trackHangWireBinaryConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerHangWireBinaryConfig, MuxError>;
+export declare function trackHangWireVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function trackHangWireAudioConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function trackHangWireTextConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function trackCtsWireJsonConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerCtsWireJsonConfig, MuxError>;
+export declare function trackCtsWireBinaryConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerCtsWireBinaryConfig, MuxError>;
+export declare function trackCtsWireVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
+export declare function trackCtsWireAudioConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
+export declare function trackCtsWireTextConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function trackFmp4WireJsonConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerFmp4WireJsonConfig, MuxError>;
 export declare function trackFmp4WireBinaryConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerFmp4WireBinaryConfig, MuxError>;
 export declare function trackFmp4WireVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
@@ -3041,6 +3378,11 @@ export declare function trackLocWireBinaryConfig(self: MuxCatalogProducer, track
 export declare function trackLocWireVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
 export declare function trackLocWireAudioConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
 export declare function trackLocWireTextConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
+export declare function trackRawWireJsonConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerRawWireJsonConfig, MuxError>;
+export declare function trackRawWireBinaryConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerRawWireBinaryConfig, MuxError>;
+export declare function trackRawWireVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function trackRawWireAudioConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function trackRawWireTextConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
 export declare function isClaimedJsonConfig(self: MuxCatalogProducer, name: string): boolean;
 export declare function isClaimedBinaryConfig(self: MuxCatalogProducer, name: string): boolean;
 export declare function isClaimedVideoConfig(self: MuxCatalogProducer, name: string): boolean;
@@ -3070,23 +3412,29 @@ import type { HangStatsRendition } from "./HangStatsRendition.ts";
 import type { MuxCatalogConfigExt } from "./MuxCatalogConfigExt.ts";
 import type { MuxCatalogGuardExt } from "./MuxCatalogGuardExt.ts";
 import type { MuxCatalogHangConsumerExt } from "./MuxCatalogHangConsumerExt.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
 import type { MuxClock } from "./MuxClock.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { MuxContainerProducerContainerAudioConfig } from "./MuxContainerProducerContainerAudioConfig.ts";
-import type { MuxContainerProducerContainerBinaryConfig } from "./MuxContainerProducerContainerBinaryConfig.ts";
-import type { MuxContainerProducerContainerJsonConfig } from "./MuxContainerProducerContainerJsonConfig.ts";
-import type { MuxContainerProducerContainerTextConfig } from "./MuxContainerProducerContainerTextConfig.ts";
-import type { MuxContainerProducerContainerVideoConfig } from "./MuxContainerProducerContainerVideoConfig.ts";
+import type { MuxContainerProducerCtsWireAudioConfig } from "./MuxContainerProducerCtsWireAudioConfig.ts";
+import type { MuxContainerProducerCtsWireBinaryConfig } from "./MuxContainerProducerCtsWireBinaryConfig.ts";
+import type { MuxContainerProducerCtsWireJsonConfig } from "./MuxContainerProducerCtsWireJsonConfig.ts";
+import type { MuxContainerProducerCtsWireTextConfig } from "./MuxContainerProducerCtsWireTextConfig.ts";
+import type { MuxContainerProducerCtsWireVideoConfig } from "./MuxContainerProducerCtsWireVideoConfig.ts";
 import type { MuxContainerProducerFmp4WireAudioConfig } from "./MuxContainerProducerFmp4WireAudioConfig.ts";
 import type { MuxContainerProducerFmp4WireBinaryConfig } from "./MuxContainerProducerFmp4WireBinaryConfig.ts";
 import type { MuxContainerProducerFmp4WireJsonConfig } from "./MuxContainerProducerFmp4WireJsonConfig.ts";
 import type { MuxContainerProducerFmp4WireTextConfig } from "./MuxContainerProducerFmp4WireTextConfig.ts";
 import type { MuxContainerProducerFmp4WireVideoConfig } from "./MuxContainerProducerFmp4WireVideoConfig.ts";
+import type { MuxContainerProducerHangWireAudioConfig } from "./MuxContainerProducerHangWireAudioConfig.ts";
+import type { MuxContainerProducerHangWireBinaryConfig } from "./MuxContainerProducerHangWireBinaryConfig.ts";
+import type { MuxContainerProducerHangWireJsonConfig } from "./MuxContainerProducerHangWireJsonConfig.ts";
+import type { MuxContainerProducerHangWireTextConfig } from "./MuxContainerProducerHangWireTextConfig.ts";
+import type { MuxContainerProducerHangWireVideoConfig } from "./MuxContainerProducerHangWireVideoConfig.ts";
 import type { MuxContainerProducerLegacyWireAudioConfig } from "./MuxContainerProducerLegacyWireAudioConfig.ts";
 import type { MuxContainerProducerLegacyWireBinaryConfig } from "./MuxContainerProducerLegacyWireBinaryConfig.ts";
 import type { MuxContainerProducerLegacyWireJsonConfig } from "./MuxContainerProducerLegacyWireJsonConfig.ts";
@@ -3097,6 +3445,12 @@ import type { MuxContainerProducerLocWireBinaryConfig } from "./MuxContainerProd
 import type { MuxContainerProducerLocWireJsonConfig } from "./MuxContainerProducerLocWireJsonConfig.ts";
 import type { MuxContainerProducerLocWireTextConfig } from "./MuxContainerProducerLocWireTextConfig.ts";
 import type { MuxContainerProducerLocWireVideoConfig } from "./MuxContainerProducerLocWireVideoConfig.ts";
+import type { MuxContainerProducerRawWireAudioConfig } from "./MuxContainerProducerRawWireAudioConfig.ts";
+import type { MuxContainerProducerRawWireBinaryConfig } from "./MuxContainerProducerRawWireBinaryConfig.ts";
+import type { MuxContainerProducerRawWireJsonConfig } from "./MuxContainerProducerRawWireJsonConfig.ts";
+import type { MuxContainerProducerRawWireTextConfig } from "./MuxContainerProducerRawWireTextConfig.ts";
+import type { MuxContainerProducerRawWireVideoConfig } from "./MuxContainerProducerRawWireVideoConfig.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { MuxJsonConfig } from "./MuxJsonConfig.ts";
 import type { MuxJsonOptions } from "./MuxJsonOptions.ts";
@@ -3110,29 +3464,41 @@ export declare function clone(self: MuxCatalogProducerExt): MuxCatalogProducerEx
 export declare function new$(broadcast: BroadcastProducer, config: MuxCatalogConfigExt): rt.Result<MuxCatalogProducerExt, MuxError>;
 export declare function trackInfo(self: MuxCatalogProducerExt, priority: number): TrackInfo;
 export declare function timestamp(self: MuxCatalogProducerExt, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function mutate(self: MuxCatalogProducerExt, f: (a0: HangCatalogExt) => void): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxCatalogProducerExt): rt.Result<MuxCatalogGuardExt, MuxError>;
+export declare function mutate(self: MuxCatalogProducerExt, f: (a0: HangCatalogExt) => void, timestamp: Timestamp): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxCatalogProducerExt, timestamp: Timestamp): rt.Result<MuxCatalogGuardExt, MuxError>;
+export declare function nextTimestamp(self: MuxCatalogProducerExt): Timestamp;
 export declare function snapshot(self: MuxCatalogProducerExt): HangCatalogExt;
 export declare function clock(self: MuxCatalogProducerExt): MuxClock;
 export declare function timebase(self: MuxCatalogProducerExt): MuxCatalogTimebaseExt;
 export declare function reserve(self: MuxCatalogProducerExt): MuxCatalogReservedExt;
-export declare function videoContainer(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
+export declare function videoHangWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function videoCtsWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
 export declare function videoFmp4Wire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
 export declare function videoLegacyWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLegacyWireVideoConfig, MuxError>;
 export declare function videoLocWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
-export declare function audioContainer(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
+export declare function videoRawWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function audioHangWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function audioCtsWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
 export declare function audioFmp4Wire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerFmp4WireAudioConfig, MuxError>;
 export declare function audioLegacyWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLegacyWireAudioConfig, MuxError>;
 export declare function audioLocWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
-export declare function textContainer(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function audioRawWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function textHangWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function textCtsWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function textFmp4Wire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerFmp4WireTextConfig, MuxError>;
 export declare function textLegacyWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLegacyWireTextConfig, MuxError>;
 export declare function textLocWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
-export declare function trackContainerJsonConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerContainerJsonConfig, MuxError>;
-export declare function trackContainerBinaryConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerContainerBinaryConfig, MuxError>;
-export declare function trackContainerVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
-export declare function trackContainerAudioConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
-export declare function trackContainerTextConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function textRawWire(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
+export declare function trackHangWireJsonConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerHangWireJsonConfig, MuxError>;
+export declare function trackHangWireBinaryConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerHangWireBinaryConfig, MuxError>;
+export declare function trackHangWireVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function trackHangWireAudioConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function trackHangWireTextConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function trackCtsWireJsonConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerCtsWireJsonConfig, MuxError>;
+export declare function trackCtsWireBinaryConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerCtsWireBinaryConfig, MuxError>;
+export declare function trackCtsWireVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
+export declare function trackCtsWireAudioConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
+export declare function trackCtsWireTextConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function trackFmp4WireJsonConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerFmp4WireJsonConfig, MuxError>;
 export declare function trackFmp4WireBinaryConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerFmp4WireBinaryConfig, MuxError>;
 export declare function trackFmp4WireVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
@@ -3148,6 +3514,11 @@ export declare function trackLocWireBinaryConfig(self: MuxCatalogProducerExt, tr
 export declare function trackLocWireVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
 export declare function trackLocWireAudioConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
 export declare function trackLocWireTextConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
+export declare function trackRawWireJsonConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerRawWireJsonConfig, MuxError>;
+export declare function trackRawWireBinaryConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerRawWireBinaryConfig, MuxError>;
+export declare function trackRawWireVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function trackRawWireAudioConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function trackRawWireTextConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
 export declare function isClaimedJsonConfig(self: MuxCatalogProducerExt, name: string): boolean;
 export declare function isClaimedBinaryConfig(self: MuxCatalogProducerExt, name: string): boolean;
 export declare function isClaimedVideoConfig(self: MuxCatalogProducerExt, name: string): boolean;
@@ -3169,31 +3540,37 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
+import type { HangCatalog_Extra } from "./HangCatalog_Extra.ts";
 import type { HangStatsRendition } from "./HangStatsRendition.ts";
 import type { MuxCatalogConfigExtra } from "./MuxCatalogConfigExtra.ts";
 import type { MuxCatalogGuardExtra } from "./MuxCatalogGuardExtra.ts";
 import type { MuxCatalogHangConsumerExtra } from "./MuxCatalogHangConsumerExtra.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
 import type { MuxClock } from "./MuxClock.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { MuxContainerProducerContainerAudioConfig } from "./MuxContainerProducerContainerAudioConfig.ts";
-import type { MuxContainerProducerContainerBinaryConfig } from "./MuxContainerProducerContainerBinaryConfig.ts";
-import type { MuxContainerProducerContainerJsonConfig } from "./MuxContainerProducerContainerJsonConfig.ts";
-import type { MuxContainerProducerContainerTextConfig } from "./MuxContainerProducerContainerTextConfig.ts";
-import type { MuxContainerProducerContainerVideoConfig } from "./MuxContainerProducerContainerVideoConfig.ts";
+import type { MuxContainerProducerCtsWireAudioConfig } from "./MuxContainerProducerCtsWireAudioConfig.ts";
+import type { MuxContainerProducerCtsWireBinaryConfig } from "./MuxContainerProducerCtsWireBinaryConfig.ts";
+import type { MuxContainerProducerCtsWireJsonConfig } from "./MuxContainerProducerCtsWireJsonConfig.ts";
+import type { MuxContainerProducerCtsWireTextConfig } from "./MuxContainerProducerCtsWireTextConfig.ts";
+import type { MuxContainerProducerCtsWireVideoConfig } from "./MuxContainerProducerCtsWireVideoConfig.ts";
 import type { MuxContainerProducerFmp4WireAudioConfig } from "./MuxContainerProducerFmp4WireAudioConfig.ts";
 import type { MuxContainerProducerFmp4WireBinaryConfig } from "./MuxContainerProducerFmp4WireBinaryConfig.ts";
 import type { MuxContainerProducerFmp4WireJsonConfig } from "./MuxContainerProducerFmp4WireJsonConfig.ts";
 import type { MuxContainerProducerFmp4WireTextConfig } from "./MuxContainerProducerFmp4WireTextConfig.ts";
 import type { MuxContainerProducerFmp4WireVideoConfig } from "./MuxContainerProducerFmp4WireVideoConfig.ts";
+import type { MuxContainerProducerHangWireAudioConfig } from "./MuxContainerProducerHangWireAudioConfig.ts";
+import type { MuxContainerProducerHangWireBinaryConfig } from "./MuxContainerProducerHangWireBinaryConfig.ts";
+import type { MuxContainerProducerHangWireJsonConfig } from "./MuxContainerProducerHangWireJsonConfig.ts";
+import type { MuxContainerProducerHangWireTextConfig } from "./MuxContainerProducerHangWireTextConfig.ts";
+import type { MuxContainerProducerHangWireVideoConfig } from "./MuxContainerProducerHangWireVideoConfig.ts";
 import type { MuxContainerProducerLegacyWireAudioConfig } from "./MuxContainerProducerLegacyWireAudioConfig.ts";
 import type { MuxContainerProducerLegacyWireBinaryConfig } from "./MuxContainerProducerLegacyWireBinaryConfig.ts";
 import type { MuxContainerProducerLegacyWireJsonConfig } from "./MuxContainerProducerLegacyWireJsonConfig.ts";
@@ -3204,6 +3581,12 @@ import type { MuxContainerProducerLocWireBinaryConfig } from "./MuxContainerProd
 import type { MuxContainerProducerLocWireJsonConfig } from "./MuxContainerProducerLocWireJsonConfig.ts";
 import type { MuxContainerProducerLocWireTextConfig } from "./MuxContainerProducerLocWireTextConfig.ts";
 import type { MuxContainerProducerLocWireVideoConfig } from "./MuxContainerProducerLocWireVideoConfig.ts";
+import type { MuxContainerProducerRawWireAudioConfig } from "./MuxContainerProducerRawWireAudioConfig.ts";
+import type { MuxContainerProducerRawWireBinaryConfig } from "./MuxContainerProducerRawWireBinaryConfig.ts";
+import type { MuxContainerProducerRawWireJsonConfig } from "./MuxContainerProducerRawWireJsonConfig.ts";
+import type { MuxContainerProducerRawWireTextConfig } from "./MuxContainerProducerRawWireTextConfig.ts";
+import type { MuxContainerProducerRawWireVideoConfig } from "./MuxContainerProducerRawWireVideoConfig.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { MuxJsonConfig } from "./MuxJsonConfig.ts";
 import type { MuxJsonOptions } from "./MuxJsonOptions.ts";
@@ -3217,29 +3600,41 @@ export declare function clone(self: MuxCatalogProducerExtra): MuxCatalogProducer
 export declare function new$(broadcast: BroadcastProducer, config: MuxCatalogConfigExtra): rt.Result<MuxCatalogProducerExtra, MuxError>;
 export declare function trackInfo(self: MuxCatalogProducerExtra, priority: number): TrackInfo;
 export declare function timestamp(self: MuxCatalogProducerExtra, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function mutate(self: MuxCatalogProducerExtra, f: (a0: HangCatalogExtra) => void): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxCatalogProducerExtra): rt.Result<MuxCatalogGuardExtra, MuxError>;
-export declare function snapshot(self: MuxCatalogProducerExtra): HangCatalogExtra;
+export declare function mutate(self: MuxCatalogProducerExtra, f: (a0: HangCatalog_Extra) => void, timestamp: Timestamp): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxCatalogProducerExtra, timestamp: Timestamp): rt.Result<MuxCatalogGuardExtra, MuxError>;
+export declare function nextTimestamp(self: MuxCatalogProducerExtra): Timestamp;
+export declare function snapshot(self: MuxCatalogProducerExtra): HangCatalog_Extra;
 export declare function clock(self: MuxCatalogProducerExtra): MuxClock;
 export declare function timebase(self: MuxCatalogProducerExtra): MuxCatalogTimebaseExtra;
 export declare function reserve(self: MuxCatalogProducerExtra): MuxCatalogReservedExtra;
-export declare function videoContainer(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
+export declare function videoHangWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function videoCtsWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
 export declare function videoFmp4Wire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
 export declare function videoLegacyWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLegacyWireVideoConfig, MuxError>;
 export declare function videoLocWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
-export declare function audioContainer(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
+export declare function videoRawWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function audioHangWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function audioCtsWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
 export declare function audioFmp4Wire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerFmp4WireAudioConfig, MuxError>;
 export declare function audioLegacyWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLegacyWireAudioConfig, MuxError>;
 export declare function audioLocWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
-export declare function textContainer(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function audioRawWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function textHangWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function textCtsWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function textFmp4Wire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerFmp4WireTextConfig, MuxError>;
 export declare function textLegacyWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLegacyWireTextConfig, MuxError>;
 export declare function textLocWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
-export declare function trackContainerJsonConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerContainerJsonConfig, MuxError>;
-export declare function trackContainerBinaryConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerContainerBinaryConfig, MuxError>;
-export declare function trackContainerVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
-export declare function trackContainerAudioConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
-export declare function trackContainerTextConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function textRawWire(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
+export declare function trackHangWireJsonConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerHangWireJsonConfig, MuxError>;
+export declare function trackHangWireBinaryConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerHangWireBinaryConfig, MuxError>;
+export declare function trackHangWireVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function trackHangWireAudioConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function trackHangWireTextConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function trackCtsWireJsonConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerCtsWireJsonConfig, MuxError>;
+export declare function trackCtsWireBinaryConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerCtsWireBinaryConfig, MuxError>;
+export declare function trackCtsWireVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
+export declare function trackCtsWireAudioConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
+export declare function trackCtsWireTextConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function trackFmp4WireJsonConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerFmp4WireJsonConfig, MuxError>;
 export declare function trackFmp4WireBinaryConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerFmp4WireBinaryConfig, MuxError>;
 export declare function trackFmp4WireVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
@@ -3255,6 +3650,11 @@ export declare function trackLocWireBinaryConfig(self: MuxCatalogProducerExtra, 
 export declare function trackLocWireVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
 export declare function trackLocWireAudioConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
 export declare function trackLocWireTextConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
+export declare function trackRawWireJsonConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerRawWireJsonConfig, MuxError>;
+export declare function trackRawWireBinaryConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerRawWireBinaryConfig, MuxError>;
+export declare function trackRawWireVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function trackRawWireAudioConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function trackRawWireTextConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
 export declare function isClaimedJsonConfig(self: MuxCatalogProducerExtra, name: string): boolean;
 export declare function isClaimedBinaryConfig(self: MuxCatalogProducerExtra, name: string): boolean;
 export declare function isClaimedVideoConfig(self: MuxCatalogProducerExtra, name: string): boolean;
@@ -3277,20 +3677,26 @@ import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { MuxContainerProducerContainerAudioConfig } from "./MuxContainerProducerContainerAudioConfig.ts";
-import type { MuxContainerProducerContainerBinaryConfig } from "./MuxContainerProducerContainerBinaryConfig.ts";
-import type { MuxContainerProducerContainerJsonConfig } from "./MuxContainerProducerContainerJsonConfig.ts";
-import type { MuxContainerProducerContainerTextConfig } from "./MuxContainerProducerContainerTextConfig.ts";
-import type { MuxContainerProducerContainerVideoConfig } from "./MuxContainerProducerContainerVideoConfig.ts";
+import type { MuxContainerProducerCtsWireAudioConfig } from "./MuxContainerProducerCtsWireAudioConfig.ts";
+import type { MuxContainerProducerCtsWireBinaryConfig } from "./MuxContainerProducerCtsWireBinaryConfig.ts";
+import type { MuxContainerProducerCtsWireJsonConfig } from "./MuxContainerProducerCtsWireJsonConfig.ts";
+import type { MuxContainerProducerCtsWireTextConfig } from "./MuxContainerProducerCtsWireTextConfig.ts";
+import type { MuxContainerProducerCtsWireVideoConfig } from "./MuxContainerProducerCtsWireVideoConfig.ts";
 import type { MuxContainerProducerFmp4WireAudioConfig } from "./MuxContainerProducerFmp4WireAudioConfig.ts";
 import type { MuxContainerProducerFmp4WireBinaryConfig } from "./MuxContainerProducerFmp4WireBinaryConfig.ts";
 import type { MuxContainerProducerFmp4WireJsonConfig } from "./MuxContainerProducerFmp4WireJsonConfig.ts";
 import type { MuxContainerProducerFmp4WireTextConfig } from "./MuxContainerProducerFmp4WireTextConfig.ts";
 import type { MuxContainerProducerFmp4WireVideoConfig } from "./MuxContainerProducerFmp4WireVideoConfig.ts";
+import type { MuxContainerProducerHangWireAudioConfig } from "./MuxContainerProducerHangWireAudioConfig.ts";
+import type { MuxContainerProducerHangWireBinaryConfig } from "./MuxContainerProducerHangWireBinaryConfig.ts";
+import type { MuxContainerProducerHangWireJsonConfig } from "./MuxContainerProducerHangWireJsonConfig.ts";
+import type { MuxContainerProducerHangWireTextConfig } from "./MuxContainerProducerHangWireTextConfig.ts";
+import type { MuxContainerProducerHangWireVideoConfig } from "./MuxContainerProducerHangWireVideoConfig.ts";
 import type { MuxContainerProducerLegacyWireAudioConfig } from "./MuxContainerProducerLegacyWireAudioConfig.ts";
 import type { MuxContainerProducerLegacyWireBinaryConfig } from "./MuxContainerProducerLegacyWireBinaryConfig.ts";
 import type { MuxContainerProducerLegacyWireJsonConfig } from "./MuxContainerProducerLegacyWireJsonConfig.ts";
@@ -3301,6 +3707,12 @@ import type { MuxContainerProducerLocWireBinaryConfig } from "./MuxContainerProd
 import type { MuxContainerProducerLocWireJsonConfig } from "./MuxContainerProducerLocWireJsonConfig.ts";
 import type { MuxContainerProducerLocWireTextConfig } from "./MuxContainerProducerLocWireTextConfig.ts";
 import type { MuxContainerProducerLocWireVideoConfig } from "./MuxContainerProducerLocWireVideoConfig.ts";
+import type { MuxContainerProducerRawWireAudioConfig } from "./MuxContainerProducerRawWireAudioConfig.ts";
+import type { MuxContainerProducerRawWireBinaryConfig } from "./MuxContainerProducerRawWireBinaryConfig.ts";
+import type { MuxContainerProducerRawWireJsonConfig } from "./MuxContainerProducerRawWireJsonConfig.ts";
+import type { MuxContainerProducerRawWireTextConfig } from "./MuxContainerProducerRawWireTextConfig.ts";
+import type { MuxContainerProducerRawWireVideoConfig } from "./MuxContainerProducerRawWireVideoConfig.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
@@ -3309,23 +3721,34 @@ export type MuxCatalogReserved = rt.Handle<"MuxCatalogReserved">;
 export declare function clone(self: MuxCatalogReserved): MuxCatalogReserved;
 export declare function withInterval(self: MuxCatalogReserved, interval: rt.Duration | undefined): MuxCatalogReserved;
 export declare function trackInfo(self: MuxCatalogReserved, priority: number): TrackInfo;
-export declare function videoContainer(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
+export declare function videoHangWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function videoCtsWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
 export declare function videoFmp4Wire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
 export declare function videoLegacyWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLegacyWireVideoConfig, MuxError>;
 export declare function videoLocWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
-export declare function audioContainer(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
+export declare function videoRawWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function audioHangWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function audioCtsWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
 export declare function audioFmp4Wire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerFmp4WireAudioConfig, MuxError>;
 export declare function audioLegacyWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLegacyWireAudioConfig, MuxError>;
 export declare function audioLocWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
-export declare function textContainer(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function audioRawWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function textHangWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function textCtsWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function textFmp4Wire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerFmp4WireTextConfig, MuxError>;
 export declare function textLegacyWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLegacyWireTextConfig, MuxError>;
 export declare function textLocWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
-export declare function trackContainerJsonConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerContainerJsonConfig, MuxError>;
-export declare function trackContainerBinaryConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerContainerBinaryConfig, MuxError>;
-export declare function trackContainerVideoConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
-export declare function trackContainerAudioConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
-export declare function trackContainerTextConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function textRawWire(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
+export declare function trackHangWireJsonConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerHangWireJsonConfig, MuxError>;
+export declare function trackHangWireBinaryConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerHangWireBinaryConfig, MuxError>;
+export declare function trackHangWireVideoConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function trackHangWireAudioConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function trackHangWireTextConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function trackCtsWireJsonConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerCtsWireJsonConfig, MuxError>;
+export declare function trackCtsWireBinaryConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerCtsWireBinaryConfig, MuxError>;
+export declare function trackCtsWireVideoConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
+export declare function trackCtsWireAudioConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
+export declare function trackCtsWireTextConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function trackFmp4WireJsonConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerFmp4WireJsonConfig, MuxError>;
 export declare function trackFmp4WireBinaryConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerFmp4WireBinaryConfig, MuxError>;
 export declare function trackFmp4WireVideoConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
@@ -3341,6 +3764,11 @@ export declare function trackLocWireBinaryConfig(self: MuxCatalogReserved, track
 export declare function trackLocWireVideoConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
 export declare function trackLocWireAudioConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
 export declare function trackLocWireTextConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
+export declare function trackRawWireJsonConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerRawWireJsonConfig, MuxError>;
+export declare function trackRawWireBinaryConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerRawWireBinaryConfig, MuxError>;
+export declare function trackRawWireVideoConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function trackRawWireAudioConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function trackRawWireTextConfig(self: MuxCatalogReserved, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
 export declare function timestamp(self: MuxCatalogReserved, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
 
 // MuxCatalogReservedExt.ts
@@ -3350,20 +3778,26 @@ import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { MuxContainerProducerContainerAudioConfig } from "./MuxContainerProducerContainerAudioConfig.ts";
-import type { MuxContainerProducerContainerBinaryConfig } from "./MuxContainerProducerContainerBinaryConfig.ts";
-import type { MuxContainerProducerContainerJsonConfig } from "./MuxContainerProducerContainerJsonConfig.ts";
-import type { MuxContainerProducerContainerTextConfig } from "./MuxContainerProducerContainerTextConfig.ts";
-import type { MuxContainerProducerContainerVideoConfig } from "./MuxContainerProducerContainerVideoConfig.ts";
+import type { MuxContainerProducerCtsWireAudioConfig } from "./MuxContainerProducerCtsWireAudioConfig.ts";
+import type { MuxContainerProducerCtsWireBinaryConfig } from "./MuxContainerProducerCtsWireBinaryConfig.ts";
+import type { MuxContainerProducerCtsWireJsonConfig } from "./MuxContainerProducerCtsWireJsonConfig.ts";
+import type { MuxContainerProducerCtsWireTextConfig } from "./MuxContainerProducerCtsWireTextConfig.ts";
+import type { MuxContainerProducerCtsWireVideoConfig } from "./MuxContainerProducerCtsWireVideoConfig.ts";
 import type { MuxContainerProducerFmp4WireAudioConfig } from "./MuxContainerProducerFmp4WireAudioConfig.ts";
 import type { MuxContainerProducerFmp4WireBinaryConfig } from "./MuxContainerProducerFmp4WireBinaryConfig.ts";
 import type { MuxContainerProducerFmp4WireJsonConfig } from "./MuxContainerProducerFmp4WireJsonConfig.ts";
 import type { MuxContainerProducerFmp4WireTextConfig } from "./MuxContainerProducerFmp4WireTextConfig.ts";
 import type { MuxContainerProducerFmp4WireVideoConfig } from "./MuxContainerProducerFmp4WireVideoConfig.ts";
+import type { MuxContainerProducerHangWireAudioConfig } from "./MuxContainerProducerHangWireAudioConfig.ts";
+import type { MuxContainerProducerHangWireBinaryConfig } from "./MuxContainerProducerHangWireBinaryConfig.ts";
+import type { MuxContainerProducerHangWireJsonConfig } from "./MuxContainerProducerHangWireJsonConfig.ts";
+import type { MuxContainerProducerHangWireTextConfig } from "./MuxContainerProducerHangWireTextConfig.ts";
+import type { MuxContainerProducerHangWireVideoConfig } from "./MuxContainerProducerHangWireVideoConfig.ts";
 import type { MuxContainerProducerLegacyWireAudioConfig } from "./MuxContainerProducerLegacyWireAudioConfig.ts";
 import type { MuxContainerProducerLegacyWireBinaryConfig } from "./MuxContainerProducerLegacyWireBinaryConfig.ts";
 import type { MuxContainerProducerLegacyWireJsonConfig } from "./MuxContainerProducerLegacyWireJsonConfig.ts";
@@ -3374,6 +3808,12 @@ import type { MuxContainerProducerLocWireBinaryConfig } from "./MuxContainerProd
 import type { MuxContainerProducerLocWireJsonConfig } from "./MuxContainerProducerLocWireJsonConfig.ts";
 import type { MuxContainerProducerLocWireTextConfig } from "./MuxContainerProducerLocWireTextConfig.ts";
 import type { MuxContainerProducerLocWireVideoConfig } from "./MuxContainerProducerLocWireVideoConfig.ts";
+import type { MuxContainerProducerRawWireAudioConfig } from "./MuxContainerProducerRawWireAudioConfig.ts";
+import type { MuxContainerProducerRawWireBinaryConfig } from "./MuxContainerProducerRawWireBinaryConfig.ts";
+import type { MuxContainerProducerRawWireJsonConfig } from "./MuxContainerProducerRawWireJsonConfig.ts";
+import type { MuxContainerProducerRawWireTextConfig } from "./MuxContainerProducerRawWireTextConfig.ts";
+import type { MuxContainerProducerRawWireVideoConfig } from "./MuxContainerProducerRawWireVideoConfig.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
@@ -3382,23 +3822,34 @@ export type MuxCatalogReservedExt = rt.Handle<"MuxCatalogReservedExt">;
 export declare function clone(self: MuxCatalogReservedExt): MuxCatalogReservedExt;
 export declare function withInterval(self: MuxCatalogReservedExt, interval: rt.Duration | undefined): MuxCatalogReservedExt;
 export declare function trackInfo(self: MuxCatalogReservedExt, priority: number): TrackInfo;
-export declare function videoContainer(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
+export declare function videoHangWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function videoCtsWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
 export declare function videoFmp4Wire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
 export declare function videoLegacyWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLegacyWireVideoConfig, MuxError>;
 export declare function videoLocWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
-export declare function audioContainer(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
+export declare function videoRawWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function audioHangWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function audioCtsWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
 export declare function audioFmp4Wire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerFmp4WireAudioConfig, MuxError>;
 export declare function audioLegacyWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLegacyWireAudioConfig, MuxError>;
 export declare function audioLocWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
-export declare function textContainer(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function audioRawWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function textHangWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function textCtsWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function textFmp4Wire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerFmp4WireTextConfig, MuxError>;
 export declare function textLegacyWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLegacyWireTextConfig, MuxError>;
 export declare function textLocWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
-export declare function trackContainerJsonConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerContainerJsonConfig, MuxError>;
-export declare function trackContainerBinaryConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerContainerBinaryConfig, MuxError>;
-export declare function trackContainerVideoConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
-export declare function trackContainerAudioConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
-export declare function trackContainerTextConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function textRawWire(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
+export declare function trackHangWireJsonConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerHangWireJsonConfig, MuxError>;
+export declare function trackHangWireBinaryConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerHangWireBinaryConfig, MuxError>;
+export declare function trackHangWireVideoConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function trackHangWireAudioConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function trackHangWireTextConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function trackCtsWireJsonConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerCtsWireJsonConfig, MuxError>;
+export declare function trackCtsWireBinaryConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerCtsWireBinaryConfig, MuxError>;
+export declare function trackCtsWireVideoConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
+export declare function trackCtsWireAudioConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
+export declare function trackCtsWireTextConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function trackFmp4WireJsonConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerFmp4WireJsonConfig, MuxError>;
 export declare function trackFmp4WireBinaryConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerFmp4WireBinaryConfig, MuxError>;
 export declare function trackFmp4WireVideoConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
@@ -3414,6 +3865,11 @@ export declare function trackLocWireBinaryConfig(self: MuxCatalogReservedExt, tr
 export declare function trackLocWireVideoConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
 export declare function trackLocWireAudioConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
 export declare function trackLocWireTextConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
+export declare function trackRawWireJsonConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerRawWireJsonConfig, MuxError>;
+export declare function trackRawWireBinaryConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerRawWireBinaryConfig, MuxError>;
+export declare function trackRawWireVideoConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function trackRawWireAudioConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function trackRawWireTextConfig(self: MuxCatalogReservedExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
 export declare function timestamp(self: MuxCatalogReservedExt, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
 
 // MuxCatalogReservedExtra.ts
@@ -3423,20 +3879,26 @@ import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { MuxContainerProducerContainerAudioConfig } from "./MuxContainerProducerContainerAudioConfig.ts";
-import type { MuxContainerProducerContainerBinaryConfig } from "./MuxContainerProducerContainerBinaryConfig.ts";
-import type { MuxContainerProducerContainerJsonConfig } from "./MuxContainerProducerContainerJsonConfig.ts";
-import type { MuxContainerProducerContainerTextConfig } from "./MuxContainerProducerContainerTextConfig.ts";
-import type { MuxContainerProducerContainerVideoConfig } from "./MuxContainerProducerContainerVideoConfig.ts";
+import type { MuxContainerProducerCtsWireAudioConfig } from "./MuxContainerProducerCtsWireAudioConfig.ts";
+import type { MuxContainerProducerCtsWireBinaryConfig } from "./MuxContainerProducerCtsWireBinaryConfig.ts";
+import type { MuxContainerProducerCtsWireJsonConfig } from "./MuxContainerProducerCtsWireJsonConfig.ts";
+import type { MuxContainerProducerCtsWireTextConfig } from "./MuxContainerProducerCtsWireTextConfig.ts";
+import type { MuxContainerProducerCtsWireVideoConfig } from "./MuxContainerProducerCtsWireVideoConfig.ts";
 import type { MuxContainerProducerFmp4WireAudioConfig } from "./MuxContainerProducerFmp4WireAudioConfig.ts";
 import type { MuxContainerProducerFmp4WireBinaryConfig } from "./MuxContainerProducerFmp4WireBinaryConfig.ts";
 import type { MuxContainerProducerFmp4WireJsonConfig } from "./MuxContainerProducerFmp4WireJsonConfig.ts";
 import type { MuxContainerProducerFmp4WireTextConfig } from "./MuxContainerProducerFmp4WireTextConfig.ts";
 import type { MuxContainerProducerFmp4WireVideoConfig } from "./MuxContainerProducerFmp4WireVideoConfig.ts";
+import type { MuxContainerProducerHangWireAudioConfig } from "./MuxContainerProducerHangWireAudioConfig.ts";
+import type { MuxContainerProducerHangWireBinaryConfig } from "./MuxContainerProducerHangWireBinaryConfig.ts";
+import type { MuxContainerProducerHangWireJsonConfig } from "./MuxContainerProducerHangWireJsonConfig.ts";
+import type { MuxContainerProducerHangWireTextConfig } from "./MuxContainerProducerHangWireTextConfig.ts";
+import type { MuxContainerProducerHangWireVideoConfig } from "./MuxContainerProducerHangWireVideoConfig.ts";
 import type { MuxContainerProducerLegacyWireAudioConfig } from "./MuxContainerProducerLegacyWireAudioConfig.ts";
 import type { MuxContainerProducerLegacyWireBinaryConfig } from "./MuxContainerProducerLegacyWireBinaryConfig.ts";
 import type { MuxContainerProducerLegacyWireJsonConfig } from "./MuxContainerProducerLegacyWireJsonConfig.ts";
@@ -3447,6 +3909,12 @@ import type { MuxContainerProducerLocWireBinaryConfig } from "./MuxContainerProd
 import type { MuxContainerProducerLocWireJsonConfig } from "./MuxContainerProducerLocWireJsonConfig.ts";
 import type { MuxContainerProducerLocWireTextConfig } from "./MuxContainerProducerLocWireTextConfig.ts";
 import type { MuxContainerProducerLocWireVideoConfig } from "./MuxContainerProducerLocWireVideoConfig.ts";
+import type { MuxContainerProducerRawWireAudioConfig } from "./MuxContainerProducerRawWireAudioConfig.ts";
+import type { MuxContainerProducerRawWireBinaryConfig } from "./MuxContainerProducerRawWireBinaryConfig.ts";
+import type { MuxContainerProducerRawWireJsonConfig } from "./MuxContainerProducerRawWireJsonConfig.ts";
+import type { MuxContainerProducerRawWireTextConfig } from "./MuxContainerProducerRawWireTextConfig.ts";
+import type { MuxContainerProducerRawWireVideoConfig } from "./MuxContainerProducerRawWireVideoConfig.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
@@ -3455,23 +3923,34 @@ export type MuxCatalogReservedExtra = rt.Handle<"MuxCatalogReservedExtra">;
 export declare function clone(self: MuxCatalogReservedExtra): MuxCatalogReservedExtra;
 export declare function withInterval(self: MuxCatalogReservedExtra, interval: rt.Duration | undefined): MuxCatalogReservedExtra;
 export declare function trackInfo(self: MuxCatalogReservedExtra, priority: number): TrackInfo;
-export declare function videoContainer(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
+export declare function videoHangWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function videoCtsWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
 export declare function videoFmp4Wire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
 export declare function videoLegacyWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLegacyWireVideoConfig, MuxError>;
 export declare function videoLocWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
-export declare function audioContainer(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
+export declare function videoRawWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function audioHangWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function audioCtsWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
 export declare function audioFmp4Wire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerFmp4WireAudioConfig, MuxError>;
 export declare function audioLegacyWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLegacyWireAudioConfig, MuxError>;
 export declare function audioLocWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
-export declare function textContainer(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function audioRawWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function textHangWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function textCtsWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function textFmp4Wire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerFmp4WireTextConfig, MuxError>;
 export declare function textLegacyWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLegacyWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLegacyWireTextConfig, MuxError>;
 export declare function textLocWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
-export declare function trackContainerJsonConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerContainerJsonConfig, MuxError>;
-export declare function trackContainerBinaryConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerContainerBinaryConfig, MuxError>;
-export declare function trackContainerVideoConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerContainerVideoConfig, MuxError>;
-export declare function trackContainerAudioConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerContainerAudioConfig, MuxError>;
-export declare function trackContainerTextConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangContainer, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerContainerTextConfig, MuxError>;
+export declare function textRawWire(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
+export declare function trackHangWireJsonConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerHangWireJsonConfig, MuxError>;
+export declare function trackHangWireBinaryConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerHangWireBinaryConfig, MuxError>;
+export declare function trackHangWireVideoConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerHangWireVideoConfig, MuxError>;
+export declare function trackHangWireAudioConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerHangWireAudioConfig, MuxError>;
+export declare function trackHangWireTextConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxCatalogHangWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerHangWireTextConfig, MuxError>;
+export declare function trackCtsWireJsonConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerCtsWireJsonConfig, MuxError>;
+export declare function trackCtsWireBinaryConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerCtsWireBinaryConfig, MuxError>;
+export declare function trackCtsWireVideoConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerCtsWireVideoConfig, MuxError>;
+export declare function trackCtsWireAudioConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerCtsWireAudioConfig, MuxError>;
+export declare function trackCtsWireTextConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerCtsWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerCtsWireTextConfig, MuxError>;
 export declare function trackFmp4WireJsonConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerFmp4WireJsonConfig, MuxError>;
 export declare function trackFmp4WireBinaryConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerFmp4WireBinaryConfig, MuxError>;
 export declare function trackFmp4WireVideoConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerFmp4Wire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerFmp4WireVideoConfig, MuxError>;
@@ -3487,40 +3966,42 @@ export declare function trackLocWireBinaryConfig(self: MuxCatalogReservedExtra, 
 export declare function trackLocWireVideoConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerLocWireVideoConfig, MuxError>;
 export declare function trackLocWireAudioConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerLocWireAudioConfig, MuxError>;
 export declare function trackLocWireTextConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerLocWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerLocWireTextConfig, MuxError>;
+export declare function trackRawWireJsonConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogJsonConfig | undefined): rt.Result<MuxContainerProducerRawWireJsonConfig, MuxError>;
+export declare function trackRawWireBinaryConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogBinaryConfig | undefined): rt.Result<MuxContainerProducerRawWireBinaryConfig, MuxError>;
+export declare function trackRawWireVideoConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): rt.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
+export declare function trackRawWireAudioConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): rt.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
+export declare function trackRawWireTextConfig(self: MuxCatalogReservedExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): rt.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
 export declare function timestamp(self: MuxCatalogReservedExtra, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
 
 // MuxCatalogTimebase.ts
 import * as rt from "./rt.ts";
 import type { ClockWall } from "./ClockWall.ts";
-import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type MuxCatalogTimebase = rt.Handle<"MuxCatalogTimebase">;
 export declare function clone(self: MuxCatalogTimebase): MuxCatalogTimebase;
-export declare function reserve(self: MuxCatalogTimebase): MuxCatalogReserved;
 export declare function place(self: MuxCatalogTimebase, pts: Timestamp, wall: ClockWall): rt.Result<undefined, MuxError>;
+export declare function shift(self: MuxCatalogTimebase, pts: Timestamp): rt.Result<Timestamp, MuxError>;
 
 // MuxCatalogTimebaseExt.ts
 import * as rt from "./rt.ts";
 import type { ClockWall } from "./ClockWall.ts";
-import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type MuxCatalogTimebaseExt = rt.Handle<"MuxCatalogTimebaseExt">;
 export declare function clone(self: MuxCatalogTimebaseExt): MuxCatalogTimebaseExt;
-export declare function reserve(self: MuxCatalogTimebaseExt): MuxCatalogReservedExt;
 export declare function place(self: MuxCatalogTimebaseExt, pts: Timestamp, wall: ClockWall): rt.Result<undefined, MuxError>;
+export declare function shift(self: MuxCatalogTimebaseExt, pts: Timestamp): rt.Result<Timestamp, MuxError>;
 
 // MuxCatalogTimebaseExtra.ts
 import * as rt from "./rt.ts";
 import type { ClockWall } from "./ClockWall.ts";
-import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type MuxCatalogTimebaseExtra = rt.Handle<"MuxCatalogTimebaseExtra">;
 export declare function clone(self: MuxCatalogTimebaseExtra): MuxCatalogTimebaseExtra;
-export declare function reserve(self: MuxCatalogTimebaseExtra): MuxCatalogReservedExtra;
 export declare function place(self: MuxCatalogTimebaseExtra, pts: Timestamp, wall: ClockWall): rt.Result<undefined, MuxError>;
+export declare function shift(self: MuxCatalogTimebaseExtra, pts: Timestamp): rt.Result<Timestamp, MuxError>;
 
 // MuxCatalogVideoHint.ts
 import * as rt from "./rt.ts";
@@ -3662,7 +4143,7 @@ import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
-import type { MuxContainerFinishedContainerAudioConfig } from "./MuxContainerFinishedContainerAudioConfig.ts";
+import type { MuxContainerFinishedHangWireAudioConfig } from "./MuxContainerFinishedHangWireAudioConfig.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -3673,12 +4154,10 @@ export declare function newExt(track: TrackProducer, reserved: MuxCatalogReserve
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, config: HangCatalogAudioConfig): rt.Result<MuxCodecAacImport, MuxError>;
 export declare function name(self: MuxCodecAacImport): string;
 export declare function demand(self: MuxCodecAacImport): TrackDemand;
-export declare function finish(self: MuxCodecAacImport): rt.Result<MuxContainerFinishedContainerAudioConfig, MuxError>;
+export declare function finish(self: MuxCodecAacImport): rt.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
 export declare function abort(self: MuxCodecAacImport, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecAacImport, err: Error_): rt.Result<undefined, MuxCodecAacImport>;
 export declare function cut(self: MuxCodecAacImport, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecAacImport): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecAacImport, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecAacImport, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 
 // MuxCodecAnnexbError.ts
@@ -3695,7 +4174,7 @@ import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxCatalogVideoHint } from "./MuxCatalogVideoHint.ts";
-import type { MuxContainerFinishedContainerVideoConfig } from "./MuxContainerFinishedContainerVideoConfig.ts";
+import type { MuxContainerFinishedHangWireVideoConfig } from "./MuxContainerFinishedHangWireVideoConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
@@ -3707,13 +4186,11 @@ export declare function newExt(track: TrackProducer, reserved: MuxCatalogReserve
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, hint: MuxCatalogVideoHint): rt.Result<MuxCodecAv1Import, MuxError>;
 export declare function initialize(self: MuxCodecAv1Import, buf: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
 export declare function demand(self: MuxCodecAv1Import): TrackDemand;
-export declare function finish(self: MuxCodecAv1Import): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
+export declare function finish(self: MuxCodecAv1Import): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
 export declare function abort(self: MuxCodecAv1Import, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecAv1Import, err: Error_): rt.Result<undefined, MuxCodecAv1Import>;
 export declare function cut(self: MuxCodecAv1Import, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecAv1Import): rt.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxCodecAv1Import, enabled: boolean): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecAv1Import, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecAv1Import, frames: MuxContainerFrame[]): rt.Result<undefined, MuxError>;
 
 // MuxCodecAv1Split.ts
@@ -3762,7 +4239,7 @@ import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
-import type { MuxContainerFinishedContainerAudioConfig } from "./MuxContainerFinishedContainerAudioConfig.ts";
+import type { MuxContainerFinishedHangWireAudioConfig } from "./MuxContainerFinishedHangWireAudioConfig.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -3772,12 +4249,10 @@ export declare function newExtra(track: TrackProducer, reserved: MuxCatalogReser
 export declare function newExt(track: TrackProducer, reserved: MuxCatalogReservedExt, config: HangCatalogAudioConfig): rt.Result<MuxCodecFlacImport, MuxError>;
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, config: HangCatalogAudioConfig): rt.Result<MuxCodecFlacImport, MuxError>;
 export declare function demand(self: MuxCodecFlacImport): TrackDemand;
-export declare function finish(self: MuxCodecFlacImport): rt.Result<MuxContainerFinishedContainerAudioConfig, MuxError>;
+export declare function finish(self: MuxCodecFlacImport): rt.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
 export declare function abort(self: MuxCodecFlacImport, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecFlacImport, err: Error_): rt.Result<undefined, MuxCodecFlacImport>;
 export declare function cut(self: MuxCodecFlacImport, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecFlacImport): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecFlacImport, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecFlacImport, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 
 // MuxCodecH264Avc1.ts
@@ -3829,7 +4304,7 @@ import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxCatalogVideoHint } from "./MuxCatalogVideoHint.ts";
-import type { MuxContainerFinishedContainerVideoConfig } from "./MuxContainerFinishedContainerVideoConfig.ts";
+import type { MuxContainerFinishedHangWireVideoConfig } from "./MuxContainerFinishedHangWireVideoConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
@@ -3843,16 +4318,14 @@ export declare function initialize(self: MuxCodecH264Import, buf: Uint8Array | r
 export declare function name(self: MuxCodecH264Import): string;
 export declare function demand(self: MuxCodecH264Import): TrackDemand;
 export declare function track(self: MuxCodecH264Import): TrackProducer;
-export declare function finish(self: MuxCodecH264Import): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
+export declare function finish(self: MuxCodecH264Import): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
 export declare function abort(self: MuxCodecH264Import, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecH264Import, err: Error_): rt.Result<undefined, MuxCodecH264Import>;
 export declare function cut(self: MuxCodecH264Import, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecH264Import): rt.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxCodecH264Import, enabled: boolean): rt.Result<undefined, MuxError>;
 export declare function reportSkipped(self: MuxCodecH264Import, frames: rt.u64): void;
 export declare function reportBitrate(self: MuxCodecH264Import, bitrate: BandwidthRate): void;
-export declare function seek(self: MuxCodecH264Import, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function observeReorder(self: MuxCodecH264Import, reorder: Timestamp): rt.Result<undefined, MuxError>;
+export declare function observeReorder(self: MuxCodecH264Import, reorder: rt.Duration): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecH264Import, frames: MuxContainerFrame[]): rt.Result<undefined, MuxError>;
 
 // MuxCodecH264Split.ts
@@ -3922,7 +4395,7 @@ import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxCatalogVideoHint } from "./MuxCatalogVideoHint.ts";
-import type { MuxContainerFinishedContainerVideoConfig } from "./MuxContainerFinishedContainerVideoConfig.ts";
+import type { MuxContainerFinishedHangWireVideoConfig } from "./MuxContainerFinishedHangWireVideoConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
@@ -3936,16 +4409,14 @@ export declare function initialize(self: MuxCodecH265Import, buf: Uint8Array | r
 export declare function name(self: MuxCodecH265Import): string;
 export declare function demand(self: MuxCodecH265Import): TrackDemand;
 export declare function track(self: MuxCodecH265Import): TrackProducer;
-export declare function finish(self: MuxCodecH265Import): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
+export declare function finish(self: MuxCodecH265Import): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
 export declare function abort(self: MuxCodecH265Import, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecH265Import, err: Error_): rt.Result<undefined, MuxCodecH265Import>;
 export declare function cut(self: MuxCodecH265Import, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecH265Import): rt.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxCodecH265Import, enabled: boolean): rt.Result<undefined, MuxError>;
 export declare function reportSkipped(self: MuxCodecH265Import, frames: rt.u64): void;
 export declare function reportBitrate(self: MuxCodecH265Import, bitrate: BandwidthRate): void;
-export declare function seek(self: MuxCodecH265Import, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function observeReorder(self: MuxCodecH265Import, reorder: Timestamp): rt.Result<undefined, MuxError>;
+export declare function observeReorder(self: MuxCodecH265Import, reorder: rt.Duration): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecH265Import, frames: MuxContainerFrame[]): rt.Result<undefined, MuxError>;
 
 // MuxCodecH265Split.ts
@@ -3961,26 +4432,53 @@ export declare function flush(self: MuxCodecH265Split, pts: Timestamp | undefine
 export declare function reset(self: MuxCodecH265Split): void;
 export { default$ as default, new$ as new };
 
-// MuxCodecH265Sps.ts
+// MuxCodecLegacyError.ts
 import * as rt from "./rt.ts";
-import type { MuxCodecH265Error } from "./MuxCodecH265Error.ts";
-import type { MuxCodecH265VideoSignal } from "./MuxCodecH265VideoSignal.ts";
-export type MuxCodecH265Sps = rt.Handle<"MuxCodecH265Sps">;
-export declare function debug(self: MuxCodecH265Sps): string;
-export declare function clone(self: MuxCodecH265Sps): MuxCodecH265Sps;
-export declare function parse(nal: Uint8Array | rt.Bytes): rt.Result<MuxCodecH265Sps, MuxCodecH265Error>;
-export declare function size(self: MuxCodecH265Sps): [number, number];
-export declare function videoSignal(self: MuxCodecH265Sps): MuxCodecH265VideoSignal | undefined;
-
-// MuxCodecH265VideoSignal.ts
-export type MuxCodecH265VideoSignal = {
-    primaries: number;
-    transfer: number;
-    matrix: number;
-    fullRange: boolean;
+export type MuxCodecLegacyError = {
+    tag: "Ac3HeaderTooShort";
+} | {
+    tag: "Ac3MissingSyncWord";
+} | {
+    tag: "Ac3InvalidFrameSizeCode";
+} | {
+    tag: "Ac3UnsupportedBsid";
+    _0: number;
+} | {
+    tag: "Ac3ReservedSampleRate";
+} | {
+    tag: "Eac3HeaderTooShort";
+} | {
+    tag: "Eac3MissingSyncWord";
+} | {
+    tag: "Eac3NotEac3Bsid";
+    _0: number;
+} | {
+    tag: "Eac3ReservedStreamType";
+} | {
+    tag: "Eac3DependentSubstream";
+} | {
+    tag: "Eac3AdditionalSubstream";
+    _0: number;
+} | {
+    tag: "Eac3FrameShorterThanHeader";
+    _0: rt.u64;
+} | {
+    tag: "Eac3ReservedSampleRate";
+} | {
+    tag: "Mp2HeaderTooShort";
+} | {
+    tag: "Mp2MissingSync";
+} | {
+    tag: "Mp2ReservedVersion";
+} | {
+    tag: "Mp2NotLayerII";
+} | {
+    tag: "Mp2ReservedSampleRate";
+} | {
+    tag: "Mp2InvalidBitrate";
 };
-export declare function debug(self: MuxCodecH265VideoSignal): string;
-export declare function eq(a: MuxCodecH265VideoSignal, b: MuxCodecH265VideoSignal): boolean;
+export declare function toString(self: MuxCodecLegacyError): string;
+export declare function debug(self: MuxCodecLegacyError): string;
 
 // MuxCodecMp3Config.ts
 import * as rt from "./rt.ts";
@@ -4003,7 +4501,7 @@ import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
-import type { MuxContainerFinishedContainerAudioConfig } from "./MuxContainerFinishedContainerAudioConfig.ts";
+import type { MuxContainerFinishedHangWireAudioConfig } from "./MuxContainerFinishedHangWireAudioConfig.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -4013,12 +4511,10 @@ export declare function newExtra(track: TrackProducer, reserved: MuxCatalogReser
 export declare function newExt(track: TrackProducer, reserved: MuxCatalogReservedExt, config: HangCatalogAudioConfig): rt.Result<MuxCodecMp3Import, MuxError>;
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, config: HangCatalogAudioConfig): rt.Result<MuxCodecMp3Import, MuxError>;
 export declare function demand(self: MuxCodecMp3Import): TrackDemand;
-export declare function finish(self: MuxCodecMp3Import): rt.Result<MuxContainerFinishedContainerAudioConfig, MuxError>;
+export declare function finish(self: MuxCodecMp3Import): rt.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
 export declare function abort(self: MuxCodecMp3Import, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecMp3Import, err: Error_): rt.Result<undefined, MuxCodecMp3Import>;
 export declare function cut(self: MuxCodecMp3Import, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecMp3Import): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecMp3Import, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecMp3Import, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 
 // MuxCodecOpusConfig.ts
@@ -4074,7 +4570,7 @@ import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
-import type { MuxContainerFinishedContainerAudioConfig } from "./MuxContainerFinishedContainerAudioConfig.ts";
+import type { MuxContainerFinishedHangWireAudioConfig } from "./MuxContainerFinishedHangWireAudioConfig.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -4085,12 +4581,10 @@ export declare function newExt(track: TrackProducer, reserved: MuxCatalogReserve
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, config: HangCatalogAudioConfig): rt.Result<MuxCodecOpusImport, MuxError>;
 export declare function name(self: MuxCodecOpusImport): string;
 export declare function demand(self: MuxCodecOpusImport): TrackDemand;
-export declare function finish(self: MuxCodecOpusImport): rt.Result<MuxContainerFinishedContainerAudioConfig, MuxError>;
+export declare function finish(self: MuxCodecOpusImport): rt.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
 export declare function abort(self: MuxCodecOpusImport, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecOpusImport, err: Error_): rt.Result<undefined, MuxCodecOpusImport>;
 export declare function cut(self: MuxCodecOpusImport, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecOpusImport): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecOpusImport, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecOpusImport, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 
 // MuxCodecOpusMapping.ts
@@ -4115,7 +4609,7 @@ import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxCatalogVideoHint } from "./MuxCatalogVideoHint.ts";
-import type { MuxContainerFinishedContainerVideoConfig } from "./MuxContainerFinishedContainerVideoConfig.ts";
+import type { MuxContainerFinishedHangWireVideoConfig } from "./MuxContainerFinishedHangWireVideoConfig.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -4127,13 +4621,11 @@ export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserv
 export declare function initialize(self: MuxCodecVp8Import, buf: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecVp8Import, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function demand(self: MuxCodecVp8Import): TrackDemand;
-export declare function finish(self: MuxCodecVp8Import): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
+export declare function finish(self: MuxCodecVp8Import): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
 export declare function abort(self: MuxCodecVp8Import, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecVp8Import, err: Error_): rt.Result<undefined, MuxCodecVp8Import>;
 export declare function cut(self: MuxCodecVp8Import, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecVp8Import): rt.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxCodecVp8Import, enabled: boolean): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecVp8Import, start: rt.u64): rt.Result<undefined, MuxError>;
 
 // MuxCodecVp9Error.ts
 export type MuxCodecVp9Error = "InvalidFrameMarker" | "InvalidSyncCode" | "Truncated" | "EmptyFrame";
@@ -4147,7 +4639,7 @@ import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
 import type { MuxCatalogVideoHint } from "./MuxCatalogVideoHint.ts";
-import type { MuxContainerFinishedContainerVideoConfig } from "./MuxContainerFinishedContainerVideoConfig.ts";
+import type { MuxContainerFinishedHangWireVideoConfig } from "./MuxContainerFinishedHangWireVideoConfig.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -4159,44 +4651,39 @@ export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserv
 export declare function initialize(self: MuxCodecVp9Import, buf: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
 export declare function decode(self: MuxCodecVp9Import, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function demand(self: MuxCodecVp9Import): TrackDemand;
-export declare function finish(self: MuxCodecVp9Import): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
+export declare function finish(self: MuxCodecVp9Import): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
 export declare function abort(self: MuxCodecVp9Import, err: Error_): void;
-export declare function abortUnwanted(self: MuxCodecVp9Import, err: Error_): rt.Result<undefined, MuxCodecVp9Import>;
 export declare function cut(self: MuxCodecVp9Import, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxCodecVp9Import): rt.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxCodecVp9Import, enabled: boolean): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxCodecVp9Import, start: rt.u64): rt.Result<undefined, MuxError>;
 
-// MuxContainerConsumerContainer.ts
+// MuxContainerConsumerCtsWire.ts
 import * as rt from "./rt.ts";
 import type { ClockInstant } from "./ClockInstant.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
 import type { MuxContainerRead } from "./MuxContainerRead.ts";
 import type { MuxError } from "./MuxError.ts";
-import type { MuxSyncConsumer } from "./MuxSyncConsumer.ts";
-import type { TrackDelay } from "./TrackDelay.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerConsumerContainer = rt.Handle<"MuxContainerConsumerContainer">;
-export declare function new$(track: TrackSubscriber, format: MuxCatalogHangContainer): MuxContainerConsumerContainer;
-export declare function arrival(self: MuxContainerConsumerContainer): ClockInstant | undefined;
-export declare function backlog(self: MuxContainerConsumerContainer): ClockInstant | undefined;
-export declare function read(self: MuxContainerConsumerContainer): rt.Call<rt.Result<MuxContainerRead | undefined, MuxError>>;
-export declare function isSkipped(self: MuxContainerConsumerContainer, groups: {
+export type MuxContainerConsumerCtsWire = rt.Handle<"MuxContainerConsumerCtsWire">;
+export declare function new$(track: TrackSubscriber, format: MuxContainerCtsWire): MuxContainerConsumerCtsWire;
+export declare function arrival(self: MuxContainerConsumerCtsWire): ClockInstant | undefined;
+export declare function backlog(self: MuxContainerConsumerCtsWire): ClockInstant | undefined;
+export declare function read(self: MuxContainerConsumerCtsWire): rt.Call<rt.Result<MuxContainerRead | undefined, MuxError>>;
+export declare function isSkipped(self: MuxContainerConsumerCtsWire, groups: {
     start: rt.u64;
     end: rt.u64;
 }): boolean;
-export declare function setDelay(self: MuxContainerConsumerContainer, delay: TrackDelay): void;
-export declare function setPlayhead(self: MuxContainerConsumerContainer, playhead: MuxSyncConsumer): void;
+export declare function setDelay(self: MuxContainerConsumerCtsWire, delay: MuxContainerDelay): void;
 export { new$ as new };
 
 // MuxContainerConsumerFmp4Wire.ts
 import * as rt from "./rt.ts";
 import type { ClockInstant } from "./ClockInstant.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
 import type { MuxContainerFmp4Error } from "./MuxContainerFmp4Error.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerRead } from "./MuxContainerRead.ts";
-import type { MuxSyncConsumer } from "./MuxSyncConsumer.ts";
-import type { TrackDelay } from "./TrackDelay.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerConsumerFmp4Wire = rt.Handle<"MuxContainerConsumerFmp4Wire">;
 export declare function new$(track: TrackSubscriber, format: MuxContainerFmp4Wire): MuxContainerConsumerFmp4Wire;
@@ -4207,18 +4694,36 @@ export declare function isSkipped(self: MuxContainerConsumerFmp4Wire, groups: {
     start: rt.u64;
     end: rt.u64;
 }): boolean;
-export declare function setDelay(self: MuxContainerConsumerFmp4Wire, delay: TrackDelay): void;
-export declare function setPlayhead(self: MuxContainerConsumerFmp4Wire, playhead: MuxSyncConsumer): void;
+export declare function setDelay(self: MuxContainerConsumerFmp4Wire, delay: MuxContainerDelay): void;
+export { new$ as new };
+
+// MuxContainerConsumerHangWire.ts
+import * as rt from "./rt.ts";
+import type { ClockInstant } from "./ClockInstant.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
+import type { MuxContainerRead } from "./MuxContainerRead.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerConsumerHangWire = rt.Handle<"MuxContainerConsumerHangWire">;
+export declare function new$(track: TrackSubscriber, format: MuxCatalogHangWire): MuxContainerConsumerHangWire;
+export declare function arrival(self: MuxContainerConsumerHangWire): ClockInstant | undefined;
+export declare function backlog(self: MuxContainerConsumerHangWire): ClockInstant | undefined;
+export declare function read(self: MuxContainerConsumerHangWire): rt.Call<rt.Result<MuxContainerRead | undefined, MuxError>>;
+export declare function isSkipped(self: MuxContainerConsumerHangWire, groups: {
+    start: rt.u64;
+    end: rt.u64;
+}): boolean;
+export declare function setDelay(self: MuxContainerConsumerHangWire, delay: MuxContainerDelay): void;
 export { new$ as new };
 
 // MuxContainerConsumerLegacyWire.ts
 import * as rt from "./rt.ts";
 import type { ClockInstant } from "./ClockInstant.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerRead } from "./MuxContainerRead.ts";
 import type { MuxError } from "./MuxError.ts";
-import type { MuxSyncConsumer } from "./MuxSyncConsumer.ts";
-import type { TrackDelay } from "./TrackDelay.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerConsumerLegacyWire = rt.Handle<"MuxContainerConsumerLegacyWire">;
 export declare function new$(track: TrackSubscriber, format: MuxContainerLegacyWire): MuxContainerConsumerLegacyWire;
@@ -4229,18 +4734,16 @@ export declare function isSkipped(self: MuxContainerConsumerLegacyWire, groups: 
     start: rt.u64;
     end: rt.u64;
 }): boolean;
-export declare function setDelay(self: MuxContainerConsumerLegacyWire, delay: TrackDelay): void;
-export declare function setPlayhead(self: MuxContainerConsumerLegacyWire, playhead: MuxSyncConsumer): void;
+export declare function setDelay(self: MuxContainerConsumerLegacyWire, delay: MuxContainerDelay): void;
 export { new$ as new };
 
 // MuxContainerConsumerLocWire.ts
 import * as rt from "./rt.ts";
 import type { ClockInstant } from "./ClockInstant.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
 import type { MuxContainerRead } from "./MuxContainerRead.ts";
 import type { MuxError } from "./MuxError.ts";
-import type { MuxSyncConsumer } from "./MuxSyncConsumer.ts";
-import type { TrackDelay } from "./TrackDelay.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerConsumerLocWire = rt.Handle<"MuxContainerConsumerLocWire">;
 export declare function new$(track: TrackSubscriber, format: MuxContainerLocWire): MuxContainerConsumerLocWire;
@@ -4251,99 +4754,140 @@ export declare function isSkipped(self: MuxContainerConsumerLocWire, groups: {
     start: rt.u64;
     end: rt.u64;
 }): boolean;
-export declare function setDelay(self: MuxContainerConsumerLocWire, delay: TrackDelay): void;
-export declare function setPlayhead(self: MuxContainerConsumerLocWire, playhead: MuxSyncConsumer): void;
+export declare function setDelay(self: MuxContainerConsumerLocWire, delay: MuxContainerDelay): void;
 export { new$ as new };
 
-// MuxContainerFinishedContainer.ts
+// MuxContainerConsumerRawWire.ts
 import * as rt from "./rt.ts";
-import type { Error_ } from "./Error_.ts";
-import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { TrackDemand } from "./TrackDemand.ts";
-import type { TrackInfo } from "./TrackInfo.ts";
+import type { ClockInstant } from "./ClockInstant.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
+import type { MuxContainerRead } from "./MuxContainerRead.ts";
+import type { MuxError } from "./MuxError.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerFinishedContainer = rt.Handle<"MuxContainerFinishedContainer">;
-export declare function name(self: MuxContainerFinishedContainer): string;
-export declare function demand(self: MuxContainerFinishedContainer): TrackDemand;
-export declare function info(self: MuxContainerFinishedContainer): TrackInfo;
-export declare function consume(self: MuxContainerFinishedContainer): TrackSubscriber;
-export declare function estimate(self: MuxContainerFinishedContainer): MuxCatalogEstimate;
-export declare function abort(self: MuxContainerFinishedContainer, err: Error_): void;
+export type MuxContainerConsumerRawWire = rt.Handle<"MuxContainerConsumerRawWire">;
+export declare function new$(track: TrackSubscriber, format: MuxContainerRawWire): MuxContainerConsumerRawWire;
+export declare function arrival(self: MuxContainerConsumerRawWire): ClockInstant | undefined;
+export declare function backlog(self: MuxContainerConsumerRawWire): ClockInstant | undefined;
+export declare function read(self: MuxContainerConsumerRawWire): rt.Call<rt.Result<MuxContainerRead | undefined, MuxError>>;
+export declare function isSkipped(self: MuxContainerConsumerRawWire, groups: {
+    start: rt.u64;
+    end: rt.u64;
+}): boolean;
+export declare function setDelay(self: MuxContainerConsumerRawWire, delay: MuxContainerDelay): void;
+export { new$ as new };
 
-// MuxContainerFinishedContainerAudioConfig.ts
-import * as rt from "./rt.ts";
-import type { Error_ } from "./Error_.ts";
-import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { TrackDemand } from "./TrackDemand.ts";
-import type { TrackInfo } from "./TrackInfo.ts";
-import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerFinishedContainerAudioConfig = rt.Handle<"MuxContainerFinishedContainerAudioConfig">;
-export declare function name(self: MuxContainerFinishedContainerAudioConfig): string;
-export declare function demand(self: MuxContainerFinishedContainerAudioConfig): TrackDemand;
-export declare function info(self: MuxContainerFinishedContainerAudioConfig): TrackInfo;
-export declare function consume(self: MuxContainerFinishedContainerAudioConfig): TrackSubscriber;
-export declare function estimate(self: MuxContainerFinishedContainerAudioConfig): MuxCatalogEstimate;
-export declare function abort(self: MuxContainerFinishedContainerAudioConfig, err: Error_): void;
+// MuxContainerCtsWire.ts
+import type { MuxContainerKind } from "./MuxContainerKind.ts";
+export type MuxContainerCtsWire = {
+    _0: MuxContainerKind;
+};
 
-// MuxContainerFinishedContainerBinaryConfig.ts
+// MuxContainerDelay.ts
 import * as rt from "./rt.ts";
-import type { Error_ } from "./Error_.ts";
-import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { TrackDemand } from "./TrackDemand.ts";
-import type { TrackInfo } from "./TrackInfo.ts";
-import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerFinishedContainerBinaryConfig = rt.Handle<"MuxContainerFinishedContainerBinaryConfig">;
-export declare function name(self: MuxContainerFinishedContainerBinaryConfig): string;
-export declare function demand(self: MuxContainerFinishedContainerBinaryConfig): TrackDemand;
-export declare function info(self: MuxContainerFinishedContainerBinaryConfig): TrackInfo;
-export declare function consume(self: MuxContainerFinishedContainerBinaryConfig): TrackSubscriber;
-export declare function estimate(self: MuxContainerFinishedContainerBinaryConfig): MuxCatalogEstimate;
-export declare function abort(self: MuxContainerFinishedContainerBinaryConfig, err: Error_): void;
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerDelay = {
+    min: rt.Duration | undefined;
+    max: rt.Duration | undefined;
+};
+export declare function debug(self: MuxContainerDelay): string;
+export declare function eq(a: MuxContainerDelay, b: MuxContainerDelay): boolean;
+export declare function default$(): MuxContainerDelay;
+export declare function withMin(self: MuxContainerDelay, min: rt.Duration | undefined): MuxContainerDelay;
+export declare function withMax(self: MuxContainerDelay, max: rt.Duration | undefined): MuxContainerDelay;
+export declare function subscription(self: MuxContainerDelay, subscription: TrackSubscription): TrackSubscription;
+export declare function update(self: MuxContainerDelay, current: TrackSubscription, subscription: TrackSubscription): TrackSubscription;
+export { default$ as default };
 
-// MuxContainerFinishedContainerJsonConfig.ts
+// MuxContainerFinishedCtsWire.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerFinishedContainerJsonConfig = rt.Handle<"MuxContainerFinishedContainerJsonConfig">;
-export declare function name(self: MuxContainerFinishedContainerJsonConfig): string;
-export declare function demand(self: MuxContainerFinishedContainerJsonConfig): TrackDemand;
-export declare function info(self: MuxContainerFinishedContainerJsonConfig): TrackInfo;
-export declare function consume(self: MuxContainerFinishedContainerJsonConfig): TrackSubscriber;
-export declare function estimate(self: MuxContainerFinishedContainerJsonConfig): MuxCatalogEstimate;
-export declare function abort(self: MuxContainerFinishedContainerJsonConfig, err: Error_): void;
+export type MuxContainerFinishedCtsWire = rt.Handle<"MuxContainerFinishedCtsWire">;
+export declare function name(self: MuxContainerFinishedCtsWire): string;
+export declare function demand(self: MuxContainerFinishedCtsWire): TrackDemand;
+export declare function info(self: MuxContainerFinishedCtsWire): TrackInfo;
+export declare function consume(self: MuxContainerFinishedCtsWire): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedCtsWire): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedCtsWire, err: Error_): void;
 
-// MuxContainerFinishedContainerTextConfig.ts
+// MuxContainerFinishedCtsWireAudioConfig.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerFinishedContainerTextConfig = rt.Handle<"MuxContainerFinishedContainerTextConfig">;
-export declare function name(self: MuxContainerFinishedContainerTextConfig): string;
-export declare function demand(self: MuxContainerFinishedContainerTextConfig): TrackDemand;
-export declare function info(self: MuxContainerFinishedContainerTextConfig): TrackInfo;
-export declare function consume(self: MuxContainerFinishedContainerTextConfig): TrackSubscriber;
-export declare function estimate(self: MuxContainerFinishedContainerTextConfig): MuxCatalogEstimate;
-export declare function abort(self: MuxContainerFinishedContainerTextConfig, err: Error_): void;
+export type MuxContainerFinishedCtsWireAudioConfig = rt.Handle<"MuxContainerFinishedCtsWireAudioConfig">;
+export declare function name(self: MuxContainerFinishedCtsWireAudioConfig): string;
+export declare function demand(self: MuxContainerFinishedCtsWireAudioConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedCtsWireAudioConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedCtsWireAudioConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedCtsWireAudioConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedCtsWireAudioConfig, err: Error_): void;
 
-// MuxContainerFinishedContainerVideoConfig.ts
+// MuxContainerFinishedCtsWireBinaryConfig.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
-export type MuxContainerFinishedContainerVideoConfig = rt.Handle<"MuxContainerFinishedContainerVideoConfig">;
-export declare function name(self: MuxContainerFinishedContainerVideoConfig): string;
-export declare function demand(self: MuxContainerFinishedContainerVideoConfig): TrackDemand;
-export declare function info(self: MuxContainerFinishedContainerVideoConfig): TrackInfo;
-export declare function consume(self: MuxContainerFinishedContainerVideoConfig): TrackSubscriber;
-export declare function estimate(self: MuxContainerFinishedContainerVideoConfig): MuxCatalogEstimate;
-export declare function abort(self: MuxContainerFinishedContainerVideoConfig, err: Error_): void;
+export type MuxContainerFinishedCtsWireBinaryConfig = rt.Handle<"MuxContainerFinishedCtsWireBinaryConfig">;
+export declare function name(self: MuxContainerFinishedCtsWireBinaryConfig): string;
+export declare function demand(self: MuxContainerFinishedCtsWireBinaryConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedCtsWireBinaryConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedCtsWireBinaryConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedCtsWireBinaryConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedCtsWireBinaryConfig, err: Error_): void;
+
+// MuxContainerFinishedCtsWireJsonConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedCtsWireJsonConfig = rt.Handle<"MuxContainerFinishedCtsWireJsonConfig">;
+export declare function name(self: MuxContainerFinishedCtsWireJsonConfig): string;
+export declare function demand(self: MuxContainerFinishedCtsWireJsonConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedCtsWireJsonConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedCtsWireJsonConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedCtsWireJsonConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedCtsWireJsonConfig, err: Error_): void;
+
+// MuxContainerFinishedCtsWireTextConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedCtsWireTextConfig = rt.Handle<"MuxContainerFinishedCtsWireTextConfig">;
+export declare function name(self: MuxContainerFinishedCtsWireTextConfig): string;
+export declare function demand(self: MuxContainerFinishedCtsWireTextConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedCtsWireTextConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedCtsWireTextConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedCtsWireTextConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedCtsWireTextConfig, err: Error_): void;
+
+// MuxContainerFinishedCtsWireVideoConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedCtsWireVideoConfig = rt.Handle<"MuxContainerFinishedCtsWireVideoConfig">;
+export declare function name(self: MuxContainerFinishedCtsWireVideoConfig): string;
+export declare function demand(self: MuxContainerFinishedCtsWireVideoConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedCtsWireVideoConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedCtsWireVideoConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedCtsWireVideoConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedCtsWireVideoConfig, err: Error_): void;
 
 // MuxContainerFinishedFmp4Wire.ts
 import * as rt from "./rt.ts";
@@ -4434,6 +4978,96 @@ export declare function info(self: MuxContainerFinishedFmp4WireVideoConfig): Tra
 export declare function consume(self: MuxContainerFinishedFmp4WireVideoConfig): TrackSubscriber;
 export declare function estimate(self: MuxContainerFinishedFmp4WireVideoConfig): MuxCatalogEstimate;
 export declare function abort(self: MuxContainerFinishedFmp4WireVideoConfig, err: Error_): void;
+
+// MuxContainerFinishedHangWire.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedHangWire = rt.Handle<"MuxContainerFinishedHangWire">;
+export declare function name(self: MuxContainerFinishedHangWire): string;
+export declare function demand(self: MuxContainerFinishedHangWire): TrackDemand;
+export declare function info(self: MuxContainerFinishedHangWire): TrackInfo;
+export declare function consume(self: MuxContainerFinishedHangWire): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedHangWire): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedHangWire, err: Error_): void;
+
+// MuxContainerFinishedHangWireAudioConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedHangWireAudioConfig = rt.Handle<"MuxContainerFinishedHangWireAudioConfig">;
+export declare function name(self: MuxContainerFinishedHangWireAudioConfig): string;
+export declare function demand(self: MuxContainerFinishedHangWireAudioConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedHangWireAudioConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedHangWireAudioConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedHangWireAudioConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedHangWireAudioConfig, err: Error_): void;
+
+// MuxContainerFinishedHangWireBinaryConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedHangWireBinaryConfig = rt.Handle<"MuxContainerFinishedHangWireBinaryConfig">;
+export declare function name(self: MuxContainerFinishedHangWireBinaryConfig): string;
+export declare function demand(self: MuxContainerFinishedHangWireBinaryConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedHangWireBinaryConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedHangWireBinaryConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedHangWireBinaryConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedHangWireBinaryConfig, err: Error_): void;
+
+// MuxContainerFinishedHangWireJsonConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedHangWireJsonConfig = rt.Handle<"MuxContainerFinishedHangWireJsonConfig">;
+export declare function name(self: MuxContainerFinishedHangWireJsonConfig): string;
+export declare function demand(self: MuxContainerFinishedHangWireJsonConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedHangWireJsonConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedHangWireJsonConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedHangWireJsonConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedHangWireJsonConfig, err: Error_): void;
+
+// MuxContainerFinishedHangWireTextConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedHangWireTextConfig = rt.Handle<"MuxContainerFinishedHangWireTextConfig">;
+export declare function name(self: MuxContainerFinishedHangWireTextConfig): string;
+export declare function demand(self: MuxContainerFinishedHangWireTextConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedHangWireTextConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedHangWireTextConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedHangWireTextConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedHangWireTextConfig, err: Error_): void;
+
+// MuxContainerFinishedHangWireVideoConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedHangWireVideoConfig = rt.Handle<"MuxContainerFinishedHangWireVideoConfig">;
+export declare function name(self: MuxContainerFinishedHangWireVideoConfig): string;
+export declare function demand(self: MuxContainerFinishedHangWireVideoConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedHangWireVideoConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedHangWireVideoConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedHangWireVideoConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedHangWireVideoConfig, err: Error_): void;
 
 // MuxContainerFinishedLegacyWire.ts
 import * as rt from "./rt.ts";
@@ -4615,6 +5249,96 @@ export declare function consume(self: MuxContainerFinishedLocWireVideoConfig): T
 export declare function estimate(self: MuxContainerFinishedLocWireVideoConfig): MuxCatalogEstimate;
 export declare function abort(self: MuxContainerFinishedLocWireVideoConfig, err: Error_): void;
 
+// MuxContainerFinishedRawWire.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedRawWire = rt.Handle<"MuxContainerFinishedRawWire">;
+export declare function name(self: MuxContainerFinishedRawWire): string;
+export declare function demand(self: MuxContainerFinishedRawWire): TrackDemand;
+export declare function info(self: MuxContainerFinishedRawWire): TrackInfo;
+export declare function consume(self: MuxContainerFinishedRawWire): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedRawWire): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedRawWire, err: Error_): void;
+
+// MuxContainerFinishedRawWireAudioConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedRawWireAudioConfig = rt.Handle<"MuxContainerFinishedRawWireAudioConfig">;
+export declare function name(self: MuxContainerFinishedRawWireAudioConfig): string;
+export declare function demand(self: MuxContainerFinishedRawWireAudioConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedRawWireAudioConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedRawWireAudioConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedRawWireAudioConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedRawWireAudioConfig, err: Error_): void;
+
+// MuxContainerFinishedRawWireBinaryConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedRawWireBinaryConfig = rt.Handle<"MuxContainerFinishedRawWireBinaryConfig">;
+export declare function name(self: MuxContainerFinishedRawWireBinaryConfig): string;
+export declare function demand(self: MuxContainerFinishedRawWireBinaryConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedRawWireBinaryConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedRawWireBinaryConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedRawWireBinaryConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedRawWireBinaryConfig, err: Error_): void;
+
+// MuxContainerFinishedRawWireJsonConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedRawWireJsonConfig = rt.Handle<"MuxContainerFinishedRawWireJsonConfig">;
+export declare function name(self: MuxContainerFinishedRawWireJsonConfig): string;
+export declare function demand(self: MuxContainerFinishedRawWireJsonConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedRawWireJsonConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedRawWireJsonConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedRawWireJsonConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedRawWireJsonConfig, err: Error_): void;
+
+// MuxContainerFinishedRawWireTextConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedRawWireTextConfig = rt.Handle<"MuxContainerFinishedRawWireTextConfig">;
+export declare function name(self: MuxContainerFinishedRawWireTextConfig): string;
+export declare function demand(self: MuxContainerFinishedRawWireTextConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedRawWireTextConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedRawWireTextConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedRawWireTextConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedRawWireTextConfig, err: Error_): void;
+
+// MuxContainerFinishedRawWireVideoConfig.ts
+import * as rt from "./rt.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+export type MuxContainerFinishedRawWireVideoConfig = rt.Handle<"MuxContainerFinishedRawWireVideoConfig">;
+export declare function name(self: MuxContainerFinishedRawWireVideoConfig): string;
+export declare function demand(self: MuxContainerFinishedRawWireVideoConfig): TrackDemand;
+export declare function info(self: MuxContainerFinishedRawWireVideoConfig): TrackInfo;
+export declare function consume(self: MuxContainerFinishedRawWireVideoConfig): TrackSubscriber;
+export declare function estimate(self: MuxContainerFinishedRawWireVideoConfig): MuxCatalogEstimate;
+export declare function abort(self: MuxContainerFinishedRawWireVideoConfig, err: Error_): void;
+
 // MuxContainerFlvFinished.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
@@ -4639,13 +5363,14 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
+import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxContainerFlvFinished } from "./MuxContainerFlvFinished.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerFlvImport = rt.Handle<"MuxContainerFlvImport">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved): MuxContainerFlvImport;
+export declare function withTimebase(self: MuxContainerFlvImport, timebase: MuxCatalogTimebase): MuxContainerFlvImport;
 export declare function withContainer(self: MuxContainerFlvImport, container: HangCatalogContainer): MuxContainerFlvImport;
 export declare function decode(self: MuxContainerFlvImport, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerFlvImport, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerFlvImport): rt.Result<MuxContainerFlvFinished, MuxError>;
 export declare function abort(self: MuxContainerFlvImport, err: Error_): void;
 export { new$ as new };
@@ -4656,13 +5381,14 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
+import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
 import type { MuxContainerFlvFinishedExt } from "./MuxContainerFlvFinishedExt.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerFlvImportExt = rt.Handle<"MuxContainerFlvImportExt">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt): MuxContainerFlvImportExt;
+export declare function withTimebase(self: MuxContainerFlvImportExt, timebase: MuxCatalogTimebaseExt): MuxContainerFlvImportExt;
 export declare function withContainer(self: MuxContainerFlvImportExt, container: HangCatalogContainer): MuxContainerFlvImportExt;
 export declare function decode(self: MuxContainerFlvImportExt, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerFlvImportExt, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerFlvImportExt): rt.Result<MuxContainerFlvFinishedExt, MuxError>;
 export declare function abort(self: MuxContainerFlvImportExt, err: Error_): void;
 export { new$ as new };
@@ -4673,13 +5399,14 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
+import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
 import type { MuxContainerFlvFinishedExtra } from "./MuxContainerFlvFinishedExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerFlvImportExtra = rt.Handle<"MuxContainerFlvImportExtra">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra): MuxContainerFlvImportExtra;
+export declare function withTimebase(self: MuxContainerFlvImportExtra, timebase: MuxCatalogTimebaseExtra): MuxContainerFlvImportExtra;
 export declare function withContainer(self: MuxContainerFlvImportExtra, container: HangCatalogContainer): MuxContainerFlvImportExtra;
 export declare function decode(self: MuxContainerFlvImportExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerFlvImportExtra, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerFlvImportExtra): rt.Result<MuxContainerFlvFinishedExtra, MuxError>;
 export declare function abort(self: MuxContainerFlvImportExtra, err: Error_): void;
 export { new$ as new };
@@ -4739,18 +5466,19 @@ import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
+import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxContainerFmp4Finished } from "./MuxContainerFmp4Finished.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { MuxSelectBroadcast } from "./MuxSelectBroadcast.ts";
 export type MuxContainerFmp4Import = rt.Handle<"MuxContainerFmp4Import">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved): MuxContainerFmp4Import;
 export declare function cut(self: MuxContainerFmp4Import): rt.Result<undefined, MuxError>;
+export declare function withTimebase(self: MuxContainerFmp4Import, timebase: MuxCatalogTimebase): MuxContainerFmp4Import;
 export declare function withSelect(self: MuxContainerFmp4Import, select: MuxSelectBroadcast): MuxContainerFmp4Import;
 export declare function withCmaf(self: MuxContainerFmp4Import, cmaf: boolean): MuxContainerFmp4Import;
 export declare function decode(self: MuxContainerFmp4Import, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerFmp4Import): rt.Result<MuxContainerFmp4Finished, MuxError>;
 export declare function abort(self: MuxContainerFmp4Import, err: Error_): void;
-export declare function seek(self: MuxContainerFmp4Import, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function rejoin(self: MuxContainerFmp4Import): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerFmp4Import): rt.Result<undefined, MuxError>;
 export { new$ as new };
@@ -4760,18 +5488,19 @@ import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
+import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
 import type { MuxContainerFmp4FinishedExt } from "./MuxContainerFmp4FinishedExt.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { MuxSelectBroadcast } from "./MuxSelectBroadcast.ts";
 export type MuxContainerFmp4ImportExt = rt.Handle<"MuxContainerFmp4ImportExt">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt): MuxContainerFmp4ImportExt;
 export declare function cut(self: MuxContainerFmp4ImportExt): rt.Result<undefined, MuxError>;
+export declare function withTimebase(self: MuxContainerFmp4ImportExt, timebase: MuxCatalogTimebaseExt): MuxContainerFmp4ImportExt;
 export declare function withSelect(self: MuxContainerFmp4ImportExt, select: MuxSelectBroadcast): MuxContainerFmp4ImportExt;
 export declare function withCmaf(self: MuxContainerFmp4ImportExt, cmaf: boolean): MuxContainerFmp4ImportExt;
 export declare function decode(self: MuxContainerFmp4ImportExt, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerFmp4ImportExt): rt.Result<MuxContainerFmp4FinishedExt, MuxError>;
 export declare function abort(self: MuxContainerFmp4ImportExt, err: Error_): void;
-export declare function seek(self: MuxContainerFmp4ImportExt, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function rejoin(self: MuxContainerFmp4ImportExt): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerFmp4ImportExt): rt.Result<undefined, MuxError>;
 export { new$ as new };
@@ -4781,18 +5510,19 @@ import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
+import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
 import type { MuxContainerFmp4FinishedExtra } from "./MuxContainerFmp4FinishedExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { MuxSelectBroadcast } from "./MuxSelectBroadcast.ts";
 export type MuxContainerFmp4ImportExtra = rt.Handle<"MuxContainerFmp4ImportExtra">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra): MuxContainerFmp4ImportExtra;
 export declare function cut(self: MuxContainerFmp4ImportExtra): rt.Result<undefined, MuxError>;
+export declare function withTimebase(self: MuxContainerFmp4ImportExtra, timebase: MuxCatalogTimebaseExtra): MuxContainerFmp4ImportExtra;
 export declare function withSelect(self: MuxContainerFmp4ImportExtra, select: MuxSelectBroadcast): MuxContainerFmp4ImportExtra;
 export declare function withCmaf(self: MuxContainerFmp4ImportExtra, cmaf: boolean): MuxContainerFmp4ImportExtra;
 export declare function decode(self: MuxContainerFmp4ImportExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerFmp4ImportExtra): rt.Result<MuxContainerFmp4FinishedExtra, MuxError>;
 export declare function abort(self: MuxContainerFmp4ImportExtra, err: Error_): void;
-export declare function seek(self: MuxContainerFmp4ImportExtra, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function rejoin(self: MuxContainerFmp4ImportExtra): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerFmp4ImportExtra): rt.Result<undefined, MuxError>;
 export { new$ as new };
@@ -4826,22 +5556,23 @@ export declare function fromInit(initData: Uint8Array | rt.Bytes): rt.Result<Mux
 import type { Timestamp } from "./Timestamp.ts";
 export type MuxContainerFrame = {
     timestamp: Timestamp;
+    decode: Timestamp | undefined;
     duration: Timestamp | undefined;
     payload: Uint8Array;
     keyframe: boolean;
 };
 export declare function debug(self: MuxContainerFrame): string;
 
-// MuxContainerGroupConsumerContainer.ts
+// MuxContainerGroupConsumerCtsWire.ts
 import * as rt from "./rt.ts";
 import type { GroupConsumer } from "./GroupConsumer.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxError } from "./MuxError.ts";
-export type MuxContainerGroupConsumerContainer = rt.Handle<"MuxContainerGroupConsumerContainer">;
-export declare function new$(group: GroupConsumer, format: MuxCatalogHangContainer): MuxContainerGroupConsumerContainer;
-export declare function start(self: MuxContainerGroupConsumerContainer): rt.u64;
-export declare function read(self: MuxContainerGroupConsumerContainer): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
+export type MuxContainerGroupConsumerCtsWire = rt.Handle<"MuxContainerGroupConsumerCtsWire">;
+export declare function new$(group: GroupConsumer, format: MuxContainerCtsWire): MuxContainerGroupConsumerCtsWire;
+export declare function start(self: MuxContainerGroupConsumerCtsWire): rt.u64;
+export declare function read(self: MuxContainerGroupConsumerCtsWire): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
 export { new$ as new };
 
 // MuxContainerGroupConsumerFmp4Wire.ts
@@ -4854,6 +5585,18 @@ export type MuxContainerGroupConsumerFmp4Wire = rt.Handle<"MuxContainerGroupCons
 export declare function new$(group: GroupConsumer, format: MuxContainerFmp4Wire): MuxContainerGroupConsumerFmp4Wire;
 export declare function start(self: MuxContainerGroupConsumerFmp4Wire): rt.u64;
 export declare function read(self: MuxContainerGroupConsumerFmp4Wire): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxContainerFmp4Error>>;
+export { new$ as new };
+
+// MuxContainerGroupConsumerHangWire.ts
+import * as rt from "./rt.ts";
+import type { GroupConsumer } from "./GroupConsumer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxError } from "./MuxError.ts";
+export type MuxContainerGroupConsumerHangWire = rt.Handle<"MuxContainerGroupConsumerHangWire">;
+export declare function new$(group: GroupConsumer, format: MuxCatalogHangWire): MuxContainerGroupConsumerHangWire;
+export declare function start(self: MuxContainerGroupConsumerHangWire): rt.u64;
+export declare function read(self: MuxContainerGroupConsumerHangWire): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
 export { new$ as new };
 
 // MuxContainerGroupConsumerLegacyWire.ts
@@ -4880,13 +5623,24 @@ export declare function start(self: MuxContainerGroupConsumerLocWire): rt.u64;
 export declare function read(self: MuxContainerGroupConsumerLocWire): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
 export { new$ as new };
 
+// MuxContainerGroupConsumerRawWire.ts
+import * as rt from "./rt.ts";
+import type { GroupConsumer } from "./GroupConsumer.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
+import type { MuxError } from "./MuxError.ts";
+export type MuxContainerGroupConsumerRawWire = rt.Handle<"MuxContainerGroupConsumerRawWire">;
+export declare function new$(group: GroupConsumer, format: MuxContainerRawWire): MuxContainerGroupConsumerRawWire;
+export declare function start(self: MuxContainerGroupConsumerRawWire): rt.u64;
+export declare function read(self: MuxContainerGroupConsumerRawWire): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
+export { new$ as new };
+
 // MuxContainerGuardAudioConfig.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogAudioCodec } from "./HangCatalogAudioCodec.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { HangCatalogAudioLayout } from "./HangCatalogAudioLayout.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
-import type { Instance } from "./Instance.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type MuxContainerGuardAudioConfig = rt.Handle<"MuxContainerGuardAudioConfig">;
@@ -4895,8 +5649,6 @@ export declare function broadcastGet(self: MuxContainerGuardAudioConfig): PathRe
 export declare function broadcastSet(self: MuxContainerGuardAudioConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: MuxContainerGuardAudioConfig): string | undefined;
 export declare function trackSet(self: MuxContainerGuardAudioConfig, value: string | undefined): void;
-export declare function instanceGet(self: MuxContainerGuardAudioConfig): Instance | undefined;
-export declare function instanceSet(self: MuxContainerGuardAudioConfig, value: Instance | undefined): void;
 export declare function labelGet(self: MuxContainerGuardAudioConfig): string | undefined;
 export declare function labelSet(self: MuxContainerGuardAudioConfig, value: string | undefined): void;
 export declare function codecGet(self: MuxContainerGuardAudioConfig): HangCatalogAudioCodec;
@@ -4926,7 +5678,6 @@ export declare function sameIdentity(self: MuxContainerGuardAudioConfig, other: 
 // MuxContainerGuardBinaryConfig.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogMode } from "./HangCatalogMode.ts";
-import type { Instance } from "./Instance.ts";
 import type { Json } from "./Json.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { PathRelative } from "./PathRelative.ts";
@@ -4936,8 +5687,6 @@ export declare function broadcastGet(self: MuxContainerGuardBinaryConfig): PathR
 export declare function broadcastSet(self: MuxContainerGuardBinaryConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: MuxContainerGuardBinaryConfig): string | undefined;
 export declare function trackSet(self: MuxContainerGuardBinaryConfig, value: string | undefined): void;
-export declare function instanceGet(self: MuxContainerGuardBinaryConfig): Instance | undefined;
-export declare function instanceSet(self: MuxContainerGuardBinaryConfig, value: Instance | undefined): void;
 export declare function modeGet(self: MuxContainerGuardBinaryConfig): HangCatalogMode;
 export declare function modeSet(self: MuxContainerGuardBinaryConfig, value: HangCatalogMode): void;
 export declare function mimeGet(self: MuxContainerGuardBinaryConfig): string | undefined;
@@ -4954,7 +5703,6 @@ export declare function extraSet(self: MuxContainerGuardBinaryConfig, value: ([s
 // MuxContainerGuardJsonConfig.ts
 import * as rt from "./rt.ts";
 import type { HangCatalogMode } from "./HangCatalogMode.ts";
-import type { Instance } from "./Instance.ts";
 import type { Json } from "./Json.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { PathRelative } from "./PathRelative.ts";
@@ -4964,8 +5712,6 @@ export declare function broadcastGet(self: MuxContainerGuardJsonConfig): PathRel
 export declare function broadcastSet(self: MuxContainerGuardJsonConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: MuxContainerGuardJsonConfig): string | undefined;
 export declare function trackSet(self: MuxContainerGuardJsonConfig, value: string | undefined): void;
-export declare function instanceGet(self: MuxContainerGuardJsonConfig): Instance | undefined;
-export declare function instanceSet(self: MuxContainerGuardJsonConfig, value: Instance | undefined): void;
 export declare function modeGet(self: MuxContainerGuardJsonConfig): HangCatalogMode;
 export declare function modeSet(self: MuxContainerGuardJsonConfig, value: HangCatalogMode): void;
 export declare function schemaGet(self: MuxContainerGuardJsonConfig): string | undefined;
@@ -4984,7 +5730,6 @@ import * as rt from "./rt.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { HangCatalogTextFormat } from "./HangCatalogTextFormat.ts";
 import type { HangCatalogTextRole } from "./HangCatalogTextRole.ts";
-import type { Instance } from "./Instance.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type MuxContainerGuardTextConfig = rt.Handle<"MuxContainerGuardTextConfig">;
@@ -4993,8 +5738,6 @@ export declare function broadcastGet(self: MuxContainerGuardTextConfig): PathRel
 export declare function broadcastSet(self: MuxContainerGuardTextConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: MuxContainerGuardTextConfig): string | undefined;
 export declare function trackSet(self: MuxContainerGuardTextConfig, value: string | undefined): void;
-export declare function instanceGet(self: MuxContainerGuardTextConfig): Instance | undefined;
-export declare function instanceSet(self: MuxContainerGuardTextConfig, value: Instance | undefined): void;
 export declare function formatGet(self: MuxContainerGuardTextConfig): HangCatalogTextFormat;
 export declare function formatSet(self: MuxContainerGuardTextConfig, value: HangCatalogTextFormat): void;
 export declare function roleGet(self: MuxContainerGuardTextConfig): HangCatalogTextRole;
@@ -5024,7 +5767,6 @@ import type { HangCatalogProjection } from "./HangCatalogProjection.ts";
 import type { HangCatalogStereo } from "./HangCatalogStereo.ts";
 import type { HangCatalogVideoCodec } from "./HangCatalogVideoCodec.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
-import type { Instance } from "./Instance.ts";
 import type { MuxError } from "./MuxError.ts";
 import type { PathRelative } from "./PathRelative.ts";
 export type MuxContainerGuardVideoConfig = rt.Handle<"MuxContainerGuardVideoConfig">;
@@ -5033,8 +5775,6 @@ export declare function broadcastGet(self: MuxContainerGuardVideoConfig): PathRe
 export declare function broadcastSet(self: MuxContainerGuardVideoConfig, value: PathRelative | undefined): void;
 export declare function trackGet(self: MuxContainerGuardVideoConfig): string | undefined;
 export declare function trackSet(self: MuxContainerGuardVideoConfig, value: string | undefined): void;
-export declare function instanceGet(self: MuxContainerGuardVideoConfig): Instance | undefined;
-export declare function instanceSet(self: MuxContainerGuardVideoConfig, value: Instance | undefined): void;
 export declare function labelGet(self: MuxContainerGuardVideoConfig): string | undefined;
 export declare function labelSet(self: MuxContainerGuardVideoConfig, value: string | undefined): void;
 export declare function codecGet(self: MuxContainerGuardVideoConfig): HangCatalogVideoCodec;
@@ -5077,21 +5817,24 @@ export declare function delayGet(self: MuxContainerGuardVideoConfig): rt.Duratio
 export declare function delaySet(self: MuxContainerGuardVideoConfig, value: rt.Duration | undefined): void;
 export declare function sameIdentity(self: MuxContainerGuardVideoConfig, other: HangCatalogVideoConfig): boolean;
 
+// MuxContainerJoin.ts
+import * as rt from "./rt.ts";
+import type { Timestamp } from "./Timestamp.ts";
+export type MuxContainerJoin = rt.Handle<"MuxContainerJoin">;
+export declare function debug(self: MuxContainerJoin): string;
+export declare function clone(self: MuxContainerJoin): MuxContainerJoin;
+export declare function default$(): MuxContainerJoin;
+export declare function DEFAULT(): rt.Duration;
+export declare function new$(span: rt.Duration): MuxContainerJoin;
+export declare function fill(self: MuxContainerJoin, start: Timestamp, end: Timestamp): Timestamp | undefined;
+export declare function opens(self: MuxContainerJoin, start: Timestamp): boolean;
+export declare function full(self: MuxContainerJoin, start: Timestamp, end: Timestamp): boolean;
+export declare function reset(self: MuxContainerJoin): void;
+export { default$ as default, new$ as new };
+
 // MuxContainerKind.ts
 export type MuxContainerKind = "Audio" | "Video" | "Data";
 export declare function debug(self: MuxContainerKind): string;
-
-// MuxContainerLegacyAudio.ts
-import * as rt from "./rt.ts";
-import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
-import type { Timestamp } from "./Timestamp.ts";
-export type MuxContainerLegacyAudio = rt.Handle<"MuxContainerLegacyAudio">;
-export declare function debug(self: MuxContainerLegacyAudio): string;
-export declare function clone(self: MuxContainerLegacyAudio): MuxContainerLegacyAudio;
-export declare function eq(a: MuxContainerLegacyAudio, b: MuxContainerLegacyAudio): boolean;
-export declare function new$(config: HangCatalogAudioConfig): MuxContainerLegacyAudio | undefined;
-export declare function duration(self: MuxContainerLegacyAudio, payload: Uint8Array | rt.Bytes): Timestamp | undefined;
-export { new$ as new };
 
 // MuxContainerLegacyWire.ts
 import type { MuxContainerKind } from "./MuxContainerKind.ts";
@@ -5129,13 +5872,14 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
+import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxContainerMkvFinished } from "./MuxContainerMkvFinished.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerMkvImport = rt.Handle<"MuxContainerMkvImport">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved): MuxContainerMkvImport;
+export declare function withTimebase(self: MuxContainerMkvImport, timebase: MuxCatalogTimebase): MuxContainerMkvImport;
 export declare function withContainer(self: MuxContainerMkvImport, container: HangCatalogContainer): MuxContainerMkvImport;
 export declare function decode(self: MuxContainerMkvImport, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerMkvImport, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerMkvImport): rt.Result<MuxContainerMkvFinished, MuxError>;
 export declare function abort(self: MuxContainerMkvImport, err: Error_): void;
 export { new$ as new };
@@ -5146,13 +5890,14 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
+import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
 import type { MuxContainerMkvFinishedExt } from "./MuxContainerMkvFinishedExt.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerMkvImportExt = rt.Handle<"MuxContainerMkvImportExt">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt): MuxContainerMkvImportExt;
+export declare function withTimebase(self: MuxContainerMkvImportExt, timebase: MuxCatalogTimebaseExt): MuxContainerMkvImportExt;
 export declare function withContainer(self: MuxContainerMkvImportExt, container: HangCatalogContainer): MuxContainerMkvImportExt;
 export declare function decode(self: MuxContainerMkvImportExt, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerMkvImportExt, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerMkvImportExt): rt.Result<MuxContainerMkvFinishedExt, MuxError>;
 export declare function abort(self: MuxContainerMkvImportExt, err: Error_): void;
 export { new$ as new };
@@ -5163,16 +5908,26 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
+import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
 import type { MuxContainerMkvFinishedExtra } from "./MuxContainerMkvFinishedExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerMkvImportExtra = rt.Handle<"MuxContainerMkvImportExtra">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra): MuxContainerMkvImportExtra;
+export declare function withTimebase(self: MuxContainerMkvImportExtra, timebase: MuxCatalogTimebaseExtra): MuxContainerMkvImportExtra;
 export declare function withContainer(self: MuxContainerMkvImportExtra, container: HangCatalogContainer): MuxContainerMkvImportExtra;
 export declare function decode(self: MuxContainerMkvImportExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerMkvImportExtra, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerMkvImportExtra): rt.Result<MuxContainerMkvFinishedExtra, MuxError>;
 export declare function abort(self: MuxContainerMkvImportExtra, err: Error_): void;
 export { new$ as new };
+
+// MuxContainerMp4Chapter.ts
+import type { Timestamp } from "./Timestamp.ts";
+export type MuxContainerMp4Chapter = {
+    time: Timestamp;
+    title: string;
+};
+export declare function debug(self: MuxContainerMp4Chapter): string;
+export declare function eq(a: MuxContainerMp4Chapter, b: MuxContainerMp4Chapter): boolean;
 
 // MuxContainerMp4Finish.ts
 import * as rt from "./rt.ts";
@@ -5182,43 +5937,51 @@ export declare function clone(self: MuxContainerMp4Finish): MuxContainerMp4Finis
 
 // MuxContainerPlayout.ts
 import * as rt from "./rt.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
-import type { MuxContainerConsumerContainer } from "./MuxContainerConsumerContainer.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerConsumerCtsWire } from "./MuxContainerConsumerCtsWire.ts";
 import type { MuxContainerConsumerFmp4Wire } from "./MuxContainerConsumerFmp4Wire.ts";
+import type { MuxContainerConsumerHangWire } from "./MuxContainerConsumerHangWire.ts";
 import type { MuxContainerConsumerLegacyWire } from "./MuxContainerConsumerLegacyWire.ts";
 import type { MuxContainerConsumerLocWire } from "./MuxContainerConsumerLocWire.ts";
+import type { MuxContainerConsumerRawWire } from "./MuxContainerConsumerRawWire.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
+import type { MuxContainerDelay } from "./MuxContainerDelay.ts";
 import type { MuxContainerFmp4Wire } from "./MuxContainerFmp4Wire.ts";
 import type { MuxContainerLegacyWire } from "./MuxContainerLegacyWire.ts";
 import type { MuxContainerLocWire } from "./MuxContainerLocWire.ts";
-import type { TrackDelay } from "./TrackDelay.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type MuxContainerPlayout = {
-    delay: TrackDelay;
+    delay: MuxContainerDelay;
     warmup: rt.Duration;
 };
 export declare function debug(self: MuxContainerPlayout): string;
 export declare function eq(a: MuxContainerPlayout, b: MuxContainerPlayout): boolean;
 export declare function default$(): MuxContainerPlayout;
-export declare function new$(delay: TrackDelay, warmup: rt.Duration): MuxContainerPlayout;
+export declare function new$(delay: MuxContainerDelay, warmup: rt.Duration): MuxContainerPlayout;
 export declare function subscription(self: MuxContainerPlayout, subscription: TrackSubscription): TrackSubscription;
-export declare function consumerContainer(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxCatalogHangContainer): MuxContainerConsumerContainer;
+export declare function consumerHangWire(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxCatalogHangWire): MuxContainerConsumerHangWire;
+export declare function consumerCtsWire(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxContainerCtsWire): MuxContainerConsumerCtsWire;
 export declare function consumerFmp4Wire(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxContainerFmp4Wire): MuxContainerConsumerFmp4Wire;
 export declare function consumerLegacyWire(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxContainerLegacyWire): MuxContainerConsumerLegacyWire;
 export declare function consumerLocWire(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxContainerLocWire): MuxContainerConsumerLocWire;
+export declare function consumerRawWire(self: MuxContainerPlayout, track: TrackSubscriber, format: MuxContainerRawWire): MuxContainerConsumerRawWire;
 export { default$ as default, new$ as new };
 
-// MuxContainerProducerContainer.ts
+// MuxContainerProducerCtsWire.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { MuxCatalogHangContainer } from "./MuxCatalogHangContainer.ts";
-import type { MuxContainerFinishedContainer } from "./MuxContainerFinishedContainer.ts";
+import type { MuxContainerCtsWire } from "./MuxContainerCtsWire.ts";
+import type { MuxContainerFinishedCtsWire } from "./MuxContainerFinishedCtsWire.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxContainerGuardUnit } from "./MuxContainerGuardUnit.ts";
 import type { MuxError } from "./MuxError.ts";
@@ -5231,63 +5994,59 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
-export type MuxContainerProducerContainer = rt.Handle<"MuxContainerProducerContainer">;
-export declare function new$(track: TrackProducer, container: MuxCatalogHangContainer): MuxContainerProducerContainer;
-export declare function set(self: MuxContainerProducerContainer): rt.Result<undefined, MuxError>;
-export declare function setBitrate(self: MuxContainerProducerContainer, bitrate: rt.u64): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxContainerProducerContainer): rt.Result<MuxContainerGuardUnit, MuxError>;
-export declare function timestamp(self: MuxContainerProducerContainer, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerContainer): string;
-export declare function demand(self: MuxContainerProducerContainer): TrackDemand;
-export declare function estimate(self: MuxContainerProducerContainer): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerContainer, delay: Timestamp): void;
-export declare function history(self: MuxContainerProducerContainer, until: Timestamp): void;
-export declare function needsKeyframe(self: MuxContainerProducerContainer): boolean;
-export declare function withBuffer(self: MuxContainerProducerContainer, duration: rt.Duration): MuxContainerProducerContainer;
-export declare function withBandwidth(self: MuxContainerProducerContainer, allocator: BandwidthAllocator): MuxContainerProducerContainer;
-export declare function reportSkipped(self: MuxContainerProducerContainer, frames: rt.u64): void;
-export declare function reportBitrate(self: MuxContainerProducerContainer, bitrate: BandwidthRate): void;
-export declare function track(self: MuxContainerProducerContainer): TrackProducer;
-export declare function liveEdge(self: MuxContainerProducerContainer): Timestamp | undefined;
-export declare function write(self: MuxContainerProducerContainer, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
-export declare function cut(self: MuxContainerProducerContainer, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerContainer, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function discontinuity(self: MuxContainerProducerContainer): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxContainerProducerContainer): rt.Result<MuxContainerFinishedContainer, MuxError>;
-export declare function fail(self: MuxContainerProducerContainer, err: Error_): rt.Result<MuxContainerFinishedContainer, MuxError>;
-export declare function abort(self: MuxContainerProducerContainer, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerContainer, err: Error_): rt.Result<undefined, MuxContainerProducerContainer>;
-export declare function consume(self: MuxContainerProducerContainer): TrackSubscriber;
-export declare function broadcast(self: MuxContainerProducerContainer): BroadcastInfo;
-export declare function info(self: MuxContainerProducerContainer): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerContainer, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerContainer, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerContainer, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
-export declare function finished(self: MuxContainerProducerContainer): TrackPosition | undefined;
-export declare function closed(self: MuxContainerProducerContainer): rt.Call<rt.Result<undefined, Error_>>;
-export declare function isClosed(self: MuxContainerProducerContainer): boolean;
-export declare function largest(self: MuxContainerProducerContainer): TrackPosition | undefined;
-export declare function isClone(self: MuxContainerProducerContainer, other: TrackProducer): boolean;
-export declare function abortHandle(self: MuxContainerProducerContainer): TrackAbortHandle;
-export declare function subscribe(self: MuxContainerProducerContainer, subscription: TrackSubscription | undefined): TrackSubscriber;
-export declare function subscription(self: MuxContainerProducerContainer): TrackSubscription | undefined;
-export declare function requests(self: MuxContainerProducerContainer): TrackRequests;
+export type MuxContainerProducerCtsWire = rt.Handle<"MuxContainerProducerCtsWire">;
+export declare function new$(track: TrackProducer, container: MuxContainerCtsWire): MuxContainerProducerCtsWire;
+export declare function set(self: MuxContainerProducerCtsWire): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerCtsWire, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerCtsWire): rt.Result<MuxContainerGuardUnit, MuxError>;
+export declare function timestamp(self: MuxContainerProducerCtsWire, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerCtsWire): string;
+export declare function demand(self: MuxContainerProducerCtsWire): TrackDemand;
+export declare function estimate(self: MuxContainerProducerCtsWire): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerCtsWire, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerCtsWire, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerCtsWire): boolean;
+export declare function withBuffer(self: MuxContainerProducerCtsWire, duration: rt.Duration): MuxContainerProducerCtsWire;
+export declare function withBandwidth(self: MuxContainerProducerCtsWire, allocator: BandwidthAllocator): MuxContainerProducerCtsWire;
+export declare function reportSkipped(self: MuxContainerProducerCtsWire, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerCtsWire, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerCtsWire): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerCtsWire): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerCtsWire, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerCtsWire, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerCtsWire): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerCtsWire): rt.Result<MuxContainerFinishedCtsWire, MuxError>;
+export declare function fail(self: MuxContainerProducerCtsWire, err: Error_): rt.Result<MuxContainerFinishedCtsWire, MuxError>;
+export declare function abort(self: MuxContainerProducerCtsWire, err: Error_): void;
+export declare function consume(self: MuxContainerProducerCtsWire): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerCtsWire): BroadcastInfo;
+export declare function info(self: MuxContainerProducerCtsWire): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerCtsWire, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerCtsWire, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerCtsWire): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerCtsWire): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerCtsWire): boolean;
+export declare function largest(self: MuxContainerProducerCtsWire): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerCtsWire, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerCtsWire): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerCtsWire, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerCtsWire): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerCtsWire): TrackRequests;
 export { new$ as new };
 
-// MuxContainerProducerContainerAudioConfig.ts
+// MuxContainerProducerCtsWireAudioConfig.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { MuxContainerFinishedContainerAudioConfig } from "./MuxContainerFinishedContainerAudioConfig.ts";
+import type { MuxContainerFinishedCtsWireAudioConfig } from "./MuxContainerFinishedCtsWireAudioConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxContainerGuardAudioConfig } from "./MuxContainerGuardAudioConfig.ts";
 import type { MuxError } from "./MuxError.ts";
@@ -5300,61 +6059,57 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
-export type MuxContainerProducerContainerAudioConfig = rt.Handle<"MuxContainerProducerContainerAudioConfig">;
-export declare function set(self: MuxContainerProducerContainerAudioConfig, config: HangCatalogAudioConfig): rt.Result<undefined, MuxError>;
-export declare function setBitrate(self: MuxContainerProducerContainerAudioConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxContainerProducerContainerAudioConfig): rt.Result<MuxContainerGuardAudioConfig, MuxError>;
-export declare function timestamp(self: MuxContainerProducerContainerAudioConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerContainerAudioConfig): string;
-export declare function demand(self: MuxContainerProducerContainerAudioConfig): TrackDemand;
-export declare function estimate(self: MuxContainerProducerContainerAudioConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerContainerAudioConfig, delay: Timestamp): void;
-export declare function history(self: MuxContainerProducerContainerAudioConfig, until: Timestamp): void;
-export declare function needsKeyframe(self: MuxContainerProducerContainerAudioConfig): boolean;
-export declare function withBuffer(self: MuxContainerProducerContainerAudioConfig, duration: rt.Duration): MuxContainerProducerContainerAudioConfig;
-export declare function withBandwidth(self: MuxContainerProducerContainerAudioConfig, allocator: BandwidthAllocator): MuxContainerProducerContainerAudioConfig;
-export declare function reportSkipped(self: MuxContainerProducerContainerAudioConfig, frames: rt.u64): void;
-export declare function reportBitrate(self: MuxContainerProducerContainerAudioConfig, bitrate: BandwidthRate): void;
-export declare function track(self: MuxContainerProducerContainerAudioConfig): TrackProducer;
-export declare function liveEdge(self: MuxContainerProducerContainerAudioConfig): Timestamp | undefined;
-export declare function write(self: MuxContainerProducerContainerAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
-export declare function cut(self: MuxContainerProducerContainerAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerContainerAudioConfig, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function discontinuity(self: MuxContainerProducerContainerAudioConfig): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxContainerProducerContainerAudioConfig): rt.Result<MuxContainerFinishedContainerAudioConfig, MuxError>;
-export declare function fail(self: MuxContainerProducerContainerAudioConfig, err: Error_): rt.Result<MuxContainerFinishedContainerAudioConfig, MuxError>;
-export declare function abort(self: MuxContainerProducerContainerAudioConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerContainerAudioConfig, err: Error_): rt.Result<undefined, MuxContainerProducerContainerAudioConfig>;
-export declare function consume(self: MuxContainerProducerContainerAudioConfig): TrackSubscriber;
-export declare function broadcast(self: MuxContainerProducerContainerAudioConfig): BroadcastInfo;
-export declare function info(self: MuxContainerProducerContainerAudioConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerContainerAudioConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerContainerAudioConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerContainerAudioConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
-export declare function finished(self: MuxContainerProducerContainerAudioConfig): TrackPosition | undefined;
-export declare function closed(self: MuxContainerProducerContainerAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
-export declare function isClosed(self: MuxContainerProducerContainerAudioConfig): boolean;
-export declare function largest(self: MuxContainerProducerContainerAudioConfig): TrackPosition | undefined;
-export declare function isClone(self: MuxContainerProducerContainerAudioConfig, other: TrackProducer): boolean;
-export declare function abortHandle(self: MuxContainerProducerContainerAudioConfig): TrackAbortHandle;
-export declare function subscribe(self: MuxContainerProducerContainerAudioConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
-export declare function subscription(self: MuxContainerProducerContainerAudioConfig): TrackSubscription | undefined;
-export declare function requests(self: MuxContainerProducerContainerAudioConfig): TrackRequests;
+export type MuxContainerProducerCtsWireAudioConfig = rt.Handle<"MuxContainerProducerCtsWireAudioConfig">;
+export declare function set(self: MuxContainerProducerCtsWireAudioConfig, config: HangCatalogAudioConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerCtsWireAudioConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerCtsWireAudioConfig): rt.Result<MuxContainerGuardAudioConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerCtsWireAudioConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerCtsWireAudioConfig): string;
+export declare function demand(self: MuxContainerProducerCtsWireAudioConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerCtsWireAudioConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerCtsWireAudioConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerCtsWireAudioConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerCtsWireAudioConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerCtsWireAudioConfig, duration: rt.Duration): MuxContainerProducerCtsWireAudioConfig;
+export declare function withBandwidth(self: MuxContainerProducerCtsWireAudioConfig, allocator: BandwidthAllocator): MuxContainerProducerCtsWireAudioConfig;
+export declare function reportSkipped(self: MuxContainerProducerCtsWireAudioConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerCtsWireAudioConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerCtsWireAudioConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerCtsWireAudioConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerCtsWireAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerCtsWireAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerCtsWireAudioConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerCtsWireAudioConfig): rt.Result<MuxContainerFinishedCtsWireAudioConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerCtsWireAudioConfig, err: Error_): rt.Result<MuxContainerFinishedCtsWireAudioConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerCtsWireAudioConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerCtsWireAudioConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerCtsWireAudioConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerCtsWireAudioConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerCtsWireAudioConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerCtsWireAudioConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerCtsWireAudioConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerCtsWireAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerCtsWireAudioConfig): boolean;
+export declare function largest(self: MuxContainerProducerCtsWireAudioConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerCtsWireAudioConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerCtsWireAudioConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerCtsWireAudioConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerCtsWireAudioConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerCtsWireAudioConfig): TrackRequests;
 
-// MuxContainerProducerContainerBinaryConfig.ts
+// MuxContainerProducerCtsWireBinaryConfig.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { MuxContainerFinishedContainerBinaryConfig } from "./MuxContainerFinishedContainerBinaryConfig.ts";
+import type { MuxContainerFinishedCtsWireBinaryConfig } from "./MuxContainerFinishedCtsWireBinaryConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxContainerGuardBinaryConfig } from "./MuxContainerGuardBinaryConfig.ts";
 import type { MuxError } from "./MuxError.ts";
@@ -5367,61 +6122,57 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
-export type MuxContainerProducerContainerBinaryConfig = rt.Handle<"MuxContainerProducerContainerBinaryConfig">;
-export declare function set(self: MuxContainerProducerContainerBinaryConfig, config: HangCatalogBinaryConfig): rt.Result<undefined, MuxError>;
-export declare function setBitrate(self: MuxContainerProducerContainerBinaryConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxContainerProducerContainerBinaryConfig): rt.Result<MuxContainerGuardBinaryConfig, MuxError>;
-export declare function timestamp(self: MuxContainerProducerContainerBinaryConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerContainerBinaryConfig): string;
-export declare function demand(self: MuxContainerProducerContainerBinaryConfig): TrackDemand;
-export declare function estimate(self: MuxContainerProducerContainerBinaryConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerContainerBinaryConfig, delay: Timestamp): void;
-export declare function history(self: MuxContainerProducerContainerBinaryConfig, until: Timestamp): void;
-export declare function needsKeyframe(self: MuxContainerProducerContainerBinaryConfig): boolean;
-export declare function withBuffer(self: MuxContainerProducerContainerBinaryConfig, duration: rt.Duration): MuxContainerProducerContainerBinaryConfig;
-export declare function withBandwidth(self: MuxContainerProducerContainerBinaryConfig, allocator: BandwidthAllocator): MuxContainerProducerContainerBinaryConfig;
-export declare function reportSkipped(self: MuxContainerProducerContainerBinaryConfig, frames: rt.u64): void;
-export declare function reportBitrate(self: MuxContainerProducerContainerBinaryConfig, bitrate: BandwidthRate): void;
-export declare function track(self: MuxContainerProducerContainerBinaryConfig): TrackProducer;
-export declare function liveEdge(self: MuxContainerProducerContainerBinaryConfig): Timestamp | undefined;
-export declare function write(self: MuxContainerProducerContainerBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
-export declare function cut(self: MuxContainerProducerContainerBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerContainerBinaryConfig, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function discontinuity(self: MuxContainerProducerContainerBinaryConfig): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxContainerProducerContainerBinaryConfig): rt.Result<MuxContainerFinishedContainerBinaryConfig, MuxError>;
-export declare function fail(self: MuxContainerProducerContainerBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedContainerBinaryConfig, MuxError>;
-export declare function abort(self: MuxContainerProducerContainerBinaryConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerContainerBinaryConfig, err: Error_): rt.Result<undefined, MuxContainerProducerContainerBinaryConfig>;
-export declare function consume(self: MuxContainerProducerContainerBinaryConfig): TrackSubscriber;
-export declare function broadcast(self: MuxContainerProducerContainerBinaryConfig): BroadcastInfo;
-export declare function info(self: MuxContainerProducerContainerBinaryConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerContainerBinaryConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerContainerBinaryConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerContainerBinaryConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
-export declare function finished(self: MuxContainerProducerContainerBinaryConfig): TrackPosition | undefined;
-export declare function closed(self: MuxContainerProducerContainerBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
-export declare function isClosed(self: MuxContainerProducerContainerBinaryConfig): boolean;
-export declare function largest(self: MuxContainerProducerContainerBinaryConfig): TrackPosition | undefined;
-export declare function isClone(self: MuxContainerProducerContainerBinaryConfig, other: TrackProducer): boolean;
-export declare function abortHandle(self: MuxContainerProducerContainerBinaryConfig): TrackAbortHandle;
-export declare function subscribe(self: MuxContainerProducerContainerBinaryConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
-export declare function subscription(self: MuxContainerProducerContainerBinaryConfig): TrackSubscription | undefined;
-export declare function requests(self: MuxContainerProducerContainerBinaryConfig): TrackRequests;
+export type MuxContainerProducerCtsWireBinaryConfig = rt.Handle<"MuxContainerProducerCtsWireBinaryConfig">;
+export declare function set(self: MuxContainerProducerCtsWireBinaryConfig, config: HangCatalogBinaryConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerCtsWireBinaryConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerCtsWireBinaryConfig): rt.Result<MuxContainerGuardBinaryConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerCtsWireBinaryConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerCtsWireBinaryConfig): string;
+export declare function demand(self: MuxContainerProducerCtsWireBinaryConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerCtsWireBinaryConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerCtsWireBinaryConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerCtsWireBinaryConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerCtsWireBinaryConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerCtsWireBinaryConfig, duration: rt.Duration): MuxContainerProducerCtsWireBinaryConfig;
+export declare function withBandwidth(self: MuxContainerProducerCtsWireBinaryConfig, allocator: BandwidthAllocator): MuxContainerProducerCtsWireBinaryConfig;
+export declare function reportSkipped(self: MuxContainerProducerCtsWireBinaryConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerCtsWireBinaryConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerCtsWireBinaryConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerCtsWireBinaryConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerCtsWireBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerCtsWireBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerCtsWireBinaryConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerCtsWireBinaryConfig): rt.Result<MuxContainerFinishedCtsWireBinaryConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerCtsWireBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedCtsWireBinaryConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerCtsWireBinaryConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerCtsWireBinaryConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerCtsWireBinaryConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerCtsWireBinaryConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerCtsWireBinaryConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerCtsWireBinaryConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerCtsWireBinaryConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerCtsWireBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerCtsWireBinaryConfig): boolean;
+export declare function largest(self: MuxContainerProducerCtsWireBinaryConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerCtsWireBinaryConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerCtsWireBinaryConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerCtsWireBinaryConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerCtsWireBinaryConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerCtsWireBinaryConfig): TrackRequests;
 
-// MuxContainerProducerContainerJsonConfig.ts
+// MuxContainerProducerCtsWireJsonConfig.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { MuxContainerFinishedContainerJsonConfig } from "./MuxContainerFinishedContainerJsonConfig.ts";
+import type { MuxContainerFinishedCtsWireJsonConfig } from "./MuxContainerFinishedCtsWireJsonConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxContainerGuardJsonConfig } from "./MuxContainerGuardJsonConfig.ts";
 import type { MuxError } from "./MuxError.ts";
@@ -5434,61 +6185,57 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
-export type MuxContainerProducerContainerJsonConfig = rt.Handle<"MuxContainerProducerContainerJsonConfig">;
-export declare function set(self: MuxContainerProducerContainerJsonConfig, config: HangCatalogJsonConfig): rt.Result<undefined, MuxError>;
-export declare function setBitrate(self: MuxContainerProducerContainerJsonConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxContainerProducerContainerJsonConfig): rt.Result<MuxContainerGuardJsonConfig, MuxError>;
-export declare function timestamp(self: MuxContainerProducerContainerJsonConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerContainerJsonConfig): string;
-export declare function demand(self: MuxContainerProducerContainerJsonConfig): TrackDemand;
-export declare function estimate(self: MuxContainerProducerContainerJsonConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerContainerJsonConfig, delay: Timestamp): void;
-export declare function history(self: MuxContainerProducerContainerJsonConfig, until: Timestamp): void;
-export declare function needsKeyframe(self: MuxContainerProducerContainerJsonConfig): boolean;
-export declare function withBuffer(self: MuxContainerProducerContainerJsonConfig, duration: rt.Duration): MuxContainerProducerContainerJsonConfig;
-export declare function withBandwidth(self: MuxContainerProducerContainerJsonConfig, allocator: BandwidthAllocator): MuxContainerProducerContainerJsonConfig;
-export declare function reportSkipped(self: MuxContainerProducerContainerJsonConfig, frames: rt.u64): void;
-export declare function reportBitrate(self: MuxContainerProducerContainerJsonConfig, bitrate: BandwidthRate): void;
-export declare function track(self: MuxContainerProducerContainerJsonConfig): TrackProducer;
-export declare function liveEdge(self: MuxContainerProducerContainerJsonConfig): Timestamp | undefined;
-export declare function write(self: MuxContainerProducerContainerJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
-export declare function cut(self: MuxContainerProducerContainerJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerContainerJsonConfig, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function discontinuity(self: MuxContainerProducerContainerJsonConfig): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxContainerProducerContainerJsonConfig): rt.Result<MuxContainerFinishedContainerJsonConfig, MuxError>;
-export declare function fail(self: MuxContainerProducerContainerJsonConfig, err: Error_): rt.Result<MuxContainerFinishedContainerJsonConfig, MuxError>;
-export declare function abort(self: MuxContainerProducerContainerJsonConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerContainerJsonConfig, err: Error_): rt.Result<undefined, MuxContainerProducerContainerJsonConfig>;
-export declare function consume(self: MuxContainerProducerContainerJsonConfig): TrackSubscriber;
-export declare function broadcast(self: MuxContainerProducerContainerJsonConfig): BroadcastInfo;
-export declare function info(self: MuxContainerProducerContainerJsonConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerContainerJsonConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerContainerJsonConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerContainerJsonConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
-export declare function finished(self: MuxContainerProducerContainerJsonConfig): TrackPosition | undefined;
-export declare function closed(self: MuxContainerProducerContainerJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
-export declare function isClosed(self: MuxContainerProducerContainerJsonConfig): boolean;
-export declare function largest(self: MuxContainerProducerContainerJsonConfig): TrackPosition | undefined;
-export declare function isClone(self: MuxContainerProducerContainerJsonConfig, other: TrackProducer): boolean;
-export declare function abortHandle(self: MuxContainerProducerContainerJsonConfig): TrackAbortHandle;
-export declare function subscribe(self: MuxContainerProducerContainerJsonConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
-export declare function subscription(self: MuxContainerProducerContainerJsonConfig): TrackSubscription | undefined;
-export declare function requests(self: MuxContainerProducerContainerJsonConfig): TrackRequests;
+export type MuxContainerProducerCtsWireJsonConfig = rt.Handle<"MuxContainerProducerCtsWireJsonConfig">;
+export declare function set(self: MuxContainerProducerCtsWireJsonConfig, config: HangCatalogJsonConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerCtsWireJsonConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerCtsWireJsonConfig): rt.Result<MuxContainerGuardJsonConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerCtsWireJsonConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerCtsWireJsonConfig): string;
+export declare function demand(self: MuxContainerProducerCtsWireJsonConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerCtsWireJsonConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerCtsWireJsonConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerCtsWireJsonConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerCtsWireJsonConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerCtsWireJsonConfig, duration: rt.Duration): MuxContainerProducerCtsWireJsonConfig;
+export declare function withBandwidth(self: MuxContainerProducerCtsWireJsonConfig, allocator: BandwidthAllocator): MuxContainerProducerCtsWireJsonConfig;
+export declare function reportSkipped(self: MuxContainerProducerCtsWireJsonConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerCtsWireJsonConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerCtsWireJsonConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerCtsWireJsonConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerCtsWireJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerCtsWireJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerCtsWireJsonConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerCtsWireJsonConfig): rt.Result<MuxContainerFinishedCtsWireJsonConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerCtsWireJsonConfig, err: Error_): rt.Result<MuxContainerFinishedCtsWireJsonConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerCtsWireJsonConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerCtsWireJsonConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerCtsWireJsonConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerCtsWireJsonConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerCtsWireJsonConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerCtsWireJsonConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerCtsWireJsonConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerCtsWireJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerCtsWireJsonConfig): boolean;
+export declare function largest(self: MuxContainerProducerCtsWireJsonConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerCtsWireJsonConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerCtsWireJsonConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerCtsWireJsonConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerCtsWireJsonConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerCtsWireJsonConfig): TrackRequests;
 
-// MuxContainerProducerContainerTextConfig.ts
+// MuxContainerProducerCtsWireTextConfig.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { MuxContainerFinishedContainerTextConfig } from "./MuxContainerFinishedContainerTextConfig.ts";
+import type { MuxContainerFinishedCtsWireTextConfig } from "./MuxContainerFinishedCtsWireTextConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxContainerGuardTextConfig } from "./MuxContainerGuardTextConfig.ts";
 import type { MuxError } from "./MuxError.ts";
@@ -5501,61 +6248,57 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
-export type MuxContainerProducerContainerTextConfig = rt.Handle<"MuxContainerProducerContainerTextConfig">;
-export declare function set(self: MuxContainerProducerContainerTextConfig, config: HangCatalogTextConfig): rt.Result<undefined, MuxError>;
-export declare function setBitrate(self: MuxContainerProducerContainerTextConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxContainerProducerContainerTextConfig): rt.Result<MuxContainerGuardTextConfig, MuxError>;
-export declare function timestamp(self: MuxContainerProducerContainerTextConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerContainerTextConfig): string;
-export declare function demand(self: MuxContainerProducerContainerTextConfig): TrackDemand;
-export declare function estimate(self: MuxContainerProducerContainerTextConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerContainerTextConfig, delay: Timestamp): void;
-export declare function history(self: MuxContainerProducerContainerTextConfig, until: Timestamp): void;
-export declare function needsKeyframe(self: MuxContainerProducerContainerTextConfig): boolean;
-export declare function withBuffer(self: MuxContainerProducerContainerTextConfig, duration: rt.Duration): MuxContainerProducerContainerTextConfig;
-export declare function withBandwidth(self: MuxContainerProducerContainerTextConfig, allocator: BandwidthAllocator): MuxContainerProducerContainerTextConfig;
-export declare function reportSkipped(self: MuxContainerProducerContainerTextConfig, frames: rt.u64): void;
-export declare function reportBitrate(self: MuxContainerProducerContainerTextConfig, bitrate: BandwidthRate): void;
-export declare function track(self: MuxContainerProducerContainerTextConfig): TrackProducer;
-export declare function liveEdge(self: MuxContainerProducerContainerTextConfig): Timestamp | undefined;
-export declare function write(self: MuxContainerProducerContainerTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
-export declare function cut(self: MuxContainerProducerContainerTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerContainerTextConfig, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function discontinuity(self: MuxContainerProducerContainerTextConfig): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxContainerProducerContainerTextConfig): rt.Result<MuxContainerFinishedContainerTextConfig, MuxError>;
-export declare function fail(self: MuxContainerProducerContainerTextConfig, err: Error_): rt.Result<MuxContainerFinishedContainerTextConfig, MuxError>;
-export declare function abort(self: MuxContainerProducerContainerTextConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerContainerTextConfig, err: Error_): rt.Result<undefined, MuxContainerProducerContainerTextConfig>;
-export declare function consume(self: MuxContainerProducerContainerTextConfig): TrackSubscriber;
-export declare function broadcast(self: MuxContainerProducerContainerTextConfig): BroadcastInfo;
-export declare function info(self: MuxContainerProducerContainerTextConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerContainerTextConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerContainerTextConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerContainerTextConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
-export declare function finished(self: MuxContainerProducerContainerTextConfig): TrackPosition | undefined;
-export declare function closed(self: MuxContainerProducerContainerTextConfig): rt.Call<rt.Result<undefined, Error_>>;
-export declare function isClosed(self: MuxContainerProducerContainerTextConfig): boolean;
-export declare function largest(self: MuxContainerProducerContainerTextConfig): TrackPosition | undefined;
-export declare function isClone(self: MuxContainerProducerContainerTextConfig, other: TrackProducer): boolean;
-export declare function abortHandle(self: MuxContainerProducerContainerTextConfig): TrackAbortHandle;
-export declare function subscribe(self: MuxContainerProducerContainerTextConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
-export declare function subscription(self: MuxContainerProducerContainerTextConfig): TrackSubscription | undefined;
-export declare function requests(self: MuxContainerProducerContainerTextConfig): TrackRequests;
+export type MuxContainerProducerCtsWireTextConfig = rt.Handle<"MuxContainerProducerCtsWireTextConfig">;
+export declare function set(self: MuxContainerProducerCtsWireTextConfig, config: HangCatalogTextConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerCtsWireTextConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerCtsWireTextConfig): rt.Result<MuxContainerGuardTextConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerCtsWireTextConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerCtsWireTextConfig): string;
+export declare function demand(self: MuxContainerProducerCtsWireTextConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerCtsWireTextConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerCtsWireTextConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerCtsWireTextConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerCtsWireTextConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerCtsWireTextConfig, duration: rt.Duration): MuxContainerProducerCtsWireTextConfig;
+export declare function withBandwidth(self: MuxContainerProducerCtsWireTextConfig, allocator: BandwidthAllocator): MuxContainerProducerCtsWireTextConfig;
+export declare function reportSkipped(self: MuxContainerProducerCtsWireTextConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerCtsWireTextConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerCtsWireTextConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerCtsWireTextConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerCtsWireTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerCtsWireTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerCtsWireTextConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerCtsWireTextConfig): rt.Result<MuxContainerFinishedCtsWireTextConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerCtsWireTextConfig, err: Error_): rt.Result<MuxContainerFinishedCtsWireTextConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerCtsWireTextConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerCtsWireTextConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerCtsWireTextConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerCtsWireTextConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerCtsWireTextConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerCtsWireTextConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerCtsWireTextConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerCtsWireTextConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerCtsWireTextConfig): boolean;
+export declare function largest(self: MuxContainerProducerCtsWireTextConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerCtsWireTextConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerCtsWireTextConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerCtsWireTextConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerCtsWireTextConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerCtsWireTextConfig): TrackRequests;
 
-// MuxContainerProducerContainerVideoConfig.ts
+// MuxContainerProducerCtsWireVideoConfig.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
-import type { MuxContainerFinishedContainerVideoConfig } from "./MuxContainerFinishedContainerVideoConfig.ts";
+import type { MuxContainerFinishedCtsWireVideoConfig } from "./MuxContainerFinishedCtsWireVideoConfig.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
 import type { MuxContainerGuardVideoConfig } from "./MuxContainerGuardVideoConfig.ts";
 import type { MuxError } from "./MuxError.ts";
@@ -5568,49 +6311,43 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
-export type MuxContainerProducerContainerVideoConfig = rt.Handle<"MuxContainerProducerContainerVideoConfig">;
-export declare function set(self: MuxContainerProducerContainerVideoConfig, config: HangCatalogVideoConfig): rt.Result<undefined, MuxError>;
-export declare function setBitrate(self: MuxContainerProducerContainerVideoConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
-export declare function modify(self: MuxContainerProducerContainerVideoConfig): rt.Result<MuxContainerGuardVideoConfig, MuxError>;
-export declare function timestamp(self: MuxContainerProducerContainerVideoConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerContainerVideoConfig): string;
-export declare function demand(self: MuxContainerProducerContainerVideoConfig): TrackDemand;
-export declare function estimate(self: MuxContainerProducerContainerVideoConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerContainerVideoConfig, delay: Timestamp): void;
-export declare function history(self: MuxContainerProducerContainerVideoConfig, until: Timestamp): void;
-export declare function needsKeyframe(self: MuxContainerProducerContainerVideoConfig): boolean;
-export declare function withBuffer(self: MuxContainerProducerContainerVideoConfig, duration: rt.Duration): MuxContainerProducerContainerVideoConfig;
-export declare function withBandwidth(self: MuxContainerProducerContainerVideoConfig, allocator: BandwidthAllocator): MuxContainerProducerContainerVideoConfig;
-export declare function reportSkipped(self: MuxContainerProducerContainerVideoConfig, frames: rt.u64): void;
-export declare function reportBitrate(self: MuxContainerProducerContainerVideoConfig, bitrate: BandwidthRate): void;
-export declare function track(self: MuxContainerProducerContainerVideoConfig): TrackProducer;
-export declare function liveEdge(self: MuxContainerProducerContainerVideoConfig): Timestamp | undefined;
-export declare function write(self: MuxContainerProducerContainerVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
-export declare function cut(self: MuxContainerProducerContainerVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerContainerVideoConfig, start: rt.u64): rt.Result<undefined, MuxError>;
-export declare function discontinuity(self: MuxContainerProducerContainerVideoConfig): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxContainerProducerContainerVideoConfig): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
-export declare function fail(self: MuxContainerProducerContainerVideoConfig, err: Error_): rt.Result<MuxContainerFinishedContainerVideoConfig, MuxError>;
-export declare function abort(self: MuxContainerProducerContainerVideoConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerContainerVideoConfig, err: Error_): rt.Result<undefined, MuxContainerProducerContainerVideoConfig>;
-export declare function consume(self: MuxContainerProducerContainerVideoConfig): TrackSubscriber;
-export declare function broadcast(self: MuxContainerProducerContainerVideoConfig): BroadcastInfo;
-export declare function info(self: MuxContainerProducerContainerVideoConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerContainerVideoConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerContainerVideoConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerContainerVideoConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
-export declare function finished(self: MuxContainerProducerContainerVideoConfig): TrackPosition | undefined;
-export declare function closed(self: MuxContainerProducerContainerVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
-export declare function isClosed(self: MuxContainerProducerContainerVideoConfig): boolean;
-export declare function largest(self: MuxContainerProducerContainerVideoConfig): TrackPosition | undefined;
-export declare function isClone(self: MuxContainerProducerContainerVideoConfig, other: TrackProducer): boolean;
-export declare function abortHandle(self: MuxContainerProducerContainerVideoConfig): TrackAbortHandle;
-export declare function subscribe(self: MuxContainerProducerContainerVideoConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
-export declare function subscription(self: MuxContainerProducerContainerVideoConfig): TrackSubscription | undefined;
-export declare function requests(self: MuxContainerProducerContainerVideoConfig): TrackRequests;
+export type MuxContainerProducerCtsWireVideoConfig = rt.Handle<"MuxContainerProducerCtsWireVideoConfig">;
+export declare function set(self: MuxContainerProducerCtsWireVideoConfig, config: HangCatalogVideoConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerCtsWireVideoConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerCtsWireVideoConfig): rt.Result<MuxContainerGuardVideoConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerCtsWireVideoConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerCtsWireVideoConfig): string;
+export declare function demand(self: MuxContainerProducerCtsWireVideoConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerCtsWireVideoConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerCtsWireVideoConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerCtsWireVideoConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerCtsWireVideoConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerCtsWireVideoConfig, duration: rt.Duration): MuxContainerProducerCtsWireVideoConfig;
+export declare function withBandwidth(self: MuxContainerProducerCtsWireVideoConfig, allocator: BandwidthAllocator): MuxContainerProducerCtsWireVideoConfig;
+export declare function reportSkipped(self: MuxContainerProducerCtsWireVideoConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerCtsWireVideoConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerCtsWireVideoConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerCtsWireVideoConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerCtsWireVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerCtsWireVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerCtsWireVideoConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerCtsWireVideoConfig): rt.Result<MuxContainerFinishedCtsWireVideoConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerCtsWireVideoConfig, err: Error_): rt.Result<MuxContainerFinishedCtsWireVideoConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerCtsWireVideoConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerCtsWireVideoConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerCtsWireVideoConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerCtsWireVideoConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerCtsWireVideoConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerCtsWireVideoConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerCtsWireVideoConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerCtsWireVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerCtsWireVideoConfig): boolean;
+export declare function largest(self: MuxContainerProducerCtsWireVideoConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerCtsWireVideoConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerCtsWireVideoConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerCtsWireVideoConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerCtsWireVideoConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerCtsWireVideoConfig): TrackRequests;
 
 // MuxContainerProducerFmp4Wire.ts
 import * as rt from "./rt.ts";
@@ -5618,7 +6355,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { MuxContainerFinishedFmp4Wire } from "./MuxContainerFinishedFmp4Wire.ts";
@@ -5644,7 +6383,7 @@ export declare function timestamp(self: MuxContainerProducerFmp4Wire, hint: Time
 export declare function name(self: MuxContainerProducerFmp4Wire): string;
 export declare function demand(self: MuxContainerProducerFmp4Wire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4Wire): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerFmp4Wire, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerFmp4Wire, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerFmp4Wire, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerFmp4Wire): boolean;
 export declare function withBuffer(self: MuxContainerProducerFmp4Wire, duration: rt.Duration): MuxContainerProducerFmp4Wire;
@@ -5655,21 +6394,15 @@ export declare function track(self: MuxContainerProducerFmp4Wire): TrackProducer
 export declare function liveEdge(self: MuxContainerProducerFmp4Wire): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerFmp4Wire, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerFmp4Wire, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerFmp4Wire, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerFmp4Wire): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerFmp4Wire): rt.Result<MuxContainerFinishedFmp4Wire, MuxError>;
 export declare function fail(self: MuxContainerProducerFmp4Wire, err: Error_): rt.Result<MuxContainerFinishedFmp4Wire, MuxError>;
 export declare function abort(self: MuxContainerProducerFmp4Wire, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerFmp4Wire, err: Error_): rt.Result<undefined, MuxContainerProducerFmp4Wire>;
 export declare function consume(self: MuxContainerProducerFmp4Wire): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerFmp4Wire): BroadcastInfo;
 export declare function info(self: MuxContainerProducerFmp4Wire): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerFmp4Wire, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerFmp4Wire, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerFmp4Wire, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerFmp4Wire, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerFmp4Wire, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerFmp4Wire): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerFmp4Wire): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerFmp4Wire): boolean;
@@ -5687,7 +6420,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -5712,7 +6447,7 @@ export declare function timestamp(self: MuxContainerProducerFmp4WireAudioConfig,
 export declare function name(self: MuxContainerProducerFmp4WireAudioConfig): string;
 export declare function demand(self: MuxContainerProducerFmp4WireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireAudioConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerFmp4WireAudioConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerFmp4WireAudioConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerFmp4WireAudioConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerFmp4WireAudioConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerFmp4WireAudioConfig, duration: rt.Duration): MuxContainerProducerFmp4WireAudioConfig;
@@ -5723,21 +6458,15 @@ export declare function track(self: MuxContainerProducerFmp4WireAudioConfig): Tr
 export declare function liveEdge(self: MuxContainerProducerFmp4WireAudioConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerFmp4WireAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerFmp4WireAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerFmp4WireAudioConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerFmp4WireAudioConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerFmp4WireAudioConfig): rt.Result<MuxContainerFinishedFmp4WireAudioConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerFmp4WireAudioConfig, err: Error_): rt.Result<MuxContainerFinishedFmp4WireAudioConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerFmp4WireAudioConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerFmp4WireAudioConfig, err: Error_): rt.Result<undefined, MuxContainerProducerFmp4WireAudioConfig>;
 export declare function consume(self: MuxContainerProducerFmp4WireAudioConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerFmp4WireAudioConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerFmp4WireAudioConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerFmp4WireAudioConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerFmp4WireAudioConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerFmp4WireAudioConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerFmp4WireAudioConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerFmp4WireAudioConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerFmp4WireAudioConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerFmp4WireAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerFmp4WireAudioConfig): boolean;
@@ -5754,7 +6483,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -5779,7 +6510,7 @@ export declare function timestamp(self: MuxContainerProducerFmp4WireBinaryConfig
 export declare function name(self: MuxContainerProducerFmp4WireBinaryConfig): string;
 export declare function demand(self: MuxContainerProducerFmp4WireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireBinaryConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerFmp4WireBinaryConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerFmp4WireBinaryConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerFmp4WireBinaryConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerFmp4WireBinaryConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerFmp4WireBinaryConfig, duration: rt.Duration): MuxContainerProducerFmp4WireBinaryConfig;
@@ -5790,21 +6521,15 @@ export declare function track(self: MuxContainerProducerFmp4WireBinaryConfig): T
 export declare function liveEdge(self: MuxContainerProducerFmp4WireBinaryConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerFmp4WireBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerFmp4WireBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerFmp4WireBinaryConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerFmp4WireBinaryConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerFmp4WireBinaryConfig): rt.Result<MuxContainerFinishedFmp4WireBinaryConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerFmp4WireBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedFmp4WireBinaryConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerFmp4WireBinaryConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerFmp4WireBinaryConfig, err: Error_): rt.Result<undefined, MuxContainerProducerFmp4WireBinaryConfig>;
 export declare function consume(self: MuxContainerProducerFmp4WireBinaryConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerFmp4WireBinaryConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerFmp4WireBinaryConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerFmp4WireBinaryConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerFmp4WireBinaryConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerFmp4WireBinaryConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerFmp4WireBinaryConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerFmp4WireBinaryConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerFmp4WireBinaryConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerFmp4WireBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerFmp4WireBinaryConfig): boolean;
@@ -5821,7 +6546,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -5846,7 +6573,7 @@ export declare function timestamp(self: MuxContainerProducerFmp4WireJsonConfig, 
 export declare function name(self: MuxContainerProducerFmp4WireJsonConfig): string;
 export declare function demand(self: MuxContainerProducerFmp4WireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireJsonConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerFmp4WireJsonConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerFmp4WireJsonConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerFmp4WireJsonConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerFmp4WireJsonConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerFmp4WireJsonConfig, duration: rt.Duration): MuxContainerProducerFmp4WireJsonConfig;
@@ -5857,21 +6584,15 @@ export declare function track(self: MuxContainerProducerFmp4WireJsonConfig): Tra
 export declare function liveEdge(self: MuxContainerProducerFmp4WireJsonConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerFmp4WireJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerFmp4WireJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerFmp4WireJsonConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerFmp4WireJsonConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerFmp4WireJsonConfig): rt.Result<MuxContainerFinishedFmp4WireJsonConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerFmp4WireJsonConfig, err: Error_): rt.Result<MuxContainerFinishedFmp4WireJsonConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerFmp4WireJsonConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerFmp4WireJsonConfig, err: Error_): rt.Result<undefined, MuxContainerProducerFmp4WireJsonConfig>;
 export declare function consume(self: MuxContainerProducerFmp4WireJsonConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerFmp4WireJsonConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerFmp4WireJsonConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerFmp4WireJsonConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerFmp4WireJsonConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerFmp4WireJsonConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerFmp4WireJsonConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerFmp4WireJsonConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerFmp4WireJsonConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerFmp4WireJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerFmp4WireJsonConfig): boolean;
@@ -5888,7 +6609,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -5913,7 +6636,7 @@ export declare function timestamp(self: MuxContainerProducerFmp4WireTextConfig, 
 export declare function name(self: MuxContainerProducerFmp4WireTextConfig): string;
 export declare function demand(self: MuxContainerProducerFmp4WireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireTextConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerFmp4WireTextConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerFmp4WireTextConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerFmp4WireTextConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerFmp4WireTextConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerFmp4WireTextConfig, duration: rt.Duration): MuxContainerProducerFmp4WireTextConfig;
@@ -5924,21 +6647,15 @@ export declare function track(self: MuxContainerProducerFmp4WireTextConfig): Tra
 export declare function liveEdge(self: MuxContainerProducerFmp4WireTextConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerFmp4WireTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerFmp4WireTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerFmp4WireTextConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerFmp4WireTextConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerFmp4WireTextConfig): rt.Result<MuxContainerFinishedFmp4WireTextConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerFmp4WireTextConfig, err: Error_): rt.Result<MuxContainerFinishedFmp4WireTextConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerFmp4WireTextConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerFmp4WireTextConfig, err: Error_): rt.Result<undefined, MuxContainerProducerFmp4WireTextConfig>;
 export declare function consume(self: MuxContainerProducerFmp4WireTextConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerFmp4WireTextConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerFmp4WireTextConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerFmp4WireTextConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerFmp4WireTextConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerFmp4WireTextConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerFmp4WireTextConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerFmp4WireTextConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerFmp4WireTextConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerFmp4WireTextConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerFmp4WireTextConfig): boolean;
@@ -5955,7 +6672,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -5980,7 +6699,7 @@ export declare function timestamp(self: MuxContainerProducerFmp4WireVideoConfig,
 export declare function name(self: MuxContainerProducerFmp4WireVideoConfig): string;
 export declare function demand(self: MuxContainerProducerFmp4WireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireVideoConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerFmp4WireVideoConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerFmp4WireVideoConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerFmp4WireVideoConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerFmp4WireVideoConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerFmp4WireVideoConfig, duration: rt.Duration): MuxContainerProducerFmp4WireVideoConfig;
@@ -5991,21 +6710,15 @@ export declare function track(self: MuxContainerProducerFmp4WireVideoConfig): Tr
 export declare function liveEdge(self: MuxContainerProducerFmp4WireVideoConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerFmp4WireVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerFmp4WireVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerFmp4WireVideoConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerFmp4WireVideoConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerFmp4WireVideoConfig): rt.Result<MuxContainerFinishedFmp4WireVideoConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerFmp4WireVideoConfig, err: Error_): rt.Result<MuxContainerFinishedFmp4WireVideoConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerFmp4WireVideoConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerFmp4WireVideoConfig, err: Error_): rt.Result<undefined, MuxContainerProducerFmp4WireVideoConfig>;
 export declare function consume(self: MuxContainerProducerFmp4WireVideoConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerFmp4WireVideoConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerFmp4WireVideoConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerFmp4WireVideoConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerFmp4WireVideoConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerFmp4WireVideoConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerFmp4WireVideoConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerFmp4WireVideoConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerFmp4WireVideoConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerFmp4WireVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerFmp4WireVideoConfig): boolean;
@@ -6016,13 +6729,395 @@ export declare function subscribe(self: MuxContainerProducerFmp4WireVideoConfig,
 export declare function subscription(self: MuxContainerProducerFmp4WireVideoConfig): TrackSubscription | undefined;
 export declare function requests(self: MuxContainerProducerFmp4WireVideoConfig): TrackRequests;
 
+// MuxContainerProducerHangWire.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxCatalogHangWire } from "./MuxCatalogHangWire.ts";
+import type { MuxContainerFinishedHangWire } from "./MuxContainerFinishedHangWire.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardUnit } from "./MuxContainerGuardUnit.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerHangWire = rt.Handle<"MuxContainerProducerHangWire">;
+export declare function new$(track: TrackProducer, container: MuxCatalogHangWire): MuxContainerProducerHangWire;
+export declare function set(self: MuxContainerProducerHangWire): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerHangWire, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerHangWire): rt.Result<MuxContainerGuardUnit, MuxError>;
+export declare function timestamp(self: MuxContainerProducerHangWire, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerHangWire): string;
+export declare function demand(self: MuxContainerProducerHangWire): TrackDemand;
+export declare function estimate(self: MuxContainerProducerHangWire): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerHangWire, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerHangWire, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerHangWire): boolean;
+export declare function withBuffer(self: MuxContainerProducerHangWire, duration: rt.Duration): MuxContainerProducerHangWire;
+export declare function withBandwidth(self: MuxContainerProducerHangWire, allocator: BandwidthAllocator): MuxContainerProducerHangWire;
+export declare function reportSkipped(self: MuxContainerProducerHangWire, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerHangWire, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerHangWire): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerHangWire): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerHangWire, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerHangWire, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerHangWire): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerHangWire): rt.Result<MuxContainerFinishedHangWire, MuxError>;
+export declare function fail(self: MuxContainerProducerHangWire, err: Error_): rt.Result<MuxContainerFinishedHangWire, MuxError>;
+export declare function abort(self: MuxContainerProducerHangWire, err: Error_): void;
+export declare function consume(self: MuxContainerProducerHangWire): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerHangWire): BroadcastInfo;
+export declare function info(self: MuxContainerProducerHangWire): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerHangWire, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerHangWire, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerHangWire): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerHangWire): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerHangWire): boolean;
+export declare function largest(self: MuxContainerProducerHangWire): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerHangWire, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerHangWire): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerHangWire, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerHangWire): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerHangWire): TrackRequests;
+export { new$ as new };
+
+// MuxContainerProducerHangWireAudioConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedHangWireAudioConfig } from "./MuxContainerFinishedHangWireAudioConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardAudioConfig } from "./MuxContainerGuardAudioConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerHangWireAudioConfig = rt.Handle<"MuxContainerProducerHangWireAudioConfig">;
+export declare function set(self: MuxContainerProducerHangWireAudioConfig, config: HangCatalogAudioConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerHangWireAudioConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerHangWireAudioConfig): rt.Result<MuxContainerGuardAudioConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerHangWireAudioConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerHangWireAudioConfig): string;
+export declare function demand(self: MuxContainerProducerHangWireAudioConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerHangWireAudioConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerHangWireAudioConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerHangWireAudioConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerHangWireAudioConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerHangWireAudioConfig, duration: rt.Duration): MuxContainerProducerHangWireAudioConfig;
+export declare function withBandwidth(self: MuxContainerProducerHangWireAudioConfig, allocator: BandwidthAllocator): MuxContainerProducerHangWireAudioConfig;
+export declare function reportSkipped(self: MuxContainerProducerHangWireAudioConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerHangWireAudioConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerHangWireAudioConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerHangWireAudioConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerHangWireAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerHangWireAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerHangWireAudioConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerHangWireAudioConfig): rt.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerHangWireAudioConfig, err: Error_): rt.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerHangWireAudioConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerHangWireAudioConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerHangWireAudioConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerHangWireAudioConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerHangWireAudioConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerHangWireAudioConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerHangWireAudioConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerHangWireAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerHangWireAudioConfig): boolean;
+export declare function largest(self: MuxContainerProducerHangWireAudioConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerHangWireAudioConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerHangWireAudioConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerHangWireAudioConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerHangWireAudioConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerHangWireAudioConfig): TrackRequests;
+
+// MuxContainerProducerHangWireBinaryConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedHangWireBinaryConfig } from "./MuxContainerFinishedHangWireBinaryConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardBinaryConfig } from "./MuxContainerGuardBinaryConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerHangWireBinaryConfig = rt.Handle<"MuxContainerProducerHangWireBinaryConfig">;
+export declare function set(self: MuxContainerProducerHangWireBinaryConfig, config: HangCatalogBinaryConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerHangWireBinaryConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerHangWireBinaryConfig): rt.Result<MuxContainerGuardBinaryConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerHangWireBinaryConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerHangWireBinaryConfig): string;
+export declare function demand(self: MuxContainerProducerHangWireBinaryConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerHangWireBinaryConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerHangWireBinaryConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerHangWireBinaryConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerHangWireBinaryConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerHangWireBinaryConfig, duration: rt.Duration): MuxContainerProducerHangWireBinaryConfig;
+export declare function withBandwidth(self: MuxContainerProducerHangWireBinaryConfig, allocator: BandwidthAllocator): MuxContainerProducerHangWireBinaryConfig;
+export declare function reportSkipped(self: MuxContainerProducerHangWireBinaryConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerHangWireBinaryConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerHangWireBinaryConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerHangWireBinaryConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerHangWireBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerHangWireBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerHangWireBinaryConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerHangWireBinaryConfig): rt.Result<MuxContainerFinishedHangWireBinaryConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerHangWireBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedHangWireBinaryConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerHangWireBinaryConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerHangWireBinaryConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerHangWireBinaryConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerHangWireBinaryConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerHangWireBinaryConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerHangWireBinaryConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerHangWireBinaryConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerHangWireBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerHangWireBinaryConfig): boolean;
+export declare function largest(self: MuxContainerProducerHangWireBinaryConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerHangWireBinaryConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerHangWireBinaryConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerHangWireBinaryConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerHangWireBinaryConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerHangWireBinaryConfig): TrackRequests;
+
+// MuxContainerProducerHangWireJsonConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedHangWireJsonConfig } from "./MuxContainerFinishedHangWireJsonConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardJsonConfig } from "./MuxContainerGuardJsonConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerHangWireJsonConfig = rt.Handle<"MuxContainerProducerHangWireJsonConfig">;
+export declare function set(self: MuxContainerProducerHangWireJsonConfig, config: HangCatalogJsonConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerHangWireJsonConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerHangWireJsonConfig): rt.Result<MuxContainerGuardJsonConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerHangWireJsonConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerHangWireJsonConfig): string;
+export declare function demand(self: MuxContainerProducerHangWireJsonConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerHangWireJsonConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerHangWireJsonConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerHangWireJsonConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerHangWireJsonConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerHangWireJsonConfig, duration: rt.Duration): MuxContainerProducerHangWireJsonConfig;
+export declare function withBandwidth(self: MuxContainerProducerHangWireJsonConfig, allocator: BandwidthAllocator): MuxContainerProducerHangWireJsonConfig;
+export declare function reportSkipped(self: MuxContainerProducerHangWireJsonConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerHangWireJsonConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerHangWireJsonConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerHangWireJsonConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerHangWireJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerHangWireJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerHangWireJsonConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerHangWireJsonConfig): rt.Result<MuxContainerFinishedHangWireJsonConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerHangWireJsonConfig, err: Error_): rt.Result<MuxContainerFinishedHangWireJsonConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerHangWireJsonConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerHangWireJsonConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerHangWireJsonConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerHangWireJsonConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerHangWireJsonConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerHangWireJsonConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerHangWireJsonConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerHangWireJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerHangWireJsonConfig): boolean;
+export declare function largest(self: MuxContainerProducerHangWireJsonConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerHangWireJsonConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerHangWireJsonConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerHangWireJsonConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerHangWireJsonConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerHangWireJsonConfig): TrackRequests;
+
+// MuxContainerProducerHangWireTextConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedHangWireTextConfig } from "./MuxContainerFinishedHangWireTextConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardTextConfig } from "./MuxContainerGuardTextConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerHangWireTextConfig = rt.Handle<"MuxContainerProducerHangWireTextConfig">;
+export declare function set(self: MuxContainerProducerHangWireTextConfig, config: HangCatalogTextConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerHangWireTextConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerHangWireTextConfig): rt.Result<MuxContainerGuardTextConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerHangWireTextConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerHangWireTextConfig): string;
+export declare function demand(self: MuxContainerProducerHangWireTextConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerHangWireTextConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerHangWireTextConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerHangWireTextConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerHangWireTextConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerHangWireTextConfig, duration: rt.Duration): MuxContainerProducerHangWireTextConfig;
+export declare function withBandwidth(self: MuxContainerProducerHangWireTextConfig, allocator: BandwidthAllocator): MuxContainerProducerHangWireTextConfig;
+export declare function reportSkipped(self: MuxContainerProducerHangWireTextConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerHangWireTextConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerHangWireTextConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerHangWireTextConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerHangWireTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerHangWireTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerHangWireTextConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerHangWireTextConfig): rt.Result<MuxContainerFinishedHangWireTextConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerHangWireTextConfig, err: Error_): rt.Result<MuxContainerFinishedHangWireTextConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerHangWireTextConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerHangWireTextConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerHangWireTextConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerHangWireTextConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerHangWireTextConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerHangWireTextConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerHangWireTextConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerHangWireTextConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerHangWireTextConfig): boolean;
+export declare function largest(self: MuxContainerProducerHangWireTextConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerHangWireTextConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerHangWireTextConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerHangWireTextConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerHangWireTextConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerHangWireTextConfig): TrackRequests;
+
+// MuxContainerProducerHangWireVideoConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedHangWireVideoConfig } from "./MuxContainerFinishedHangWireVideoConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardVideoConfig } from "./MuxContainerGuardVideoConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerHangWireVideoConfig = rt.Handle<"MuxContainerProducerHangWireVideoConfig">;
+export declare function set(self: MuxContainerProducerHangWireVideoConfig, config: HangCatalogVideoConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerHangWireVideoConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerHangWireVideoConfig): rt.Result<MuxContainerGuardVideoConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerHangWireVideoConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerHangWireVideoConfig): string;
+export declare function demand(self: MuxContainerProducerHangWireVideoConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerHangWireVideoConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerHangWireVideoConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerHangWireVideoConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerHangWireVideoConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerHangWireVideoConfig, duration: rt.Duration): MuxContainerProducerHangWireVideoConfig;
+export declare function withBandwidth(self: MuxContainerProducerHangWireVideoConfig, allocator: BandwidthAllocator): MuxContainerProducerHangWireVideoConfig;
+export declare function reportSkipped(self: MuxContainerProducerHangWireVideoConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerHangWireVideoConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerHangWireVideoConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerHangWireVideoConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerHangWireVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerHangWireVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerHangWireVideoConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerHangWireVideoConfig): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerHangWireVideoConfig, err: Error_): rt.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerHangWireVideoConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerHangWireVideoConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerHangWireVideoConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerHangWireVideoConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerHangWireVideoConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerHangWireVideoConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerHangWireVideoConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerHangWireVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerHangWireVideoConfig): boolean;
+export declare function largest(self: MuxContainerProducerHangWireVideoConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerHangWireVideoConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerHangWireVideoConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerHangWireVideoConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerHangWireVideoConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerHangWireVideoConfig): TrackRequests;
+
 // MuxContainerProducerLegacyWire.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { MuxContainerFinishedLegacyWire } from "./MuxContainerFinishedLegacyWire.ts";
@@ -6048,7 +7143,7 @@ export declare function timestamp(self: MuxContainerProducerLegacyWire, hint: Ti
 export declare function name(self: MuxContainerProducerLegacyWire): string;
 export declare function demand(self: MuxContainerProducerLegacyWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWire): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLegacyWire, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLegacyWire, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLegacyWire, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLegacyWire): boolean;
 export declare function withBuffer(self: MuxContainerProducerLegacyWire, duration: rt.Duration): MuxContainerProducerLegacyWire;
@@ -6059,21 +7154,15 @@ export declare function track(self: MuxContainerProducerLegacyWire): TrackProduc
 export declare function liveEdge(self: MuxContainerProducerLegacyWire): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLegacyWire, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLegacyWire, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLegacyWire, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLegacyWire): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLegacyWire): rt.Result<MuxContainerFinishedLegacyWire, MuxError>;
 export declare function fail(self: MuxContainerProducerLegacyWire, err: Error_): rt.Result<MuxContainerFinishedLegacyWire, MuxError>;
 export declare function abort(self: MuxContainerProducerLegacyWire, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLegacyWire, err: Error_): rt.Result<undefined, MuxContainerProducerLegacyWire>;
 export declare function consume(self: MuxContainerProducerLegacyWire): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLegacyWire): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLegacyWire): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLegacyWire, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLegacyWire, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLegacyWire, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLegacyWire, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLegacyWire, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLegacyWire): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLegacyWire): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLegacyWire): boolean;
@@ -6091,7 +7180,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6116,7 +7207,7 @@ export declare function timestamp(self: MuxContainerProducerLegacyWireAudioConfi
 export declare function name(self: MuxContainerProducerLegacyWireAudioConfig): string;
 export declare function demand(self: MuxContainerProducerLegacyWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireAudioConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLegacyWireAudioConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLegacyWireAudioConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLegacyWireAudioConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLegacyWireAudioConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLegacyWireAudioConfig, duration: rt.Duration): MuxContainerProducerLegacyWireAudioConfig;
@@ -6127,21 +7218,15 @@ export declare function track(self: MuxContainerProducerLegacyWireAudioConfig): 
 export declare function liveEdge(self: MuxContainerProducerLegacyWireAudioConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLegacyWireAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLegacyWireAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLegacyWireAudioConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLegacyWireAudioConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLegacyWireAudioConfig): rt.Result<MuxContainerFinishedLegacyWireAudioConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLegacyWireAudioConfig, err: Error_): rt.Result<MuxContainerFinishedLegacyWireAudioConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLegacyWireAudioConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLegacyWireAudioConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLegacyWireAudioConfig>;
 export declare function consume(self: MuxContainerProducerLegacyWireAudioConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLegacyWireAudioConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLegacyWireAudioConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLegacyWireAudioConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLegacyWireAudioConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLegacyWireAudioConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLegacyWireAudioConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLegacyWireAudioConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLegacyWireAudioConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLegacyWireAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLegacyWireAudioConfig): boolean;
@@ -6158,7 +7243,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6183,7 +7270,7 @@ export declare function timestamp(self: MuxContainerProducerLegacyWireBinaryConf
 export declare function name(self: MuxContainerProducerLegacyWireBinaryConfig): string;
 export declare function demand(self: MuxContainerProducerLegacyWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireBinaryConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLegacyWireBinaryConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLegacyWireBinaryConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLegacyWireBinaryConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLegacyWireBinaryConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLegacyWireBinaryConfig, duration: rt.Duration): MuxContainerProducerLegacyWireBinaryConfig;
@@ -6194,21 +7281,15 @@ export declare function track(self: MuxContainerProducerLegacyWireBinaryConfig):
 export declare function liveEdge(self: MuxContainerProducerLegacyWireBinaryConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLegacyWireBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLegacyWireBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLegacyWireBinaryConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLegacyWireBinaryConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLegacyWireBinaryConfig): rt.Result<MuxContainerFinishedLegacyWireBinaryConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLegacyWireBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedLegacyWireBinaryConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLegacyWireBinaryConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLegacyWireBinaryConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLegacyWireBinaryConfig>;
 export declare function consume(self: MuxContainerProducerLegacyWireBinaryConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLegacyWireBinaryConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLegacyWireBinaryConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLegacyWireBinaryConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLegacyWireBinaryConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLegacyWireBinaryConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLegacyWireBinaryConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLegacyWireBinaryConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLegacyWireBinaryConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLegacyWireBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLegacyWireBinaryConfig): boolean;
@@ -6225,7 +7306,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6250,7 +7333,7 @@ export declare function timestamp(self: MuxContainerProducerLegacyWireJsonConfig
 export declare function name(self: MuxContainerProducerLegacyWireJsonConfig): string;
 export declare function demand(self: MuxContainerProducerLegacyWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireJsonConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLegacyWireJsonConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLegacyWireJsonConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLegacyWireJsonConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLegacyWireJsonConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLegacyWireJsonConfig, duration: rt.Duration): MuxContainerProducerLegacyWireJsonConfig;
@@ -6261,21 +7344,15 @@ export declare function track(self: MuxContainerProducerLegacyWireJsonConfig): T
 export declare function liveEdge(self: MuxContainerProducerLegacyWireJsonConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLegacyWireJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLegacyWireJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLegacyWireJsonConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLegacyWireJsonConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLegacyWireJsonConfig): rt.Result<MuxContainerFinishedLegacyWireJsonConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLegacyWireJsonConfig, err: Error_): rt.Result<MuxContainerFinishedLegacyWireJsonConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLegacyWireJsonConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLegacyWireJsonConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLegacyWireJsonConfig>;
 export declare function consume(self: MuxContainerProducerLegacyWireJsonConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLegacyWireJsonConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLegacyWireJsonConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLegacyWireJsonConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLegacyWireJsonConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLegacyWireJsonConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLegacyWireJsonConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLegacyWireJsonConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLegacyWireJsonConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLegacyWireJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLegacyWireJsonConfig): boolean;
@@ -6292,7 +7369,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6317,7 +7396,7 @@ export declare function timestamp(self: MuxContainerProducerLegacyWireTextConfig
 export declare function name(self: MuxContainerProducerLegacyWireTextConfig): string;
 export declare function demand(self: MuxContainerProducerLegacyWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireTextConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLegacyWireTextConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLegacyWireTextConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLegacyWireTextConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLegacyWireTextConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLegacyWireTextConfig, duration: rt.Duration): MuxContainerProducerLegacyWireTextConfig;
@@ -6328,21 +7407,15 @@ export declare function track(self: MuxContainerProducerLegacyWireTextConfig): T
 export declare function liveEdge(self: MuxContainerProducerLegacyWireTextConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLegacyWireTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLegacyWireTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLegacyWireTextConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLegacyWireTextConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLegacyWireTextConfig): rt.Result<MuxContainerFinishedLegacyWireTextConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLegacyWireTextConfig, err: Error_): rt.Result<MuxContainerFinishedLegacyWireTextConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLegacyWireTextConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLegacyWireTextConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLegacyWireTextConfig>;
 export declare function consume(self: MuxContainerProducerLegacyWireTextConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLegacyWireTextConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLegacyWireTextConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLegacyWireTextConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLegacyWireTextConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLegacyWireTextConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLegacyWireTextConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLegacyWireTextConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLegacyWireTextConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLegacyWireTextConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLegacyWireTextConfig): boolean;
@@ -6359,7 +7432,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6384,7 +7459,7 @@ export declare function timestamp(self: MuxContainerProducerLegacyWireVideoConfi
 export declare function name(self: MuxContainerProducerLegacyWireVideoConfig): string;
 export declare function demand(self: MuxContainerProducerLegacyWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireVideoConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLegacyWireVideoConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLegacyWireVideoConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLegacyWireVideoConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLegacyWireVideoConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLegacyWireVideoConfig, duration: rt.Duration): MuxContainerProducerLegacyWireVideoConfig;
@@ -6395,21 +7470,15 @@ export declare function track(self: MuxContainerProducerLegacyWireVideoConfig): 
 export declare function liveEdge(self: MuxContainerProducerLegacyWireVideoConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLegacyWireVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLegacyWireVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLegacyWireVideoConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLegacyWireVideoConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLegacyWireVideoConfig): rt.Result<MuxContainerFinishedLegacyWireVideoConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLegacyWireVideoConfig, err: Error_): rt.Result<MuxContainerFinishedLegacyWireVideoConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLegacyWireVideoConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLegacyWireVideoConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLegacyWireVideoConfig>;
 export declare function consume(self: MuxContainerProducerLegacyWireVideoConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLegacyWireVideoConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLegacyWireVideoConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLegacyWireVideoConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLegacyWireVideoConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLegacyWireVideoConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLegacyWireVideoConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLegacyWireVideoConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLegacyWireVideoConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLegacyWireVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLegacyWireVideoConfig): boolean;
@@ -6426,7 +7495,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { MuxContainerFinishedLocWire } from "./MuxContainerFinishedLocWire.ts";
@@ -6452,7 +7523,7 @@ export declare function timestamp(self: MuxContainerProducerLocWire, hint: Times
 export declare function name(self: MuxContainerProducerLocWire): string;
 export declare function demand(self: MuxContainerProducerLocWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWire): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLocWire, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLocWire, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLocWire, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLocWire): boolean;
 export declare function withBuffer(self: MuxContainerProducerLocWire, duration: rt.Duration): MuxContainerProducerLocWire;
@@ -6463,21 +7534,15 @@ export declare function track(self: MuxContainerProducerLocWire): TrackProducer;
 export declare function liveEdge(self: MuxContainerProducerLocWire): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLocWire, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLocWire, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLocWire, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLocWire): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLocWire): rt.Result<MuxContainerFinishedLocWire, MuxError>;
 export declare function fail(self: MuxContainerProducerLocWire, err: Error_): rt.Result<MuxContainerFinishedLocWire, MuxError>;
 export declare function abort(self: MuxContainerProducerLocWire, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLocWire, err: Error_): rt.Result<undefined, MuxContainerProducerLocWire>;
 export declare function consume(self: MuxContainerProducerLocWire): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLocWire): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLocWire): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLocWire, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLocWire, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLocWire, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLocWire, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLocWire, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLocWire): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLocWire): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLocWire): boolean;
@@ -6495,7 +7560,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6520,7 +7587,7 @@ export declare function timestamp(self: MuxContainerProducerLocWireAudioConfig, 
 export declare function name(self: MuxContainerProducerLocWireAudioConfig): string;
 export declare function demand(self: MuxContainerProducerLocWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireAudioConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLocWireAudioConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLocWireAudioConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLocWireAudioConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLocWireAudioConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLocWireAudioConfig, duration: rt.Duration): MuxContainerProducerLocWireAudioConfig;
@@ -6531,21 +7598,15 @@ export declare function track(self: MuxContainerProducerLocWireAudioConfig): Tra
 export declare function liveEdge(self: MuxContainerProducerLocWireAudioConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLocWireAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLocWireAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLocWireAudioConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLocWireAudioConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLocWireAudioConfig): rt.Result<MuxContainerFinishedLocWireAudioConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLocWireAudioConfig, err: Error_): rt.Result<MuxContainerFinishedLocWireAudioConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLocWireAudioConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLocWireAudioConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLocWireAudioConfig>;
 export declare function consume(self: MuxContainerProducerLocWireAudioConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLocWireAudioConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLocWireAudioConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLocWireAudioConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLocWireAudioConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLocWireAudioConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLocWireAudioConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLocWireAudioConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLocWireAudioConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLocWireAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLocWireAudioConfig): boolean;
@@ -6562,7 +7623,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6587,7 +7650,7 @@ export declare function timestamp(self: MuxContainerProducerLocWireBinaryConfig,
 export declare function name(self: MuxContainerProducerLocWireBinaryConfig): string;
 export declare function demand(self: MuxContainerProducerLocWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireBinaryConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLocWireBinaryConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLocWireBinaryConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLocWireBinaryConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLocWireBinaryConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLocWireBinaryConfig, duration: rt.Duration): MuxContainerProducerLocWireBinaryConfig;
@@ -6598,21 +7661,15 @@ export declare function track(self: MuxContainerProducerLocWireBinaryConfig): Tr
 export declare function liveEdge(self: MuxContainerProducerLocWireBinaryConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLocWireBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLocWireBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLocWireBinaryConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLocWireBinaryConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLocWireBinaryConfig): rt.Result<MuxContainerFinishedLocWireBinaryConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLocWireBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedLocWireBinaryConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLocWireBinaryConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLocWireBinaryConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLocWireBinaryConfig>;
 export declare function consume(self: MuxContainerProducerLocWireBinaryConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLocWireBinaryConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLocWireBinaryConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLocWireBinaryConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLocWireBinaryConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLocWireBinaryConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLocWireBinaryConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLocWireBinaryConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLocWireBinaryConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLocWireBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLocWireBinaryConfig): boolean;
@@ -6629,7 +7686,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6654,7 +7713,7 @@ export declare function timestamp(self: MuxContainerProducerLocWireJsonConfig, h
 export declare function name(self: MuxContainerProducerLocWireJsonConfig): string;
 export declare function demand(self: MuxContainerProducerLocWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireJsonConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLocWireJsonConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLocWireJsonConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLocWireJsonConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLocWireJsonConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLocWireJsonConfig, duration: rt.Duration): MuxContainerProducerLocWireJsonConfig;
@@ -6665,21 +7724,15 @@ export declare function track(self: MuxContainerProducerLocWireJsonConfig): Trac
 export declare function liveEdge(self: MuxContainerProducerLocWireJsonConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLocWireJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLocWireJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLocWireJsonConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLocWireJsonConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLocWireJsonConfig): rt.Result<MuxContainerFinishedLocWireJsonConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLocWireJsonConfig, err: Error_): rt.Result<MuxContainerFinishedLocWireJsonConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLocWireJsonConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLocWireJsonConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLocWireJsonConfig>;
 export declare function consume(self: MuxContainerProducerLocWireJsonConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLocWireJsonConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLocWireJsonConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLocWireJsonConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLocWireJsonConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLocWireJsonConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLocWireJsonConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLocWireJsonConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLocWireJsonConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLocWireJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLocWireJsonConfig): boolean;
@@ -6696,7 +7749,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6721,7 +7776,7 @@ export declare function timestamp(self: MuxContainerProducerLocWireTextConfig, h
 export declare function name(self: MuxContainerProducerLocWireTextConfig): string;
 export declare function demand(self: MuxContainerProducerLocWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireTextConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLocWireTextConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLocWireTextConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLocWireTextConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLocWireTextConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLocWireTextConfig, duration: rt.Duration): MuxContainerProducerLocWireTextConfig;
@@ -6732,21 +7787,15 @@ export declare function track(self: MuxContainerProducerLocWireTextConfig): Trac
 export declare function liveEdge(self: MuxContainerProducerLocWireTextConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLocWireTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLocWireTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLocWireTextConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLocWireTextConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLocWireTextConfig): rt.Result<MuxContainerFinishedLocWireTextConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLocWireTextConfig, err: Error_): rt.Result<MuxContainerFinishedLocWireTextConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLocWireTextConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLocWireTextConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLocWireTextConfig>;
 export declare function consume(self: MuxContainerProducerLocWireTextConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLocWireTextConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLocWireTextConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLocWireTextConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLocWireTextConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLocWireTextConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLocWireTextConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLocWireTextConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLocWireTextConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLocWireTextConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLocWireTextConfig): boolean;
@@ -6763,7 +7812,9 @@ import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
@@ -6788,7 +7839,7 @@ export declare function timestamp(self: MuxContainerProducerLocWireVideoConfig, 
 export declare function name(self: MuxContainerProducerLocWireVideoConfig): string;
 export declare function demand(self: MuxContainerProducerLocWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireVideoConfig): MuxCatalogEstimate;
-export declare function reorder(self: MuxContainerProducerLocWireVideoConfig, delay: Timestamp): void;
+export declare function reorder(self: MuxContainerProducerLocWireVideoConfig, delay: rt.Duration): void;
 export declare function history(self: MuxContainerProducerLocWireVideoConfig, until: Timestamp): void;
 export declare function needsKeyframe(self: MuxContainerProducerLocWireVideoConfig): boolean;
 export declare function withBuffer(self: MuxContainerProducerLocWireVideoConfig, duration: rt.Duration): MuxContainerProducerLocWireVideoConfig;
@@ -6799,21 +7850,15 @@ export declare function track(self: MuxContainerProducerLocWireVideoConfig): Tra
 export declare function liveEdge(self: MuxContainerProducerLocWireVideoConfig): Timestamp | undefined;
 export declare function write(self: MuxContainerProducerLocWireVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
 export declare function cut(self: MuxContainerProducerLocWireVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxContainerProducerLocWireVideoConfig, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxContainerProducerLocWireVideoConfig): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerProducerLocWireVideoConfig): rt.Result<MuxContainerFinishedLocWireVideoConfig, MuxError>;
 export declare function fail(self: MuxContainerProducerLocWireVideoConfig, err: Error_): rt.Result<MuxContainerFinishedLocWireVideoConfig, MuxError>;
 export declare function abort(self: MuxContainerProducerLocWireVideoConfig, err: Error_): void;
-export declare function abortUnwanted(self: MuxContainerProducerLocWireVideoConfig, err: Error_): rt.Result<undefined, MuxContainerProducerLocWireVideoConfig>;
 export declare function consume(self: MuxContainerProducerLocWireVideoConfig): TrackSubscriber;
 export declare function broadcast(self: MuxContainerProducerLocWireVideoConfig): BroadcastInfo;
 export declare function info(self: MuxContainerProducerLocWireVideoConfig): TrackInfo;
-export declare function createGroup(self: MuxContainerProducerLocWireVideoConfig, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: MuxContainerProducerLocWireVideoConfig, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function skipGroups(self: MuxContainerProducerLocWireVideoConfig, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
+export declare function appendGroup(self: MuxContainerProducerLocWireVideoConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerLocWireVideoConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
 export declare function finished(self: MuxContainerProducerLocWireVideoConfig): TrackPosition | undefined;
 export declare function closed(self: MuxContainerProducerLocWireVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: MuxContainerProducerLocWireVideoConfig): boolean;
@@ -6824,24 +7869,397 @@ export declare function subscribe(self: MuxContainerProducerLocWireVideoConfig, 
 export declare function subscription(self: MuxContainerProducerLocWireVideoConfig): TrackSubscription | undefined;
 export declare function requests(self: MuxContainerProducerLocWireVideoConfig): TrackRequests;
 
+// MuxContainerProducerRawWire.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedRawWire } from "./MuxContainerFinishedRawWire.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardUnit } from "./MuxContainerGuardUnit.ts";
+import type { MuxContainerRawWire } from "./MuxContainerRawWire.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerRawWire = rt.Handle<"MuxContainerProducerRawWire">;
+export declare function new$(track: TrackProducer, container: MuxContainerRawWire): MuxContainerProducerRawWire;
+export declare function set(self: MuxContainerProducerRawWire): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerRawWire, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerRawWire): rt.Result<MuxContainerGuardUnit, MuxError>;
+export declare function timestamp(self: MuxContainerProducerRawWire, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerRawWire): string;
+export declare function demand(self: MuxContainerProducerRawWire): TrackDemand;
+export declare function estimate(self: MuxContainerProducerRawWire): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerRawWire, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerRawWire, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerRawWire): boolean;
+export declare function withBuffer(self: MuxContainerProducerRawWire, duration: rt.Duration): MuxContainerProducerRawWire;
+export declare function withBandwidth(self: MuxContainerProducerRawWire, allocator: BandwidthAllocator): MuxContainerProducerRawWire;
+export declare function reportSkipped(self: MuxContainerProducerRawWire, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerRawWire, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerRawWire): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerRawWire): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerRawWire, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerRawWire, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerRawWire): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerRawWire): rt.Result<MuxContainerFinishedRawWire, MuxError>;
+export declare function fail(self: MuxContainerProducerRawWire, err: Error_): rt.Result<MuxContainerFinishedRawWire, MuxError>;
+export declare function abort(self: MuxContainerProducerRawWire, err: Error_): void;
+export declare function consume(self: MuxContainerProducerRawWire): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerRawWire): BroadcastInfo;
+export declare function info(self: MuxContainerProducerRawWire): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerRawWire, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerRawWire, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerRawWire): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerRawWire): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerRawWire): boolean;
+export declare function largest(self: MuxContainerProducerRawWire): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerRawWire, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerRawWire): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerRawWire, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerRawWire): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerRawWire): TrackRequests;
+export { new$ as new };
+
+// MuxContainerProducerRawWireAudioConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedRawWireAudioConfig } from "./MuxContainerFinishedRawWireAudioConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardAudioConfig } from "./MuxContainerGuardAudioConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerRawWireAudioConfig = rt.Handle<"MuxContainerProducerRawWireAudioConfig">;
+export declare function set(self: MuxContainerProducerRawWireAudioConfig, config: HangCatalogAudioConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerRawWireAudioConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerRawWireAudioConfig): rt.Result<MuxContainerGuardAudioConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerRawWireAudioConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerRawWireAudioConfig): string;
+export declare function demand(self: MuxContainerProducerRawWireAudioConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerRawWireAudioConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerRawWireAudioConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerRawWireAudioConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerRawWireAudioConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerRawWireAudioConfig, duration: rt.Duration): MuxContainerProducerRawWireAudioConfig;
+export declare function withBandwidth(self: MuxContainerProducerRawWireAudioConfig, allocator: BandwidthAllocator): MuxContainerProducerRawWireAudioConfig;
+export declare function reportSkipped(self: MuxContainerProducerRawWireAudioConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerRawWireAudioConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerRawWireAudioConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerRawWireAudioConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerRawWireAudioConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerRawWireAudioConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerRawWireAudioConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerRawWireAudioConfig): rt.Result<MuxContainerFinishedRawWireAudioConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerRawWireAudioConfig, err: Error_): rt.Result<MuxContainerFinishedRawWireAudioConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerRawWireAudioConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerRawWireAudioConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerRawWireAudioConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerRawWireAudioConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerRawWireAudioConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerRawWireAudioConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerRawWireAudioConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerRawWireAudioConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerRawWireAudioConfig): boolean;
+export declare function largest(self: MuxContainerProducerRawWireAudioConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerRawWireAudioConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerRawWireAudioConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerRawWireAudioConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerRawWireAudioConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerRawWireAudioConfig): TrackRequests;
+
+// MuxContainerProducerRawWireBinaryConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogBinaryConfig } from "./HangCatalogBinaryConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedRawWireBinaryConfig } from "./MuxContainerFinishedRawWireBinaryConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardBinaryConfig } from "./MuxContainerGuardBinaryConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerRawWireBinaryConfig = rt.Handle<"MuxContainerProducerRawWireBinaryConfig">;
+export declare function set(self: MuxContainerProducerRawWireBinaryConfig, config: HangCatalogBinaryConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerRawWireBinaryConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerRawWireBinaryConfig): rt.Result<MuxContainerGuardBinaryConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerRawWireBinaryConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerRawWireBinaryConfig): string;
+export declare function demand(self: MuxContainerProducerRawWireBinaryConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerRawWireBinaryConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerRawWireBinaryConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerRawWireBinaryConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerRawWireBinaryConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerRawWireBinaryConfig, duration: rt.Duration): MuxContainerProducerRawWireBinaryConfig;
+export declare function withBandwidth(self: MuxContainerProducerRawWireBinaryConfig, allocator: BandwidthAllocator): MuxContainerProducerRawWireBinaryConfig;
+export declare function reportSkipped(self: MuxContainerProducerRawWireBinaryConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerRawWireBinaryConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerRawWireBinaryConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerRawWireBinaryConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerRawWireBinaryConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerRawWireBinaryConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerRawWireBinaryConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerRawWireBinaryConfig): rt.Result<MuxContainerFinishedRawWireBinaryConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerRawWireBinaryConfig, err: Error_): rt.Result<MuxContainerFinishedRawWireBinaryConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerRawWireBinaryConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerRawWireBinaryConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerRawWireBinaryConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerRawWireBinaryConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerRawWireBinaryConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerRawWireBinaryConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerRawWireBinaryConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerRawWireBinaryConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerRawWireBinaryConfig): boolean;
+export declare function largest(self: MuxContainerProducerRawWireBinaryConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerRawWireBinaryConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerRawWireBinaryConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerRawWireBinaryConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerRawWireBinaryConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerRawWireBinaryConfig): TrackRequests;
+
+// MuxContainerProducerRawWireJsonConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogJsonConfig } from "./HangCatalogJsonConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedRawWireJsonConfig } from "./MuxContainerFinishedRawWireJsonConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardJsonConfig } from "./MuxContainerGuardJsonConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerRawWireJsonConfig = rt.Handle<"MuxContainerProducerRawWireJsonConfig">;
+export declare function set(self: MuxContainerProducerRawWireJsonConfig, config: HangCatalogJsonConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerRawWireJsonConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerRawWireJsonConfig): rt.Result<MuxContainerGuardJsonConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerRawWireJsonConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerRawWireJsonConfig): string;
+export declare function demand(self: MuxContainerProducerRawWireJsonConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerRawWireJsonConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerRawWireJsonConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerRawWireJsonConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerRawWireJsonConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerRawWireJsonConfig, duration: rt.Duration): MuxContainerProducerRawWireJsonConfig;
+export declare function withBandwidth(self: MuxContainerProducerRawWireJsonConfig, allocator: BandwidthAllocator): MuxContainerProducerRawWireJsonConfig;
+export declare function reportSkipped(self: MuxContainerProducerRawWireJsonConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerRawWireJsonConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerRawWireJsonConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerRawWireJsonConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerRawWireJsonConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerRawWireJsonConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerRawWireJsonConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerRawWireJsonConfig): rt.Result<MuxContainerFinishedRawWireJsonConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerRawWireJsonConfig, err: Error_): rt.Result<MuxContainerFinishedRawWireJsonConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerRawWireJsonConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerRawWireJsonConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerRawWireJsonConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerRawWireJsonConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerRawWireJsonConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerRawWireJsonConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerRawWireJsonConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerRawWireJsonConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerRawWireJsonConfig): boolean;
+export declare function largest(self: MuxContainerProducerRawWireJsonConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerRawWireJsonConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerRawWireJsonConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerRawWireJsonConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerRawWireJsonConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerRawWireJsonConfig): TrackRequests;
+
+// MuxContainerProducerRawWireTextConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogTextConfig } from "./HangCatalogTextConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedRawWireTextConfig } from "./MuxContainerFinishedRawWireTextConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardTextConfig } from "./MuxContainerGuardTextConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerRawWireTextConfig = rt.Handle<"MuxContainerProducerRawWireTextConfig">;
+export declare function set(self: MuxContainerProducerRawWireTextConfig, config: HangCatalogTextConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerRawWireTextConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerRawWireTextConfig): rt.Result<MuxContainerGuardTextConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerRawWireTextConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerRawWireTextConfig): string;
+export declare function demand(self: MuxContainerProducerRawWireTextConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerRawWireTextConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerRawWireTextConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerRawWireTextConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerRawWireTextConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerRawWireTextConfig, duration: rt.Duration): MuxContainerProducerRawWireTextConfig;
+export declare function withBandwidth(self: MuxContainerProducerRawWireTextConfig, allocator: BandwidthAllocator): MuxContainerProducerRawWireTextConfig;
+export declare function reportSkipped(self: MuxContainerProducerRawWireTextConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerRawWireTextConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerRawWireTextConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerRawWireTextConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerRawWireTextConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerRawWireTextConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerRawWireTextConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerRawWireTextConfig): rt.Result<MuxContainerFinishedRawWireTextConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerRawWireTextConfig, err: Error_): rt.Result<MuxContainerFinishedRawWireTextConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerRawWireTextConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerRawWireTextConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerRawWireTextConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerRawWireTextConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerRawWireTextConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerRawWireTextConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerRawWireTextConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerRawWireTextConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerRawWireTextConfig): boolean;
+export declare function largest(self: MuxContainerProducerRawWireTextConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerRawWireTextConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerRawWireTextConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerRawWireTextConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerRawWireTextConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerRawWireTextConfig): TrackRequests;
+
+// MuxContainerProducerRawWireVideoConfig.ts
+import * as rt from "./rt.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthRate } from "./BandwidthRate.ts";
+import type { BroadcastInfo } from "./BroadcastInfo.ts";
+import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
+import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
+import type { MuxContainerFinishedRawWireVideoConfig } from "./MuxContainerFinishedRawWireVideoConfig.ts";
+import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
+import type { MuxContainerGuardVideoConfig } from "./MuxContainerGuardVideoConfig.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { Timestamp } from "./Timestamp.ts";
+import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
+import type { TrackDemand } from "./TrackDemand.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+import type { TrackProducer } from "./TrackProducer.ts";
+import type { TrackRequests } from "./TrackRequests.ts";
+import type { TrackSubscriber } from "./TrackSubscriber.ts";
+import type { TrackSubscription } from "./TrackSubscription.ts";
+export type MuxContainerProducerRawWireVideoConfig = rt.Handle<"MuxContainerProducerRawWireVideoConfig">;
+export declare function set(self: MuxContainerProducerRawWireVideoConfig, config: HangCatalogVideoConfig): rt.Result<undefined, MuxError>;
+export declare function setBitrate(self: MuxContainerProducerRawWireVideoConfig, bitrate: rt.u64): rt.Result<undefined, MuxError>;
+export declare function modify(self: MuxContainerProducerRawWireVideoConfig): rt.Result<MuxContainerGuardVideoConfig, MuxError>;
+export declare function timestamp(self: MuxContainerProducerRawWireVideoConfig, hint: Timestamp | undefined): rt.Result<Timestamp, MuxError>;
+export declare function name(self: MuxContainerProducerRawWireVideoConfig): string;
+export declare function demand(self: MuxContainerProducerRawWireVideoConfig): TrackDemand;
+export declare function estimate(self: MuxContainerProducerRawWireVideoConfig): MuxCatalogEstimate;
+export declare function reorder(self: MuxContainerProducerRawWireVideoConfig, delay: rt.Duration): void;
+export declare function history(self: MuxContainerProducerRawWireVideoConfig, until: Timestamp): void;
+export declare function needsKeyframe(self: MuxContainerProducerRawWireVideoConfig): boolean;
+export declare function withBuffer(self: MuxContainerProducerRawWireVideoConfig, duration: rt.Duration): MuxContainerProducerRawWireVideoConfig;
+export declare function withBandwidth(self: MuxContainerProducerRawWireVideoConfig, allocator: BandwidthAllocator): MuxContainerProducerRawWireVideoConfig;
+export declare function reportSkipped(self: MuxContainerProducerRawWireVideoConfig, frames: rt.u64): void;
+export declare function reportBitrate(self: MuxContainerProducerRawWireVideoConfig, bitrate: BandwidthRate): void;
+export declare function track(self: MuxContainerProducerRawWireVideoConfig): TrackProducer;
+export declare function liveEdge(self: MuxContainerProducerRawWireVideoConfig): Timestamp | undefined;
+export declare function write(self: MuxContainerProducerRawWireVideoConfig, frame: MuxContainerFrame): rt.Result<undefined, MuxError>;
+export declare function cut(self: MuxContainerProducerRawWireVideoConfig, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
+export declare function discontinuity(self: MuxContainerProducerRawWireVideoConfig): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxContainerProducerRawWireVideoConfig): rt.Result<MuxContainerFinishedRawWireVideoConfig, MuxError>;
+export declare function fail(self: MuxContainerProducerRawWireVideoConfig, err: Error_): rt.Result<MuxContainerFinishedRawWireVideoConfig, MuxError>;
+export declare function abort(self: MuxContainerProducerRawWireVideoConfig, err: Error_): void;
+export declare function consume(self: MuxContainerProducerRawWireVideoConfig): TrackSubscriber;
+export declare function broadcast(self: MuxContainerProducerRawWireVideoConfig): BroadcastInfo;
+export declare function info(self: MuxContainerProducerRawWireVideoConfig): TrackInfo;
+export declare function appendGroup(self: MuxContainerProducerRawWireVideoConfig, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: MuxContainerProducerRawWireVideoConfig, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function finished(self: MuxContainerProducerRawWireVideoConfig): TrackPosition | undefined;
+export declare function closed(self: MuxContainerProducerRawWireVideoConfig): rt.Call<rt.Result<undefined, Error_>>;
+export declare function isClosed(self: MuxContainerProducerRawWireVideoConfig): boolean;
+export declare function largest(self: MuxContainerProducerRawWireVideoConfig): TrackPosition | undefined;
+export declare function isClone(self: MuxContainerProducerRawWireVideoConfig, other: TrackProducer): boolean;
+export declare function abortHandle(self: MuxContainerProducerRawWireVideoConfig): TrackAbortHandle;
+export declare function subscribe(self: MuxContainerProducerRawWireVideoConfig, subscription: TrackSubscription | undefined): TrackSubscriber;
+export declare function subscription(self: MuxContainerProducerRawWireVideoConfig): TrackSubscription | undefined;
+export declare function requests(self: MuxContainerProducerRawWireVideoConfig): TrackRequests;
+
+// MuxContainerRawWire.ts
+import type { MuxContainerKind } from "./MuxContainerKind.ts";
+export type MuxContainerRawWire = {
+    _0: MuxContainerKind;
+};
+
 // MuxContainerRead.ts
 import * as rt from "./rt.ts";
-import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
-import type { Timestamp } from "./Timestamp.ts";
-export type MuxContainerRead = {
-    tag: "Frame";
-    group: rt.u64;
-    frame: MuxContainerFrame;
-} | {
-    tag: "Gap";
-    timestamp: Timestamp;
-    duration: Timestamp;
-} | {
-    tag: "End";
-    group: rt.u64;
-    end: Timestamp;
-};
+export type MuxContainerRead = rt.Handle<"MuxContainerRead">;
 export declare function debug(self: MuxContainerRead): string;
+export declare function clone(self: MuxContainerRead): MuxContainerRead;
 
 // MuxContainerReorderError.ts
 import * as rt from "./rt.ts";
@@ -6911,42 +8329,6 @@ export declare function follow(self: MuxContainerTsExportConsumer, broadcast: Br
 export declare function values(self: MuxContainerTsExportConsumer): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
 export { new$ as new };
 
-// MuxContainerTsExportConsumerExt.ts
-import * as rt from "./rt.ts";
-import type { BroadcastConsumer } from "./BroadcastConsumer.ts";
-import type { MuxCatalogConsumerExt } from "./MuxCatalogConsumerExt.ts";
-import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
-import type { MuxContainerTsStatsExport } from "./MuxContainerTsStatsExport.ts";
-import type { MuxError } from "./MuxError.ts";
-import type { MuxSource } from "./MuxSource.ts";
-export type MuxContainerTsExportConsumerExt = rt.Handle<"MuxContainerTsExportConsumerExt">;
-export declare function new$(source: MuxSource, catalog: MuxCatalogConsumerExt, delay: rt.Duration): MuxContainerTsExportConsumerExt;
-export declare function withMuxRate(self: MuxContainerTsExportConsumerExt, muxRate: rt.u64): MuxContainerTsExportConsumerExt;
-export declare function next(self: MuxContainerTsExportConsumerExt): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
-export declare function stats(self: MuxContainerTsExportConsumerExt): MuxContainerTsStatsExport;
-export declare function discontinuity(self: MuxContainerTsExportConsumerExt): rt.u64;
-export declare function follow(self: MuxContainerTsExportConsumerExt, broadcast: BroadcastConsumer, catalog: MuxCatalogConsumerExt): rt.Result<MuxContainerTsExportConsumerExt, MuxError>;
-export declare function values(self: MuxContainerTsExportConsumerExt): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
-export { new$ as new };
-
-// MuxContainerTsExportConsumerExtra.ts
-import * as rt from "./rt.ts";
-import type { BroadcastConsumer } from "./BroadcastConsumer.ts";
-import type { MuxCatalogConsumerExtra } from "./MuxCatalogConsumerExtra.ts";
-import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
-import type { MuxContainerTsStatsExport } from "./MuxContainerTsStatsExport.ts";
-import type { MuxError } from "./MuxError.ts";
-import type { MuxSource } from "./MuxSource.ts";
-export type MuxContainerTsExportConsumerExtra = rt.Handle<"MuxContainerTsExportConsumerExtra">;
-export declare function new$(source: MuxSource, catalog: MuxCatalogConsumerExtra, delay: rt.Duration): MuxContainerTsExportConsumerExtra;
-export declare function withMuxRate(self: MuxContainerTsExportConsumerExtra, muxRate: rt.u64): MuxContainerTsExportConsumerExtra;
-export declare function next(self: MuxContainerTsExportConsumerExtra): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
-export declare function stats(self: MuxContainerTsExportConsumerExtra): MuxContainerTsStatsExport;
-export declare function discontinuity(self: MuxContainerTsExportConsumerExtra): rt.u64;
-export declare function follow(self: MuxContainerTsExportConsumerExtra, broadcast: BroadcastConsumer, catalog: MuxCatalogConsumerExtra): rt.Result<MuxContainerTsExportConsumerExtra, MuxError>;
-export declare function values(self: MuxContainerTsExportConsumerExtra): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
-export { new$ as new };
-
 // MuxContainerTsExt.ts
 import * as rt from "./rt.ts";
 import type { MuxContainerTsMpegts } from "./MuxContainerTsMpegts.ts";
@@ -6997,32 +8379,18 @@ export declare function next(self: MuxContainerTsFollower): rt.Call<rt.Result<Mu
 export declare function values(self: MuxContainerTsFollower): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
 export { export$ as export, new$ as new };
 
-// MuxContainerTsFollowerExt.ts
+// MuxContainerTsFollowerRelease.ts
 import * as rt from "./rt.ts";
 import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
-import type { MuxContainerTsExportConsumerExt } from "./MuxContainerTsExportConsumerExt.ts";
+import type { MuxContainerTsRelease } from "./MuxContainerTsRelease.ts";
 import type { MuxError } from "./MuxError.ts";
-export type MuxContainerTsFollowerExt = rt.Handle<"MuxContainerTsFollowerExt">;
-export declare function new$(export_: MuxContainerTsExportConsumerExt): rt.Result<MuxContainerTsFollowerExt, MuxError>;
-export declare function withFollow(self: MuxContainerTsFollowerExt, follow: rt.Duration): MuxContainerTsFollowerExt;
-export declare function withStitch(self: MuxContainerTsFollowerExt, stitch: boolean): MuxContainerTsFollowerExt;
-export declare function export$(self: MuxContainerTsFollowerExt): MuxContainerTsExportConsumerExt;
-export declare function next(self: MuxContainerTsFollowerExt): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
-export declare function values(self: MuxContainerTsFollowerExt): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
-export { export$ as export, new$ as new };
-
-// MuxContainerTsFollowerExtra.ts
-import * as rt from "./rt.ts";
-import type { MuxContainerFrame } from "./MuxContainerFrame.ts";
-import type { MuxContainerTsExportConsumerExtra } from "./MuxContainerTsExportConsumerExtra.ts";
-import type { MuxError } from "./MuxError.ts";
-export type MuxContainerTsFollowerExtra = rt.Handle<"MuxContainerTsFollowerExtra">;
-export declare function new$(export_: MuxContainerTsExportConsumerExtra): rt.Result<MuxContainerTsFollowerExtra, MuxError>;
-export declare function withFollow(self: MuxContainerTsFollowerExtra, follow: rt.Duration): MuxContainerTsFollowerExtra;
-export declare function withStitch(self: MuxContainerTsFollowerExtra, stitch: boolean): MuxContainerTsFollowerExtra;
-export declare function export$(self: MuxContainerTsFollowerExtra): MuxContainerTsExportConsumerExtra;
-export declare function next(self: MuxContainerTsFollowerExtra): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
-export declare function values(self: MuxContainerTsFollowerExtra): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
+export type MuxContainerTsFollowerRelease = rt.Handle<"MuxContainerTsFollowerRelease">;
+export declare function new$(export_: MuxContainerTsRelease): rt.Result<MuxContainerTsFollowerRelease, MuxError>;
+export declare function withFollow(self: MuxContainerTsFollowerRelease, follow: rt.Duration): MuxContainerTsFollowerRelease;
+export declare function withStitch(self: MuxContainerTsFollowerRelease, stitch: boolean): MuxContainerTsFollowerRelease;
+export declare function export$(self: MuxContainerTsFollowerRelease): MuxContainerTsRelease;
+export declare function next(self: MuxContainerTsFollowerRelease): rt.Call<rt.Result<MuxContainerFrame | undefined, MuxError>>;
+export declare function values(self: MuxContainerTsFollowerRelease): rt.Stream<rt.Result<MuxContainerFrame, MuxError>>;
 export { export$ as export, new$ as new };
 
 // MuxContainerTsFraming.ts
@@ -7037,15 +8405,16 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
+import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxContainerTsError } from "./MuxContainerTsError.ts";
 import type { MuxContainerTsFinished } from "./MuxContainerTsFinished.ts";
 import type { MuxContainerTsStatsSnapshot } from "./MuxContainerTsStatsSnapshot.ts";
 export type MuxContainerTsImport = rt.Handle<"MuxContainerTsImport">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved): MuxContainerTsImport;
+export declare function withTimebase(self: MuxContainerTsImport, timebase: MuxCatalogTimebase): MuxContainerTsImport;
 export declare function withProgram(self: MuxContainerTsImport, program: number): MuxContainerTsImport;
 export declare function withContainer(self: MuxContainerTsImport, container: HangCatalogContainer): MuxContainerTsImport;
 export declare function decode(self: MuxContainerTsImport, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxContainerTsError>;
-export declare function seek(self: MuxContainerTsImport, sequence: rt.u64): rt.Result<undefined, MuxContainerTsError>;
 export declare function finish(self: MuxContainerTsImport): rt.Result<MuxContainerTsFinished, MuxContainerTsError>;
 export declare function stats(self: MuxContainerTsImport): MuxContainerTsStatsSnapshot;
 export declare function abort(self: MuxContainerTsImport, err: Error_): void;
@@ -7057,15 +8426,16 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
+import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
 import type { MuxContainerTsError } from "./MuxContainerTsError.ts";
 import type { MuxContainerTsFinishedExt } from "./MuxContainerTsFinishedExt.ts";
 import type { MuxContainerTsStatsSnapshot } from "./MuxContainerTsStatsSnapshot.ts";
 export type MuxContainerTsImportExt = rt.Handle<"MuxContainerTsImportExt">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt): MuxContainerTsImportExt;
+export declare function withTimebase(self: MuxContainerTsImportExt, timebase: MuxCatalogTimebaseExt): MuxContainerTsImportExt;
 export declare function withProgram(self: MuxContainerTsImportExt, program: number): MuxContainerTsImportExt;
 export declare function withContainer(self: MuxContainerTsImportExt, container: HangCatalogContainer): MuxContainerTsImportExt;
 export declare function decode(self: MuxContainerTsImportExt, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxContainerTsError>;
-export declare function seek(self: MuxContainerTsImportExt, sequence: rt.u64): rt.Result<undefined, MuxContainerTsError>;
 export declare function finish(self: MuxContainerTsImportExt): rt.Result<MuxContainerTsFinishedExt, MuxContainerTsError>;
 export declare function stats(self: MuxContainerTsImportExt): MuxContainerTsStatsSnapshot;
 export declare function abort(self: MuxContainerTsImportExt, err: Error_): void;
@@ -7077,15 +8447,16 @@ import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { HangCatalogContainer } from "./HangCatalogContainer.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
+import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
 import type { MuxContainerTsError } from "./MuxContainerTsError.ts";
 import type { MuxContainerTsFinishedExtra } from "./MuxContainerTsFinishedExtra.ts";
 import type { MuxContainerTsStatsSnapshot } from "./MuxContainerTsStatsSnapshot.ts";
 export type MuxContainerTsImportExtra = rt.Handle<"MuxContainerTsImportExtra">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra): MuxContainerTsImportExtra;
+export declare function withTimebase(self: MuxContainerTsImportExtra, timebase: MuxCatalogTimebaseExtra): MuxContainerTsImportExtra;
 export declare function withProgram(self: MuxContainerTsImportExtra, program: number): MuxContainerTsImportExtra;
 export declare function withContainer(self: MuxContainerTsImportExtra, container: HangCatalogContainer): MuxContainerTsImportExtra;
 export declare function decode(self: MuxContainerTsImportExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxContainerTsError>;
-export declare function seek(self: MuxContainerTsImportExtra, sequence: rt.u64): rt.Result<undefined, MuxContainerTsError>;
 export declare function finish(self: MuxContainerTsImportExtra): rt.Result<MuxContainerTsFinishedExtra, MuxContainerTsError>;
 export declare function stats(self: MuxContainerTsImportExtra): MuxContainerTsStatsSnapshot;
 export declare function abort(self: MuxContainerTsImportExtra, err: Error_): void;
@@ -7125,10 +8496,12 @@ import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
+import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
 import type { MuxContainerTsPassthroughFinished } from "./MuxContainerTsPassthroughFinished.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerTsPassthrough = rt.Handle<"MuxContainerTsPassthrough">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt): rt.Result<MuxContainerTsPassthrough, MuxError>;
+export declare function withTimebase(self: MuxContainerTsPassthrough, timebase: MuxCatalogTimebaseExt): MuxContainerTsPassthrough;
 export declare function withPcrPid(self: MuxContainerTsPassthrough, pid: number): MuxContainerTsPassthrough;
 export declare function track(self: MuxContainerTsPassthrough): string;
 export declare function decode(self: MuxContainerTsPassthrough, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
@@ -7141,10 +8514,12 @@ import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
+import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
 import type { MuxContainerTsPassthroughFinishedExtra } from "./MuxContainerTsPassthroughFinishedExtra.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerTsPassthroughExtra = rt.Handle<"MuxContainerTsPassthroughExtra">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra): rt.Result<MuxContainerTsPassthroughExtra, MuxError>;
+export declare function withTimebase(self: MuxContainerTsPassthroughExtra, timebase: MuxCatalogTimebaseExtra): MuxContainerTsPassthroughExtra;
 export declare function withPcrPid(self: MuxContainerTsPassthroughExtra, pid: number): MuxContainerTsPassthroughExtra;
 export declare function track(self: MuxContainerTsPassthroughExtra): string;
 export declare function decode(self: MuxContainerTsPassthroughExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
@@ -7181,6 +8556,8 @@ export declare function clone(self: MuxContainerTsPassthroughTrack): MuxContaine
 export declare function eq(a: MuxContainerTsPassthroughTrack, b: MuxContainerTsPassthroughTrack): boolean;
 export declare function trackGet(self: MuxContainerTsPassthroughTrack): string;
 export declare function trackSet(self: MuxContainerTsPassthroughTrack, value: string): void;
+export declare function pcrPidGet(self: MuxContainerTsPassthroughTrack): number | undefined;
+export declare function pcrPidSet(self: MuxContainerTsPassthroughTrack, value: number | undefined): void;
 export declare function randomAccessGet(self: MuxContainerTsPassthroughTrack): boolean;
 export declare function randomAccessSet(self: MuxContainerTsPassthroughTrack, value: boolean): void;
 export declare function new$(track: string): MuxContainerTsPassthroughTrack;
@@ -7191,10 +8568,12 @@ import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
+import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxContainerTsPassthroughFinishedUnit } from "./MuxContainerTsPassthroughFinishedUnit.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxContainerTsPassthroughUnit = rt.Handle<"MuxContainerTsPassthroughUnit">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved): rt.Result<MuxContainerTsPassthroughUnit, MuxError>;
+export declare function withTimebase(self: MuxContainerTsPassthroughUnit, timebase: MuxCatalogTimebase): MuxContainerTsPassthroughUnit;
 export declare function withPcrPid(self: MuxContainerTsPassthroughUnit, pid: number): MuxContainerTsPassthroughUnit;
 export declare function track(self: MuxContainerTsPassthroughUnit): string;
 export declare function decode(self: MuxContainerTsPassthroughUnit, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
@@ -7277,7 +8656,7 @@ export { new$ as new };
 import * as rt from "./rt.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { MuxCatalogConfig } from "./MuxCatalogConfig.ts";
 import type { MuxCatalogProducerExt } from "./MuxCatalogProducerExt.ts";
 import type { MuxContainerTsError } from "./MuxContainerTsError.ts";
@@ -7287,11 +8666,11 @@ import type { MuxContainerTsStatsSnapshot } from "./MuxContainerTsStatsSnapshot.
 import type { OriginProducer } from "./OriginProducer.ts";
 import type { Path } from "./Path.ts";
 export type MuxContainerTsRepublish = rt.Handle<"MuxContainerTsRepublish">;
-export declare function new$(origin: OriginProducer, name: Path, instance: Instance, config: MuxCatalogConfig): rt.Result<MuxContainerTsRepublish, MuxContainerTsError>;
+export declare function new$(origin: OriginProducer, name: Path, identity: Identity, config: MuxCatalogConfig): rt.Result<MuxContainerTsRepublish, MuxContainerTsError>;
 export declare function withProgram(self: MuxContainerTsRepublish, program: number): MuxContainerTsRepublish;
 export declare function broadcast(self: MuxContainerTsRepublish): BroadcastProducer;
 export declare function catalog(self: MuxContainerTsRepublish): MuxCatalogProducerExt;
-export declare function instance(self: MuxContainerTsRepublish): Instance;
+export declare function identity(self: MuxContainerTsRepublish): Identity;
 export declare function decode(self: MuxContainerTsRepublish, data: Uint8Array | rt.Bytes): rt.Result<MuxContainerTsRepublished | undefined, MuxContainerTsError>;
 export declare function stats(self: MuxContainerTsRepublish): MuxContainerTsStatsSnapshot;
 export declare function finish(self: MuxContainerTsRepublish): rt.Result<MuxContainerTsRepublishFinished, MuxContainerTsError>;
@@ -7532,18 +8911,19 @@ export declare function toString(self: MuxError): string;
 export declare function debug(self: MuxError): string;
 export declare function clone(self: MuxError): MuxError;
 
-// MuxFollowInstances.ts
+// MuxFollowIdentities.ts
 import * as rt from "./rt.ts";
 import type { BroadcastConsumer } from "./BroadcastConsumer.ts";
 import type { MuxError } from "./MuxError.ts";
-export type MuxFollowInstances = rt.Handle<"MuxFollowInstances">;
-export declare function next(self: MuxFollowInstances): rt.Call<rt.Result<BroadcastConsumer | undefined, MuxError>>;
-export declare function values(self: MuxFollowInstances): rt.Stream<rt.Result<BroadcastConsumer, MuxError>>;
+export type MuxFollowIdentities = rt.Handle<"MuxFollowIdentities">;
+export declare function next(self: MuxFollowIdentities): rt.Call<rt.Result<BroadcastConsumer | undefined, MuxError>>;
+export declare function values(self: MuxFollowIdentities): rt.Stream<rt.Result<BroadcastConsumer, MuxError>>;
 
 // MuxImportAudioFormat.ts
 export type MuxImportAudioFormat = "Aac" | "Opus" | "Flac" | "Mp3";
 export declare function toString(self: MuxImportAudioFormat): string;
 export declare function debug(self: MuxImportAudioFormat): string;
+export declare function trackSuffix(self: MuxImportAudioFormat): string;
 
 // MuxImportAudioInit.ts
 import * as rt from "./rt.ts";
@@ -7564,57 +8944,6 @@ export declare function containerSet(self: MuxImportAudioInit, value: HangCatalo
 export declare function bitrateGet(self: MuxImportAudioInit): rt.u64 | undefined;
 export declare function bitrateSet(self: MuxImportAudioInit, value: rt.u64 | undefined): void;
 export declare function new$(format: MuxImportAudioFormat, data: Uint8Array | rt.Bytes): MuxImportAudioInit;
-export { new$ as new };
-
-// MuxImportContainer.ts
-import * as rt from "./rt.ts";
-import type { BroadcastProducer } from "./BroadcastProducer.ts";
-import type { Error_ } from "./Error_.ts";
-import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
-import type { MuxError } from "./MuxError.ts";
-import type { MuxImportContainerFinished } from "./MuxImportContainerFinished.ts";
-import type { MuxImportContainerInit } from "./MuxImportContainerInit.ts";
-export type MuxImportContainer = rt.Handle<"MuxImportContainer">;
-export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved, init: MuxImportContainerInit): rt.Result<MuxImportContainer, MuxError>;
-export declare function decode(self: MuxImportContainer, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxImportContainer): rt.Result<MuxImportContainerFinished, MuxError>;
-export declare function abort(self: MuxImportContainer, err: Error_): void;
-export declare function cut(self: MuxImportContainer): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxImportContainer, start: rt.u64): rt.Result<undefined, MuxError>;
-export { new$ as new };
-
-// MuxImportContainerExt.ts
-import * as rt from "./rt.ts";
-import type { BroadcastProducer } from "./BroadcastProducer.ts";
-import type { Error_ } from "./Error_.ts";
-import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
-import type { MuxError } from "./MuxError.ts";
-import type { MuxImportContainerFinishedExt } from "./MuxImportContainerFinishedExt.ts";
-import type { MuxImportContainerInit } from "./MuxImportContainerInit.ts";
-export type MuxImportContainerExt = rt.Handle<"MuxImportContainerExt">;
-export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt, init: MuxImportContainerInit): rt.Result<MuxImportContainerExt, MuxError>;
-export declare function decode(self: MuxImportContainerExt, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxImportContainerExt): rt.Result<MuxImportContainerFinishedExt, MuxError>;
-export declare function abort(self: MuxImportContainerExt, err: Error_): void;
-export declare function cut(self: MuxImportContainerExt): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxImportContainerExt, start: rt.u64): rt.Result<undefined, MuxError>;
-export { new$ as new };
-
-// MuxImportContainerExtra.ts
-import * as rt from "./rt.ts";
-import type { BroadcastProducer } from "./BroadcastProducer.ts";
-import type { Error_ } from "./Error_.ts";
-import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
-import type { MuxError } from "./MuxError.ts";
-import type { MuxImportContainerFinishedExtra } from "./MuxImportContainerFinishedExtra.ts";
-import type { MuxImportContainerInit } from "./MuxImportContainerInit.ts";
-export type MuxImportContainerExtra = rt.Handle<"MuxImportContainerExtra">;
-export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra, init: MuxImportContainerInit): rt.Result<MuxImportContainerExtra, MuxError>;
-export declare function decode(self: MuxImportContainerExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
-export declare function finish(self: MuxImportContainerExtra): rt.Result<MuxImportContainerFinishedExtra, MuxError>;
-export declare function abort(self: MuxImportContainerExtra, err: Error_): void;
-export declare function cut(self: MuxImportContainerExtra): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxImportContainerExtra, start: rt.u64): rt.Result<undefined, MuxError>;
 export { new$ as new };
 
 // MuxImportContainerFinished.ts
@@ -7642,16 +8971,101 @@ export declare function debug(self: MuxImportContainerFormat): string;
 
 // MuxImportContainerInit.ts
 import * as rt from "./rt.ts";
+import type { MuxCatalogTimebase } from "./MuxCatalogTimebase.ts";
 import type { MuxImportContainerFormat } from "./MuxImportContainerFormat.ts";
 export type MuxImportContainerInit = rt.Handle<"MuxImportContainerInit">;
 export declare function debug(self: MuxImportContainerInit): string;
 export declare function clone(self: MuxImportContainerInit): MuxImportContainerInit;
-export declare function eq(a: MuxImportContainerInit, b: MuxImportContainerInit): boolean;
 export declare function formatGet(self: MuxImportContainerInit): MuxImportContainerFormat;
 export declare function formatSet(self: MuxImportContainerInit, value: MuxImportContainerFormat): void;
 export declare function dataGet(self: MuxImportContainerInit): rt.Bytes;
 export declare function dataSet(self: MuxImportContainerInit, value: Uint8Array | rt.Bytes): void;
+export declare function timebaseGet(self: MuxImportContainerInit): MuxCatalogTimebase | undefined;
+export declare function timebaseSet(self: MuxImportContainerInit, value: MuxCatalogTimebase | undefined): void;
 export declare function new$(format: MuxImportContainerFormat, data: Uint8Array | rt.Bytes): MuxImportContainerInit;
+export declare function withTimebase(self: MuxImportContainerInit, timebase: MuxCatalogTimebase | undefined): MuxImportContainerInit;
+export { new$ as new };
+
+// MuxImportContainerInitExt.ts
+import * as rt from "./rt.ts";
+import type { MuxCatalogTimebaseExt } from "./MuxCatalogTimebaseExt.ts";
+import type { MuxImportContainerFormat } from "./MuxImportContainerFormat.ts";
+export type MuxImportContainerInitExt = rt.Handle<"MuxImportContainerInitExt">;
+export declare function debug(self: MuxImportContainerInitExt): string;
+export declare function clone(self: MuxImportContainerInitExt): MuxImportContainerInitExt;
+export declare function formatGet(self: MuxImportContainerInitExt): MuxImportContainerFormat;
+export declare function formatSet(self: MuxImportContainerInitExt, value: MuxImportContainerFormat): void;
+export declare function dataGet(self: MuxImportContainerInitExt): rt.Bytes;
+export declare function dataSet(self: MuxImportContainerInitExt, value: Uint8Array | rt.Bytes): void;
+export declare function timebaseGet(self: MuxImportContainerInitExt): MuxCatalogTimebaseExt | undefined;
+export declare function timebaseSet(self: MuxImportContainerInitExt, value: MuxCatalogTimebaseExt | undefined): void;
+export declare function new$(format: MuxImportContainerFormat, data: Uint8Array | rt.Bytes): MuxImportContainerInitExt;
+export declare function withTimebase(self: MuxImportContainerInitExt, timebase: MuxCatalogTimebaseExt | undefined): MuxImportContainerInitExt;
+export { new$ as new };
+
+// MuxImportContainerInitExtra.ts
+import * as rt from "./rt.ts";
+import type { MuxCatalogTimebaseExtra } from "./MuxCatalogTimebaseExtra.ts";
+import type { MuxImportContainerFormat } from "./MuxImportContainerFormat.ts";
+export type MuxImportContainerInitExtra = rt.Handle<"MuxImportContainerInitExtra">;
+export declare function debug(self: MuxImportContainerInitExtra): string;
+export declare function clone(self: MuxImportContainerInitExtra): MuxImportContainerInitExtra;
+export declare function formatGet(self: MuxImportContainerInitExtra): MuxImportContainerFormat;
+export declare function formatSet(self: MuxImportContainerInitExtra, value: MuxImportContainerFormat): void;
+export declare function dataGet(self: MuxImportContainerInitExtra): rt.Bytes;
+export declare function dataSet(self: MuxImportContainerInitExtra, value: Uint8Array | rt.Bytes): void;
+export declare function timebaseGet(self: MuxImportContainerInitExtra): MuxCatalogTimebaseExtra | undefined;
+export declare function timebaseSet(self: MuxImportContainerInitExtra, value: MuxCatalogTimebaseExtra | undefined): void;
+export declare function new$(format: MuxImportContainerFormat, data: Uint8Array | rt.Bytes): MuxImportContainerInitExtra;
+export declare function withTimebase(self: MuxImportContainerInitExtra, timebase: MuxCatalogTimebaseExtra | undefined): MuxImportContainerInitExtra;
+export { new$ as new };
+
+// MuxImportDemuxer.ts
+import * as rt from "./rt.ts";
+import type { BroadcastProducer } from "./BroadcastProducer.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogReserved } from "./MuxCatalogReserved.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { MuxImportContainerFinished } from "./MuxImportContainerFinished.ts";
+import type { MuxImportContainerInit } from "./MuxImportContainerInit.ts";
+export type MuxImportDemuxer = rt.Handle<"MuxImportDemuxer">;
+export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved, init: MuxImportContainerInit): rt.Result<MuxImportDemuxer, MuxError>;
+export declare function decode(self: MuxImportDemuxer, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxImportDemuxer): rt.Result<MuxImportContainerFinished, MuxError>;
+export declare function abort(self: MuxImportDemuxer, err: Error_): void;
+export declare function cut(self: MuxImportDemuxer): rt.Result<undefined, MuxError>;
+export { new$ as new };
+
+// MuxImportDemuxerExt.ts
+import * as rt from "./rt.ts";
+import type { BroadcastProducer } from "./BroadcastProducer.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogReservedExt } from "./MuxCatalogReservedExt.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { MuxImportContainerFinishedExt } from "./MuxImportContainerFinishedExt.ts";
+import type { MuxImportContainerInitExt } from "./MuxImportContainerInitExt.ts";
+export type MuxImportDemuxerExt = rt.Handle<"MuxImportDemuxerExt">;
+export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt, init: MuxImportContainerInitExt): rt.Result<MuxImportDemuxerExt, MuxError>;
+export declare function decode(self: MuxImportDemuxerExt, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxImportDemuxerExt): rt.Result<MuxImportContainerFinishedExt, MuxError>;
+export declare function abort(self: MuxImportDemuxerExt, err: Error_): void;
+export declare function cut(self: MuxImportDemuxerExt): rt.Result<undefined, MuxError>;
+export { new$ as new };
+
+// MuxImportDemuxerExtra.ts
+import * as rt from "./rt.ts";
+import type { BroadcastProducer } from "./BroadcastProducer.ts";
+import type { Error_ } from "./Error_.ts";
+import type { MuxCatalogReservedExtra } from "./MuxCatalogReservedExtra.ts";
+import type { MuxError } from "./MuxError.ts";
+import type { MuxImportContainerFinishedExtra } from "./MuxImportContainerFinishedExtra.ts";
+import type { MuxImportContainerInitExtra } from "./MuxImportContainerInitExtra.ts";
+export type MuxImportDemuxerExtra = rt.Handle<"MuxImportDemuxerExtra">;
+export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra, init: MuxImportContainerInitExtra): rt.Result<MuxImportDemuxerExtra, MuxError>;
+export declare function decode(self: MuxImportDemuxerExtra, data: Uint8Array | rt.Bytes): rt.Result<undefined, MuxError>;
+export declare function finish(self: MuxImportDemuxerExtra): rt.Result<MuxImportContainerFinishedExtra, MuxError>;
+export declare function abort(self: MuxImportDemuxerExtra, err: Error_): void;
+export declare function cut(self: MuxImportDemuxerExtra): rt.Result<undefined, MuxError>;
 export { new$ as new };
 
 // MuxImportFormat.ts
@@ -7704,11 +9118,9 @@ export declare function videoUnit(request: TrackRequest, reserved: MuxCatalogRes
 export declare function decode(self: MuxImportTrack, frame: Uint8Array | rt.Bytes, pts: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxImportTrack): rt.Result<MuxImportTrackFinished, MuxError>;
 export declare function abort(self: MuxImportTrack, err: Error_): void;
-export declare function abortUnwanted(self: MuxImportTrack, err: Error_): rt.Result<undefined, MuxImportTrack>;
 export declare function cut(self: MuxImportTrack, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
 export declare function discontinuity(self: MuxImportTrack): rt.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxImportTrack, enabled: boolean): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxImportTrack, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function demand(self: MuxImportTrack): TrackDemand;
 export declare function name(self: MuxImportTrack): string;
 
@@ -7740,16 +9152,15 @@ export declare function decode(self: MuxImportTrackStream, data: Uint8Array | rt
 export declare function finish(self: MuxImportTrackStream): rt.Result<MuxImportTrackFinished, MuxError>;
 export declare function setEnabled(self: MuxImportTrackStream, enabled: boolean): rt.Result<undefined, MuxError>;
 export declare function abort(self: MuxImportTrackStream, err: Error_): void;
-export declare function abortUnwanted(self: MuxImportTrackStream, err: Error_): rt.Result<undefined, MuxImportTrackStream>;
 export declare function cut(self: MuxImportTrackStream, end: Timestamp | undefined): rt.Result<undefined, MuxError>;
-export declare function seek(self: MuxImportTrackStream, start: rt.u64): rt.Result<undefined, MuxError>;
 export declare function demand(self: MuxImportTrackStream): TrackDemand;
 export declare function name(self: MuxImportTrackStream): string;
 
 // MuxImportVideoFormat.ts
-export type MuxImportVideoFormat = "Avc1" | "Avc3" | "Hvc1" | "Hev1" | "Av01" | "Vp8" | "Vp9";
+export type MuxImportVideoFormat = "Avc1" | "H264" | "Hvc1" | "H265" | "Av01" | "Vp8" | "Vp9";
 export declare function toString(self: MuxImportVideoFormat): string;
 export declare function debug(self: MuxImportVideoFormat): string;
+export declare function trackSuffix(self: MuxImportVideoFormat): string;
 
 // MuxImportVideoInit.ts
 import * as rt from "./rt.ts";
@@ -7844,7 +9255,6 @@ export declare function refresh(self: MuxJsonSnapshotJson): rt.Call<rt.Result<un
 export declare function update(self: MuxJsonSnapshotJson, value: Json, timestamp: Timestamp): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxJsonSnapshotJson): rt.Result<undefined, MuxError>;
 export declare function abort(self: MuxJsonSnapshotJson, err: Error_): rt.Result<undefined, MuxError>;
-export declare function abortUnwanted(self: MuxJsonSnapshotJson, err: Error_): rt.Result<undefined, MuxJsonSnapshotJson>;
 
 // MuxJsonStreamJson.ts
 import * as rt from "./rt.ts";
@@ -7861,7 +9271,6 @@ export declare function demand(self: MuxJsonStreamJson): TrackDemand;
 export declare function append(self: MuxJsonStreamJson, value: Json, timestamp: Timestamp): rt.Result<undefined, MuxError>;
 export declare function finish(self: MuxJsonStreamJson): rt.Result<undefined, MuxError>;
 export declare function abort(self: MuxJsonStreamJson, err: Error_): rt.Result<undefined, MuxError>;
-export declare function abortUnwanted(self: MuxJsonStreamJson, err: Error_): rt.Result<undefined, MuxJsonStreamJson>;
 
 // MuxLingerUnit.ts
 import * as rt from "./rt.ts";
@@ -7958,7 +9367,7 @@ export { default$ as default };
 import * as rt from "./rt.ts";
 import type { HangCatalog } from "./HangCatalog.ts";
 import type { HangCatalogExt } from "./HangCatalogExt.ts";
-import type { HangCatalogExtra } from "./HangCatalogExtra.ts";
+import type { HangCatalog_Extra } from "./HangCatalog_Extra.ts";
 import type { MuxSelectAudio } from "./MuxSelectAudio.ts";
 import type { MuxSelectVideo } from "./MuxSelectVideo.ts";
 export type MuxSelectBroadcast = rt.Handle<"MuxSelectBroadcast">;
@@ -7969,7 +9378,7 @@ export declare function video(self: MuxSelectBroadcast, video: MuxSelectVideo): 
 export declare function audio(self: MuxSelectBroadcast, audio: MuxSelectAudio): MuxSelectBroadcast;
 export declare function hasVideo(self: MuxSelectBroadcast): boolean;
 export declare function hasAudio(self: MuxSelectBroadcast): boolean;
-export declare function retainExtra(self: MuxSelectBroadcast, catalog: HangCatalogExtra): void;
+export declare function retainExtra(self: MuxSelectBroadcast, catalog: HangCatalog_Extra): void;
 export declare function retainExt(self: MuxSelectBroadcast, catalog: HangCatalogExt): void;
 export declare function retainUnit(self: MuxSelectBroadcast, catalog: HangCatalog): void;
 export { default$ as default };
@@ -7989,14 +9398,13 @@ export { default$ as default };
 import * as rt from "./rt.ts";
 import type { BroadcastConsumer } from "./BroadcastConsumer.ts";
 import type { HangEchoRendition } from "./HangEchoRendition.ts";
-import type { Instance } from "./Instance.ts";
 import type { MuxBinding } from "./MuxBinding.ts";
 import type { MuxCatalogCatalogFormat } from "./MuxCatalogCatalogFormat.ts";
 import type { MuxCatalogConsumer } from "./MuxCatalogConsumer.ts";
 import type { MuxCatalogConsumerExt } from "./MuxCatalogConsumerExt.ts";
 import type { MuxCatalogConsumerExtra } from "./MuxCatalogConsumerExtra.ts";
 import type { MuxError } from "./MuxError.ts";
-import type { MuxFollowInstances } from "./MuxFollowInstances.ts";
+import type { MuxFollowIdentities } from "./MuxFollowIdentities.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
 import type { Path } from "./Path.ts";
 import type { PathRelative } from "./PathRelative.ts";
@@ -8010,10 +9418,10 @@ export declare function catalogExtra(self: MuxSource, format: MuxCatalogCatalogF
 export declare function catalogExt(self: MuxSource, format: MuxCatalogCatalogFormat): rt.Call<rt.Result<MuxCatalogConsumerExt, MuxError>>;
 export declare function catalogUnit(self: MuxSource, format: MuxCatalogCatalogFormat): rt.Call<rt.Result<MuxCatalogConsumer, MuxError>>;
 export declare function resolveReference(self: MuxSource, rel: PathRelative | undefined): Path | undefined;
-export declare function resolve(self: MuxSource, rel: PathRelative | undefined, instance: Instance | undefined): rt.Call<rt.Result<BroadcastConsumer, MuxError>>;
-export declare function bind(self: MuxSource, rel: PathRelative | undefined, instance: Instance | undefined): rt.Result<MuxBinding, MuxError>;
-export declare function subscribeTrack(self: MuxSource, rel: PathRelative | undefined, instance: Instance | undefined, name: string): rt.Call<rt.Result<TrackSubscriber, MuxError>>;
-export declare function follow(self: MuxSource, rel: PathRelative | undefined, instance: Instance | undefined): rt.Result<MuxFollowInstances, MuxError>;
+export declare function resolve(self: MuxSource, rel: PathRelative | undefined): rt.Call<rt.Result<BroadcastConsumer, MuxError>>;
+export declare function bind(self: MuxSource, rel: PathRelative | undefined): rt.Result<MuxBinding, MuxError>;
+export declare function subscribeTrack(self: MuxSource, rel: PathRelative | undefined, name: string): rt.Call<rt.Result<TrackSubscriber, MuxError>>;
+export declare function follow(self: MuxSource, rel: PathRelative | undefined): rt.Result<MuxFollowIdentities, MuxError>;
 export { new$ as new };
 
 // MuxSyncConsumer.ts
@@ -8071,12 +9479,12 @@ export declare function delayChanged(self: MuxSyncTrack, seen: rt.Duration): rt.
 import * as rt from "./rt.ts";
 import type { AuthCredential } from "./AuthCredential.ts";
 import type { Error_ } from "./Error_.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { OriginCost } from "./OriginCost.ts";
 import type { OriginRequest } from "./OriginRequest.ts";
 export type OriginClaim = rt.Handle<"OriginClaim">;
 export declare function clone(self: OriginClaim): OriginClaim;
-export declare function instance(self: OriginClaim): Instance;
+export declare function identity(self: OriginClaim): Identity;
 export declare function announce(self: OriginClaim): rt.Result<undefined, Error_>;
 export declare function withdraw(self: OriginClaim): void;
 export declare function isAnnounced(self: OriginClaim): boolean;
@@ -8091,31 +9499,31 @@ export type OriginConfig = rt.Handle<"OriginConfig">;
 export declare function debug(self: OriginConfig): string;
 export declare function clone(self: OriginConfig): OriginConfig;
 export declare function default$(): OriginConfig;
-export declare function nodeGet(self: OriginConfig): rt.u64;
-export declare function nodeSet(self: OriginConfig, value: rt.u64): void;
 export declare function maxHopsGet(self: OriginConfig): rt.u64;
 export declare function maxHopsSet(self: OriginConfig, value: rt.u64): void;
 export declare function poolGet(self: OriginConfig): CachePool;
 export declare function poolSet(self: OriginConfig, value: CachePool): void;
 export declare function cacheDurationGet(self: OriginConfig): rt.Duration | undefined;
 export declare function cacheDurationSet(self: OriginConfig, value: rt.Duration | undefined): void;
-export declare function new$(node: rt.u64): OriginConfig;
-export { default$ as default, new$ as new };
+export declare function proxyGet(self: OriginConfig): boolean;
+export declare function proxySet(self: OriginConfig, value: boolean): void;
+export { default$ as default };
 
 // OriginConsumer.ts
 import * as rt from "./rt.ts";
 import type { AnnounceConsumer } from "./AnnounceConsumer.ts";
 import type { BroadcastConsumer } from "./BroadcastConsumer.ts";
 import type { Error_ } from "./Error_.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { OriginFollowing } from "./OriginFollowing.ts";
 import type { OriginRoutes } from "./OriginRoutes.ts";
 import type { Path } from "./Path.ts";
-import type { Patterns } from "./Patterns.ts";
+import type { Prefixes } from "./Prefixes.ts";
 import type { StatsSession } from "./StatsSession.ts";
 export type OriginConsumer = rt.Handle<"OriginConsumer">;
 export declare function clone(self: OriginConsumer): OriginConsumer;
 export declare function node(self: OriginConsumer): rt.u64;
+export declare function local(self: OriginConsumer): OriginConsumer;
 export declare function withHidden(self: OriginConsumer, hidden: boolean): OriginConsumer;
 export declare function covering(self: OriginConsumer): OriginConsumer;
 export declare function exclude(self: OriginConsumer, prefix: string): rt.Result<OriginConsumer, Error_>;
@@ -8123,11 +9531,11 @@ export declare function withStats(self: OriginConsumer, session: StatsSession): 
 export declare function announced(self: OriginConsumer): AnnounceConsumer;
 export declare function routes(self: OriginConsumer): OriginRoutes;
 export declare function consume(self: OriginConsumer): OriginConsumer;
-export declare function follow(self: OriginConsumer, path: string, instance: Instance | undefined): rt.Result<OriginFollowing, Error_>;
-export declare function scope(self: OriginConsumer, root: string, patterns: Patterns): rt.Result<OriginConsumer, Error_>;
-export declare function request(self: OriginConsumer, path: string, instance: Instance | undefined): rt.Call<rt.Result<BroadcastConsumer, Error_>>;
+export declare function follow(self: OriginConsumer, path: string, identity: Identity | undefined): rt.Result<OriginFollowing, Error_>;
+export declare function scope(self: OriginConsumer, root: string, prefixes: Prefixes): rt.Result<OriginConsumer, Error_>;
+export declare function request(self: OriginConsumer, path: string, identity: Identity | undefined): rt.Call<rt.Result<BroadcastConsumer, Error_>>;
 export declare function root(self: OriginConsumer): Path;
-export declare function allowed(self: OriginConsumer): Patterns;
+export declare function allowed(self: OriginConsumer): Prefixes;
 export declare function absolute(self: OriginConsumer, path: string): rt.Result<Path, Error_>;
 
 // OriginCost.ts
@@ -8188,7 +9596,7 @@ import type { OriginPriority } from "./OriginPriority.ts";
 import type { OriginRoute } from "./OriginRoute.ts";
 import type { OriginRouteOptions } from "./OriginRouteOptions.ts";
 import type { Path } from "./Path.ts";
-import type { Patterns } from "./Patterns.ts";
+import type { Prefixes } from "./Prefixes.ts";
 import type { StatsSession } from "./StatsSession.ts";
 export type OriginProducer = rt.Handle<"OriginProducer">;
 export declare function clone(self: OriginProducer): OriginProducer;
@@ -8196,18 +9604,17 @@ export declare function new$(config: OriginConfig): [OriginProducer, OriginDrive
 export declare function withStats(self: OriginProducer, session: StatsSession): OriginProducer;
 export declare function withLink(self: OriginProducer, link: OriginLink): OriginProducer;
 export declare function withPriority(self: OriginProducer, priority: OriginPriority): OriginProducer;
-export declare function withProxy(self: OriginProducer, proxy: boolean): OriginProducer;
 export declare function config(self: OriginProducer): OriginConfig;
 export declare function node(self: OriginProducer): rt.u64;
 export declare function isOwn(self: OriginProducer, id: rt.u64): boolean;
 export declare function route(self: OriginProducer, path: string, options: OriginRouteOptions): rt.Result<OriginRoute, Error_>;
 export declare function claim(self: OriginProducer, prefix: string, options: OriginRouteOptions): rt.Result<OriginClaim, Error_>;
-export declare function scope(self: OriginProducer, root: string, patterns: Patterns): rt.Result<OriginProducer, Error_>;
+export declare function scope(self: OriginProducer, root: string, prefixes: Prefixes): rt.Result<OriginProducer, Error_>;
 export declare function exclude(self: OriginProducer, prefix: string): rt.Result<OriginProducer, Error_>;
 export declare function mount(self: OriginProducer, at: string, target: string): rt.Result<OriginProducer, Error_>;
 export declare function consume(self: OriginProducer): OriginConsumer;
 export declare function root(self: OriginProducer): Path;
-export declare function allowed(self: OriginProducer): Patterns;
+export declare function allowed(self: OriginProducer): Prefixes;
 export declare function absolute(self: OriginProducer, path: string): rt.Result<Path, Error_>;
 export { new$ as new };
 
@@ -8225,18 +9632,19 @@ export declare function route(self: OriginRequest, options: OriginRouteOptions):
 export declare function serveProducer(self: OriginRequest, broadcast: BroadcastProducer): void;
 export declare function serveConsumer(self: OriginRequest, broadcast: BroadcastConsumer): void;
 export declare function reject(self: OriginRequest, err: Error_): void;
+export declare function unwanted(self: OriginRequest): rt.Call<void>;
 
 // OriginRoute.ts
 import * as rt from "./rt.ts";
 import type { AuthCredential } from "./AuthCredential.ts";
 import type { BroadcastProducer } from "./BroadcastProducer.ts";
 import type { Error_ } from "./Error_.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { OriginCost } from "./OriginCost.ts";
 export type OriginRoute = rt.Handle<"OriginRoute">;
 export declare function clone(self: OriginRoute): OriginRoute;
 export declare function broadcast(self: OriginRoute): BroadcastProducer;
-export declare function instance(self: OriginRoute): Instance;
+export declare function identity(self: OriginRoute): Identity;
 export declare function announce(self: OriginRoute): rt.Result<undefined, Error_>;
 export declare function withdraw(self: OriginRoute): void;
 export declare function isAnnounced(self: OriginRoute): boolean;
@@ -8257,15 +9665,16 @@ export declare function announceSet(self: OriginRouteEvent, value: AnnounceAnnou
 
 // OriginRouteInfo.ts
 import * as rt from "./rt.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { OriginCost } from "./OriginCost.ts";
 export type OriginRouteInfo = rt.Handle<"OriginRouteInfo">;
 export declare function debug(self: OriginRouteInfo): string;
 export declare function clone(self: OriginRouteInfo): OriginRouteInfo;
 export declare function eq(a: OriginRouteInfo, b: OriginRouteInfo): boolean;
-export declare function instance(self: OriginRouteInfo): Instance;
+export declare function identity(self: OriginRouteInfo): Identity;
 export declare function cost(self: OriginRouteInfo): OriginCost;
 export declare function available(self: OriginRouteInfo): boolean;
+export declare function draining(self: OriginRouteInfo): boolean;
 
 // OriginRouteKind.ts
 export type OriginRouteKind = "Start" | "Update" | "End" | "Offline" | "Restart";
@@ -8274,7 +9683,7 @@ export declare function debug(self: OriginRouteKind): string;
 // OriginRouteOptions.ts
 import * as rt from "./rt.ts";
 import type { AuthCredential } from "./AuthCredential.ts";
-import type { Instance } from "./Instance.ts";
+import type { Identity } from "./Identity.ts";
 import type { OriginCost } from "./OriginCost.ts";
 export type OriginRouteOptions = rt.Handle<"OriginRouteOptions">;
 export declare function debug(self: OriginRouteOptions): string;
@@ -8283,7 +9692,7 @@ export declare function default$(): OriginRouteOptions;
 export declare function hidden(): OriginRouteOptions;
 export declare function withCost(self: OriginRouteOptions, cost: OriginCost): OriginRouteOptions;
 export declare function withAuth(self: OriginRouteOptions, auth: AuthCredential): OriginRouteOptions;
-export declare function withInstance(self: OriginRouteOptions, instance: Instance, epoch: rt.u64): OriginRouteOptions;
+export declare function withIdentity(self: OriginRouteOptions, identity: Identity, epoch: rt.u64): OriginRouteOptions;
 export { default$ as default };
 
 // OriginRoutes.ts
@@ -8340,7 +9749,7 @@ export declare function relative(self: Path, base: Path): PathRelative | undefin
 export { default$ as default, new$ as new };
 
 // PathError.ts
-export type PathError = "TooLong" | "EmptySegment" | "InvalidEscape";
+export type PathError = "TooLong" | "EmptySegment" | "InvalidEscape" | "TooDeep";
 export declare function toString(self: PathError): string;
 export declare function debug(self: PathError): string;
 
@@ -8361,80 +9770,50 @@ export declare function isEmpty(self: PathRelative): boolean;
 export declare function len(self: PathRelative): rt.u64;
 export { default$ as default, new$ as new };
 
-// Pattern.ts
+// Prefix.ts
 import * as rt from "./rt.ts";
-import type { IntersectionError } from "./IntersectionError.ts";
-import type { InvalidPattern } from "./InvalidPattern.ts";
-import type { Patterns } from "./Patterns.ts";
-import type { Segment } from "./Segment.ts";
-import type { Specificity } from "./Specificity.ts";
-export type Pattern = rt.Handle<"Pattern">;
-export declare function toString(self: Pattern): string;
-export declare function debug(self: Pattern): string;
-export declare function clone(self: Pattern): Pattern;
-export declare function eq(a: Pattern, b: Pattern): boolean;
-export declare function hash(self: Pattern): rt.u64;
-export declare function partialCmp(a: Pattern, b: Pattern): number | undefined;
-export declare function cmp(a: Pattern, b: Pattern): number;
-export declare function default$(): Pattern;
-export declare function new$(segments: Segment[]): rt.Result<Pattern, InvalidPattern>;
-export declare function all(): Pattern;
-export declare function literal(path: string): rt.Result<Pattern, InvalidPattern>;
-export declare function subtree(path: string): rt.Result<Pattern, InvalidPattern>;
-export declare function asStr(self: Pattern): string;
-export declare function segments(self: Pattern): Segment[];
-export declare function head(self: Pattern): string;
-export declare function isLiteral(self: Pattern): boolean;
-export declare function asPrefix(self: Pattern): string | undefined;
-export declare function hasGlobstar(self: Pattern): boolean;
-export declare function matches(self: Pattern, path: string): boolean;
-export declare function contains(self: Pattern, other: Pattern): boolean;
-export declare function overlaps(self: Pattern, other: Pattern): boolean;
-export declare function specificity(self: Pattern): Specificity;
-export declare function rebase(self: Pattern, root: string): Patterns;
-export declare function intersect(self: Pattern, other: Pattern): rt.Result<Patterns, IntersectionError>;
-export declare function captures(self: Pattern, matched: Pattern): Pattern[] | undefined;
-export declare function rooted(self: Pattern, root: string): rt.Result<Pattern, InvalidPattern>;
-export { default$ as default, new$ as new };
+import type { InvalidPrefix } from "./InvalidPrefix.ts";
+export type Prefix = rt.Handle<"Prefix">;
+export declare function toString(self: Prefix): string;
+export declare function debug(self: Prefix): string;
+export declare function clone(self: Prefix): Prefix;
+export declare function eq(a: Prefix, b: Prefix): boolean;
+export declare function hash(self: Prefix): rt.u64;
+export declare function partialCmp(a: Prefix, b: Prefix): number | undefined;
+export declare function cmp(a: Prefix, b: Prefix): number;
+export declare function default$(): Prefix;
+export declare function all(): Prefix;
+export declare function asStr(self: Prefix): string;
+export declare function isEmpty(self: Prefix): boolean;
+export declare function matches(self: Prefix, path: string): boolean;
+export declare function overlaps(self: Prefix, path: string): boolean;
+export declare function rooted(self: Prefix, root: string): rt.Result<Prefix, InvalidPrefix>;
+export declare function rebase(self: Prefix, root: string): Prefix | undefined;
+export { default$ as default };
 
-// Patterns.ts
+// Prefixes.ts
 import * as rt from "./rt.ts";
-import type { IntersectionError } from "./IntersectionError.ts";
-import type { InvalidPattern } from "./InvalidPattern.ts";
-import type { Pattern } from "./Pattern.ts";
-export type Patterns = rt.Handle<"Patterns">;
-export declare function debug(self: Patterns): string;
-export declare function clone(self: Patterns): Patterns;
-export declare function eq(a: Patterns, b: Patterns): boolean;
-export declare function hash(self: Patterns): rt.u64;
-export declare function default$(): Patterns;
-export declare function new$(): Patterns;
-export declare function insert(self: Patterns, pattern: Pattern): boolean;
-export declare function matches(self: Patterns, path: string): boolean;
-export declare function contains(self: Patterns, pattern: Pattern): boolean;
-export declare function covers(self: Patterns, other: Patterns): boolean;
-export declare function overlaps(self: Patterns, pattern: Pattern): boolean;
-export declare function intersect(self: Patterns, other: Patterns): rt.Result<Patterns, IntersectionError>;
-export declare function rebase(self: Patterns, root: string): Patterns;
-export declare function rooted(self: Patterns, root: string): rt.Result<Patterns, InvalidPattern>;
-export declare function iter(self: Patterns): Pattern[];
-export declare function len(self: Patterns): rt.u64;
-export declare function isEmpty(self: Patterns): boolean;
+import type { InvalidPrefix } from "./InvalidPrefix.ts";
+import type { Prefix } from "./Prefix.ts";
+export type Prefixes = rt.Handle<"Prefixes">;
+export declare function debug(self: Prefixes): string;
+export declare function clone(self: Prefixes): Prefixes;
+export declare function eq(a: Prefixes, b: Prefixes): boolean;
+export declare function hash(self: Prefixes): rt.u64;
+export declare function default$(): Prefixes;
+export declare function new$(): Prefixes;
+export declare function all(): Prefixes;
+export declare function insert(self: Prefixes, prefix: Prefix): boolean;
+export declare function matches(self: Prefixes, path: string): boolean;
+export declare function covers(self: Prefixes, other: Prefixes): boolean;
+export declare function overlaps(self: Prefixes, path: string): boolean;
+export declare function intersect(self: Prefixes, other: Prefixes): Prefixes;
+export declare function rebase(self: Prefixes, root: string): Prefixes;
+export declare function rooted(self: Prefixes, root: string): rt.Result<Prefixes, InvalidPrefix>;
+export declare function iter(self: Prefixes): Prefix[];
+export declare function len(self: Prefixes): rt.u64;
+export declare function isEmpty(self: Prefixes): boolean;
 export { default$ as default, new$ as new };
-
-// QmuxSession.ts
-import * as rt from "./rt.ts";
-import type { MoqQuicConnectionMuxVersion } from "./MoqQuicConnectionMuxVersion.ts";
-import type { MoqQuicLimits } from "./MoqQuicLimits.ts";
-import type { RustlsPkiTypesCertificateDer } from "./RustlsPkiTypesCertificateDer.ts";
-export type QmuxSession = rt.Handle<"QmuxSession">;
-export declare function debug(self: QmuxSession): string;
-export declare function clone(self: QmuxSession): QmuxSession;
-export declare function protocol(self: QmuxSession): string | undefined;
-export declare function version(self: QmuxSession): MoqQuicConnectionMuxVersion;
-export declare function setLimits(self: QmuxSession, limits: MoqQuicLimits): rt.Result<undefined, string>;
-export declare function peerCertificates(self: QmuxSession): RustlsPkiTypesCertificateDer[] | undefined;
-export declare function serverName(self: QmuxSession): string | undefined;
 
 // ReconnectBackoff.ts
 import * as rt from "./rt.ts";
@@ -8483,6 +9862,29 @@ export { default$ as default };
 export type ReconnectConfigError = "Empty" | "Healthy";
 export declare function toString(self: ReconnectConfigError): string;
 export declare function debug(self: ReconnectConfigError): string;
+
+// ReconnectDialError.ts
+import * as rt from "./rt.ts";
+import type { AuthToken } from "./AuthToken.ts";
+import type { TokioError } from "./TokioError.ts";
+import type { Url } from "./Url.ts";
+export type ReconnectDialError = rt.Handle<"ReconnectDialError">;
+export declare function debug(self: ReconnectDialError): string;
+export declare function url(self: ReconnectDialError): Url;
+export declare function failure(self: ReconnectDialError): TokioError | undefined;
+export declare function present(self: ReconnectDialError, tokens: AuthToken[]): void;
+export declare function fail(self: ReconnectDialError, err: TokioError): void;
+
+// ReconnectDialsError.ts
+import * as rt from "./rt.ts";
+import type { ReconnectDialError } from "./ReconnectDialError.ts";
+export type ReconnectDialsError = rt.Handle<"ReconnectDialsError">;
+export declare function clone(self: ReconnectDialsError): ReconnectDialsError;
+export declare function default$(): ReconnectDialsError;
+export declare function new$(): ReconnectDialsError;
+export declare function next(self: ReconnectDialsError): rt.Call<ReconnectDialError | undefined>;
+export declare function values(self: ReconnectDialsError): rt.Stream<ReconnectDialError>;
+export { default$ as default, new$ as new };
 
 // ReconnectHandover.ts
 import * as rt from "./rt.ts";
@@ -8723,25 +10125,6 @@ import * as rt from "./rt.ts";
 export type RustlsTimeProvider = rt.Handle<"RustlsTimeProvider">;
 export declare function clone(self: RustlsTimeProvider): RustlsTimeProvider;
 
-// Segment.ts
-import * as rt from "./rt.ts";
-export type Segment = {
-    tag: "Literal";
-    _0: string;
-} | {
-    tag: "Wildcard";
-} | {
-    tag: "Partial";
-    prefix: string;
-    suffix: string;
-} | {
-    tag: "Globstar";
-};
-export declare function toString(self: Segment): string;
-export declare function debug(self: Segment): string;
-export declare function eq(a: Segment, b: Segment): boolean;
-export declare function hash(self: Segment): rt.u64;
-
 // Server.ts
 import * as rt from "./rt.ts";
 import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
@@ -8749,8 +10132,8 @@ import type { ClockInstant } from "./ClockInstant.ts";
 import type { Driver } from "./Driver.ts";
 import type { Error_ } from "./Error_.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
+import type { OriginCost } from "./OriginCost.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
-import type { QmuxSession } from "./QmuxSession.ts";
 import type { ServerHandshake } from "./ServerHandshake.ts";
 import type { Session } from "./Session.ts";
 import type { SessionLimits } from "./SessionLimits.ts";
@@ -8772,29 +10155,10 @@ export declare function withImplementation(self: Server, implementation: string)
 export declare function withTimeout(self: Server, timeout: rt.Duration | undefined): Server;
 export declare function deadline(self: Server, arrived: ClockInstant): ClockInstant | undefined;
 export declare function withReceiveWindow(self: Server, window: rt.u64): Server;
-export declare function acceptMemorySession(self: Server, now: ClockInstant, session: TransportMemorySession): rt.Call<rt.Result<[Session, Driver], Error_>>;
-export declare function acceptQmuxSession(self: Server, now: ClockInstant, session: QmuxSession): rt.Call<rt.Result<[Session, Driver], Error_>>;
-export declare function handshakeMemorySession(self: Server, now: ClockInstant, session: TransportMemorySession): rt.Call<rt.Result<ServerHandshake, Error_>>;
-export declare function handshakeQmuxSession(self: Server, now: ClockInstant, session: QmuxSession): rt.Call<rt.Result<ServerHandshake, Error_>>;
+export declare function withCost(self: Server, cost: OriginCost): Server;
+export declare function acceptSession(self: Server, now: ClockInstant, session: TransportMemorySession): rt.Call<rt.Result<[Session, Driver], Error_>>;
+export declare function handshakeSession(self: Server, now: ClockInstant, session: TransportMemorySession): rt.Call<rt.Result<ServerHandshake, Error_>>;
 export { default$ as default, new$ as new };
-
-// ServerAdmission.ts
-import * as rt from "./rt.ts";
-import type { ClockInstant } from "./ClockInstant.ts";
-import type { ServerAdmitted } from "./ServerAdmitted.ts";
-export type ServerAdmission = rt.Handle<"ServerAdmission">;
-export declare function debug(self: ServerAdmission): string;
-export declare function clone(self: ServerAdmission): ServerAdmission;
-export declare function default$(): ServerAdmission;
-export declare function enter(self: ServerAdmission): ServerAdmitted | undefined;
-export declare function drain(self: ServerAdmission): void;
-export declare function close(self: ServerAdmission): rt.Call<ClockInstant>;
-export { default$ as default };
-
-// ServerAdmitted.ts
-import * as rt from "./rt.ts";
-export type ServerAdmitted = rt.Handle<"ServerAdmitted">;
-export declare function debug(self: ServerAdmitted): string;
 
 // ServerHandshake.ts
 import * as rt from "./rt.ts";
@@ -8803,6 +10167,7 @@ import type { AuthRequests } from "./AuthRequests.ts";
 import type { Driver } from "./Driver.ts";
 import type { Error_ } from "./Error_.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
+import type { OriginCost } from "./OriginCost.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
 import type { Session } from "./Session.ts";
 import type { SessionLimits } from "./SessionLimits.ts";
@@ -8823,6 +10188,7 @@ export declare function withSubscriber(self: ServerHandshake, subscribe: OriginP
 export declare function withPeerNode(self: ServerHandshake, node: rt.u64): ServerHandshake;
 export declare function withStats(self: ServerHandshake, stats: StatsSession): ServerHandshake;
 export declare function withLimits(self: ServerHandshake, limits: SessionLimits): ServerHandshake;
+export declare function withCost(self: ServerHandshake, cost: OriginCost): ServerHandshake;
 export declare function withReceiveWindow(self: ServerHandshake, window: rt.u64): ServerHandshake;
 export declare function expired(self: ServerHandshake): rt.Call<void>;
 export declare function ok(self: ServerHandshake): rt.Call<rt.Result<[Session, Driver], Error_>>;
@@ -8838,6 +10204,7 @@ import type { Error_ } from "./Error_.ts";
 import type { GoawayConsumer } from "./GoawayConsumer.ts";
 import type { GoawayGoaway } from "./GoawayGoaway.ts";
 import type { SessionStats } from "./SessionStats.ts";
+import type { TransportLiveness } from "./TransportLiveness.ts";
 import type { Version } from "./Version.ts";
 export type Session = rt.Handle<"Session">;
 export declare function debug(self: Session): string;
@@ -8855,6 +10222,9 @@ export declare function close(self: Session): rt.Call<rt.Result<undefined, Error
 export declare function closed(self: Session): rt.Call<Error_>;
 export declare function goaway(self: Session, goaway: GoawayGoaway): rt.Result<undefined, Error_>;
 export declare function draining(self: Session): GoawayConsumer;
+export declare function idle(self: Session): rt.Call<void>;
+export declare function liveness(self: Session): TransportLiveness | undefined;
+export declare function livenessChanged(self: Session, last: TransportLiveness): rt.Call<TransportLiveness | undefined>;
 export declare function auth(self: Session): AuthHandle;
 
 // SessionError.ts
@@ -8895,12 +10265,15 @@ export declare function fromCode(code: number): SessionError;
 
 // SessionLimits.ts
 import * as rt from "./rt.ts";
-export type SessionLimits = rt.Opaque<"SessionLimits">;
+export type SessionLimits = rt.Handle<"SessionLimits">;
 export declare function debug(self: SessionLimits): string;
+export declare function clone(self: SessionLimits): SessionLimits;
 export declare function eq(a: SessionLimits, b: SessionLimits): boolean;
 export declare function default$(): SessionLimits;
 export declare function announcesGet(self: SessionLimits): rt.u64;
-export declare function announcesSet(self: SessionLimits, value: rt.u64): SessionLimits;
+export declare function announcesSet(self: SessionLimits, value: rt.u64): void;
+export declare function liveEdgesGet(self: SessionLimits): rt.u64 | undefined;
+export declare function liveEdgesSet(self: SessionLimits, value: rt.u64 | undefined): void;
 export { default$ as default };
 
 // SessionStats.ts
@@ -8929,6 +10302,12 @@ export declare function packetsLostGet(self: SessionStats): rt.u64 | undefined;
 export declare function packetsLostSet(self: SessionStats, value: rt.u64 | undefined): void;
 export declare function streamsEvictedGet(self: SessionStats): rt.u64 | undefined;
 export declare function streamsEvictedSet(self: SessionStats, value: rt.u64 | undefined): void;
+export declare function creditStallsGet(self: SessionStats): rt.u64 | undefined;
+export declare function creditStallsSet(self: SessionStats, value: rt.u64 | undefined): void;
+export declare function creditStalledGet(self: SessionStats): rt.Duration | undefined;
+export declare function creditStalledSet(self: SessionStats, value: rt.Duration | undefined): void;
+export declare function ageGet(self: SessionStats): rt.Duration | undefined;
+export declare function ageSet(self: SessionStats, value: rt.Duration | undefined): void;
 export declare function datagramsUnroutedGet(self: SessionStats): rt.u64 | undefined;
 export declare function datagramsUnroutedSet(self: SessionStats, value: rt.u64 | undefined): void;
 export { default$ as default };
@@ -8948,16 +10327,6 @@ export type SetupToken = {
 export declare function debug(self: SetupToken): string;
 export declare function eq(a: SetupToken, b: SetupToken): boolean;
 
-// Specificity.ts
-import * as rt from "./rt.ts";
-export type Specificity = rt.Handle<"Specificity">;
-export declare function debug(self: Specificity): string;
-export declare function clone(self: Specificity): Specificity;
-export declare function eq(a: Specificity, b: Specificity): boolean;
-export declare function hash(self: Specificity): rt.u64;
-export declare function partialCmp(a: Specificity, b: Specificity): number | undefined;
-export declare function cmp(a: Specificity, b: Specificity): number;
-
 // StatsActivity.ts
 import * as rt from "./rt.ts";
 export type StatsActivity = rt.Opaque<"StatsActivity">;
@@ -8968,6 +10337,20 @@ export declare function idleGet(self: StatsActivity): rt.u64;
 export declare function idleSet(self: StatsActivity, value: rt.u64): StatsActivity;
 export declare function activeGet(self: StatsActivity): rt.u64;
 export declare function activeSet(self: StatsActivity, value: rt.u64): StatsActivity;
+export { default$ as default };
+
+// StatsAnnounced.ts
+import * as rt from "./rt.ts";
+import type { ClockWall } from "./ClockWall.ts";
+export type StatsAnnounced = rt.Handle<"StatsAnnounced">;
+export declare function debug(self: StatsAnnounced): string;
+export declare function clone(self: StatsAnnounced): StatsAnnounced;
+export declare function eq(a: StatsAnnounced, b: StatsAnnounced): boolean;
+export declare function default$(): StatsAnnounced;
+export declare function publisherGet(self: StatsAnnounced): ClockWall | undefined;
+export declare function publisherSet(self: StatsAnnounced, value: ClockWall | undefined): void;
+export declare function subscriberGet(self: StatsAnnounced): ClockWall | undefined;
+export declare function subscriberSet(self: StatsAnnounced, value: ClockWall | undefined): void;
 export { default$ as default };
 
 // StatsBill.ts
@@ -8981,16 +10364,19 @@ export { default$ as default };
 
 // StatsConfig.ts
 import * as rt from "./rt.ts";
-import type { Pattern } from "./Pattern.ts";
-import type { Patterns } from "./Patterns.ts";
+import type { Prefix } from "./Prefix.ts";
+import type { Prefixes } from "./Prefixes.ts";
 export type StatsConfig = rt.Handle<"StatsConfig">;
 export declare function debug(self: StatsConfig): string;
 export declare function clone(self: StatsConfig): StatsConfig;
 export declare function default$(): StatsConfig;
-export declare function excludeGet(self: StatsConfig): Patterns;
-export declare function excludeSet(self: StatsConfig, value: Patterns): void;
+export declare function excludeGet(self: StatsConfig): Prefixes;
+export declare function excludeSet(self: StatsConfig, value: Prefixes): void;
+export declare function excludeRootedGet(self: StatsConfig): Prefixes;
+export declare function excludeRootedSet(self: StatsConfig, value: Prefixes): void;
 export declare function new$(): StatsConfig;
-export declare function withExclude(self: StatsConfig, pattern: Pattern): StatsConfig;
+export declare function withExclude(self: StatsConfig, prefix: Prefix): StatsConfig;
+export declare function withExcludeRooted(self: StatsConfig, prefix: Prefix): StatsConfig;
 export { default$ as default, new$ as new };
 
 // StatsContent.ts
@@ -9035,7 +10421,6 @@ export { default$ as default };
 
 // StatsHandle.ts
 import * as rt from "./rt.ts";
-import type { Path } from "./Path.ts";
 import type { StatsRefusal } from "./StatsRefusal.ts";
 import type { StatsSession } from "./StatsSession.ts";
 import type { StatsSessionInfo } from "./StatsSessionInfo.ts";
@@ -9044,7 +10429,7 @@ export declare function clone(self: StatsHandle): StatsHandle;
 export declare function default$(): StatsHandle;
 export declare function refuse(self: StatsHandle, refusal: StatsRefusal): void;
 export declare function session(self: StatsHandle, session: StatsSessionInfo): StatsSession;
-export declare function request(self: StatsHandle, label: Path): StatsSession;
+export declare function request(self: StatsHandle, request: StatsSessionInfo): StatsSession;
 export { default$ as default };
 
 // StatsMessage.ts
@@ -9083,10 +10468,23 @@ export declare function wireTxGet(self: StatsPresence): rt.u64;
 export declare function wireTxSet(self: StatsPresence, value: rt.u64): StatsPresence;
 export declare function wireRxGet(self: StatsPresence): rt.u64;
 export declare function wireRxSet(self: StatsPresence, value: rt.u64): StatsPresence;
-export declare function routesRefusedGet(self: StatsPresence): rt.u64;
-export declare function routesRefusedSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function wireLostGet(self: StatsPresence): rt.u64;
+export declare function wireLostSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function creditStallsGet(self: StatsPresence): rt.u64;
+export declare function creditStallsSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function creditStalledUsGet(self: StatsPresence): rt.u64;
+export declare function creditStalledUsSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function creditHeldReadersUsGet(self: StatsPresence): rt.u64;
+export declare function creditHeldReadersUsSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function creditHeldEvictedUsGet(self: StatsPresence): rt.u64;
+export declare function creditHeldEvictedUsSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function cwndBlockedUsGet(self: StatsPresence): rt.u64;
+export declare function cwndBlockedUsSet(self: StatsPresence, value: rt.u64): StatsPresence;
+export declare function pacingBlockedUsGet(self: StatsPresence): rt.u64;
+export declare function pacingBlockedUsSet(self: StatsPresence, value: rt.u64): StatsPresence;
 export declare function routesGet(self: StatsPresence): StatsRoutes;
 export declare function routesSet(self: StatsPresence, value: StatsRoutes): StatsPresence;
+export declare function rebaseWire(self: StatsPresence, start: StatsPresence): StatsPresence;
 export declare function add(self: StatsPresence, other: StatsPresence): StatsPresence;
 export declare function active(self: StatsPresence): rt.u64;
 export { default$ as default };
@@ -9174,7 +10572,7 @@ export declare function debug(self: StatsRole): string;
 export declare function asStr(self: StatsRole): string;
 
 // StatsRouteClose.ts
-export type StatsRouteClose = "Stalled" | "Overrun" | "Malformed" | "Role" | "Unasked" | "Regressed" | "Other";
+export type StatsRouteClose = "Stalled" | "Overrun" | "Malformed" | "Role" | "Unasked" | "Other";
 export declare function debug(self: StatsRouteClose): string;
 export declare function ALL(): StatsRouteClose[];
 export declare function asStr(self: StatsRouteClose): string;
@@ -9196,8 +10594,6 @@ export declare function roleGet(self: StatsRouteCloses): rt.u64;
 export declare function roleSet(self: StatsRouteCloses, value: rt.u64): StatsRouteCloses;
 export declare function unaskedGet(self: StatsRouteCloses): rt.u64;
 export declare function unaskedSet(self: StatsRouteCloses, value: rt.u64): StatsRouteCloses;
-export declare function regressedGet(self: StatsRouteCloses): rt.u64;
-export declare function regressedSet(self: StatsRouteCloses, value: rt.u64): StatsRouteCloses;
 export declare function otherGet(self: StatsRouteCloses): rt.u64;
 export declare function otherSet(self: StatsRouteCloses, value: rt.u64): StatsRouteCloses;
 export declare function count(self: StatsRouteCloses, kind: StatsRouteClose): rt.u64;
@@ -9279,6 +10675,8 @@ export declare function debug(self: StatsSessionEntry): string;
 export declare function clone(self: StatsSessionEntry): StatsSessionEntry;
 export declare function tierGet(self: StatsSessionEntry): StatsTier;
 export declare function tierSet(self: StatsSessionEntry, value: StatsTier): void;
+export declare function rootGet(self: StatsSessionEntry): Path;
+export declare function rootSet(self: StatsSessionEntry, value: Path): void;
 export declare function labelGet(self: StatsSessionEntry): Path;
 export declare function labelSet(self: StatsSessionEntry, value: Path): void;
 export declare function presenceGet(self: StatsSessionEntry): StatsPresence;
@@ -9294,7 +10692,10 @@ export declare function debug(self: StatsSessionInfo): string;
 export declare function clone(self: StatsSessionInfo): StatsSessionInfo;
 export declare function labelGet(self: StatsSessionInfo): Path;
 export declare function labelSet(self: StatsSessionInfo, value: Path): void;
+export declare function rootGet(self: StatsSessionInfo): Path;
+export declare function rootSet(self: StatsSessionInfo, value: Path): void;
 export declare function new$(label: Path): StatsSessionInfo;
+export declare function withRoot(self: StatsSessionInfo, root: Path): StatsSessionInfo;
 export { new$ as new };
 
 // StatsSnapshot.ts
@@ -9392,6 +10793,7 @@ export { default$ as default };
 // StatsTrafficEntry.ts
 import * as rt from "./rt.ts";
 import type { Path } from "./Path.ts";
+import type { StatsAnnounced } from "./StatsAnnounced.ts";
 import type { StatsTier } from "./StatsTier.ts";
 import type { StatsTraffic } from "./StatsTraffic.ts";
 export type StatsTrafficEntry = rt.Handle<"StatsTrafficEntry">;
@@ -9405,6 +10807,8 @@ export declare function publisherGet(self: StatsTrafficEntry): StatsTraffic;
 export declare function publisherSet(self: StatsTrafficEntry, value: StatsTraffic): void;
 export declare function subscriberGet(self: StatsTrafficEntry): StatsTraffic;
 export declare function subscriberSet(self: StatsTrafficEntry, value: StatsTraffic): void;
+export declare function announcedGet(self: StatsTrafficEntry): StatsAnnounced;
+export declare function announcedSet(self: StatsTrafficEntry, value: StatsAnnounced): void;
 export declare function closedGet(self: StatsTrafficEntry): boolean;
 export declare function closedSet(self: StatsTrafficEntry, value: boolean): void;
 
@@ -9449,6 +10853,8 @@ export type StreamError = {
 } | {
     tag: "DeliveryTimeout";
 } | {
+    tag: "NotSupported";
+} | {
     tag: "ControlTimeout";
 } | {
     tag: "GoingAway";
@@ -9472,6 +10878,8 @@ export type StreamError = {
     tag: "GroupTooLarge";
 } | {
     tag: "TimestampMismatch";
+} | {
+    tag: "Skip";
 } | {
     tag: "Unauthorized";
 } | {
@@ -9567,14 +10975,17 @@ export { default$ as default };
 
 // TokioClient.ts
 import * as rt from "./rt.ts";
+import type { AuthToken } from "./AuthToken.ts";
 import type { MoqTokioAddrs } from "./MoqTokioAddrs.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
+import type { OriginCost } from "./OriginCost.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
+import type { ReconnectDialsError } from "./ReconnectDialsError.ts";
 import type { SessionLimits } from "./SessionLimits.ts";
 import type { SetupToken } from "./SetupToken.ts";
 import type { StatsSession } from "./StatsSession.ts";
 import type { TokioClientConfig } from "./TokioClientConfig.ts";
-import type { TokioConnection } from "./TokioConnection.ts";
+import type { TokioConnecting } from "./TokioConnecting.ts";
 import type { TokioError } from "./TokioError.ts";
 import type { TokioRestart } from "./TokioRestart.ts";
 export type TokioClient = rt.Handle<"TokioClient">;
@@ -9585,15 +10996,17 @@ export declare function withPublisherConsumer(self: TokioClient, publish: Origin
 export declare function withSubscriber(self: TokioClient, subscribe: OriginProducer): TokioClient;
 export declare function withLimits(self: TokioClient, limits: SessionLimits): TokioClient;
 export declare function withStats(self: TokioClient, stats: StatsSession): TokioClient;
-export declare function withCost(self: TokioClient, cost: rt.u64): TokioClient;
+export declare function withCost(self: TokioClient, cost: OriginCost): TokioClient;
 export declare function withPeerNode(self: TokioClient, node: rt.u64): TokioClient;
 export declare function withToken(self: TokioClient, token: SetupToken): TokioClient;
+export declare function withTokens(self: TokioClient, tokens: AuthToken[]): TokioClient;
+export declare function withDials(self: TokioClient, dials: ReconnectDialsError): TokioClient;
 export declare function withReconnect(self: TokioClient, reconnect: boolean): TokioClient;
 export declare function withRestart(self: TokioClient, restart: TokioRestart): TokioClient;
-export declare function connect(self: TokioClient, addrs: MoqTokioAddrs): TokioConnection;
+export declare function connect(self: TokioClient, addrs: MoqTokioAddrs): TokioConnecting;
 export declare function close(self: TokioClient): rt.Call<void>;
-export declare function publish(self: TokioClient, origin: OriginConsumer): TokioConnection | undefined;
-export declare function consume(self: TokioClient, origin: OriginProducer): TokioConnection | undefined;
+export declare function publish(self: TokioClient, origin: OriginConsumer): TokioConnecting | undefined;
+export declare function consume(self: TokioClient, origin: OriginProducer): TokioConnecting | undefined;
 export { new$ as new };
 
 // TokioClientConfig.ts
@@ -9616,6 +11029,7 @@ export { default$ as default };
 // TokioConnectConfig.ts
 import * as rt from "./rt.ts";
 import type { AuthToken } from "./AuthToken.ts";
+import type { MoqTokioCliBound } from "./MoqTokioCliBound.ts";
 import type { MoqTokioCliDeprecated } from "./MoqTokioCliDeprecated.ts";
 import type { MoqTokioConnectResolved } from "./MoqTokioConnectResolved.ts";
 import type { MoqTokioConnectionHandover } from "./MoqTokioConnectionHandover.ts";
@@ -9643,8 +11057,8 @@ export declare function raceGet(self: TokioConnectConfig): TokioDuration | undef
 export declare function raceSet(self: TokioConnectConfig, value: TokioDuration | undefined): void;
 export declare function resolutionDelayGet(self: TokioConnectConfig): TokioDuration | undefined;
 export declare function resolutionDelaySet(self: TokioConnectConfig, value: TokioDuration | undefined): void;
-export declare function timeoutGet(self: TokioConnectConfig): TokioDuration | undefined;
-export declare function timeoutSet(self: TokioConnectConfig, value: TokioDuration | undefined): void;
+export declare function timeoutGet(self: TokioConnectConfig): MoqTokioCliBound | undefined;
+export declare function timeoutSet(self: TokioConnectConfig, value: MoqTokioCliBound | undefined): void;
 export declare function versionGet(self: TokioConnectConfig): Version[];
 export declare function versionSet(self: TokioConnectConfig, value: Version[]): void;
 export declare function implementationGet(self: TokioConnectConfig): string | undefined;
@@ -9669,6 +11083,30 @@ export declare function toString(self: TokioConnectError): string;
 export declare function debug(self: TokioConnectError): string;
 export declare function isAuth(self: TokioConnectError): boolean;
 
+// TokioConnecting.ts
+import * as rt from "./rt.ts";
+import type { AuthHandle } from "./AuthHandle.ts";
+import type { AuthTokens } from "./AuthTokens.ts";
+import type { BandwidthAllocator } from "./BandwidthAllocator.ts";
+import type { BandwidthConsumer } from "./BandwidthConsumer.ts";
+import type { BandwidthViewers } from "./BandwidthViewers.ts";
+import type { Error_ } from "./Error_.ts";
+import type { TokioConnection } from "./TokioConnection.ts";
+import type { TokioConnectionMonitor } from "./TokioConnectionMonitor.ts";
+import type { TokioError } from "./TokioError.ts";
+export type TokioConnecting = rt.Handle<"TokioConnecting">;
+export declare function clone(self: TokioConnecting): TokioConnecting;
+export declare function pollEstablished(self: TokioConnecting): rt.Call<rt.Result<TokioConnection, TokioError>>;
+export declare function abort(self: TokioConnecting, err: Error_): void;
+export declare function close(self: TokioConnecting): rt.Call<rt.Result<undefined, TokioError>>;
+export declare function monitor(self: TokioConnecting): TokioConnectionMonitor;
+export declare function allocator(self: TokioConnecting): BandwidthAllocator;
+export declare function sendBandwidth(self: TokioConnecting): BandwidthConsumer;
+export declare function recvBandwidth(self: TokioConnecting): BandwidthConsumer;
+export declare function viewers(self: TokioConnecting): BandwidthViewers;
+export declare function tokens(self: TokioConnecting): AuthTokens;
+export declare function auth(self: TokioConnecting): AuthHandle;
+
 // TokioConnection.ts
 import * as rt from "./rt.ts";
 import type { AuthHandle } from "./AuthHandle.ts";
@@ -9678,17 +11116,18 @@ import type { BandwidthConsumer } from "./BandwidthConsumer.ts";
 import type { BandwidthViewers } from "./BandwidthViewers.ts";
 import type { Error_ } from "./Error_.ts";
 import type { GoawayConsumer } from "./GoawayConsumer.ts";
+import type { MoqTokioHold } from "./MoqTokioHold.ts";
 import type { TokioConnectionMonitor } from "./TokioConnectionMonitor.ts";
 import type { TokioError } from "./TokioError.ts";
-import type { TokioStatus } from "./TokioStatus.ts";
 import type { TokioTransport } from "./TokioTransport.ts";
 import type { Version } from "./Version.ts";
 export type TokioConnection = rt.Handle<"TokioConnection">;
+export declare function debug(self: TokioConnection): string;
 export declare function clone(self: TokioConnection): TokioConnection;
 export declare function abort(self: TokioConnection, err: Error_): void;
 export declare function close(self: TokioConnection): rt.Call<rt.Result<undefined, TokioError>>;
-export declare function established(self: TokioConnection): rt.Call<rt.Result<TokioConnection, TokioError>>;
-export declare function status(self: TokioConnection): rt.Call<rt.Result<TokioStatus, TokioError>>;
+export declare function hold(self: TokioConnection): MoqTokioHold;
+export declare function drain(self: TokioConnection, timeout: rt.Duration): rt.Call<rt.Result<undefined, TokioError>>;
 export declare function connected(self: TokioConnection): boolean;
 export declare function connects(self: TokioConnection): rt.u64;
 export declare function version(self: TokioConnection): Version | undefined;
@@ -9763,6 +11202,7 @@ export declare function resolve(self: TokioListenBind): rt.Result<rt.SocketAddr,
 
 // TokioListenConfig.ts
 import * as rt from "./rt.ts";
+import type { MoqTokioCliBound } from "./MoqTokioCliBound.ts";
 import type { MoqTokioCliDeprecated } from "./MoqTokioCliDeprecated.ts";
 import type { MoqTokioListenLoadBalancer } from "./MoqTokioListenLoadBalancer.ts";
 import type { MoqTokioListenReset } from "./MoqTokioListenReset.ts";
@@ -9770,7 +11210,6 @@ import type { MoqTokioListenResolved } from "./MoqTokioListenResolved.ts";
 import type { MoqTokioTcpConfig } from "./MoqTokioTcpConfig.ts";
 import type { MoqTokioUnixConfig } from "./MoqTokioUnixConfig.ts";
 import type { Server } from "./Server.ts";
-import type { TokioDuration } from "./TokioDuration.ts";
 import type { TokioError } from "./TokioError.ts";
 import type { TokioListenBind } from "./TokioListenBind.ts";
 import type { TokioQuicConfig } from "./TokioQuicConfig.ts";
@@ -9792,8 +11231,8 @@ export declare function versionGet(self: TokioListenConfig): Version[];
 export declare function versionSet(self: TokioListenConfig, value: Version[]): void;
 export declare function implementationGet(self: TokioListenConfig): string | undefined;
 export declare function implementationSet(self: TokioListenConfig, value: string | undefined): void;
-export declare function timeoutGet(self: TokioListenConfig): TokioDuration | undefined;
-export declare function timeoutSet(self: TokioListenConfig, value: TokioDuration | undefined): void;
+export declare function timeoutGet(self: TokioListenConfig): MoqTokioCliBound | undefined;
+export declare function timeoutSet(self: TokioListenConfig, value: MoqTokioCliBound | undefined): void;
 export declare function tlsGet(self: TokioListenConfig): TokioTlsListen;
 export declare function tlsSet(self: TokioListenConfig, value: TokioTlsListen): void;
 export declare function preferredV4Get(self: TokioListenConfig): rt.SocketAddrV4 | undefined;
@@ -9805,12 +11244,12 @@ export declare function lbSet(self: TokioListenConfig, value: MoqTokioListenLoad
 export declare function resetGet(self: TokioListenConfig): MoqTokioListenReset;
 export declare function resetSet(self: TokioListenConfig, value: MoqTokioListenReset): void;
 export declare function deprecated(self: TokioListenConfig): MoqTokioCliDeprecated;
-export declare function resolvedTimeout(self: TokioListenConfig): rt.Duration | undefined;
+export declare function resolvedTimeout(self: TokioListenConfig): rt.Result<rt.Duration | undefined, TokioError>;
 export declare function resolve(self: TokioListenConfig): rt.Result<MoqTokioListenResolved, TokioError>;
 export declare function init(self: TokioListenConfig, quic: TokioQuicConfig): rt.Result<TokioServer, TokioError>;
 export declare function initStreams(self: TokioListenConfig): rt.Result<TokioServer, TokioError>;
 export declare function versions(self: TokioListenConfig): Versions;
-export declare function server(self: TokioListenConfig): Server;
+export declare function server(self: TokioListenConfig): rt.Result<Server, TokioError>;
 export declare function hasExplicitBind(self: TokioListenConfig): boolean;
 export declare function servesQuic(self: TokioListenConfig): boolean;
 export { default$ as default };
@@ -9832,6 +11271,7 @@ export { default$ as default, new$ as new };
 
 // TokioQuicConfig.ts
 import * as rt from "./rt.ts";
+import type { MoqTokioCliBound } from "./MoqTokioCliBound.ts";
 import type { MoqTokioCliDeprecated } from "./MoqTokioCliDeprecated.ts";
 import type { MoqTokioQuicCongestionControl } from "./MoqTokioQuicCongestionControl.ts";
 import type { MoqTokioQuicResolved } from "./MoqTokioQuicResolved.ts";
@@ -9845,10 +11285,10 @@ export declare function maxStreamsGet(self: TokioQuicConfig): rt.u64 | undefined
 export declare function maxStreamsSet(self: TokioQuicConfig, value: rt.u64 | undefined): void;
 export declare function gsoGet(self: TokioQuicConfig): boolean | undefined;
 export declare function gsoSet(self: TokioQuicConfig, value: boolean | undefined): void;
-export declare function idleTimeoutGet(self: TokioQuicConfig): TokioDuration | undefined;
-export declare function idleTimeoutSet(self: TokioQuicConfig, value: TokioDuration | undefined): void;
-export declare function keepAliveGet(self: TokioQuicConfig): TokioDuration | undefined;
-export declare function keepAliveSet(self: TokioQuicConfig, value: TokioDuration | undefined): void;
+export declare function idleTimeoutGet(self: TokioQuicConfig): MoqTokioCliBound | undefined;
+export declare function idleTimeoutSet(self: TokioQuicConfig, value: MoqTokioCliBound | undefined): void;
+export declare function pingIntervalGet(self: TokioQuicConfig): TokioDuration | undefined;
+export declare function pingIntervalSet(self: TokioQuicConfig, value: TokioDuration | undefined): void;
 export declare function mtuDiscoveryGet(self: TokioQuicConfig): boolean | undefined;
 export declare function mtuDiscoverySet(self: TokioQuicConfig, value: boolean | undefined): void;
 export declare function congestionControlGet(self: TokioQuicConfig): MoqTokioQuicCongestionControl | undefined;
@@ -9891,18 +11331,18 @@ export declare function certificates(self: TokioServer): TokioTlsCertificates;
 export declare function acceptHealth(self: TokioServer): MoqTokioAcceptHealth[];
 export declare function bind(self: TokioServer): rt.Call<rt.Result<TokioServerListener, TokioError>>;
 export declare function listen(self: TokioServer): rt.Call<rt.Result<TokioServerListener, TokioError>>;
-export declare function localAddr(self: TokioServer): rt.Result<rt.SocketAddr, TokioError>;
+export declare function localAddr(self: TokioServer): rt.SocketAddr | undefined;
 export declare function websocketLocalAddr(self: TokioServer): rt.SocketAddr | undefined;
 export { new$ as new };
 
 // TokioServerConfig.ts
 import * as rt from "./rt.ts";
+import type { KuicSockAdmissionAdmission } from "./KuicSockAdmissionAdmission.ts";
 import type { MoqTokioQuicDemuxDemux } from "./MoqTokioQuicDemuxDemux.ts";
 import type { MoqTokioServerStreams } from "./MoqTokioServerStreams.ts";
 import type { MoqTokioWebsocketListener } from "./MoqTokioWebsocketListener.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
-import type { ServerAdmission } from "./ServerAdmission.ts";
 import type { StatsSession } from "./StatsSession.ts";
 import type { TokioError } from "./TokioError.ts";
 import type { TokioListenConfig } from "./TokioListenConfig.ts";
@@ -9913,8 +11353,8 @@ export type TokioServerConfig = rt.Handle<"TokioServerConfig">;
 export declare function default$(): TokioServerConfig;
 export declare function tlsGet(self: TokioServerConfig): TokioTlsServe | undefined;
 export declare function tlsSet(self: TokioServerConfig, value: TokioTlsServe | undefined): void;
-export declare function admissionGet(self: TokioServerConfig): ServerAdmission;
-export declare function admissionSet(self: TokioServerConfig, value: ServerAdmission): void;
+export declare function admissionGet(self: TokioServerConfig): KuicSockAdmissionAdmission;
+export declare function admissionSet(self: TokioServerConfig, value: KuicSockAdmissionAdmission): void;
 export declare function listenGet(self: TokioServerConfig): TokioListenConfig;
 export declare function listenSet(self: TokioServerConfig, value: TokioListenConfig): void;
 export declare function quicGet(self: TokioServerConfig): TokioQuicConfig;
@@ -9945,7 +11385,7 @@ export type TokioServerListener = rt.Handle<"TokioServerListener">;
 export declare function accept(self: TokioServerListener): rt.Call<rt.Result<TokioServerRequest, TokioError>>;
 export declare function close(self: TokioServerListener): rt.Call<void>;
 export declare function closeStreams(self: TokioServerListener): rt.Call<void>;
-export declare function localAddr(self: TokioServerListener): rt.Result<rt.SocketAddr, TokioError>;
+export declare function localAddr(self: TokioServerListener): rt.SocketAddr | undefined;
 export declare function websocketLocalAddr(self: TokioServerListener): rt.SocketAddr | undefined;
 export declare function tcpLocalAddr(self: TokioServerListener): rt.SocketAddr | undefined;
 export declare function certificates(self: TokioServerListener): TokioTlsCertificates;
@@ -9955,7 +11395,7 @@ export declare function acceptHealth(self: TokioServerListener): MoqTokioAcceptH
 import * as rt from "./rt.ts";
 import type { AuthHandle } from "./AuthHandle.ts";
 import type { AuthRequests } from "./AuthRequests.ts";
-import type { MoqQuicLimits } from "./MoqQuicLimits.ts";
+import type { KuicLimits } from "./KuicLimits.ts";
 import type { MoqTokioServerQuicLimits } from "./MoqTokioServerQuicLimits.ts";
 import type { OriginConsumer } from "./OriginConsumer.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
@@ -9970,7 +11410,7 @@ import type { TokioTlsPeerIdentity } from "./TokioTlsPeerIdentity.ts";
 import type { TokioTransport } from "./TokioTransport.ts";
 import type { Url } from "./Url.ts";
 export type TokioServerRequest = rt.Handle<"TokioServerRequest">;
-export declare function reject(self: TokioServerRequest, code: SessionError): rt.Call<rt.Result<undefined, TokioError>>;
+export declare function reject(self: TokioServerRequest, code: SessionError): void;
 export declare function withPublisherProducer(self: TokioServerRequest, publish: OriginProducer): TokioServerRequest;
 export declare function withPublisherConsumer(self: TokioServerRequest, publish: OriginConsumer): TokioServerRequest;
 export declare function withSubscriber(self: TokioServerRequest, subscribe: OriginProducer): TokioServerRequest;
@@ -9978,7 +11418,7 @@ export declare function withPeerNode(self: TokioServerRequest, node: rt.u64): To
 export declare function withStats(self: TokioServerRequest, stats: StatsSession): TokioServerRequest;
 export declare function withLimits(self: TokioServerRequest, limits: SessionLimits): TokioServerRequest;
 export declare function quicLimits(self: TokioServerRequest): MoqTokioServerQuicLimits | undefined;
-export declare function withQuicLimits(self: TokioServerRequest, limits: MoqQuicLimits): rt.Result<TokioServerRequest, string>;
+export declare function withQuicLimits(self: TokioServerRequest, limits: KuicLimits): rt.Result<TokioServerRequest, string>;
 export declare function expired(self: TokioServerRequest): rt.Call<void>;
 export declare function ok(self: TokioServerRequest): rt.Call<rt.Result<Session, TokioError>>;
 export declare function transport(self: TokioServerRequest): TokioTransport;
@@ -9997,10 +11437,6 @@ export declare function peerNode(self: TokioServerRequest): rt.u64 | undefined;
 export declare function peerImplementation(self: TokioServerRequest): string | undefined;
 export declare function token(self: TokioServerRequest): SetupToken | undefined;
 export declare function peerIdentity(self: TokioServerRequest): TokioTlsPeerIdentity | undefined;
-
-// TokioStatus.ts
-export type TokioStatus = "Connected" | "Disconnected" | "Migrating";
-export declare function debug(self: TokioStatus): string;
 
 // TokioTlsCertificates.ts
 import * as rt from "./rt.ts";
@@ -10083,6 +11519,8 @@ export declare function generateGet(self: TokioTlsListen): string[];
 export declare function generateSet(self: TokioTlsListen, value: string[]): void;
 export declare function identityGet(self: TokioTlsListen): TokioTlsIdentity | undefined;
 export declare function identitySet(self: TokioTlsListen, value: TokioTlsIdentity | undefined): void;
+export declare function requireGet(self: TokioTlsListen): boolean;
+export declare function requireSet(self: TokioTlsListen, value: boolean): void;
 export declare function rootGet(self: TokioTlsListen): rt.PathBuf[];
 export declare function rootSet(self: TokioTlsListen, value: rt.PathBuf[]): void;
 export declare function load(self: TokioTlsListen): rt.Result<TokioTlsServe, TokioTlsError>;
@@ -10134,23 +11572,6 @@ export declare function clone(self: TrackAbortHandle): TrackAbortHandle;
 export declare function isClosed(self: TrackAbortHandle): boolean;
 export declare function abort(self: TrackAbortHandle, err: Error_): void;
 
-// TrackAnchor.ts
-import * as rt from "./rt.ts";
-export type TrackAnchor = {
-    tag: "Relative";
-    _0: rt.u64;
-} | {
-    tag: "Oldest";
-} | {
-    tag: "Time";
-    _0: rt.u64;
-};
-export declare function debug(self: TrackAnchor): string;
-export declare function eq(a: TrackAnchor, b: TrackAnchor): boolean;
-export declare function hash(self: TrackAnchor): rt.u64;
-export declare function partialCmp(a: TrackAnchor, b: TrackAnchor): number | undefined;
-export declare function cmp(a: TrackAnchor, b: TrackAnchor): number;
-
 // TrackCompression.ts
 export type TrackCompression = "None" | "Deflate";
 export declare function debug(self: TrackCompression): string;
@@ -10187,19 +11608,6 @@ export declare function subscription(self: TrackControl): TrackSubscription;
 export declare function update(self: TrackControl, subscription: TrackSubscription): rt.Result<undefined, Error_>;
 export declare function refresh(self: TrackControl): rt.Call<rt.Result<undefined, Error_>>;
 
-// TrackDelay.ts
-import * as rt from "./rt.ts";
-export type TrackDelay = {
-    min: rt.Duration | undefined;
-    max: rt.Duration | undefined;
-};
-export declare function debug(self: TrackDelay): string;
-export declare function eq(a: TrackDelay, b: TrackDelay): boolean;
-export declare function default$(): TrackDelay;
-export declare function withMin(self: TrackDelay, min: rt.Duration | undefined): TrackDelay;
-export declare function withMax(self: TrackDelay, max: rt.Duration | undefined): TrackDelay;
-export { default$ as default };
-
 // TrackDemand.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
@@ -10211,16 +11619,40 @@ export declare function wantedChanged(self: TrackDemand): rt.Call<rt.Result<bool
 export declare function refresh(self: TrackDemand): rt.Call<rt.Result<undefined, Error_>>;
 export declare function closed(self: TrackDemand): rt.Call<rt.Result<undefined, Error_>>;
 
-// TrackFill.ts
+// TrackFillGroups.ts
 import * as rt from "./rt.ts";
-export type TrackFill = rt.Handle<"TrackFill">;
+import type { Error_ } from "./Error_.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
+import type { TrackInfo } from "./TrackInfo.ts";
+import type { TrackOrder } from "./TrackOrder.ts";
+import type { TrackPosition } from "./TrackPosition.ts";
+export type TrackFillGroups = rt.Handle<"TrackFillGroups">;
+export declare function clone(self: TrackFillGroups): TrackFillGroups;
+export declare function start(self: TrackFillGroups): TrackPosition;
+export declare function floor(self: TrackFillGroups): rt.u64;
+export declare function isTimeStart(self: TrackFillGroups): boolean;
+export declare function frameStart(self: TrackFillGroups, key: rt.u64): rt.u64;
+export declare function end(self: TrackFillGroups): rt.u64;
+export declare function priority(self: TrackFillGroups): number;
+export declare function order(self: TrackFillGroups): TrackOrder;
+export declare function accept(self: TrackFillGroups, key: rt.u64, info: TrackInfo | undefined): rt.Result<GroupProducer | undefined, Error_>;
+export declare function dropGroups(self: TrackFillGroups, groups: {
+    start: rt.u64;
+    end: rt.u64;
+}): void;
+export declare function refuseGroups(self: TrackFillGroups, groups: {
+    start: rt.u64;
+    end: rt.u64;
+}, err: Error_): void;
+export declare function isWanted(self: TrackFillGroups, key: rt.u64): boolean;
+export declare function unwanted(self: TrackFillGroups, key: rt.u64): rt.Call<void>;
+export declare function wanted(self: TrackFillGroups): rt.u64 | undefined;
+export declare function wantedChanged(self: TrackFillGroups): rt.Call<rt.u64 | undefined>;
 
 // TrackFinished.ts
 import * as rt from "./rt.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
-import type { GroupProducer } from "./GroupProducer.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
@@ -10231,7 +11663,6 @@ export declare function name(self: TrackFinished): string;
 export declare function broadcast(self: TrackFinished): BroadcastInfo;
 export declare function info(self: TrackFinished): TrackInfo;
 export declare function requests(self: TrackFinished): TrackRequests;
-export declare function createGroup(self: TrackFinished, group: GroupInfo): rt.Result<GroupProducer, Error_>;
 export declare function abort(self: TrackFinished, err: Error_): rt.Result<undefined, Error_>;
 export declare function closed(self: TrackFinished): rt.Call<rt.Result<undefined, Error_>>;
 export declare function consume(self: TrackFinished): TrackConsumer;
@@ -10270,13 +11701,13 @@ export { default$ as default };
 
 // TrackItem.ts
 import * as rt from "./rt.ts";
-import type { GroupConsumer } from "./GroupConsumer.ts";
 export type TrackItem = rt.Handle<"TrackItem">;
-export declare function group(self: TrackItem): GroupConsumer | undefined;
 
 // TrackOrder.ts
 export type TrackOrder = "Ascending" | "Descending";
 export declare function debug(self: TrackOrder): string;
+export declare function partialCmp(a: TrackOrder, b: TrackOrder): number | undefined;
+export declare function cmp(a: TrackOrder, b: TrackOrder): number;
 export declare function default$(): TrackOrder;
 export { default$ as default };
 
@@ -10284,6 +11715,7 @@ export { default$ as default };
 import * as rt from "./rt.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
+import type { GroupConsumer } from "./GroupConsumer.ts";
 import type { TrackControl } from "./TrackControl.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackItem } from "./TrackItem.ts";
@@ -10293,7 +11725,8 @@ export type TrackOrdered = rt.Handle<"TrackOrdered">;
 export declare function info(self: TrackOrdered): TrackInfo;
 export declare function name(self: TrackOrdered): string;
 export declare function broadcast(self: TrackOrdered): BroadcastInfo;
-export declare function nextGroup(self: TrackOrdered): rt.Call<rt.Result<TrackItem | undefined, Error_>>;
+export declare function nextGroup(self: TrackOrdered): rt.Call<rt.Result<GroupConsumer | undefined, Error_>>;
+export declare function nextItem(self: TrackOrdered): rt.Call<rt.Result<TrackItem | undefined, Error_>>;
 export declare function control(self: TrackOrdered): TrackControl;
 export declare function refresh(self: TrackOrdered): rt.Call<rt.Result<undefined, Error_>>;
 export declare function subscription(self: TrackOrdered): TrackSubscription;
@@ -10327,9 +11760,10 @@ export { default$ as default, new$ as new };
 import * as rt from "./rt.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
 import type { Error_ } from "./Error_.ts";
-import type { GroupInfo } from "./GroupInfo.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
 import type { GroupProducer } from "./GroupProducer.ts";
-import type { Timestamp } from "./Timestamp.ts";
 import type { TrackAbortHandle } from "./TrackAbortHandle.ts";
 import type { TrackConsumer } from "./TrackConsumer.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
@@ -10344,20 +11778,15 @@ export declare function clone(self: TrackProducer): TrackProducer;
 export declare function name(self: TrackProducer): string;
 export declare function broadcast(self: TrackProducer): BroadcastInfo;
 export declare function info(self: TrackProducer): TrackInfo;
-export declare function createGroup(self: TrackProducer, group: GroupInfo): rt.Result<GroupProducer, Error_>;
-export declare function appendGroup(self: TrackProducer, start: Timestamp): rt.Result<GroupProducer, Error_>;
-export declare function writeFrame(self: TrackProducer, timestamp: Timestamp, frame: Uint8Array | rt.Bytes): rt.Result<undefined, Error_>;
+export declare function appendGroup(self: TrackProducer, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function appendFrame(self: TrackProducer, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function writeFrame(self: TrackProducer, frame: FrameFrame): rt.Result<undefined, Error_>;
 export declare function finish(self: TrackProducer): rt.Result<TrackFinished, Error_>;
 export declare function fail(self: TrackProducer, err: Error_): rt.Result<TrackFinished, Error_>;
 export declare function finishAt(self: TrackProducer, end: TrackPosition): rt.Result<undefined, Error_>;
-export declare function startAt(self: TrackProducer, key: rt.u64 | undefined): rt.Result<undefined, Error_>;
-export declare function skipGroups(self: TrackProducer, groups: {
-    start: rt.u64;
-    end: rt.u64;
-}): void;
 export declare function finished(self: TrackProducer): TrackPosition | undefined;
 export declare function abort(self: TrackProducer, err: Error_): rt.Result<undefined, Error_>;
-export declare function abortUnwanted(self: TrackProducer, err: Error_): rt.Result<undefined, TrackProducer>;
+export declare function abandon(self: TrackProducer): void;
 export declare function closed(self: TrackProducer): rt.Call<rt.Result<undefined, Error_>>;
 export declare function isClosed(self: TrackProducer): boolean;
 export declare function largest(self: TrackProducer): TrackPosition | undefined;
@@ -10372,18 +11801,24 @@ export declare function requests(self: TrackProducer): TrackRequests;
 
 // TrackRange.ts
 import * as rt from "./rt.ts";
-import type { TrackAnchor } from "./TrackAnchor.ts";
+import type { TrackOrder } from "./TrackOrder.ts";
+import type { TrackStart } from "./TrackStart.ts";
 export type TrackRange = {
-    start: TrackAnchor;
-    end: TrackAnchor | undefined;
+    start: TrackStart;
+    end: rt.u64 | undefined;
+    priority: number;
+    order: TrackOrder;
 };
 export declare function debug(self: TrackRange): string;
 export declare function eq(a: TrackRange, b: TrackRange): boolean;
 export declare function hash(self: TrackRange): rt.u64;
 export declare function partialCmp(a: TrackRange, b: TrackRange): number | undefined;
 export declare function cmp(a: TrackRange, b: TrackRange): number;
-export declare function live(): TrackRange;
-export declare function oldest(): TrackRange;
+export declare function default$(): TrackRange;
+export declare function withPriority(self: TrackRange, priority: number): TrackRange;
+export declare function withOrder(self: TrackRange, order: TrackOrder): TrackRange;
+export declare function ALL(): TrackRange;
+export { default$ as default };
 
 // TrackRefresh.ts
 import * as rt from "./rt.ts";
@@ -10423,13 +11858,48 @@ export declare function subscriptionChanged(self: TrackRequest): rt.Call<TrackSu
 // TrackRequests.ts
 import * as rt from "./rt.ts";
 import type { Error_ } from "./Error_.ts";
+import type { FrameFrame } from "./FrameFrame.ts";
+import type { FrameInfo } from "./FrameInfo.ts";
+import type { FrameProducer } from "./FrameProducer.ts";
+import type { GroupProducer } from "./GroupProducer.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
-import type { TrackFill } from "./TrackFill.ts";
+import type { TrackFillGroups } from "./TrackFillGroups.ts";
 export type TrackRequests = rt.Handle<"TrackRequests">;
 export declare function clone(self: TrackRequests): TrackRequests;
 export declare function name(self: TrackRequests): string;
-export declare function requestedFill(self: TrackRequests): rt.Call<rt.Result<TrackFill, Error_>>;
+export declare function requestedFill(self: TrackRequests): rt.Call<rt.Result<TrackFillGroups, Error_>>;
 export declare function demand(self: TrackRequests): TrackDemand;
+export declare function createGroup(self: TrackRequests, frame: FrameFrame): rt.Result<GroupProducer, Error_>;
+export declare function claimGroup(self: TrackRequests, frame: FrameFrame): rt.Result<GroupProducer | undefined, Error_>;
+export declare function createFrame(self: TrackRequests, frame: FrameInfo): rt.Result<FrameProducer, Error_>;
+export declare function hasGroup(self: TrackRequests, start: rt.u64): boolean;
+export declare function dropGroups(self: TrackRequests, groups: {
+    start: rt.u64;
+    end: rt.u64;
+}): void;
+export declare function skipGroups(self: TrackRequests, groups: {
+    start: rt.u64;
+    end: rt.u64;
+}): void;
+
+// TrackStart.ts
+import * as rt from "./rt.ts";
+export type TrackStart = {
+    tag: "Oldest";
+} | {
+    tag: "Time";
+    _0: rt.u64;
+} | {
+    tag: "Live";
+    min: rt.Duration | undefined;
+    max: rt.Duration | undefined;
+};
+export declare function debug(self: TrackStart): string;
+export declare function eq(a: TrackStart, b: TrackStart): boolean;
+export declare function hash(self: TrackStart): rt.u64;
+export declare function partialCmp(a: TrackStart, b: TrackStart): number | undefined;
+export declare function cmp(a: TrackStart, b: TrackStart): number;
+export declare function LATEST(): TrackStart;
 
 // TrackSubscriber.ts
 import * as rt from "./rt.ts";
@@ -10451,9 +11921,7 @@ export declare function control(self: TrackSubscriber): TrackControl;
 export declare function recvGroup(self: TrackSubscriber): rt.Call<rt.Result<GroupConsumer | undefined, Error_>>;
 export declare function ordered(self: TrackSubscriber): TrackOrdered;
 export declare function isClone(self: TrackSubscriber, other: TrackSubscriber): boolean;
-export declare function start(self: TrackSubscriber): rt.Call<rt.u64 | undefined>;
 export declare function floor(self: TrackSubscriber): rt.u64 | undefined;
-export declare function nextInRange(self: TrackSubscriber, from: rt.u64): rt.u64 | undefined;
 export declare function isSkipped(self: TrackSubscriber, groups: {
     start: rt.u64;
     end: rt.u64;
@@ -10482,30 +11950,20 @@ export declare function withRange(self: TrackSubscriber, groups: {
 export declare function subscription(self: TrackSubscriber): TrackSubscription;
 export declare function update(self: TrackSubscriber, subscription: TrackSubscription): rt.Result<undefined, Error_>;
 export declare function largest(self: TrackSubscriber): rt.Call<TrackPosition | undefined>;
+export declare function newestGroup(self: TrackSubscriber): rt.Call<rt.Result<GroupConsumer | undefined, Error_>>;
 export declare function refresh(self: TrackSubscriber): rt.Call<rt.Result<undefined, Error_>>;
 
 // TrackSubscription.ts
 import * as rt from "./rt.ts";
-import type { TrackDelay } from "./TrackDelay.ts";
-import type { TrackOrder } from "./TrackOrder.ts";
 import type { TrackRange } from "./TrackRange.ts";
 export type TrackSubscription = rt.Handle<"TrackSubscription">;
 export declare function debug(self: TrackSubscription): string;
 export declare function clone(self: TrackSubscription): TrackSubscription;
 export declare function eq(a: TrackSubscription, b: TrackSubscription): boolean;
 export declare function default$(): TrackSubscription;
-export declare function priorityGet(self: TrackSubscription): number;
-export declare function prioritySet(self: TrackSubscription, value: number): void;
-export declare function delayGet(self: TrackSubscription): TrackDelay;
-export declare function delaySet(self: TrackSubscription, value: TrackDelay): void;
 export declare function rangesGet(self: TrackSubscription): TrackRange[];
 export declare function rangesSet(self: TrackSubscription, value: TrackRange[]): void;
-export declare function orderGet(self: TrackSubscription): TrackOrder;
-export declare function orderSet(self: TrackSubscription, value: TrackOrder): void;
-export declare function withPriority(self: TrackSubscription, priority: number): TrackSubscription;
-export declare function withDelay(self: TrackSubscription, delay: TrackDelay): TrackSubscription;
 export declare function withRanges(self: TrackSubscription, ranges: TrackRange[]): TrackSubscription;
-export declare function withOrder(self: TrackSubscription, order: TrackOrder): TrackSubscription;
 export { default$ as default };
 
 // TransportAddress.ts
@@ -10538,6 +11996,12 @@ export type TransportLimitsError = {
 export declare function toString(self: TransportLimitsError): string;
 export declare function debug(self: TransportLimitsError): string;
 export declare function eq(a: TransportLimitsError, b: TransportLimitsError): boolean;
+
+// TransportLiveness.ts
+export type TransportLiveness = "Live" | "Stale";
+export declare function debug(self: TransportLiveness): string;
+export declare function default$(): TransportLiveness;
+export { default$ as default };
 
 // TransportMemoryCloser.ts
 import * as rt from "./rt.ts";
@@ -10593,10 +12057,6 @@ export interface TransportMetrics {
     close?(): void;
 }
 
-// TransportPollAcked.ts
-export type TransportPollAcked = "Delivered" | "Unsupported" | "Sent";
-export declare function debug(self: TransportPollAcked): string;
-
 // TransportProbe.ts
 import * as rt from "./rt.ts";
 import type { BandwidthRate } from "./BandwidthRate.ts";
@@ -10632,6 +12092,17 @@ export declare function sentBytes(self: TransportWire): rt.u64;
 export declare function receivedBytes(self: TransportWire): rt.u64;
 export declare function setSentBytes(self: TransportWire, total: rt.u64): void;
 export declare function setReceivedBytes(self: TransportWire, total: rt.u64): void;
+export declare function lostBytes(self: TransportWire): rt.u64;
+export declare function setLostBytes(self: TransportWire, total: rt.u64): void;
+export declare function cwndBlocked(self: TransportWire): rt.Duration;
+export declare function pacingBlocked(self: TransportWire): rt.Duration;
+export declare function setCongestionBlocked(self: TransportWire, cwnd: rt.Duration, pacing: rt.Duration): void;
+export declare function creditStalls(self: TransportWire): rt.u64;
+export declare function creditStalled(self: TransportWire): rt.Duration;
+export declare function setCreditStalls(self: TransportWire, stalls: rt.u64, stalled: rt.Duration): void;
+export declare function creditHeldReaders(self: TransportWire): rt.Duration;
+export declare function creditHeldEvicted(self: TransportWire): rt.Duration;
+export declare function setCreditHeld(self: TransportWire, readers: rt.Duration, evicted: rt.Duration): void;
 export { default$ as default, new$ as new };
 
 // Url.ts
@@ -10667,7 +12138,6 @@ export type Versions = rt.Handle<"Versions">;
 export declare function debug(self: Versions): string;
 export declare function clone(self: Versions): Versions;
 export declare function default$(): Versions;
-export declare function all(): Versions;
 export declare function alpns(self: Versions): string[];
 export declare function filter(self: Versions, other: Versions): Versions | undefined;
 export declare function select(self: Versions, version: Version): Version | undefined;
@@ -10682,6 +12152,7 @@ export type Waiter = rt.Handle<"Waiter">;
 export declare function clone(self: Waiter): Waiter;
 export declare function new$(waker: () => void): Waiter;
 export declare function noop(): Waiter;
+export declare function isNoop(self: Waiter): boolean;
 export declare function register(self: Waiter, list: WaiterList): void;
 export declare function waker(self: Waiter): rt.Waker;
 export declare function context(self: Waiter): rt.Waker;
@@ -10710,16 +12181,14 @@ import type { ClockInterval } from "./ClockInterval.ts";
 import type { ClockRng } from "./ClockRng.ts";
 import type { ClockWall } from "./ClockWall.ts";
 import type { DecodeError } from "./DecodeError.ts";
-import type { Driver } from "./Driver.ts";
 import type { EncodeError } from "./EncodeError.ts";
-import type { Error_ } from "./Error_.ts";
 import type { HangCatalogAudioConfig } from "./HangCatalogAudioConfig.ts";
 import type { HangCatalogPriorities } from "./HangCatalogPriorities.ts";
 import type { HangCatalogVideoConfig } from "./HangCatalogVideoConfig.ts";
 import type { MuxCodecAnnexbError } from "./MuxCodecAnnexbError.ts";
+import type { MuxContainerMp4Chapter } from "./MuxContainerMp4Chapter.ts";
 import type { MuxContainerMp4Finish } from "./MuxContainerMp4Finish.ts";
 import type { MuxError } from "./MuxError.ts";
-import type { OriginDriver } from "./OriginDriver.ts";
 import type { OriginProducer } from "./OriginProducer.ts";
 import type { Path } from "./Path.ts";
 import type { Timescale } from "./Timescale.ts";
@@ -10731,16 +12200,12 @@ import type { Waiter } from "./Waiter.ts";
 export declare function load(): Promise<void>;
 export declare const PATH_MAX_PARTS: rt.u64;
 export declare const PATH_MAX_BYTES: rt.u64;
-export declare const PATTERN_MAX_SEGMENTS: rt.u64;
-export declare const PATTERN_MAX_INTERSECTIONS: rt.u64;
 export declare const SETUP_TOKEN_OUT_OF_BAND: rt.u64;
 export declare const TRANSPORT_MIN_RECEIVE_WINDOW: rt.u64;
 export declare const TRANSPORT_SETUP_RECEIVE_WINDOW: rt.u64;
 export declare const HANG_CATALOG_MAX_SAFE_INTEGER: rt.u64;
 export declare function IMPLEMENTATION(): string;
 export declare function ALPNS(): string[];
-export declare function escape(content: string): string;
-export declare function unescape(segment: string): string;
 export declare function clockNow(): ClockInstant;
 export declare function clockWall(): ClockWall;
 export declare function clockOrigin(): [ClockInstant, ClockWall];
@@ -10754,9 +12219,9 @@ export declare function clockSleep(duration: rt.Duration): rt.Call<void>;
 export declare function clockSleepUntil(at: ClockInstant): rt.Call<void>;
 export declare function clockTimeout(duration: rt.Duration, future: Promise<unknown>): rt.Call<rt.Result<undefined, ClockElapsed>>;
 export declare function clockTimeoutAt(deadline: ClockInstant, future: Promise<unknown>): rt.Call<rt.Result<undefined, ClockElapsed>>;
+export declare function pathEscape(content: string): string;
+export declare function pathUnescape(segment: string): string;
 export declare function SERVER_DEFAULT_TIMEOUT(): rt.Duration;
-export declare function timeRunDriver(driver: Driver): rt.Call<Error_>;
-export declare function timeRunOriginDriver(driver: OriginDriver): rt.Call<Error_>;
 export declare function varintDecodeQuic(r: rt.Place<Uint8Array>): rt.Result<rt.u64, DecodeError>;
 export declare function varintEncodeQuic(value: rt.u64, w: rt.Place<Uint8Array>): rt.Result<undefined, EncodeError>;
 export declare function CACHE_DEFAULT_EXPIRY(): rt.Duration;
@@ -10786,7 +12251,7 @@ export declare function muxCodecMp3Config(init: Uint8Array | rt.Bytes): rt.Resul
 export declare function MUX_CODEC_OPUS_WARMUP(): rt.Duration;
 export declare function muxCodecOpusPacketSamples(packet: Uint8Array | rt.Bytes): number | undefined;
 export declare function muxCodecOpusConfig(init: Uint8Array | rt.Bytes): rt.Result<HangCatalogAudioConfig, MuxError>;
-export declare function muxContainerMp4Repair(file: rt.Reader): rt.Result<MuxContainerMp4Finish | undefined, MuxError>;
+export declare function muxContainerMp4Repair(file: rt.Reader, chapters: MuxContainerMp4Chapter[]): rt.Result<MuxContainerMp4Finish | undefined, MuxError>;
 
 // rt.ts
 declare const brand: unique symbol;

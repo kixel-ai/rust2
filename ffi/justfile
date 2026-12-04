@@ -42,7 +42,7 @@ nextest := clippy + " cargo nextest run --locked"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
-moq_rev := "1aa86d5e6d091848cb1848c702a911099706b1a4"
+moq_rev := "ad55afde10fea23363751fe1b1426b4db38b6864"
 
 # Deny a future hard error while the moq pin can still move, and ask rustc which native
 # libraries downstream linkers need.
@@ -1081,11 +1081,11 @@ standin checkout="" web="":
     dir=.work/moq-ffi
     # moq-ffi's dependencies, each with the features moq-ffi turns on, such as moq-mux's
     # async wrappers, read from its manifest.
-    deps=(hang kio moq-mux moq-net moq-pattern moq-tokio)
+    deps=(hang kio moq-mux moq-net moq-tokio)
     # rustls-native-certs, under moq-tokio, has no platform module on wasm32-wasip1.
     if [ -n "{{ web }}" ]; then
         dir=.work/moq-ffi-web
-        deps=(hang kio moq-mux moq-net moq-pattern)
+        deps=(hang kio moq-mux moq-net)
     fi
     ffi=$(cd "$src" && cargo metadata --format-version 1 --no-deps | jq -c '.packages[] | select(.name == "moq-ffi")')
     features=$(jq -c '[.dependencies[] | select(.kind == null) | {key: .name, value: .features}] | from_entries' <<< "$ffi")
@@ -1121,7 +1121,7 @@ standin checkout="" web="":
         awk '/^\[/ { keep = /^\[profile\./ && !/^\[profile\.dev[].]/ } keep' "$src/Cargo.toml"
     } > "$dir/Cargo.toml.new"
     update "$dir/Cargo.toml.new" "$dir/Cargo.toml"
-    # What moq-ffi ships, re-exported: moq-net and moq-pattern at the root, beside the
+    # What moq-ffi ships, re-exported: moq-net at the root, beside the
     # waiter a driver's poll registers and the clock it polls at, and each other crate in a
     # module of its own, since several name an item alike, such as `Error`. moq-tokio's
     # session side only: the client, server, and origin a binding drives, with the configs
@@ -1130,7 +1130,6 @@ standin checkout="" web="":
     cat > "$dir/src/lib.rs.new" <<'EOF'
     pub use kio::{Park, Waiter, WaiterList, clock, coop, log};
     pub use moq_net::*;
-    pub use moq_pattern::*;
 
     pub mod hang {
         pub use ::hang::*;
@@ -1144,7 +1143,7 @@ standin checkout="" web="":
 
     pub mod tokio {
         pub use ::moq_tokio::cli::Duration;
-        pub use ::moq_tokio::{Backoff, Client, ConnectError, Connection, Error, Log, Restart, Server, Status, Transport, tls};
+        pub use ::moq_tokio::{Backoff, Client, ConnectError, Connecting, Connection, Error, Log, Restart, Server, Transport, tls};
 
         pub mod client {
             pub use ::moq_tokio::client::Config;

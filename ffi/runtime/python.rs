@@ -550,8 +550,8 @@ impl Drop for Scope {
 				let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
 				PyErr_Fetch(&mut kind, &mut value, &mut trace);
 				while let Some(future) = self.futures.pop() {
-					// An awaitable the call never took.
-					pollable_free(future.data);
+					// An awaitable the call never took, so a supplied future the caller still owns.
+					pollable_discard(future.data);
 				}
 				PyErr_Restore(kind, value, trace);
 			}
@@ -2026,6 +2026,7 @@ fn str_of(obj: *mut PyObject) -> R<Obj> {
 }
 
 static CLOSE: Key = Key::new(c"close");
+static DISCARD: Key = Key::new(c"discard");
 
 /// Let go of a Python implementation of a trait, from any thread: closed first if it has
 /// a `close` method.
@@ -2839,6 +2840,28 @@ pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
 	Ok(future)
 }
 
+/// `obj`, an awaitable, as the future of the empty payload a function generic over its input
+/// future's output takes: Python's futures produce nothing.
+pub fn payload_future_in(obj: *mut PyObject, s: &mut Scope) -> R<crate::PayloadFuture> {
+	let future = future_in(obj, s)?;
+	Ok(crate::PayloadFuture {
+		poll: Some(pollable_poll_payload),
+		free: future.free,
+		data: future.data,
+	})
+}
+
+/// Poll an awaitable as [`pollable_poll`] does, writing the empty payload once it is ready.
+unsafe extern "C" fn pollable_poll_payload(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
+	// SAFETY: the foreign future's contract, as Rust polls this one.
+	let ready = unsafe { pollable_poll(data, waker) };
+	if ready {
+		// SAFETY: a ready poll writes the payload Rust reads.
+		unsafe { out.write(crate::Payload::EMPTY) };
+	}
+	ready
+}
+
 /// Poll an awaitable from any thread: the first poll starts its task.
 unsafe extern "C" fn pollable_poll(data: *mut c_void, waker: rt::Waker) -> bool {
 	// SAFETY: Rust polls it one poll at a time, and frees it after the last.
@@ -2885,6 +2908,17 @@ unsafe extern "C" fn pollable_free(data: *mut c_void) {
 	}
 	upcall("free", || {
 		call_method(pollable.obj.ptr(), &CLOSE, Vec::new())?;
+		drop(pollable);
+		Ok(())
+	});
+}
+
+/// Let go of an awaitable a failed call never handed Rust, which leaves a supplied future alone.
+unsafe fn pollable_discard(data: *mut c_void) {
+	// SAFETY: the scope frees each untaken one once.
+	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
+	upcall("free", || {
+		call_method(pollable.obj.ptr(), &DISCARD, Vec::new())?;
 		drop(pollable);
 		Ok(())
 	});

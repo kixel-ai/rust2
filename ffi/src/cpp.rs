@@ -32,6 +32,10 @@ use crate::ir::{Closure, Family, Function, Int, Literal, Order, Receiver, Traits
 
 const RUNTIME: &str = include_str!("../runtime/rt.hpp");
 
+/// The runtime's payloads, for an export with a function generic over its input future's
+/// output, with its C prefix as `RUST2_FFI_PREFIX`.
+const PAYLOAD: &str = include_str!("../runtime/payload.hpp");
+
 /// The generated C++ headers and their public names.
 pub(crate) struct Output {
 	/// Each header by its path under `include/`.
@@ -78,6 +82,7 @@ pub(crate) fn headers(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 		globals: runtime_names().map(str::to_string).collect(),
 		names: BTreeMap::new(),
 		errors: Vec::new(),
+		payload: "T".to_string(),
 	};
 	// Every name the namespace declares, by its C name and spelled as its Rust: those of C's
 	// own, and each constant's, whose C name is in capitals, so a constant `a_b` and a
@@ -200,6 +205,9 @@ struct Header<'a> {
 	/// runtime's, as escaping may make two alike (`__all__` and `all_`).
 	names: BTreeMap<String, String>,
 	errors: Vec<String>,
+	/// How a [`Type::Payload`] is spelled where it is written: `T` in a future's operations,
+	/// or the output of the input future a function's template parameter names.
+	payload: String,
 }
 
 impl<'a> Header<'a> {
@@ -307,7 +315,10 @@ impl<'a> Header<'a> {
 			Type::Enum(i) => self.q(&abi.enumeration(*i)),
 			Type::Object(i) => self.q(&abi.object(*i)),
 			Type::Callback(i, _) => format!("::std::unique_ptr<{}>", self.q(&abi.callback(*i))),
-			Type::Closure(..) | Type::Future | Type::Reader => unreachable!("{ty:?} is a template parameter"),
+			Type::Payload => self.payload.clone(),
+			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
+				unreachable!("{ty:?} is a template parameter")
+			}
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => self.q(&abi.range(ty)),
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.owned(e)).collect();
@@ -539,9 +550,10 @@ impl<'a> Header<'a> {
 			Type::Object(i) if abi.api.objects[*i].copy => format!("{d}::access::raw({e})"),
 			Type::Object(_) => format!("{d}::access::own({e})"),
 			Type::Callback(..) => format!("{d}::lower(::std::move({e}))"),
-			Type::Closure(..) | Type::Future | Type::Reader => {
+			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} lowers through its template parameter")
 			}
+			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => {
 				unreachable!("a buffer is above")
 			}
@@ -670,6 +682,7 @@ impl<'a> Header<'a> {
 			"cstdio",
 			"cstdlib",
 			"cstring",
+			"exception",
 			"functional",
 			"initializer_list",
 			"ios",
@@ -701,6 +714,9 @@ impl<'a> Header<'a> {
 			"namespace detail {{\n\nusing c_buf = ::{p}_buf;\nusing c_waker = ::{p}_waker;\nusing c_foreign_future = ::{p}_foreign_future;\nusing c_foreign_reader = ::{p}_foreign_reader;\n\ninline void c_buf_free(c_buf buf) noexcept {{\n\t::{p}_buf_free(buf);\n}}\n\ninline c_buf c_buf_copy(c_buf view) noexcept {{\n\treturn ::{p}_buf_copy(view);\n}}\n\ninline c_buf c_buf_clone(c_buf buf) noexcept {{\n\treturn ::{p}_buf_clone(buf);\n}}\n\n{drains}}} // namespace detail\n"
 		));
 		self.out.push_str(RUNTIME);
+		if api.payloads() {
+			self.out.push_str(&PAYLOAD.replace("RUST2_FFI_PREFIX", &p));
+		}
 		self.line(format!(
 			"\nnamespace detail {{\n\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n// Then its std ABI: the layout of what it shares with any other rust2 export's library.\ninline const bool std_abi = ::{p}_std_abi() == {upper}_STD_ABI ||\n\t(fail(\"{p}/rt.hpp and the library use different std ABIs\"), false);\n\n}} // namespace detail\n",
 			upper = p.to_uppercase()
@@ -764,9 +780,15 @@ impl<'a> Header<'a> {
 			let export = abi.export(function, owner.as_ref());
 			if let Some(abi::Future { handle, .. }) = &export.future {
 				let name = self.global(&self.name(handle));
-				self.line(format!(
-					"namespace detail {{\nstruct {name}_op;\n}}\nusing {name} = ::{ns}::future<detail::{name}_op>;"
-				));
+				// Of the output its input future produces, and whether that input may throw.
+				self.line(match function.ok == Type::Payload {
+					true => format!(
+						"namespace detail {{\ntemplate <class T, bool Throws>\nstruct {name}_op;\n}}\ntemplate <class T, bool Throws = false>\nusing {name} = ::{ns}::future<detail::{name}_op<T, Throws>>;"
+					),
+					false => format!(
+						"namespace detail {{\nstruct {name}_op;\n}}\nusing {name} = ::{ns}::future<detail::{name}_op>;"
+					),
+				});
 			}
 		}
 		self.line("");
@@ -1728,11 +1750,19 @@ impl<'a> Header<'a> {
 					.collect();
 				format!("{}({})", self.owned(&function.ok), lifted.join(", "))
 			}
+			// Unpacked below, with the tag of the module that made the call.
+			Type::Payload => String::new(),
 			ok => self.lift(&owned(ok), "c_out_"),
 		};
-		let ok = match function.err.is_some() {
-			true => format!("{output}::ok({ok})"),
-			false => ok,
+		let ok = match (function.err.is_some(), &function.ok) {
+			// A payload unpacks into its result, which a `void` one passes nothing.
+			(true, Type::Payload) => format!(
+				"{}::unpack<{}>(c_out_, f->tag, [](auto &&...v_) {{ return {output}::ok(::std::forward<decltype(v_)>(v_)...); }})",
+				self.d(),
+				self.payload
+			),
+			(true, _) => format!("{output}::ok({ok})"),
+			(false, _) => ok,
 		};
 		let err = function
 			.err
@@ -1811,7 +1841,34 @@ impl<'a> Header<'a> {
 			None => (&[][..], self.name(&export.call.name)),
 		};
 		crate::lock::function(&mut self.locked, function, &member);
+		// Each input future whose payload the call returns, by its template parameter, which
+		// each templated parameter takes in order: the first's output is what a returned
+		// payload holds. An input whose payload Rust only drops produces any type of its own.
+		let mut templated = 0;
+		let mut inputs = Vec::new();
+		for param in &function.params {
+			match &param.ty {
+				Type::PayloadFuture(true) => inputs.push(format!("F{templated}")),
+				Type::PayloadFuture(false) => {}
+				Type::Future | Type::Closure(_) => {}
+				Type::Ref(_, inner) if **inner == Type::Reader => {}
+				_ => continue,
+			}
+			templated += 1;
+		}
+		let throws: Vec<String> = inputs.iter().map(|f| format!("{d}::payload_throws<{f}>")).collect();
+		if let (Type::Payload, Some(first)) = (&function.ok, inputs.first()) {
+			self.payload = format!("{d}::payload_t<{first}>");
+		}
 		let ret = match &export.future {
+			Some(future) if function.ok == Type::Payload => {
+				format!(
+					"{}<{}, ({})>",
+					self.q(&future.handle),
+					self.payload,
+					throws.join(" || ")
+				)
+			}
 			Some(future) => self.q(&future.handle),
 			None => self.output(function),
 		};
@@ -1863,12 +1920,16 @@ impl<'a> Header<'a> {
 		});
 		for (param, name) in function.params.iter().zip(&names) {
 			let (_, c_ty) = c_params.next().expect("each parameter has its C one");
-			// Any future of nothing, such as a binding's `future` of `void`, moved in.
-			if let Type::Future = param.ty {
+			// Any future, such as a binding's `future`, moved in: of nothing, or of the
+			// payload a function generic over its output passes through.
+			if let Type::Future | Type::PayloadFuture(_) = param.ty {
 				let f = format!("F{}", templates.len());
 				params.push(format!("{f} {name}"));
 				let new = format!("new {f}(::std::move({name}))");
-				let wrap = format!("{d}::foreign_future");
+				let wrap = match param.ty {
+					Type::Future => format!("{d}::foreign_future"),
+					_ => format!("{d}::payload_future"),
+				};
 				throwing.push(args.len());
 				args.push(format!("{wrap}({new})"));
 				owned.push((args.len() - 1, f.clone(), new, Some(wrap)));
@@ -1968,8 +2029,30 @@ impl<'a> Header<'a> {
 		}
 		let call = format!("::{}({})", export.call.name, args.join(", "));
 		let mut body = prelude;
-		if let Some(abi::Future { handle, .. }) = &export.future {
-			body.push(format!("return {d}::access::wrap<{}>({call});", self.q(handle)));
+		// Rust may hand back the payload of any input it returns, so they hold one type.
+		if function.ok == Type::Payload {
+			for f in inputs.iter().skip(1) {
+				body.insert(
+					0,
+					format!(
+						"static_assert(::std::is_same_v<{d}::payload_t<{f}>, {}>, \"each input future produces one type, which Rust may hand back from any of them\");",
+						self.payload
+					),
+				);
+			}
+		}
+		if let Some(future) = &export.future {
+			match function.ok == Type::Payload {
+				// Tagged before the call, which may start work Rust cannot take back.
+				true => {
+					body.push(format!(
+						"auto c_tagged_ = {d}::tag_call<{}, ::{}>();",
+						self.payload, future.handle
+					));
+					body.push(format!("return {d}::access::wrap<{ret}>(c_tagged_.install({call}));"));
+				}
+				false => body.push(format!("return {d}::access::wrap<{ret}>({call});")),
+			}
 		} else {
 			let (declared, ok, err) = self.outs(function, &outs, &ret);
 			body.extend(declared);
@@ -2025,6 +2108,16 @@ impl<'a> Header<'a> {
 			if let Type::Future = param.ty {
 				text.push_str(&format!(
 					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it."
+				));
+			}
+			if let Type::PayloadFuture(true) = param.ty {
+				text.push_str(&format!(
+					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it. Its output, or the exception a poll threw, passes through Rust: rethrown by `get()`, `poll()`, or `co_await`, and passed to `then`'s error callback, which a `{name}` whose `poll` may throw needs."
+				));
+			}
+			if let Type::PayloadFuture(false) = param.ty {
+				text.push_str(&format!(
+					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it, with its output, or the exception a poll threw, unseen."
 				));
 			}
 			if let Type::Ref(_, inner) = &param.ty
@@ -2087,6 +2180,7 @@ impl<'a> Header<'a> {
 			prefixed(function.deprecated.as_deref()),
 			params.join(", ")
 		);
+		self.payload = "T".to_string();
 		(declaration, member)
 	}
 
@@ -2194,9 +2288,19 @@ impl<'a> Header<'a> {
 		let (declared, ok, err) = self.outs(function, &outs, &output);
 		let ok = match (&function.err, &function.ok) {
 			(None, Type::Unit) => "out.emplace();".to_string(),
+			// A payload of `void` emplaces nothing, which no argument expression can pass.
+			(None, Type::Payload) => format!(
+				"{}::unpack<{}>(c_out_, f->tag, [&](auto &&...v_) {{ out.emplace(::std::forward<decltype(v_)>(v_)...); }});",
+				self.d(),
+				self.payload
+			),
 			_ => format!("out.emplace({ok});"),
 		};
-		let mut args = vec!["f".to_string(), "w".to_string()];
+		let payload = function.ok == Type::Payload;
+		// A payload's future is Rust's beside the tag its payload is checked against.
+		// A moved-from future's is null, which Rust's poll refuses.
+		let f = if payload { "f ? f->f : nullptr" } else { "f" };
+		let mut args = vec![f.to_string(), "w".to_string()];
 		args.extend(outs.iter().map(|(name, _)| format!("&c_{name}_")));
 		// A poll on another thread than a future's that is not `Send` aborts, as C++ throws
 		// nothing.
@@ -2212,9 +2316,18 @@ impl<'a> Header<'a> {
 		}
 		cases.push("\t\tdefault:\n\t\t\tbreak;".to_string());
 		let declared: String = declared.iter().map(|d| format!("\t\t{d}\n")).collect();
+		// Of the output its input future produces, whose exception a poll rethrows.
+		let (template, throws, raw, freed) = match payload {
+			true => (
+				"template <class T, bool Throws>\n",
+				"\tstatic constexpr bool throws = Throws;\n",
+				format!("tagged<::{handle}>"),
+				format!("if (f) {{\n\t\t\t::{}(f->f);\n\t\t\tf->release(f);\n\t\t}}", free.name),
+			),
+			false => ("", "", format!("::{handle}"), format!("::{}(f);", free.name)),
+		};
 		self.line(format!(
-			"namespace detail {{\n\nstruct {name}_op {{\n\tusing raw = ::{handle};\n\tusing output = {output};\n\n\tstatic void free(raw *f) noexcept {{\n\t\t::{}(f);\n\t}}\n\n\tstatic void poll(raw *f, c_waker w, slot<output> &out) {{\n{declared}\t\tswitch (::{}({})) {{\n{}\n\t\t}}\n\t}}\n}};\n\n}} // namespace detail\n",
-			free.name,
+			"namespace detail {{\n\n{template}struct {name}_op {{\n\tusing raw = {raw};\n\tusing output = {output};\n{throws}\n\tstatic void free(raw *f) noexcept {{\n\t\t{freed}\n\t}}\n\n\tstatic void poll(raw *f, c_waker w, slot<output> &out) {{\n{declared}\t\tswitch (::{}({})) {{\n{}\n\t\t}}\n\t}}\n}};\n\n}} // namespace detail\n",
 			poll.name,
 			args.join(", "),
 			cases.join("\n")

@@ -846,6 +846,31 @@ async def foreign():
 
 	check(await api.after(ready(), 4) == 8 and ran == ["ready"], "Rust awaits a coroutine")
 
+	finished: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+	finished.set_result(None)
+	await api.within(0, finished)
+	now, past = api.Stamp.from_millis(2**64 - 1), api.Stamp.from_millis(1)
+	await api.within_at(now, past, finished)
+	pending: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+	try:
+		await api.within_at(now, past, pending)
+	except api.ErrorException.Overflow:
+		pass
+	else:
+		raise AssertionError("a pending future must lose at an expired deadline")
+	await asyncio.sleep(0)
+	check(pending.cancelled(), "the deadline cancels the supplied future")
+	untaken: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+	try:
+		await api.after(untaken, "not a u32")  # type: ignore[arg-type]
+	except TypeError:
+		pass
+	else:
+		raise AssertionError("a str is no u32")
+	await asyncio.sleep(0)
+	check(not untaken.cancelled(), "a call that fails before Rust takes a future leaves it alone")
+	untaken.cancel()
+
 	# Rust waits on a coroutine that waits, which wakes it once it ends.
 	gate = asyncio.get_running_loop().create_future()
 
