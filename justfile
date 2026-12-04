@@ -8,9 +8,6 @@ mod ts 'ts/justfile'
 # The C exporter, in the nightly workspace: `just ffi <recipe>`.
 mod ffi 'ffi/justfile'
 
-# The Go translator, in the nightly workspace: `just go <recipe>`.
-mod go 'go/justfile'
-
 # The model checker, its own workspace on moq's stable toolchain: `just kla <recipe>`.
 mod kla 'kla/justfile'
 
@@ -60,7 +57,6 @@ fix:
     cargo sort --no-format ffi/runtime/std
     just ts fix
     just ffi fix
-    just go fix
     just driver fix
     just kla fix
     just release fix

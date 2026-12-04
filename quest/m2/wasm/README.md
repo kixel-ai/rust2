@@ -91,9 +91,8 @@ Decided with the maintainer on 2026-11-16, on
   and Firefox nightly through `just ffi browsers`, in the bench shell that carries them.
   Rejected: both browsers in `just ffi test`.
 
-The gate sets no threshold, as the other benchmarks set none: rust2-go's "within 2x of
-cgo" was the maintainer's call from its report too. It compares every workload all routes
-run, the codec's today and the model's once it translates, so it need not wait on moq's
+The gate sets no threshold, as the other benchmarks set none. It compares every workload
+all routes run, the codec's today and the model's once it translates, so it need not wait on moq's
 [model rewrite](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-model-subset.md).
 
 Why this shape, from the audit's survey of 2026's tools:

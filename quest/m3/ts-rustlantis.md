@@ -10,7 +10,7 @@ filtered out. A report lists which MIR constructs the differential fixtures cove
 
 Decided with the maintainer on 2026-11-18, in the per-language audit: ✅ kept, in m3 under
 the gate rule (rejected: dropping it). It tests the control-flow structuring and temporary
-folding `driver/src/cfg.rs` shares with rust2-go, which `go/fixtures/order` guards by hand.
+folding in `driver/src/cfg.rs`.
 
 Public API: none.
 

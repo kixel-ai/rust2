@@ -9,10 +9,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "go", "ts", "lean"]
-# A shared input runs everything but go and lean, which only `just gate` and
-# their own diff select.
-SHARED = [m for m in EVERYTHING if m not in ("go", "lean")]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "ts", "lean"]
+# A shared input runs everything but lean, which only `just gate` and its own diff select.
+SHARED = [m for m in EVERYTHING if m != "lean"]
 
 
 class SelectTests(unittest.TestCase):
@@ -93,7 +92,6 @@ class SelectTests(unittest.TestCase):
             (["ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
-            (["go/src/lib.rs"], ["lint", "quest", "go"]),
             (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
@@ -133,28 +131,23 @@ class SelectTests(unittest.TestCase):
 
     def test_cargo_discovery_paths_select_the_nightly_workspace(self):
         # Cargo loads every member's manifest and looks for its targets and README.
-        for path, own in (
-            ("driver/pub/Cargo.toml", []),
-            ("ts/fixtures/lang/args/Cargo.toml", []),
-            ("go/fixtures/ints/Cargo.toml", ["go"]),
-        ):
+        for path in ("driver/pub/Cargo.toml", "ts/fixtures/lang/args/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
+                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
                 self.reset()
-        for path, own in (
-            ("driver/pub/src/lib.rs", []),
-            ("driver/pub/src/main.rs", []),
-            ("driver/pub/src/bin/tool.rs", []),
-            ("driver/pub/tests/audit.rs", []),
-            ("driver/pub/README.md", []),
-            ("ffi/tests/new.rs", []),
-            ("ts/fixtures/lang/args/src/lib.rs", []),
-            ("go/fixtures/ints/examples/main.rs", ["go"]),
+        for path in (
+            "driver/pub/src/lib.rs",
+            "driver/pub/src/main.rs",
+            "driver/pub/src/bin/tool.rs",
+            "driver/pub/tests/audit.rs",
+            "driver/pub/README.md",
+            "ffi/tests/new.rs",
+            "ts/fixtures/lang/args/src/lib.rs",
         ):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
+                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
                 self.reset()
 
     def test_a_standalone_workspace_beside_the_members_selects_only_its_module(self):
@@ -188,14 +181,8 @@ class SelectTests(unittest.TestCase):
     def test_an_implicit_member_selects_the_nightly_workspace(self):
         # Cargo makes a path dependency within the workspace a member, though the root
         # manifest never lists it.
-        for path, own in (
-            ("go/fixtures/items/dep/Cargo.toml", ["go"]),
-            ("ts/fixtures/crates/dep/Cargo.toml", []),
-        ):
-            with self.subTest(path=path):
-                self.change(path)
-                self.assertEqual(self.select(), sorted(["lint", "quest", "driver", "ffi", "ts"] + own, key=EVERYTHING.index))
-                self.reset()
+        self.change("ts/fixtures/crates/dep/Cargo.toml")
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
         # Cargo lists a directory the root manifest's members glob, as it finds new members.
@@ -254,10 +241,6 @@ class SelectTests(unittest.TestCase):
         self.change("kla/rust-toolchain.toml")
         self.assertEqual(self.select(), SHARED)
 
-    def test_a_go_diff_with_a_shared_input_still_selects_go(self):
-        self.change("go/src/lib.rs", "flake.nix")
-        self.assertEqual(self.select(), [m for m in EVERYTHING if m != "lean"])
-
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
             "bench/ffi/run.sh",
@@ -297,9 +280,6 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "release", "kla", "driver", "ffi", "ts"])
                 self.reset()
-        # The parked go's own still selects it.
-        self.change("go/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "release", "kla", "driver", "ffi", "go", "ts"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
@@ -345,7 +325,7 @@ class SelectTests(unittest.TestCase):
         # The diff is ignored: the named modules run, whatever changed.
         self.change("flake.nix")
         self.assertEqual(self.select("--only=ts,lint,ts"), ["lint", "ts"])
-        self.assertEqual(self.select("--only=go"), ["go"])
+        self.assertEqual(self.select("--only=lean"), ["lean"])
 
     def test_only_refuses_an_unknown_or_empty_module(self):
         for arg in ("--only=", "--only=lint,", "--only=lint,docs", "--only=lint ts"):
@@ -364,7 +344,7 @@ class SelectTests(unittest.TestCase):
 
     def test_base_changes_since_the_branch_do_not_count(self):
         branch = self.git("rev-parse", "HEAD")
-        self.commit("go/src/lower.rs")
+        self.commit("ffi/src/lib.rs")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.git("checkout", "-q", "-b", "work", branch)
         self.commit("ts/src/lower.rs")

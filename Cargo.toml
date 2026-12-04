@@ -8,8 +8,6 @@ members = [
     "driver/pub",
     "ffi",
     "ffi/fixtures/*",
-    "go",
-    "go/fixtures/*",
     "ts",
     "ts/fixtures/bind",
     "ts/fixtures/census",
