@@ -8695,8 +8695,8 @@ namespace Moq {
 		public static ClockInterval ClockIntervalAt(ClockInstant start, Duration period);
 		public static ValueTask ClockSleep(Duration duration, CancellationToken cancellationToken = default);
 		public static ValueTask ClockSleepUntil(ClockInstant at, CancellationToken cancellationToken = default);
-		public static ValueTask ClockTimeout(Duration duration, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask ClockTimeoutAt(ClockInstant deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput> ClockTimeout<TOutput>(Duration duration, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput> ClockTimeoutAt<TOutput>(ClockInstant deadline, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
 		public static Str PathEscape(Str content);
 		public static Str PathUnescape(Str segment);
 		public static Duration server_DEFAULT_TIMEOUT { get; }

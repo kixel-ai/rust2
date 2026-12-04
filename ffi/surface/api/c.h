@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xfb2c1f0841d39628ULL)
+#define API_CONTRACT ((uint64_t)0x2adf20fe8a7e1b4cULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -39,7 +39,7 @@ typedef struct api_payload_future {
 	void (*free)(void *data);
 	void *data;
 } api_payload_future;
-API_MUST_USE api_payload_future api_payload_future_of(std_foreign_future future);
+API_MUST_USE api_payload_future api_payload_future_from(std_foreign_future future);
 typedef struct api_Board api_Board;
 typedef struct api_Tab api_Tab;
 typedef struct api_Receipt api_Receipt;
