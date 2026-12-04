@@ -394,7 +394,8 @@ in the [generation benchmark](../bench/generation/README.md).
   decides are initialized, as an `Option<u32>` in it does, is copied out instead, leaving
   its handle as it was. A
   value that is not `Sync` is shared on one thread at a time, and held exclusively by a
-  future, which may be polled on any thread. A borrow Rust would refuse at compile time,
+  future, which may be polled on any thread. This also applies to every such lender of
+  a `Sync` view the future borrows. A borrow Rust would refuse at compile time,
   or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
   and frees each buffer the caller handed it, as a call that ran would:
   a function whose handles can fail a check takes a trailing `std_status *status`,

@@ -1833,6 +1833,62 @@ static int statuses(void) {
 	return failed;
 }
 
+typedef struct {
+	api_Meter_count_later_future *future;
+	uint64_t count;
+	std_poll poll;
+} polled_meter;
+
+static void *poll_meter(void *data) {
+	polled_meter *meter = data;
+	meter->poll = api_Meter_count_later_poll(meter->future, (std_waker){0}, &meter->count);
+	return NULL;
+}
+
+static void *cancel_meter(void *data) {
+	api_Meter_count_later_future_free(data);
+	return NULL;
+}
+
+static void lent_future(void) {
+	std_status status = 0;
+	api_Tallies *root = api_Tallies_new();
+	api_Meters *middle = api_Tallies_meters(root, &status);
+	assert(middle && status == 0);
+	api_Meter *view = api_Meters_first(middle, &status);
+	assert(view && status == 0);
+	assert(api_Meter_add(view, 7, &status) == 7 && status == 0);
+
+	for (int cancel = 0; cancel < 2; cancel++) {
+		polled_meter meter = {.future = api_Meter_count_later(view, &status)};
+		assert(meter.future && status == 0);
+		pthread_t worker;
+		assert(pthread_create(&worker, NULL, poll_meter, &meter) == 0);
+		assert(pthread_join(worker, NULL) == 0);
+		assert(meter.poll == STD_POLL_PENDING);
+		assert(!api_Tallies_first(root, &status) && status == STD_STATUS_EXCLUSIVE);
+		status = 0;
+
+		if (cancel) {
+			assert(pthread_create(&worker, NULL, cancel_meter, meter.future) == 0);
+			assert(pthread_join(worker, NULL) == 0);
+		} else {
+			poll_meter(&meter);
+			assert(meter.poll == STD_POLL_PENDING);
+			assert(pthread_create(&worker, NULL, poll_meter, &meter) == 0);
+			assert(pthread_join(worker, NULL) == 0);
+			assert(meter.poll == STD_POLL_READY && meter.count == 7);
+		}
+		assert(api_Meter_count(view, &status) == 7 && status == 0);
+		if (!cancel) {
+			api_Meter_count_later_future_free(meter.future);
+		}
+	}
+	api_Meter_free(view);
+	api_Meters_free(middle);
+	api_Tallies_free(root);
+}
+
 static int broken(const char *which) {
 #ifdef __linux__
 	/* Non-dumpable, the expected abort writes no core and never starts the host's crash
@@ -1846,6 +1902,7 @@ static int broken(const char *which) {
 		return statuses();
 	}
 	if (strcmp(which, "threads") == 0) {
+		lent_future();
 		return not_send();
 	}
 	if (strcmp(which, "orphan") == 0) {

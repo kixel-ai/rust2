@@ -697,6 +697,12 @@ impl Meter {
 		self.0.load(std::sync::atomic::Ordering::Relaxed)
 	}
 
+	/// Reads the count after yielding.
+	pub async fn count_later(&self) -> u64 {
+		yielded(0).await;
+		self.count()
+	}
+
 	/// Zeroes the count: through `&mut self`, which a lent handle refuses.
 	pub fn reset(&mut self) {
 		*self.0.get_mut() = 0;
@@ -2678,6 +2684,7 @@ impl Tally {
 #[derive(Default)]
 pub struct Tallies {
 	first: Tally,
+	meters: Meters,
 }
 
 impl Tallies {
@@ -2688,6 +2695,11 @@ impl Tallies {
 	/// The first tally, lent, as [`Meters::first`] lends its meter.
 	pub fn first(&self) -> &Tally {
 		&self.first
+	}
+
+	/// Lends meters whose own views can be used by a `Send` future.
+	pub fn meters(&self) -> &Meters {
+		&self.meters
 	}
 }
 
