@@ -971,12 +971,16 @@ def files(export):
         ("kotlin", "kotlin/*.kt", "kotlin.kt", lambda t: indented(t, "kotlin"), "// {}"),
         ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
         ("dart", "dart/lib/*.dart", "dart.dart", lambda t: braced(t, "dart"), "// {}"),
-        ("python", "python/*.py", "python.pyi", python_stub, "# {}"),
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
         sources = sorted(export.glob(glob))
         if sources:
             surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(sources, outline, label)
+    # rust2_std's module, which every export's imports, last, by its path.
+    python = sorted(export.glob("python/*.py")) + sorted(export.glob("python/rust2_std/*.py"))
+    if python:
+        surfaces["python.pyi"] = lambda: joined(python, python_stub, "# {}",
+                                                lambda source: source.relative_to(export / "python").as_posix())
     if (export / "go" / "go.mod").exists():
         surfaces["go.txt"] = lambda: go_doc(export / "go")
     if (export / "web").is_dir():
