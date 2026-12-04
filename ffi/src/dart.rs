@@ -539,6 +539,8 @@ const RESERVED: &[&str] = &[
 	"switch", "this", "throw", "true", "try", "var", "void", "while", "with", "yield",
 	// The core types the binding names unqualified, which a member of the class would hide.
 	"bool", "double", "dynamic", "int", "num",
+	// rust2-std's import prefix, which a member or parameter would hide.
+	"std",
 ];
 
 const BUILT_IN: &[&str] = &[
@@ -4032,6 +4034,14 @@ mod tests {
 			);
 		}
 		assert_eq!(counts[&("Foo", "_")], 2);
+	}
+
+	/// A member or parameter named `std` takes a `_`, so it hides no call through rust2-std's
+	/// import prefix.
+	#[test]
+	fn names_hide_no_std_prefix() {
+		assert_eq!(super::param_name("std"), "std_");
+		assert_eq!(super::field_name("std"), "std_");
 	}
 
 	/// A binding takes rust2-std's Dart package from the checkout's version through the std ABI's line.

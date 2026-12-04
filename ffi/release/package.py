@@ -3226,11 +3226,13 @@ def consume_flutter(package, libs, lib, check, native, device):
         app = work / "consumer"
         run("flutter", "create", "--platforms", "android", "--empty", "--project-name", "consumer", "--org", "dev.rust2",
             app, capture_output=True)
+        # The Dart std package as this checkout makes it, in place of pub.dev's, which may not
+        # host it yet: written first, as adding the package resolves at once.
+        std = json.dumps(std_dart(work / "std").resolve().as_posix())
+        (app / "pubspec_overrides.yaml").write_text(f"dependency_overrides:\n  {STD_DART}:\n    path: {std}\n",
+                                                    encoding="utf-8")
         run("flutter", "pub", "add", lib, "--path", local_package(package, work / "package", served.url), cwd=app,
             capture_output=True)
-        # The Dart std package as this checkout makes it, in place of pub.dev's.
-        std = json.dumps({"path": std_dart(work / "std").resolve().as_posix()})
-        run("flutter", "pub", "add", f"override:{STD_DART}:{std}", cwd=app, capture_output=True)
         dart_check(lib, check, app / "lib")
         (app / "lib" / "main.dart").write_text(FLUTTER_MAIN, encoding="utf-8")
         run("flutter", "build", "apk", "--debug", "--target-platform", FLUTTER_TARGETS[abi], cwd=app)

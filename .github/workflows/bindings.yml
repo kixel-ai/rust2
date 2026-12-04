@@ -1399,13 +1399,17 @@ jobs:
           python3 -I ../rust2/ffi/release/package.py pub --manifest-path "$MANIFEST" --export "../builds/$NAME-build-linux-x64/export" --libs ../pub/libs --url "$URL" --changes ../release/changes.md --privacy ../privacy --out ../pub/package
           python3 -I ../rust2/ffi/release/package.py sizes --title "pub.dev package" ../pub/package >> "$GITHUB_STEP_SUMMARY"
       # Each in a copy, as resolving writes into the package, taking rust2_std as rust2's
-      # checkout makes it, which pub.dev may not host yet.
+      # checkout makes it, which pub.dev may not host yet. A tagged release's dry run takes
+      # pub.dev's, as its publish will: fail here rather than publish to other registries while
+      # std-pub.yml's publish is queued or failed.
       - name: Check
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           python3 -I rust2/ffi/release/package.py std --out std > /dev/null
           printf 'dependency_overrides:\n  rust2_std:\n    path: %s\n' "$PWD/std/dart/rust2_std" > overrides.yaml
           cp -R pub/package publish
-          cp overrides.yaml publish/pubspec_overrides.yaml
+          if [[ -z "$TAG" ]]; then cp overrides.yaml publish/pubspec_overrides.yaml; fi
           (cd publish && dart pub publish --dry-run)
           cp -R pub/package lint
           cp overrides.yaml lint/pubspec_overrides.yaml
