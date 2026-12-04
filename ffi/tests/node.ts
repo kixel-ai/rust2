@@ -296,6 +296,8 @@ async function main(): Promise<void> {
 			return check.bounds();
 		case "checks":
 			return check.checks();
+		case "payloads":
+			return check.payloads();
 		default:
 			return check.broken(which);
 	}

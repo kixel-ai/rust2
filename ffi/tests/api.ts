@@ -732,6 +732,51 @@ export async function futures(): Promise<void> {
 	print("futures ok");
 }
 
+/**
+ * What `within` and its kin make of promises of several outputs: each line that
+ * `fixtures/api/examples/payloads.rs` prints natively but its drops, which a promise has no
+ * hook for. A promise settles no sooner than a microtask after the call, which polls twice by
+ * then, so a deadline of no pending poll stands for the native one a future outlasts, and one
+ * of three for each the native future meets.
+ */
+export async function payloads(): Promise<void> {
+	const timeout = (error: Error_.Error_) => {
+		check(error.tag === "Overflow", "within fails only by its deadline");
+		return "timeout";
+	};
+	const value = await api.within(3, Promise.resolve(7));
+	print(value.ok ? `value ok ${value.value}` : `value ${timeout(value.error)}`);
+	const late = await api.within(0, new Promise<number>(() => {}));
+	print(late.ok ? `late ok ${late.value}` : `late ${timeout(late.error)}`);
+	const moved = { text: "moved" };
+	const text = await api.within(3, Promise.resolve(moved));
+	// The value Rust hands back is the very one the promise resolved to.
+	check(text.ok && text.value === moved, "a payload is its promise's own value");
+	print(text.ok ? `text ok ${text.value.text}` : `text ${timeout(text.error)}`);
+	const unit = await api.within(3, Promise.resolve());
+	print(unit.ok ? "unit ok" : `unit ${timeout(unit.error)}`);
+	print(`awaited ok ${await api.awaited(Promise.resolve(9))}`);
+	await api.awaited(Promise.resolve());
+	print("awaited unit ok");
+	print(`nested ok ${await api.awaited(api.awaited(Promise.resolve(4)))}`);
+	print(`sent ok ${await api.awaitedSend(Promise.resolve(6))}`);
+	print(`both ok ${await api.both(Promise.resolve("dropped"), Promise.resolve(5))}`);
+	// A rejection is its promise's own reason, apart from the deadline's `Err`, as a C++
+	// input's exception reaches `then`'s error callback.
+	for (const name of ["failed", "got"]) {
+		const boom = new Error("boom");
+		try {
+			const got = await api.within(3, Promise.reject<number>(boom));
+			print(got.ok ? `${name} ok ${got.value}` : `${name} ${timeout(got.error)}`);
+		} catch (e) {
+			check(e === boom, "a payload's rejection is its promise's own reason");
+			print(`${name} error ${(e as Error).message}`);
+		}
+	}
+	// A rejection of an input whose output Rust drops is dropped with it.
+	check((await api.both(Promise.reject(new Error("dropped")), Promise.resolve(1))) === 1, "a dropped payload's rejection");
+}
+
 /** The garbage collector: a global one, as Hermes and a browser with V8's flag have, Bun's
  * own, else V8's, which a flag exposes. */
 let gc: (() => void) | undefined;
@@ -1657,6 +1702,8 @@ async function main(): Promise<void> {
 			return grown();
 		case "checks":
 			return checks();
+		case "payloads":
+			return payloads();
 		default:
 			return broken(which);
 	}
