@@ -1774,6 +1774,7 @@ pub fn waker_iterator<'a>(cx: &std::task::Context<'a>) -> impl Iterator<Item = u
 	})
 }
 
+#[derive(Default)]
 pub struct LocalIterSource {
 	count: std::cell::Cell<u32>,
 	outer: SharedIterOuter,
@@ -1797,6 +1798,7 @@ pub fn from_optional_local(source: Option<&LocalIterSource>) -> impl Iterator<It
 	source.into_iter().map(|source| source.count.get())
 }
 
+#[derive(Default)]
 pub struct SharedIterOuter(SharedIterView);
 
 impl SharedIterOuter {
@@ -1805,6 +1807,7 @@ impl SharedIterOuter {
 	}
 }
 
+#[derive(Default)]
 pub struct SharedIterView(u32);
 
 impl SharedIterView {
@@ -1813,6 +1816,7 @@ impl SharedIterView {
 	}
 }
 
+#[derive(Default)]
 pub struct NamedCursor(u32);
 
 impl NamedCursor {
