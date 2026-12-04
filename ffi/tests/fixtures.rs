@@ -5540,28 +5540,32 @@ fn go_module() {
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
 	vet(&own.join("go"));
 
-	// One in the export's own form, as the release builder writes it or an earlier export with
-	// another std version did, takes this checkout's std requirement.
+	// One in the export's own form, as the release builder writes it, takes this checkout's std
+	// requirement, but keeps a newer patch on its line, as a caller's pin of a fix; one requiring
+	// any other version is a caller's, kept as it is.
 	let versions: BTreeMap<String, String> =
 		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
-	let required = format!("\nrequire {} v{}\n", go_std_module(), versions["go"]);
-	for (name, seed) in [
-		("bare", "module example.com/bare\n\ngo 1.24\n".to_string()),
-		(
-			"older",
-			format!(
-				"module example.com/older\n\ngo 1.24\n\nrequire {} v0.0.1\n",
-				go_std_module()
-			),
-		),
+	let std = go_std_module();
+	let (abi, _) = versions["go"].strip_prefix("0.").unwrap().split_once('.').unwrap();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} v{}\n",
+		versions["go"]
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v0.{abi}.999\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	for (name, seed, want) in [
+		("bare", "module example.com/bare\n\ngo 1.24\n", ours.as_str()),
+		("newer", newer.as_str(), newer.as_str()),
+		("other", other.as_str(), other.as_str()),
 	] {
 		let out = module.join(name);
 		let at = module.join(format!("{name}.mod"));
-		step::write(&at, &seed);
+		step::write(&at, seed);
 		fresh_export(&out, Some(&at));
 		assert_eq!(
 			std::fs::read_to_string(out.join("go").join("go.mod")).unwrap(),
-			format!("module example.com/{name}\n\ngo 1.24\n{required}")
+			want,
+			"{name}"
 		);
 	}
 }

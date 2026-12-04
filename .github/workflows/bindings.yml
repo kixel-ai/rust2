@@ -1055,9 +1055,10 @@ jobs:
         with:
           go-version: stable
           cache: false
-      # A tagged release's module requires rust2-std's Go module from its rust2 checkout's
-      # version to the next ABI's, which std.yml tags from rust2's main: fail here rather than
-      # publish one no go command can resolve while that tag is queued or failed.
+      # A tagged release's module requires rust2-std's Go module at exactly its rust2
+      # checkout's version, which std.yml tags from rust2's main, as Go reads a required
+      # version's go.mod even where it selects a newer one: fail here rather than publish one no
+      # go command can resolve while that tag is queued or failed.
       - name: Std package
         if: inputs.tag != ''
         env:

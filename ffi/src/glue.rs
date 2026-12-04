@@ -1310,18 +1310,24 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	if own.is_file() {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
-		// go command to read, and takes this checkout's std requirement in place of any other.
+		// go command to read, and requires at least this checkout's std version: a newer patch
+		// on its ABI's line stays, as a caller's pin of a fix.
 		let requires = format!("\nrequire {} ", crate::go::std_module());
+		let mut require = require;
 		let bare = match text.split_once(&requires) {
 			None => Some(text.as_str()),
-			Some((head, version))
-				if version
-					.strip_suffix('\n')
-					.is_some_and(|v| !v.is_empty() && !v.contains(char::is_whitespace)) =>
-			{
-				Some(head)
+			Some((head, version)) => {
+				let patch = |version: &str| {
+					let rest = version.strip_prefix(&format!("v0.{STD_ABI}."))?;
+					rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
+				};
+				let theirs = version.strip_suffix('\n').and_then(patch);
+				let ours = patch(&crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
+				if theirs.is_some_and(|theirs| theirs > ours) {
+					require = format!("{requires}{}", version);
+				}
+				theirs.map(|_| head)
 			}
-			Some(_) => None,
 		};
 		let plain = (bare.and_then(|bare| bare.strip_prefix("module ")))
 			.and_then(|rest| rest.strip_suffix("\n\ngo 1.24\n"))

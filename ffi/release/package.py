@@ -2699,12 +2699,16 @@ def go_modules(info, export, libs, out):
     # Each archive module is a direct dependency, released at the binding's version, and so is
     # rust2-std's, from this checkout's version, which std.yml tagged first.
     mod = files["go.mod"].decode()
-    # The export brings a go.mod in its own form to its checkout's requirement, which the
-    # block below states instead.
-    mod = mod.replace(f"\nrequire {STD_GO} v{std_version('go')}\n", "\n")
+    # The export brings a go.mod in its own form to at least its checkout's requirement, which
+    # the block below states instead, keeping a newer patch a caller pinned.
+    abi, patch = std_parts("go", std_version("go"))
+    pinned = re.search(rf"\nrequire {re.escape(STD_GO)} v0\.{abi}\.(0|[1-9][0-9]*)\n", mod)
+    if pinned:
+        mod = mod.replace(pinned[0], "\n")
+        patch = max(patch, int(pinned[1]))
     if STD_GO in mod:
         raise SystemExit(f"the export's go.mod names {STD_GO} other than as this checkout's export writes it")
-    requires.append(f"\t{STD_GO} v{std_version('go')}\n")
+    requires.append(f"\t{STD_GO} v0.{abi}.{patch}\n")
     files["go.mod"] = (mod.rstrip() + "\n\nrequire (\n" + "".join(requires) + ")\n").encode()
     return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 
