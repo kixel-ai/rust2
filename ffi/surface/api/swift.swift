@@ -1787,14 +1787,14 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func halved(_ n: Swift.UInt32) async throws -> Swift.UInt32?
 @inlinable nonisolated(nonsending) public func yielded(_ value: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func after(_ first: @escaping @Sendable () async -> Void, _ value: Swift.UInt32) async throws -> Swift.UInt32
-@inlinable nonisolated(nonsending) public func awaited(_ future: @escaping @Sendable () async -> Void) async throws
-@inlinable nonisolated(nonsending) public func awaitedSend(_ future: @escaping @Sendable () async -> Void) async throws
-@inlinable nonisolated(nonsending) public func started(_ future: @escaping @Sendable () async -> Void) async throws
+@inlinable nonisolated(nonsending) public func awaited<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
+@inlinable nonisolated(nonsending) public func awaitedSend<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
+@inlinable nonisolated(nonsending) public func started<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func starts() -> Swift.UInt32
-@inlinable nonisolated(nonsending) public func both(_ first: @escaping @Sendable () async -> Void, _ second: @escaping @Sendable () async -> Void) async throws
+@inlinable nonisolated(nonsending) public func both<T: Sendable>(_ first: @escaping @Sendable () async throws -> any Sendable, _ second: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable nonisolated(nonsending) public func consume(_ future: @escaping @Sendable () async -> Void) async throws -> Swift.UInt32
-@inlinable nonisolated(nonsending) public func within(_ polls: Swift.UInt32, _ future: @escaping @Sendable () async -> Void) async throws
-@inlinable nonisolated(nonsending) public func withinAt(_ now: Stamp, _ deadline: Stamp, _ future: @escaping @Sendable () async -> Void) async throws
+@inlinable nonisolated(nonsending) public func within<T: Sendable>(_ polls: Swift.UInt32, _ future: @escaping @Sendable () async throws -> T) async throws -> T
+@inlinable nonisolated(nonsending) public func withinAt<T: Sendable>(_ now: Stamp, _ deadline: Stamp, _ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func past(_ at: Stamp, _ deadline: Stamp) throws -> Stamp
 @inlinable public func odd(_ n: Swift.UInt32) throws -> Swift.UInt32
 @inlinable public func momentAt(_ ticks: Swift.UInt64, _ rate: Swift.UInt64) throws -> Moment

@@ -1376,7 +1376,13 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
 - A **future Swift implements** is an `@escaping @Sendable () async -> Void`, which Rust's
   first poll runs as a task of its own. Rust dropping it cancels the task, and one dropped
   before it starts never runs. A poll lent one, such as `Waiter.pollFuture`, is a static
-  `async throws` function whose future owns it.
+  `async throws` function whose future owns it. Where a type parameter leaves the future's
+  output free, as `within`'s, it is an `@escaping @Sendable () async throws -> T` and the
+  function is generic over `T: Sendable`: the payload holds its value, or the error it
+  threw, under a tag of the module's own, and the call returns that value or throws that
+  error again where Rust hands it back. A payload of another module or type traps before
+  its data is read. An input whose output Rust only drops, as `both`'s first, returns
+  `any Sendable`.
 - A **waker** is a `@Sendable () -> Void`, which Rust may call from any thread. One Rust
   returns wakes through Rust and drops once Swift releases it.
 - **The contract** is checked once, at the first call into the library: a Swift file and a

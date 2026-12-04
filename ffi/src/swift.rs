@@ -69,12 +69,16 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		fresh: 0,
 		on: On::ALL,
 		docc: HashMap::new(),
+		payload: String::new(),
 	};
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
 	}
 	g.locked = crate::lock::types(abi, &g.classes);
 	g.write();
+	if abi.api.payloads() {
+		g.natives.push_str(&PAYLOADS.replace("{p}", &abi.prefix));
+	}
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
@@ -174,6 +178,74 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		atomics,
 	})
 }
+
+/// `Native`'s payloads, `{p}` its prefix, for an export with a function generic over its
+/// input future's output: a Swift future's value, or what it threw, boxed as the payload
+/// Rust holds and may hand back, under a tag of this module's own.
+const PAYLOADS: &str = r#"	typealias CPayload = {p}_payload
+	typealias CPayloadFuture = {p}_payload_future
+
+	/// What tells a payload this module made from any other's before its data is read: an
+	/// address only it holds.
+	nonisolated(unsafe) static let payloadTag = UnsafeRawPointer(UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1))
+
+	/// What a payload's data holds: a Swift future's outcome, of any output.
+	class Kept: @unchecked Sendable {
+		@usableFromInline init() {}
+	}
+
+	/// A Swift future's value, or what it threw: written by its task before the future reads
+	/// as done, and read once Rust hands its payload back.
+	final class KeptOf<T>: Kept, @unchecked Sendable {
+		var outcome: Result<T, any Swift.Error>?
+
+		@usableFromInline override init() {}
+	}
+
+	/// `body` as the future of a payload Rust polls, run as `future` runs it: once it returns
+	/// or throws, its poll writes the payload holding that, which Rust releases, from any
+	/// thread, unless it hands it back.
+	static func payloadFuture<T: Sendable>(_ body: @escaping @Sendable () async throws -> T) -> CPayloadFuture {
+		let kept = KeptOf<T>()
+		let pollable = Pollable {
+			do {
+				kept.outcome = .success(try await body())
+			} catch {
+				kept.outcome = .failure(error)
+			}
+		}
+		return CPayloadFuture(
+			poll: { data, waker, out in
+				let (pollable, kept) = Native.Box<(Native.Pollable, Native.Kept)>.unbox(data)
+				guard pollable.poll(waker) else { return false }
+				out!.pointee = CPayload(
+					data: Unmanaged.passRetained(kept).toOpaque(),
+					free: { data in Unmanaged<Native.Kept>.fromOpaque(data!).release() },
+					tag: Native.payloadTag)
+				return true
+			},
+			free: { data in
+				Native.Box<(Native.Pollable, Native.Kept)>.unbox(data).0.cancel()
+				Native.Box<(Native.Pollable, Native.Kept)>.release(data)
+			},
+			data: Box.give((pollable, kept as Kept)))
+	}
+
+	/// The value of the payload `raw` Rust handed back, which this module made of a future of
+	/// `T`, or what that future threw, thrown again. Any other payload traps before its data
+	/// is read.
+	static func payload<T>(_ raw: CPayload) throws -> T {
+		guard raw.tag == payloadTag, let data = raw.data else {
+			fatalError("\(file): a payload Rust handed back is not one Swift made")
+		}
+		let kept = Unmanaged<Kept>.fromOpaque(data).takeRetainedValue()
+		guard let outcome = (kept as? KeptOf<T>)?.outcome else {
+			fatalError("\(file): a payload Rust handed back is not of its input's type")
+		}
+		return try outcome.get()
+	}
+
+"#;
 
 /// The standard library's names the runtime and the generated code use unqualified, which
 /// an exported type or function would shadow, and `Swift`, which qualifies the rest. A
@@ -287,6 +359,9 @@ struct Gen<'a> {
 	fresh: usize,
 	/// The targets of the item being written, whose calls check theirs.
 	on: On,
+	/// The type parameter of the function being written that its input futures' outputs
+	/// share, which [`Type::Payload`] names.
+	payload: String,
 }
 
 impl<'a> Gen<'a> {
@@ -407,9 +482,9 @@ impl<'a> Gen<'a> {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
-			// A payload crosses Swift as nothing: Swift passes futures of nothing, whose payload is
-			// empty.
-			Type::Unit | Type::Payload => "Void".to_string(),
+			Type::Unit => "Void".to_string(),
+			// What the function's input futures produce, its type parameter.
+			Type::Payload => self.payload.clone(),
 			Type::Bool => "Swift.Bool".to_string(),
 			Type::Int(int) => sw_int(*int).to_string(),
 			Type::NonZero(int) => format!("NonZero<{}>", sw_int(*int)),
@@ -431,7 +506,11 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("[{}]", self.sw(inner)),
 			Type::Waker => "@Sendable () -> Void".to_string(),
 			Type::Reader => "some SeekableReader".to_string(),
-			Type::Future | Type::PayloadFuture(_) => "@Sendable () async -> Void".to_string(),
+			Type::Future => "@Sendable () async -> Void".to_string(),
+			// A future whose output, or what it threw, Rust holds and may hand back, so it
+			// crosses tasks.
+			Type::PayloadFuture(true) => format!("@Sendable () async throws -> {}", self.payload),
+			Type::PayloadFuture(false) => "@Sendable () async throws -> any Sendable".to_string(),
 			Type::Option(inner) => format!("{}?", self.sw(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.sw(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
@@ -559,7 +638,7 @@ impl<'a> Gen<'a> {
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => format!("{e}._lower()"),
 			Type::Waker => format!("Native.waker({e})"),
 			Type::Future => format!("Native.future({e})"),
-			Type::PayloadFuture(_) => format!("{}(Native.future({e}))", abi.rt("payload_future_of")),
+			Type::PayloadFuture(_) => format!("Native.payloadFuture({e})"),
 			// A block is copied whole into the arena.
 			Type::List(_, inner) if ty.block().is_some() => {
 				format!("Native.vec(a_.block({e}), {}.init(ptr:len:owner:))", abi.list(inner))
@@ -651,6 +730,9 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			// What an input future produced, which Rust handed back: its value, or its error
+			// thrown again.
+			Type::Payload => format!("try Native.payload({e})"),
 			Type::Str | Type::String => format!("Native.string({e})"),
 			Type::Path | Type::PathBuf => format!("Native.path({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("Native.bytes({e})"),
@@ -1763,10 +1845,8 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(format!("Native.future({e})"));
 				arg.gives = true;
 			}
-			// A future of nothing, as the empty payload's future.
 			(Type::PayloadFuture(_), _) => {
-				arg.exprs
-					.push(format!("{}(Native.future({e}))", abi.rt("payload_future_of")));
+				arg.exprs.push(format!("Native.payloadFuture({e})"));
 				arg.gives = true;
 			}
 			// A span is a view of Swift's memory, which Rust borrows in place.
@@ -2075,6 +2155,16 @@ impl<'a> Gen<'a> {
 		let c_name = export.call.name.clone();
 		let (_, _, is_static, var) = self.declared(function, owner, owner_ty, &export);
 		let mut member = member.to_string();
+		// The type parameter the outputs of its input futures share, named apart from every
+		// exported type, which it would shadow.
+		self.payload = "T".to_string();
+		while self.classes.values().any(|c| *c == self.payload) {
+			self.payload.push('_');
+		}
+		let generics = match function.params.iter().any(|p| p.ty == Type::PayloadFuture(true)) {
+			true => format!("<{}: Sendable>", self.payload),
+			false => String::new(),
+		};
 
 		let receiver = function.receiver.filter(|_| owner.is_some());
 		let object = matches!(owner, Some(Ty::Handle { .. })) && receiver.is_some();
@@ -2241,10 +2331,8 @@ impl<'a> Gen<'a> {
 		let exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
 
 		// A tuple of one returned whole is its element, written through its one out pointer.
-		// The empty payload of a future of nothing Swift passed returns nothing.
 		let ok = match &function.ok {
 			Type::Tuple(elements) if elements.len() == 1 => strip_refs(&elements[0]),
-			Type::Payload => Type::Unit,
 			ok => strip_refs(ok),
 		};
 		let err = function.err.as_ref().map(strip_refs);
@@ -2451,7 +2539,8 @@ impl<'a> Gen<'a> {
 					Type::Unit => "Void".to_string(),
 					_ => self.sw(&ok),
 				};
-				let tr = match err.is_some() || status {
+				// A payload handed back may rethrow what its input threw.
+				let tr = match err.is_some() || status || ok == Type::Payload {
 					true => "try ",
 					false => "",
 				};
@@ -2492,6 +2581,12 @@ impl<'a> Gen<'a> {
 						unquote(name)
 					));
 				}
+			}
+			if param.ty == Type::PayloadFuture(true) {
+				text.push_str(&format!(
+					"\n\nWhere Rust hands back what `{}` produced, the call returns its value, or throws what it threw.",
+					unquote(name)
+				));
 			}
 		}
 		if function.future {
@@ -2541,7 +2636,7 @@ impl<'a> Gen<'a> {
 		let head = match var {
 			true => format!("public {stat}var {member}{}", ret.replacen(" -> ", ": ", 1)),
 			false => format!(
-				"{isolation}public {stat}{mutation}func {member}({}){effects}{ret}",
+				"{isolation}public {stat}{mutation}func {member}{generics}({}){effects}{ret}",
 				params.join(", ")
 			),
 		};
