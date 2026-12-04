@@ -158,11 +158,6 @@ jobs:
         shell: bash
 
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - name: Symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -311,7 +306,7 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
-        run: cat ffi/target/tmp/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # The api fixture's web test in headless Chromium, Firefox, and WebKit, which only the bench shell
   # carries: a job of its own, so a browser's failure hides no other result.
@@ -369,11 +364,6 @@ jobs:
         shell: bash
 
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - name: Symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

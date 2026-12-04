@@ -7,6 +7,17 @@ use std::path::{Path, PathBuf};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
+// Mounted rather than depended on: rust2-std is its own workspace on stable, which a path
+// dependency inside this one would pull in as a member.
+#[path = "../runtime/std/lib.rs"]
+#[allow(dead_code, unused_imports, reason = "the test reads its ABI's values alone")]
+#[allow(
+	clippy::all,
+	unexpected_cfgs,
+	reason = "the runtime is linted, and its features declared, as the glue's crate"
+)]
+mod rust2_std;
+
 fn runtime() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("std")
 }

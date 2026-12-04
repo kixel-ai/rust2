@@ -59,6 +59,13 @@ class Check(unittest.TestCase):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.assertEqual(std.check(), "published")
 
+    def test_lockfile_and_build_output_are_not_contents(self):
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        (std.CRATE / "Cargo.lock").write_bytes(b"# resolved here\n")
+        (std.CRATE / "target" / "debug").mkdir(parents=True)
+        (std.CRATE / "target" / "debug" / "out").write_bytes(b"built\n")
+        self.assertEqual(std.check(), "published")
+
     def test_changed_contents_need_a_version(self):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.write("0.1.0", lib=b"// changed\n")

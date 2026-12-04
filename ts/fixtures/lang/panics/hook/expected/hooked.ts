@@ -43,7 +43,7 @@ export function record(info: rs.PanicHookInfo): void {
 	} else {
 		kind = rs.stringFrom("&str");
 	}
-	const at: rs.Location = rs.optionUnwrap(info.location, undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 42, col: 30 });
+	const at: rs.Location = rs.optionUnwrap(info.location, undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 42, col: 30 });
 	const _52: rs.String = rs.strReplace(rs.fmtToString((f: rs.Formatter) => rs.fmtPanicHookInfoDisplay(info, f)).v, at.file, stdNamed(at.file).v, true);
 	const _62: string | undefined = info.text;
 	const _64: rs.String = stdNamed(at.file);
@@ -99,100 +99,100 @@ export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	const n: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
 	hook();
 	const v: rs.ByteVec = rs.byteVecFrom(Uint8Array.of(n, n));
-	const _10: rs.u8 = rs.u8Rem(kind, 38, { file: "fixtures/lang/panics/src/hooked.rs", line: 87, col: 11 });
+	const _10: rs.u8 = rs.u8Rem(kind, 38, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 87, col: 11 });
 	if (_10 === 0) {
-		rs.panicFmt(["literal"], { file: "fixtures/lang/panics/src/hooked.rs", line: 88, col: 14 });
+		rs.panicFmt(["literal"], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 88, col: 14 });
 	} else if (_10 === 1) {
-		rs.panicFmt(["formatted ", (f: rs.Formatter) => rs.u8Display(n, f)], { file: "fixtures/lang/panics/src/hooked.rs", line: 89, col: 14 });
+		rs.panicFmt(["formatted ", (f: rs.Formatter) => rs.u8Display(n, f)], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 89, col: 14 });
 	} else if (_10 === 2) {
-		rs.byteVecPush(out, v.data[rs.idx(v, rs.usizeAdd(n as rs.usize, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 90, col: 25 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 90, col: 24 })]);
+		rs.byteVecPush(out, v.data[rs.idx(v, rs.usizeAdd(n as rs.usize, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 90, col: 25 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 90, col: 24 })]);
 	} else if (_10 === 3) {
-		rs.byteVecPush(out, rs.u8Add(rs.max(n, 200), rs.max(n, 100), { file: "fixtures/lang/panics/src/hooked.rs", line: 91, col: 23 }));
+		rs.byteVecPush(out, rs.u8Add(rs.max(n, 200), rs.max(n, 100), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 91, col: 23 }));
 	} else if (_10 === 4) {
 		rs.byteVecPush(out, rs.optionUnwrap(filter$0hq86nl(n, (_24: rs.u8): boolean => {
 			return false;
-		}), undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 92, col: 49 }));
+		}), undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 92, col: 49 }));
 	} else if (_10 === 5) {
-		rs.byteVecPush(out, rs.resultUnwrap(rs.Err(n), rs.u8Debug, { file: "fixtures/lang/panics/src/hooked.rs", line: 93, col: 40 }));
+		rs.byteVecPush(out, rs.resultUnwrap(rs.Err(n), rs.u8Debug, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 93, col: 40 }));
 	} else if (_10 === 6) {
 		rs.byteVecPush(out, rs.optionExpect(filter$0hq86nl(n, (_2: rs.u8): boolean => {
 			return false;
-		}), "expected", undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 94, col: 49 }));
+		}), "expected", undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 94, col: 49 }));
 	} else if (_10 === 7) {
-		const part2 = rs.usizeAdd(rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 95, col: 51 }) as rs.usize, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 95, col: 39 });
-		rs.byteVecExtendFromSlice(out, rs.byteSliceRange(rs.byteVecSlice(v), part2, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 95, col: 38 }));
+		const part2 = rs.usizeAdd(rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 95, col: 51 }) as rs.usize, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 95, col: 39 });
+		rs.byteVecExtendFromSlice(out, rs.byteSliceRange(rs.byteVecSlice(v), part2, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 95, col: 38 }));
 	} else if (_10 === 8) {
 		const cell: rs.RefCell<rs.u8> = new rs.RefCell(n);
-		const _held: rs.RefCell<rs.u8> = rs.refCellBorrowMut(cell, { file: "fixtures/lang/panics/src/hooked.rs", line: 98, col: 30 });
-		const _56: rs.RefCell<rs.u8> = rs.refCellBorrowMut(cell, { file: "fixtures/lang/panics/src/hooked.rs", line: 99, col: 28 });
+		const _held: rs.RefCell<rs.u8> = rs.refCellBorrowMut(cell, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 98, col: 30 });
+		const _56: rs.RefCell<rs.u8> = rs.refCellBorrowMut(cell, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 99, col: 28 });
 		rs.byteVecPush(out, _56.value);
 		rs.refMutRelease(_56);
 		rs.refMutRelease(_held);
 	} else if (_10 === 9) {
 		rs.byteVecPush(out, rs.intPow(rs.max(n, 2), 9, 8, false, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/mod.rs", line: 594, col: 5 }));
 	} else if (_10 === 10) {
-		rs.byteVecPush(out, rs.u8Div(100, rs.u8WrappingMul(n, 0), { file: "fixtures/lang/panics/src/hooked.rs", line: 102, col: 24 }));
+		rs.byteVecPush(out, rs.u8Div(100, rs.u8WrappingMul(n, 0), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 102, col: 24 }));
 	} else if (_10 === 11) {
-		rs.byteVecPush(out, rs.byteVecRemove(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(n as rs.usize, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 103, col: 41 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 103, col: 34 }));
+		rs.byteVecPush(out, rs.byteVecRemove(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(n as rs.usize, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 103, col: 41 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 103, col: 34 }));
 	} else if (_10 === 12) {
-		rs.byteVecPush(out, rs.byteVecSwapRemove(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(n as rs.usize, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 104, col: 46 })));
+		rs.byteVecPush(out, rs.byteVecSwapRemove(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(n as rs.usize, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 104, col: 46 })));
 	} else if (_10 === 13) {
-		rs.byteSliceRotateLeft(rs.byteVecSlice(rs.byteVecFrom(rs.byteVecView(v))), rs.usizeAdd(n as rs.usize, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 105, col: 37 }));
+		rs.byteSliceRotateLeft(rs.byteVecSlice(rs.byteVecFrom(rs.byteVecView(v))), rs.usizeAdd(n as rs.usize, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 105, col: 37 }));
 	} else if (_10 === 14) {
-		rs.byteVecPush(out, rs.hashIndex(rs.hashNew() as rs.HashMap<rs.u8, rs.u8>, n, { file: "fixtures/lang/panics/src/hooked.rs", line: 106, col: 48 }));
+		rs.byteVecPush(out, rs.hashIndex(rs.hashNew() as rs.HashMap<rs.u8, rs.u8>, n, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 106, col: 48 }));
 	} else if (_10 === 15) {
-		rs.panicAny(new of$u32(n as rs.u32), { file: "fixtures/lang/panics/src/hooked.rs", line: 107, col: 15 });
+		rs.panicAny(new of$u32(n as rs.u32), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 107, col: 15 });
 	} else if (_10 === 16) {
 		const _92: rs.String = rs.fmtFormat(["any ", (f: rs.Formatter) => rs.u8Display(n, f)]);
-		rs.panic(_92.v, { file: "fixtures/lang/panics/src/hooked.rs", line: 108, col: 15 }, _92);
+		rs.panic(_92.v, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 108, col: 15 }, _92);
 	} else if (_10 === 17) {
 		const _104: rs.u8 = rs.u8WrappingAdd(n, 1);
 		if (!(n === _104)) {
-			rs.assertFailed("==", (f: rs.Formatter) => rs.u8Debug(n, f), (f: rs.Formatter) => rs.u8Debug(_104, f), ["differ"], { file: "fixtures/lang/panics/src/hooked.rs", line: 109, col: 15 });
+			rs.assertFailed("==", (f: rs.Formatter) => rs.u8Debug(n, f), (f: rs.Formatter) => rs.u8Debug(_104, f), ["differ"], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 109, col: 15 });
 		}
 	} else if (_10 === 18) {
-		rs.byteVecPush(out, tracked(n, { file: "fixtures/lang/panics/src/hooked.rs", line: 110, col: 24 }));
+		rs.byteVecPush(out, tracked(n, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 110, col: 24 }));
 	} else if (_10 === 19) {
-		rs.byteVecPush(out, rs.dequeIndex(rs.dequeFromVec(rs.byteVecToVec(rs.byteVecFrom(rs.byteVecView(v))), 1, true) as rs.VecDeque<rs.u8>, rs.usizeAdd(n as rs.usize, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 111, col: 50 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 111, col: 49 }));
+		rs.byteVecPush(out, rs.dequeIndex(rs.dequeFromVec(rs.byteVecToVec(rs.byteVecFrom(rs.byteVecView(v))), 1, true) as rs.VecDeque<rs.u8>, rs.usizeAdd(n as rs.usize, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 111, col: 50 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 111, col: 49 }));
 	} else if (_10 === 20) {
 		rs.byteVecPush(out, result_unwrapOr$1tftpn5(rs.u8TryFrom(rs.durationAsSecs(rs.durationAdd({ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.durationFromSecs(rs.max(n, 1) as rs.u64)))), 0));
 	} else if (_10 === 21) {
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.strSlice("éé", 0, rs.usizeAdd(rs.usizeMul(rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 113, col: 56 }) as rs.usize, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 113, col: 44 }), 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 113, col: 44 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 113, col: 41 })));
+		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.strSlice("éé", 0, rs.usizeAdd(rs.usizeMul(rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 113, col: 56 }) as rs.usize, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 113, col: 44 }), 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 113, col: 44 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 113, col: 41 })));
 	} else if (_10 === 22) {
-		rs.iterExtendBytes(out, rs.iterStepBy(new rs.Range(0, n), rs.usizeMul(n as rs.usize, 0, { file: "fixtures/lang/panics/src/hooked.rs", line: 114, col: 41 }), undefined, 255, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/adapters/step_by.rs", line: 36, col: 9 }), undefined, true);
+		rs.iterExtendBytes(out, rs.iterStepBy(new rs.Range(0, n), rs.usizeMul(n as rs.usize, 0, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 114, col: 41 }), undefined, 255, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/adapters/step_by.rs", line: 36, col: 9 }), undefined, true);
 	} else if (_10 === 23) {
 		const _150: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(v));
-		const _152: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(n as rs.usize, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 115, col: 42 }), rs.usizeStep);
+		const _152: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(n as rs.usize, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 115, col: 42 }), rs.usizeStep);
 		rs.iterExtendBytes(out, rs.byteVecDrain(_150, _152, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 3095, col: 36 }), "fold", true);
 	} else if (_10 === 24) {
-		rs.panic("any", { file: "fixtures/lang/panics/src/hooked.rs", line: 116, col: 15 });
+		rs.panic("any", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 116, col: 15 });
 	} else if (_10 === 25) {
-		rs.iterExtendBytes(out, rs.iterStepBy(rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(v))), rs.usizeMul(n as rs.usize, 0, { file: "fixtures/lang/panics/src/hooked.rs", line: 117, col: 43 }), undefined, undefined, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/adapters/step_by.rs", line: 36, col: 9 }), undefined, true);
+		rs.iterExtendBytes(out, rs.iterStepBy(rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(v))), rs.usizeMul(n as rs.usize, 0, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 117, col: 43 }), undefined, undefined, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/adapters/step_by.rs", line: 36, col: 9 }), undefined, true);
 	} else if (_10 === 26) {
 		const _165: rs.u8 = rs.u8WrappingAdd(n, 1);
 		if (!(n === _165)) {
-			rs.panic("assertion failed: n == n.wrapping_add(1)", { file: "fixtures/lang/panics/src/hooked.rs", line: 118, col: 15 });
+			rs.panic("assertion failed: n == n.wrapping_add(1)", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 118, col: 15 });
 		}
 	} else if (_10 === 27) {
-		rs.panic("explicit panic", { file: "fixtures/lang/panics/src/hooked.rs", line: 119, col: 15 });
+		rs.panic("explicit panic", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 119, col: 15 });
 	} else if (_10 === 28) {
-		rs.panic("internal error: entered unreachable code", { file: "fixtures/lang/panics/src/hooked.rs", line: 120, col: 15 });
+		rs.panic("internal error: entered unreachable code", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 120, col: 15 });
 	} else if (_10 === 29) {
-		rs.panic("not yet implemented", { file: "fixtures/lang/panics/src/hooked.rs", line: 121, col: 15 });
+		rs.panic("not yet implemented", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 121, col: 15 });
 	} else if (_10 === 30) {
 		if (n === n) {
-			rs.assertFailed("!=", (f: rs.Formatter) => rs.u8Debug(n, f), (f: rs.Formatter) => rs.u8Debug(n, f), undefined as rs.Arguments | undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 122, col: 15 });
+			rs.assertFailed("!=", (f: rs.Formatter) => rs.u8Debug(n, f), (f: rs.Formatter) => rs.u8Debug(n, f), undefined as rs.Arguments | undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 122, col: 15 });
 		}
 	} else if (_10 === 31) {
-		rs.panicFmt(["not implemented: not ", (f: rs.Formatter) => rs.u8Display(n, f)], { file: "fixtures/lang/panics/src/hooked.rs", line: 123, col: 15 });
+		rs.panicFmt(["not implemented: not ", (f: rs.Formatter) => rs.u8Display(n, f)], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 123, col: 15 });
 	} else if (_10 === 32) {
-		rs.byteVecPush(out, rs.precondition(rs.u8CheckedAdd(rs.max(n, 200), rs.max(n, 100)), "u8::unchecked_add cannot overflow", { file: "fixtures/lang/panics/src/hooked.rs", line: 125, col: 44 }));
+		rs.byteVecPush(out, rs.precondition(rs.u8CheckedAdd(rs.max(n, 200), rs.max(n, 100)), "u8::unchecked_add cannot overflow", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 125, col: 44 }));
 	} else if (_10 === 33) {
-		rs.byteVecPush(out, rs.precondition(rs.nonZero(rs.u8WrappingMul(n, 0)), "NonZero::new_unchecked requires the argument to be non-zero", { file: "fixtures/lang/panics/src/hooked.rs", line: 127, col: 33 }));
+		rs.byteVecPush(out, rs.precondition(rs.nonZero(rs.u8WrappingMul(n, 0)), "NonZero::new_unchecked requires the argument to be non-zero", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 127, col: 33 }));
 	} else if (_10 === 34) {
-		rs.byteVecPush(out, rs.precondition(rs.u8CheckedAdd(rs.optionUnwrap(rs.nonZero(rs.max(n, 200)), undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 130, col: 68 }), rs.max(n, 100)), "u8::unchecked_add cannot overflow", { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/nonzero.rs", line: 2895, col: 1 }));
+		rs.byteVecPush(out, rs.precondition(rs.u8CheckedAdd(rs.optionUnwrap(rs.nonZero(rs.max(n, 200)), undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 130, col: 68 }), rs.max(n, 100)), "u8::unchecked_add cannot overflow", { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/nonzero.rs", line: 2895, col: 1 }));
 	} else if (_10 === 35) {
-		const x: rs.i16 = rs.optionUnwrap(rs.nonZero(rs.max(n, 200) as rs.i16), undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 133, col: 67 });
+		const x: rs.i16 = rs.optionUnwrap(rs.nonZero(rs.max(n, 200) as rs.i16), undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 133, col: 67 });
 		const dst = out;
 		const word = rs.precondition(rs.i16CheckedMul(x, x), "i16::unchecked_mul cannot overflow", { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/nonzero.rs", line: 3006, col: 1 });
 		rs.byteVecReserve(dst, 2 as rs.usize);
@@ -201,7 +201,7 @@ export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		dst.data[pos + 1] = word & 255;
 		dst.length = dst.length + 2;
 	} else if (_10 === 36) {
-		rs.panic("not implemented", { file: "fixtures/lang/panics/src/hooked.rs", line: 136, col: 15 });
+		rs.panic("not implemented", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 136, col: 15 });
 	} else {
 		rs.byteVecPush(out, rs.hashLen(rs.hashWithCapacity(4294967295, 469762048) as rs.HashMap<rs.u8, rs.u8>) & 0xff);
 	}
@@ -218,9 +218,9 @@ export function aborted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 	const captured2 = prev;
 	rs.setHook(rs.closure((info: rs.PanicHookInfo): undefined => {
 		record(info);
-		const _4: rs.u8 = rs.u8Rem(captured, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 168, col: 15 });
+		const _4: rs.u8 = rs.u8Rem(captured, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 168, col: 15 });
 		if (_4 === 0) {
-			rs.panicFmt(["again"], { file: "fixtures/lang/panics/src/hooked.rs", line: 169, col: 18 });
+			rs.panicFmt(["again"], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 169, col: 18 });
 		} else if (_4 === 1) {
 			rs.drop(rs.takeHook());
 		} else {
@@ -230,13 +230,13 @@ export function aborted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		rs.drop(captured2);
 	}), { capacity: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/raw_vec/mod.rs", line: 29, col: 5 }, trusted_capacity: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/spec_from_iter_nested.rs", line: 57, col: 18 }, swap_remove: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 2180, col: 13 }, vec_set_len: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 2140, col: 9 }, into_flattened: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 3757, col: 36 }, rotate_left: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/slice/mod.rs", line: 3900, col: 9 }, rotate_right: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/slice/mod.rs", line: 3946, col: 9 }, ord_violation: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/slice/sort/shared/smallsort.rs", line: 854, col: 5 }, ord_clamp: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cmp.rs", line: 1166, col: 9 }, f32_clamp: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/f32.rs", line: 1441, col: 9 }, f64_clamp: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/f64.rs", line: 1420, col: 9 }, encode_utf8: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/char/methods.rs", line: 2581, col: 9 }, encode_utf16: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/char/methods.rs", line: 2675, col: 13 }, format: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/fmt.rs", line: 657, col: 14 }, to_string: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/string.rs", line: 3049, col: 14 }, debug_struct_fields: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/fmt/mod.rs", line: 2589, col: 41 }, debug_enum: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/fmt/mod.rs", line: 2606, col: 26 }, exact_len: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/traits/exact_size.rs", line: 122, col: 9 }, join_len: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/str.rs", line: 177, col: 10 }, int_sum: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/traits/accum.rs", line: 206, col: 1 }, int_forward: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/range.rs", line: 554, col: 1 }, char_forward: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/range.rs", line: 119, col: 45 }, hash_capacity: { file: "/cargo/registry/25cdd57fae9f0462/hashbrown-0.17.1/src/raw.rs", line: 36, col: 40 }, btree_range_equal_BTreeSet: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 110, col: 21 }, btree_range_equal_BTreeMap: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 112, col: 21 }, btree_range_order_BTreeSet: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 119, col: 21 }, btree_range_order_BTreeMap: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 121, col: 21 }, deque_insert: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 2614, col: 9 }, deque_swap_i: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 1062, col: 9 }, deque_swap_j: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 1063, col: 9 }, deque_rotate_left: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 3200, col: 9 }, deque_rotate_right: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 3245, col: 9 }, deque_split_off: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 2726, col: 9 }, list_split_off: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/linked_list.rs", line: 1067, col: 9 }, mutex_lock: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/sys/sync/mutex/no_threads.rs", line: 31, col: 9 }, once_force: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/sync/once.rs", line: 227, col: 20 }, reentrant_init: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cell/once.rs", line: 325, col: 66 }, lazy_poisoned: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cell/lazy.rs", line: 386, col: 5 }, ready_poll: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/future/ready.rs", line: 23, col: 35 }, ready_into_inner: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/future/ready.rs", line: 46, col: 16 }, duration_new: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 283, col: 18 }, duration_from_mins: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 542, col: 13 }, duration_from_hours: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 512, col: 13 }, duration_add: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1397, col: 31 }, duration_sub: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1417, col: 31 }, duration_mul: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1437, col: 31 }, zip_next_back: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/adapters/zip.rs", line: 213, col: 5 }, bytes_advance: { file: "bytes/source/lib.rs", line: 207, col: 5 }, bytes_does_not_fit: { file: "bytes/source/lib.rs", line: 215, col: 5 }, bytes_slice: { file: "bytes/source/bytes.rs", line: 374, col: 28 }, bytes_slice_ref_start: { file: "bytes/source/bytes.rs", line: 426, col: 9 }, bytes_slice_ref_end: { file: "bytes/source/bytes.rs", line: 432, col: 9 }, bytes_split_off: { file: "bytes/source/bytes.rs", line: 481, col: 9 }, bytes_split_to: { file: "bytes/source/bytes.rs", line: 533, col: 9 }, bytes_buf_advance: { file: "bytes/source/bytes.rs", line: 694, col: 9 }, bytes_mut_split_off: { file: "bytes/source/bytes_mut.rs", line: 329, col: 9 }, bytes_mut_split_to: { file: "bytes/source/bytes_mut.rs", line: 408, col: 9 }, bytes_mut_set_len: { file: "bytes/source/bytes_mut.rs", line: 545, col: 9 }, bytes_mut_overflow: { file: "bytes/source/bytes_mut.rs", line: 700, col: 21 }, bytes_mut_overflow_offset: { file: "bytes/source/bytes_mut.rs", line: 720, col: 29 }, bytes_mut_buf_advance: { file: "bytes/source/bytes_mut.rs", line: 1246, col: 9 } });
 	rs.byteVecPush(out, n);
-	const _13: rs.u8 = rs.u8Rem(kind, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 175, col: 11 });
+	const _13: rs.u8 = rs.u8Rem(kind, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 175, col: 11 });
 	if (_13 === 3 || _13 === 4) {
-		const _19: Shown.Shown = { again: rs.u8Rem(kind, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 176, col: 56 }) === 4 };
+		const _19: Shown.Shown = { again: rs.u8Rem(kind, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 176, col: 56 }) === 4 };
 		const args6 = [(f: rs.Formatter) => rs.u8Display(n, f), (f: rs.Formatter) => Shown.fmt$fmt_Display(_19, f)];
-		rs.panicFmt(["first ", args6[0], " ", args6[1]], { file: "fixtures/lang/panics/src/hooked.rs", line: 176, col: 18 });
+		rs.panicFmt(["first ", args6[0], " ", args6[1]], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 176, col: 18 });
 	} else {
-		rs.panicFmt(["first ", (f: rs.Formatter) => rs.u8Display(n, f)], { file: "fixtures/lang/panics/src/hooked.rs", line: 177, col: 14 });
+		rs.panicFmt(["first ", (f: rs.Formatter) => rs.u8Display(n, f)], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 177, col: 14 });
 	}
 }
 
@@ -267,13 +267,13 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _19: rs.u16[] = [n as rs.u16];
 	const set: rs.BTreeSet<rs.u16> = rs.btreeExtendKeys(rs.btreeNew(rs.cmp) as rs.BTreeSet<rs.u16>, rs.iterSlice(_19), true, undefined, undefined, 2, true);
 	b0: {
-		const k: rs.u8 = rs.u8Rem(kind, 91, { file: "fixtures/lang/panics/src/hooked.rs", line: 199, col: 11 });
+		const k: rs.u8 = rs.u8Rem(kind, 91, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 199, col: 11 });
 		if (k === 0) {
-			rs.byteVecPush(out, rs.byteVecWithCapacity(rs.usizeSub(4294967295, at, { file: "fixtures/lang/panics/src/hooked.rs", line: 200, col: 48 })).length & 0xff);
+			rs.byteVecPush(out, rs.byteVecWithCapacity(rs.usizeSub(4294967295, at, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 200, col: 48 })).length & 0xff);
 		} else if (k === 1) {
-			rs.byteSliceRotateRight(rs.byteVecSlice(rs.byteVecFrom(rs.byteVecView(v))), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 201, col: 37 }));
+			rs.byteSliceRotateRight(rs.byteVecSlice(rs.byteVecFrom(rs.byteVecView(v))), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 201, col: 37 }));
 		} else if (k === 2) {
-			rs.byteVecPush(out, rs.clamp(n, rs.max(n, 1), rs.u8Sub(rs.max(n, 1), 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 202, col: 41 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 202, col: 25 }));
+			rs.byteVecPush(out, rs.clamp(n, rs.max(n, 1), rs.u8Sub(rs.max(n, 1), 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 202, col: 41 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 202, col: 25 }));
 		} else if (k === 3) {
 			rs.byteVecPush(out, rs.u8FromF64(rs.f64Clamp(n + 0 as rs.f64, 1.0, 0.0)));
 		} else if (k === 4) {
@@ -281,7 +281,7 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (k === 5) {
 			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.charEncodeUtf8(rs.max(n, 128) as rs.char, rs.byteSliceFrom(Uint8Array.of(0))).v));
 		} else if (k === 6) {
-			const _62: rs.char = rs.optionUnwrap(rs.charFromU32(rs.u32Add(128512, n as rs.u32, { file: "fixtures/lang/panics/src/hooked.rs", line: 207, col: 28 })), undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 208, col: 18 });
+			const _62: rs.char = rs.optionUnwrap(rs.charFromU32(rs.u32Add(128512, n as rs.u32, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 207, col: 28 })), undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 208, col: 18 });
 			const _69: rs.u16[] = [0];
 			rs.byteVecPush(out, rs.charEncodeUtf16(_62, rs.sliceFrom(_69)).length & 0xff);
 		} else if (k === 7) {
@@ -290,7 +290,7 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				return _252[1];
 			}), "next");
 		} else if (k === 8) {
-			const _81: rs.Range<rs.u16> = new rs.Range(rs.u16Add(n as rs.u16, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 216, col: 35 }), n as rs.u16);
+			const _81: rs.Range<rs.u16> = new rs.Range(rs.u16Add(n as rs.u16, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 216, col: 35 }), n as rs.u16);
 			rs.iterExtendBytes(out, rs.iterMap(rs.btreeRange(map, _81), (_250: [rs.u16, rs.u8]): rs.u8 => {
 				return _250[1];
 			}), "next");
@@ -300,29 +300,29 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				return _244 & 0xff;
 			}), "next");
 		} else if (k === 10) {
-			const _97: rs.Range<rs.u16> = new rs.Range(rs.u16Add(n as rs.u16, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 221, col: 36 }), n as rs.u16);
+			const _97: rs.Range<rs.u16> = new rs.Range(rs.u16Add(n as rs.u16, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 221, col: 36 }), n as rs.u16);
 			rs.iterExtendBytes(out, rs.iterMap(rs.btreeRangeKeys(set, _97), (_239: rs.u16): rs.u8 => {
 				return _239 & 0xff;
 			}), "next");
 		} else if (k === 11) {
-			rs.dequeInsert(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 222, col: 36 }), n);
+			rs.dequeInsert(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 222, col: 36 }), n);
 		} else if (k === 12) {
-			rs.dequeSwap(rs.dequeClone(deque), rs.usizeAdd(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 223, col: 34 }), 0);
+			rs.dequeSwap(rs.dequeClone(deque), rs.usizeAdd(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 223, col: 34 }), 0);
 		} else if (k === 13) {
-			rs.dequeSwap(rs.dequeClone(deque), 0, rs.usizeAdd(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 224, col: 37 }));
+			rs.dequeSwap(rs.dequeClone(deque), 0, rs.usizeAdd(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 224, col: 37 }));
 		} else if (k === 14) {
-			rs.dequeRotate(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 225, col: 41 }));
+			rs.dequeRotate(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 225, col: 41 }));
 		} else if (k === 15) {
-			rs.dequeRotate(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 226, col: 42 }), true);
+			rs.dequeRotate(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 226, col: 42 }), true);
 		} else if (k === 16) {
-			rs.iterExtendBytes(out, rs.dequeIntoIter(rs.dequeSplitOff(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 227, col: 50 }))), undefined, true);
+			rs.iterExtendBytes(out, rs.dequeIntoIter(rs.dequeSplitOff(rs.dequeClone(deque), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 227, col: 50 }))), undefined, true);
 		} else if (k === 17) {
 			const _136: Uint8Array = Uint8Array.of(n);
-			rs.iterExtendBytes(out, rs.listIter(rs.listSplitOff(rs.listExtend(rs.listNew() as rs.LinkedList<rs.u8>, rs.iterSlice(_136)), rs.usizeAdd(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 228, col: 58 }))), undefined, true);
+			rs.iterExtendBytes(out, rs.listIter(rs.listSplitOff(rs.listExtend(rs.listNew() as rs.LinkedList<rs.u8>, rs.iterSlice(_136)), rs.usizeAdd(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 228, col: 58 }))), undefined, true);
 		} else if (k === 18) {
 			const mutex: rs.Mutex<rs.u8> = new rs.Mutex(n);
 			const _held: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(mutex));
-			const _146: rs.Mutex<rs.u8> = rs.resultUnwrap(rs.Ok(rs.mutexLock(mutex)), rs.fmtPoisonErrorDebug, { file: "fixtures/lang/panics/src/hooked.rs", line: 232, col: 36 });
+			const _146: rs.Mutex<rs.u8> = rs.resultUnwrap(rs.Ok(rs.mutexLock(mutex)), rs.fmtPoisonErrorDebug, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 232, col: 36 });
 			rs.byteVecPush(out, _146.value);
 			rs.mutexUnlock(_146);
 			drop$Result_sync_MutexGuard_u8_sync_PoisonError_sync_MutexGuard_u8(_held);
@@ -359,41 +359,41 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			rs.byteVecPush(out, ready2.intoInner());
 		} else if (k === 23) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationNew({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, rs.u32Add(1000000000, n as rs.u32, { file: "fixtures/lang/panics/src/hooked.rs", line: 259, col: 48 }))) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationNew({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, rs.u32Add(1000000000, n as rs.u32, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 259, col: 48 }))) & 0xff);
 		} else if (k === 24) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromMins(rs.u64Sub({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, n as rs.u64, { file: "fixtures/lang/panics/src/hooked.rs", line: 260, col: 44 }))) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromMins(rs.u64Sub({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, n as rs.u64, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 260, col: 44 }))) & 0xff);
 		} else if (k === 25) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromHours(rs.u64Sub({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, n as rs.u64, { file: "fixtures/lang/panics/src/hooked.rs", line: 261, col: 45 }))) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationFromHours(rs.u64Sub({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, n as rs.u64, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 261, col: 45 }))) & 0xff);
 		} else if (k === 26) {
 			const _221: rs.u64 = n as rs.u64;
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationSub({ secs: 0, nanos: 0 }, rs.durationFromSecs((typeof _221 === "number" && _221 + 1 <= 9007199254740991 ? _221 + 1 : rs.u64Add(_221, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 262, col: 62 })) as rs.u64))) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationSub({ secs: 0, nanos: 0 }, rs.durationFromSecs((typeof _221 === "number" && _221 + 1 <= 9007199254740991 ? _221 + 1 : rs.u64Add(_221, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 262, col: 62 })) as rs.u64))) & 0xff);
 		} else if (k === 27) {
-			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationMul({ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.u32Add(n as rs.u32, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 263, col: 41 }))) & 0xff);
+			rs.byteVecPush(out, rs.durationSubsecNanos(rs.durationMul({ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.u32Add(n as rs.u32, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 263, col: 41 }))) & 0xff);
 		} else if (k === 28) {
 			const _231: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(v));
-			const _233: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 264, col: 44 }), rs.usizeStep);
+			const _233: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 264, col: 44 }), rs.usizeStep);
 			rs.byteVecExtendFromWithin(_231, _233, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 3704, col: 21 });
 		} else if (k === 29) {
 			const _238: rs.VecDeque<rs.u8> = rs.dequeClone(deque);
-			const _240: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 265, col: 46 }), rs.usizeStep);
+			const _240: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 265, col: 46 }), rs.usizeStep);
 			rs.iterExtendBytes(out, rs.dequeDrain(_238, _240, undefined, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 2000, col: 36 }), "next");
 		} else if (k === 30) {
-			const _245: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 266, col: 38 }), rs.usizeStep);
+			const _245: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 266, col: 38 }), rs.usizeStep);
 			rs.iterExtendBytes(out, rs.dequeRange(deque, _245, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 1847, col: 36 }), undefined, true);
 		} else if (k === 31) {
 			const _251: rs.VecDeque<rs.u8> = rs.dequeClone(deque);
-			const _253: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 267, col: 50 }), rs.usizeStep);
+			const _253: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 267, col: 50 }), rs.usizeStep);
 			rs.iterExtendBytes(out, rs.iterMap(rs.dequeRangeMut(_251, _253, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 1847, col: 36 }), (v7: rs.Place<rs.u8>): rs.u8 => {
 				return v7.v;
 			}), undefined, true);
 		} else if (k === 32) {
 			const cell2: rs.RefCell<rs.ByteVec> = new rs.RefCell(rs.byteVecFrom(Uint8Array.of(n)));
-			const _held2: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(cell2, { file: "fixtures/lang/panics/src/hooked.rs", line: 270, col: 30 });
+			const _held2: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(cell2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 270, col: 30 });
 			rs.iterExtendBytes(out, rs.byteVecIntoIter(rs.refCellReplace(cell2, new rs.ByteVec(), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cell.rs", line: 1436, col: 14 })), undefined, true);
 			rs.refRelease(_held2);
 		} else if (k === 33) {
 			((cell4: rs.RefCell<rs.u8>): undefined => {
-				rs.refCellBorrow(cell4, { file: "fixtures/lang/panics/src/hooked.rs", line: 274, col: 54 });
+				rs.refCellBorrow(cell4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 274, col: 54 });
 			})(SHARED.get());
 			rs.localKeyWithBorrowMutPlace(SHARED, (v6: rs.Place<rs.u8>): undefined => {
 				v6.v = n;
@@ -409,25 +409,25 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			});
 		} else if (k === 35) {
 			const _277: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(v));
-			const _279: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 281, col: 43 }), rs.usizeStep);
+			const _279: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 281, col: 43 }), rs.usizeStep);
 			const _282: Uint8Array = Uint8Array.of(n);
 			rs.iterExtendBytes(out, rs.spliceFrom(rs.byteVecSplice(_277, _279, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 3095, col: 36 }), rs.iterSlice(_282), true), "next");
 		} else if (k === 36) {
-			rs.iterExtendBytes(out, rs.iterOption(option_map$04ry0e1(option_map$18ftgyp(rs.charFromDigit(n as rs.u32, rs.u32Add(37, n as rs.u32, { file: "fixtures/lang/panics/src/hooked.rs", line: 283, col: 44 }), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/char/convert.rs", line: 332, col: 9 }), (a02: rs.char): rs.u32 => {
+			rs.iterExtendBytes(out, rs.iterOption(option_map$04ry0e1(option_map$18ftgyp(rs.charFromDigit(n as rs.u32, rs.u32Add(37, n as rs.u32, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 283, col: 44 }), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/char/convert.rs", line: 332, col: 9 }), (a02: rs.char): rs.u32 => {
 				return a02 as rs.u32;
 			}), (c2: rs.u32): rs.u8 => {
 				return c2 & 0xff;
 			})), undefined, true);
 		} else if (k === 37) {
-			const _294: rs.usize = rs.usizeDiv(at, 256, { file: "fixtures/lang/panics/src/hooked.rs", line: 287, col: 59 });
+			const _294: rs.usize = rs.usizeDiv(at, 256, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 287, col: 59 });
 			if (!(_294 < 2)) {
-				rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _294], { file: "fixtures/lang/panics/src/hooked.rs", line: 287, col: 21 });
+				rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _294], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 287, col: 21 });
 			}
 			rs.fence([0, 4][_294], { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/sync/atomic.rs", line: 4822, col: 24 });
 		} else if (k === 38) {
-			const _301: rs.usize = rs.usizeDiv(at, 256, { file: "fixtures/lang/panics/src/hooked.rs", line: 288, col: 68 });
+			const _301: rs.usize = rs.usizeDiv(at, 256, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 288, col: 68 });
 			if (!(_301 < 2)) {
-				rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _301], { file: "fixtures/lang/panics/src/hooked.rs", line: 288, col: 30 });
+				rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _301], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 288, col: 30 });
 			}
 			rs.fence([0, 4][_301], { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/sync/atomic.rs", line: 4907, col: 24 });
 		} else if (k === 39) {
@@ -460,93 +460,93 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.byteVecPush(out, rs.u64Low(rs.durationAsSecs(rs.durationSum(rs.iterSlice([{ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.durationFromSecs(rs.max(n, 1) as rs.u64)]), undefined, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1513, col: 9 }))) & 0xff);
 		} else if (k === 46) {
 			const _361: rs.u64 = n as rs.u64;
-			rs.byteVecPush(out, rs.u64Low(rs.durationAsSecs(rs.durationSum(rs.iterSlice([{ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.durationNew((typeof _361 === "number" && _361 + 1 <= 9007199254740991 ? _361 + 1 : rs.u64Add(_361, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 302, col: 43 })) as rs.u64, 0)]), undefined, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1520, col: 9 }))) & 0xff);
+			rs.byteVecPush(out, rs.u64Low(rs.durationAsSecs(rs.durationSum(rs.iterSlice([{ secs: { hi: 0xffffffff, lo: 0xffffffff } as rs.u64, nanos: 999999999 }, rs.durationNew((typeof _361 === "number" && _361 + 1 <= 9007199254740991 ? _361 + 1 : rs.u64Add(_361, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 302, col: 43 })) as rs.u64, 0)]), undefined, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1520, col: 9 }))) & 0xff);
 		} else if (k === 47) {
 			const _365: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(v));
-			const _367: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 307, col: 47 }), rs.usizeStep);
+			const _367: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 307, col: 47 }), rs.usizeStep);
 			rs.iterExtendBytes(out, rs.byteVecExtractIf(_365, _367, (_225: rs.Place<rs.u8>): boolean => {
 				return true;
 			}, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/extract_if.rs", line: 43, col: 36 }), "next");
 		} else if (k === 48) {
 			const _374: rs.Vec<rs.u16> = rs.vecFrom([n as rs.u16]);
-			const _377: { end: rs.usize } = { end: rs.usizeAdd(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 308, col: 56 }) };
+			const _377: { end: rs.usize } = { end: rs.usizeAdd(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 308, col: 56 }) };
 			rs.byteVecPush(out, rs.ownedCount(rs.vecExtractIfMut(_374, _377, (_217: rs.Place<rs.u16>): boolean => {
 				return true;
 			}, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/extract_if.rs", line: 43, col: 36 }), undefined, undefined) & 0xff);
 		} else if (k === 49) {
-			rs.iterExtendBytes(out, rs.iterTake(new rs.RangeFrom(rs.u8Sub(255, rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 309, col: 37 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 309, col: 27 }), rs.u8Step), 3), undefined, true);
+			rs.iterExtendBytes(out, rs.iterTake(new rs.RangeFrom(rs.u8Sub(255, rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 309, col: 37 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 309, col: 27 }), rs.u8Step), 3), undefined, true);
 		} else if (k === 50) {
-			rs.iterExtendBytes(out, rs.iterOption(rs.iterNth(new rs.RangeFrom(rs.u8Sub(255, rs.u8Rem(n, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 310, col: 37 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 310, col: 27 }), rs.u8Step), rs.usizeAdd(rs.u8Rem(n, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 310, col: 62 }) as rs.usize, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 310, col: 50 }))), undefined, true);
+			rs.iterExtendBytes(out, rs.iterOption(rs.iterNth(new rs.RangeFrom(rs.u8Sub(255, rs.u8Rem(n, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 310, col: 37 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 310, col: 27 }), rs.u8Step), rs.usizeAdd(rs.u8Rem(n, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 310, col: 62 }) as rs.usize, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 310, col: 50 }))), undefined, true);
 		} else if (k === 51) {
-			rs.iterExtendBytes(out, rs.iterMap(rs.iterTake(new rs.RangeFrom(rs.u64Sub({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 311, col: 48 }) as rs.u64, { file: "fixtures/lang/panics/src/hooked.rs", line: 311, col: 27 }), rs.u64Step), 3), (x2: rs.u64): rs.u8 => {
+			rs.iterExtendBytes(out, rs.iterMap(rs.iterTake(new rs.RangeFrom(rs.u64Sub({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 311, col: 48 }) as rs.u64, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 311, col: 27 }), rs.u64Step), 3), (x2: rs.u64): rs.u8 => {
 				return rs.u64Low(x2) & 0xff;
 			}), undefined, true);
 		} else if (k === 52) {
-			rs.iterExtendBytes(out, rs.iterMap(rs.iterTake(new rs.RangeFrom(rs.optionUnwrap(rs.charFromU32(rs.u32Sub(1114111, rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 313, col: 51 }) as rs.u32, { file: "fixtures/lang/panics/src/hooked.rs", line: 313, col: 29 })), undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 313, col: 59 }), rs.charStep), 3), (c: rs.char): rs.u8 => {
+			rs.iterExtendBytes(out, rs.iterMap(rs.iterTake(new rs.RangeFrom(rs.optionUnwrap(rs.charFromU32(rs.u32Sub(1114111, rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 313, col: 51 }) as rs.u32, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 313, col: 29 })), undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 313, col: 59 }), rs.charStep), 3), (c: rs.char): rs.u8 => {
 				return c & 0xff;
 			}), undefined, true);
 		} else if (k === 68) {
-			if (!(rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 319, col: 15 }) === 0)) {
-				const v3: rs.Vec<rs.u32> = rs.vecWithCapacity(rs.usizeRem(at, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 326, col: 51 }), 4);
-				const _442: rs.usize = rs.usizeAdd(rs.vecCapacity(v3, 4), 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 328, col: 32 });
+			if (!(rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 319, col: 15 }) === 0)) {
+				const v3: rs.Vec<rs.u32> = rs.vecWithCapacity(rs.usizeRem(at, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 326, col: 51 }), 4);
+				const _442: rs.usize = rs.usizeAdd(rs.vecCapacity(v3, 4), 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 328, col: 32 });
 				rs.vecSetLen(v3, _442, 4, (): rs.u32 => {
 					return (undefined as unknown) as rs.u32;
 				});
 				rs.byteVecPush(out, v3.items.length & 0xff);
 			} else {
-				const v2: rs.ByteVec = rs.byteVecWithCapacity(rs.usizeRem(at, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 320, col: 50 }));
-				rs.byteVecSetLen(v2, rs.usizeAdd(v2.data.length, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 322, col: 32 }));
+				const v2: rs.ByteVec = rs.byteVecWithCapacity(rs.usizeRem(at, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 320, col: 50 }));
+				rs.byteVecSetLen(v2, rs.usizeAdd(v2.data.length, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 322, col: 32 }));
 				rs.byteVecPush(out, v2.length & 0xff);
 			}
 		} else if (k === 69) {
 			const _451: rs.ByteSlice = rs.byteSliceFrom(rs.bytes(2).fill((0 as unknown) as rs.u8));
-			const part8 = rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 331, col: 81 });
-			rs.byteSliceCopyFromSlice(_451, rs.byteSliceRange(rs.byteVecSlice(v), 0, part8, { file: "fixtures/lang/panics/src/hooked.rs", line: 331, col: 78 }), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/mem/maybe_uninit.rs", line: 1205, col: 14 });
+			const part8 = rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 331, col: 81 });
+			rs.byteSliceCopyFromSlice(_451, rs.byteSliceRange(rs.byteVecSlice(v), 0, part8, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 331, col: 78 }), { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/mem/maybe_uninit.rs", line: 1205, col: 14 });
 		} else if (k === 70) {
 			rs.sliceWriteCloneOfSlice(rs.sliceFrom(Array.from({ length: 2 }, (): rs.String => {
 				return (undefined as unknown) as rs.String;
-			})), rs.sliceRange(rs.sliceFrom([rs.stringNew()]), 0, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 332, col: 106 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 332, col: 103 }), (a0: rs.String): rs.String => {
+			})), rs.sliceRange(rs.sliceFrom([rs.stringNew()]), 0, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 332, col: 106 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 332, col: 103 }), (a0: rs.String): rs.String => {
 				return rs.stringClone(a0);
 			}, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/mem/maybe_uninit.rs", line: 1265, col: 9 });
 		} else if (k === 71) {
-			rs.byteVecPush(out, rs.sliceNewUninit(rs.usizeSub(4294967295, at, { file: "fixtures/lang/panics/src/hooked.rs", line: 333, col: 55 }), 2, (): rs.u16 => {
+			rs.byteVecPush(out, rs.sliceNewUninit(rs.usizeSub(4294967295, at, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 333, col: 55 }), 2, (): rs.u16 => {
 				return (undefined as unknown) as rs.u16;
 			}).length & 0xff);
 		} else if (k === 72) {
 			let lent: rs.ByteSlice = rs.byteVecSlice(v);
-			const _482: rs.usize = rs.usizeAdd(rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 336, col: 26 }), 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 336, col: 26 });
+			const _482: rs.usize = rs.usizeAdd(rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 336, col: 26 }), 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 336, col: 26 });
 			rs.ioSliceAdvance(rs.place(() => lent, (value2) => lent = value2), _482, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/io/io_slice/repr_generic.rs", line: 15, col: 37 });
 			rs.byteVecExtendFromSlice(out, lent);
 		} else if (k === 73) {
 			const lent2: rs.ByteSlice[] = [rs.byteVecSlice(v)];
 			let left: rs.Slice<rs.ByteSlice> = rs.sliceFrom(lent2);
-			const _498: rs.usize = rs.usizeAdd(rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 342, col: 57 }), 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 342, col: 57 });
+			const _498: rs.usize = rs.usizeAdd(rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 342, col: 57 }), 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 342, col: 57 });
 			rs.ioSliceAdvanceSlices(rs.place(() => left, (value) => left = value), _498, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/io/io_slice.rs", line: 308, col: 13 });
 			rs.byteVecPush(out, left.length & 0xff);
 		} else if (k === 74) {
-			rs.byteVecInsert(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 345, col: 32 }), n, { file: "fixtures/lang/panics/src/hooked.rs", line: 345, col: 25 });
+			rs.byteVecInsert(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 345, col: 32 }), n, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 345, col: 25 });
 		} else if (k === 75) {
-			rs.iterExtendBytes(out, rs.byteVecIntoIter(rs.byteVecSplitOff(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 346, col: 46 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 346, col: 36 })), undefined, true);
+			rs.iterExtendBytes(out, rs.byteVecIntoIter(rs.byteVecSplitOff(rs.byteVecFrom(rs.byteVecView(v)), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 346, col: 46 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 346, col: 36 })), undefined, true);
 		} else if (k === 76) {
-			rs.byteVecPush(out, rs.vecRemove(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 347, col: 50 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 347, col: 43 }) & 0xff);
+			rs.byteVecPush(out, rs.vecRemove(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 347, col: 50 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 347, col: 43 }) & 0xff);
 		} else if (k === 77) {
-			rs.byteVecPush(out, rs.vecSwapRemove(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 348, col: 55 })) & 0xff);
+			rs.byteVecPush(out, rs.vecSwapRemove(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 348, col: 55 })) & 0xff);
 		} else if (k === 78) {
-			rs.vecInsert(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 349, col: 41 }), 0, { file: "fixtures/lang/panics/src/hooked.rs", line: 349, col: 34 });
+			rs.vecInsert(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 349, col: 41 }), 0, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 349, col: 34 });
 		} else if (k === 79) {
-			rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.vecSplitOff(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 350, col: 55 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 350, col: 45 }).items), (_210: rs.u16): rs.u8 => {
+			rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.vecSplitOff(rs.vecFrom([n as rs.u16]), rs.usizeAdd(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 350, col: 55 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 350, col: 45 }).items), (_210: rs.u16): rs.u8 => {
 				return _210 & 0xff;
 			}), undefined, true);
 		} else if (k === 80) {
 			const _550: rs.ByteSlice = rs.byteVecSlice(rs.byteVecFrom(rs.byteVecView(v)));
-			const _554: rs.Range<rs.usize> = new rs.Range(rs.usizeAdd(at, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 351, col: 37 }), rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 351, col: 45 }));
-			rs.byteSliceCopyWithin(_550, _554.start, _554.end, 0, { file: "fixtures/lang/panics/src/hooked.rs", line: 351, col: 25 });
+			const _554: rs.Range<rs.usize> = new rs.Range(rs.usizeAdd(at, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 351, col: 37 }), rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 351, col: 45 }));
+			rs.byteSliceCopyWithin(_550, _554.start, _554.end, 0, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 351, col: 25 });
 		} else if (k === 81) {
 			const _561: rs.u64 = n as rs.u64;
 			const _563: rs.u64 = n as rs.u64;
-			rs.byteVecPush(out, rs.u64Low(rs.u64Clamp(_561, (typeof _563 === "number" && _563 + 1 <= 9007199254740991 ? _563 + 1 : rs.u64Add(_563, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 352, col: 43 })) as rs.u64, n as rs.u64, { file: "fixtures/lang/panics/src/hooked.rs", line: 352, col: 37 })) & 0xff);
+			rs.byteVecPush(out, rs.u64Low(rs.u64Clamp(_561, (typeof _563 === "number" && _563 + 1 <= 9007199254740991 ? _563 + 1 : rs.u64Add(_563, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 352, col: 43 })) as rs.u64, n as rs.u64, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 352, col: 37 })) & 0xff);
 		} else if (k === 82) {
-			rs.byteVecPush(out, rs.clamp(rs.i32Neg(n as rs.i32, { file: "fixtures/lang/panics/src/hooked.rs", line: 353, col: 24 }), 0, -1, { file: "fixtures/lang/panics/src/hooked.rs", line: 353, col: 40 }) & 0xff);
+			rs.byteVecPush(out, rs.clamp(rs.i32Neg(n as rs.i32, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 353, col: 24 }), 0, -1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 353, col: 40 }) & 0xff);
 		} else if (k === 83) {
 			const arg = {};
 			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => Failing.fmt$fmt_Display(arg, f)]).v));
@@ -565,57 +565,57 @@ export function sited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				v4.items.push(x as rs.u32);
 			}
 			const w: rs.Vec<rs.u32> = v4;
-			const from2: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 361, col: 31 }), 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 361, col: 31 });
+			const from2: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 361, col: 31 }), 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 361, col: 31 });
 			const items4: rs.u32[] = w.items;
 			const length4: number = items4.length;
-			rs.rangeCheck(length4, from2, length4, { file: "fixtures/lang/panics/src/hooked.rs", line: 361, col: 30 });
+			rs.rangeCheck(length4, from2, length4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 361, col: 30 });
 			rs.sliceReverse(new rs.Slice(items4, from2, length4 - from2));
 			rs.byteVecPush(out, (length4 - from2) & 0xff);
 		} else if (k === 88) {
 			const w2: rs.Vec<rs.u64> = rs.vecFromElem(n as rs.u64, 2, undefined);
-			const to: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 367, col: 33 }), 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 367, col: 33 });
+			const to: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 367, col: 33 }), 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 367, col: 33 });
 			const items3: rs.u64[] = w2.items;
-			rs.rangeCheck(items3.length, 0, to, { file: "fixtures/lang/panics/src/hooked.rs", line: 367, col: 30 });
+			rs.rangeCheck(items3.length, 0, to, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 367, col: 30 });
 			if (0 >= to) {
-				rs.panicSizes(["index out of bounds: the len is ", to, " but the index is ", 0], { file: "fixtures/lang/panics/src/hooked.rs", line: 368, col: 13 });
+				rs.panicSizes(["index out of bounds: the len is ", to, " but the index is ", 0], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 368, col: 13 });
 			}
 			items3[0] = 1;
 			rs.byteVecPush(out, to & 0xff);
 		} else if (k === 89) {
 			const w3: rs.Vec<rs.u16> = rs.vecFromElem(n as rs.u16, 4, undefined);
-			const from: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 373, col: 31 }), 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 373, col: 31 });
-			rs.rangeCheck(w3.items.length, from, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 373, col: 30 });
+			const from: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 373, col: 31 }), 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 373, col: 31 });
+			rs.rangeCheck(w3.items.length, from, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 373, col: 30 });
 			rs.byteVecPush(out, (1 - from) & 0xff);
 		} else if (k === 90) {
 			const items: rs.u32[] = rs.vecFromElem(n as rs.u32, 2, undefined).items;
 			const length: number = items.length;
-			const mid: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 378, col: 41 }), 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 378, col: 41 });
+			const mid: number = rs.usizeAdd(rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 378, col: 41 }), 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 378, col: 41 });
 			if (mid > length) {
-				rs.panic("mid > len", { file: "fixtures/lang/panics/src/hooked.rs", line: 378, col: 28 });
+				rs.panic("mid > len", { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 378, col: 28 });
 			}
 			if (0 >= mid) {
-				rs.panicSizes(["index out of bounds: the len is ", mid, " but the index is ", 0], { file: "fixtures/lang/panics/src/hooked.rs", line: 379, col: 13 });
+				rs.panicSizes(["index out of bounds: the len is ", mid, " but the index is ", 0], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 379, col: 13 });
 			}
 			items[0] = length - mid as rs.u32;
 			if (0 >= mid) {
-				rs.panicSizes(["index out of bounds: the len is ", mid, " but the index is ", 0], { file: "fixtures/lang/panics/src/hooked.rs", line: 380, col: 22 });
+				rs.panicSizes(["index out of bounds: the len is ", mid, " but the index is ", 0], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 380, col: 22 });
 			}
 			rs.byteVecPush(out, items[0] & 0xff);
 		} else {
 			if (53 <= k) {
 				if (k <= 56) {
-					joined(rs.u8Sub(k, 53, { file: "fixtures/lang/panics/src/hooked.rs", line: 317, col: 31 }), n, out);
+					joined(rs.u8Sub(k, 53, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 317, col: 31 }), n, out);
 					break b0;
 				}
 			}
 			if (57 <= k) {
 				if (k <= 67) {
-					rs.byteVecPush(out, compared(rs.u8Sub(k, 57, { file: "fixtures/lang/panics/src/hooked.rs", line: 318, col: 42 }), n));
+					rs.byteVecPush(out, compared(rs.u8Sub(k, 57, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 318, col: 42 }), n));
 					break b0;
 				}
 			}
-			const _664: Short.Short = { _0: rs.u8Rem(n, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 382, col: 31 }) };
-			const _667: rs.Range<rs.u8> = new rs.Range(0, rs.u8Add(rs.u8Rem(n, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 382, col: 45 }), 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 382, col: 45 }));
+			const _664: Short.Short = { _0: rs.u8Rem(n, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 382, col: 31 }) };
+			const _667: rs.Range<rs.u8> = new rs.Range(0, rs.u8Add(rs.u8Rem(n, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 382, col: 45 }), 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 382, col: 45 }));
 			rs.iterExtendBytes(out, rs.iterMap(rs.iterRev(rs.iterZip(rs.iterFrom(_664, Short.next$iter_Iterator, undefined, { hint: Short.sizeHint$iter_Iterator, back: (it: Short.Short) => rs.iterFromOption(Short.nextBack$iter_DoubleEndedIterator(it)) }), _667)), (_2: [rs.u8, rs.u8]): rs.u8 => {
 				return _2[0] ^ _2[1];
 			}), "next");
@@ -631,16 +631,16 @@ export function joined(kind: rs.u8, n: rs.u8, out: rs.ByteVec): void {
 	let joined!: rs.ByteVec;
 	const big: rs.ByteVec = rs.byteVecOf(n, 1 << 16);
 	const refs: (a0: rs.usize) => rs.Vec<rs.ByteSlice> = (count: rs.usize): rs.Vec<rs.ByteSlice> => {
-		return rs.vecFromElem(rs.byteSliceRange(rs.byteVecSlice(big), 0, undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 400, col: 40 }), count, undefined);
+		return rs.vecFromElem(rs.byteSliceRange(rs.byteVecSlice(big), 0, undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 400, col: 40 }), count, undefined);
 	};
 	if (kind === 0) {
-		joined = rs.byteSlicesJoin(rs.sliceFrom(refs(rs.usizeAdd(1 << 16, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 402, col: 19 })).items));
+		joined = rs.byteSlicesJoin(rs.sliceFrom(refs(rs.usizeAdd(1 << 16, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 402, col: 19 })).items));
 	} else if (kind === 1) {
-		joined = rs.byteSlicesJoin(rs.sliceFrom(refs(rs.usizeAdd(1 << 16, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 403, col: 19 })).items), rs.byteSliceFrom(Uint8Array.of(n)));
+		joined = rs.byteSlicesJoin(rs.sliceFrom(refs(rs.usizeAdd(1 << 16, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 403, col: 19 })).items), rs.byteSliceFrom(Uint8Array.of(n)));
 	} else if (kind === 2) {
-		joined = rs.byteSlicesJoin(rs.sliceFrom(refs(rs.usizeAdd(1 << 15, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 404, col: 19 })).items));
+		joined = rs.byteSlicesJoin(rs.sliceFrom(refs(rs.usizeAdd(1 << 15, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 404, col: 19 })).items));
 	} else {
-		const s = rs.slicesJoin(rs.sliceFrom(rs.vecFromElem(rs.sliceFrom(rs.vecFromElem(n as rs.u16, 1 << 16, undefined).items), rs.usizeAdd(1 << 14, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 407, col: 42 }), undefined).items), 2, rs.sliceFrom([1])).items;
+		const s = rs.slicesJoin(rs.sliceFrom(rs.vecFromElem(rs.sliceFrom(rs.vecFromElem(n as rs.u16, 1 << 16, undefined).items), rs.usizeAdd(1 << 14, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 407, col: 42 }), undefined).items), 2, rs.sliceFrom([1])).items;
 		let front = 0;
 		let back = s.length;
 		const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
@@ -663,10 +663,10 @@ export function compared(kind: rs.u8, n: rs.u8): rs.u8 {
 	const _5: [rs.RefCell<rs.u8>, rs.RefCell<rs.u8>] = [new rs.RefCell(n), new rs.RefCell(rs.u8WrappingAdd(n, 1))];
 	const a: rs.RefCell<rs.u8> = _5[0];
 	const b: rs.RefCell<rs.u8> = _5[1];
-	if (!(rs.u8Rem(n, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 419, col: 20 }) === 0)) {
-		_held = rs.refCellBorrowMut(b, { file: "fixtures/lang/panics/src/hooked.rs", line: 419, col: 59 });
+	if (!(rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 419, col: 20 }) === 0)) {
+		_held = rs.refCellBorrowMut(b, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 419, col: 59 });
 	} else {
-		_held = rs.refCellBorrowMut(a, { file: "fixtures/lang/panics/src/hooked.rs", line: 419, col: 35 });
+		_held = rs.refCellBorrowMut(a, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 419, col: 35 });
 	}
 	const _15: (a0: rs.Ordering | undefined) => rs.u8 = (o: rs.Ordering | undefined): rs.u8 => {
 		return option_mapOr$14runhi(o, 9, (o2: rs.Ordering): rs.u8 => {
@@ -718,11 +718,11 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const at: rs.usize = n as rs.usize;
 	const whole: rs.ByteSlice = rs.bytesFromVec(rs.byteVecOf(n, 4));
 	b0: {
-		const k: rs.u8 = rs.u8Rem(kind, 33, { file: "fixtures/lang/panics/src/hooked.rs", line: 487, col: 24 });
+		const k: rs.u8 = rs.u8Rem(kind, 33, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 487, col: 24 });
 		if (0 <= k) {
 			if (k <= 1) {
 				rs.setHook((info: rs.PanicHookInfo): undefined => {
-					const at2: rs.Location = rs.optionUnwrap(info.location, undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 489, col: 38 });
+					const at2: rs.Location = rs.optionUnwrap(info.location, undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 489, col: 38 });
 					const _10: string = at2.file;
 					const _126: rs.u32 = at2.line;
 					const _14: rs.u32 = at2.col;
@@ -731,16 +731,16 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					rs.localKeyWithBorrowMut(NOTE, (note: rs.String): undefined => {
 						rs.stringPushStr(note, line.v);
 					}, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/thread/local.rs", line: 721, col: 38 });
-					rs.panicFmt(["unread"], { file: "fixtures/lang/panics/src/hooked.rs", line: 492, col: 13 });
+					rs.panicFmt(["unread"], { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 492, col: 13 });
 				}, { capacity: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/raw_vec/mod.rs", line: 29, col: 5 }, trusted_capacity: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/spec_from_iter_nested.rs", line: 57, col: 18 }, swap_remove: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 2180, col: 13 }, vec_set_len: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 2140, col: 9 }, into_flattened: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/vec/mod.rs", line: 3757, col: 36 }, rotate_left: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/slice/mod.rs", line: 3900, col: 9 }, rotate_right: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/slice/mod.rs", line: 3946, col: 9 }, ord_violation: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/slice/sort/shared/smallsort.rs", line: 854, col: 5 }, ord_clamp: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cmp.rs", line: 1166, col: 9 }, f32_clamp: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/f32.rs", line: 1441, col: 9 }, f64_clamp: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/num/f64.rs", line: 1420, col: 9 }, encode_utf8: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/char/methods.rs", line: 2581, col: 9 }, encode_utf16: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/char/methods.rs", line: 2675, col: 13 }, format: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/fmt.rs", line: 657, col: 14 }, to_string: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/string.rs", line: 3049, col: 14 }, debug_struct_fields: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/fmt/mod.rs", line: 2589, col: 41 }, debug_enum: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/fmt/mod.rs", line: 2606, col: 26 }, exact_len: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/traits/exact_size.rs", line: 122, col: 9 }, join_len: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/str.rs", line: 177, col: 10 }, int_sum: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/traits/accum.rs", line: 206, col: 1 }, int_forward: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/range.rs", line: 554, col: 1 }, char_forward: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/range.rs", line: 119, col: 45 }, hash_capacity: { file: "/cargo/registry/25cdd57fae9f0462/hashbrown-0.17.1/src/raw.rs", line: 36, col: 40 }, btree_range_equal_BTreeSet: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 110, col: 21 }, btree_range_equal_BTreeMap: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 112, col: 21 }, btree_range_order_BTreeSet: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 119, col: 21 }, btree_range_order_BTreeMap: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/btree/search.rs", line: 121, col: 21 }, deque_insert: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 2614, col: 9 }, deque_swap_i: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 1062, col: 9 }, deque_swap_j: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 1063, col: 9 }, deque_rotate_left: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 3200, col: 9 }, deque_rotate_right: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 3245, col: 9 }, deque_split_off: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/vec_deque/mod.rs", line: 2726, col: 9 }, list_split_off: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/alloc/src/collections/linked_list.rs", line: 1067, col: 9 }, mutex_lock: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/sys/sync/mutex/no_threads.rs", line: 31, col: 9 }, once_force: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/sync/once.rs", line: 227, col: 20 }, reentrant_init: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cell/once.rs", line: 325, col: 66 }, lazy_poisoned: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/cell/lazy.rs", line: 386, col: 5 }, ready_poll: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/future/ready.rs", line: 23, col: 35 }, ready_into_inner: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/future/ready.rs", line: 46, col: 16 }, duration_new: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 283, col: 18 }, duration_from_mins: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 542, col: 13 }, duration_from_hours: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 512, col: 13 }, duration_add: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1397, col: 31 }, duration_sub: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1417, col: 31 }, duration_mul: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/time.rs", line: 1437, col: 31 }, zip_next_back: { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/core/src/iter/adapters/zip.rs", line: 213, col: 5 }, bytes_advance: { file: "bytes/source/lib.rs", line: 207, col: 5 }, bytes_does_not_fit: { file: "bytes/source/lib.rs", line: 215, col: 5 }, bytes_slice: { file: "bytes/source/bytes.rs", line: 374, col: 28 }, bytes_slice_ref_start: { file: "bytes/source/bytes.rs", line: 426, col: 9 }, bytes_slice_ref_end: { file: "bytes/source/bytes.rs", line: 432, col: 9 }, bytes_split_off: { file: "bytes/source/bytes.rs", line: 481, col: 9 }, bytes_split_to: { file: "bytes/source/bytes.rs", line: 533, col: 9 }, bytes_buf_advance: { file: "bytes/source/bytes.rs", line: 694, col: 9 }, bytes_mut_split_off: { file: "bytes/source/bytes_mut.rs", line: 329, col: 9 }, bytes_mut_split_to: { file: "bytes/source/bytes_mut.rs", line: 408, col: 9 }, bytes_mut_set_len: { file: "bytes/source/bytes_mut.rs", line: 545, col: 9 }, bytes_mut_overflow: { file: "bytes/source/bytes_mut.rs", line: 700, col: 21 }, bytes_mut_overflow_offset: { file: "bytes/source/bytes_mut.rs", line: 720, col: 29 }, bytes_mut_buf_advance: { file: "bytes/source/bytes_mut.rs", line: 1246, col: 9 } });
 				const subset: rs.ByteSlice = rs.bytesSlice(whole, 0, 1);
 				if (k === 0) {
-					const _22: rs.ByteSlice = rs.bytesSlice(whole, rs.usizeAdd(1, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 496, col: 34 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 496, col: 30 }));
+					const _22: rs.ByteSlice = rs.bytesSlice(whole, rs.usizeAdd(1, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 496, col: 34 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 496, col: 30 }));
 					held = rs.bytesSliceRef(_22, subset);
 					rs.bytesDrop(_22);
 				} else {
 					const _32: rs.ByteSlice = rs.bytesSlice(whole, 0, 1);
-					const _35: rs.ByteSlice = rs.byteSliceRange(whole, 0, rs.usizeAdd(2, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 497, col: 58 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 497, col: 54 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 497, col: 51 });
+					const _35: rs.ByteSlice = rs.byteSliceRange(whole, 0, rs.usizeAdd(2, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 497, col: 58 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 497, col: 54 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 497, col: 51 });
 					held = rs.bytesSliceRef(_32, _35);
 					rs.bytesDrop(_32);
 				}
@@ -752,38 +752,38 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 		}
 		hook();
-		const shared: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(8).fill(n)), 0, undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 503, col: 44 }));
-		const _52: rs.u8 = rs.u8Rem(kind, 33, { file: "fixtures/lang/panics/src/hooked.rs", line: 504, col: 11 });
+		const shared: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(rs.byteSliceFrom(rs.bytes(8).fill(n)), 0, undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 503, col: 44 }));
+		const _52: rs.u8 = rs.u8Rem(kind, 33, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 504, col: 11 });
 		if (_52 === 2) {
-			const _56: rs.ByteSlice = rs.bytesSlice(whole, rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 505, col: 49 }), 2);
+			const _56: rs.ByteSlice = rs.bytesSlice(whole, rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 505, col: 49 }), 2);
 			rs.byteVecExtendFromSlice(out, _56);
 			rs.bytesDrop(_56);
 		} else if (_52 === 3) {
-			const _63: rs.ByteSlice = rs.bytesSlice(whole, 0, rs.usizeAdd(at, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 506, col: 51 }));
+			const _63: rs.ByteSlice = rs.bytesSlice(whole, 0, rs.usizeAdd(at, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 506, col: 51 }));
 			rs.byteVecExtendFromSlice(out, _63);
 			rs.bytesDrop(_63);
 		} else if (_52 === 4) {
-			const _72: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(rs.usizeSub(4294967295, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 507, col: 62 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 507, col: 49 }), 4294967295, rs.usizeStep);
+			const _72: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(rs.usizeSub(4294967295, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 507, col: 62 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 507, col: 49 }), 4294967295, rs.usizeStep);
 			const _70: rs.ByteSlice = rs.bytesSliceInclusive(whole, _72);
 			rs.byteVecExtendFromSlice(out, _70);
 			rs.bytesDrop(_70);
 		} else if (_52 === 5) {
 			let _81: rs.ByteSlice = rs.bytesClone(whole);
-			const _83: rs.usize = rs.usizeAdd(at, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 508, col: 60 });
+			const _83: rs.usize = rs.usizeAdd(at, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 508, col: 60 });
 			const _79: rs.ByteSlice = rs.bytesSplitTo(rs.place(() => _81, (value9) => _81 = value9), _83);
 			rs.byteVecExtendFromSlice(out, _79);
 			rs.bytesDrop(_79);
 			rs.bytesDrop(_81);
 		} else if (_52 === 6) {
 			let _89: rs.ByteSlice = rs.bytesClone(whole);
-			const _91: rs.usize = rs.usizeAdd(at, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 509, col: 61 });
+			const _91: rs.usize = rs.usizeAdd(at, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 509, col: 61 });
 			const _87: rs.ByteSlice = rs.bytesSplitOff(rs.place(() => _89, (value8) => _89 = value8), _91);
 			rs.byteVecExtendFromSlice(out, _87);
 			rs.bytesDrop(_87);
 			rs.bytesDrop(_89);
 		} else if (_52 === 7) {
 			let _94: rs.ByteSlice = rs.bytesClone(whole);
-			const _96: rs.usize = rs.usizeAdd(at, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 510, col: 36 });
+			const _96: rs.usize = rs.usizeAdd(at, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 510, col: 36 });
 			rs.bytesAdvance(rs.place(() => _94, (value7) => _94 = value7), _96);
 			rs.bytesDrop(_94);
 		} else if (_52 === 8) {
@@ -792,12 +792,12 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.bytesDrop(_101);
 		} else if (_52 === 9) {
 			let _107: rs.ByteSlice = rs.bytesClone(whole);
-			const _109: rs.usize = rs.usizeAdd(9, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 512, col: 50 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 512, col: 46 });
+			const _109: rs.usize = rs.usizeAdd(9, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 512, col: 50 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 512, col: 46 });
 			rs.byteVecPush(out, rs.u64Low(rs.u64FromBeBytes(rs.bytesReadInt(rs.place(() => _107, (value5) => _107 = value5), 8, _109, false, false))) & 0xff);
 			rs.bytesDrop(_107);
 		} else if (_52 === 10) {
-			let _114: rs.ByteSlice = rs.byteSliceRange(data, 0, undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 513, col: 21 });
-			const _116: rs.usize = rs.usizeAdd(data.length, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 513, col: 35 });
+			let _114: rs.ByteSlice = rs.byteSliceRange(data, 0, undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 513, col: 21 });
+			const _116: rs.usize = rs.usizeAdd(data.length, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 513, col: 35 });
 			rs.byteSliceAdvance(rs.place(() => _114, (value4) => _114 = value4), _116);
 		} else if (_52 === 11) {
 			let _120: rs.ByteSlice = rs.bytesClone(whole);
@@ -806,75 +806,75 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.bytesDrop(_120);
 		} else if (_52 === 12) {
 			let _129: rs.ByteSlice = rs.bytesClone(whole);
-			const _131: rs.usize = rs.usizeAdd(at, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 515, col: 66 });
+			const _131: rs.usize = rs.usizeAdd(at, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 515, col: 66 });
 			const _127: rs.ByteSlice = rs.bytesSplitTo(rs.place(() => _129, (value2) => _129 = value2), _131);
 			rs.byteVecExtendFromSlice(out, _127);
 			rs.bytesDrop(_127);
 			rs.bytesDrop(_129);
 		} else if (_52 === 13) {
-			let _137: rs.ByteSlice = rs.byteSliceRange(data, 0, undefined, { file: "fixtures/lang/panics/src/hooked.rs", line: 516, col: 44 });
-			const _139: rs.usize = rs.usizeAdd(data.length, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 516, col: 64 });
+			let _137: rs.ByteSlice = rs.byteSliceRange(data, 0, undefined, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 516, col: 44 });
+			const _139: rs.usize = rs.usizeAdd(data.length, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 516, col: 64 });
 			const _135: rs.ByteSlice = rs.byteSliceCopyToBytes(rs.place(() => _137, (value) => _137 = value), _139);
 			rs.byteVecExtendFromSlice(out, _135);
 			rs.bytesDrop(_135);
 		} else if (_52 === 14) {
 			const _146: rs.BytesMut = rs.bytesMutFrom(data);
-			const _144: rs.BytesMut = rs.bytesMutSplitTo(_146, rs.usizeAdd(data.length, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 517, col: 68 }));
+			const _144: rs.BytesMut = rs.bytesMutSplitTo(_146, rs.usizeAdd(data.length, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 517, col: 68 }));
 			rs.byteVecExtendFromSlice(out, rs.bytesMutView(_144));
 			_144[Symbol.dispose]();
 			_146[Symbol.dispose]();
 		} else if (_52 === 15) {
 			const _154: rs.BytesMut = rs.bytesMutWithCapacity(4);
-			const _152: rs.BytesMut = rs.bytesMutSplitOff(_154, rs.usizeAdd(at, 5, { file: "fixtures/lang/panics/src/hooked.rs", line: 518, col: 75 }));
+			const _152: rs.BytesMut = rs.bytesMutSplitOff(_154, rs.usizeAdd(at, 5, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 518, col: 75 }));
 			rs.byteVecExtendFromSlice(out, rs.bytesMutView(_152));
 			_152[Symbol.dispose]();
 			_154[Symbol.dispose]();
 		} else if (_52 === 16) {
-			const b: rs.BytesMut = rs.bytesMutWithCapacity(rs.usizeRem(at, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 520, col: 49 }));
-			rs.bytesMutSetLen(b, rs.usizeAdd(b.cap, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 522, col: 32 }));
+			const b: rs.BytesMut = rs.bytesMutWithCapacity(rs.usizeRem(at, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 520, col: 49 }));
+			rs.bytesMutSetLen(b, rs.usizeAdd(b.cap, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 522, col: 32 }));
 			rs.byteVecPush(out, b.length & 0xff);
 			b[Symbol.dispose]();
 		} else if (_52 === 17) {
-			const b2: rs.BytesMut = rs.bytesMutWithCapacity(rs.usizeRem(at, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 526, col: 49 }));
-			rs.bytesMutAdvanceMut(b2, rs.usizeAdd(b2.cap, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 528, col: 36 }));
+			const b2: rs.BytesMut = rs.bytesMutWithCapacity(rs.usizeRem(at, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 526, col: 49 }));
+			rs.bytesMutAdvanceMut(b2, rs.usizeAdd(b2.cap, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 528, col: 36 }));
 			rs.byteVecPush(out, b2.length & 0xff);
 			b2[Symbol.dispose]();
 		} else if (_52 === 18) {
-			const v: rs.ByteVec = rs.byteVecWithCapacity(rs.usizeRem(at, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 532, col: 50 }));
-			rs.byteVecAdvanceMut(v, rs.usizeAdd(v.data.length, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 534, col: 36 }));
+			const v: rs.ByteVec = rs.byteVecWithCapacity(rs.usizeRem(at, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 532, col: 50 }));
+			rs.byteVecAdvanceMut(v, rs.usizeAdd(v.data.length, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 534, col: 36 }));
 			rs.byteVecPush(out, v.length & 0xff);
 		} else if (_52 === 19) {
 			const _197: rs.BytesMut = rs.bytesMutFrom(data);
-			rs.bytesMutAdvance(_197, rs.usizeAdd(data.length, 1, { file: "fixtures/lang/panics/src/hooked.rs", line: 537, col: 44 }));
+			rs.bytesMutAdvance(_197, rs.usizeAdd(data.length, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 537, col: 44 }));
 			_197[Symbol.dispose]();
 		} else if (_52 === 20) {
-			const _204: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(data, 0, rs.min(data.length, 3), { file: "fixtures/lang/panics/src/hooked.rs", line: 538, col: 44 }));
+			const _204: rs.BytesMut = rs.bytesMutFrom(rs.byteSliceRange(data, 0, rs.min(data.length, 3), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 538, col: 44 }));
 			rs.byteVecPush(out, (rs.bytesMutReadWord(_204, 4, false) as rs.u32) & 0xff);
 			_204[Symbol.dispose]();
 		} else if (_52 === 21) {
-			const _212: rs.BytesMut = rs.bytesMutWithCapacity(rs.usizeSub(4294967295, at, { file: "fixtures/lang/panics/src/hooked.rs", line: 539, col: 48 }));
+			const _212: rs.BytesMut = rs.bytesMutWithCapacity(rs.usizeSub(4294967295, at, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 539, col: 48 }));
 			rs.byteVecPush(out, _212.cap & 0xff);
 			_212[Symbol.dispose]();
 		} else if (_52 === 22) {
 			const _tail: rs.BytesMut = rs.bytesMutSplitOff(shared, 4);
-			rs.bytesMutReserve(shared, rs.usizeSub(4294967295, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 543, col: 41 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 543, col: 28 }));
+			rs.bytesMutReserve(shared, rs.usizeSub(4294967295, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 543, col: 41 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 543, col: 28 }));
 			_tail[Symbol.dispose]();
 		} else if (_52 === 23) {
 			rs.bytesMutSplitTo(shared, 4)[Symbol.dispose]();
-			rs.bytesMutReserve(shared, rs.usizeSub(4294967295 - 4, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 548, col: 45 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 548, col: 28 }));
+			rs.bytesMutReserve(shared, rs.usizeSub(4294967295 - 4, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 548, col: 45 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 548, col: 28 }));
 		} else if (_52 === 24) {
 			const _235: rs.u64 = n as rs.u64;
-			const _236: rs.usize = rs.usizeAdd(9, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 550, col: 49 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 550, col: 45 });
+			const _236: rs.usize = rs.usizeAdd(9, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 550, col: 49 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 550, col: 45 });
 			rs.bytesMutPutInt(shared, rs.u64ToBeBytes(_235), _236, false);
 		} else if (_52 === 25) {
 			const _240: rs.i64 = n as rs.i64;
-			const _241: rs.usize = rs.usizeAdd(9, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 551, col: 45 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 551, col: 41 });
+			const _241: rs.usize = rs.usizeAdd(9, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 551, col: 45 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 551, col: 41 });
 			rs.byteVecPutInt(out, rs.i64ToBeBytes(_240), _241, false);
 		} else if (_52 === 26) {
-			rs.byteVecPutFill(out, n, rs.usizeSub(4294967295, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 552, col: 53 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 552, col: 40 }));
+			rs.byteVecPutFill(out, n, rs.usizeSub(4294967295, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 552, col: 53 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 552, col: 40 }));
 		} else if (_52 === 27) {
 			const _253: Take.Take<rs.ByteSlice> = buf_impl_take$bytes_Buf_bytes_Bytes(rs.bytesClone(whole), 2);
-			const _251: rs.ByteSlice = Take.copyToBytes$bytes_Buf_bytes_Bytes(_253, rs.usizeAdd(at, 3, { file: "fixtures/lang/panics/src/hooked.rs", line: 553, col: 74 }));
+			const _251: rs.ByteSlice = Take.copyToBytes$bytes_Buf_bytes_Bytes(_253, rs.usizeAdd(at, 3, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 553, col: 74 }));
 			rs.byteVecExtendFromSlice(out, _251);
 			rs.bytesDrop(_251);
 			drop$bytes_buf_Take_bytes_Bytes(_253);
@@ -884,15 +884,15 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			drop$bytes_buf_Take_bytes_Bytes(_261);
 		} else if (_52 === 29) {
 			const chunk: rs.ByteSlice = rs.bytesMutChunkMut(shared);
-			UninitSlice.writeByte(chunk, rs.usizeAdd(UninitSlice.len(chunk), rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 558, col: 44 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 558, col: 30 }), n);
+			UninitSlice.writeByte(chunk, rs.usizeAdd(UninitSlice.len(chunk), rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 558, col: 44 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 558, col: 30 }), n);
 		} else if (_52 === 30) {
-			UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(rs.byteVecChunkMut(rs.byteVecWithCapacity(rs.usizeRem(at, 4, { file: "fixtures/lang/panics/src/hooked.rs", line: 560, col: 40 }))), new rs.RangeFrom(rs.usizeAdd(65, rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 560, col: 65 }), { file: "fixtures/lang/panics/src/hooked.rs", line: 560, col: 60 }), rs.usizeStep), { file: "fixtures/lang/panics/src/hooked.rs", line: 560, col: 59 }), 0, n);
+			UninitSlice.writeByte(UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(rs.byteVecChunkMut(rs.byteVecWithCapacity(rs.usizeRem(at, 4, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 560, col: 40 }))), new rs.RangeFrom(rs.usizeAdd(65, rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 560, col: 65 }), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 560, col: 60 }), rs.usizeStep), { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 560, col: 59 }), 0, n);
 		} else if (_52 === 31) {
 			const _287: rs.BytesMut = rs.bytesMutWithCapacity(0);
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(rs.bytesMutChunkMut(_287), { end: rs.usizeRem(at, 2, { file: "fixtures/lang/panics/src/hooked.rs", line: 561, col: 45 }) }, { file: "fixtures/lang/panics/src/hooked.rs", line: 561, col: 42 }), rs.byteSliceFrom(rs.bytes(3).fill(n)));
+			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(rs.bytesMutChunkMut(_287), { end: rs.usizeRem(at, 2, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 561, col: 45 }) }, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 561, col: 42 }), rs.byteSliceFrom(rs.bytes(3).fill(n)));
 			_287[Symbol.dispose]();
 		} else {
-			const _297: rs.BytesMut = rs.bytesMutZeroed(rs.usizeSub(4294967295, at, { file: "fixtures/lang/panics/src/hooked.rs", line: 562, col: 40 }));
+			const _297: rs.BytesMut = rs.bytesMutZeroed(rs.usizeSub(4294967295, at, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 562, col: 40 }));
 			rs.byteVecPush(out, _297.length & 0xff);
 			_297[Symbol.dispose]();
 		}
@@ -908,7 +908,7 @@ export function stock(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  */
 export function edition2018Panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	b0: {
-		if (!(rs.u8Rem(kind, 7, { file: "fixtures/lang/panics/src/hooked.rs", line: 570, col: 8 }) !== 6)) {
+		if (!(rs.u8Rem(kind, 7, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 570, col: 8 }) !== 6)) {
 			if (!(option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0) > 200)) {
 				break b0;
 			}
@@ -928,7 +928,7 @@ export function tokioStock(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const _10: [rs.OneshotSender<rs.u8>, rs.OneshotReceiver<rs.u8>] = rs.oneshotChannel<rs.u8>();
 	const tx: rs.OneshotSender<rs.u8> = _10[0];
 	const rx: rs.OneshotReceiver<rs.u8> = _10[1];
-	rs.resultUnwrap(rs.oneshotSend(tx, n), rs.u8Debug, { file: "fixtures/lang/panics/src/hooked.rs", line: 582, col: 16 });
+	rs.resultUnwrap(rs.oneshotSend(tx, n), rs.u8Debug, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 582, col: 16 });
 	const cx: rs.Context = rs.NOOP_WAKER;
 	let iterStart: rs.i32 = 0;
 	const iterEnd: rs.i32 = 2;

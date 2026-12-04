@@ -10,7 +10,7 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 		return out;
 	}
 	const cases_: rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> = cases();
-	cases_.items[rs.idx(cases_.items, rs.usizeRem(((input.data[input.start] << 8) | input.data[input.start + 1]) as rs.usize, cases_.items.length, { file: "fixtures/lang/panics/src/../../harness.rs", line: 14, col: 27 }), { file: "fixtures/lang/panics/src/../../harness.rs", line: 14, col: 26 })][1](input.data[input.start + 2], new rs.ByteSlice(input.data, input.start + 3, input.length - 3), out);
+	cases_.items[rs.idx(cases_.items, rs.usizeRem(((input.data[input.start] << 8) | input.data[input.start + 1]) as rs.usize, cases_.items.length, { file: "ts/fixtures/lang/panics/src/../../harness.rs", line: 14, col: 27 }), { file: "ts/fixtures/lang/panics/src/../../harness.rs", line: 14, col: 26 })][1](input.data[input.start + 2], new rs.ByteSlice(input.data, input.start + 3, input.length - 3), out);
 	return out;
 }
 
@@ -39,9 +39,9 @@ export function op(name: string): rs.u16 {
 				return _20.value;
 			}
 		}
-		rs.panicFmt(["case ", (f: rs.Formatter) => rs.fmtPad(f, name), " is past what two bytes pick"], { file: "fixtures/lang/panics/src/../../harness.rs", line: 28, col: 14 });
+		rs.panicFmt(["case ", (f: rs.Formatter) => rs.fmtPad(f, name), " is past what two bytes pick"], { file: "ts/fixtures/lang/panics/src/../../harness.rs", line: 28, col: 14 });
 	} else {
-		rs.panicFmt(["no case ", (f: rs.Formatter) => rs.fmtPad(f, name)], { file: "fixtures/lang/panics/src/../../harness.rs", line: 23, col: 9 });
+		rs.panicFmt(["no case ", (f: rs.Formatter) => rs.fmtPad(f, name)], { file: "ts/fixtures/lang/panics/src/../../harness.rs", line: 23, col: 9 });
 	}
 }
 
@@ -55,9 +55,9 @@ export function text(data: rs.ByteSlice): rs.String {
 		if (_5 === rs.DONE) {
 			return s;
 		}
-		const _13: rs.usize = rs.u8Rem(_5, 16, { file: "fixtures/lang/panics/src/../../harness.rs", line: 62, col: 25 }) as rs.usize;
+		const _13: rs.usize = rs.u8Rem(_5, 16, { file: "ts/fixtures/lang/panics/src/../../harness.rs", line: 62, col: 25 }) as rs.usize;
 		if (!(_13 < 16)) {
-			rs.panicSizes(["index out of bounds: the len is ", 16, " but the index is ", _13], { file: "fixtures/lang/panics/src/../../harness.rs", line: 62, col: 16 });
+			rs.panicSizes(["index out of bounds: the len is ", 16, " but the index is ", _13], { file: "ts/fixtures/lang/panics/src/../../harness.rs", line: 62, col: 16 });
 		}
 		rs.stringPush(s, [47, 92, 97, 48, 57, 127, 128, 233, 2047, 2048, 55295, 57344, 65535, 65536, 128512, 1114111][_13]);
 	}
