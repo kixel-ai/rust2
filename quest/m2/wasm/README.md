@@ -10,9 +10,12 @@ Bun, and Deno. It is moq's browser route, and the baseline
 
 What stays here once every child has merged, the gate: moq-net runs in a browser through
 rust2-wasm, and one report compares the same `pub` API through rust2-wasm, through
-rust2-ts's translation, and hand-written (`@moq/net`), on CPU time, shipped bytes, and
-startup, in Chrome and Firefox. The maintainer decides from it whether translation
-continues, and for which crates.
+simplified rust2-ts, and hand-written (`@moq/net`), led by the realistic DOM/Web-API
+boundary pipeline in [dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md)
+(with the codec/model routes in [routes](/quest/m2/wasm/routes.md) as supporting
+measurements), on end-to-end latency, CPU time, shipped bytes, and startup, in Chrome
+and Firefox. The maintainer decides from it whether translation continues, and for which
+crates.
 
 ## Plan
 
@@ -123,9 +126,9 @@ parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries shar
 `@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
 `rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
 
-## Related
+## Required
 
-- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m2/ts-simplify/dom-boundary-bench.md) - supplies the DOM/Web-API boundary measurement the gate evaluates
+- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m2/ts-simplify/dom-boundary-bench.md) - supplies the primary DOM/Web-API boundary measurement the gate evaluates
 
 ## Closes
 

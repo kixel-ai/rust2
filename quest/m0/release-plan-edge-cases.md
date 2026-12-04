@@ -2,7 +2,7 @@
 
 ## Goal
 
-Fix five correctness bugs in `rust2-release plan` (`release/src/detect.rs` and `release/src/plan.rs`) so merge commits preserve changed file lists, brand-new crates (`Kind::New`) require a Release PR gate (`requires_gate = true`), parent `.gitignore` edits trigger `cargo package --list`, moved crates resolve pre-move inheritance and nested-member filtering at their old path, and `*.md` files compiled via `include_str!` are not silently ignored.
+Fix five correctness bugs in `rust2-release plan` (`release/src/detect.rs` and `release/src/plan.rs`) so merge commits are diffed against their first parent while full topic-branch history is still traversed (`--diff-merges=first-parent`), brand-new crates (`Kind::New`) require a gated bootstrap Release PR (`requires_gate = true`) before OIDC publishing, parent `.gitignore` edits trigger `cargo package --list`, moved crates resolve pre-move inheritance and nested-member filtering at their old path, and Markdown files stay excluded as doc-only unless they serve as compiled inputs (`include_str!`/`include_bytes!`).
 
 Non-goals: changing `rust2-release semver`, `bump`, or `publish` (in [PR #1323](https://github.com/kixel-ai/rust2/pull/1323) and [PR #1321](https://github.com/kixel-ai/rust2/pull/1321)).
 
@@ -12,11 +12,11 @@ Culprit PR: [kixel-ai/rust2#1276](https://github.com/kixel-ai/rust2/pull/1276) (
 
 Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ fix these planner edge cases in `m0` before `rust2-release` rolls out across the fleet (rejected: deferring to `m1` or leaving `Kind::New` ungated).
 
-- **Merge commits (`release/src/detect.rs`):** Pass `-m` (or `--first-parent` consistent with main-branch history) to `git log --no-renames --name-only` so merge commits resolving manifest/code conflicts or carrying `BREAKING CHANGE:` footers do not emit empty file lists.
-- **Brand-new crates (`release/src/plan.rs`):** Include `Kind::New` in `Plan::requires_gate` so unpublished first releases never route into the ungated direct OIDC patch push (where crates.io Trusted Publishing fails and new crate names should be reviewed).
+- **Merge commits (`release/src/detect.rs`):** Pass `--diff-merges=first-parent` (WITHOUT `--first-parent` traversal and WITHOUT plain `-m`) to `git log --no-renames --name-only`. This traverses all topic-branch commits (preserving `feat!:` / `BREAKING CHANGE:` markers behind promotion merges on `stable`), diffs each merge commit solely against its first parent (preventing second-parent divergence on `stable` from falsely attributing a breaking footer to an unrelated crate), and emits one record per SHA. Test both a breaking topic commit behind a promotion merge and a breaking promotion merge touching crate A while crate B diverged on `stable`.
+- **Brand-new crates (`release/src/plan.rs`):** Include `Kind::New` in `Plan::requires_gate` so unpublished first releases never route into the ungated direct OIDC patch push. Update `Plan::summary` (`plan.rs`), `release/README.md`, and `quest/m1/release/stable-flow.md` (once [PR #1321](https://github.com/kixel-ai/rust2/pull/1321) and [PR #1323](https://github.com/kixel-ai/rust2/pull/1323) settle it) so approved `Kind::New` Release PRs route new crate names through an explicit first-publish bootstrap step (`publish-new` token + Trusted Publishing registration) before resuming OIDC publishing.
 - **Parent `.gitignore` edits (`release/src/detect.rs`):** Check ancestor `.gitignore` files (up to repo root) when deciding `relist = true` so root `.gitignore` edits affecting packaged files run `cargo package --list`.
 - **Moved-crate history (`release/src/detect.rs`):** Pass the crate's pre-move manifest/dir to `inherits_moved()` and filter `ours_in()` relative to the commit's crate directory (`at`), not only the current `krate.dir`.
-- **Packaged Markdown files (`release/src/detect.rs`):** Stop blindly ignoring every `*.md` file (or keep only root/doc files like `README*`, `CHANGELOG*`, `MIGRATE*` excluded while counting `src/**/*.md` / included Markdown files as code changes).
+- **Compiled Markdown inputs (`release/src/detect.rs`):** Preserve the documentation-only exclusion (so edits to `README.md` or `docs/guide.md` stay release-free) and count a packaged Markdown file only when it serves as a compiled input (e.g. referenced via `include_str!`/`include_bytes!` or Cargo/rustc dep-info).
 - Add regression tests in `release/tests/plan.rs` covering each case.
 
 ## Related
