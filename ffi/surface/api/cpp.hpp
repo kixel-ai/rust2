@@ -2753,8 +2753,8 @@ namespace std {
 #endif
 
 // rust2/std.hpp
-#ifndef RUST2_STD_HPP
-#define RUST2_STD_HPP
+#ifndef RUST2_STD_HPP_
+#define RUST2_STD_HPP_
 #include "std.h"
 #include <array>
 #include <atomic>

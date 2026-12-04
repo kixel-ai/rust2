@@ -1194,30 +1194,55 @@ def std_version(language="c"):
 
 def std_check(base=None):
     """Each std package's version, which fails off its ABI's line, and, given a git `base`, as
-    `just ci` passes the merge base, below the base's version, or at it with other files, which
-    may already be published: a change to a package's files needs its next patch version."""
+    `just ci` passes the merge base, below the base's version, or at it with a package other than
+    the base's builder makes, which may already be published: a change to what a package ships,
+    its files, licenses, or metadata, needs its next patch version."""
     versions = {language: std_version(language) for language in STD_FILES}
     if base is None:
         return versions
-
-    def at(path):
-        found = subprocess.run(["git", "show", f"{base}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT,
-                               capture_output=True)
-        return found.stdout if found.returncode == 0 else None
-
-    before = at(STD_VERSIONS)
-    before = json.loads(before) if before is not None else {}
-    for language, files in STD_FILES.items():
+    found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
+                           capture_output=True)
+    before = json.loads(found.stdout) if found.returncode == 0 else {}
+    for language in STD_FILES:
         if language not in before:
             continue
         version, previous = versions[language], before[language]
         if std_parts(language, version) < std_parts(language, previous):
             raise SystemExit(f"the {language} std package's version, {version}, is older than {previous} at {base}")
-        changed = sorted(path for path, source in files.items() if at(source) != source.read_bytes())
-        if version == previous and changed:
-            raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under its "
-                             f"version there, {version}: bump its patch in {STD_VERSIONS}")
+        if version != previous:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
+            if ours.read_bytes() != theirs.read_bytes():
+                changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
+                raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
+                                 f"its version there, {version}: bump its patch in {STD_VERSIONS}")
     return versions
+
+
+def std_built_at(base, language, tmp):
+    """`language`'s std package as the builder at git ref `base` writes it from that tree."""
+    tree = tmp / "base"
+    tree.mkdir()
+    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
+                         capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+        archive.extractall(tree, filter="data")
+    built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
+                           capture_output=True, encoding="utf-8")
+    if built.returncode != 0:
+        raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
+    return Path(built.stdout.strip())
+
+
+def archive_members(a, b):
+    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+    def members(path):
+        with tarfile.open(path) as tar:
+            return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+    a, b = members(a), members(b)
+    return {path: (a.get(path), b.get(path)) for path in a.keys() | b.keys()}
 
 
 def std_published(repo):
@@ -5023,7 +5048,7 @@ def main():
     p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", help="the directory each language's package goes under")
-    action.add_argument("--check", action="store_true", help="check each package's version, against --base's too")
+    action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
     p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")

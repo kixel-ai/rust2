@@ -65,6 +65,24 @@ impl Operator {
 
 /// The headers for `abi`: the umbrella `<prefix>.hpp`, the shared `<prefix>/rt.hpp`, and a
 /// `<prefix>/<package>.hpp` per crate; or the members two items name alike.
+/// Each crate's header's name in `include/<prefix>/`, by crate: its Go package's, but where a
+/// family whose prefix is `rust2` names a crate `std`, whose header would be rust2-std's own
+/// `rust2/std.hpp`, which takes `std_`.
+fn header_files(abi: &Abi<'_>) -> BTreeMap<String, String> {
+	let mut files = crate::go::packages(abi);
+	if abi.prefix == "rust2" {
+		let taken: BTreeSet<String> = files.values().cloned().collect();
+		for name in files.values_mut().filter(|name| *name == "std") {
+			let mut free = "std_".to_string();
+			while taken.contains(&free) {
+				free.push('_');
+			}
+			*name = free;
+		}
+	}
+	files
+}
+
 pub(crate) fn headers(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 	let p = &abi.prefix;
 	let mut h = Header {
@@ -72,7 +90,7 @@ pub(crate) fn headers(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 		abi,
 		ns: namespace(p),
 		krate: String::new(),
-		files: crate::go::packages(abi),
+		files: header_files(abi),
 		out: String::new(),
 		defs: String::new(),
 		hashes: String::new(),

@@ -1007,35 +1007,42 @@ class Std(unittest.TestCase):
         self.assertEqual(package.std_requirement("2.3.0"), ("2.3.0", "3.0.0"))
 
     def test_a_changed_package_needs_its_next_patch_against_the_base(self):
-        # In a repository of its own, as `just ci` runs it against the merge base.
+        # In a repository of its own holding the builder, as `just ci` runs it against the merge base,
+        # whose builder writes the base's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            header, versions = root / "std.h", root / "std.json"
+            for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
+                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(package.ROOT / path, root / path)
+            versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
+            version = package.std_version("c")
+            abi, patch = package.std_parts("c", version)
 
             def git(*args):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
                                cwd=root, check=True, capture_output=True)
 
-            def write(text, version):
-                header.write_text(f"#define STD_ABI 1\n{text}\n")
-                versions.write_text(json.dumps({"c": version}))
-
             git("init", "-q")
-            write("one", "0.1.0")
             git("add", ".")
             git("commit", "-q", "-m", "base")
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
-                  mock.patch.object(package, "STD_FILES", {"c": {"include/rust2/std.h": header}})):
-                self.assertEqual(package.std_check("HEAD"), {"c": "0.1.0"})
-                write("two", "0.1.0")
-                with self.assertRaisesRegex(SystemExit, r"changes since HEAD \(include/rust2/std.h\) under its version there, 0.1.0"):
-                    package.std_check("HEAD")
-                self.assertEqual(package.std_check(), {"c": "0.1.0"})
-                write("two", "0.1.1")
-                self.assertEqual(package.std_check("HEAD"), {"c": "0.1.1"})
+                  mock.patch.object(package, "STD_FILES", files)):
+                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                    original = changed.read_text()
+                    changed.write_text(original + "\n")
+                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                        package.std_check("HEAD")
+                    self.assertEqual(package.std_check(), {"c": version})
+                    changed.write_text(original)
+                header.write_text(header.read_text() + "\n")
+                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
+                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
                 git("commit", "-qam", "next")
-                write("two", "0.1.0")
-                with self.assertRaisesRegex(SystemExit, "older than 0.1.1 at HEAD"):
+                versions.write_text(json.dumps({"c": version}))
+                with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
                     package.std_check("HEAD")
 
     def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):

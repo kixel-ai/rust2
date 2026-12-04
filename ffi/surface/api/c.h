@@ -2790,8 +2790,8 @@ void api_unhook(void);
 #endif
 
 /* rust2/std.h */
-#ifndef RUST2_STD_H
-#define RUST2_STD_H
+#ifndef RUST2_STD_H_
+#define RUST2_STD_H_
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

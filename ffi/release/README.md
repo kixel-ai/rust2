@@ -427,9 +427,10 @@ each language, published once by rust2, so two exports in one program share it: 
   [`rust2-std`](../runtime/std/Cargo.toml) crate, whose 0.x minor is `rust2_std::ABI` too, and
   advances its patch for its own fixes, with no crate release. `package.py std --check`, which
   `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
-  declares, one older than the base's, and a change to a package's files under the base's
-  version, which may already be published: a changed package needs its next patch, and a
-  published version never changes.
+  declares, one older than the base's, and, at the base's version, which may already be
+  published, a package other than the one the base's own builder writes: a change to what a
+  package ships, its files, licenses, or metadata, needs its next patch, and a published
+  version never changes.
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A

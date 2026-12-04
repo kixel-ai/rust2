@@ -10378,8 +10378,8 @@ MOQ_MUST_USE bool moq_mux_container_mp4_repair(std_foreign_reader file, moq_vec_
 #endif
 
 /* rust2/std.h */
-#ifndef RUST2_STD_H
-#define RUST2_STD_H
+#ifndef RUST2_STD_H_
+#define RUST2_STD_H_
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

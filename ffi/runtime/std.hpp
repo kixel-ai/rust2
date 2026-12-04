@@ -6,8 +6,9 @@
 // export's functions, carry what it needs of its library's threads. It throws nothing and
 // reads no type information, so it builds with exceptions and RTTI off.
 
-#ifndef RUST2_STD_HPP
-#define RUST2_STD_HPP
+// Ends in _, so no export's <PREFIX>_HPP guard is it, even rust2_std's.
+#ifndef RUST2_STD_HPP_
+#define RUST2_STD_HPP_
 
 #include "std.h"
 
@@ -1505,4 +1506,4 @@ auto future<Op>::via(Exec exec) && {
 
 } // namespace rs
 
-#endif // RUST2_STD_HPP
+#endif // RUST2_STD_HPP_

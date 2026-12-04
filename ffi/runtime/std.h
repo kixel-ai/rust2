@@ -2,8 +2,9 @@
  * exports in one program agree on them. An export's header includes it as "rust2/std.h". It
  * declares types alone, and needs only a freestanding C11's headers. Do not edit a copy. */
 
-#ifndef RUST2_STD_H
-#define RUST2_STD_H
+/* Ends in _, so no export's <PREFIX>_H guard is it, even rust2_std's. */
+#ifndef RUST2_STD_H_
+#define RUST2_STD_H_
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -157,4 +158,4 @@ typedef enum std_poll {
 }
 #endif
 
-#endif /* RUST2_STD_H */
+#endif /* RUST2_STD_H_ */

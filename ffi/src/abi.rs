@@ -16,7 +16,7 @@
 //! `MOQ_STATUS_MOVED` is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. Only the names that
 //! clash change.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rustc_span::Span;
 
@@ -1849,6 +1849,12 @@ impl<'a> Abi<'a> {
 		for (status, _) in STATUSES {
 			let name = format!("{}_STATUS_{}", self.prefix.to_uppercase(), status.to_uppercase());
 			self.claim(name, "the runtime".to_string(), crate_span, None);
+		}
+		// rust2-std's own global names, which every export's header includes: a library whose
+		// prefix is `std` would otherwise define `STD_ABI` again.
+		let claimed: HashSet<String> = self.claims.iter().map(|claim| claim.name.clone()).collect();
+		for name in crate::c::std_names().filter(|name| !claimed.contains(*name)) {
+			self.claim(name.to_string(), "the runtime".to_string(), crate_span, None);
 		}
 		let mut types: Vec<&Type> = Vec::new();
 		// Each function, with its type's C name and segments if it is a method.

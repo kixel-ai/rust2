@@ -89,9 +89,15 @@ jobs:
         run: |
           version=$(python -I ffi/release/package.py std --version c)
           tag="rust2-std-c-v$version"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$tag is published"
-            exit 0
+          # gh release create makes a draft, uploads, then publishes it, so a run stopped midway
+          # leaves a draft, which no export's check accepts: start that one again. A published
+          # release never changes.
+          if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" != true ]]; then
+              echo "$tag is published"
+              exit 0
+            fi
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
           fi
           archive=$(python -I ffi/release/package.py std --out dist)
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

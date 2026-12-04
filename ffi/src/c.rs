@@ -12,6 +12,20 @@ use crate::ir::{Function, Int, Literal, On, Order, Receiver, Traits, Type};
 /// `rust2/std.h`, the C types every export's header shares, which each includes.
 pub(crate) const STD_H: &str = include_str!("../runtime/std.h");
 
+/// The global names rust2-std's headers declare: `std.h`'s `std_*` types and `STD_*` macros and
+/// constants, and the macros `std.hpp` defines, which no export's own name may be, each once.
+pub(crate) fn std_names() -> impl Iterator<Item = &'static str> {
+	fn ident(c: char) -> bool {
+		c.is_ascii_alphanumeric() || c == '_'
+	}
+	let c = (STD_H.split(|c| !ident(c))).filter(|word| word.starts_with("std_") || word.starts_with("STD_"));
+	let cpp = (crate::cpp::RUNTIME.lines())
+		.filter_map(|line| line.trim_start().strip_prefix("#define "))
+		.filter_map(move |rest| rest.split(|c| !ident(c)).next());
+	let names: std::collections::BTreeSet<&str> = c.chain(cpp).filter(|name| !name.is_empty()).collect();
+	names.into_iter()
+}
+
 /// The header for `abi`, as `<prefix>.h`, its contract: a hash of what it declares, which
 /// the library returns from `<prefix>_contract`, and the C names it gives each item.
 pub(crate) fn header(abi: &Abi<'_>, packages: &str) -> (String, u64, BTreeMap<String, String>) {
@@ -863,6 +877,26 @@ fn c_literal(int: Int, v: i128) -> String {
 
 #[cfg(test)]
 mod tests {
+	/// The names no export may take are rust2-std's own globals, and only those.
+	#[test]
+	fn std_names_are_the_shared_globals() {
+		let names: std::collections::BTreeSet<&str> = super::std_names().collect();
+		for name in [
+			"STD_ABI",
+			"std_buf",
+			"std_waker",
+			"STD_STATUS_BORROWED",
+			"RUST2_FFI_OWNER",
+		] {
+			assert!(names.contains(name), "{name} is reserved");
+		}
+		assert!(
+			names
+				.iter()
+				.all(|name| name.starts_with("std_") || name.starts_with("STD_") || name.starts_with("RUST2_"))
+		);
+	}
+
 	/// `rust2/std.h` names the runtime's ABI and its statuses, each by its number.
 	#[test]
 	fn std_h_is_the_runtime() {
