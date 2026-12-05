@@ -309,7 +309,12 @@ class SelectTests(unittest.TestCase):
             ["just", "kla", "probe", "with space", "", "--flag", "next"],
             cwd=caller, env=self.env, text=True, capture_output=True, check=True,
         )
-        self.assertEqual(result.stdout.splitlines(), [str(self.repo / "kla"), str(caller), "with space", "", "--flag", "next"])
+        # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
+        kla, caller = (
+            subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+            for path in (self.repo / "kla", caller)
+        )
+        self.assertEqual(result.stdout.splitlines(), [kla, caller, "with space", "", "--flag", "next"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (

@@ -21,6 +21,11 @@ if [[ $# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (-n "$query" && "$query" !
 fi
 
 cd "$(git rev-parse --show-toplevel)"
+# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
+case "$(uname -s)" in
+    MINGW* | MSYS*) python=python ;;
+    *) python=python3 ;;
+esac
 
 # The nightly workspace's own files: its manifest, lockfile, toolchain, and nextest's config,
 # which every module on it reads.
@@ -33,7 +38,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy the root manifest, whose globbed members it reads.
-    [sh]='^(sh/(dispatch|coverage)\.test\.py|Cargo\.toml$)'
+    [sh]='^(sh/((dispatch|coverage|cut)\.test|cut)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
     [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-)'
@@ -171,7 +176,7 @@ check_lint() {
     shfmt -d "${scripts[@]}"
     taplo format --check
     nixfmt --check flake.nix
-    python3 -I sh/check-toolchains.py
+    "$python" -I sh/check-toolchains.py
     # The nightly workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
     cargo sort --workspace --check --no-format
@@ -202,19 +207,20 @@ check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
-    python3 -I sh/dispatch.test.py
-    python3 -I sh/coverage.test.py
+    "$python" -I sh/dispatch.test.py
+    "$python" -I sh/coverage.test.py
+    "$python" -I sh/cut.test.py
 }
 test_package() {
-    python3 -I ffi/release/test_package.py
-    python3 -I ffi/release/test_std.py
+    "$python" -I ffi/release/test_package.py
+    "$python" -I ffi/release/test_std.py
 }
 # rust2-std's version against crates.io's and the merge base's, and each std package's against
 # the merge base's: a change to the crate, or to a package's files, needs a new one once its
 # registry holds the old one.
 test_package_std() {
-    python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}
-    python3 -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}
+    "$python" -I ffi/release/std.py ${merge_base:+"$merge_base"}
+    "$python" -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}
 }
 test_release() { just release test; }
 test_driver() { just driver test; }
@@ -224,7 +230,7 @@ test_driver() { just driver test; }
 # they run beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
 # --bin` and nextest resolve it alike, so neither relinks the binary the other runs.
 test_ffi_exports() {
-    python3 -I ffi/surface/test_surface.py
+    "$python" -I ffi/surface/test_surface.py
     if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
         # One invocation, so the export both read runs once: moq-c's checkout comes first.
         just ffi moq-c '' surface --check
