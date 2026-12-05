@@ -4040,6 +4040,7 @@ fn api_react_native_host() {
 		"-Wall",
 		"-Wextra",
 		"-Werror",
+		"-DRUST2_ON_JS_THREAD",
 		"-DRUST2_PREFIX_NS=rust2_api",
 		"-DRUST2_GLOBAL=\"__rust2_api\"",
 		"-DRUST2_HEADER=\"api_jsi.h\"",
@@ -4515,9 +4516,12 @@ fn package_imports(ts: &str, package: &str) -> String {
 
 /// The cases React Native runs after its transcript: `tests/react-native.ts`'s own, and
 /// `tests/api.ts`'s but `grown`'s memory and a load's, which are WebAssembly's.
-const REACT_NATIVE_CASES: [&str; 21] = [
+const REACT_NATIVE_CASES: [&str; 24] = [
 	"word",
 	"interleaved",
+	"reentered",
+	"lent",
+	"abandoned",
 	"foreign",
 	"sliced",
 	"faked",

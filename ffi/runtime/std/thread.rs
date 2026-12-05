@@ -397,10 +397,15 @@ impl Thread {
 		}
 	}
 
+	/// Whether this thread is a home.
+	pub fn homed() -> bool {
+		HERE.try_with(|here| here.0.get().is_some_and(|thread| thread.home))
+			.unwrap_or(false)
+	}
+
 	/// Wait until `done`, running each call queued meanwhile if this thread is a home, as one
 	/// a call it waits on makes may be: false at once if it is none, to wait as it would.
 	/// Whatever makes `done` true then unparks this thread.
-	#[cfg(any(feature = "dart", feature = "node"))]
 	pub fn serve_until(done: impl Fn() -> bool) -> bool {
 		let Some(home) = Self::serving() else {
 			return false;

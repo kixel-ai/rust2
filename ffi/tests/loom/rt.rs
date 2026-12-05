@@ -186,6 +186,11 @@ pub mod thread;
 )]
 pub mod future;
 
+/// Whether this thread acts for a C binding's thread, which no model's does.
+pub fn acts() -> bool {
+	false
+}
+
 /// The runtime's refusals, of which threads and futures return this one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(i32)]

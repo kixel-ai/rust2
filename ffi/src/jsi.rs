@@ -5,8 +5,8 @@
 //! checks and errors of the web binding, so the two bindings share one API. What JavaScript
 //! implements, a trait, a closure, a waker, a future, or a reader, is a C function of the
 //! module whose data holds the JavaScript value, called on the JavaScript thread: from
-//! another, it posts there and waits, unless a call into Rust there frees the runtime for
-//! this thread meanwhile.
+//! another, it queues a task there and waits, which the JavaScript thread runs from its
+//! event loop, or as it serves a call into Rust that runs on a worker meanwhile.
 //!
 //! The module is `cpp/<prefix>_jsi.cpp`, with [`runtime/rt.jsi.hpp`](../runtime/rt.jsi.hpp)
 //! pasted inside its namespace, and needs only `jsi.h`. `cpp/Rust2<Prefix>Module.cpp` is
@@ -63,6 +63,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	for include in [
 		"array",
 		"atomic",
+		"chrono",
 		"cmath",
 		"condition_variable",
 		"cstdint",
@@ -75,14 +76,24 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"memory",
 		"mutex",
 		"optional",
+		"pthread.h",
 		"string",
 		"thread",
+		"type_traits",
 		"utility",
 		"vector",
 	] {
 		let _ = writeln!(out, "#include <{include}>");
 	}
 	out.push_str("#if defined(__ANDROID__)\n#include <android/log.h>\n#endif\n\n");
+	// The library's functions for this module alone, which the header leaves out.
+	let _ = writeln!(out, "extern \"C\" ::std::size_t {p}_thread_act(::std::size_t id);\n");
+	if abi.api.unsent() {
+		let _ = writeln!(
+			out,
+			"extern \"C\" bool {p}_thread_wait(void (*waiting)(void *, ::std_waker), bool (*done)(void *), void *data);\n"
+		);
+	}
 	let _ = writeln!(out, "namespace {ns} {{\n");
 	// The C items the runtime names.
 	for t in [
@@ -103,17 +114,18 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	}
 	let _ = write!(
 		out,
-		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\n"
+		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\n"
 	);
 	match abi.api.unsent() {
 		true => {
 			let _ = write!(
 				out,
-				"inline constexpr bool c_drains = true;\n\ninline void c_thread_wake(c_waker w) {{\n\t::{p}_thread_wake(w);\n}}\n\ninline void c_thread_drain() {{\n\t::{p}_thread_drain();\n}}\n\n"
+				"inline constexpr bool c_drains = true;\n\ninline void c_thread_wake(c_waker w) {{\n\t::{p}_thread_wake(w);\n}}\n\ninline void c_thread_drain() {{\n\t::{p}_thread_drain();\n}}\n\ninline bool c_thread_wait(void (*waiting)(void *, c_waker), bool (*done)(void *), void *data) {{\n\treturn ::{p}_thread_wait(waiting, done, data);\n}}\n\n"
 			);
 		}
+		// With no value that is not `Send`, no thread is a home.
 		false => out.push_str(
-			"inline constexpr bool c_drains = false;\n\ninline void c_thread_wake(c_waker) {}\n\ninline void c_thread_drain() {}\n\n",
+			"inline constexpr bool c_drains = false;\n\ninline void c_thread_wake(c_waker) {}\n\ninline void c_thread_drain() {}\n\ninline bool c_thread_wait(void (*)(void *, c_waker), bool (*)(void *), void *) {\n\treturn false;\n}\n\n",
 		),
 	}
 	out.push_str(RUNTIME);
@@ -1066,9 +1078,15 @@ impl Gen<'_> {
 		if !self.here(function.on) {
 			return;
 		}
-		let export = abi.export(function, owner.map(|(o, _)| o));
+		// Run on a home where it makes a value that is not `Send` from none, as Node's addon does,
+		// as a call may run on a worker while the JavaScript thread serves what Rust's other
+		// threads call: named as the plain one, which the TypeScript calls and a failure names.
+		let plain = abi.export(function, owner.map(|(o, _)| o));
+		let c_name = plain.call.name.clone();
+		let start_name = plain.future.as_ref().map(|future| future.start.name.clone());
+		let export = plain.on_home();
 		let handed = owner.and_then(|(o, t)| abi.handed_back(function, o, t)).is_some();
-		let c_name = export.call.name.clone();
+		let c_call = export.call.name.clone();
 		let name = self.bare(&c_name).to_string();
 		let mut call = Call::default();
 		call.lines.push(self.lacks(function.on, &function.path.join("::")));
@@ -1214,7 +1232,7 @@ impl Gen<'_> {
 				pargs.push("&s_".to_string());
 			}
 			p.push(format!(
-				"auto st_ = r::unlocked(rt, [&] {{ return ::{}({}); }});",
+				"auto st_ = r::rust(rt, [&] {{ return ::{}({}); }});",
 				poll.name,
 				pargs.join(", ")
 			));
@@ -1241,12 +1259,15 @@ impl Gen<'_> {
 				call.args.push("&s_".to_string());
 			}
 			lines.push(format!(
-				"auto st_ = r::unlocked(rt, [&] {{ return ::{}({}); }});",
+				"auto st_ = r::rust(rt, [&] {{ return ::{}({}); }});",
 				start.name,
 				call.args.join(", ")
 			));
 			if start.status().is_some() {
-				lines.push(format!("r::status(rt, s_, {});", lit(&start.name)));
+				lines.push(format!(
+					"r::status(rt, s_, {});",
+					lit(start_name.as_ref().unwrap_or(&start.name))
+				));
 			}
 			let mut cases = vec![format!("case 1:\n\treturn r::ready(rt, {ready});")];
 			if let Some(failed) = &failed {
@@ -1268,10 +1289,10 @@ impl Gen<'_> {
 				lines.push("::std::int32_t s_ = 0;".to_string());
 				call.args.push("&s_".to_string());
 			}
-			let invoke = format!("::{c_name}({})", call.args.join(", "));
+			let invoke = format!("::{c_call}({})", call.args.join(", "));
 			match export.call.ret {
-				Ty::Void => lines.push(format!("r::unlocked(rt, [&] {{ {invoke}; }});")),
-				_ => lines.push(format!("auto r_ = r::unlocked(rt, [&] {{ return {invoke}; }});")),
+				Ty::Void => lines.push(format!("r::rust(rt, [&] {{ {invoke}; }});")),
+				_ => lines.push(format!("auto r_ = r::rust(rt, [&] {{ return {invoke}; }});")),
 			}
 			if status {
 				lines.push(format!("r::status(rt, s_, {});", lit(&c_name)));
@@ -1392,8 +1413,13 @@ impl Gen<'_> {
 				lines.push("::std::int32_t s_ = 0;".to_string());
 				args.push("&s_".to_string());
 			}
+			// A value that is not `Send` is made on a home, as a function's is.
+			let called = match ty {
+				Type::Object(i) if member == "default" && !abi.api.objects[*i].send => "default_homed",
+				_ => member,
+			};
 			lines.push(format!(
-				"auto r_ = r::unlocked(rt, [&] {{ return ::{c_}_{member}({}); }});",
+				"auto r_ = r::rust(rt, [&] {{ return ::{c_}_{called}({}); }});",
 				args.join(", ")
 			));
 			if has_status {
