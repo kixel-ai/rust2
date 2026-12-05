@@ -549,9 +549,10 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	}
 	// The kernel names the library by path, so neither it nor the C++ compiles, with `-c`,
 	// read the glue's libraries.
-	let dart_reads: [&Path; 5] = [
+	let dart_reads: [&Path; 6] = [
 		&out.join("dart"),
 		&main,
+		&written.std,
 		&written.config,
 		&written.assets,
 		&written.version,
