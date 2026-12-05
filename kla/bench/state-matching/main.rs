@@ -3,16 +3,20 @@ mod send_credit;
 
 use std::time::Instant;
 
-use kla::{Explore, Fair, Fairness, Machine, Property};
+use kla::{Explore, Fair, Machine, Property};
 use moq_net::matching_spans::Spans;
 use send_credit::world::{Action, World, configs};
 
 impl<const S: usize, const G: usize> Fair for World<S, G> {
 	type Class = ();
 
-	fn fairness(&self, _: &Action) -> Option<Fairness<()>> {
+	fn fairness(&self, _: &Action) -> Option<()> {
 		// SendCredit.tla promises WF_vars(System), one class for the whole disjunction.
-		Some(Fairness::Weak(()))
+		Some(())
+	}
+
+	fn strong((): &()) -> bool {
+		false
 	}
 }
 

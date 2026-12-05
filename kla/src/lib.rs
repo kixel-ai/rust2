@@ -95,7 +95,7 @@
 mod liveness;
 mod matching;
 
-pub use liveness::{Fair, Fairness, Property};
+pub use liveness::{Fair, Property};
 
 use std::collections::VecDeque;
 use std::fmt;

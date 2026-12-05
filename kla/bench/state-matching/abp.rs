@@ -9,7 +9,7 @@
 //! before the property holds. The channels live on the heap, as a production machine's queues
 //! do, so cloning a state allocates.
 
-use kla::{Disabled, Explore, Fair, Fairness, Machine};
+use kla::{Disabled, Explore, Fair, Machine};
 
 /// How many messages the sender cycles through.
 const DATA: u8 = 3;
@@ -171,14 +171,20 @@ pub enum Kind {
 impl<const N: usize, const C: usize> Fair for Abp<N, C> {
 	type Class = Class;
 
-	fn fairness(&self, &(link, step): &Event) -> Option<Fairness<Class>> {
-		match step {
-			Step::Send => Some(Fairness::Weak((link, Kind::Send))),
-			Step::Ack => Some(Fairness::Weak((link, Kind::Ack))),
-			Step::Receive => Some(Fairness::Strong((link, Kind::Receive))),
-			Step::ReceiveAck => Some(Fairness::Strong((link, Kind::ReceiveAck))),
-			Step::LoseMessage(_) | Step::LoseAck(_) => None,
-		}
+	fn fairness(&self, &(link, step): &Event) -> Option<Class> {
+		let kind = match step {
+			Step::Send => Kind::Send,
+			Step::Ack => Kind::Ack,
+			Step::Receive => Kind::Receive,
+			Step::ReceiveAck => Kind::ReceiveAck,
+			Step::LoseMessage(_) | Step::LoseAck(_) => return None,
+		};
+		Some((link, kind))
+	}
+
+	/// Losses can disable a receive infinitely often, so only strong fairness makes it happen.
+	fn strong((_, kind): &Class) -> bool {
+		matches!(kind, Kind::Receive | Kind::ReceiveAck)
 	}
 }
 

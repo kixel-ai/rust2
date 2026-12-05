@@ -60,8 +60,12 @@ def add_spans(work, runner):
 impl kla::Fair for Spans {
 	type Class = ();
 
-	fn fairness(&self, _: &Self::Event) -> Option<kla::Fairness<()>> {
+	fn fairness(&self, _: &Self::Event) -> Option<()> {
 		None
+	}
+
+	fn strong((): &()) -> bool {
+		false
 	}
 }
 """, encoding="utf-8")
