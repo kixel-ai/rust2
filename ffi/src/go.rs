@@ -48,6 +48,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::{c_int, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
 	Access, Closure, Collection, Function, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type, Variant,
@@ -69,9 +70,7 @@ pub(crate) fn std_module() -> String {
 /// The version of [`std_module`] this checkout's `ffi/release/std.json` holds, `v<ABI>.<patch>.0`,
 /// which an export's `go.mod` requires at least.
 pub(crate) fn std_version() -> String {
-	let versions: BTreeMap<String, String> =
-		serde_json::from_str(include_str!("../release/std.json")).expect("std.json maps each language to its version");
-	format!("v{}", versions["go"])
+	format!("v{}", crate::glue::std_version("go"))
 }
 
 /// The standard library's packages the generated items name.
@@ -356,7 +355,7 @@ fn thrown(abi: &Abi<'_>, classes: &BTreeMap<String, BTreeSet<String>>) -> BTreeM
 		.chain(&api.functions);
 	let mut keys = BTreeMap::new();
 	for function in all {
-		let Some(err) = function.err.as_ref().map(strip_refs) else {
+		let Some(err) = function.err.as_ref().map(strip_nested_refs) else {
 			continue;
 		};
 		if matches!(err.base(), Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
@@ -1612,7 +1611,7 @@ impl<'a> Gen<'a> {
 	/// its Go name, as `call` begins, with ctx: an `iter.Seq2` named `All`, deprecated as
 	/// `function` is.
 	fn stream(&mut self, function: &Function, item: &Type, next: &str, call: &str) -> Method {
-		let item = strip_refs(item);
+		let item = strip_nested_refs(item);
 		let go = self.go(&item);
 		// An object is already a pointer, nil for none; any other item is one's target.
 		let value = match item.base() {
@@ -2993,10 +2992,10 @@ impl<'a> Gen<'a> {
 		// The empty payload of a future of nothing Go passed returns nothing.
 		let oks: Vec<Type> = match &function.ok {
 			Type::Unit | Type::Payload => Vec::new(),
-			Type::Tuple(elements) => elements.iter().map(strip_refs).collect(),
-			ok => vec![strip_refs(ok)],
+			Type::Tuple(elements) => elements.iter().map(strip_nested_refs).collect(),
+			ok => vec![strip_nested_refs(ok)],
 		};
-		let err = function.err.as_ref().map(strip_refs);
+		let err = function.err.as_ref().map(strip_nested_refs);
 		let mut results: Vec<String> = oks.iter().map(|ty| self.go(ty)).collect();
 		// A call that takes an object, as its receiver or held in any value it takes,
 		// returns an error once that object is closed, as one taking text or a char does
@@ -3694,18 +3693,6 @@ fn moved(abi: &Abi<'_>, ty: &Type) -> bool {
 	}
 }
 
-/// `ty` returned: a borrow is returned as a clone, so owned.
-fn strip_refs(ty: &Type) -> Type {
-	match ty {
-		Type::Ref(_, inner) => strip_refs(inner),
-		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
-		Type::Box(inner) => Type::Box(Box::new(strip_refs(inner))),
-		Type::List(c, inner) => Type::List(*c, Box::new(strip_refs(inner))),
-		Type::Tuple(elements) => Type::Tuple(elements.iter().map(strip_refs).collect()),
-		ty => ty.clone(),
-	}
-}
-
 /// The Go type of an integer.
 fn go_int(int: Int) -> &'static str {
 	match int {
@@ -3719,22 +3706,6 @@ fn go_int(int: Int) -> &'static str {
 		Int::I32 => "int32",
 		Int::I64 => "int64",
 		Int::Isize => "int",
-	}
-}
-
-/// The C type of an integer, as cgo names it.
-fn c_int(int: Int) -> &'static str {
-	match int {
-		Int::U8 => "uint8_t",
-		Int::U16 => "uint16_t",
-		Int::U32 => "uint32_t",
-		Int::U64 => "uint64_t",
-		Int::Usize => "size_t",
-		Int::I8 => "int8_t",
-		Int::I16 => "int16_t",
-		Int::I32 => "int32_t",
-		Int::I64 => "int64_t",
-		Int::Isize => "ptrdiff_t",
 	}
 }
 
@@ -3963,21 +3934,6 @@ fn docs(docs: &str, deprecated: Option<&str>, indent: &str) -> String {
 			(false, true) => writeln!(out, "{indent}//\t{line}"),
 			(false, false) => writeln!(out, "{indent}// {line}"),
 		};
-	}
-	out
-}
-
-/// Code indented by one tab more, but for blank lines.
-fn indent(code: &str) -> String {
-	let mut out: String = code
-		.lines()
-		.map(|l| match l.is_empty() {
-			true => "\n".to_string(),
-			false => format!("\t{l}\n"),
-		})
-		.collect();
-	if !code.ends_with('\n') {
-		out.pop();
 	}
 	out
 }
