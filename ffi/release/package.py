@@ -3042,7 +3042,10 @@ def go_modules(info, export, libs, out):
     requires, archives = [], []
     for archive, platform in sorted(platforms.items()):
         link = links[archive]
-        native = f"{base}/internal/{platform}{suffix}"
+        # The release in the path, so each binding release requires its own archives alone: Go
+        # keeps the highest version of one module any requirement names, so a downgraded binding
+        # would otherwise link the newer archives a tidied go.mod still requires.
+        native = f"{base}/internal/{version}/{platform}{suffix}"
         requires.append(f"\t{native} {version}\n")
         constraint = " && ".join(link["tags"].split(","))
         files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
@@ -3050,7 +3053,7 @@ def go_modules(info, export, libs, out):
         native_files = {**notices, "go.mod": f"module {native}\n\ngo 1.24\n".encode(), "archive.go": source.encode(),
                         archive: (libs / archive).read_bytes()}
         archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
-    # Each archive module is a direct dependency, released at the binding's version.
+    # Each archive module is a direct dependency, at its one version, the binding's.
     files["go.mod"] = files["go.mod"].rstrip() + ("\n\nrequire (\n" + "".join(requires) + ")\n").encode()
     return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 

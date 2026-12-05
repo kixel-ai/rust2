@@ -814,9 +814,9 @@ class Go(unittest.TestCase):
                 self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
                 self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
                                  '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
-                                 'import _ "moq.dev/moq-ffi/internal/darwin_arm64/v2"\n')
+                                 'import _ "moq.dev/moq-ffi/internal/v2.0.1/darwin_arm64/v2"\n')
             for platform in package.GO_TARGETS.values():
-                native = f"moq.dev/moq-ffi/internal/{platform}/v2"
+                native = f"moq.dev/moq-ffi/internal/{version}/{platform}/v2"
                 with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
                     prefix = f"{native}@{version}/"
                     self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
@@ -843,6 +843,58 @@ class Go(unittest.TestCase):
             rt.write_text(rt.read_text().replace("#cgo ios,arm64", "// none"))
             with self.assertRaises(SystemExit):
                 package.go_modules(facts, built, root / "libs", root / "third")
+
+    def test_a_downgrade_links_its_own_releases_archive(self):
+        go_env = {**os.environ, "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
+        host = subprocess.run(["go", "env", "GOHOSTOS", "GOHOSTARCH"], env=go_env, capture_output=True, text=True, check=True)
+        host = "_".join(host.stdout.split())
+        if host not in package.GO_TARGETS.values() or host.startswith("windows") or shutil.which("cc") is None:
+            self.skipTest(f"builds a C archive for {host} with cc")
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            proxy = root / "proxy"
+            module = "moq.dev/moq-ffi"
+            # Two releases with the same header and different behavior.
+            for version, answer in [("1.0.0", 1), ("1.1.0", 2)]:
+                release = root / version
+                built = export(release / "export")
+                rt = built / "go/rt/rt.go"
+                rt.write_text(rt.read_text().replace(" -lgcc_s -lc", "").replace(
+                    "*/", "int moq_answer(void);\n*/") + "\nfunc Answer() int { return int(C.moq_answer()) }\n")
+                libs = go_libs(release)
+                (release / "answer.c").write_text(f"int moq_answer(void) {{ return {answer}; }}\n")
+                subprocess.run(["cc", "-c", "-fPIC", "-o", release / "answer.o", release / "answer.c"], check=True)
+                (libs / f"libmoq_{host}.a").unlink()
+                subprocess.run(["ar", "rcs", libs / f"libmoq_{host}.a", release / "answer.o"], check=True)
+                (release / "LICENSE-MIT").write_text("MIT\n")
+                package.go_modules(info(release, version=version), built, libs, release / "proxy")
+                # A proxy serving both, as a host appends each release's tree to its own.
+                for path in (release / "proxy").rglob("*"):
+                    if path.is_file():
+                        into = proxy / path.relative_to(release / "proxy")
+                        into.parent.mkdir(parents=True, exist_ok=True)
+                        with into.open("ab") as f:
+                            f.write(path.read_bytes())
+
+            consumer = root / "consumer"
+            consumer.mkdir()
+            (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} v1.1.0\n")
+            (consumer / "main.go").write_text(f'package main\n\nimport (\n\t"fmt"\n\n\t"{module}/rt"\n)\n\n'
+                                              'func main() { fmt.Println(rt.Answer()) }\n')
+            env = {**go_env, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
+                   "GONOPROXY": "none", "CGO_ENABLED": "1"}
+
+            def go(*args):
+                return subprocess.run(["go", *args], cwd=consumer, env=env, check=True, capture_output=True, text=True).stdout
+
+            go("mod", "tidy")
+            self.assertEqual(go("run", "."), "2\n")
+            go("get", f"{module}@v1.0.0")
+            go("mod", "tidy")
+            selected = go("list", "-m", "all")
+            self.assertIn(f"{module}/internal/v1.0.0/{host} v1.0.0", selected)
+            self.assertNotIn("v1.1.0", selected)
+            self.assertEqual(go("run", "."), "1\n")
 
     def test_refuses_names_a_case_folds_together(self):
         with tempfile.TemporaryDirectory() as root:

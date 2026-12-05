@@ -262,10 +262,12 @@ the builder unpacks over its checkout before reading the checks.
    them building it, is hidden as the C archive's static library is, and loses its debug
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
    on Windows cannot also link a Rust static library another toolchain built. Each archive
-   module has the binding's version, under `internal/<goos>_<goarch>` before any `/vN` suffix.
-   Each module's
+   module has the binding's version, under `internal/v<version>/<goos>_<goarch>` before any
+   `/vN` suffix: a module per release, so a binding requires exactly its own archives, and
+   `go get` of an older binding links that release's, never the newer ones minimum version
+   selection would keep for a module the two releases share. Each module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
-   serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
+   serving earlier releases appends to the binding's own, are laid out as a GOPROXY serves them, under Go's 500 MiB
    limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)).
    A build links only its target's archive. [`go get`](https://github.com/golang/go/blob/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)
    and [`go mod tidy`](https://go.dev/ref/mod#go-mod-tidy) resolve imports across build constraints
