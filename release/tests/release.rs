@@ -1701,7 +1701,7 @@ fn run_never_forces_over_a_concurrent_push() {
 		&base.join("gate.sh"),
 		&format!(
 			"git -C {} push -q origin HEAD:main 2>/dev/null; true\n",
-			other.display()
+			slashed(&other)
 		),
 	);
 	let err = mock.run(&fixture, &[]).unwrap_err();

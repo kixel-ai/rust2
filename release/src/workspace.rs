@@ -8,6 +8,20 @@ use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
+/// `path` resolved, without the `\\?\` prefix Windows adds, since Git and Cargo report and match
+/// `C:\` paths: `cargo package` given a `\\?\` manifest finds none of its files in Git.
+pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+	let path = std::fs::canonicalize(path)?;
+	#[cfg(windows)]
+	if let Some(std::path::Component::Prefix(prefix)) = path.components().next()
+		&& let std::path::Prefix::VerbatimDisk(_) = prefix.kind()
+		&& let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
+	{
+		return Ok(PathBuf::from(rest));
+	}
+	Ok(path)
+}
+
 /// A workspace member.
 #[derive(Debug)]
 pub struct Crate {
@@ -226,7 +240,7 @@ impl Workspace {
 	/// Read the workspace at `manifest`, or the one around the current directory.
 	pub fn load(manifest: Option<&Path>) -> Result<Self> {
 		let manifest = manifest
-			.map(|m| std::fs::canonicalize(m).with_context(|| format!("reading {}", m.display())))
+			.map(|m| canonicalize(m).with_context(|| format!("reading {}", m.display())))
 			.transpose()?;
 		let mut args: Vec<&std::ffi::OsStr> = vec!["--locked".as_ref()];
 		if let Some(manifest) = &manifest {
@@ -239,9 +253,9 @@ impl Workspace {
 		let (mut crates, root, target_dir, meta) = metadata(&dir, &args)?;
 		// Git and cargo report resolved paths, so compare against resolved ones.
 		for krate in &mut crates {
-			krate.dir = std::fs::canonicalize(&krate.dir)?;
+			krate.dir = canonicalize(&krate.dir)?;
 		}
-		Self::new(std::fs::canonicalize(root)?, target_dir, crates, meta)
+		Self::new(canonicalize(root)?, target_dir, crates, meta)
 	}
 
 	fn new(root: PathBuf, target_dir: PathBuf, crates: Vec<Crate>, meta: Option<serde_json::Value>) -> Result<Self> {

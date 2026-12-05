@@ -375,7 +375,7 @@ fn requirements(deps: &mut dyn TableLike, dir: &Path, workspace: &Workspace, bum
 		let Some(path) = dep.get("path").and_then(Item::as_str) else {
 			continue;
 		};
-		if std::fs::canonicalize(dir.join(path)).ok().as_deref() != Some(krate.dir.as_path()) {
+		if crate::workspace::canonicalize(dir.join(path)).ok().as_deref() != Some(krate.dir.as_path()) {
 			continue;
 		}
 		let Some(version) = dep.get_mut("version") else {

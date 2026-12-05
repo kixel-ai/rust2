@@ -1,6 +1,6 @@
 # rust2-release
 
-A releaser for Rust workspaces, replacing release-plz ([epic](/quest/m1/release/README.md)).
+A releaser for Rust workspaces, replacing release-plz.
 `rust2-release plan` reads git history, crates.io's sparse index, and each crate's published
 `.crate`, checks each changed library's API against the published one, and prints each publishable
 crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
