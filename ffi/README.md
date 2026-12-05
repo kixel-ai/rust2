@@ -1913,8 +1913,9 @@ value one returns has the type another takes. The web, Node, and React Native bi
 import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
-to a call into another export's library throws, as that library cannot read the memory of
-the one that lent it; a copy crosses. Its version, `0.<ABI>.<patch>`, is its own, in
+to a call into another export's web or Node library crosses as a copy into that library's
+memory, which on the web cannot read the instance that lent it, and the lender still frees
+its buffer once the bytes are disposed; into the library that lent it, it crosses with no copy. Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
 rust2 publishes each version once, from main, through

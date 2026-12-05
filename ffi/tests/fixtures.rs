@@ -3595,6 +3595,53 @@ fn api_web() {
 	);
 }
 
+/// Two instances of the api fixture's module, each loaded through its own copy of the web
+/// binding, as two exports in one page are, on Node, Deno, and Bun: by `tests/instances.ts`,
+/// bytes one lends cross into the other as a copy in its memory, read the same, and stay the
+/// lender's to free.
+#[test]
+fn web_instances() {
+	let api = api();
+	let web = web();
+	let dir = scratch().join("api").join("web-instances");
+	for side in ["a", "b"] {
+		step::mirror(&api.out.join("web"), &dir.join(side));
+	}
+	install_std(&dir);
+	step::copy(
+		&manifest_dir().join("tests").join("instances.ts"),
+		&dir.join("instances.ts"),
+	);
+	// `TSCONFIG`'s options, over the script and both bindings.
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
+	"exclude": ["web/*.d.ts"]"#;
+	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+	let tsconfig = TSCONFIG.replace(
+		files,
+		r#""include": ["instances.ts", "a/*.ts", "b/*.ts"],
+	"exclude": ["a/*.d.ts", "b/*.d.ts"]"#,
+	);
+	step::write(&dir.join("tsconfig.json"), tsconfig);
+	replayed(
+		"tsc/web-instances",
+		&[&dir],
+		Command::new("tsc").arg("-p").arg(&dir),
+		true,
+		false,
+	);
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("instances.ts").current_dir(&dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s instances");
+	}
+}
+
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
 /// the registry's symbol before its classes, or the web runtime's importing it, key a method
 /// on it, which `dispose.ts` checks of each.
