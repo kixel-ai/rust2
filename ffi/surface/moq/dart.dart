@@ -8760,7 +8760,7 @@ HangCatalogAudioConfig muxCodecOpusConfig(typed$.Uint8List init);
 MuxContainerMp4Finish? muxContainerMp4Repair(SeekableReader file, List<MuxContainerMp4Chapter> chapters);
 
 // rust2_std/std.dart
-const stdAbi = 1;
+const stdAbi = 2;
 extension type const U64.fromBits(int bits) {
 	U64(int value);
 	factory U64.fromBigInt(BigInt value);

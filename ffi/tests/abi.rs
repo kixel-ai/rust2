@@ -35,11 +35,11 @@ fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn abi_one_values() {
+fn abi_values() {
 	use rust2_std::Status::*;
 	use std::ops::Bound::{Excluded, Included, Unbounded};
 
-	assert_eq!(rust2_std::ABI, 1);
+	assert_eq!(rust2_std::ABI, 2);
 	assert_eq!(
 		[Moved, Exclusive, Borrowed, Thread, Lent, Outlived, NotSend].map(|status| status as i32),
 		[1, 2, 3, 4, 5, 6, 7]
@@ -70,7 +70,8 @@ fn minor_is_abi() {
 fn layout() {
 	let mut out = format!(
 		"# The ABI of rust2-std: each #[repr(C)] item it defines, which ffi/tests/abi.rs renders\n\
-		# from its source. A change to any bumps ABI and the crate's minor version.\nabi {}\n",
+		# from its source. Once crates.io holds a version of an ABI, a change to any bumps ABI and\n\
+		# the crate's minor version.\nabi {}\n",
 		rust2_std::ABI
 	);
 	let root = runtime();
@@ -100,7 +101,8 @@ fn layout() {
 	assert!(
 		expected == out,
 		"rust2-std's #[repr(C)] items are not runtime/std/abi.txt's: if they changed, bump ABI and \
-		the crate's minor version, then write it anew with UPDATE_EXPECT=1\n{out}"
+		the crate's minor version if crates.io holds a version of this ABI, then write it anew with \
+		UPDATE_EXPECT=1\n{out}"
 	);
 }
 

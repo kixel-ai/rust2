@@ -1321,18 +1321,26 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
 		// go command to read, and requires at least this checkout's std version: a newer patch
-		// on its ABI's line stays, as a caller's pin of a fix.
+		// on its ABI's line stays, as a caller's pin of a fix. One an earlier std ABI's export
+		// wrote, requiring that ABI's module path, is brought to this one's.
 		let requires = format!("\nrequire {} ", crate::go::std_module());
 		let mut require = require;
+		// The patch of `version`, `v<abi>.<patch>.0`, on std ABI `abi`'s line.
+		let patch = |abi: u32, version: &str| {
+			let rest = version.strip_prefix(&format!("v{abi}."))?.strip_suffix(".0")?;
+			rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
+		};
 		let bare = match text.split_once(&requires) {
-			None => Some(text.as_str()),
+			None => (1..STD_ABI)
+				.find_map(|abi| {
+					let (head, version) = text.split_once(&format!("\nrequire {} ", crate::go::std_module_of(abi)))?;
+					version.strip_suffix('\n').and_then(|v| patch(abi, v)).map(|_| head)
+				})
+				.or(Some(text.as_str())),
 			Some((head, version)) => {
-				let patch = |version: &str| {
-					let rest = version.strip_prefix(&format!("v{STD_ABI}."))?.strip_suffix(".0")?;
-					rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
-				};
-				let theirs = version.strip_suffix('\n').and_then(patch);
-				let ours = patch(&crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
+				let theirs = version.strip_suffix('\n').and_then(|v| patch(STD_ABI, v));
+				let ours =
+					patch(STD_ABI, &crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
 				if theirs.is_some_and(|theirs| theirs > ours) {
 					require = format!("{requires}{}", version);
 				}
@@ -4155,9 +4163,15 @@ fn go_module_resolves_missing_parent() {
 		crate::go::std_version()
 	);
 	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
-	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.0.1\n");
+	// One an export on std ABI 1 wrote moves to this checkout's module path.
+	let earlier = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {} v1.0.0\n",
+		crate::go::std_module_of(1)
+	);
 	for (seed, want) in [
 		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&earlier, &ours),
 		(&newer, &newer),
 		(&other, &other),
 	] {

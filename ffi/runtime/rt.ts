@@ -6,11 +6,11 @@
 
 import {
 	Bytes,
+	bytesArg,
 	bytesClosed,
 	bytesFromCopy,
 	bytesFromLender,
 	bytesIsLent,
-	bytesRead,
 	bytesRelease,
 	Cancelled,
 	failed,
@@ -710,12 +710,13 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
-		const read = bytesRead(data, lender, true);
-		if (bytesIsLent(data)) {
-			const l = read as Lent;
+		// This runtime's own buffer, or else a copy: of copied bytes, or of another library's
+		// buffer, which this one's memory may not hold, as another web instance's does not.
+		const read = bytesArg(data, lender, true);
+		if (read instanceof Lent) {
 			held.push(data);
-			addrPut(dst, l.ptr);
-			lenPut(dst + WORD, l.length);
+			addrPut(dst, read.ptr);
+			lenPut(dst + WORD, read.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
@@ -736,8 +737,9 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes) || !bytesIsLent(data)) return;
-	const l = bytesRead(data, lender, false) as Lent;
+	// Bytes the call holds are the buffers this runtime lent that [putBytes] viewed in place.
+	if (!(data instanceof Bytes) || !bytesIsLent(data) || held.lastIndexOf(data) < 0) return;
+	const l = bytesArg(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
 	addrPut(view, l.ptr);

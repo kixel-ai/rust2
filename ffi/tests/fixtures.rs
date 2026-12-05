@@ -3771,7 +3771,7 @@ fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize)
 /// prints on that target, then checks its futures, what disposing and the garbage collector
 /// free, what a closed object refuses, how bytes cross, and what a call lent bytes reads once
 /// memory grows, and fails loud on each contract it breaks; a binding of another contract
-/// refuses the module.
+/// refuses the module, and one of std ABI 1 fails at import.
 #[test]
 fn api_web() {
 	for runtime in ["node", "deno", "bun"] {
@@ -3809,6 +3809,76 @@ fn api_web() {
 		stderr.contains("index.ts and the module are from different builds"),
 		"a mismatched contract printed {stderr}"
 	);
+
+	// A binding of std ABI 1, whose runtime imports `bytesRead`, fails at import against
+	// this `@rust2/std` rather than take another library's copy for its own buffer.
+	let abi1 = web.dir.join("std-abi1");
+	step::mirror(&api.out.join("web"), &abi1.join("web"));
+	install_std(&abi1);
+	let rt = abi1.join("web").join("rt.ts");
+	let source = std::fs::read_to_string(&rt).unwrap();
+	assert!(source.contains("\tbytesArg,\n"), "the runtime imports bytesArg");
+	step::write(&rt, source.replace("bytesArg", "bytesRead"));
+	step::copy(&contract.join("main.ts"), &abi1.join("main.ts"));
+	let output = Command::new("node")
+		.arg("main.ts")
+		.current_dir(&abi1)
+		.env("RUST2_WASM", &web.wasm)
+		.output()
+		.unwrap();
+	assert!(!output.status.success(), "a std ABI 1 runtime loaded");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		stderr.contains("does not provide an export named 'bytesRead'"),
+		"a std ABI 1 runtime printed {stderr}"
+	);
+}
+
+/// Two instances of the api fixture's module, each loaded through its own copy of the web
+/// binding, as two exports in one page are, on Node, Deno, and Bun: by `tests/instances.ts`,
+/// bytes one lends cross into the other as a copy in its memory, read the same, and stay the
+/// lender's to free.
+#[test]
+fn web_instances() {
+	let api = api();
+	let web = web();
+	let dir = scratch().join("api").join("web-instances");
+	for side in ["a", "b"] {
+		step::mirror(&api.out.join("web"), &dir.join(side));
+	}
+	install_std(&dir);
+	step::copy(
+		&manifest_dir().join("tests").join("instances.ts"),
+		&dir.join("instances.ts"),
+	);
+	// `TSCONFIG`'s options, over the script and both bindings.
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
+	"exclude": ["web/*.d.ts"]"#;
+	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+	let tsconfig = TSCONFIG.replace(
+		files,
+		r#""include": ["instances.ts", "a/*.ts", "b/*.ts"],
+	"exclude": ["a/*.d.ts", "b/*.d.ts"]"#,
+	);
+	step::write(&dir.join("tsconfig.json"), tsconfig);
+	replayed(
+		"tsc/web-instances",
+		&[&dir],
+		Command::new("tsc").arg("-p").arg(&dir),
+		true,
+		false,
+	);
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("instances.ts").current_dir(&dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s instances");
+	}
 }
 
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
