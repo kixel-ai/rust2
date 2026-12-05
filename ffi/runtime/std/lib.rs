@@ -1419,7 +1419,7 @@ impl Ticket {
 /// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
 /// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
 /// count is odd. A worker Dart's or Node's runtime hands a call to takes the id of the
-/// thread it acts for, which meanwhile acts as a [`Stand`] but in a job the worker waits on,
+/// thread it acts for, which meanwhile takes a stand-in id but in a job the worker waits on,
 /// so no two running threads share an id.
 pub fn thread() -> usize {
 	#[cfg(feature = "dart")]
