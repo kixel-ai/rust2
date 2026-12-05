@@ -95,7 +95,7 @@ One run each, on a host shared with other work, used peak bytes per state of 64.
 ## Refusals without a clone
 
 The search used to clone a state before offering it each event, even one `step` refused. It now
-keeps one copy across refusals, which [`Machine::step`] must leave unchanged and a debug build
+keeps one copy across refusals, which [`Machine::step`] must leave unchanged and the search
 asserts did. A copy a step changed is restored before the next event with `clone_from`, which
 reuses allocations where the type's `Clone` implements it, as `Vec` does and `#[derive(Clone)]`
 does not.
@@ -117,6 +117,14 @@ The heap-backed alternating bit state, offered mostly refused events, saves 11%.
 does not change: its cost is its own `step`, which replays the whole history through moq's real
 producers, so cloning was never what made it about 35 times slower per state than the
 send-credit workloads.
+
+The table predates making that assertion run in release builds too, where it compares the copy
+with the state by `Eq` after each refusal. Over three wall-clock runs of each build on one
+Windows host, it cost about 2% on the alternating bit (128-bit safety 2.15 to 2.19 seconds,
+exact 3.12 to 3.23) and 6 to 11% on the smaller SendCreditStreams state (128-bit safety 0.175 to
+0.186, liveness 0.260 to 0.289): a refusal there is cheap to clone, so comparing it costs
+relatively more. A model whose refusal changes its state would otherwise pass in release builds
+with successors that don't exist.
 
 [`Machine::step`]: https://docs.rs/kla/latest/kla/trait.Machine.html#tymethod.step
 

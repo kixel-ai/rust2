@@ -116,8 +116,8 @@ pub trait Machine: Clone + Eq + Hash {
 
 	/// Apply `event`, appending the machine's requests to `out`, or refuse it, leaving the
 	/// machine and `out` as they were, where it cannot happen. The checker offers the next
-	/// event to the same refused copy rather than cloning the state again, and in a debug build
-	/// panics if a refusal changed it.
+	/// event to the same refused copy rather than cloning the state again, and panics if a
+	/// refusal changed it.
 	fn step(&mut self, event: Self::Event, out: &mut Vec<Self::Output>) -> Result<(), Disabled>;
 
 	/// Check the rules every reachable state keeps, naming the first one broken.
@@ -348,7 +348,7 @@ impl<M: Explore> Checker<M> {
 	///
 	/// # Panics
 	///
-	/// In a debug build, if [`step`](Machine::step) changes a machine it refuses an event in.
+	/// If [`step`](Machine::step) changes a machine it refuses an event in.
 	pub fn check(self) -> Result<Stats, Error<M>> {
 		match self.search(true, |_, _| false) {
 			Search::Done(stats, _) => Ok(stats),
@@ -359,12 +359,13 @@ impl<M: Explore> Checker<M> {
 	}
 
 	/// A shortest path to a state `goal` holds in, told whether no event is enabled there;
-	/// `None` once every reachable state is visited without one. A witness: TLC's
-	/// expected-to-fail invariant. Rules broken on the way are ignored.
+	/// `None` once every reachable state is visited without one, or [`Exceeded`] once a set
+	/// bound stops the search first. A witness: TLC's expected-to-fail invariant. Rules broken
+	/// on the way are ignored.
 	///
 	/// # Panics
 	///
-	/// In a debug build, if [`step`](Machine::step) changes a machine it refuses an event in.
+	/// If [`step`](Machine::step) changes a machine it refuses an event in.
 	pub fn find(self, goal: impl Fn(&M, bool) -> bool) -> Result<Option<Trace<M>>, Exceeded<M>> {
 		match self.search(false, goal) {
 			Search::Found(trace) => Ok(Some(trace)),
@@ -455,15 +456,16 @@ fn search<M: Explore, K: Matching<M>>(
 		queue: 1,
 	};
 
-	if rules && let Err(rule) = init.invariant() {
-		return broken(&init, &[], 0, None, rule);
-	}
+	// The initial state is past this bound, so none of its rules or goals are checked.
 	if bounds.states == Some(0) {
 		return Search::Exceeded(Exceeded {
 			bound: Bound::States(0),
 			stats: Stats { distinct: 0, ..stats },
 			trace: trace(&init, &[], 0, None),
 		});
+	}
+	if rules && let Err(rule) = init.invariant() {
+		return broken(&init, &[], 0, None, rule);
 	}
 	record.visit(&init, K::probe(&init), 0);
 	nodes.push(Node { parent: 0, event: None });
@@ -477,6 +479,8 @@ fn search<M: Explore, K: Matching<M>>(
 	// goals, whose traces are a step shorter, are checked.
 	let mut deeper = None;
 	// The first bound passed, reported once every admitted state is checked without a verdict.
+	// Its stats keep the depth of the level that passed it: a step out of a deeper level
+	// breaking a rule is ignored, since a state left out may break one with a shorter trace.
 	let mut passed: Option<Exceeded<M>> = None;
 	while let Some((state, index)) = queue.pop_front() {
 		if index as usize >= level_end {
@@ -502,7 +506,7 @@ fn search<M: Explore, K: Matching<M>>(
 			let next = spare.get_or_insert_with(|| state.clone());
 			out.clear();
 			if next.step(event.clone(), &mut out).is_err() {
-				debug_assert!(
+				assert!(
 					*next == state && out.is_empty(),
 					"`step` refused {event:?} but changed the machine or its outputs"
 				);
@@ -514,7 +518,10 @@ fn search<M: Explore, K: Matching<M>>(
 			if deeper.is_some() {
 				continue;
 			}
-			if rules && let Err(rule) = state.transition(&event, next, &out) {
+			if rules
+				&& passed.as_ref().is_none_or(|p| p.stats.depth == stats.depth)
+				&& let Err(rule) = state.transition(&event, next, &out)
+			{
 				deeper = Some(broken(&init, &nodes, index, Some(event), rule));
 				continue;
 			}
@@ -960,7 +967,6 @@ mod tests {
 	}
 
 	#[test]
-	#[cfg(debug_assertions)]
 	#[should_panic(expected = "`step` refused () but changed the machine")]
 	fn panics_where_a_refusal_changes_the_machine() {
 		let _ = checker(Countdown { n: 2, leaky: true }).check();
@@ -996,6 +1002,19 @@ mod tests {
 		let split = || checker(Graph::new(SPLIT, &[(Rule::Quiet, 3)]));
 		assert!(split().max_states(4).find(|g, _| g.at == 3).unwrap().is_some());
 		assert_eq!(violation(split().max_states(4).check()).rule, "quiet");
+		// 2 is left out at depth 1, so a step out of 1 breaking a rule may not be a shortest
+		// violation: the search reports the bound instead.
+		const FORK: &[(u8, u8)] = &[(0, 1), (0, 2), (1, 3)];
+		let fork = checker(Graph::new(FORK, &[(Rule::Transition, 3)]));
+		let Err(Error::Exceeded(exceeded)) = fork.max_states(2).check() else {
+			panic!("expected the state bound exceeded");
+		};
+		assert_eq!(exceeded.bound, Bound::States(2));
+		// Past the bound, the initial state's own rules go unchecked too.
+		let broken_init = checker(Graph::new(DIAMOND, &[(Rule::Invariant, 0)]));
+		let Err(Error::Exceeded(_)) = broken_init.max_states(0).check() else {
+			panic!("expected the initial state past the bound");
+		};
 	}
 
 	#[test]

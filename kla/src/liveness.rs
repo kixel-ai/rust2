@@ -102,8 +102,7 @@ impl<M: Fair> Checker<M> {
 	///
 	/// # Panics
 	///
-	/// In a debug build, if [`step`](crate::Machine::step) changes a machine it refuses an event
-	/// in.
+	/// If [`step`](crate::Machine::step) changes a machine it refuses an event in.
 	///
 	/// ```
 	/// use kla::{Disabled, Explore, Fair, Machine, Property};
