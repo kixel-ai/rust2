@@ -93,7 +93,7 @@ extension Native {
 	@inline(__always)
 	static func view<R: ~Copyable>(_ bytes: Bytes, _ body: (Buf) throws -> R) rethrows -> R {
 		var result: R? = nil
-		try bytes._storage.withUnsafeBytes { raw in
+		try bytes.unsafeStorage.withUnsafeBytes { raw in
 			result = try body(view(raw))
 		}
 		return result.take()!
@@ -170,16 +170,7 @@ extension Native {
 
 	/// Bytes Rust returned, lent to `Bytes` without a copy and freed with the last one.
 	static func bytes(_ buf: Buf) -> Bytes {
-		guard let ptr = buf.ptr, buf.len > 0 else {
-			free(buf)
-			return Bytes()
-		}
-		let owner = _BufOwner(buf)
-		let storage = Data(
-			bytesNoCopy: UnsafeMutableRawPointer(mutating: ptr), count: buf.len,
-			deallocator: .custom { _, _ in Swift.withExtendedLifetime(owner) {} })
-		// `Data` copies a few bytes inline, freeing Rust's buffer at once: those are Swift's.
-		return Bytes(_storage: storage, owner: owner.holds(storage) ? owner : nil)
+		Bytes(owner: _BufOwner(unsafeBuf: buf))
 	}
 
 	static func bytes(option buf: Buf) -> Bytes? {
@@ -190,8 +181,8 @@ extension Native {
 	/// of Swift's, which Rust copies.
 	@inline(__always)
 	static func take<R: ~Copyable>(_ bytes: Bytes, _ body: (Buf) throws -> R) rethrows -> R {
-		guard let owner = bytes._owner, !bytes.isEmpty else { return try view(bytes, body) }
-		return try body(bytes._storage.withUnsafeBytes { owner.share($0) })
+		guard let owner = bytes.unsafeOwner, !bytes.isEmpty else { return try view(bytes, body) }
+		return try body(bytes.unsafeStorage.withUnsafeBytes { owner.unsafeShare($0) })
 	}
 
 	@inline(__always)
@@ -293,7 +284,7 @@ extension Native {
 	}
 
 	static func duration(_ value: CDuration) -> RustDuration {
-		RustDuration(_c: value)
+		RustDuration(unsafeC: value)
 	}
 
 	// Each address as its C struct, in network order, and back: every value of either
@@ -685,9 +676,9 @@ extension Native {
 		/// `bytes` for Rust to read, copied here, or where `take`, Rust's own: a second owner
 		/// of a buffer it returned, else a copy it owns, which it takes without another.
 		func buf(_ bytes: Bytes) -> Buf {
-			bytes._storage.withUnsafeBytes { raw in
+			bytes.unsafeStorage.withUnsafeBytes { raw in
 				guard take else { return copy(raw) }
-				if let owner = bytes._owner, raw.count > 0 { return give(owner.share(raw)) }
+				if let owner = bytes.unsafeOwner, raw.count > 0 { return give(owner.unsafeShare(raw)) }
 				return give(Native.copy(view(raw)))
 			}
 		}

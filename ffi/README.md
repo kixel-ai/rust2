@@ -1270,8 +1270,12 @@ modules in one app agree on them, and a `Bytes` one returns passes to the other 
 imports `std.h`'s clang module, `CRust2Std`, whose module map the export writes beside its copy,
 so a build puts `include/rust2/` on its import path too, and the header's `rust2/std.h` is that
 module's. `Rust2Std` names no export's C function: a buffer Rust returned frees and shares
-through its owner's vtable. Its members starting with `_` are for bindings alone; each is
-inlinable, so a call into it compiles as one into the export's own runtime. It needs Swift 6.2
+through its owner's vtable. `_BufOwner`, `Bytes(owner:)`, and the members starting with
+`unsafe` are for bindings alone. The raw ones, which break what Rust relies on if misused, are
+marked `@unsafe` (SE-0458), so a caller building with `-strict-memory-safety` is warned, and
+`Bytes(owner:)` derives its bytes from the owner's buffer, so the two cannot disagree. Every
+member is inlinable, so a call into it compiles as one into the export's own runtime, which
+`@_spi` would forbid. It needs Swift 6.2
 and, for `Swift.Duration`, macOS 13 or iOS 16, and builds in either language mode. Every
 value of a Rust type crosses as one Swift type that holds it exactly, and back unchanged.
 

@@ -1,7 +1,8 @@
 // rust2-std's Swift: the types every rust2 export's Swift shares, whatever its prefix, over the
 // C types of `std.h`, so two exports in one app agree on them. It names no export's C function:
-// a buffer Rust returned frees and shares through its owner's vtable. A member whose name starts
-// with `_` is for generated bindings alone.
+// a buffer Rust returned frees and shares through its owner's vtable. `_BufOwner` and each member
+// whose name starts with `unsafe` are for generated bindings alone: marked `@unsafe`, a caller
+// building with `-strict-memory-safety` is told it breaks what Rust relies on.
 
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -129,10 +130,10 @@ public struct RustDuration: Hashable, Comparable, Sendable {
 	/// Below 1,000,000,000.
 	public let nanos: UInt32
 
-	/// The duration C holds, which a binding checked.
-	@inlinable public init(_c: std_duration) {
-		secs = _c.secs
-		nanos = _c.nanos
+	/// The duration C holds, whose `nanos` a binding checked is below a second. For bindings alone.
+	@unsafe @inlinable public init(unsafeC c: std_duration) {
+		secs = c.secs
+		nanos = c.nanos
 	}
 
 	/// `secs` seconds and `nanos` nanoseconds, throwing unless `nanos` is below a second.
@@ -140,27 +141,27 @@ public struct RustDuration: Hashable, Comparable, Sendable {
 		guard nanos < 1_000_000_000 else {
 			throw CheckError(function: "RustDuration(secs:nanos:)", message: "\(nanos) nanoseconds are a second or more")
 		}
-		self.init(_c: std_duration(secs: secs, nanos: nanos))
+		self.init(unsafeC: std_duration(secs: secs, nanos: nanos))
 	}
 
 	/// `secs` whole seconds.
 	@inlinable public static func seconds(_ secs: UInt64) -> RustDuration {
-		RustDuration(_c: std_duration(secs: secs, nanos: 0))
+		RustDuration(unsafeC: std_duration(secs: secs, nanos: 0))
 	}
 
 	/// `millis` milliseconds, as Rust's `from_millis`.
 	@inlinable public static func milliseconds(_ millis: UInt64) -> RustDuration {
-		RustDuration(_c: std_duration(secs: millis / 1000, nanos: UInt32(millis % 1000) * 1_000_000))
+		RustDuration(unsafeC: std_duration(secs: millis / 1000, nanos: UInt32(millis % 1000) * 1_000_000))
 	}
 
 	/// `micros` microseconds, as Rust's `from_micros`.
 	@inlinable public static func microseconds(_ micros: UInt64) -> RustDuration {
-		RustDuration(_c: std_duration(secs: micros / 1_000_000, nanos: UInt32(micros % 1_000_000) * 1000))
+		RustDuration(unsafeC: std_duration(secs: micros / 1_000_000, nanos: UInt32(micros % 1_000_000) * 1000))
 	}
 
 	/// `nanos` nanoseconds, as Rust's `from_nanos`.
 	@inlinable public static func nanoseconds(_ nanos: UInt64) -> RustDuration {
-		RustDuration(_c: std_duration(secs: nanos / 1_000_000_000, nanos: UInt32(nanos % 1_000_000_000)))
+		RustDuration(unsafeC: std_duration(secs: nanos / 1_000_000_000, nanos: UInt32(nanos % 1_000_000_000)))
 	}
 
 	/// `duration`, throwing for one that is negative, has a part below a nanosecond, or is
@@ -183,7 +184,7 @@ public struct RustDuration: Hashable, Comparable, Sendable {
 		}
 		// `whole` is below two seconds' nanoseconds.
 		let carry = whole >= 1_000_000_000
-		self.init(_c: std_duration(secs: UInt64(secs) * 2 + (carry ? 1 : 0), nanos: UInt32(carry ? whole - 1_000_000_000 : whole)))
+		self.init(unsafeC: std_duration(secs: UInt64(secs) * 2 + (carry ? 1 : 0), nanos: UInt32(carry ? whole - 1_000_000_000 : whole)))
 	}
 
 	/// Rust's longest `Duration`, which `Swift.Duration` holds.
@@ -241,26 +242,48 @@ public struct PathBuf: Hashable, Sendable, Swift.ExpressibleByStringLiteral {
 /// by every `Bytes` and slice reading them and passed back to Rust uncopied, and Swift's are
 /// a `Data`. Rust's are never lent as a `Data`, so nothing writes into the buffer Rust shares.
 public struct Bytes: Hashable, Sendable, RandomAccessCollection {
-	/// The bytes: Swift's, or a view of Rust's buffer that keeps `_owner` alive. For bindings alone.
-	public let _storage: Data
-	/// Rust's buffer holding the bytes, or nil for Swift's. For bindings alone.
-	public let _owner: _BufOwner?
+	/// The bytes: Swift's, or a view of Rust's buffer that keeps `owner` alive.
+	@usableFromInline let storage: Data
+	/// Rust's buffer holding the bytes, or nil for Swift's.
+	@usableFromInline let owner: _BufOwner?
 
-	/// Bytes in `storage`, a view of `owner`'s buffer if it is set. For bindings alone.
-	@inlinable public init(_storage storage: Data, owner: _BufOwner?) {
-		_storage = storage
-		_owner = owner
+	/// Bytes in `storage`, a view of `owner`'s buffer if it is set.
+	@inlinable init(storage: Data, owner: _BufOwner?) {
+		self.storage = storage
+		self.owner = owner
 	}
+
+	/// The bytes of `owner`'s buffer, read in place and freed with the last `Bytes` reading
+	/// them. For bindings alone.
+	@inlinable public init(owner: _BufOwner) {
+		guard let ptr = owner.buf.ptr, owner.buf.len > 0 else {
+			self.init()
+			return
+		}
+		let storage = Data(
+			bytesNoCopy: UnsafeMutableRawPointer(mutating: ptr), count: owner.buf.len,
+			deallocator: .custom { _, _ in Swift.withExtendedLifetime(owner) {} })
+		// `Data` copies a few bytes inline, freeing Rust's buffer at once: those are Swift's.
+		self.init(storage: storage, owner: owner.holds(storage) ? owner : nil)
+	}
+
+	/// The bytes, which a binding reads in place: written, Rust's would change under every
+	/// `Bytes` sharing them. For bindings alone.
+	@unsafe @inlinable public var unsafeStorage: Data { storage }
+
+	/// Rust's buffer holding the bytes, or nil for Swift's, which a binding shares with Rust.
+	/// For bindings alone.
+	@unsafe @inlinable public var unsafeOwner: _BufOwner? { owner }
 
 	/// No bytes.
 	@inlinable public init() {
-		self.init(_storage: Data(), owner: nil)
+		self.init(storage: Data(), owner: nil)
 	}
 
 	/// `data`'s bytes, sharing its storage as `Data` does: a call passing them lends them to
 	/// Rust, which copies them where it keeps them.
 	@inlinable public init(_ data: Data) {
-		self.init(_storage: data, owner: nil)
+		self.init(storage: data, owner: nil)
 	}
 
 	/// `bytes`, copied.
@@ -275,28 +298,28 @@ public struct Bytes: Hashable, Sendable, RandomAccessCollection {
 
 	/// The bytes as a `Data`: Swift's as they are, and Rust's copied.
 	@inlinable public var data: Data {
-		_owner == nil ? _storage : Data(_storage)
+		owner == nil ? storage : Data(storage)
 	}
 
 	/// Indices count from the bytes sliced from, as `Data`'s do.
-	@inlinable public var startIndex: Swift.Int { _storage.startIndex }
-	@inlinable public var endIndex: Swift.Int { _storage.endIndex }
+	@inlinable public var startIndex: Swift.Int { storage.startIndex }
+	@inlinable public var endIndex: Swift.Int { storage.endIndex }
 
 	@inlinable public subscript(i: Swift.Int) -> Swift.UInt8 {
-		_storage[i]
+		storage[i]
 	}
 
 	/// The bytes in `bounds`, sharing these without a copy.
 	@inlinable public subscript(bounds: Swift.Range<Swift.Int>) -> Bytes {
-		let slice = _storage[bounds]
+		let slice = storage[bounds]
 		// `Data` may copy a short slice inline: those bytes are Swift's.
-		return Bytes(_storage: slice, owner: _owner.flatMap { $0.holds(slice) ? $0 : nil })
+		return Bytes(storage: slice, owner: owner.flatMap { $0.holds(slice) ? $0 : nil })
 	}
 
 	/// Run `body` with the bytes in place, as a span the compiler keeps it from keeping.
 	@inlinable public func withSpan<R: ~Copyable>(_ body: (Swift.Span<Swift.UInt8>) throws -> R) rethrows -> R {
 		var result: R? = nil
-		try _storage.withUnsafeBytes { raw in
+		try storage.withUnsafeBytes { raw in
 			result = try body(Swift.Span(_unsafeBytes: raw))
 		}
 		return result.take()!
@@ -304,11 +327,11 @@ public struct Bytes: Hashable, Sendable, RandomAccessCollection {
 
 	/// Whether `a` and `b` hold the same bytes, wherever each keeps them.
 	@inlinable public static func == (a: Bytes, b: Bytes) -> Swift.Bool {
-		a._storage == b._storage
+		a.storage == b.storage
 	}
 
 	@inlinable public func hash(into hasher: inout Swift.Hasher) {
-		_storage.hash(into: &hasher)
+		storage.hash(into: &hasher)
 	}
 }
 
@@ -349,8 +372,8 @@ public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparab
 	/// The integer, never zero, as Rust's `get`.
 	public let value: T
 
-	/// `value`, which a binding checked is not zero.
-	@inlinable public init(_unchecked value: T) {
+	/// `value`, which a binding checked is not zero. For bindings alone.
+	@unsafe @inlinable public init(unsafeUnchecked value: T) {
 		self.value = value
 	}
 
@@ -427,14 +450,15 @@ extension SeekableReader {
 /// The buffer Rust returned that `Bytes` read, freed through its owner's vtable once no `Bytes`
 /// does, whichever library made it. For bindings alone.
 public final class _BufOwner: @unchecked Swift.Sendable {
-	public let buf: std_buf
+	@usableFromInline let buf: std_buf
 
-	@inlinable public init(_ buf: std_buf) {
+	/// The owner of `buf`, a buffer Rust returned that nothing else owns.
+	@unsafe @inlinable public init(unsafeBuf buf: std_buf) {
 		self.buf = buf
 	}
 
 	/// Whether `data`'s bytes lie in this buffer rather than in a copy.
-	@inlinable public func holds(_ data: Data) -> Swift.Bool {
+	@inlinable func holds(_ data: Data) -> Swift.Bool {
 		guard let ptr = buf.ptr else { return false }
 		return data.withUnsafeBytes { raw in
 			guard let base = raw.baseAddress else { return false }
@@ -448,9 +472,8 @@ public final class _BufOwner: @unchecked Swift.Sendable {
 		_BufOwner.vtable(owner).free(owner)
 	}
 
-	/// A second owner of `buf`, narrowed to `raw`, its bytes some `Bytes` reads, which Rust
-	/// takes.
-	@inlinable public func share(_ raw: UnsafeRawBufferPointer) -> std_buf {
+	/// A second owner of `buf`, narrowed to `raw`, which must lie in it, for Rust to take.
+	@unsafe @inlinable public func unsafeShare(_ raw: UnsafeRawBufferPointer) -> std_buf {
 		guard let owner = buf.owner else {
 			fatalError("a buffer has no owner to share")
 		}

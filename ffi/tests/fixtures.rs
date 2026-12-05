@@ -1041,6 +1041,49 @@ fn two_exports_share_std() {
 	);
 }
 
+/// `Rust2Std`'s raw entry points for bindings are `@unsafe`: a caller building with
+/// `-strict-memory-safety` is warned at each, and once each is marked `unsafe`, at none.
+#[test]
+fn std_swift_unsafe_bridge() {
+	swift_libs();
+	let dir = scratch().join("std-swift-unsafe");
+	std::fs::create_dir_all(&dir).unwrap();
+	let source = |mark: &str| {
+		format!(
+			"import CRust2Std\nimport Rust2Std\n\n\
+			public func bridge(_ bytes: Bytes, _ buf: std_buf, _ c: std_duration) -> Swift.Int {{\n\
+			\tlet storage = {mark}bytes.unsafeStorage\n\
+			\tlet owner = {mark}bytes.unsafeOwner\n\
+			\tlet shared = {mark}storage.withUnsafeBytes {{ {mark}owner?.unsafeShare($0) }}\n\
+			\tlet made = {mark}_BufOwner(unsafeBuf: buf)\n\
+			\tlet one = {mark}NonZero(unsafeUnchecked: 1 as Swift.UInt8)\n\
+			\tlet duration = {mark}RustDuration(unsafeC: c)\n\
+			\treturn ({mark}shared?.len ?? 0) + Bytes(owner: made).count + Swift.Int(one.value) + Swift.Int(duration.secs)\n}}\n"
+		)
+	};
+	let typecheck = |name: &str, mark: &str| {
+		let file = dir.join(name);
+		step::write(&file, &source(mark));
+		let mut cmd = swiftc(&std_swift_dir(), 13);
+		cmd.args(["-swift-version", "6", "-parse-as-library", "-strict-memory-safety", "-typecheck"])
+			.arg("-I")
+			.arg(manifest_dir().join("runtime"))
+			.arg(&file);
+		cmd
+	};
+	let mut cmd = typecheck("unmarked.swift", "");
+	let output = output(&mut cmd);
+	assert!(!output.status.success(), "{cmd:?} let the unmarked bridge pass");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	for entry in ["unsafeStorage", "unsafeOwner", "unsafeShare", "init(unsafeBuf:)", "init(unsafeUnchecked:)", "init(unsafeC:)"] {
+		assert!(
+			stderr.lines().any(|line| line.contains("unsafe") && line.contains(&format!("'{entry}"))),
+			"-strict-memory-safety let {entry} pass unmarked:\n{stderr}"
+		);
+	}
+	run(&mut typecheck("marked.swift", "unsafe "));
+}
+
 /// Two exports' Swift modules in one program share rust2-std's: each imports and re-exports
 /// `Rust2Std`, so `Api.Bytes` is `Edge.Bytes`, and each header's `rust2/std.h` is the one in
 /// std.h's clang module, `CRust2Std`, as SwiftPM's search path for the std package finds it.

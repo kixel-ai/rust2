@@ -661,7 +661,7 @@ impl<'a> Gen<'a> {
 			Type::Slice | Type::Vec | Type::Bytes => format!("Native.bytes({e})"),
 			Type::Bool | Type::F32 | Type::F64 => e.to_string(),
 			Type::Int(int) => lift_int(*int, e),
-			Type::NonZero(int) => format!("NonZero(_unchecked: {})", lift_int(*int, e)),
+			Type::NonZero(int) => format!("NonZero(unsafeUnchecked: {})", lift_int(*int, e)),
 			Type::Char => format!("Native.scalar({e})"),
 			Type::U128 => format!("Native.u128({e})"),
 			Type::Array(n) => format!("{}(_c: {e})", Abi::array_class(*n)),
