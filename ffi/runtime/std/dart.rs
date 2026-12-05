@@ -288,10 +288,11 @@ impl Home {
 		unsafe { (api().post)(self.port, message) }
 	}
 
-	/// Whether the calling thread is in this isolate, so it may call into Dart.
+	/// Whether the calling thread is in this isolate, so it may call into Dart. Never once it
+	/// exited, as a later isolate may reuse its address.
 	fn here(&self) -> bool {
 		// SAFETY: Dart's API may be called from any thread.
-		unsafe { (api().isolate)() as usize == self.isolate }
+		!self.exited.load(Ordering::SeqCst) && unsafe { (api().isolate)() as usize == self.isolate }
 	}
 
 	fn lock(&self) -> MutexGuard<'_, VecDeque<Task>> {

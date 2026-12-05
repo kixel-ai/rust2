@@ -1439,12 +1439,12 @@ pub fn thread() -> usize {
 /// which is even. A borrow taken under it ends within the call that made it, so before it.
 #[cfg(any(feature = "dart", feature = "node"))]
 #[derive(Default)]
-pub struct Stand(u16);
+pub(crate) struct Stand(u16);
 
 #[cfg(any(feature = "dart", feature = "node"))]
 impl Stand {
 	/// Its id, which stays its own while it is neither moved nor dropped.
-	pub fn id(&self) -> usize {
+	pub(crate) fn id(&self) -> usize {
 		std::ptr::from_ref(&self.0) as usize
 	}
 }

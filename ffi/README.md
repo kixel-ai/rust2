@@ -2179,8 +2179,8 @@ target but wasm32's, whose layouts its TypeScript reads.
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
   Rust may call from another thread. The worker acts as JavaScript's thread for the
   handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
-  worker waits on, so no two running threads share an identity. The worker and JavaScript's thread each spin 20 µs
-  for the other before parking, so such a call costs a handoff through shared memory, not
+  worker waits on, so no two running threads share an identity. The worker and
+  JavaScript's thread each spin 20 µs for the other before parking, so such a call costs a handoff through shared memory, not
   a thread's wake. A wake and a drop from another thread queue the same
   way without waiting. A value or future that is not `Send` lives on a home, as a call may
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,
