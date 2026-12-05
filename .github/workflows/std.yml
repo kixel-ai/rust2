@@ -19,6 +19,7 @@ on:
     branches: [main]
     paths:
       - ffi/runtime/std/**
+      - ffi/runtime/go/std/**
       - ffi/release/std.json
   workflow_dispatch:
 
@@ -388,3 +389,40 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist/python/
+
+  # Go: the module rust2.kixel.ai/std (/v<ABI> past ABI 1), the directory ffi/runtime/go/std of
+  # this repository, which rust2.kixel.ai's go-import page names, at the Go package's own
+  # version, published by the git tag `ffi/runtime/go/std/v<version>`, from which Go's module
+  # mirror serves it to any `go get`. A tag never moves.
+  go:
+    name: Publish rust2-std for Go
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -I ffi/release/package.py std --check
+          published=$(python -I ffi/release/package.py std --tag)
+          read -r tag module <<< "$published"
+          if sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
+            echo "$tag is published at $sha"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          # Ask the module mirror for it, so the first export's consumer finds it there.
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "https://proxy.golang.org/$module/@v/${tag##*/}.info"

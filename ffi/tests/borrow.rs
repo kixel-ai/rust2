@@ -1,6 +1,7 @@
 //! A model check of the runtime's borrow state, `runtime/std/borrow.rs`, under loom: every
 //! interleaving of shared borrows, through the table or the count, against an exclusive
-//! borrow, a move, or a drop, within a preemption bound. Each borrow reads or writes a loom
+//! borrow, a move, or a drop, and pins and local borrows of a value that is not `Sync`
+//! against each other, within a preemption bound. Each borrow reads or writes a loom
 //! cell, which fails the model on any access the borrow check let race, and each outcome
 //! is checked against what a serial order would allow.
 
@@ -76,6 +77,24 @@ impl Handle {
 		self.value.with_mut(|value| unsafe { *value += 1 });
 		self.borrow.set(0);
 		Ok(())
+	}
+
+	/// Read a value that is not `Sync` under a pin, from the thread whose id is `me`, if
+	/// granted.
+	fn pinned(&self, me: usize) -> Result<u64, Status> {
+		self.borrow.pin(|| me)?;
+		let value = self.value.with(|value| unsafe { *value });
+		self.borrow.unpin();
+		Ok(value)
+	}
+
+	/// Read a value that is not `Sync` under a local borrow on the thread whose id is `me`,
+	/// if granted.
+	fn local(&self, me: usize) -> Result<u64, Status> {
+		assert!(self.borrow.local(me)?, "a thread's only borrow");
+		let value = self.value.with(|value| unsafe { *value });
+		self.borrow.set(0);
+		Ok(value)
 	}
 
 	/// Drop the value, as a binding's close does: false once already dropped.
@@ -215,5 +234,98 @@ fn shared_column_and_close() {
 		}
 		assert_eq!(handle.close(), Ok(closed.is_err()));
 		handle.settled();
+	});
+}
+
+/// The ids of three threads, as the runtime's `thread` gives them: even, so a pin's odd
+/// count is never one.
+const IDS: [usize; 3] = [2, 4, 6];
+
+/// A pin, a local borrow on another thread, and a writer, of a value that is not `Sync`:
+/// none races another, and each refusal names what held the value.
+#[test]
+fn pin_against_local_and_writer() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let handle = Handle::new(1, 1, false);
+		let (pinner, local) = (handle.clone(), handle.clone());
+		let pinner = thread::spawn(move || pinner.pinned(IDS[0]));
+		let local = thread::spawn(move || local.local(IDS[1]));
+		let wrote = handle.write();
+		let (pinned, local) = (pinner.join().unwrap(), local.join().unwrap());
+		assert!(
+			matches!(pinned, Ok(0 | 1) | Err(Status::Thread | Status::Exclusive)),
+			"{pinned:?}"
+		);
+		assert!(matches!(local, Ok(0 | 1) | Err(Status::Exclusive)), "{local:?}");
+		if let Err(status) = wrote {
+			assert_eq!(status, Status::Borrowed);
+			assert!(pinned.is_ok() || local.is_ok());
+		}
+		handle.settled();
+	});
+}
+
+/// Two pins on their own threads, which hold the value together, against a close: a close
+/// refused found one of them, and one granted ran after both or refused the rest.
+#[test]
+fn pins_share_against_close() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let handle = Handle::new(1, 1, false);
+		let pinners: Vec<_> = IDS[..2]
+			.iter()
+			.map(|&me| {
+				let handle = handle.clone();
+				thread::spawn(move || handle.pinned(me))
+			})
+			.collect();
+		let closed = handle.close();
+		let pins: Vec<_> = pinners.into_iter().map(|pinner| pinner.join().unwrap()).collect();
+		assert!(
+			pins.iter().all(|pin| matches!(pin, Ok(0) | Err(Status::Moved))),
+			"{pins:?}"
+		);
+		match closed {
+			Ok(true) => {}
+			Ok(false) => unreachable!("closed twice"),
+			Err(status) => {
+				assert_eq!(status, Status::Borrowed);
+				assert!(pins.iter().any(Result::is_ok));
+			}
+		}
+		assert_eq!(handle.close(), Ok(closed.is_err()));
+		handle.settled();
+	});
+}
+
+/// Each refusal between pins, local borrows, and an exclusive borrow, on one thread.
+#[test]
+fn pin_statuses() {
+	model(|| {
+		let handle = Handle::new(1, 1, false);
+		let [me, other, _] = IDS;
+		let borrow = &handle.borrow;
+		assert_eq!(borrow.local(me), Ok(true));
+		assert_eq!(borrow.pin(|| me), Err(Status::Borrowed));
+		assert_eq!(borrow.pin(|| other), Err(Status::Thread));
+		borrow.set(0);
+		for _ in 0..2 {
+			assert_eq!(borrow.pin(|| me), Ok(()));
+		}
+		assert_eq!(borrow.local(me), Err(Status::Exclusive));
+		assert_eq!(borrow.take(&handle.table(), EXCLUSIVE), Err(Status::Borrowed));
+		borrow.unpin();
+		assert_eq!(borrow.local(other), Err(Status::Exclusive));
+		borrow.unpin();
+		handle.settled();
+		borrow.take(&handle.table(), EXCLUSIVE).unwrap();
+		assert_eq!(borrow.pin(|| me), Err(Status::Exclusive));
+		borrow.set(TAKEN);
+		assert_eq!(borrow.pin(|| me), Err(Status::Moved));
 	});
 }

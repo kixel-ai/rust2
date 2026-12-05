@@ -1071,6 +1071,7 @@ class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun close()
 	@kotlin.jvm.JvmName("add") fun add(n: kotlin.ULong): kotlin.ULong
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.ULong
+	@kotlin.jvm.JvmName("sumLater") suspend fun sumLater(other: api.Meter): kotlin.ULong
 	fun reset()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Meter
@@ -1257,6 +1258,7 @@ class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun first(): api.Tally
+	fun meters(): api.Meters
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tallies
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tallies
