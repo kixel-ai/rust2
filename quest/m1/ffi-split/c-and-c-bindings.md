@@ -8,7 +8,7 @@ Non-goals: splitting direct-FFI (`rust2-py`/`rust2-kt`) or JS/TS (`rust2-wasm`/`
 
 ## Plan
 
-Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ split the C-ABI backends onto stable Rust using short names (`rust2-c`, `rust2-cpp`, `rust2-swift`, `rust2-go`, `rust2-dart`, `rust2-cs`) after [std-packages](/quest/m1/ffi-rs/std-packages/README.md) and [delete-go-translator](/quest/m0/delete-go-translator.md) land.
+Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ split the C-ABI backends onto stable Rust using short names (`rust2-c`, `rust2-cpp`, `rust2-swift`, `rust2-go`, `rust2-dart`, `rust2-cs`) after [std-packages](/quest/m1/ffi-rs/std-packages/README.md) lands; the parked `go/` translator is already deleted.
 
 - Create a stable workspace (or add to the stable workspace) holding `rust2-c`, `rust2-cpp`, `rust2-swift`, `rust2-go`, `rust2-dart`, and `rust2-cs`, all depending on `rust2-ir` and `rust2-c` with zero `rustc_private` dependencies.
 - Keep each crate usable both as a library (called by the `rust2-ffi` umbrella CLI) and as a standalone binary (`rust2-go --api api.json --out ...`, etc.).
@@ -18,5 +18,4 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ split the C-ABI b
 
 ## Required
 
-- [Delete the parked pure-Go translator](/quest/m0/delete-go-translator.md) - frees the `rust2-go` crate name
 - [Per-language std binding packages](/quest/m1/ffi-rs/std-packages/README.md) - avoids file-move conflicts with open PRs #1307-#1313
