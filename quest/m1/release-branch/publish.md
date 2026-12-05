@@ -24,7 +24,7 @@ every version `release` holds that its registry or tag lacks.
   commit, under its own `pub` environment, unchanged.
 - Reword what told a maintainer to dispatch `std.yml` on `main`: `std.yml`'s header,
   `package.py`'s per-export release errors, `sh/dispatch.sh`, `ffi/release/README.md`,
-  `ffi/README.md`, and `ffi/runtime/std/Cargo.toml`'s version comment (with the next
+  `ffi/README.md`, the std package quests that still say `main` (`quest/m1/ffi-rs/std-packages/`), and `ffi/runtime/std/Cargo.toml`'s version comment (with the next
   `rust2-std` bump, since editing it changes the packaged crate).
 
 Workflow files on `release` come from its own commits, so publishing starts with the first

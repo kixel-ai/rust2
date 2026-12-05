@@ -14,8 +14,9 @@ CONTRIBUTING.md says how to cut a release and how to backport a fix.
   registry has yet publishes as it stands at the first cut, once
   [publishing](/quest/m1/release-branch/publish.md) reaches `release`.
 - `queue.yml` and `queue-build.yml` run on `release`'s pull requests and merge groups, as on
-  `main`'s, with the merge group's own base. Keep calling `main`'s copy of `queue-build.yml`,
-  which the runner group admits.
+  `main`'s, with the merge group's own base. Keep calling `main`'s copy of `queue-build.yml`, which the
+  runner group admits, and widen its "Require main's merge queue" guard to `release`'s merge groups
+  (`gh-readonly-queue/release/`), which a maintainer also picks, so they may write the mbx store.
 - Run dotfiles' `repo-settings` for rust2 so `release` takes the fleet's Release branch ruleset
   (merge commits from `main`, no force push, `Queue build / Build` required), and confirm with
   `repo-settings check`. A gap in `repo-settings` for a repository with a merge queue on its
@@ -25,7 +26,9 @@ CONTRIBUTING.md says how to cut a release and how to backport a fix.
   with the candidate: each std package in `ffi/release/std.json`, `rust2-std`, and `kla` whose
   version changes, marking a new ABI line. A preview that can't be computed fails the cut.
 - A backport is a PR into `release` that cherry-picks a `main` commit, with the patch bump
-  [the freeze](/quest/m1/release-branch/freeze.md) requires. A promotion merging `main` over a
+  [the freeze](/quest/m1/release-branch/freeze.md) requires. When `main` holds the same version
+  the backport freezes, a `main` PR bumps it past that version first, so `main`'s queue keeps
+  passing. A promotion merging `main` over a
   backport resolves conflicts toward `main`.
 
 Verify `just cut --dry-run` against the real `release`, and that `queue-build.yml`'s build runs

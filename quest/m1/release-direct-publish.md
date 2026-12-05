@@ -30,10 +30,12 @@ Guidance:
   first parent is its `base_sha`, pushed directly, and finished in step 1 if a run stops midway.
 - A first release (`new`) takes the same push, then uploads with the `publish-new` token and
   registers its trusted publisher, which step 1 already finishes.
-- `plan --candidate <rev>` plans the tree `git merge-tree --write-tree <release> <rev>` makes, in
-  a scratch worktree, failing on a conflict; `--json` adds each crate's `breaking` flag. Planning
+- `plan --candidate <rev>` plans a synthetic merge commit (`git merge-tree --write-tree` for the
+  tree, `git commit-tree` with the release branch and `<rev>` as parents) in a scratch worktree,
+  so the history scan sees `main`'s `!:` commits, failing on a conflict; `--json` adds each crate's `breaking` flag. Planning
   writes nothing, as now.
-- Update `release/README.md` (`run`, `plan --json`).
+- Update `release/README.md` (`run`, `plan --json`), naming the release branch as the fleet does
+  (`release` today) rather than `stable` in its prose and workflow example.
 
 Tests: a breaking bump and a first release each push and publish with no PR, a rerun finishes a
 batch whose push landed and whose publish failed, and `plan --candidate` reports a breaking bump
