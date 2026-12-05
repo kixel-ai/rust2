@@ -1912,6 +1912,7 @@ suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt
 suspend fun localAfter(): api.Local
 @kotlin.jvm.JvmName("localLater") suspend fun localLater(n: kotlin.UInt): kotlin.UInt
+@kotlin.jvm.JvmName("foundLater") @kotlin.jvm.Throws(IoErrorException::class) suspend fun foundLater(n: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("pollTripled") suspend fun pollTripled(n: kotlin.UInt): kotlin.UInt
 fun watch(gauge: api.Gauge, watch: (api.Gauge) -> kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("tokenBytes") fun tokenBytes(id: kotlin.UInt, len: kotlin.UInt): api.Bytes

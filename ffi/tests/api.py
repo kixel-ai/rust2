@@ -555,6 +555,33 @@ def futures():
 	check(loop.run_until_complete(api.unescaped_maybe("c\\d")) == "cd", "a future's optional Cow crosses")
 	check(loop.run_until_complete(api.unescaped_maybe(None)) is None, "a future's absent Cow crosses")
 
+	# A future whose error is an object: pending, then raising the handle its poll wrote,
+	# whose kind reads where it was caught and which Rust then takes back by value.
+	check(loop.run_until_complete(api.found_later(4)) == 8, "a fallible future returns Ok")
+	missing = api._n.found_later(0)
+	assert isinstance(missing, api._Future), "a future failing with an object pends"
+
+	async def awaited(future: api._Future[int]) -> int:
+		return await future
+
+	try:
+		loop.run_until_complete(asyncio.wait_for(awaited(missing), HANG))
+		raise AssertionError("a future fails with an object")
+	except api.IoErrorException as e:
+		error = e.error
+	try:
+		api.attempt_io(0, "", False)
+		check(False, "attempt_io fails")
+	except api.IoErrorException as e:
+		check(error.kind() == e.error.kind() and repr(error.kind()) == "NotFound", "a future's object error reads its kind")
+	check(api.failure_kind(error) == "NotFound", "a future's object error goes back to Rust")
+	try:
+		error.kind()
+		check(False, "a future's object error moved back is closed")
+	except ValueError:
+		pass
+	del missing, error
+
 	# A value that is not Send stays on the thread that made it: a use elsewhere raises, and
 	# its future polls on its thread alone. Freed elsewhere, it drops there at its next call.
 	local = api.Local.new()

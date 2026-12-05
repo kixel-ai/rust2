@@ -30,6 +30,7 @@ import (
 	"unsafe"
 
 	"api/api"
+	"api/core"
 	"api/rt"
 	"api/serdejson"
 	"api/tls"
@@ -751,6 +752,23 @@ func futures() {
 	// A wake that lands while the future polls, before it returns pending, is kept: the
 	// call polls again rather than waiting for a wake that already happened.
 	check(must(api.Yielded(ctx, 7)) == 7, "a wake during the poll polls again")
+
+	// A future whose error is an object: the handle its poll wrote, whose kind reads where it
+	// was caught and which Rust then takes back by value, closing it.
+	check(must(api.FoundLater(ctx, 4)) == 8, "a fallible future returns Ok")
+	_, err := api.FoundLater(ctx, 0)
+	var missing *core.IoError
+	check(errors.As(err, &missing), "a future fails with an object")
+	_, err = api.AttemptIo(0, "", false)
+	var direct *core.IoError
+	check(errors.As(err, &direct), "attempt_io fails")
+	kind := must(missing.Kind())
+	check(kind.Equal(must(direct.Kind())) && kind.GoString() == "NotFound", "a future's object error reads its kind")
+	ok(direct.Close())
+	check(must(api.FailureKind(missing)) == "NotFound", "a future's object error goes back to Rust")
+	_, err = missing.Kind()
+	check(errors.Is(err, rt.ErrClosed), "a future's object error moved back is closed")
+	ok(missing.Close())
 
 	// A value that is not Send lives on a home, a thread Rust owns, which runs each call on
 	// it from any goroutine, and drops it there once closed or collected.

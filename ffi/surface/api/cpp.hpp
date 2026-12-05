@@ -1873,6 +1873,7 @@ namespace api {
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
 	inline ::api::local_after_future local_after();
 	inline ::api::local_later_future local_later(::std::uint32_t n);
+	inline ::api::found_later_future found_later(::std::uint32_t n);
 	inline ::api::poll_tripled_future poll_tripled(::std::uint32_t n);
 	template <class F0> inline ::std::uint64_t watch(const ::api::Gauge &gauge, F0 &&watch);
 	inline ::api::buf token_bytes(::std::uint32_t id, ::std::uint32_t len);
@@ -2549,6 +2550,7 @@ namespace api {
 	using local_or_new_later_future = ::api::future<detail::local_or_new_later_future_op>;
 	using local_after_future = ::api::future<detail::local_after_future_op>;
 	using local_later_future = ::api::future<detail::local_later_future_op>;
+	using found_later_future = ::api::future<detail::found_later_future_op>;
 	using poll_tripled_future = ::api::future<detail::poll_tripled_future_op>;
 	using byte_len_future = ::api::future<detail::byte_len_future_op>;
 	using parse_later_future = ::api::future<detail::parse_later_future_op>;

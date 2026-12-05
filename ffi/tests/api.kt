@@ -613,6 +613,26 @@ fun futures() {
 		check(got == 7u, "a wake during the poll polls again")
 	}
 
+	// A future whose error is an object, which pends twice before throwing the handle its
+	// poll wrote, whose kind reads where it was caught and which Rust then takes back by
+	// value, closing it.
+	run {
+		var found: Result<UInt>? = null
+		scope.launch { found = runCatching { foundLater(4u) } }
+		var failed: Result<UInt>? = null
+		scope.launch { failed = runCatching { foundLater(0u) } }
+		q.drain()
+		check(found?.getOrNull() == 8u, "a fallible future returns Ok")
+		val missing = (failed?.exceptionOrNull() as? IoErrorException)?.error
+		check(missing != null, "a future fails with an object: $failed")
+		val sync = runCatching { attemptIo(0, "", false) }.exceptionOrNull() as IoErrorException
+		sync.error.use {
+			check(missing!!.kind() == it.kind() && missing.kind().debug() == "NotFound", "a future's object error reads its kind")
+		}
+		check(failureKind(missing!!) == "NotFound", "a future's object error goes back to Rust")
+		check(runCatching { missing.kind() }.exceptionOrNull() is IllegalStateException, "a future's object error moved back is closed")
+	}
+
 	// A value that is not Send stays on the thread that made it: a use elsewhere throws, and
 	// its future polls on its thread. Closed elsewhere, it drops there at its next call. One
 	// such future made from none lives on a home, so it polls from any thread.

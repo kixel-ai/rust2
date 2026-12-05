@@ -2268,6 +2268,7 @@ namespace Api {
 		public static uint BumpEither(Local? first, Local second);
 		public static ValueTask<Local> LocalAfter(CancellationToken cancellationToken = default);
 		public static ValueTask<uint> LocalLater(uint n, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> FoundLater(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> PollTripled(uint n, CancellationToken cancellationToken = default);
 		public static ulong Watch(Gauge gauge, Func<Gauge, ulong> watch);
 		public static Bytes TokenBytes(uint id, uint len);
