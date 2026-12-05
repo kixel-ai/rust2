@@ -1,0 +1,59 @@
+name: rust2-std for Dart
+
+# Publishes rust2_std, rust2-std's Dart package, to pub.dev from its tag,
+# `rust2-std-dart-v<version>`, which std.yml's dart job pushes and starts this on
+# (ffi/release/README.md, "std packages"). pub.dev trusts this repository's runs on such a tag,
+# in the `pub` environment, by the OIDC token setup-dart makes, so no token is stored. A rerun
+# publishes only a version pub.dev lacks, and fails on one it hosts with other files.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: std-pub
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish rust2-std for Dart
+    runs-on: ubuntu-24.04
+    environment: pub
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Publish
+        run: |
+          version=$(python -I ffi/release/package.py std --version dart)
+          if [[ "$GITHUB_REF" != "refs/tags/rust2-std-dart-v$version" ]]; then
+            echo "::error::$GITHUB_REF is not rust2_std $version's tag, rust2-std-dart-v$version"
+            exit 1
+          fi
+          # Outside the checkout, whose .gitignore pub would apply.
+          python -I ffi/release/package.py std --language dart --out "$RUNNER_TEMP/std" > /dev/null
+          cd "$RUNNER_TEMP/std/dart/rust2_std"
+          if url=$(curl -sf "https://pub.dev/api/packages/rust2_std/versions/$version" | jq -er .archive_url); then
+            mkdir ../hosted
+            curl -sfL "$url" | tar -xz -C ../hosted
+            diff -r . ../hosted || { echo "::error::pub.dev hosts another rust2_std $version"; exit 1; }
+            echo "pub.dev already hosts rust2_std $version"
+            exit 0
+          fi
+          dart pub publish --force

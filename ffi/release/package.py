@@ -1175,13 +1175,15 @@ def cps(info, files, natives):
     return json.dumps(description, indent=2) + "\n"
 
 
-# rust2-std's binding packages, the same for every export: each language's files by their path in
-# its package, from this checkout's runtime. Each language's package has its own version on the
-# std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
-# (README.md's std packages).
+# rust2-std's binding packages, the same for every export: each language's files from this
+# checkout's runtime, by their path in its package, or a compiled one's sources by name. Each
+# language's package has its own version on the std ABI's line, `0.<ABI>.<patch>`, in
+# `std.json`, and rust2 publishes each version once (README.md's std packages).
 RUNTIME = ROOT / "ffi" / "runtime"
 STD_FILES = {
     "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    "csharp": {"std.cs": RUNTIME / "std.cs"},
+    "dart": {f"lib/{path}": RUNTIME / "rust2_std" / path for path in ("rust2_std.dart", "ffi.dart", "src/std.dart")},
     "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
     "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": RUNTIME / "std.h"},
 }
@@ -1227,6 +1229,8 @@ def std_version(language="c"):
     if abi != declared:
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
                          f"0.{declared}.x: set it in {STD_VERSIONS}")
+    if language == "dart" and f"\nconst stdAbi = {declared};\n" not in STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8"):
+        raise SystemExit(f"rust2_std's Dart declares no stdAbi of std ABI {declared}, which std.h defines")
     return version
 
 
@@ -1257,8 +1261,10 @@ def std_check(base=None):
             if language not in theirs:
                 raise SystemExit(f"the builder at {base} writes no {language} std package, whose version there is "
                                  f"{versions[language]}")
-            if ours.read_bytes() != theirs[language].read_bytes():
-                changed = sorted(path for path, (a, b) in archive_members(ours, theirs[language]).items() if a != b)
+            changed = sorted(path for path, (a, b) in package_files(ours, theirs[language]).items() if a != b)
+            # An archive changes with its bytes, metadata and all, which a registry hashes; a
+            # directory, as pub packs it, with its files.
+            if changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()):
                 raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
                                  f"its version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
     return versions
@@ -1388,13 +1394,15 @@ def std_built_at(base, tmp):
     return {Path(line).parent.name: Path(line) for line in built.stdout.splitlines()}
 
 
-def archive_members(a, b):
-    """Each file path of two packages, a gzipped tarball's below its top directory, or a wheel's,
-    with its bytes in each."""
+def package_files(a, b):
+    """Each file path of two packages, a gzipped tarball's below its top directory, a ZIP's (a wheel
+    or a nupkg), or a directory's, with its bytes in each."""
     def members(path):
-        if path.suffix == ".whl":
-            with zipfile.ZipFile(path) as wheel:
-                return {name: wheel.read(name) for name in wheel.namelist()}
+        if path.is_dir():
+            return {f.relative_to(path).as_posix(): f.read_bytes() for f in path.rglob("*") if f.is_file()}
+        if path.suffix != ".gz":
+            with zipfile.ZipFile(path) as archive:
+                return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
@@ -1585,6 +1593,150 @@ let package = Package(
         return pack(root, out / "swift" / f"{STD_SWIFT_PACKAGE}-{version}.tar.gz", ZIP_EPOCH, set())
 
 
+# The NuGet package of rust2-std's C# runtime, and the frameworks its assembly is built for:
+# .NET 10's, whose callbacks are `UnmanagedCallersOnly` methods, and .NET Standard 2.1's, Unity's,
+# whose are kept delegates, which IL2CPP compiles; NuGet gives each consumer the nearest.
+STD_CSHARP = "Rust2.Std"
+STD_FRAMEWORKS = {"net10.0": ".NETCoreApp10.0", "netstandard2.1": ".NETStandard2.1"}
+
+
+def std_csharp(out):
+    """The C# std package, `Rust2.Std.<version>.nupkg`: rust2-std's C# runtime, `std.cs`, as the assembly
+    `Rust2.Std` for each of `STD_FRAMEWORKS`, which every rust2 export's C# references."""
+    version = std_version("csharp")
+    abi, _ = std_parts("csharp", version)
+    source = STD_FILES["csharp"]["std.cs"]
+    declared = re.search(r"^\tpublic static readonly uint Abi = ([0-9]+);$", source.read_text(encoding="utf-8"), re.M)
+    if declared is None or int(declared.group(1)) != abi:
+        raise SystemExit(f"{source} holds std ABI {declared and declared.group(1)}, and std.h {abi}")
+    url = "https://github.com/kixel-ai/rust2"
+    description = "rust2-std's C# runtime, which every rust2 export's C# binding references"
+    entries = {}
+    with tempfile.TemporaryDirectory() as raw:
+        work = Path(raw)
+        # The assembly's version is the ABI's line alone, so a binding built against one patch
+        # binds to any other; the file's and the informational version are the package's.
+        info = work / "AssemblyInfo.cs"
+        info.write_text(f"""[assembly: System.Reflection.AssemblyVersion("0.{abi}.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("{version}.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]
+[assembly: System.Reflection.AssemblyProduct("{STD_CSHARP}")]
+[assembly: System.Reflection.AssemblyDescription("{description}")]
+""", newline="\n", encoding="utf-8")
+        shutil.copy(source, work / "std.cs")
+        for framework in STD_FRAMEWORKS:
+            dll = work / framework / f"{STD_CSHARP}.dll"
+            dll.parent.mkdir()
+            csharp_compile(framework, dll, [work / "std.cs", info], work)
+            for built in (dll, dll.with_suffix(".xml")):
+                entries[f"lib/{framework}/{built.name}"] = built.read_bytes()
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        entries[license] = (ROOT / license).read_bytes().replace(b"\r\n", b"\n")
+    groups = "".join(f'      <group targetFramework="{moniker}" />\n' for moniker in STD_FRAMEWORKS.values())
+    nuspec = f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>{STD_CSHARP}</id>
+    <version>{version}</version>
+    <authors>kixel-ai</authors>
+    <license type="expression">MIT OR Apache-2.0</license>
+    <projectUrl>{url}</projectUrl>
+    <repository type="git" url="{url}.git" />
+    <description>{description}.</description>
+    <tags>rust ffi rust2</tags>
+    <dependencies>
+{groups}    </dependencies>
+  </metadata>
+</package>
+"""
+    # What NuGet writes beside the nuspec: the package's parts' types, and the nuspec's relationship.
+    # A part with no extension, such as a license's, which no `Default` reaches, is typed by name.
+    overrides = "".join(f'  <Override PartName="/{name}" ContentType="application/octet" />\n'
+                        for name in sorted(entries) if "." not in name.rsplit("/", 1)[-1])
+    types = f"""<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
+  <Default Extension="nuspec" ContentType="application/octet" />
+  <Default Extension="dll" ContentType="application/octet" />
+  <Default Extension="xml" ContentType="application/octet" />
+{overrides}</Types>
+"""
+    rels = f"""<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Type="http://schemas.microsoft.com/packaging/2010/07/manifest" Target="/{STD_CSHARP}.nuspec" Id="R0" />
+</Relationships>
+"""
+    files = [("_rels/.rels", rels.encode()), (f"{STD_CSHARP}.nuspec", nuspec.encode()), *sorted(entries.items()),
+             ("[Content_Types].xml", types.encode())]
+    (out / "csharp").mkdir(parents=True, exist_ok=True)
+    path = out / "csharp" / f"{STD_CSHARP}.{version}.nupkg"
+    backend.write_zip(path, [(name, data, 0o644) for name, data in files], ZIP_EPOCH)
+    return path
+
+
+def csharp_compile(framework, dll, sources, root):
+    """`sources` compiled by Roslyn into `dll` for `framework`, with its XML docs, warnings as errors,
+    the same bytes from the same compiler wherever `root`, which holds them, is."""
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise SystemExit("the C# std package needs the .NET SDK's dotnet on PATH, as the dev shell puts it")
+    sdk = Path(dotnet).resolve().parent
+    def newest(pattern):
+        found = sorted(sdk.glob(pattern), key=lambda p: [int(n) for n in re.findall(r"[0-9]+", p.relative_to(sdk).as_posix())])
+        if not found:
+            raise SystemExit(f"the .NET SDK at {sdk} holds no {pattern}")
+        return found[-1]
+    csc = newest("sdk/*/Roslyn/bincore/csc.dll")
+    if framework == "net10.0":
+        refs, flags = newest("packs/Microsoft.NETCore.App.Ref/*/ref/net10.0"), ["-define:NET"]
+    else:
+        refs = os.environ.get("NETSTANDARD_REF")
+        if not refs:
+            raise SystemExit("the C# std package needs NETSTANDARD_REF, .NET Standard 2.1's reference assemblies, as the dev shell sets")
+        refs, flags = Path(refs), ["-langversion:9"]
+    run("dotnet", "exec", csc, "-nologo", "-noconfig", "-nostdlib", "-unsafe", "-nullable:enable", "-warnaserror", "-optimize",
+        "-deterministic", "-debug-", f"-pathmap:{root}=/_/", "-target:library", *flags,
+        *(f"-r:{ref}" for ref in sorted(refs.glob("*.dll"))), f"-out:{dll}", f"-doc:{dll.with_suffix('.xml')}", *sources,
+        env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"})
+
+
+STD_DART = "rust2_std"
+
+
+def std_dart(out):
+    """The Dart std package, the directory `rust2_std` pub publishes: rust2-std's types for
+    Dart, which every export's Dart package imports, for every target."""
+    version = std_version("dart")
+    root = out / "dart" / STD_DART
+    if root.exists():
+        shutil.rmtree(root)
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for path, source in STD_FILES["dart"].items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+    # pub takes a license from a file named LICENSE alone, so it holds both.
+    licenses = [(ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+                for name in ("LICENSE-MIT", "LICENSE-APACHE")]
+    (root / "LICENSE").write_text("\n\n".join(licenses) + "\n", newline="\n", encoding="utf-8")
+    (root / "pubspec.yaml").write_text(f"""name: {STD_DART}
+description: rust2-std's types for Dart, which every Dart binding rust2-ffi generates shares, so two in one app agree on them.
+version: {version}
+repository: https://github.com/kixel-ai/rust2
+
+environment:
+  sdk: ^3.10.0
+""", newline="\n", encoding="utf-8")
+    (root / "README.md").write_text(f"""# {STD_DART}
+
+rust2-std's types for Dart: Rust's values that no Dart type holds exactly, such as `U64`,
+`RustDuration`, and `PathBuf`. Every Dart binding rust2-ffi generates imports and exports
+them, so two in one app agree on them. `package:{STD_DART}/ffi.dart` holds the C layouts
+and conversions a generated binding uses.
+""", newline="\n", encoding="utf-8")
+    return root
+
+
 def std_python(out):
     """The Python std package, `rust2_std-<version>-py3-none-any.whl`: rust2-std's Python types, the
     typed package `rust2_std`, which every export's wheel requires."""
@@ -1623,7 +1775,7 @@ def std_requirement(version):
 
 # What writes each language's std package under a directory, in a directory of its language's
 # name, returning its path.
-STD_PACKAGES = {"c": std_c, "python": std_python, "swift": std_swift}
+STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "dart": std_dart, "python": std_python, "swift": std_swift}
 
 
 def nm_symbols(listing):
@@ -3217,12 +3369,15 @@ def dart_entry(lib, check, app):
 
 
 def dart_app(work, name, package, lib):
-    """A new app depending on the package by path, as on a hosted one."""
+    """A new app depending on the package by path, as on a hosted one, with the Dart std
+    package as this checkout makes it in place of pub.dev's."""
     app = Path(work) / name
     (app / "bin").mkdir(parents=True)
+    std = std_dart(Path(work) / f"{name}-std")
     (app / "pubspec.yaml").write_text(
         f"name: {name}\npublish_to: none\n\nenvironment:\n  sdk: ^3.10.0\n\n"
-        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n", encoding="utf-8")
+        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n\n"
+        f"dependency_overrides:\n  {STD_DART}:\n    path: {json.dumps(std.resolve().as_posix())}\n", encoding="utf-8")
     run("dart", "pub", "get", cwd=app, capture_output=True)
     return app
 
@@ -3515,6 +3670,11 @@ def consume_flutter(package, libs, lib, check, native, device):
         app = work / "consumer"
         run("flutter", "create", "--platforms", "android", "--empty", "--project-name", "consumer", "--org", "dev.rust2",
             app, capture_output=True)
+        # The Dart std package as this checkout makes it, in place of pub.dev's, which may not
+        # host it yet: written first, as adding the package resolves at once.
+        std = json.dumps(std_dart(work / "std").resolve().as_posix())
+        (app / "pubspec_overrides.yaml").write_text(f"dependency_overrides:\n  {STD_DART}:\n    path: {std}\n",
+                                                    encoding="utf-8")
         run("flutter", "pub", "add", lib, "--path", local_package(package, work / "package", served.url), cwd=app,
             capture_output=True)
         dart_check(lib, check, app / "lib")

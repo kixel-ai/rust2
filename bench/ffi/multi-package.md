@@ -246,8 +246,8 @@ runtime is small next to a binding: `rt.kt` is 43 KB of net's 1,137 KB `moqnet.k
 | Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `std.h`'s types alone |
 | Python | `rust2_rs` | `rt.py` and `native.py`'s types; the CPython extension stays per family |
 | Go | `rt` | `rt.go`'s pure Go types; the cgo calls and the `#cgo LDFLAGS` linking the archive stay in the family's module |
-| Dart | `rust2_rs` | `rt.dart`; `hook.dart` stays per family |
-| C# | `Rust2.Rs` | `rt.cs` |
+| Dart | `rust2_std` | `rt.dart`'s value types, `Cancelable`, a `Waker` interface, and the C layouts; the handles, the isolate's port, and `hook.dart` stay per family, as they call its C functions |
+| C# | `Rust2.Std` | `std.cs` |
 | C, C++ | `rust2_std` (`rust2/std.h`, `rust2/std.hpp`) | the `std_*` C types (`std_buf`, `std_duration`, ...) and `std.hpp`, the C++ runtime in the namespace `rs`; functions stay family-prefixed |
 
 Each package holds what is the same in every export. It names no family's C symbol, and today's

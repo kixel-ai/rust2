@@ -27,6 +27,8 @@ from pathlib import Path
 
 # rust2-std's Swift package's source, which no export carries.
 STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
+# Rust2.Std's source, which every export's C# references rather than holds.
+STD_CSHARP = Path(__file__).resolve().parent.parent / "runtime" / "std.cs"
 
 
 class Malformed(Exception):
@@ -237,6 +239,55 @@ def braced(text, lang):
     out = []
     Braced(code, masked, lang, out).scope(0, len(code), 0, "file", True)
     return "".join(line + "\n" for line in prune(out))
+
+
+def cs_defined(text, symbols):
+    """C# source as its compiler reads it with `symbols` defined: each `#if` of one symbol or
+    its negation resolved, with its `#else` and `#endif`, and the lines it leaves out blank."""
+    out, stack = [], []
+    for line in text.split("\n"):
+        s = line.strip()
+        m = re.fullmatch(r"#if\s+(!?)(\w+)", s)
+        if m:
+            stack.append(((m[2] in symbols) != bool(m[1]), False))
+        elif s == "#else":
+            if not stack or stack[-1][1]:
+                raise Malformed("an #else without its #if")
+            stack[-1] = (not stack[-1][0], True)
+        elif s == "#endif":
+            if not stack:
+                raise Malformed("an #endif without its #if")
+            stack.pop()
+        elif re.match(r"#(if|elif)\b", s):
+            raise Malformed(f"a condition other than one symbol: {s}")
+        else:
+            out.append(line if all(taken for taken, _ in stack) else "")
+            continue
+        out.append("")
+    if stack:
+        raise Malformed("an #if without its #endif")
+    return "\n".join(out)
+
+
+def cs_flavors(text, symbol):
+    """`text`'s outline with `symbol` defined and without, the lines only one has inside
+    `#if`, since a conditional the outline keeps can split a declaration from its attributes."""
+    on = braced(cs_defined(text, {symbol}), "csharp").splitlines()
+    off = braced(cs_defined(text, set()), "csharp").splitlines()
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, on, off, autojunk=False).get_opcodes():
+        if op == "equal":
+            out += on[i1:i2]
+            continue
+        first = (on[i1:i2] or off[j1:j2])[0]
+        indent = first[:len(first) - len(first.lstrip())]
+        out.append(f"{indent}#if {symbol}" if i2 > i1 else f"{indent}#if !{symbol}")
+        out += on[i1:i2]
+        if i2 > i1 and j2 > j1:
+            out.append(f"{indent}#else")
+        out += off[j1:j2]
+        out.append(f"{indent}#endif")
+    return "".join(line + "\n" for line in out)
 
 
 class Braced:
@@ -501,7 +552,10 @@ def cs_visible(head):
     """Whether a C# declaration's modifiers make it visible outside its assembly."""
     head = cs_attributed(head)
     modifiers = head[:CSHARP_MODIFIERS.match(head).end()]
-    # `private protected` reaches only subclasses in its own assembly.
+    # `private protected` reaches only subclasses in its own assembly, and a protected override
+    # nothing its base does not declare, such as a sealed object's of `RustObject`'s hooks.
+    if re.search(r"\bprotected\b", modifiers) and re.search(r"\boverride\b", modifiers):
+        return False
     return re.search(r"\b(public|protected)\b", modifiers) is not None and re.search(r"\bprivate\b", modifiers) is None
 
 
@@ -992,12 +1046,22 @@ def files(export, std=None):
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
         sources = sorted(export.glob(glob))
+        if sources and lang == "dart":
+            # rust2-std's Dart package, which every export's imports and exports, last.
+            sources.append(DART_STD)
         # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
-        if lang == "swift" and sources:
+        if sources and lang == "swift":
             sources.append(STD_SWIFT)
+        std_names = {DART_STD: "rust2_std/std.dart", STD_SWIFT: "Rust2Std/std.swift"}
         if sources:
             surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
-                sources, outline, label, lambda source: "Rust2Std/std.swift" if source == STD_SWIFT else source.name)
+                sources, outline, label, lambda source: std_names.get(source, source.name))
+    if "csharp.cs" in surfaces:
+        # Rust2.Std, the package every export's C# references, last, built with .NET 10's `NET`
+        # and without, for .NET Standard 2.1.
+        export_cs = surfaces["csharp.cs"]
+        surfaces["csharp.cs"] = lambda: export_cs() + "\n" + joined(
+            [STD_CSHARP], lambda t: cs_flavors(t, "NET"), "// {}", lambda _: "Rust2.Std")
     # rust2_std's module, which every export's imports, last, by its path.
     python = sorted(export.glob("python/*.py")) + sorted(export.glob("python/rust2_std/*.py"))
     if python:
@@ -1012,6 +1076,10 @@ def files(export, std=None):
     if (export / "node").is_dir():
         surfaces["node.d.ts"] = lambda: web_declarations(export / "node", std)
     return surfaces
+
+
+# rust2-std's Dart package as this checkout holds it, which no export carries.
+DART_STD = Path(__file__).resolve().parents[1] / "runtime" / "rust2_std" / "src" / "std.dart"
 
 
 def joined(sources, outline, label, name=lambda source: source.name):
