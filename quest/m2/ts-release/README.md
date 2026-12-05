@@ -18,11 +18,11 @@ Decided with the maintainer on 2026-12-03 (earlier session and `/quest-plan` in 
 - ✅ **MIR sysroot outside Nix (shared OS user cache from `rust-src`):** auto-build once per `(nightly, target, profile)` into the OS user cache directory via offline `cargo check -Zbuild-std=core,alloc,std,panic_abort`, overridable with `RUST2_SYSROOT` for Nix, verifying cold wall time empirically (rejected: hosting and downloading prebuilt sysroot tarballs from GitHub Releases; keeping per-target-directory `-Zbuild-std` rebuilds).
 - ✅ **Release plumbing and workspace layout:** wait on [rust2-release](/quest/m1/release/README.md), publish `rust2-driver` and `rust2-ts` from the existing unified nightly workspace at the repository root (landed in [PR #1300](https://github.com/kixel-ai/rust2/pull/1300); `go/` is scheduled for deletion in [delete-go-translator](/quest/m0/delete-go-translator.md) and stable FFI backends move out in [ffi-split](/quest/m1/ffi-split/README.md)), extend `rust2-release` with `--manifest-path` / multi-workspace support so `rust2` can dogfood it across stable and nightly workspaces, and wire `crabx` using candidate archive reuse ([kixel-ai/crabx#140](https://github.com/kixel-ai/crabx/issues/140)) so CI never double-builds (rejected: keeping separate nightly workspaces; adding a temporary `kla.yml`-style publish workflow for `rust2-ts`).
 
-Decided with the maintainer on 2026-12-04 (`/quest-plan` in `rust2`): ✅ pause this epic behind [simplify rust2-ts](/quest/m2/ts-simplify/README.md) so prebuilt `rust2-ts` binaries ship the slimmed safe-Rust DOM/Web-API translator over `@rust2/std` rather than locking in the 90k-LOC design (rejected: keeping `ts-release` shipping in parallel during simplification).
+Decided with the maintainer on 2026-12-04 (`/quest-plan` in `rust2`): ✅ pause this epic behind [simplify rust2-ts](/quest/m1/ts-simplify/README.md) so prebuilt `rust2-ts` binaries ship the slimmed safe-Rust DOM/Web-API translator over `@rust2/std` rather than locking in the 90k-LOC design (rejected: keeping `ts-release` shipping in parallel during simplification).
 
 ## Required
 
-- [Simplify rust2-ts into a pure safe-Rust DOM and Web-API translator](/quest/m2/ts-simplify/README.md) - settles the simplified `rust2-ts` runtime and CLI before cutting prebuilt releases
+- [Simplify rust2-ts into a pure safe-Rust DOM and Web-API translator](/quest/m1/ts-simplify/README.md) - settles the simplified `rust2-ts` runtime and CLI before cutting prebuilt releases
 
 ## Related
 

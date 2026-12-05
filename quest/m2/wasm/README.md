@@ -11,7 +11,7 @@ Bun, and Deno. It is moq's browser route, and the baseline
 What stays here once every child has merged, the gate: moq-net runs in a browser through
 rust2-wasm, and one report compares the same `pub` API through rust2-wasm, through
 simplified rust2-ts, and hand-written (`@moq/net`), led by the realistic DOM/Web-API
-boundary pipeline in [dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md)
+boundary pipeline in [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)
 (with the codec/model routes in [routes](/quest/m2/wasm/routes.md) as supporting
 measurements), on end-to-end latency, CPU time, shipped bytes, and startup, in Chrome
 and Firefox. The maintainer decides from it whether translation continues, and for which
@@ -43,8 +43,10 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
   in m2.
 - ✅ Until the gate reports, translator work is only what the gate needs: the model's
   remaining refusals and the benchmark. [m3](/quest/m3/README.md#plan) records what waits.
-  (Exception decided 2026-12-03: [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
-  ship in m2 regardless of the gate; WASM remains moq's browser route.)
+  (Exceptions: 2026-12-03 [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
+  ship in m2 regardless of the gate; 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md) moves to m1
+  so `moq` can evaluate and adopt the simplified `rust2-ts` DOM/orchestration layer first over `@rust2/std`,
+  while `rust2-wasm` remains moq's browser route for compute/`unsafe` crates and the gate baseline.)
   Rejected: continuing every translator quest in parallel; freezing the model's work too.
 
 Decided with the maintainer on 2026-11-12, in the quest audit:
@@ -121,14 +123,14 @@ whether the relink ships, as an opt-in build mode or otherwise.
 Decided with the maintainer on 2026-12-04, in `/quest-plan`: ✅ reframe the gate's primary
 performance comparison around realistic browser DOM/Web-API boundary pipelines
 (WebTransport -> MoQ framing/state machine -> WebCodecs -> WebGPU, tracked in
-[dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md)) rather than CPU integer
+[dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)) rather than CPU integer
 parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries sharing
 `@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
 `rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
 
 ## Required
 
-- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m2/ts-simplify/dom-boundary-bench.md) - supplies the primary DOM/Web-API boundary measurement the gate evaluates
+- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m1/ts-simplify/dom-boundary-bench.md) - supplies the primary DOM/Web-API boundary measurement the gate evaluates
 
 ## Closes
 

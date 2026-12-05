@@ -1369,6 +1369,7 @@ final class Meter extends _Object {
 	factory Meter.default_();
 	U64 add(U64 n);
 	U64 count();
+	Cancelable<U64> sumLater(Meter other);
 	void reset();
 }
 final class Meters extends _Object {
@@ -1513,6 +1514,7 @@ final class Tallies extends _Object {
 	factory Tallies.default_();
 	factory Tallies();
 	Tally first();
+	Meters meters();
 }
 final class Plain extends _Object {
 	String debug();

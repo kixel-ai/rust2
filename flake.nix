@@ -261,7 +261,8 @@
                 doCheck = false;
               };
           # The workspace releaser, on the repo's stable toolchain. It runs the
-          # caller's cargo, which matches the workspace it releases, and git from here if none.
+          # caller's cargo, which matches the workspace it releases, and git and
+          # cargo-semver-checks from here if none.
           rust2-release =
             (pkgs.makeRustPlatform {
               cargo = toolchain;
@@ -281,7 +282,8 @@
                 cargoLock.lockFile = ./release/Cargo.lock;
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-release --suffix PATH : ${pkgs.git}/bin
+                  wrapProgram $out/bin/rust2-release \
+                    --suffix PATH : ${pkgs.git}/bin:${pkgs.cargo-semver-checks}/bin
                 '';
                 # The tests build scratch workspaces with git and cargo: `just release test` runs them.
                 doCheck = false;
@@ -463,6 +465,8 @@
             };
             web.packages = denoTools.packages ++ [ pkgs.python3 ];
           };
+          # rust2-release's API checks run it.
+          releaseTools.packages = [ pkgs.cargo-semver-checks ];
           driverShell =
             tools:
             shell {
@@ -518,11 +522,12 @@
                 ];
               }
             ]
+            ++ [ releaseTools ]
             ++ tsTools
             ++ builtins.attrValues ffiTools
           );
           devShells.kla = shell { };
-          devShells.release = shell { };
+          devShells.release = shell { tools = [ releaseTools ]; };
           devShells.driver = driverShell [ ];
           devShells.ts = driverShell tsTools;
           devShells.ffi = driverShell (builtins.attrValues ffiTools);
