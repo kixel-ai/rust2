@@ -539,16 +539,22 @@ impl Owned {
 		let manifest = out.join("std/Cargo.toml");
 		let legacy = std::fs::symlink_metadata(&manifest).is_ok_and(|meta| meta.is_file())
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
+		let mut stale = vec![
+			out.join("include").join(prefix),
+			// rust2-std's headers and module map: a file another rust2-ffi wrote there and this
+			// one does not, such as a module map, would still define a clang module.
+			out.join("include").join("rust2"),
+			out.join("go"),
+			out.join("web"),
+			out.join("src").join("web"),
+			out.join("react-native"),
+			out.join("node"),
+			out.join("src").join("node"),
+		];
+		// A family prefixed `rust2` keeps its own headers in the same directory.
+		stale.dedup();
 		Self {
-			stale: vec![
-				out.join("include").join(prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
+			stale,
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),
@@ -559,11 +565,8 @@ impl Owned {
 			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
 			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
 			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
-			// And a shared std's C module map, which clang finds implicitly while building the
-			// export's own module.
 			obsolete: [
 				"kotlin/FastNative.kt",
-				"include/rust2/module.modulemap",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -980,6 +983,8 @@ impl Crate<'_> {
 		// package the C header reaches carries beside it.
 		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
 		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
+		// std.h's clang module, through which the export's Swift shares rust2-std's types.
+		output.file(&out.join("include/rust2/module.modulemap"), crate::swift::STD_MODULEMAP);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}
@@ -2230,14 +2235,62 @@ impl Gen<'_> {
 		}
 
 		self.line(
-			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\nimpl Payload {\n\t/// What a future of nothing produces.\n\tpub const EMPTY: Self = Self { data: ::std::ptr::null_mut(), free: None, tag: ::std::ptr::null() };\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
+			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
 		);
 		if api.payloads() {
-			let what = format!("{p}_payload_future_of");
+			self.line(
+				"/// A payload C handed over, with its producer's tag.\nstruct Held {\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {}\n// SAFETY: as above.\nunsafe impl Sync for Held {}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe { rt::Kept::new(payload.data, payload.free) };\n\t::std::boxed::Box::new(Held { kept, tag: payload.tag })\n}\n\n\
+				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {\n\tlet Ok(held) = payload.downcast::<Held>() else {\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload { data, free, tag: held.tag }\n}\n"
+			);
+			let from = format!("{p}_payload_future_from");
 			self.line(format!(
-				"/// A payload C handed over, with its producer's tag.\nstruct Held {{\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {{}}\n// SAFETY: as above.\nunsafe impl Sync for Held {{}}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {{\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe {{ rt::Kept::new(payload.data, payload.free) }};\n\t::std::boxed::Box::new(Held {{ kept, tag: payload.tag }})\n}}\n\n\
-				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {{\n\tlet Ok(held) = payload.downcast::<Held>() else {{\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t}};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload {{ data, free, tag: held.tag }}\n}}\n\n\
-				// A payload future polling `future` that produces an empty payload, for a binding whose\n// futures produce nothing.\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_payload_future_of(future: rt::ForeignFuture) -> PayloadFuture {{\n\tunsafe extern \"C\" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{\n\t\t// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.\n\t\tlet future = unsafe {{ &*data.cast::<rt::ForeignFuture>() }};\n\t\tlet poll = future.poll.unwrap_or_else(|| rt::fail({what:?}, \"a future's poll is null\"));\n\t\t// SAFETY: the foreign future's contract, which hands the waker to C.\n\t\tlet ready = unsafe {{ poll(future.data, waker) }};\n\t\tif ready {{\n\t\t\t// SAFETY: a ready poll writes the payload Rust reads.\n\t\t\tunsafe {{ out.write(Payload::EMPTY) }};\n\t\t}}\n\t\tready\n\t}}\n\tunsafe extern \"C\" fn free(data: *mut ::std::ffi::c_void) {{\n\t\t// SAFETY: Rust frees the boxed future once.\n\t\tlet future = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<rt::ForeignFuture>()) }};\n\t\tif let Some(free) = future.free {{\n\t\t\t// SAFETY: the foreign future's contract: it is freed once.\n\t\t\tunsafe {{ free(future.data) }};\n\t\t}}\n\t}}\n\tif future.poll.is_none() {{\n\t\trt::fail({what:?}, \"a future's poll is null\");\n\t}}\n\tPayloadFuture {{\n\t\tpoll: Some(poll),\n\t\tfree: Some(free),\n\t\tdata: ::std::boxed::Box::into_raw(::std::boxed::Box::new(future)).cast(),\n\t}}\n}}\n"
+				r#"// A payload future polling `future`, whose own data becomes the payload once it is ready,
+// released through its free and tagged with its poll: for a binding whose future holds its
+// own outcome, which only the runtime that polls it can read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
+	/// The future, and whether a ready poll handed its data over as the payload.
+	struct From {{
+		future: rt::ForeignFuture,
+		handed: bool,
+	}}
+	unsafe extern "C" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{
+		// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.
+		let from = unsafe {{ &mut *data.cast::<From>() }};
+		// Its data is the payload's once handed over, which may be released already.
+		if from.handed {{
+			rt::fail({from:?}, "a future polled after it was ready");
+		}}
+		let poll = from.future.poll.unwrap_or_else(|| rt::fail({from:?}, "a future's poll is null"));
+		// SAFETY: the foreign future's contract, which hands the waker to the binding.
+		let ready = unsafe {{ poll(from.future.data, waker) }};
+		if ready {{
+			from.handed = true;
+			let tag = poll as *const ::std::ffi::c_void;
+			// SAFETY: a ready poll writes the payload Rust reads, which now owns the data.
+			unsafe {{ out.write(Payload {{ data: from.future.data, free: from.future.free, tag }}) }};
+		}}
+		ready
+	}}
+	unsafe extern "C" fn free(data: *mut ::std::ffi::c_void) {{
+		// SAFETY: Rust frees the boxed future once.
+		let from = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<From>()) }};
+		// Once handed over, the data is the payload's, which its own release frees.
+		if let (false, Some(free)) = (from.handed, from.future.free) {{
+			// SAFETY: the foreign future's contract: it is freed once.
+			unsafe {{ free(from.future.data) }};
+		}}
+	}}
+	if future.poll.is_none() {{
+		rt::fail({from:?}, "a future's poll is null");
+	}}
+	PayloadFuture {{
+		poll: Some(poll),
+		free: Some(free),
+		data: ::std::boxed::Box::into_raw(::std::boxed::Box::new(From {{ future, handed: false }})).cast(),
+	}}
+}}
+"#
 			));
 		}
 
