@@ -1130,8 +1130,10 @@ class Std(unittest.TestCase):
                      "dart": {f"lib/{d}": root / "ffi/runtime/rust2_std" / d for d in dart},
                      "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
+            released = {}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
-                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ())):
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ()),
+                  mock.patch.object(package, "std_released", lambda language, version: released.get(language, False))):
                 self.assertEqual(package.std_check("HEAD"), expected)
                 # Bytes, so a Windows checkout's line endings stay as they are.
                 for changed, name, language in ((header, "include/rust2/std.h", "c"),
@@ -1144,10 +1146,14 @@ class Std(unittest.TestCase):
                     if changed == license:
                         # The Go module holds a copy, which must change with it.
                         shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
+                    released[language] = True
                     with self.assertRaisesRegex(SystemExit, rf"{language} std package changes since HEAD \([^)]*{name}[^)]*\) "
-                                                            "under its version there"):
+                                                            "under its released version there"):
                         package.std_check("HEAD")
                     self.assertEqual(package.std_check(), expected)
+                    # Main changes a version std.yml has not released yet freely.
+                    released[language] = False
+                    self.assertEqual(package.std_check("HEAD"), expected)
                     changed.write_bytes(original)
                     shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
                 # A checkout with `core.autocrlf` gives CRLF files, which ship as git holds them.
@@ -1181,10 +1187,19 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            with mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record):
+            npm, declared = {}, {"0.1.0": read, "0.1.2": read}
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record),
+                  mock.patch.object(package, "std_npm_versions", lambda: npm),
+                  mock.patch.object(package, "std_npm_declarations", lambda version, _: declared[version])):
                 package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                # Until npm holds a version of the ABI's line, main changes it freely.
                 (record / "web.json").write_bytes(b'{"std.js": "1"}\n')
-                with self.assertRaisesRegex(SystemExit, r"changes since HEAD \(web\.json\) under its version there"):
+                package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                (record / "web.d.ts").write_bytes(b"export {};\n")
+                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                (record / "web.d.ts").write_bytes(read)
+                npm = {"0.0.9": {}, "0.1.0-rc.1": {}, "0.1.0": {}}
+                with self.assertRaisesRegex(SystemExit, r"changes since HEAD \(web\.json\) under its released version there"):
                     package.std_web_check("HEAD", "0.1.0", "0.1.0")
                 package.std_web_check("HEAD", "0.1.1", "0.1.0")
                 for decl, compatible in [
@@ -1202,6 +1217,16 @@ class Std(unittest.TestCase):
                                 package.std_web_check("HEAD", "0.1.1", "0.1.0")
                 # A new ABI may break its callers.
                 package.std_web_check("HEAD", "0.2.0", "0.1.0")
+                # Callers hold only npm's newest on the line, not what the base added since.
+                npm = {"0.1.0": {}, "0.1.2": {}}
+                declared["0.1.2"] = read + b"export declare const added: number;\n"
+                (record / "web.d.ts").write_bytes(declared["0.1.2"] + b"export declare const unreleased: number;\n")
+                git("commit", "-qam", "unreleased")
+                (record / "web.d.ts").write_bytes(declared["0.1.2"])
+                package.std_web_check("HEAD", "0.1.3", "0.1.3")
+                (record / "web.d.ts").write_bytes(read)
+                with self.assertRaisesRegex(SystemExit, "added"):
+                    package.std_web_check("HEAD", "0.1.3", "0.1.3")
 
     def test_web_publishes_only_the_recorded_files(self):
         def tarball(files, extra=(), form=tarfile.PAX_FORMAT):
@@ -1409,7 +1434,7 @@ class Std(unittest.TestCase):
         for served, state in ((None, "new"), (b"<project/>", "published")):
             with mock.patch.object(package, "fetch_found", return_value=served) as fetched:
                 self.assertEqual(package.std_central(), state)
-            self.assertEqual(fetched.call_args.args[0],
+            self.assertEqual(fetched.call_args_list[0].args[0],
                              f"{package.CENTRAL}/ai/kixel/rust2-std/{version}/rust2-std-{version}.pom")
 
     def test_a_tagged_build_needs_a_kotlin_package_on_central_in_its_range(self):
@@ -1427,6 +1452,28 @@ class Std(unittest.TestCase):
             with mock.patch.object(package, "fetch_found", return_value=served):
                 with self.assertRaisesRegex(SystemExit, "Central serves no ai.kixel:rust2-std"):
                     package.std_central_published()
+    def test_a_release_is_its_tag_or_registry_version(self):
+        tags, urls = [], {}
+
+        def ls_remote(*args):
+            self.assertEqual(args[:4], ("git", "ls-remote", "--tags", package.STD_REPO))
+            return f"0000\t{args[4]}\n" if args[4] in tags else ""
+
+        nuget = "https://api.nuget.org/v3-flatcontainer/rust2.std/index.json"
+        # Central serves it before Google's mirror does.
+        pom = "https://repo1.maven.org/maven2/ai/kixel/rust2-std/0.1.2/rust2-std-0.1.2.pom"
+        with (mock.patch.object(package, "output", ls_remote), mock.patch.object(package, "fetch_found", urls.get),
+              mock.patch.object(package, "pypi_files", lambda _: {"rust2_std-0.1.2-py3-none-any.whl": ("0", True)})):
+            for language in ("c", "dart", "go", "csharp", "kotlin"):
+                self.assertFalse(package.std_released(language, "0.1.2"), language)
+            self.assertFalse(package.std_released("python", "0.1.1"))
+            self.assertTrue(package.std_released("python", "0.1.2"))
+            tags += ["refs/tags/rust2-std-c-v0.1.2", "refs/tags/rust2-std-dart-v0.1.2", "refs/tags/ffi/runtime/go/std/v1.2.0"]
+            urls.update({nuget: b'{"versions": ["0.1.2"]}', pom: b"<project/>"})
+            for language, version in (("c", "0.1.2"), ("dart", "0.1.2"), ("go", "1.2.0"), ("csharp", "0.1.2"),
+                                      ("kotlin", "0.1.2")):
+                self.assertTrue(package.std_released(language, version), language)
+
     def test_a_changed_go_module_needs_its_next_patch_against_the_base(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1449,12 +1496,16 @@ class Std(unittest.TestCase):
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files),
                   mock.patch.object(package, "std_built_at", lambda *_: {"c": package.std_c(root / "c")}),
-                  mock.patch.object(package, "STD_EXPORTED", ())):
+                  mock.patch.object(package, "STD_EXPORTED", ()),
+                  mock.patch.object(package, "std_released", lambda language, _: language == "go" and released)):
                 self.assertEqual(package.std_check("HEAD")["go"], version)
                 source = module / "std.go"
                 original = source.read_bytes()
                 source.write_bytes(original + b"\n")
-                with self.assertRaisesRegex(SystemExit, r"go std package changes since HEAD \(std.go\)"):
+                released = False
+                self.assertEqual(package.std_check("HEAD")["go"], version)
+                released = True
+                with self.assertRaisesRegex(SystemExit, r"go std package changes since HEAD \(std.go\) under its released"):
                     package.std_check("HEAD")
                 versions.write_text(json.dumps({**json.loads(versions.read_text()), "go": f"{abi}.{patch + 1}.0"}))
                 self.assertEqual(package.std_check("HEAD")["go"], f"{abi}.{patch + 1}.0")

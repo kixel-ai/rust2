@@ -325,7 +325,7 @@ public struct ClockInstant: Sendable, CustomDebugStringConvertible, Hashable, Co
 	@inlinable public func saturatingAdd(_ duration: RustDuration) -> ClockInstant
 	@inlinable public func saturatingSub(_ duration: RustDuration) -> ClockInstant
 	@inlinable public func intoStd() -> Instant
-	@inlinable public static func fromStd(_ at: Instant) -> ClockInstant
+	@inlinable public static func fromStd(_ at: Instant) throws -> ClockInstant
 }
 public struct ClockElapsed: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	@inlinable public var description: Swift.String { get }
@@ -1702,7 +1702,7 @@ public enum MoqTokioAcceptFailure: Sendable, CustomStringConvertible, CustomDebu
 	@inlinable public static func == (a: MoqTokioAcceptFailure, b: MoqTokioAcceptFailure) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var ALL: [MoqTokioAcceptFailure] { get }
-	@inlinable public static func classify(_ err: IoError) -> MoqTokioAcceptFailure
+	@inlinable public static func classify(_ err: IoError) throws -> MoqTokioAcceptFailure
 	@inlinable public func asStr() -> Swift.String
 }
 public enum MoqTokioRedirect: Sendable, CustomDebugStringConvertible, Equatable {
@@ -1812,7 +1812,7 @@ public struct WaiterList: ~Copyable, @unchecked Sendable {
 public final class DecodeError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> DecodeError
+	@inlinable public func clone() throws -> DecodeError
 }
 public struct Driver: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1822,26 +1822,29 @@ public struct Identity: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Identity
-	@inlinable public static func == (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing Identity, b: borrowing Identity) -> Swift.Bool
 	@inlinable public static func < (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
 	@inlinable public static func <= (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
 	@inlinable public static func > (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
 	@inlinable public static func >= (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func random() -> Identity
 	@inlinable public func asStr() throws -> Swift.String
 	@inlinable public func isMinted() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension Identity: Hashable {}
+#endif
 public struct Path: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Path
-	@inlinable public static func == (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing Path, b: borrowing Path) -> Swift.Bool
 	@inlinable public static func < (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
 	@inlinable public static func <= (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
 	@inlinable public static func > (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
 	@inlinable public static func >= (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Path
 	@inlinable public static func new(_ s: Swift.String) throws -> Path
 	@inlinable public static func fromStatic(_ s: Swift.String) -> Path
@@ -1857,16 +1860,19 @@ public struct Path: ~Copyable, @unchecked Sendable {
 	@inlinable public func tryResolve(_ rel: borrowing PathRelative) throws -> Path?
 	@inlinable public func relative(_ base: borrowing Path) throws -> PathRelative?
 }
+#if compiler(>=6.4)
+extension Path: Hashable {}
+#endif
 public struct Prefix: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Prefix
-	@inlinable public static func == (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing Prefix, b: borrowing Prefix) -> Swift.Bool
 	@inlinable public static func < (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
 	@inlinable public static func <= (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
 	@inlinable public static func > (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
 	@inlinable public static func >= (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Prefix
 	@inlinable public static func all() -> Prefix
 	@inlinable public func asStr() throws -> Swift.String
@@ -1876,11 +1882,14 @@ public struct Prefix: ~Copyable, @unchecked Sendable {
 	@inlinable public func rooted(_ root: Swift.String) throws -> Prefix
 	@inlinable public func rebase(_ root: Swift.String) throws -> Prefix?
 }
+#if compiler(>=6.4)
+extension Prefix: Hashable {}
+#endif
 public struct Prefixes: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Prefixes
-	@inlinable public static func == (a: borrowing Prefixes, b: borrowing Prefixes) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing Prefixes, b: borrowing Prefixes) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Prefixes
 	@inlinable public static func new() -> Prefixes
 	@inlinable public static func all() -> Prefixes
@@ -1895,6 +1904,9 @@ public struct Prefixes: ~Copyable, @unchecked Sendable {
 	@inlinable public func len() throws -> Swift.UInt
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension Prefixes: Hashable {}
+#endif
 public struct Server: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> Server
 	@inlinable public static func `default`() -> Server
@@ -1917,7 +1929,7 @@ public struct Server: ~Copyable, @unchecked Sendable {
 public struct Session: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Session
-	@inlinable public static func == (a: borrowing Session, b: borrowing Session) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing Session, b: borrowing Session) -> Swift.Bool
 	@inlinable public func version() throws -> Version
 	@inlinable nonisolated(nonsending) public func peerImplementation() async throws -> Swift.String?
 	@inlinable public func sendBandwidth() throws -> BandwidthConsumer?
@@ -1935,6 +1947,9 @@ public struct Session: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public func livenessChanged(_ last: TransportLiveness) async throws -> TransportLiveness?
 	@inlinable public func auth() throws -> AuthHandle
 }
+#if compiler(>=6.4)
+extension Session: Equatable {}
+#endif
 public struct Client: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> Client
 	@inlinable public static func `default`() -> Client
@@ -1956,7 +1971,7 @@ public struct Client: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws -> Client
 	@inlinable nonisolated(nonsending) public func connectSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
 }
-public final class Error: @unchecked Sendable {
+public final class Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Error
@@ -1969,14 +1984,14 @@ public final class Error: @unchecked Sendable {
 public final class Version: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Version
+	@inlinable public func clone() throws -> Version
 	@inlinable public static func == (a: Version, b: Version) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var ALL: [Version] { get }
-	@inlinable public func hasRequestPath() -> Swift.Bool
-	@inlinable public func asStr() -> Swift.String
-	@inlinable public func alpn() -> Swift.String
-	@inlinable public func isLite() -> Swift.Bool
+	@inlinable public func hasRequestPath() throws -> Swift.Bool
+	@inlinable public func asStr() throws -> Swift.String
+	@inlinable public func alpn() throws -> Swift.String
+	@inlinable public func isLite() throws -> Swift.Bool
 }
 public struct Versions: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1990,32 +2005,32 @@ public struct Versions: ~Copyable, @unchecked Sendable {
 }
 public struct ClockClock: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> ClockClock
+	@inlinable public func clone() throws -> ClockClock
 	@inlinable public static func == (a: borrowing ClockClock, b: borrowing ClockClock) -> Swift.Bool
 	@inlinable public static func current() -> ClockClock
-	@inlinable public func now() -> ClockInstant
-	@inlinable public func wall() -> ClockWall
-	@inlinable public func suspended() -> RustDuration
+	@inlinable public func now() throws -> ClockInstant
+	@inlinable public func wall() throws -> ClockWall
+	@inlinable public func suspended() throws -> RustDuration
 }
 #if compiler(>=6.4)
 extension ClockClock: Equatable {}
 #endif
 public struct ClockDeadline: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func new(_ deadlines: borrowing ClockDeadlines) -> ClockDeadline
-	@inlinable public static func after(_ deadlines: borrowing ClockDeadlines, _ duration: RustDuration) -> ClockDeadline
+	@inlinable public static func new(_ deadlines: borrowing ClockDeadlines) throws -> ClockDeadline
+	@inlinable public static func after(_ deadlines: borrowing ClockDeadlines, _ duration: RustDuration) throws -> ClockDeadline
 	@inlinable public mutating func set(_ at: ClockInstant?) throws
 	@inlinable public func deadline() throws -> ClockInstant?
 	@inlinable nonisolated(nonsending) public mutating func poll() async throws
 }
 public struct ClockDeadlines: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> ClockDeadlines
+	@inlinable public func clone() throws -> ClockDeadlines
 	@inlinable public static func new(_ now: ClockInstant) -> ClockDeadlines
-	@inlinable public func advance(_ now: ClockInstant)
+	@inlinable public func advance(_ now: ClockInstant) throws
 	@inlinable public func park(_ waiter: borrowing Waiter) throws -> ClockInstant?
-	@inlinable public func next() -> ClockInstant?
-	@inlinable public func now() -> ClockInstant
-	@inlinable public func enter() -> ClockEntered
+	@inlinable public func next() throws -> ClockInstant?
+	@inlinable public func now() throws -> ClockInstant
+	@inlinable public func enter() throws -> ClockEntered
 }
 public struct ClockEntered: ~Copyable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2040,7 +2055,7 @@ public struct ClockInterval: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func setMissedTickBehavior(_ missed: ClockMissedTickBehavior) throws
 	@inlinable public func period() throws -> RustDuration
 }
-public final class ClockWallMap: @unchecked Sendable {
+public final class ClockWallMap: @unchecked Sendable, CustomDebugStringConvertible {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> ClockWallMap
 	@inlinable public static func `default`() -> ClockWallMap
@@ -2057,7 +2072,7 @@ public struct CoopBudget: ~Copyable, @unchecked Sendable {
 public struct HangCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalog
-	@inlinable public static func == (a: borrowing HangCatalog, b: borrowing HangCatalog) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalog, b: borrowing HangCatalog) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalog
 	@inlinable public func videoGet() throws -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws
@@ -2090,10 +2105,13 @@ public struct HangCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public func toVec() throws -> Bytes
 	@inlinable public func toWriter(_ writer: Bytes) throws
 }
+#if compiler(>=6.4)
+extension HangCatalog: Equatable {}
+#endif
 public struct HangCatalog_Extra: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalog_Extra
-	@inlinable public static func == (a: borrowing HangCatalog_Extra, b: borrowing HangCatalog_Extra) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalog_Extra, b: borrowing HangCatalog_Extra) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalog_Extra
 	@inlinable public func videoGet() throws -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws
@@ -2125,10 +2143,13 @@ public struct HangCatalog_Extra: ~Copyable, @unchecked Sendable {
 	@inlinable public func toVec() throws -> Bytes
 	@inlinable public func toWriter(_ writer: Bytes) throws
 }
+#if compiler(>=6.4)
+extension HangCatalog_Extra: Equatable {}
+#endif
 public struct HangCatalogExt: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogExt
-	@inlinable public static func == (a: borrowing HangCatalogExt, b: borrowing HangCatalogExt) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogExt, b: borrowing HangCatalogExt) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogExt
 	@inlinable public func videoGet() throws -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws
@@ -2160,15 +2181,18 @@ public struct HangCatalogExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func toVec() throws -> Bytes
 	@inlinable public func toWriter(_ writer: Bytes) throws
 }
+#if compiler(>=6.4)
+extension HangCatalogExt: Equatable {}
+#endif
 public final class HangError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> HangError
+	@inlinable public func clone() throws -> HangError
 }
 public struct MuxClock: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxClock
-	@inlinable public static func == (a: borrowing MuxClock, b: borrowing MuxClock) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxClock, b: borrowing MuxClock) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxClock
 	@inlinable public static var TIMESCALE: Timescale { get }
 	@inlinable public static func new() -> MuxClock
@@ -2179,6 +2203,9 @@ public struct MuxClock: ~Copyable, @unchecked Sendable {
 	@inlinable public func wall() throws -> HangCatalogClock?
 	@inlinable public func wallClock(_ pts: Timestamp) throws -> ClockWall
 }
+#if compiler(>=6.4)
+extension MuxClock: Equatable {}
+#endif
 public struct MuxIngest: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxIngest
@@ -2233,12 +2260,12 @@ public struct MuxSource: ~Copyable, @unchecked Sendable {
 public final class MuxError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxError
+	@inlinable public func clone() throws -> MuxError
 }
 public final class TokioDuration: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable, Comparable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioDuration
+	@inlinable public func clone() throws -> TokioDuration
 	@inlinable public static func == (a: TokioDuration, b: TokioDuration) -> Swift.Bool
 	@inlinable public static func < (a: TokioDuration, b: TokioDuration) -> Swift.Bool
 	@inlinable public static func <= (a: TokioDuration, b: TokioDuration) -> Swift.Bool
@@ -2286,17 +2313,17 @@ public struct TokioClient: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func consume(_ origin: consuming OriginProducer) throws -> TokioConnecting?
 }
 public struct TokioConnecting: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TokioConnecting
+	@inlinable public func clone() throws -> TokioConnecting
 	@inlinable nonisolated(nonsending) public func pollEstablished() async throws -> TokioConnection
 	@inlinable public func abort(_ err: Error) throws
 	@inlinable nonisolated(nonsending) public func close() async throws
-	@inlinable public func monitor() -> TokioConnectionMonitor
-	@inlinable public func allocator() -> BandwidthAllocator
-	@inlinable public func sendBandwidth() -> BandwidthConsumer
-	@inlinable public func recvBandwidth() -> BandwidthConsumer
-	@inlinable public func viewers() -> BandwidthViewers
-	@inlinable public func tokens() -> AuthTokens
-	@inlinable public func auth() -> AuthHandle
+	@inlinable public func monitor() throws -> TokioConnectionMonitor
+	@inlinable public func allocator() throws -> BandwidthAllocator
+	@inlinable public func sendBandwidth() throws -> BandwidthConsumer
+	@inlinable public func recvBandwidth() throws -> BandwidthConsumer
+	@inlinable public func viewers() throws -> BandwidthViewers
+	@inlinable public func tokens() throws -> AuthTokens
+	@inlinable public func auth() throws -> AuthHandle
 }
 public struct TokioConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2319,7 +2346,7 @@ public struct TokioConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public func tokens() throws -> AuthTokens
 	@inlinable public func monitor() throws -> TokioConnectionMonitor
 }
-public final class TokioError: @unchecked Sendable {
+public final class TokioError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> TokioError
@@ -2369,7 +2396,7 @@ public struct AuthIssued: ~Copyable, @unchecked Sendable {
 public struct AuthGrant: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> AuthGrant
-	@inlinable public static func == (a: borrowing AuthGrant, b: borrowing AuthGrant) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing AuthGrant, b: borrowing AuthGrant) -> Swift.Bool
 	@inlinable public static func `default`() -> AuthGrant
 	@inlinable public func publishGet() throws -> Prefixes
 	@inlinable public mutating func publishSet(_ value: consuming Prefixes) throws
@@ -2379,6 +2406,9 @@ public struct AuthGrant: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func expiresSet(_ value: ClockWall?) throws
 	@inlinable public static func all() -> AuthGrant
 }
+#if compiler(>=6.4)
+extension AuthGrant: Equatable {}
+#endif
 public struct AuthHandle: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> AuthHandle
 	@inlinable public static func `default`() -> AuthHandle
@@ -2391,28 +2421,34 @@ public struct AuthHandle: ~Copyable, @unchecked Sendable {
 public struct AuthCredential: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> AuthCredential
-	@inlinable public static func == (a: borrowing AuthCredential, b: borrowing AuthCredential) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing AuthCredential, b: borrowing AuthCredential) -> Swift.Bool
 	@inlinable public func grant() throws -> AuthWatch
 	@inlinable nonisolated(nonsending) public func closed() async throws -> Error
 	@inlinable nonisolated(nonsending) public func answered() async throws
 }
+#if compiler(>=6.4)
+extension AuthCredential: Equatable {}
+#endif
 public struct AuthToken: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> AuthToken
-	@inlinable public static func == (a: borrowing AuthToken, b: borrowing AuthToken) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing AuthToken, b: borrowing AuthToken) -> Swift.Bool
 	@inlinable public func asStr() throws -> Swift.String
 }
+#if compiler(>=6.4)
+extension AuthToken: Equatable {}
+#endif
 public struct AuthTokens: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> AuthTokens
+	@inlinable public func clone() throws -> AuthTokens
 	@inlinable public static func new(_ tokens: consuming UniqueArray<AuthToken>) throws -> AuthTokens
-	@inlinable public func handle_() -> AuthHandle
+	@inlinable public func handle_() throws -> AuthHandle
 	@inlinable public func set(_ tokens: consuming UniqueArray<AuthToken>) throws
 	@inlinable nonisolated(nonsending) public func answered() async throws
 }
 public struct GoawayGoaway: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> GoawayGoaway
-	@inlinable public static func == (a: borrowing GoawayGoaway, b: borrowing GoawayGoaway) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing GoawayGoaway, b: borrowing GoawayGoaway) -> Swift.Bool
 	@inlinable public static func `default`() -> GoawayGoaway
 	@inlinable public static func new() -> GoawayGoaway
 	@inlinable public static func redirect(_ uri: Swift.String) -> GoawayGoaway
@@ -2420,16 +2456,19 @@ public struct GoawayGoaway: ~Copyable, @unchecked Sendable {
 	@inlinable public func uri() throws -> Swift.String
 	@inlinable public func timeout() throws -> RustDuration?
 }
+#if compiler(>=6.4)
+extension GoawayGoaway: Equatable {}
+#endif
 public struct GoawayConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> GoawayConsumer
+	@inlinable public func clone() throws -> GoawayConsumer
 	@inlinable nonisolated(nonsending) public func poll() async throws -> GoawayGoaway
 }
 public struct PathRelative: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> PathRelative
-	@inlinable public static func == (a: borrowing PathRelative, b: borrowing PathRelative) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing PathRelative, b: borrowing PathRelative) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> PathRelative
 	@inlinable public static func new(_ s: Swift.String) throws -> PathRelative
 	@inlinable public func asStr() throws -> Swift.String
@@ -2437,10 +2476,13 @@ public struct PathRelative: ~Copyable, @unchecked Sendable {
 	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public func len() throws -> Swift.UInt
 }
-public final class ReconnectBackoff: @unchecked Sendable {
+#if compiler(>=6.4)
+extension PathRelative: Hashable {}
+#endif
+public final class ReconnectBackoff: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> ReconnectBackoff
-	@inlinable public static func == (a: ReconnectBackoff, b: ReconnectBackoff) throws -> Swift.Bool
+	@inlinable public static func == (a: ReconnectBackoff, b: ReconnectBackoff) -> Swift.Bool
 	@inlinable public static func `default`() -> ReconnectBackoff
 	@inlinable public var initialGet: RustDuration { get }
 	@inlinable public func initialSet(_ value: RustDuration) throws
@@ -2453,20 +2495,20 @@ public final class ReconnectBackoff: @unchecked Sendable {
 	@inlinable public var timeoutGet: RustDuration? { get }
 	@inlinable public func timeoutSet(_ value: RustDuration?) throws
 }
-public final class ReconnectHandover: @unchecked Sendable {
+public final class ReconnectHandover: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> ReconnectHandover
-	@inlinable public static func == (a: ReconnectHandover, b: ReconnectHandover) throws -> Swift.Bool
+	@inlinable public static func == (a: ReconnectHandover, b: ReconnectHandover) -> Swift.Bool
 	@inlinable public static func `default`() -> ReconnectHandover
 	@inlinable public var redirectGet: ReconnectRedirect { get }
 	@inlinable public func redirectSet(_ value: ReconnectRedirect) throws
 	@inlinable public var handoverGet: RustDuration { get }
 	@inlinable public func handoverSet(_ value: RustDuration) throws
 }
-public final class ReconnectConfig: @unchecked Sendable {
+public final class ReconnectConfig: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> ReconnectConfig
-	@inlinable public static func == (a: ReconnectConfig, b: ReconnectConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: ReconnectConfig, b: ReconnectConfig) -> Swift.Bool
 	@inlinable public static func `default`() -> ReconnectConfig
 	@inlinable public var backoffGet: ReconnectBackoff { get }
 	@inlinable public func backoffSet(_ value: ReconnectBackoff) throws
@@ -2514,10 +2556,10 @@ public struct ServerHandshake: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> TupleSessionDriver
 	@inlinable public consuming func close(_ err: Error) throws
 }
-public final class SessionStats: @unchecked Sendable {
+public final class SessionStats: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> SessionStats
-	@inlinable public static func == (a: SessionStats, b: SessionStats) throws -> Swift.Bool
+	@inlinable public static func == (a: SessionStats, b: SessionStats) -> Swift.Bool
 	@inlinable public static func `default`() -> SessionStats
 	@inlinable public var rttGet: RustDuration? { get }
 	@inlinable public func rttSet(_ value: RustDuration?) throws
@@ -2546,10 +2588,10 @@ public final class SessionStats: @unchecked Sendable {
 	@inlinable public var datagramsUnroutedGet: Swift.UInt64? { get }
 	@inlinable public func datagramsUnroutedSet(_ value: Swift.UInt64?) throws
 }
-public final class SessionLimits: @unchecked Sendable {
+public final class SessionLimits: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> SessionLimits
-	@inlinable public static func == (a: SessionLimits, b: SessionLimits) throws -> Swift.Bool
+	@inlinable public static func == (a: SessionLimits, b: SessionLimits) -> Swift.Bool
 	@inlinable public static func `default`() -> SessionLimits
 	@inlinable public var announcesGet: Swift.UInt { get }
 	@inlinable public func announcesSet(_ value: Swift.UInt) throws
@@ -2560,22 +2602,25 @@ public struct StatsTier: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> StatsTier
-	@inlinable public static func == (a: borrowing StatsTier, b: borrowing StatsTier) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing StatsTier, b: borrowing StatsTier) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> StatsTier
 	@inlinable public static func new(_ label: consuming Path) throws -> StatsTier
 	@inlinable public func label() throws -> Path
 	@inlinable public func asStr() throws -> Swift.String
 }
+#if compiler(>=6.4)
+extension StatsTier: Hashable {}
+#endif
 public struct StatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> StatsSnapshot
+	@inlinable public func clone() throws -> StatsSnapshot
 	@inlinable public static func == (a: borrowing StatsSnapshot, b: borrowing StatsSnapshot) -> Swift.Bool
 	@inlinable public static func `default`() -> StatsSnapshot
-	@inlinable public func control() -> UniqueArray<TupleStatsTierStatsMessageStatsTotals>
-	@inlinable public func traffic() -> UniqueArray<TupleStatsTierStatsRoleStatsTraffic>
-	@inlinable public func sessions() -> UniqueArray<TupleStatsTierStatsPresence>
-	@inlinable public func activity() -> UniqueArray<TupleStatsTierStatsActivity>
+	@inlinable public func control() throws -> UniqueArray<TupleStatsTierStatsMessageStatsTotals>
+	@inlinable public func traffic() throws -> UniqueArray<TupleStatsTierStatsRoleStatsTraffic>
+	@inlinable public func sessions() throws -> UniqueArray<TupleStatsTierStatsPresence>
+	@inlinable public func activity() throws -> UniqueArray<TupleStatsTierStatsActivity>
 }
 #if compiler(>=6.4)
 extension StatsSnapshot: Equatable {}
@@ -2605,10 +2650,10 @@ public struct StatsTrafficEntry: ~Copyable, @unchecked Sendable {
 	@inlinable public var closedGet: Swift.Bool { get }
 	@inlinable public mutating func closedSet(_ value: Swift.Bool) throws
 }
-public final class StatsAnnounced: @unchecked Sendable {
+public final class StatsAnnounced: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> StatsAnnounced
-	@inlinable public static func == (a: StatsAnnounced, b: StatsAnnounced) throws -> Swift.Bool
+	@inlinable public static func == (a: StatsAnnounced, b: StatsAnnounced) -> Swift.Bool
 	@inlinable public static func `default`() -> StatsAnnounced
 	@inlinable public var publisherGet: ClockWall? { get }
 	@inlinable public func publisherSet(_ value: ClockWall?) throws
@@ -2642,17 +2687,17 @@ public struct StatsConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withExcludeRooted(_ prefix: consuming Prefix) throws -> StatsConfig
 }
 public struct StatsRegistry: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> StatsRegistry
+	@inlinable public func clone() throws -> StatsRegistry
 	@inlinable public static func `default`() -> StatsRegistry
 	@inlinable public static func new(_ config: consuming StatsConfig) throws -> StatsRegistry
 	@inlinable public static func disabled() -> StatsRegistry
-	@inlinable public func isEnabled() -> Swift.Bool
+	@inlinable public func isEnabled() throws -> Swift.Bool
 	@inlinable public func tier(_ tier: consuming StatsTier) throws -> StatsHandle
-	@inlinable public func snapshot() -> StatsSnapshot
+	@inlinable public func snapshot() throws -> StatsSnapshot
 	@inlinable public func report(_ report: inout StatsReport, _ now: ClockInstant) throws
 }
 public struct StatsHandle: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> StatsHandle
+	@inlinable public func clone() throws -> StatsHandle
 	@inlinable public static func `default`() -> StatsHandle
 	@inlinable public func refuse(_ refusal: consuming StatsRefusal) throws
 	@inlinable public func session(_ session: consuming StatsSessionInfo) throws -> StatsSession
@@ -2688,9 +2733,9 @@ public struct StatsSession: ~Copyable, @unchecked Sendable {
 }
 public struct StatsBill: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> StatsBill
+	@inlinable public func clone() throws -> StatsBill
 	@inlinable public static func `default`() -> StatsBill
-	@inlinable public func deliver(_ bytes: Swift.UInt64)
+	@inlinable public func deliver(_ bytes: Swift.UInt64) throws
 }
 public struct TransportWire: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2715,11 +2760,11 @@ public struct TransportWire: ~Copyable, @unchecked Sendable {
 }
 public struct TransportProbe: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TransportProbe
+	@inlinable public func clone() throws -> TransportProbe
 	@inlinable public static func `default`() -> TransportProbe
 	@inlinable public static func new() -> TransportProbe
-	@inlinable public func target() -> BandwidthRate
-	@inlinable public func setTarget(_ rate: BandwidthRate)
+	@inlinable public func target() throws -> BandwidthRate
+	@inlinable public func setTarget(_ rate: BandwidthRate) throws
 }
 public struct BandwidthLimit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2736,19 +2781,19 @@ public struct BandwidthDemand: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
 }
 public struct BandwidthReservation: ~Copyable, @unchecked Sendable {
-	@inlinable public func rate() -> BandwidthRate?
-	@inlinable public func consume() -> BandwidthConsumer
-	@inlinable public func update(_ max: BandwidthRate)
-}
-public struct BandwidthViewer: ~Copyable, @unchecked Sendable {
-	@inlinable public func rate() -> BandwidthRate?
-	@inlinable public func consume() -> BandwidthConsumer
+	@inlinable public func rate() throws -> BandwidthRate?
+	@inlinable public func consume() throws -> BandwidthConsumer
 	@inlinable public func update(_ max: BandwidthRate) throws
 }
-public final class BandwidthCap: @unchecked Sendable {
+public struct BandwidthViewer: ~Copyable, @unchecked Sendable {
+	@inlinable public func rate() throws -> BandwidthRate?
+	@inlinable public func consume() throws -> BandwidthConsumer
+	@inlinable public func update(_ max: BandwidthRate) throws
+}
+public final class BandwidthCap: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> BandwidthCap
-	@inlinable public static func == (a: BandwidthCap, b: BandwidthCap) throws -> Swift.Bool
+	@inlinable public static func == (a: BandwidthCap, b: BandwidthCap) -> Swift.Bool
 	@inlinable public var rateGet: BandwidthRate { get }
 	@inlinable public func rateSet(_ value: BandwidthRate) throws
 	@inlinable public var burstGet: RustDuration { get }
@@ -2758,13 +2803,13 @@ public final class BandwidthCap: @unchecked Sendable {
 	@inlinable public func withBurst(_ burst: RustDuration) throws -> BandwidthCap
 }
 public struct BandwidthProducer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> BandwidthProducer
+	@inlinable public func clone() throws -> BandwidthProducer
 	@inlinable public static func `default`() -> BandwidthProducer
 	@inlinable public static func new() -> BandwidthProducer
 	@inlinable public func set(_ bitrate: BandwidthRate?) throws
-	@inlinable public func consume() -> BandwidthConsumer
-	@inlinable public func weak() -> BandwidthWeak
-	@inlinable public func demand() -> BandwidthDemand
+	@inlinable public func consume() throws -> BandwidthConsumer
+	@inlinable public func weak() throws -> BandwidthWeak
+	@inlinable public func demand() throws -> BandwidthDemand
 }
 public struct BandwidthWeak: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> BandwidthWeak
@@ -2861,9 +2906,9 @@ public struct BroadcastLister: ~Copyable, @unchecked Sendable {
 	@inlinable public func add(_ name: Swift.String, _ info: consuming TrackInfo) throws
 	@inlinable public func remove(_ kind: BroadcastKind, _ name: Swift.String) throws
 	@inlinable public func finish(_ kind: BroadcastKind, _ name: Swift.String) throws
-	@inlinable public func synced()
-	@inlinable public func clear()
-	@inlinable public func end()
+	@inlinable public func synced() throws
+	@inlinable public func clear() throws
+	@inlinable public func end() throws
 	@inlinable public func abort(_ err: Error) throws
 }
 public struct BroadcastTracks: ~Copyable, @unchecked Sendable {
@@ -2872,7 +2917,7 @@ public struct BroadcastTracks: ~Copyable, @unchecked Sendable {
 }
 public struct BroadcastTracksEvent: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> BroadcastTracksEvent
+	@inlinable public func clone() throws -> BroadcastTracksEvent
 }
 public struct CacheConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2897,8 +2942,8 @@ public struct CachePool: ~Copyable, @unchecked Sendable {
 }
 public struct CachePoolWeak: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> CachePoolWeak
-	@inlinable public func upgrade() -> CachePool?
+	@inlinable public func clone() throws -> CachePoolWeak
+	@inlinable public func upgrade() throws -> CachePool?
 }
 public struct DatagramProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> DatagramProducer
@@ -2925,10 +2970,10 @@ public struct DatagramConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func priority() throws -> Swift.Int8
 	@inlinable public mutating func setPriority(_ priority: Swift.Int8) throws
 }
-public final class DatagramInfo: @unchecked Sendable {
+public final class DatagramInfo: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> DatagramInfo
-	@inlinable public static func == (a: DatagramInfo, b: DatagramInfo) throws -> Swift.Bool
+	@inlinable public static func == (a: DatagramInfo, b: DatagramInfo) -> Swift.Bool
 	@inlinable public static func `default`() -> DatagramInfo
 	@inlinable public var timescaleGet: Timescale? { get }
 	@inlinable public func timescaleSet(_ value: Timescale?) throws
@@ -2971,8 +3016,8 @@ public struct GroupProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupFinished: ~Copyable, @unchecked Sendable {
-	@inlinable public func frameCount() -> Swift.UInt
-	@inlinable public func consume() -> GroupConsumer
+	@inlinable public func frameCount() throws -> Swift.UInt
+	@inlinable public func consume() throws -> GroupConsumer
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupDemand: ~Copyable, @unchecked Sendable {
@@ -3020,9 +3065,9 @@ public struct MetaGroup: ~Copyable, @unchecked Sendable {
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct MetaConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MetaConsumer
-	@inlinable public func name() -> Swift.String
-	@inlinable public func broadcast() -> BroadcastInfo
+	@inlinable public func clone() throws -> MetaConsumer
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> MetaSubscriber
 }
 public struct TrackFinished: ~Copyable, @unchecked Sendable {
@@ -3036,16 +3081,16 @@ public struct TrackFinished: ~Copyable, @unchecked Sendable {
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 }
 public struct TrackRequests: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TrackRequests
-	@inlinable public func name() -> Swift.String
+	@inlinable public func clone() throws -> TrackRequests
+	@inlinable public func name() throws -> Swift.String
 	@inlinable nonisolated(nonsending) public func requestedFill() async throws -> TrackFillGroups
-	@inlinable public func demand() -> TrackDemand
+	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func createGroup(_ frame: FrameFrame) throws -> GroupProducer
 	@inlinable public func claimGroup(_ frame: FrameFrame) throws -> GroupProducer?
 	@inlinable public func createFrame(_ frame: FrameInfo) throws -> FrameProducer
-	@inlinable public func hasGroup(_ start: Swift.UInt64) -> Swift.Bool
-	@inlinable public func dropGroups(_ groups: RangeU64)
-	@inlinable public func skipGroups(_ groups: RangeU64)
+	@inlinable public func hasGroup(_ start: Swift.UInt64) throws -> Swift.Bool
+	@inlinable public func dropGroups(_ groups: RangeU64) throws
+	@inlinable public func skipGroups(_ groups: RangeU64) throws
 }
 public struct TrackDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TrackDemand
@@ -3103,7 +3148,7 @@ public struct TrackRequest: ~Copyable, @unchecked Sendable {
 public struct TrackInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> TrackInfo
-	@inlinable public static func == (a: borrowing TrackInfo, b: borrowing TrackInfo) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing TrackInfo, b: borrowing TrackInfo) -> Swift.Bool
 	@inlinable public static func `default`() -> TrackInfo
 	@inlinable public var timescaleGet: Timescale? { get }
 	@inlinable public mutating func timescaleSet(_ value: Timescale?) throws
@@ -3123,11 +3168,14 @@ public struct TrackInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public func rescale(_ timestamp: Timestamp) throws -> Timestamp
 	@inlinable public func rescaleIn(_ timestamp: Timestamp, _ key: Swift.UInt64) throws -> Timestamp
 }
-public final class TrackRefresh: @unchecked Sendable {
+#if compiler(>=6.4)
+extension TrackInfo: Equatable {}
+#endif
+public final class TrackRefresh: @unchecked Sendable, CustomDebugStringConvertible, Hashable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> TrackRefresh
-	@inlinable public static func == (a: TrackRefresh, b: TrackRefresh) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: TrackRefresh, b: TrackRefresh) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> TrackRefresh
 	@inlinable public var ratioGet: Swift.UInt32? { get }
 	@inlinable public func ratioSet(_ value: Swift.UInt32?) throws
@@ -3163,8 +3211,8 @@ public struct TrackProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func requests() throws -> TrackRequests
 }
 public struct TrackAbortHandle: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TrackAbortHandle
-	@inlinable public func isClosed() -> Swift.Bool
+	@inlinable public func clone() throws -> TrackAbortHandle
+	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func abort(_ err: Error) throws
 }
 public struct TrackConsumer: ~Copyable, @unchecked Sendable {
@@ -3178,20 +3226,23 @@ public struct TrackConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
 }
 public struct TrackControl: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TrackControl
-	@inlinable public func subscription() -> TrackSubscription
+	@inlinable public func clone() throws -> TrackControl
+	@inlinable public func subscription() throws -> TrackSubscription
 	@inlinable public func update(_ subscription: consuming TrackSubscription) throws
 	@inlinable nonisolated(nonsending) public func refresh() async throws
 }
 public struct TrackSubscription: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> TrackSubscription
-	@inlinable public static func == (a: borrowing TrackSubscription, b: borrowing TrackSubscription) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing TrackSubscription, b: borrowing TrackSubscription) -> Swift.Bool
 	@inlinable public static func `default`() -> TrackSubscription
 	@inlinable public var rangesGet: [TrackRange] { get }
 	@inlinable public mutating func rangesSet(_ value: [TrackRange]) throws
 	@inlinable public consuming func withRanges(_ ranges: [TrackRange]) throws -> TrackSubscription
 }
+#if compiler(>=6.4)
+extension TrackSubscription: Equatable {}
+#endif
 public struct TrackFillGroups: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TrackFillGroups
 	@inlinable public func start() throws -> TrackPosition
@@ -3213,11 +3264,11 @@ public struct OriginFollowing: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func available() async throws -> BroadcastConsumer?
 }
 public struct OriginClaim: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> OriginClaim
-	@inlinable public func identity() -> Identity
+	@inlinable public func clone() throws -> OriginClaim
+	@inlinable public func identity() throws -> Identity
 	@inlinable public func announce() throws
-	@inlinable public func withdraw()
-	@inlinable public func isAnnounced() -> Swift.Bool
+	@inlinable public func withdraw() throws
+	@inlinable public func isAnnounced() throws -> Swift.Bool
 	@inlinable public func setCost(_ cost: OriginCost) throws
 	@inlinable public func setAuth(_ auth: consuming AuthCredential?) throws
 	@inlinable nonisolated(nonsending) public func requested() async throws -> OriginRequest?
@@ -3284,24 +3335,27 @@ public struct OriginRequest: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public func unwanted() async throws
 }
 public struct OriginRoute: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> OriginRoute
-	@inlinable public func broadcast() -> BroadcastProducer
-	@inlinable public func identity() -> Identity
+	@inlinable public func clone() throws -> OriginRoute
+	@inlinable public func broadcast() throws -> BroadcastProducer
+	@inlinable public func identity() throws -> Identity
 	@inlinable public func announce() throws
-	@inlinable public func withdraw()
-	@inlinable public func isAnnounced() -> Swift.Bool
+	@inlinable public func withdraw() throws
+	@inlinable public func isAnnounced() throws -> Swift.Bool
 	@inlinable public func setCost(_ cost: OriginCost) throws
 	@inlinable public func setAuth(_ auth: consuming AuthCredential?) throws
 }
 public struct OriginRouteInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> OriginRouteInfo
-	@inlinable public static func == (a: borrowing OriginRouteInfo, b: borrowing OriginRouteInfo) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing OriginRouteInfo, b: borrowing OriginRouteInfo) -> Swift.Bool
 	@inlinable public func identity() throws -> Identity
 	@inlinable public func cost() throws -> OriginCost
 	@inlinable public func available() throws -> Swift.Bool
 	@inlinable public func draining() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension OriginRouteInfo: Equatable {}
+#endif
 public struct OriginRouteOptions: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> OriginRouteOptions
@@ -3337,7 +3391,7 @@ public struct AnnounceConsumer: ~Copyable, @unchecked Sendable {
 }
 public struct AnnounceEvent: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> AnnounceEvent
+	@inlinable public func clone() throws -> AnnounceEvent
 }
 public struct AnnounceAnnounce: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3350,17 +3404,20 @@ public struct AnnounceAnnounce: ~Copyable, @unchecked Sendable {
 public struct HangStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangStatsSnapshot
-	@inlinable public static func == (a: borrowing HangStatsSnapshot, b: borrowing HangStatsSnapshot) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangStatsSnapshot, b: borrowing HangStatsSnapshot) -> Swift.Bool
 	@inlinable public static func `default`() -> HangStatsSnapshot
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangStatsRendition>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangStatsRendition>) throws
 }
+#if compiler(>=6.4)
+extension HangStatsSnapshot: Equatable {}
+#endif
 public struct HangStatsSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangStatsSnapshotString
-	@inlinable public static func == (a: borrowing HangStatsSnapshotString, b: borrowing HangStatsSnapshotString) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangStatsSnapshotString, b: borrowing HangStatsSnapshotString) -> Swift.Bool
 	@inlinable public static func `default`() -> HangStatsSnapshotString
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
@@ -3369,10 +3426,13 @@ public struct HangStatsSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public var extGet: Swift.String { get }
 	@inlinable public mutating func extSet(_ value: Swift.String) throws
 }
+#if compiler(>=6.4)
+extension HangStatsSnapshotString: Equatable {}
+#endif
 public struct HangStatsRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangStatsRendition
-	@inlinable public static func == (a: borrowing HangStatsRendition, b: borrowing HangStatsRendition) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangStatsRendition, b: borrowing HangStatsRendition) -> Swift.Bool
 	@inlinable public static func `default`() -> HangStatsRendition
 	@inlinable public var framesGet: Swift.UInt64 { get }
 	@inlinable public mutating func framesSet(_ value: Swift.UInt64) throws
@@ -3385,10 +3445,13 @@ public struct HangStatsRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
 	@inlinable public mutating func bitrateSet(_ value: Swift.UInt64?) throws
 }
+#if compiler(>=6.4)
+extension HangStatsRendition: Equatable {}
+#endif
 public struct HangStatsTransport: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangStatsTransport
-	@inlinable public static func == (a: borrowing HangStatsTransport, b: borrowing HangStatsTransport) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangStatsTransport, b: borrowing HangStatsTransport) -> Swift.Bool
 	@inlinable public static func `default`() -> HangStatsTransport
 	@inlinable public var rttGet: RustDuration? { get }
 	@inlinable public mutating func rttSet(_ value: RustDuration?) throws
@@ -3405,20 +3468,26 @@ public struct HangStatsTransport: ~Copyable, @unchecked Sendable {
 	@inlinable public var ageGet: RustDuration? { get }
 	@inlinable public mutating func ageSet(_ value: RustDuration?) throws
 }
+#if compiler(>=6.4)
+extension HangStatsTransport: Equatable {}
+#endif
 public struct HangEchoSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangEchoSnapshot
-	@inlinable public static func == (a: borrowing HangEchoSnapshot, b: borrowing HangEchoSnapshot) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangEchoSnapshot, b: borrowing HangEchoSnapshot) -> Swift.Bool
 	@inlinable public static func `default`() -> HangEchoSnapshot
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangEchoRendition>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangEchoRendition>) throws
 }
+#if compiler(>=6.4)
+extension HangEchoSnapshot: Equatable {}
+#endif
 public struct HangEchoSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangEchoSnapshotString
-	@inlinable public static func == (a: borrowing HangEchoSnapshotString, b: borrowing HangEchoSnapshotString) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangEchoSnapshotString, b: borrowing HangEchoSnapshotString) -> Swift.Bool
 	@inlinable public static func `default`() -> HangEchoSnapshotString
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
@@ -3427,10 +3496,13 @@ public struct HangEchoSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public var extGet: Swift.String { get }
 	@inlinable public mutating func extSet(_ value: Swift.String) throws
 }
+#if compiler(>=6.4)
+extension HangEchoSnapshotString: Equatable {}
+#endif
 public struct HangEchoRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangEchoRendition
-	@inlinable public static func == (a: borrowing HangEchoRendition, b: borrowing HangEchoRendition) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangEchoRendition, b: borrowing HangEchoRendition) -> Swift.Bool
 	@inlinable public static func `default`() -> HangEchoRendition
 	@inlinable public var framesGet: Swift.UInt64 { get }
 	@inlinable public mutating func framesSet(_ value: Swift.UInt64) throws
@@ -3451,50 +3523,65 @@ public struct HangEchoRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public func arrivalGet() throws -> HangEchoArrival?
 	@inlinable public mutating func arrivalSet(_ value: consuming HangEchoArrival?) throws
 }
+#if compiler(>=6.4)
+extension HangEchoRendition: Equatable {}
+#endif
 public struct HangEchoArrival: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangEchoArrival
-	@inlinable public static func == (a: borrowing HangEchoArrival, b: borrowing HangEchoArrival) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangEchoArrival, b: borrowing HangEchoArrival) -> Swift.Bool
 	@inlinable public var timestampGet: Timestamp { get }
 	@inlinable public mutating func timestampSet(_ value: Timestamp) throws
 	@inlinable public var wallGet: ClockWall { get }
 	@inlinable public mutating func wallSet(_ value: ClockWall) throws
 	@inlinable public static func new(_ timestamp: Timestamp, _ wall: ClockWall) -> HangEchoArrival
 }
+#if compiler(>=6.4)
+extension HangEchoArrival: Equatable {}
+#endif
 public struct HangHealthObserver: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthObserver
-	@inlinable public static func == (a: borrowing HangHealthObserver, b: borrowing HangHealthObserver) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthObserver, b: borrowing HangHealthObserver) -> Swift.Bool
 	@inlinable public func pathGet() throws -> Path
 	@inlinable public mutating func pathSet(_ value: consuming Path) throws
 	@inlinable public func identityGet() throws -> Identity?
 	@inlinable public mutating func identitySet(_ value: consuming Identity?) throws
 	@inlinable public static func new(_ path: consuming Path, _ identity: consuming Identity?) throws -> HangHealthObserver
 }
+#if compiler(>=6.4)
+extension HangHealthObserver: Equatable {}
+#endif
 public struct HangHealthReportEchoSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthReportEchoSnapshotString
-	@inlinable public static func == (a: borrowing HangHealthReportEchoSnapshotString, b: borrowing HangHealthReportEchoSnapshotString) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthReportEchoSnapshotString, b: borrowing HangHealthReportEchoSnapshotString) -> Swift.Bool
 	@inlinable public func observerGet() throws -> HangHealthObserver
 	@inlinable public mutating func observerSet(_ value: consuming HangHealthObserver) throws
 	@inlinable public func snapshotGet() throws -> HangEchoSnapshotString
 	@inlinable public mutating func snapshotSet(_ value: consuming HangEchoSnapshotString) throws
 	@inlinable public static func new(_ observer: consuming HangHealthObserver, _ snapshot: consuming HangEchoSnapshotString) throws -> HangHealthReportEchoSnapshotString
 }
+#if compiler(>=6.4)
+extension HangHealthReportEchoSnapshotString: Equatable {}
+#endif
 public struct HangHealthReportStatsSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthReportStatsSnapshotString
-	@inlinable public static func == (a: borrowing HangHealthReportStatsSnapshotString, b: borrowing HangHealthReportStatsSnapshotString) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthReportStatsSnapshotString, b: borrowing HangHealthReportStatsSnapshotString) -> Swift.Bool
 	@inlinable public func observerGet() throws -> HangHealthObserver
 	@inlinable public mutating func observerSet(_ value: consuming HangHealthObserver) throws
 	@inlinable public func snapshotGet() throws -> HangStatsSnapshotString
 	@inlinable public mutating func snapshotSet(_ value: consuming HangStatsSnapshotString) throws
 	@inlinable public static func new(_ observer: consuming HangHealthObserver, _ snapshot: consuming HangStatsSnapshotString) throws -> HangHealthReportStatsSnapshotString
 }
+#if compiler(>=6.4)
+extension HangHealthReportStatsSnapshotString: Equatable {}
+#endif
 public struct HangHealthThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthThresholds
-	@inlinable public static func == (a: borrowing HangHealthThresholds, b: borrowing HangHealthThresholds) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthThresholds, b: borrowing HangHealthThresholds) -> Swift.Bool
 	@inlinable public static func `default`() -> HangHealthThresholds
 	@inlinable public var staleGet: RustDuration { get }
 	@inlinable public mutating func staleSet(_ value: RustDuration) throws
@@ -3505,10 +3592,13 @@ public struct HangHealthThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public func viewerGet() throws -> HangHealthViewerThresholds
 	@inlinable public mutating func viewerSet(_ value: consuming HangHealthViewerThresholds) throws
 }
+#if compiler(>=6.4)
+extension HangHealthThresholds: Equatable {}
+#endif
 public struct HangHealthTransportThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthTransportThresholds
-	@inlinable public static func == (a: borrowing HangHealthTransportThresholds, b: borrowing HangHealthTransportThresholds) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthTransportThresholds, b: borrowing HangHealthTransportThresholds) -> Swift.Bool
 	@inlinable public var rttGet: HangHealthLimitsDuration { get }
 	@inlinable public mutating func rttSet(_ value: HangHealthLimitsDuration) throws
 	@inlinable public var lossGet: HangHealthLimitsF64 { get }
@@ -3516,17 +3606,23 @@ public struct HangHealthTransportThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public var headroomGet: HangHealthLimitsF64 { get }
 	@inlinable public mutating func headroomSet(_ value: HangHealthLimitsF64) throws
 }
+#if compiler(>=6.4)
+extension HangHealthTransportThresholds: Equatable {}
+#endif
 public struct HangHealthPublisherThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthPublisherThresholds
-	@inlinable public static func == (a: borrowing HangHealthPublisherThresholds, b: borrowing HangHealthPublisherThresholds) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthPublisherThresholds, b: borrowing HangHealthPublisherThresholds) -> Swift.Bool
 	@inlinable public var skippedGet: HangHealthLimitsF64 { get }
 	@inlinable public mutating func skippedSet(_ value: HangHealthLimitsF64) throws
 }
+#if compiler(>=6.4)
+extension HangHealthPublisherThresholds: Equatable {}
+#endif
 public struct HangHealthViewerThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthViewerThresholds
-	@inlinable public static func == (a: borrowing HangHealthViewerThresholds, b: borrowing HangHealthViewerThresholds) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthViewerThresholds, b: borrowing HangHealthViewerThresholds) -> Swift.Bool
 	@inlinable public var lateGet: HangHealthLimitsF64 { get }
 	@inlinable public mutating func lateSet(_ value: HangHealthLimitsF64) throws
 	@inlinable public var errorsGet: HangHealthLimitsF64 { get }
@@ -3534,10 +3630,13 @@ public struct HangHealthViewerThresholds: ~Copyable, @unchecked Sendable {
 	@inlinable public var stalledGet: HangHealthLimitsF64 { get }
 	@inlinable public mutating func stalledSet(_ value: HangHealthLimitsF64) throws
 }
+#if compiler(>=6.4)
+extension HangHealthViewerThresholds: Equatable {}
+#endif
 public struct HangHealthEvidence: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthEvidence
-	@inlinable public static func == (a: borrowing HangHealthEvidence, b: borrowing HangHealthEvidence) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthEvidence, b: borrowing HangHealthEvidence) -> Swift.Bool
 	@inlinable public var inputGet: HangHealthInput { get }
 	@inlinable public mutating func inputSet(_ value: HangHealthInput) throws
 	@inlinable public var valueGet: Swift.Double? { get }
@@ -3545,10 +3644,13 @@ public struct HangHealthEvidence: ~Copyable, @unchecked Sendable {
 	@inlinable public var verdictGet: HangHealthVerdict { get }
 	@inlinable public mutating func verdictSet(_ value: HangHealthVerdict) throws
 }
+#if compiler(>=6.4)
+extension HangHealthEvidence: Equatable {}
+#endif
 public struct HangHealthConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthConnection
-	@inlinable public static func == (a: borrowing HangHealthConnection, b: borrowing HangHealthConnection) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthConnection, b: borrowing HangHealthConnection) -> Swift.Bool
 	@inlinable public static func `default`() -> HangHealthConnection
 	@inlinable public var verdictGet: HangHealthVerdict { get }
 	@inlinable public mutating func verdictSet(_ value: HangHealthVerdict) throws
@@ -3561,10 +3663,13 @@ public struct HangHealthConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public var lostPacketsGet: Swift.UInt64? { get }
 	@inlinable public mutating func lostPacketsSet(_ value: Swift.UInt64?) throws
 }
+#if compiler(>=6.4)
+extension HangHealthConnection: Equatable {}
+#endif
 public struct HangHealthRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangHealthRendition
-	@inlinable public static func == (a: borrowing HangHealthRendition, b: borrowing HangHealthRendition) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangHealthRendition, b: borrowing HangHealthRendition) -> Swift.Bool
 	@inlinable public static func `default`() -> HangHealthRendition
 	@inlinable public var verdictGet: HangHealthVerdict { get }
 	@inlinable public mutating func verdictSet(_ value: HangHealthVerdict) throws
@@ -3577,10 +3682,13 @@ public struct HangHealthRendition: ~Copyable, @unchecked Sendable {
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
 	@inlinable public mutating func bitrateSet(_ value: Swift.UInt64?) throws
 }
+#if compiler(>=6.4)
+extension HangHealthRendition: Equatable {}
+#endif
 public struct HangCatalog_Extra_: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalog_Extra_
-	@inlinable public static func == (a: borrowing HangCatalog_Extra_, b: borrowing HangCatalog_Extra_) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalog_Extra_, b: borrowing HangCatalog_Extra_) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalog_Extra_
 	@inlinable public func get(_ name: Swift.String) throws -> Json?
 	@inlinable public func iter() throws -> UniqueArray<TupleStringJson>
@@ -3589,10 +3697,13 @@ public struct HangCatalog_Extra_: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func set(_ name: Swift.String, _ value: consuming Json) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> Json?
 }
+#if compiler(>=6.4)
+extension HangCatalog_Extra_: Equatable {}
+#endif
 public struct HangCatalogSkipped: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogSkipped
-	@inlinable public static func == (a: borrowing HangCatalogSkipped, b: borrowing HangCatalogSkipped) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogSkipped, b: borrowing HangCatalogSkipped) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogSkipped
 	@inlinable public var videoGet: [(Swift.String, Swift.UInt64)] { get }
 	@inlinable public mutating func videoSet(_ value: [(Swift.String, Swift.UInt64)]) throws
@@ -3609,6 +3720,9 @@ public struct HangCatalogSkipped: ~Copyable, @unchecked Sendable {
 	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public func version() throws -> Swift.UInt64?
 }
+#if compiler(>=6.4)
+extension HangCatalogSkipped: Equatable {}
+#endif
 public struct HangCatalogConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer, _ delay: RustDuration) throws -> HangCatalogConsumer
 	@inlinable nonisolated(nonsending) public mutating func pollInfo() async throws -> TrackInfo
@@ -3617,7 +3731,7 @@ public struct HangCatalogConsumer: ~Copyable, @unchecked Sendable {
 public struct HangCatalogAudio: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogAudio
-	@inlinable public static func == (a: borrowing HangCatalogAudio, b: borrowing HangCatalogAudio) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogAudio, b: borrowing HangCatalogAudio) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogAudio
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangCatalogAudioConfig>) throws
@@ -3627,10 +3741,13 @@ public struct HangCatalogAudio: ~Copyable, @unchecked Sendable {
 	@inlinable public func enabled() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
 	@inlinable public func ranked() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
 }
+#if compiler(>=6.4)
+extension HangCatalogAudio: Equatable {}
+#endif
 public struct HangCatalogAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogAudioConfig
-	@inlinable public static func == (a: borrowing HangCatalogAudioConfig, b: borrowing HangCatalogAudioConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogAudioConfig, b: borrowing HangCatalogAudioConfig) -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
@@ -3662,10 +3779,13 @@ public struct HangCatalogAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ codec: HangCatalogAudioCodec, _ sampleRate: Swift.UInt32, _ channelCount: Swift.UInt32) -> HangCatalogAudioConfig
 	@inlinable public func sameIdentity(_ other: borrowing HangCatalogAudioConfig) throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension HangCatalogAudioConfig: Equatable {}
+#endif
 public struct HangCatalogBinary: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogBinary
-	@inlinable public static func == (a: borrowing HangCatalogBinary, b: borrowing HangCatalogBinary) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogBinary, b: borrowing HangCatalogBinary) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogBinary
 	@inlinable public func tracksGet() throws -> UniqueArray<TupleStringHangCatalogBinaryConfig>
 	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<TupleStringHangCatalogBinaryConfig>) throws
@@ -3673,10 +3793,13 @@ public struct HangCatalogBinary: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogBinaryConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension HangCatalogBinary: Equatable {}
+#endif
 public struct HangCatalogBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogBinaryConfig
-	@inlinable public static func == (a: borrowing HangCatalogBinaryConfig, b: borrowing HangCatalogBinaryConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogBinaryConfig, b: borrowing HangCatalogBinaryConfig) -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
@@ -3695,32 +3818,44 @@ public struct HangCatalogBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<TupleStringJson>) throws
 	@inlinable public static func new(_ mode: HangCatalogMode) -> HangCatalogBinaryConfig
 }
+#if compiler(>=6.4)
+extension HangCatalogBinaryConfig: Equatable {}
+#endif
 public struct HangCatalogContainer: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogContainer
-	@inlinable public static func == (a: borrowing HangCatalogContainer, b: borrowing HangCatalogContainer) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogContainer, b: borrowing HangCatalogContainer) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogContainer
 }
+#if compiler(>=6.4)
+extension HangCatalogContainer: Equatable {}
+#endif
 public struct HangCatalogEcho: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogEcho
-	@inlinable public static func == (a: borrowing HangCatalogEcho, b: borrowing HangCatalogEcho) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogEcho, b: borrowing HangCatalogEcho) -> Swift.Bool
 	@inlinable public func pathGet() throws -> PathRelative
 	@inlinable public mutating func pathSet(_ value: consuming PathRelative) throws
 	@inlinable public static func new(_ path: consuming PathRelative) throws -> HangCatalogEcho
 }
+#if compiler(>=6.4)
+extension HangCatalogEcho: Equatable {}
+#endif
 public struct HangCatalogInclude: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogInclude
-	@inlinable public static func == (a: borrowing HangCatalogInclude, b: borrowing HangCatalogInclude) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogInclude, b: borrowing HangCatalogInclude) -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative) throws
 	@inlinable public static func new(_ broadcast: consuming PathRelative) throws -> HangCatalogInclude
 }
+#if compiler(>=6.4)
+extension HangCatalogInclude: Equatable {}
+#endif
 public struct HangCatalogJson: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogJson
-	@inlinable public static func == (a: borrowing HangCatalogJson, b: borrowing HangCatalogJson) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogJson, b: borrowing HangCatalogJson) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogJson
 	@inlinable public func tracksGet() throws -> UniqueArray<TupleStringHangCatalogJsonConfig>
 	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<TupleStringHangCatalogJsonConfig>) throws
@@ -3728,10 +3863,13 @@ public struct HangCatalogJson: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogJsonConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension HangCatalogJson: Equatable {}
+#endif
 public struct HangCatalogJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogJsonConfig
-	@inlinable public static func == (a: borrowing HangCatalogJsonConfig, b: borrowing HangCatalogJsonConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogJsonConfig, b: borrowing HangCatalogJsonConfig) -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
@@ -3750,18 +3888,24 @@ public struct HangCatalogJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<TupleStringJson>) throws
 	@inlinable public static func new(_ mode: HangCatalogMode) -> HangCatalogJsonConfig
 }
+#if compiler(>=6.4)
+extension HangCatalogJsonConfig: Equatable {}
+#endif
 public struct HangCatalogStats: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogStats
-	@inlinable public static func == (a: borrowing HangCatalogStats, b: borrowing HangCatalogStats) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogStats, b: borrowing HangCatalogStats) -> Swift.Bool
 	@inlinable public var trackGet: Swift.String { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String) throws
 	@inlinable public static func new(_ track: Swift.String) -> HangCatalogStats
 }
+#if compiler(>=6.4)
+extension HangCatalogStats: Equatable {}
+#endif
 public struct HangCatalogText: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogText
-	@inlinable public static func == (a: borrowing HangCatalogText, b: borrowing HangCatalogText) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogText, b: borrowing HangCatalogText) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogText
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangCatalogTextConfig>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangCatalogTextConfig>) throws
@@ -3769,10 +3913,13 @@ public struct HangCatalogText: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogTextConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension HangCatalogText: Equatable {}
+#endif
 public struct HangCatalogTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogTextConfig
-	@inlinable public static func == (a: borrowing HangCatalogTextConfig, b: borrowing HangCatalogTextConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogTextConfig, b: borrowing HangCatalogTextConfig) -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
@@ -3793,10 +3940,13 @@ public struct HangCatalogTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws
 	@inlinable public static func new(_ format: HangCatalogTextFormat) -> HangCatalogTextConfig
 }
-public final class HangCatalogTimeline: @unchecked Sendable {
+#if compiler(>=6.4)
+extension HangCatalogTextConfig: Equatable {}
+#endif
+public final class HangCatalogTimeline: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogTimeline
-	@inlinable public static func == (a: HangCatalogTimeline, b: HangCatalogTimeline) throws -> Swift.Bool
+	@inlinable public static func == (a: HangCatalogTimeline, b: HangCatalogTimeline) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogTimeline
 	@inlinable public var clockGet: HangCatalogClock? { get }
 	@inlinable public func clockSet(_ value: HangCatalogClock?) throws
@@ -3807,7 +3957,7 @@ public final class HangCatalogTimeline: @unchecked Sendable {
 public struct HangCatalogColor: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogColor
-	@inlinable public static func == (a: borrowing HangCatalogColor, b: borrowing HangCatalogColor) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogColor, b: borrowing HangCatalogColor) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogColor
 	@inlinable public var primariesGet: Swift.UInt8? { get }
 	@inlinable public mutating func primariesSet(_ value: Swift.UInt8?) throws
@@ -3822,16 +3972,22 @@ public struct HangCatalogColor: ~Copyable, @unchecked Sendable {
 	@inlinable public var contentLightGet: HangCatalogContentLight? { get }
 	@inlinable public mutating func contentLightSet(_ value: HangCatalogContentLight?) throws
 }
+#if compiler(>=6.4)
+extension HangCatalogColor: Equatable {}
+#endif
 public struct HangCatalogProjection: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogProjection
-	@inlinable public static func == (a: borrowing HangCatalogProjection, b: borrowing HangCatalogProjection) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogProjection, b: borrowing HangCatalogProjection) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogProjection
 }
+#if compiler(>=6.4)
+extension HangCatalogProjection: Equatable {}
+#endif
 public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogVideo
-	@inlinable public static func == (a: borrowing HangCatalogVideo, b: borrowing HangCatalogVideo) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogVideo, b: borrowing HangCatalogVideo) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogVideo
 	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
 	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangCatalogVideoConfig>) throws
@@ -3849,10 +4005,13 @@ public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public func orientation(_ config: borrowing HangCatalogVideoConfig) throws -> HangCatalogOrientation?
 	@inlinable public mutating func setProperties(_ properties: consuming HangCatalogVideoProperties) throws
 }
+#if compiler(>=6.4)
+extension HangCatalogVideo: Equatable {}
+#endif
 public struct HangCatalogVideoProperties: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogVideoProperties
-	@inlinable public static func == (a: borrowing HangCatalogVideoProperties, b: borrowing HangCatalogVideoProperties) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogVideoProperties, b: borrowing HangCatalogVideoProperties) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogVideoProperties
 	@inlinable public var displayGet: HangCatalogDisplay? { get }
 	@inlinable public mutating func displaySet(_ value: HangCatalogDisplay?) throws
@@ -3861,10 +4020,13 @@ public struct HangCatalogVideoProperties: ~Copyable, @unchecked Sendable {
 	@inlinable public var flipGet: Swift.Bool? { get }
 	@inlinable public mutating func flipSet(_ value: Swift.Bool?) throws
 }
+#if compiler(>=6.4)
+extension HangCatalogVideoProperties: Equatable {}
+#endif
 public struct HangCatalogVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> HangCatalogVideoConfig
-	@inlinable public static func == (a: borrowing HangCatalogVideoConfig, b: borrowing HangCatalogVideoConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing HangCatalogVideoConfig, b: borrowing HangCatalogVideoConfig) -> Swift.Bool
 	@inlinable public func broadcastGet() throws -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws
 	@inlinable public var trackGet: Swift.String? { get }
@@ -3912,6 +4074,9 @@ public struct HangCatalogVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ codec: HangCatalogVideoCodec) -> HangCatalogVideoConfig
 	@inlinable public func sameIdentity(_ other: borrowing HangCatalogVideoConfig) throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension HangCatalogVideoConfig: Equatable {}
+#endif
 public struct MuxCatalogConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public static func new(_ broadcast: borrowing BroadcastConsumer, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumer
 }
@@ -3924,7 +4089,7 @@ public struct MuxCatalogConsumerExt: ~Copyable, @unchecked Sendable {
 public struct MuxCatalogEstimate: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxCatalogEstimate
-	@inlinable public static func == (a: borrowing MuxCatalogEstimate, b: borrowing MuxCatalogEstimate) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxCatalogEstimate, b: borrowing MuxCatalogEstimate) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxCatalogEstimate
 	@inlinable public var jitterGet: RustDuration? { get }
 	@inlinable public mutating func jitterSet(_ value: RustDuration?) throws
@@ -3939,6 +4104,9 @@ public struct MuxCatalogEstimate: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withDelay(_ delay: RustDuration?) throws -> MuxCatalogEstimate
 	@inlinable public consuming func withFramerate(_ framerate: Swift.Double?) throws -> MuxCatalogEstimate
 }
+#if compiler(>=6.4)
+extension MuxCatalogEstimate: Equatable {}
+#endif
 public struct MuxCatalogConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxCatalogConfig
 	@inlinable public static func `default`() -> MuxCatalogConfig
@@ -4459,7 +4627,7 @@ public struct MuxCatalogReservedExt: ~Copyable, @unchecked Sendable {
 public struct MuxCatalogVideoHint: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxCatalogVideoHint
-	@inlinable public static func == (a: borrowing MuxCatalogVideoHint, b: borrowing MuxCatalogVideoHint) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxCatalogVideoHint, b: borrowing MuxCatalogVideoHint) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxCatalogVideoHint
 	@inlinable public var codecGet: HangCatalogVideoCodec? { get }
 	@inlinable public mutating func codecSet(_ value: HangCatalogVideoCodec?) throws
@@ -4491,9 +4659,12 @@ public struct MuxCatalogVideoHint: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func preferenceSet(_ value: Swift.Int32) throws
 	@inlinable public func apply(_ config: inout HangCatalogVideoConfig) throws
 }
+#if compiler(>=6.4)
+extension MuxCatalogVideoHint: Equatable {}
+#endif
 public struct MuxContainerRead: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerRead
+	@inlinable public func clone() throws -> MuxContainerRead
 }
 public struct MuxContainerConsumerHangWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: consuming MuxCatalogHangWire) throws -> MuxContainerConsumerHangWire
@@ -4573,7 +4744,7 @@ public struct MuxContainerGroupConsumerRawWire: ~Copyable, @unchecked Sendable {
 	@inlinable public func start() throws -> Swift.UInt64
 	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
-public final class MuxContainerJoin: @unchecked Sendable {
+public final class MuxContainerJoin: @unchecked Sendable, CustomDebugStringConvertible {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerJoin
 	@inlinable public static func `default`() -> MuxContainerJoin
@@ -6415,7 +6586,7 @@ public struct MuxImportDemuxerExt: ~Copyable, @unchecked Sendable {
 public struct MuxImportAudioInit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxImportAudioInit
-	@inlinable public static func == (a: borrowing MuxImportAudioInit, b: borrowing MuxImportAudioInit) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxImportAudioInit, b: borrowing MuxImportAudioInit) -> Swift.Bool
 	@inlinable public var formatGet: MuxImportAudioFormat { get }
 	@inlinable public mutating func formatSet(_ value: MuxImportAudioFormat) throws
 	@inlinable public var dataGet: Bytes { get }
@@ -6428,6 +6599,9 @@ public struct MuxImportAudioInit: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func bitrateSet(_ value: Swift.UInt64?) throws
 	@inlinable public static func new(_ format: MuxImportAudioFormat, _ data: Bytes) -> MuxImportAudioInit
 }
+#if compiler(>=6.4)
+extension MuxImportAudioInit: Equatable {}
+#endif
 public struct MuxImportContainerInit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxImportContainerInit
@@ -6467,7 +6641,7 @@ public struct MuxImportContainerInitExt: ~Copyable, @unchecked Sendable {
 public struct MuxImportVideoInit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxImportVideoInit
-	@inlinable public static func == (a: borrowing MuxImportVideoInit, b: borrowing MuxImportVideoInit) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxImportVideoInit, b: borrowing MuxImportVideoInit) -> Swift.Bool
 	@inlinable public var formatGet: MuxImportVideoFormat { get }
 	@inlinable public mutating func formatSet(_ value: MuxImportVideoFormat) throws
 	@inlinable public var dataGet: Bytes { get }
@@ -6480,6 +6654,9 @@ public struct MuxImportVideoInit: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func prioritySet(_ value: Swift.Int8) throws
 	@inlinable public static func new(_ format: MuxImportVideoFormat, _ data: Bytes) -> MuxImportVideoInit
 }
+#if compiler(>=6.4)
+extension MuxImportVideoInit: Equatable {}
+#endif
 public struct MuxImportTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public static func audioExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportAudioInit) throws -> MuxImportTrack
 	@inlinable public static func audioExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportAudioInit) throws -> MuxImportTrack
@@ -6559,7 +6736,7 @@ public struct MuxRateGrant: ~Copyable, @unchecked Sendable {
 public struct MuxRatePolicy: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxRatePolicy
-	@inlinable public static func == (a: borrowing MuxRatePolicy, b: borrowing MuxRatePolicy) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxRatePolicy, b: borrowing MuxRatePolicy) -> Swift.Bool
 	@inlinable public var maxGet: BandwidthRate { get }
 	@inlinable public mutating func maxSet(_ value: BandwidthRate) throws
 	@inlinable public var minGet: BandwidthRate { get }
@@ -6568,6 +6745,9 @@ public struct MuxRatePolicy: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func lowerSet(_ value: BandwidthRate?) throws
 	@inlinable public static func new(_ max: BandwidthRate) -> MuxRatePolicy
 }
+#if compiler(>=6.4)
+extension MuxRatePolicy: Equatable {}
+#endif
 public struct MuxRateControl: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxRateControl
@@ -6603,17 +6783,17 @@ public struct MuxSelectAudio: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func codec(_ codec: HangCatalogAudioCodecKind) throws -> MuxSelectAudio
 }
 public struct MuxSyncTrack: ~Copyable, @unchecked Sendable {
-	@inlinable public func received(_ timestamp: Timestamp, _ now: ClockInstant) -> Swift.Bool
-	@inlinable public func reset()
-	@inlinable public func setTarget(_ target: RustDuration) -> Swift.Bool
+	@inlinable public func received(_ timestamp: Timestamp, _ now: ClockInstant) throws -> Swift.Bool
+	@inlinable public func reset() throws
+	@inlinable public func setTarget(_ target: RustDuration) throws -> Swift.Bool
 	@inlinable nonisolated(nonsending) public func delayChanged(_ seen: RustDuration) async throws -> RustDuration
 }
 public final class MuxSyncSchedule: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxSyncSchedule
+	@inlinable public func clone() throws -> MuxSyncSchedule
 	@inlinable public static func == (a: MuxSyncSchedule, b: MuxSyncSchedule) -> Swift.Bool
-	@inlinable public func delay() -> RustDuration
-	@inlinable public func due(_ timestamp: Timestamp) -> ClockInstant?
+	@inlinable public func delay() throws -> RustDuration
+	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
 }
 public struct MuxSyncProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxSyncProducer
@@ -6624,13 +6804,13 @@ public struct MuxSyncProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
 }
 public struct MuxSyncConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MuxSyncConsumer
-	@inlinable public func delay() -> RustDuration
-	@inlinable public func due(_ timestamp: Timestamp) -> ClockInstant?
-	@inlinable public func position(_ at: ClockInstant) -> RustDuration?
-	@inlinable public func schedule() -> MuxSyncSchedule
+	@inlinable public func clone() throws -> MuxSyncConsumer
+	@inlinable public func delay() throws -> RustDuration
+	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
+	@inlinable public func position(_ at: ClockInstant) throws -> RustDuration?
+	@inlinable public func schedule() throws -> MuxSyncSchedule
 	@inlinable nonisolated(nonsending) public func changed(_ seen: MuxSyncSchedule) async throws -> MuxSyncSchedule
-	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) -> Swift.UInt?
+	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) throws -> Swift.UInt?
 }
 public final class TokioTlsError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
@@ -6695,19 +6875,19 @@ public struct TokioTlsServe: ~Copyable, @unchecked Sendable {
 }
 public struct TokioTlsPeerIdentity: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioTlsPeerIdentity
-	@inlinable public func chain() -> UniqueArray<RustlsPkiTypesCertificateDer>
-	@inlinable public func fingerprint() -> Swift.String?
-	@inlinable public func name() -> Swift.String?
+	@inlinable public func clone() throws -> TokioTlsPeerIdentity
+	@inlinable public func chain() throws -> UniqueArray<RustlsPkiTypesCertificateDer>
+	@inlinable public func fingerprint() throws -> Swift.String?
+	@inlinable public func name() throws -> Swift.String?
 	@inlinable public func lineage() throws -> [Swift.String]
-	@inlinable public func issuer() -> Swift.String?
-	@inlinable public func expiry() -> ClockWall?
+	@inlinable public func issuer() throws -> Swift.String?
+	@inlinable public func expiry() throws -> ClockWall?
 }
 public struct TokioTlsCertificates: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioTlsCertificates
+	@inlinable public func clone() throws -> TokioTlsCertificates
 	@inlinable public static func fromPem(_ chain: borrowing Swift.Span<Swift.UInt8>) throws -> TokioTlsCertificates
-	@inlinable public func fingerprints() -> [Swift.String]
+	@inlinable public func fingerprints() throws -> [Swift.String]
 }
 public struct TokioTlsKeyLog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -6917,9 +7097,9 @@ public struct TransportMemorySession: ~Copyable, @unchecked Sendable {
 	@inlinable public func closer() throws -> TransportMemoryCloser
 }
 public struct TransportMemoryCloser: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TransportMemoryCloser
-	@inlinable public func close(_ code: Swift.UInt32, _ reason: Swift.String)
-	@inlinable public func isClosed() -> Swift.Bool
+	@inlinable public func clone() throws -> TransportMemoryCloser
+	@inlinable public func close(_ code: Swift.UInt32, _ reason: Swift.String) throws
+	@inlinable public func isClosed() throws -> Swift.Bool
 }
 public struct MuxCatalogHangConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws -> MuxCatalogHangConsumer
@@ -6970,7 +7150,7 @@ public struct MuxCodecAacConfig: ~Copyable, @unchecked Sendable {
 public final class MuxCodecAacError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecAacError
+	@inlinable public func clone() throws -> MuxCodecAacError
 }
 public struct MuxCodecAacImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
@@ -6987,7 +7167,7 @@ public struct MuxCodecAacImport: ~Copyable, @unchecked Sendable {
 public final class MuxCodecAnnexbError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecAnnexbError
+	@inlinable public func clone() throws -> MuxCodecAnnexbError
 }
 public struct MuxCodecAv1Import: ~Copyable, @unchecked Sendable {
 	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
@@ -7029,7 +7209,7 @@ public struct MuxCodecH264Avc1: ~Copyable, @unchecked Sendable {
 public final class MuxCodecH264Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecH264Error
+	@inlinable public func clone() throws -> MuxCodecH264Error
 }
 public struct MuxCodecH264Avcc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7086,7 +7266,7 @@ public struct MuxCodecH265Hvc1: ~Copyable, @unchecked Sendable {
 public final class MuxCodecH265Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecH265Error
+	@inlinable public func clone() throws -> MuxCodecH265Error
 }
 public struct MuxCodecH265Hvcc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7137,10 +7317,10 @@ public struct MuxCodecMp3Import: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func discontinuity() throws
 	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 }
-public final class MuxCodecOpusConfig: @unchecked Sendable {
+public final class MuxCodecOpusConfig: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxCodecOpusConfig
-	@inlinable public static func == (a: MuxCodecOpusConfig, b: MuxCodecOpusConfig) throws -> Swift.Bool
+	@inlinable public static func == (a: MuxCodecOpusConfig, b: MuxCodecOpusConfig) -> Swift.Bool
 	@inlinable public var sampleRateGet: Swift.UInt32 { get }
 	@inlinable public func sampleRateSet(_ value: Swift.UInt32) throws
 	@inlinable public var channelCountGet: Swift.UInt32 { get }
@@ -7233,7 +7413,7 @@ public struct MuxContainerFmp4Wire: ~Copyable, @unchecked Sendable {
 public final class MuxContainerFmp4Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerFmp4Error
+	@inlinable public func clone() throws -> MuxContainerFmp4Error
 }
 public struct MuxContainerFmp4Import: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerFmp4Import
@@ -7325,20 +7505,23 @@ public struct MuxContainerMkvFinishedExt: ~Copyable, @unchecked Sendable {
 }
 public struct MuxContainerMp4Finish: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerMp4Finish
+	@inlinable public func clone() throws -> MuxContainerMp4Finish
 }
 public struct MuxContainerTsExt: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsExt
-	@inlinable public static func == (a: borrowing MuxContainerTsExt, b: borrowing MuxContainerTsExt) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsExt, b: borrowing MuxContainerTsExt) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsExt
 	@inlinable public func mpegtsGet() throws -> MuxContainerTsMpegts
 	@inlinable public mutating func mpegtsSet(_ value: consuming MuxContainerTsMpegts) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsExt: Equatable {}
+#endif
 public struct MuxContainerTsMpegts: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsMpegts
-	@inlinable public static func == (a: borrowing MuxContainerTsMpegts, b: borrowing MuxContainerTsMpegts) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsMpegts, b: borrowing MuxContainerTsMpegts) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsMpegts
 	@inlinable public func tracksGet() throws -> UniqueArray<TupleStringMuxContainerTsTrack>
 	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<TupleStringMuxContainerTsTrack>) throws
@@ -7355,10 +7538,13 @@ public struct MuxContainerTsMpegts: ~Copyable, @unchecked Sendable {
 	@inlinable public static func deserialize(_ deserializer: consuming Json) throws -> MuxContainerTsMpegts
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension MuxContainerTsMpegts: Equatable {}
+#endif
 public struct MuxContainerTsPassthroughTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsPassthroughTrack
-	@inlinable public static func == (a: borrowing MuxContainerTsPassthroughTrack, b: borrowing MuxContainerTsPassthroughTrack) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsPassthroughTrack, b: borrowing MuxContainerTsPassthroughTrack) -> Swift.Bool
 	@inlinable public var trackGet: Swift.String { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String) throws
 	@inlinable public var pcrPidGet: Swift.UInt16? { get }
@@ -7367,19 +7553,25 @@ public struct MuxContainerTsPassthroughTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func randomAccessSet(_ value: Swift.Bool) throws
 	@inlinable public static func new(_ track: Swift.String) -> MuxContainerTsPassthroughTrack
 }
+#if compiler(>=6.4)
+extension MuxContainerTsPassthroughTrack: Equatable {}
+#endif
 public struct MuxContainerTsPesPacket: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsPesPacket
-	@inlinable public static func == (a: borrowing MuxContainerTsPesPacket, b: borrowing MuxContainerTsPesPacket) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsPesPacket, b: borrowing MuxContainerTsPesPacket) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsPesPacket
 	@inlinable public var streamTypeGet: Swift.UInt8 { get }
 	@inlinable public mutating func streamTypeSet(_ value: Swift.UInt8) throws
 	@inlinable public static func new(_ streamType: Swift.UInt8) -> MuxContainerTsPesPacket
 }
+#if compiler(>=6.4)
+extension MuxContainerTsPesPacket: Equatable {}
+#endif
 public struct MuxContainerTsProgram: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsProgram
-	@inlinable public static func == (a: borrowing MuxContainerTsProgram, b: borrowing MuxContainerTsProgram) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsProgram, b: borrowing MuxContainerTsProgram) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsProgram
 	@inlinable public var transportStreamIdGet: Swift.UInt16 { get }
 	@inlinable public mutating func transportStreamIdSet(_ value: Swift.UInt16) throws
@@ -7388,20 +7580,26 @@ public struct MuxContainerTsProgram: ~Copyable, @unchecked Sendable {
 	@inlinable public var pmtPidGet: Swift.UInt16 { get }
 	@inlinable public mutating func pmtPidSet(_ value: Swift.UInt16) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsProgram: Equatable {}
+#endif
 public struct MuxContainerTsSiEntry: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsSiEntry
-	@inlinable public static func == (a: borrowing MuxContainerTsSiEntry, b: borrowing MuxContainerTsSiEntry) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsSiEntry, b: borrowing MuxContainerTsSiEntry) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsSiEntry
 	@inlinable public var trackGet: Swift.String { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String) throws
 	@inlinable public var intervalGet: RustDuration? { get }
 	@inlinable public mutating func intervalSet(_ value: RustDuration?) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsSiEntry: Equatable {}
+#endif
 public struct MuxContainerTsTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsTrack
-	@inlinable public static func == (a: borrowing MuxContainerTsTrack, b: borrowing MuxContainerTsTrack) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsTrack, b: borrowing MuxContainerTsTrack) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsTrack
 	@inlinable public var pidGet: Swift.UInt16 { get }
 	@inlinable public mutating func pidSet(_ value: Swift.UInt16) throws
@@ -7413,10 +7611,13 @@ public struct MuxContainerTsTrack: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func pesPacketSet(_ value: consuming MuxContainerTsPesPacket?) throws
 	@inlinable public static func new(_ pid: Swift.UInt16) -> MuxContainerTsTrack
 }
+#if compiler(>=6.4)
+extension MuxContainerTsTrack: Equatable {}
+#endif
 public struct MuxContainerTsVerbatim: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsVerbatim
-	@inlinable public static func == (a: borrowing MuxContainerTsVerbatim, b: borrowing MuxContainerTsVerbatim) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsVerbatim, b: borrowing MuxContainerTsVerbatim) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsVerbatim
 	@inlinable public var streamTypeGet: Swift.UInt8 { get }
 	@inlinable public mutating func streamTypeSet(_ value: Swift.UInt8) throws
@@ -7424,10 +7625,13 @@ public struct MuxContainerTsVerbatim: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func framingSet(_ value: MuxContainerTsFraming) throws
 	@inlinable public static func new(_ streamType: Swift.UInt8, _ framing: MuxContainerTsFraming) -> MuxContainerTsVerbatim
 }
+#if compiler(>=6.4)
+extension MuxContainerTsVerbatim: Equatable {}
+#endif
 public final class MuxContainerTsError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerTsError
+	@inlinable public func clone() throws -> MuxContainerTsError
 }
 public final class MuxContainerTsExportConsumerStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
@@ -7611,7 +7815,7 @@ public struct MuxImportTrackFinished: ~Copyable, @unchecked Sendable {
 	@inlinable public func name() throws -> Swift.String
 	@inlinable public consuming func abort(_ err: Error) throws
 }
-public final class MuxCodecAacAdtsHeader: @unchecked Sendable {
+public final class MuxCodecAacAdtsHeader: @unchecked Sendable, CustomDebugStringConvertible {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxCodecAacAdtsHeader
 	@inlinable public var objectTypeGet: Swift.UInt8 { get }
@@ -7650,17 +7854,20 @@ public struct MuxContainerTsRepublishFinished: ~Copyable, @unchecked Sendable {
 public struct MuxContainerTsStatsReport: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsStatsReport
-	@inlinable public static func == (a: borrowing MuxContainerTsStatsReport, b: borrowing MuxContainerTsStatsReport) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsStatsReport, b: borrowing MuxContainerTsStatsReport) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsReport
 	@inlinable public func mpegtsGet() throws -> MuxContainerTsStatsSnapshot?
 	@inlinable public mutating func mpegtsSet(_ value: consuming MuxContainerTsStatsSnapshot?) throws
 	@inlinable public func releaseGet() throws -> MuxContainerTsStatsRelease?
 	@inlinable public mutating func releaseSet(_ value: consuming MuxContainerTsStatsRelease?) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsStatsReport: Equatable {}
+#endif
 public struct MuxContainerTsStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsStatsSnapshot
-	@inlinable public static func == (a: borrowing MuxContainerTsStatsSnapshot, b: borrowing MuxContainerTsStatsSnapshot) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsStatsSnapshot, b: borrowing MuxContainerTsStatsSnapshot) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsSnapshot
 	@inlinable public func streamsGet() throws -> UniqueArray<TupleU16MuxContainerTsStatsStream>
 	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<TupleU16MuxContainerTsStatsStream>) throws
@@ -7686,10 +7893,13 @@ public struct MuxContainerTsStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func ptsErrorSet(_ value: Swift.UInt64) throws
 	@inlinable public func isEmpty() throws -> Swift.Bool
 }
+#if compiler(>=6.4)
+extension MuxContainerTsStatsSnapshot: Equatable {}
+#endif
 public struct MuxContainerTsStatsStream: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsStatsStream
-	@inlinable public static func == (a: borrowing MuxContainerTsStatsStream, b: borrowing MuxContainerTsStatsStream) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsStatsStream, b: borrowing MuxContainerTsStatsStream) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsStream
 	@inlinable public var trackGet: Swift.String { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String) throws
@@ -7718,20 +7928,26 @@ public struct MuxContainerTsStatsStream: ~Copyable, @unchecked Sendable {
 	@inlinable public var ptsErrorGet: Swift.UInt64 { get }
 	@inlinable public mutating func ptsErrorSet(_ value: Swift.UInt64) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsStatsStream: Equatable {}
+#endif
 public struct MuxContainerTsStatsExport: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsStatsExport
-	@inlinable public static func == (a: borrowing MuxContainerTsStatsExport, b: borrowing MuxContainerTsStatsExport) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsStatsExport, b: borrowing MuxContainerTsStatsExport) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsExport
 	@inlinable public func streamsGet() throws -> UniqueArray<TupleU16MuxContainerTsStatsStream>
 	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<TupleU16MuxContainerTsStatsStream>) throws
 	@inlinable public func releaseGet() throws -> MuxContainerTsStatsRelease
 	@inlinable public mutating func releaseSet(_ value: consuming MuxContainerTsStatsRelease) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsStatsExport: Equatable {}
+#endif
 public struct MuxContainerTsStatsRelease: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MuxContainerTsStatsRelease
-	@inlinable public static func == (a: borrowing MuxContainerTsStatsRelease, b: borrowing MuxContainerTsStatsRelease) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MuxContainerTsStatsRelease, b: borrowing MuxContainerTsStatsRelease) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsRelease
 	@inlinable public var droppedGet: Swift.UInt64 { get }
 	@inlinable public mutating func droppedSet(_ value: Swift.UInt64) throws
@@ -7748,6 +7964,9 @@ public struct MuxContainerTsStatsRelease: ~Copyable, @unchecked Sendable {
 	@inlinable public var outOfToleranceGet: Swift.UInt64 { get }
 	@inlinable public mutating func outOfToleranceSet(_ value: Swift.UInt64) throws
 }
+#if compiler(>=6.4)
+extension MuxContainerTsStatsRelease: Equatable {}
+#endif
 public struct MuxContainerTsStatsLog: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxContainerTsStatsLog
 	@inlinable public static var INTERVAL: RustDuration { get }
@@ -7757,12 +7976,15 @@ public struct MuxContainerTsStatsLog: ~Copyable, @unchecked Sendable {
 public struct MoqTokioAddrs: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioAddrs
-	@inlinable public static func == (a: borrowing MoqTokioAddrs, b: borrowing MoqTokioAddrs) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MoqTokioAddrs, b: borrowing MoqTokioAddrs) -> Swift.Bool
 	@inlinable public static func new(_ addr: consuming MoqTokioConnectAddr) throws -> MoqTokioAddrs
 	@inlinable public consuming func or(_ addr: consuming MoqTokioConnectAddr) throws -> MoqTokioAddrs
 	@inlinable public static func collect(_ urls: consuming UniqueArray<MoqTokioConnectAddr>) throws -> MoqTokioAddrs?
 	@inlinable public func asSlice() throws -> UniqueArray<MoqTokioConnectAddr>
 }
+#if compiler(>=6.4)
+extension MoqTokioAddrs: Equatable {}
+#endif
 public struct MoqTokioCliDeprecated: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7778,67 +8000,79 @@ public struct MoqTokioCliDeprecated: ~Copyable, @unchecked Sendable {
 public final class MoqTokioCliBound: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqTokioCliBound
+	@inlinable public func clone() throws -> MoqTokioCliBound
 	@inlinable public static func == (a: MoqTokioCliBound, b: MoqTokioCliBound) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var NONE: MoqTokioCliBound { get }
 }
 public struct MoqTokioHold: ~Copyable, @unchecked Sendable {}
 public struct MoqTokioTcpTlsAcceptor: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MoqTokioTcpTlsAcceptor
-	@inlinable public func config() -> RustlsServerConfig
-	@inlinable public func offered(_ alpns: [Bytes]) -> Swift.Bool
+	@inlinable public func clone() throws -> MoqTokioTcpTlsAcceptor
+	@inlinable public func config() throws -> RustlsServerConfig
+	@inlinable public func offered(_ alpns: [Bytes]) throws -> Swift.Bool
 }
 public struct MoqTokioAcceptHealth: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqTokioAcceptHealth
+	@inlinable public func clone() throws -> MoqTokioAcceptHealth
 	@inlinable public static func new(_ listener: Swift.String) -> MoqTokioAcceptHealth
-	@inlinable public func listener() -> Swift.String
-	@inlinable public func accepted()
-	@inlinable public func failed(_ err: IoError) -> RustDuration?
-	@inlinable public func failures(_ failure: MoqTokioAcceptFailure) -> Swift.UInt64
-	@inlinable public func stalled() -> RustDuration?
+	@inlinable public func listener() throws -> Swift.String
+	@inlinable public func accepted() throws
+	@inlinable public func failed(_ err: IoError) throws -> RustDuration?
+	@inlinable public func failures(_ failure: MoqTokioAcceptFailure) throws -> Swift.UInt64
+	@inlinable public func stalled() throws -> RustDuration?
 }
 public struct MoqJsonTimedCatalogExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqJsonTimedCatalogExtra
-	@inlinable public static func == (a: borrowing MoqJsonTimedCatalogExtra, b: borrowing MoqJsonTimedCatalogExtra) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MoqJsonTimedCatalogExtra, b: borrowing MoqJsonTimedCatalogExtra) -> Swift.Bool
 	@inlinable public func valueGet() throws -> HangCatalog_Extra
 	@inlinable public mutating func valueSet(_ value: consuming HangCatalog_Extra) throws
 	@inlinable public var atGet: Timestamp { get }
 	@inlinable public mutating func atSet(_ value: Timestamp) throws
 	@inlinable public static func new(_ value: consuming HangCatalog_Extra, _ at: Timestamp) throws -> MoqJsonTimedCatalogExtra
 }
+#if compiler(>=6.4)
+extension MoqJsonTimedCatalogExtra: Equatable {}
+#endif
 public struct MoqJsonTimedCatalogExt: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqJsonTimedCatalogExt
-	@inlinable public static func == (a: borrowing MoqJsonTimedCatalogExt, b: borrowing MoqJsonTimedCatalogExt) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MoqJsonTimedCatalogExt, b: borrowing MoqJsonTimedCatalogExt) -> Swift.Bool
 	@inlinable public func valueGet() throws -> HangCatalogExt
 	@inlinable public mutating func valueSet(_ value: consuming HangCatalogExt) throws
 	@inlinable public var atGet: Timestamp { get }
 	@inlinable public mutating func atSet(_ value: Timestamp) throws
 	@inlinable public static func new(_ value: consuming HangCatalogExt, _ at: Timestamp) throws -> MoqJsonTimedCatalogExt
 }
+#if compiler(>=6.4)
+extension MoqJsonTimedCatalogExt: Equatable {}
+#endif
 public struct MoqJsonTimedCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqJsonTimedCatalog
-	@inlinable public static func == (a: borrowing MoqJsonTimedCatalog, b: borrowing MoqJsonTimedCatalog) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MoqJsonTimedCatalog, b: borrowing MoqJsonTimedCatalog) -> Swift.Bool
 	@inlinable public func valueGet() throws -> HangCatalog
 	@inlinable public mutating func valueSet(_ value: consuming HangCatalog) throws
 	@inlinable public var atGet: Timestamp { get }
 	@inlinable public mutating func atSet(_ value: Timestamp) throws
 	@inlinable public static func new(_ value: consuming HangCatalog, _ at: Timestamp) throws -> MoqJsonTimedCatalog
 }
+#if compiler(>=6.4)
+extension MoqJsonTimedCatalog: Equatable {}
+#endif
 public struct MoqJsonTimedJson: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqJsonTimedJson
-	@inlinable public static func == (a: borrowing MoqJsonTimedJson, b: borrowing MoqJsonTimedJson) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MoqJsonTimedJson, b: borrowing MoqJsonTimedJson) -> Swift.Bool
 	@inlinable public func valueGet() throws -> Json
 	@inlinable public mutating func valueSet(_ value: consuming Json) throws
 	@inlinable public var atGet: Timestamp { get }
 	@inlinable public mutating func atSet(_ value: Timestamp) throws
 	@inlinable public static func new(_ value: consuming Json, _ at: Timestamp) throws -> MoqJsonTimedJson
 }
+#if compiler(>=6.4)
+extension MoqJsonTimedJson: Equatable {}
+#endif
 public struct RustlsClientConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> RustlsClientConfig
@@ -7891,11 +8125,14 @@ public struct RustlsRootCertStore: ~Copyable, @unchecked Sendable {
 public struct RustlsPkiTypesCertificateDer: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> RustlsPkiTypesCertificateDer
-	@inlinable public static func == (a: borrowing RustlsPkiTypesCertificateDer, b: borrowing RustlsPkiTypesCertificateDer) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing RustlsPkiTypesCertificateDer, b: borrowing RustlsPkiTypesCertificateDer) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func fromSlice(_ bytes: borrowing Swift.Span<Swift.UInt8>) -> RustlsPkiTypesCertificateDer
 	@inlinable public consuming func intoOwned() throws -> RustlsPkiTypesCertificateDer
 }
+#if compiler(>=6.4)
+extension RustlsPkiTypesCertificateDer: Hashable {}
+#endif
 public struct MoqTokioConnectResolved: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioConnectResolved
@@ -8059,13 +8296,13 @@ public struct MoqTokioServerStreams: ~Copyable, @unchecked Sendable {
 }
 public struct MoqTokioServerQuicLimits: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqTokioServerQuicLimits
+	@inlinable public func clone() throws -> MoqTokioServerQuicLimits
 	@inlinable public func set(_ limits: KuicLimits) throws
 }
-public final class KuicLimits: @unchecked Sendable {
+public final class KuicLimits: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> KuicLimits
-	@inlinable public static func == (a: KuicLimits, b: KuicLimits) throws -> Swift.Bool
+	@inlinable public static func == (a: KuicLimits, b: KuicLimits) -> Swift.Bool
 	@inlinable public static func `default`() -> KuicLimits
 	@inlinable public var maxStreamsGet: NonZero<Swift.UInt64>? { get }
 	@inlinable public func maxStreamsSet(_ value: NonZero<Swift.UInt64>?) throws
@@ -8086,17 +8323,20 @@ public final class KuicLimits: @unchecked Sendable {
 public struct MoqTokioConnectAddr: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioConnectAddr
-	@inlinable public static func == (a: borrowing MoqTokioConnectAddr, b: borrowing MoqTokioConnectAddr) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing MoqTokioConnectAddr, b: borrowing MoqTokioConnectAddr) -> Swift.Bool
 	@inlinable public static func new(_ url: consuming Url) throws -> MoqTokioConnectAddr
 	@inlinable public static func pinned(_ url: consuming Url, _ addrs: [SocketAddr]) throws -> MoqTokioConnectAddr
 	@inlinable public func url() throws -> Url
 	@inlinable public func addresses() throws -> [SocketAddr]?
 }
+#if compiler(>=6.4)
+extension MoqTokioConnectAddr: Equatable {}
+#endif
 public struct RustlsPkiTypesTrustAnchor: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> RustlsPkiTypesTrustAnchor
-	@inlinable public static func == (a: borrowing RustlsPkiTypesTrustAnchor, b: borrowing RustlsPkiTypesTrustAnchor) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing RustlsPkiTypesTrustAnchor, b: borrowing RustlsPkiTypesTrustAnchor) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public func subjectGet() throws -> RustlsPkiTypesDer
 	@inlinable public mutating func subjectSet(_ value: consuming RustlsPkiTypesDer) throws
 	@inlinable public func subjectPublicKeyInfoGet() throws -> RustlsPkiTypesDer
@@ -8105,6 +8345,9 @@ public struct RustlsPkiTypesTrustAnchor: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func nameConstraintsSet(_ value: consuming RustlsPkiTypesDer?) throws
 	@inlinable public func toOwned() throws -> RustlsPkiTypesTrustAnchor
 }
+#if compiler(>=6.4)
+extension RustlsPkiTypesTrustAnchor: Hashable {}
+#endif
 public struct MoqTokioConnectionPhase: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioConnectionPhase
@@ -8112,9 +8355,12 @@ public struct MoqTokioConnectionPhase: ~Copyable, @unchecked Sendable {
 public struct MoqTokioQuicServerId: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioQuicServerId
-	@inlinable public static func == (a: borrowing MoqTokioQuicServerId, b: borrowing MoqTokioQuicServerId) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing MoqTokioQuicServerId, b: borrowing MoqTokioQuicServerId) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
+#if compiler(>=6.4)
+extension MoqTokioQuicServerId: Hashable {}
+#endif
 public struct MoqTokioListenForward: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioListenForward
@@ -8140,7 +8386,7 @@ public struct RustlsClientResumption: ~Copyable, @unchecked Sendable {
 }
 public struct RustlsDistinguishedName: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> RustlsDistinguishedName
+	@inlinable public func clone() throws -> RustlsDistinguishedName
 	@inlinable public static func inSequence(_ bytes: borrowing Swift.Span<Swift.UInt8>) -> RustlsDistinguishedName
 }
 public struct MoqTokioWebsocketResolved: ~Copyable, @unchecked Sendable {
@@ -8171,23 +8417,26 @@ public final class MoqTokioWebsocketError: @unchecked Sendable, CustomStringConv
 }
 public struct KuicSockDemuxCounters: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> KuicSockDemuxCounters
+	@inlinable public func clone() throws -> KuicSockDemuxCounters
 	@inlinable public static func `default`() -> KuicSockDemuxCounters
-	@inlinable public func discard(_ reason: KuicSockDemuxDiscard)
-	@inlinable public func get(_ reason: KuicSockDemuxDiscard) -> Swift.UInt64
+	@inlinable public func discard(_ reason: KuicSockDemuxDiscard) throws
+	@inlinable public func get(_ reason: KuicSockDemuxDiscard) throws -> Swift.UInt64
 }
 public struct MoqTokioQuicDemuxWebRtc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable nonisolated(nonsending) public func recv() async throws -> MoqTokioQuicDemuxDatagram?
-	@inlinable public func pin(_ remote: SocketAddr) -> KuicSockDemuxPin
+	@inlinable public func pin(_ remote: SocketAddr) throws -> KuicSockDemuxPin
 }
 public struct RustlsPkiTypesDer: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> RustlsPkiTypesDer
-	@inlinable public static func == (a: borrowing RustlsPkiTypesDer, b: borrowing RustlsPkiTypesDer) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public static func == (a: borrowing RustlsPkiTypesDer, b: borrowing RustlsPkiTypesDer) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func fromSlice(_ der: borrowing Swift.Span<Swift.UInt8>) -> RustlsPkiTypesDer
 }
+#if compiler(>=6.4)
+extension RustlsPkiTypesDer: Hashable {}
+#endif
 public struct MoqTokioQuicDemuxDatagram: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioQuicDemuxDatagram
@@ -8205,21 +8454,24 @@ public struct Url: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Url
-	@inlinable public static func == (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func == (a: borrowing Url, b: borrowing Url) -> Swift.Bool
 	@inlinable public static func < (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
 	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
 	@inlinable public static func > (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
 	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func parse(_ input: Swift.String) throws -> Url
 }
+#if compiler(>=6.4)
+extension Url: Hashable {}
+#endif
 public struct Json: ~Copyable, @unchecked Sendable {
 	@inlinable public static func parse(_ input: Swift.String) throws -> Json
 	@inlinable public func toText() throws -> Swift.String
 }
 public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Instant
+	@inlinable public func clone() throws -> Instant
 	@inlinable public static func == (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public static func < (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public static func <= (a: Instant, b: Instant) -> Swift.Bool
@@ -8230,11 +8482,11 @@ public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, H
 public final class IoError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func kind() -> IoErrorKind
-	@inlinable public func rawOsError() -> Swift.Int32?
+	@inlinable public func kind() throws -> IoErrorKind
+	@inlinable public func rawOsError() throws -> Swift.Int32?
 }
 public struct RustlsServerConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> RustlsServerConfig
+	@inlinable public func clone() throws -> RustlsServerConfig
 }
 public struct RustlsResolvesClientCert: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> RustlsResolvesClientCert
@@ -8251,7 +8503,7 @@ public struct RustlsCompressionCache: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> RustlsCompressionCache
 }
 public struct RustlsCryptoProvider: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> RustlsCryptoProvider
+	@inlinable public func clone() throws -> RustlsCryptoProvider
 }
 public protocol TransportMetrics: Sendable {}
 public struct StringError: Swift.Error, CustomStringConvertible {

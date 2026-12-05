@@ -9,55 +9,23 @@
 
 use std::path::{Path, PathBuf};
 
-use rustc_span::{DUMMY_SP, Span};
-
 use crate::ir::{
 	Access, Api, Callback, Constant, Enum, Field, Function, Home, Object, On, Read, Record, TaskKind, Traits, Type,
 	Variant,
 };
-
-/// A target's API, as a check writes it for the export of several targets.
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct Target {
-	/// Names are present only in a complete export, after all targets merge.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub(crate) names: Option<crate::lock::Names>,
-	/// The facade's package, which every target's must share.
-	pub(crate) package: String,
-	/// The features the facade compiled with, which every target's must share, since the
-	/// crate enables one set.
-	pub(crate) features: Vec<String>,
-	pub(crate) api: Api,
-}
-
-impl Target {
-	/// Write it to `path`, with each span as its file and offsets, the file relative to the
-	/// first of the roots it is in.
-	pub(crate) fn write(&self, path: &Path, spans: &span::Spans<'_>) -> Result<(), String> {
-		let json = span::with(spans, || serde_json::to_string(self))
-			.map_err(|err| format!("writing {}: {err}", path.display()))?;
-		crate::driver::write(path, &json)
-	}
-
-	/// Read what [`Self::write`] wrote, with each span loaded from its file, or none where
-	/// its file is not on this host as it was.
-	pub(crate) fn read(path: &Path, spans: &span::Spans<'_>) -> Result<Self, String> {
-		let json = std::fs::read_to_string(path).map_err(|err| format!("reading {}: {err}", path.display()))?;
-		span::with(spans, || serde_json::from_str(&json)).map_err(|err| format!("reading {}: {err}", path.display()))
-	}
-}
+use crate::span::SourceSpan;
 
 /// An item two targets compile differently, which one binding cannot serve: what it is,
 /// then each target with its span there.
-pub(crate) struct Differs {
-	pub(crate) what: String,
-	pub(crate) first: (String, Span),
-	pub(crate) second: (String, Span),
+pub struct Differs {
+	pub what: String,
+	pub first: (String, SourceSpan),
+	pub second: (String, SourceSpan),
 }
 
 /// The APIs of several targets, one each, merged into one serving them all, with every
 /// item that differs between two of them.
-pub(crate) fn merge(mut apis: Vec<Api>) -> (Api, Vec<Differs>) {
+pub fn merge(mut apis: Vec<Api>) -> (Api, Vec<Differs>) {
 	apis.sort_by(|a, b| a.targets.cmp(&b.targets));
 	let targets: Vec<String> = apis.iter().flat_map(|api| api.targets.clone()).collect();
 	let mut apis = apis.into_iter().enumerate().map(|(i, mut api)| {
@@ -111,11 +79,11 @@ struct Merged {
 
 /// Where each type of the API being added lands among the merged API's.
 #[derive(Default)]
-pub(crate) struct Maps {
-	pub(crate) records: Vec<usize>,
-	pub(crate) enums: Vec<usize>,
-	pub(crate) objects: Vec<usize>,
-	pub(crate) callbacks: Vec<usize>,
+pub struct Maps {
+	pub records: Vec<usize>,
+	pub enums: Vec<usize>,
+	pub objects: Vec<usize>,
+	pub callbacks: Vec<usize>,
 }
 
 impl Maps {
@@ -132,7 +100,7 @@ impl Maps {
 			.collect()
 	}
 
-	pub(crate) fn ty(&self, ty: &mut Type) {
+	pub fn ty(&self, ty: &mut Type) {
 		match ty {
 			Type::Record(i) => *i = self.records[*i],
 			Type::Enum(i) => *i = self.enums[*i],
@@ -151,15 +119,15 @@ impl Maps {
 		}
 	}
 
-	pub(crate) fn types(&self, types: &mut [Type]) {
+	pub fn types(&self, types: &mut [Type]) {
 		types.iter_mut().for_each(|ty| self.ty(ty));
 	}
 
-	pub(crate) fn fields(&self, fields: &mut [Field]) {
+	pub fn fields(&self, fields: &mut [Field]) {
 		fields.iter_mut().for_each(|f| self.ty(&mut f.ty));
 	}
 
-	pub(crate) fn function(&self, f: &mut Function) {
+	pub fn function(&self, f: &mut Function) {
 		f.params.iter_mut().for_each(|p| self.ty(&mut p.ty));
 		self.ty(&mut f.ok);
 		if let Some(err) = &mut f.err {
@@ -174,7 +142,7 @@ impl Maps {
 		}
 	}
 
-	pub(crate) fn functions(&self, functions: &mut [Function]) {
+	pub fn functions(&self, functions: &mut [Function]) {
 		functions.iter_mut().for_each(|f| self.function(f));
 	}
 }
@@ -217,9 +185,9 @@ fn same_access(a: &Access, b: &Access) -> bool {
 	}
 }
 
-pub(crate) fn bare_function(f: &Function) -> Function {
+pub fn bare_function(f: &Function) -> Function {
 	bare(f, |f| {
-		f.span = DUMMY_SP;
+		f.span = SourceSpan::DUMMY;
 		f.docs.clear();
 		f.deprecated = None;
 		f.on = On::ALL;
@@ -237,9 +205,9 @@ pub(crate) fn bare_function(f: &Function) -> Function {
 	})
 }
 
-pub(crate) fn bare_record(r: &Record) -> Record {
+pub fn bare_record(r: &Record) -> Record {
 	bare(r, |r| {
-		r.span = DUMMY_SP;
+		r.span = SourceSpan::DUMMY;
 		r.docs.clear();
 		r.deprecated = None;
 		r.on = On::ALL;
@@ -259,9 +227,9 @@ pub(crate) fn bare_record(r: &Record) -> Record {
 	})
 }
 
-pub(crate) fn bare_enum(e: &Enum) -> Enum {
+pub fn bare_enum(e: &Enum) -> Enum {
 	bare(e, |e| {
-		e.span = DUMMY_SP;
+		e.span = SourceSpan::DUMMY;
 		e.docs.clear();
 		e.deprecated = None;
 		e.on = On::ALL;
@@ -271,7 +239,7 @@ pub(crate) fn bare_enum(e: &Enum) -> Enum {
 	})
 }
 
-pub(crate) fn bare_variant(v: &Variant) -> Variant {
+pub fn bare_variant(v: &Variant) -> Variant {
 	bare(v, |v| {
 		v.on = On::ALL;
 		// Compared apart, as only a plain enum's matter.
@@ -283,9 +251,9 @@ pub(crate) fn bare_variant(v: &Variant) -> Variant {
 	})
 }
 
-pub(crate) fn bare_object(o: &Object) -> Object {
+pub fn bare_object(o: &Object) -> Object {
 	bare(o, |o| {
-		o.span = DUMMY_SP;
+		o.span = SourceSpan::DUMMY;
 		o.docs.clear();
 		o.deprecated = None;
 		o.on = On::ALL;
@@ -310,9 +278,9 @@ fn leaves(ours: &mut Traits, theirs: Traits) {
 	ours.leaf_sized &= theirs.leaf_sized;
 }
 
-pub(crate) fn bare_callback(c: &Callback) -> Callback {
+pub fn bare_callback(c: &Callback) -> Callback {
 	bare(c, |c| {
-		c.span = DUMMY_SP;
+		c.span = SourceSpan::DUMMY;
 		c.docs.clear();
 		c.deprecated = None;
 		c.on = On::ALL;
@@ -320,9 +288,9 @@ pub(crate) fn bare_callback(c: &Callback) -> Callback {
 	})
 }
 
-pub(crate) fn bare_constant(c: &Constant) -> Constant {
+pub fn bare_constant(c: &Constant) -> Constant {
 	bare(c, |c| {
-		c.span = DUMMY_SP;
+		c.span = SourceSpan::DUMMY;
 		c.docs.clear();
 		c.deprecated = None;
 		c.on = On::ALL;
@@ -337,12 +305,12 @@ impl Merged {
 
 	/// Refuse `what`, which the merged API has on `ours` at `span` and `other` on its target
 	/// at `theirs`.
-	fn differ(&mut self, what: String, ours: (On, Span), theirs: (On, Span)) {
+	fn differ(&mut self, what: String, ours: (On, SourceSpan), theirs: (On, SourceSpan)) {
 		let differs = self.differs(what, ours, theirs);
 		self.differs.push(differs);
 	}
 
-	fn differs(&self, what: String, (ours, span): (On, Span), (other, theirs): (On, Span)) -> Differs {
+	fn differs(&self, what: String, (ours, span): (On, SourceSpan), (other, theirs): (On, SourceSpan)) -> Differs {
 		let first = (self.first(ours), span);
 		let second = (self.first(other), theirs);
 		Differs { what, first, second }
@@ -353,8 +321,8 @@ impl Merged {
 	/// would route to the reached crate, a dependency of the other targets only.
 	fn collisions(&mut self) {
 		let api = &self.api;
-		let mut items: Vec<(&Vec<String>, On, Span)> = Vec::new();
-		fn functions<'a>(fs: &'a [Function], items: &mut Vec<(&'a Vec<String>, On, Span)>) {
+		let mut items: Vec<(&Vec<String>, On, SourceSpan)> = Vec::new();
+		fn functions<'a>(fs: &'a [Function], items: &mut Vec<(&'a Vec<String>, On, SourceSpan)>) {
 			fs.iter().for_each(|f| items.push((&f.path, f.on, f.span)))
 		}
 		for r in &api.records {
@@ -703,8 +671,8 @@ fn order_crates(api: &Api) -> Result<Vec<String>, Cycle> {
 	let crates = &api.crates;
 	let index = |krate: &str| crates.iter().position(|c| c == krate);
 	// Each type an item names, with the item's crate, targets, and span.
-	let mut uses: Vec<(&Home, On, Span, &Type)> = Vec::new();
-	fn functions<'a>(uses: &mut Vec<(&'a Home, On, Span, &'a Type)>, functions: &'a [Function]) {
+	let mut uses: Vec<(&Home, On, SourceSpan, &Type)> = Vec::new();
+	fn functions<'a>(uses: &mut Vec<(&'a Home, On, SourceSpan, &'a Type)>, functions: &'a [Function]) {
 		for f in functions {
 			let types = f.params.iter().map(|p| &p.ty).chain([&f.ok]).chain(&f.err);
 			uses.extend(types.map(|ty| (&f.home, f.on, f.span, ty)));
@@ -765,12 +733,12 @@ fn order_crates(api: &Api) -> Result<Vec<String>, Cycle> {
 /// and another crate's item naming its next's on a target the first item is not on.
 struct Cycle {
 	crates: Vec<String>,
-	first: (On, Span),
-	second: (On, Span),
+	first: (On, SourceSpan),
+	second: (On, SourceSpan),
 }
 
 /// A cycle among the crates not `placed`, each of which has a predecessor not placed.
-fn cycle(crates: &[String], before: &[std::collections::BTreeMap<usize, (On, Span)>], placed: &[bool]) -> Cycle {
+fn cycle(crates: &[String], before: &[std::collections::BTreeMap<usize, (On, SourceSpan)>], placed: &[bool]) -> Cycle {
 	let unplaced = |i: usize| {
 		(before[i].iter())
 			.find(|&(&j, _)| !placed[j])
@@ -786,7 +754,7 @@ fn cycle(crates: &[String], before: &[std::collections::BTreeMap<usize, (On, Spa
 	};
 	let path = &path[start..];
 	// Each crate's item naming its predecessor's types, along the cycle.
-	let items: Vec<(On, Span)> = path.iter().map(|&i| unplaced(i).unwrap().1).collect();
+	let items: Vec<(On, SourceSpan)> = path.iter().map(|&i| unplaced(i).unwrap().1).collect();
 	let first = items[0];
 	// No one target has the whole cycle, so an item on a target the first is not on.
 	let lowest = first.0.0 & first.0.0.wrapping_neg();
@@ -801,263 +769,8 @@ fn cycle(crates: &[String], before: &[std::collections::BTreeMap<usize, (On, Spa
 	}
 }
 
-/// Spans as their file and byte offsets, which a later session loads that file for.
-pub(crate) mod span {
-	use std::cell::{Cell, RefCell};
-	use std::collections::HashMap;
-	use std::path::{Path, PathBuf};
-	use std::sync::Arc;
-
-	use rustc_span::source_map::SourceMap;
-	use rustc_span::{BytePos, DUMMY_SP, FileName, RealFileName, RemapPathScopeComponents, SourceFile, Span};
-	use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-	/// What spans are read and written through: the session's source map, the roots their
-	/// files are relative to, and the files its reads loaded.
-	pub(crate) struct Spans<'a> {
-		source_map: &'a SourceMap,
-		roots: &'a [PathBuf],
-		/// Each of `roots` resolved, as the working directory a relative path joins is, which
-		/// cargo's spelling of a root need not be, as `/tmp` is `/private/tmp` on macOS.
-		resolved: Vec<PathBuf>,
-		/// The root mbx's workspace placeholder stands for: its session's, which may hold the
-		/// workspace, else the workspace's own.
-		mbx_root: Option<PathBuf>,
-		files: RefCell<HashMap<PathBuf, Option<Arc<SourceFile>>>>,
-		/// A merge of 15 targets reads about 75,000 spans. Cache directory lookups so
-		/// another host's checkout costs one look at its first missing directory.
-		dirs: RefCell<HashMap<PathBuf, bool>>,
-	}
-
-	impl<'a> Spans<'a> {
-		/// Spans in `source_map`, relative to `roots`.
-		pub(crate) fn new(source_map: &'a SourceMap, roots: &'a [PathBuf]) -> Self {
-			let resolved = roots
-				.iter()
-				.map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
-				.collect();
-			let mbx_root = std::env::var_os("MBX_WORKSPACE_ROOT")
-				.filter(|root| !root.is_empty())
-				.map(PathBuf::from)
-				.or_else(|| roots.first().cloned());
-			Self {
-				source_map,
-				roots,
-				resolved,
-				mbx_root,
-				files: Default::default(),
-				dirs: Default::default(),
-			}
-		}
-
-		/// The file at `path`, loaded on its first look.
-		pub(super) fn load(&self, path: PathBuf) -> Option<Arc<SourceFile>> {
-			if let Some(file) = self.files.borrow().get(&path) {
-				return file.clone();
-			}
-			let file = match path.parent().is_none_or(|dir| self.dir(dir)) {
-				true => self.source_map.load_file(&path).ok(),
-				false => None,
-			};
-			self.files.borrow_mut().insert(path, file.clone());
-			file
-		}
-
-		/// Point a diagnostic at the local copy of an imported mbx source file.
-		pub(crate) fn diagnostic(&self, span: Span) -> Span {
-			if span.is_dummy() {
-				return span;
-			}
-			// Moving an imported expansion into a local file prevents rustc from picking
-			// its call site. Recover the invocation before moving the expansion itself.
-			let callsite = span.source_callsite();
-			if let Some(local) = self.local_diagnostic(callsite) {
-				return local;
-			}
-			if callsite == span {
-				return span;
-			}
-			match self.local_diagnostic(span) {
-				Some(local) if callsite.is_dummy() => local,
-				Some(_) => callsite,
-				None => span,
-			}
-		}
-
-		fn local_diagnostic(&self, span: Span) -> Option<Span> {
-			if span.is_dummy() {
-				return None;
-			}
-			let imported = self.source_map.lookup_source_file(span.lo());
-			if let FileName::Real(real) = &imported.name
-				&& real.local_path().is_none()
-				&& span.hi() <= imported.end_position()
-				&& let Some(path) = self.mbx_path(real.path(RemapPathScopeComponents::DIAGNOSTICS))
-				&& let Some(local) = self.load(path)
-				// A stale checkout can have a file of the same length with different text.
-				&& local.src_hash == imported.src_hash
-			{
-				let at = |pos| local.start_pos + (pos - imported.start_pos);
-				return Some(Span::new(at(span.lo()), at(span.hi()), span.ctxt(), span.parent()));
-			}
-			None
-		}
-
-		/// Undo mbx's workspace-root remap against the build session's local root.
-		fn mbx_path(&self, path: &Path) -> Option<PathBuf> {
-			let rest = path.strip_prefix("${workspace}").ok()?;
-			Some(self.mbx_root.as_ref()?.join(rest))
-		}
-
-		/// Whether the directory `dir` is on this host, looked for only below a parent that is.
-		/// The empty one, a relative path's last parent, is the working directory.
-		fn dir(&self, dir: &Path) -> bool {
-			if dir.as_os_str().is_empty() {
-				return true;
-			}
-			if let Some(&found) = self.dirs.borrow().get(dir) {
-				return found;
-			}
-			let found = dir.parent().is_none_or(|parent| self.dir(parent)) && dir.is_dir();
-			self.dirs.borrow_mut().insert(dir.to_path_buf(), found);
-			found
-		}
-	}
-
-	thread_local! {
-		static CONTEXT: Cell<Option<*const Spans<'static>>> = const { Cell::new(None) };
-		/// Whether spans are written as none, for a key that an edit moving them keeps.
-		static BLANK: Cell<bool> = const { Cell::new(false) };
-	}
-
-	/// Run `f` with every span written as none, as a dummy span is.
-	pub(crate) fn blank<R>(f: impl FnOnce() -> R) -> R {
-		let previous = BLANK.replace(true);
-		let result = f();
-		BLANK.set(previous);
-		result
-	}
-
-	/// Run `f` with spans read and written through `spans`.
-	pub(crate) fn with<R>(spans: &Spans<'_>, f: impl FnOnce() -> R) -> R {
-		let previous = CONTEXT.replace(Some((spans as *const Spans<'_>).cast()));
-		let result = f();
-		CONTEXT.set(previous);
-		result
-	}
-
-	fn context<R>(f: impl FnOnce(&Spans<'_>) -> R) -> R {
-		let spans = CONTEXT
-			.get()
-			.expect("a span is read or written only within `span::with`");
-		// SAFETY: `with` sets it to a reference that outlives `f`'s run, then restores it.
-		f(unsafe { &*spans })
-	}
-
-	/// A span's file, relative to the root at its index if it is in one, with `/` between
-	/// its components whatever the host, else absolute; its offsets; and the file's length,
-	/// which tells a file changed since, or checked out with other line endings.
-	#[derive(Serialize, Deserialize)]
-	struct Located {
-		root: Option<usize>,
-		file: PathBuf,
-		lo: u32,
-		hi: u32,
-		len: u32,
-	}
-
-	/// `path` relative to the first of the roots it is in, by either spelling of it.
-	fn relative(path: &Path, spans: &Spans<'_>) -> Option<(usize, PathBuf)> {
-		let roots = spans.roots.iter().zip(&spans.resolved);
-		roots.enumerate().find_map(|(i, (root, resolved))| {
-			let rest = path.strip_prefix(root).or_else(|_| path.strip_prefix(resolved)).ok()?;
-			let parts: Option<Vec<&str>> = rest.components().map(|c| c.as_os_str().to_str()).collect();
-			Some((i, PathBuf::from(parts?.join("/"))))
-		})
-	}
-
-	/// Where `real` is on this host, absolute: its local path, against the working directory
-	/// if relative, or for a file from another crate's metadata, which keeps only the remapped
-	/// name, that name with mbx's workspace placeholder put back as the root it stands for.
-	fn local(real: &RealFileName, spans: &Spans<'_>) -> Option<PathBuf> {
-		let Some(path) = real.local_path() else {
-			// Absolute, as a relative name stays one when only the working directory remaps.
-			let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
-			return spans.mbx_path(remapped);
-		};
-		match spans.source_map.working_dir().local_path() {
-			Some(dir) if path.is_relative() => Some(dir.join(path)),
-			_ => Some(path.to_path_buf()),
-		}
-	}
-
-	pub(crate) fn serialize<S: Serializer>(span: &Span, s: S) -> Result<S::Ok, S::Error> {
-		if BLANK.get() {
-			return None::<Located>.serialize(s);
-		}
-		let located = context(|spans| {
-			// A staged span whose file was not on this host as it was: no file names it.
-			if span.is_dummy() {
-				return None;
-			}
-			let span = span.source_callsite();
-			let file = spans.source_map.lookup_source_file(span.lo());
-			let FileName::Real(real) = &file.name else {
-				return None;
-			};
-			let path = local(real, spans)?;
-			let (root, path) = match relative(&path, spans) {
-				Some((root, path)) => (Some(root), path),
-				None => (None, path),
-			};
-			Some(Located {
-				root,
-				file: path,
-				lo: (span.lo() - file.start_pos).0,
-				hi: (span.hi() - file.start_pos).0,
-				len: (file.end_position() - file.start_pos).0,
-			})
-		});
-		located.serialize(s)
-	}
-
-	pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Span, D::Error> {
-		let Some(located) = Option::<Located>::deserialize(d)? else {
-			return Ok(DUMMY_SP);
-		};
-		Ok(context(|spans| {
-			// One under the working directory loads by its path from there, as cargo names a
-			// workspace crate's files to rustc, so a diagnostic names it as rustc's own do.
-			let dir = spans.source_map.working_dir().local_path();
-			let under_dir = |path: &Path| Some(dir.and_then(|dir| path.strip_prefix(dir).ok())?.to_path_buf());
-			let path = match located.root {
-				Some(root) => match (spans.roots.get(root), spans.resolved.get(root)) {
-					(Some(root), Some(resolved)) => {
-						let path = root.join(&located.file);
-						under_dir(&path)
-							.or_else(|| under_dir(&resolved.join(&located.file)))
-							.unwrap_or(path)
-					}
-					_ => return DUMMY_SP,
-				},
-				None => under_dir(&located.file).unwrap_or(located.file),
-			};
-			match spans.load(path) {
-				Some(file) if (file.end_position() - file.start_pos).0 == located.len && located.hi <= located.len => {
-					Span::with_root_ctxt(
-						file.start_pos + BytePos(located.lo),
-						file.start_pos + BytePos(located.hi),
-					)
-				}
-				// Its file is not on this host, or not as it was.
-				_ => DUMMY_SP,
-			}
-		}))
-	}
-}
-
 /// The path a target's API is staged at in `dir`.
-pub(crate) fn staged(dir: &Path, target: &str) -> PathBuf {
+pub fn staged(dir: &Path, target: &str) -> PathBuf {
 	dir.join(format!("{target}.json"))
 }
 
@@ -1065,34 +778,10 @@ pub(crate) fn staged(dir: &Path, target: &str) -> PathBuf {
 mod tests {
 	use std::collections::BTreeMap;
 
-	use rustc_span::DUMMY_SP;
+	use crate::span::SourceSpan;
 
 	use super::{On, cycle, linked, order_crates};
 	use crate::ir::{Access, Api, Enum, Field, Function, Home, Read, Traits, Type, Variant};
-
-	/// A staged span's file loads relative to the working directory, whose path's last
-	/// parent is empty, as well as absolute, and not from another host's checkout.
-	#[test]
-	fn spans_load_files_on_this_host() {
-		use std::path::PathBuf;
-		use std::sync::Arc;
-
-		use rustc_span::source_map::{FilePathMapping, SourceMap};
-
-		use super::span::Spans;
-
-		rustc_span::create_default_session_globals_then(|| {
-			let map = SourceMap::new(FilePathMapping::empty());
-			let spans = Spans::new(&map, &[]);
-			let load = |path: &str| spans.load(PathBuf::from(path));
-			let own = load("src/merge.rs").unwrap();
-			assert!(own.end_position() > own.start_pos);
-			assert!(load(concat!(env!("CARGO_MANIFEST_DIR"), "/src/merge.rs")).is_some());
-			assert!(load("/rust2-ffi-elsewhere/src/lib.rs").is_none());
-			// Twice, the second from what the first found.
-			assert!(Arc::ptr_eq(&load("src/merge.rs").unwrap(), &own));
-		});
-	}
 
 	/// Docs keep the target's whose links resolve more, as one lacking an item does not.
 	#[test]
@@ -1110,9 +799,9 @@ mod tests {
 		// `b`, which `a` also names, is placed.
 		let crates = ["a", "b", "c"].map(String::from);
 		let before = [
-			BTreeMap::from([(1, (On(1), DUMMY_SP)), (2, (On(1), DUMMY_SP))]),
+			BTreeMap::from([(1, (On(1), SourceSpan::DUMMY)), (2, (On(1), SourceSpan::DUMMY))]),
 			BTreeMap::new(),
-			BTreeMap::from([(0, (On(2), DUMMY_SP))]),
+			BTreeMap::from([(0, (On(2), SourceSpan::DUMMY))]),
 		];
 		let cycle = cycle(&crates, &before, &[false, true, false]);
 		assert_eq!(cycle.crates, ["a", "c"]);
@@ -1131,7 +820,7 @@ mod tests {
 			},
 			shown: vec![krate.into()],
 			args: Vec::new(),
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			on: On(on),
 			docs: String::new(),
 			deprecated: None,
@@ -1183,7 +872,7 @@ mod tests {
 			constants: vec![crate::ir::Constant {
 				path: ["f", "kio", "N"].map(String::from).to_vec(),
 				home: Home::default(),
-				span: DUMMY_SP,
+				span: SourceSpan::DUMMY,
 				on: On::ALL,
 				docs: String::new(),
 				deprecated: None,
@@ -1214,7 +903,7 @@ mod tests {
 		let getter = |read: Read, unfrozen: bool| Function {
 			path: ["f", "Regs", "n"].map(String::from).to_vec(),
 			shown: ["f", "Regs", "n"].map(String::from).to_vec(),
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			on: On::ALL,
 			docs: String::new(),
 			deprecated: None,
@@ -1251,7 +940,7 @@ mod tests {
 				home: Home::default(),
 				shown: path,
 				args: Vec::new(),
-				span: DUMMY_SP,
+				span: SourceSpan::DUMMY,
 				on: On::ALL,
 				docs: String::new(),
 				deprecated: None,

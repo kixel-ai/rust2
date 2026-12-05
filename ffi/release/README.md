@@ -450,17 +450,19 @@ each language, published once by rust2, so two exports in one program share it: 
   instead: its major version is the ABI, as Go's semantic import versioning bounds a
   requirement by its major alone. `package.py std --check`, which
   `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
-  declares, one older than the base's, and, at the base's version, which may already be
-  published, a package other than the one the base's own builder writes: a change to what a
-  package ships, its files, licenses, or metadata, needs its next patch, and a published
-  version never changes. A package's public names are part of the ABI, as is what each
+  declares, one older than the base's, and, at the base's version once its registry or its
+  tag holds it (`package.py`'s `std_released`), a package other than the one the base's own
+  builder writes: a change to what a released package ships, its files, licenses, or
+  metadata, needs its next patch, and a published version never changes. An unreleased
+  version changes freely. A package's public names are part of the ABI, as is what each
   export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
   line.
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
-  environment, publishes each language's package whenever main holds a version of it not yet
-  released, with `package.py std`, which writes each package from the checkout's runtime. A
+  environment, cuts a release when a maintainer dispatches it on main, never on a merge: it
+  publishes each language's package if main holds a version of it not yet released, with
+  `package.py std`, which writes each package from the checkout's runtime. A
   language's package goes where its exports' packages are found, but Go's: an export's Go
   modules are on a proxy its caller runs, while the std module is this public repository's
   directory [`ffi/runtime/go/std`](../runtime/go/std/std.go), tagged, which Go's module mirror
@@ -480,11 +482,12 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version, which Gradle's
   module metadata makes strict, so two exports on different ABIs fail to resolve rather than
-  at run time. That version merged
-  to main before any release could pin that checkout, and it has every helper the export's
-  binding uses. A tagged build checks that rust2 has released a version in that range
+  at run time. A tagged build checks that rust2 has released a version in that range
   (`package.py std --published`, and `--central-published` for the Kotlin package beside the
-  Maven repository), since its publish may still be queued, or have failed. Go's
+  Maven repository), since main may hold a version no std release has published yet. It checks
+  the version, not its contents, and main may change an unreleased version until a release
+  publishes it, so a release pins a rust2 commit whose std versions a std release published as
+  that commit holds them. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
@@ -515,9 +518,10 @@ compiles it:
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
   build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `std --check`
-  compares that record with the base's, and on one ABI's line type-checks each use of the
-  base's declarations against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed
-  export or an incompatible signature needs the next ABI.
+  compares that record with the base's, refusing a change under a version npm holds, and
+  type-checks each use of the declarations of the newest version npm holds on the ABI's line
+  against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible
+  signature needs the next ABI, while one no release holds yet may still change.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no

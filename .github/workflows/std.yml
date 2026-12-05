@@ -1,26 +1,22 @@
 name: rust2-std
 
-# Publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to crates.io
-# whenever main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each
-# language's std package whenever main holds a version of it not yet released, which every
-# export's package of the language requires at least (ffi/release/README.md, "std packages").
-# Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
+# Cuts a std release when a maintainer dispatches it on main, never on a merge, so main can
+# gather changes, a new ABI's breaking ones among them, under versions not yet released: it
+# publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to crates.io if
+# main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each language's
+# std package if main holds a version of it not yet released, which every export's package of
+# the language requires at least (ffi/release/README.md, "std packages"). Each package's
+# version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
 # nuget.org for the C# package, npm for the web package, and PyPI for the Python one trust this
 # workflow in the `release` environment, which only main may deploy to, as the trusted
 # publisher, so no token is stored; Maven Central, which has no trusted publishing, takes the
 # environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io holds with
-# other contents, and a change to abi.txt within one ABI number; `just ci` runs it too, so main
-# never holds such a version, and `package.py std --check` does the same for each package's
-# files. A package job skips a version already published. If publishing fails, re-run the failed
-# jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
+# other contents, and a change to abi.txt within an ABI number crates.io holds; `just ci` runs it
+# too, so main never holds such a version, and `package.py std --check` refuses a change to a
+# package's files under a version its registry, or its tag, already holds. A package job skips
+# a version already published. If publishing fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
 # the release identity, so no build script or proc macro can mint it.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ffi/runtime/std/**
-      - ffi/runtime/go/std/**
-      - ffi/release/std.json
   workflow_dispatch:
 
 permissions:

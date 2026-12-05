@@ -6,9 +6,11 @@ mod bump;
 mod detect;
 mod external;
 mod git;
+mod github;
 mod index;
 mod plan;
 mod publish;
+mod run;
 mod rustdoc;
 mod solve;
 mod workspace;
@@ -21,16 +23,22 @@ use anyhow::{Context, Result, bail};
 const USAGE: &str = "usage: rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
+       rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 
 plan     plan each publishable crate's next version from its changes since its latest crates.io release
 bump     apply the plan to the manifests and Cargo.lock, run post-bump, and package each crate to publish
 publish  upload, tag, and release each crate of the release commit not yet released, in dependency order
+run      on the release branch: publish each trusted batch not yet released, then push and publish a
+         patch-only release, or open the Release PR a breaking or first release needs
 
   --json                print the plan as JSON
   --manifest-path PATH  the workspace's Cargo.toml (default: the one around the current directory)
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
   --commit REV          the release commit to publish (default: HEAD)
   --notes FILE          text each new GitHub Release opens with, before GitHub's generated notes
+  --bot LOGIN           the release GitHub App's bot account, such as my-release[bot], which commits
+                        and opens release PRs, and whose release commits alone are trusted
+  --dry-run             plan, bump, and commit in a scratch worktree, but push, open, and publish nothing
   NAME@VERSION          a recorded batch to publish, each member's version at the commit (default:
                         each crate at the commit not yet released from it)";
 
@@ -50,7 +58,7 @@ fn main() -> ExitCode {
 fn run(args: Vec<String>) -> Result<()> {
 	let mut args = args.into_iter();
 	let command = match args.next().as_deref() {
-		Some(command @ ("plan" | "bump" | "publish")) => command.to_string(),
+		Some(command @ ("plan" | "bump" | "publish" | "run")) => command.to_string(),
 		Some("-h" | "--help") => {
 			println!("{USAGE}");
 			return Ok(());
@@ -59,9 +67,12 @@ fn run(args: Vec<String>) -> Result<()> {
 	};
 	let (mut json, mut manifest, mut index) = (false, None, index::CRATES_IO.to_string());
 	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
+	let (mut bot, mut dry_run) = (None, false);
 	while let Some(arg) = args.next() {
 		match (command.as_str(), arg.as_str()) {
-			("plan" | "bump", "--json") => json = true,
+			("plan" | "bump" | "run", "--json") => json = true,
+			("run", "--bot") => bot = Some(args.next().context("--bot takes a login")?),
+			("run", "--dry-run") => dry_run = true,
 			(_, "--manifest-path") => {
 				manifest = Some(PathBuf::from(args.next().context("--manifest-path takes a path")?))
 			}
@@ -72,7 +83,21 @@ fn run(args: Vec<String>) -> Result<()> {
 			(_, other) => bail!("unknown argument {other} to {command}\n{USAGE}"),
 		}
 	}
-	let index = index::Index::new(&index)?;
+	let location = index;
+	let index = index::Index::new(&location)?;
+	if command == "run" {
+		let plan = run::run(&run::Options {
+			manifest: manifest.as_deref(),
+			index: &index,
+			index_location: &location,
+			bot: &bot.context("run needs --bot LOGIN")?,
+			dry_run,
+		})?;
+		if json {
+			println!("{}", plan.trim_end());
+		}
+		return Ok(());
+	}
 	let plan = match command.as_str() {
 		"plan" => plan::plan(manifest.as_deref(), &index)?,
 		"bump" => bump::bump(manifest.as_deref(), &index)?,

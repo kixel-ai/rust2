@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hasher;
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::gate::{Gate, Lang};
@@ -377,10 +377,7 @@ impl Header<'_> {
 				self.line(format!("bool {}(const {name} *self);", abi::join(&name, "borrowed")));
 			}
 			let t = object.traits;
-			let status = match abi.traits_status(i) {
-				true => ", std_status *status".to_string(),
-				false => String::new(),
-			};
+			let status = ", std_status *status";
 			if t.clone {
 				let clone = self.member(&ty, "Clone", &name, "clone");
 				self.line(format!("{upper}_MUST_USE {name} *{clone}(const {name} *self{status});"));
