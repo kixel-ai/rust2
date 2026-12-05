@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use super::ir::{Access, Api, Collection, Family, Int, Mutability, Receiver, Type};
+use super::ir::{Access, Api, Collection, Family, Int, Mutability, Order, Receiver, Type};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Op, Owner, Pat, Piece, Spec, Step, Transcript, bound, unref};
 
 const LANGUAGE: &str = "Swift";
@@ -108,8 +108,8 @@ func _fails<T: ~Copyable, E: Swift.Error>(_: E.Type, _ body: () throws -> T) -> 
 	}
 }
 
-/// Rust's `Ord` of two values, through their `<`, which agrees with it and throws where a
-/// check of a handle can fail, so a type without `Comparable` orders too.
+/// Rust's `Ord` of two values, through their `<`, which agrees with it, so a noncopyable
+/// type, which Swift conforms to no `Comparable` yet, orders too.
 func _cmp<T: ~Copyable>(
 	_ a: borrowing T, _ b: borrowing T, _ lt: (borrowing T, borrowing T) throws -> Swift.Bool
 ) rethrows -> Swift.Int8 {
@@ -208,7 +208,8 @@ impl Model {
 		written || reader || lent
 	}
 
-	/// Whether the std traits of `ty` throw: it holds a handle, whose check may fail.
+	/// Whether the std trait members of `ty` no Swift protocol requires throw: it holds a
+	/// handle, whose check may fail.
 	fn traits_throw(&self, api: &Api, ty: &Type) -> bool {
 		let mut handles = Vec::new();
 		api.handles(ty, &mut handles, &mut Vec::new());
@@ -817,7 +818,6 @@ impl Emitter<'_> {
 				format!("{}.{}()", postfix(v), self.t.name(LANGUAGE, id))
 			}
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => {
-				self.threw |= self.model.traits_throw(&self.t.api, ty);
 				format!("{}.{}", postfix(v), self.t.member(LANGUAGE, ty, "Display"))
 			}
 			ty => panic!("Display of {ty:?}"),
@@ -872,7 +872,6 @@ impl Emitter<'_> {
 				format!("_bound{}({v})", int_name(*int))
 			}
 			ty @ (Type::Record(_) | Type::Enum(_) | Type::Object(_)) => {
-				self.threw |= self.model.traits_throw(&self.t.api, ty);
 				format!("{}.{}", postfix(v), self.t.member(LANGUAGE, ty, "Debug"))
 			}
 			ty => panic!("Debug of {ty:?}"),
@@ -1092,9 +1091,11 @@ impl Emitter<'_> {
 			Kind::IsSome(inner) => format!("({} != nil)", self.expr(inner, out)),
 			Kind::IsNone(inner) => format!("({} == nil)", self.expr(inner, out)),
 			Kind::Binary(op, a, b) => {
-				if matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Cmp) {
+				// `==` and a total order's operators are protocol requirements, which trap
+				// instead; a partial order's throw.
+				if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge) {
 					let ty = unref(&a.ty).base();
-					if matches!(ty, Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
+					if self.t.api.traits(ty).is_some_and(|t| t.ord == Order::Partial) {
 						self.threw |= self.model.traits_throw(&self.t.api, ty);
 					}
 				}

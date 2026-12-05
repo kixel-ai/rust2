@@ -258,8 +258,8 @@ item that target compiles works exactly, and no other does:
   `CheckError` thrown in Swift, an error matching `errors.ErrUnsupported` returned in Go,
   and `UnsupportedError` in Dart. C and C++ abort with the message. A type's std traits
   are its methods here, and its `Default` a constructor, except where the language's own
-  protocol cannot fail: Swift traps in a `description`, `debugDescription`, or `==` that
-  does not throw, and Go's `String` and `GoString` return the error's text.
+  protocol cannot fail: Swift traps in a member a protocol requires, such as `description`
+  or `==`, and Go's `String` and `GoString` return the error's text.
 - So does a variant only some targets have, when a value holding it crosses into a target
   without it, except that Swift traps and Go panics, as a value's conversion there returns
   no error. A record's fields cross whole, so one whose fields differ between targets is
@@ -1288,10 +1288,10 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per
   function; `Option<&mut T>` is `inout T?`. `Clone` is `clone()`, and `PartialEq` is `==`, which Swift 6.4 makes
-  `Equatable` unless it throws, as below, and `Hashable` with `Hash`, whose `hash(into:)`
-  combines Rust's hash; `PartialOrd` is `<`, `<=`, `>`, and `>=`, through Rust's
-  `partial_cmp`, and with `Ord` makes it `Comparable` unless it throws; `Display` is `description` and `Debug`
-  `debugDescription`, which Swift conforms no noncopyable type to yet. A `Copy` object,
+  `Equatable`, and `Hashable` with `Hash`, whose `hash(into:)` combines Rust's hash;
+  `PartialOrd` is `<`, `<=`, `>`, and `>=`, through Rust's `partial_cmp`, and with `Ord`
+  makes it `Comparable`; `Display` is `description` and `Debug` `debugDescription`, which
+  Swift conforms no noncopyable type to yet. A `Copy` object,
   which Rust copies where it takes one by value, and an object thrown as an error, which
   `Swift.Error` requires be copyable, are final classes instead, whose handle a call
   holds until it returns, and moving its value out closes it, after which a call throws. A
@@ -1313,16 +1313,17 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   or held in any value it takes, `throws`, whatever else borrows the object, and a
   field read stays a property whose getter throws, except one of a noncopyable value,
   whose getter Swift cannot let throw, which is a method, `firstGet()`. Of an object, or
-  a record or enum holding one, `description` and `debugDescription`
-  are getters that throw, and `clone()`, `==`, and `hash(into:)` throw, so it conforms to
-  none of `CustomStringConvertible`, `CustomDebugStringConvertible`, `Equatable`, and
-  `Hashable`, whose
-  requirements cannot throw. A closed class anywhere in a call's arguments throws too. A
-  copy a closure returns, which has no caller to throw to, traps instead.
+  a record or enum holding one, `clone()` and a partial order's `<` and its kin throw too,
+  but `description`, `debugDescription`, `==`, `hash(into:)`, and a total order's `<` and
+  its kin, which `CustomStringConvertible`, `CustomDebugStringConvertible`, `Equatable`,
+  `Hashable`, and `Comparable` require and cannot let throw, trap on a failed check, as
+  C++'s abort, so every such type keeps those protocols whatever else is exported. A closed
+  class anywhere in a call's arguments throws too. A copy a closure returns, which has no
+  caller to throw to, traps instead.
 - **Records** are structs and **enums** Swift enums, with a variant's data as associated
   values, all `Sendable`. `PartialEq` is `==`, through Rust's, and `Hash` `hash(into:)`,
   making it `Hashable`; `Display` is `description`,
-  `Debug` `debugDescription`, each throwing as an object's does when it holds one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
+  `Debug` `debugDescription`, each trapping as an object's does when it holds one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
   struct, with no public initializer, so only Rust makes one; a `&mut self` method is
   `mutating`, and assigns `self` what Rust wrote back.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices

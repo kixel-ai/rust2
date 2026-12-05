@@ -3180,6 +3180,7 @@ fn api_swift() {
 	}
 	for (program, case, message) in [
 		(&exe, "outlived", OUTLIVED),
+		(&exe, "witness", "api_Refusal_to_string: Refusal is closed"),
 		(
 			&targets,
 			"variant",
@@ -3190,6 +3191,8 @@ fn api_swift() {
 			"plain variant",
 			"api_Family.Wasm: it is not on this library's target",
 		),
+		(&targets, "debug", "api_Booth_debug: it is not on this library's target"),
+		(&targets, "eq", "api_Booth_eq: it is not on this library's target"),
 	] {
 		let output = Command::new(program).arg(case).output().unwrap();
 		failed(&output, &format!("Swift {case}"));

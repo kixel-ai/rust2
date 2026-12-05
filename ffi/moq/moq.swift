@@ -141,9 +141,9 @@ func block<T: ~Copyable>(_ body: @escaping @Sendable () async throws -> T) throw
 }
 
 /// Whether `path` is `other`: `==` takes a `Path`, which an optional one holds.
-func same(_ path: borrowing Path?, _ other: borrowing Path) throws -> Bool {
+func same(_ path: borrowing Path?, _ other: borrowing Path) -> Bool {
 	switch path {
-	case .some(let path): return try path == other
+	case .some(let path): return path == other
 	case .none: return false
 	}
 }
@@ -259,7 +259,7 @@ func script() throws {
 		try Bytes("late".utf8).withSpan { try writer.writeFrame(FrameFrame.new(at, $0)) }
 		expect(false, "a timed frame on an untimed track is an error")
 	} catch let e as Moq.Error {
-		expect(try e.description == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
+		expect("\(e)" == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
 	}
 	expect(try at.asSecs() == 1, "a copied timestamp stays usable")
 
@@ -286,7 +286,7 @@ func script() throws {
 		_ = try driver.poll(clockNow(), waiter)
 		expect(false, "a driver whose origin is gone finishes")
 	} catch let e as Moq.Error {
-		expect(try e.description == "closed", "a finished driver's error is Rust's")
+		expect("\(e)" == "closed", "a finished driver's error is Rust's")
 	}
 
 	// moq-mux reads an OpusHead into hang's catalog config: 44.1 kHz in, stereo, which the
@@ -374,7 +374,7 @@ func script() throws {
 		try hang.set("json", Json.parse("1"))
 		expect(false, "a reserved section is an error")
 	} catch let e as HangError {
-		expect(try! e.description == "reserved catalog section: json", "a reserved section is hang's error")
+		expect("\(e)" == "reserved catalog section: json", "a reserved section is hang's error")
 	}
 
 	// moq-tokio's terminal connect errors, which moq-net's `Error` shares no names with.
@@ -398,8 +398,8 @@ func script() throws {
 	let url = try connect.urlGet()!
 	let versions = Versions.default()
 	let dialed = try Client.new().withUrl(url.clone()).url()!
-	expect(try dialed == url, "a client keeps its URL")
-	expect(try dialed.description == "https://relay.example:4443/demo", "a URL prints as Rust's")
+	expect(dialed == url, "a client keeps its URL")
+	expect(dialed.description == "https://relay.example:4443/demo", "a URL prints as Rust's")
 	// A `Vec<String>`, as an array.
 	expect(!ALPNS.isEmpty, "a constant slice crosses as an array")
 	let alpns = try versions.alpns()

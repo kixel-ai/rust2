@@ -943,8 +943,8 @@ impl<'a> Gen<'a> {
 		let name = self.sw(ty);
 		let object = matches!(ty, Type::Object(_));
 		let unique = self.unique(ty);
-		// One holding a handle throws, as a check of it may fail, so conforms to no protocol
-		// of these, whose requirements cannot throw.
+		// One holding a handle checks it, which may fail: its members throw, but those a
+		// protocol requires, which cannot, trap.
 		let status = self.abi.value_status(ty);
 		// The statements lowering a value receiver for the function `what`, which on a target
 		// the type is not on throws where it can.
@@ -1027,9 +1027,13 @@ impl<'a> Gen<'a> {
 			true => "borrowing ",
 			false => "",
 		};
-		// A property's body, in a getter that throws if the call can.
-		let getter = |body: String| match status {
-			true => format!("get throws {{\n\t\t\t{}\n\t\t}}", body.replace("\n\t\t", "\n\t\t\t")),
+		// A protocol requirement's body, which cannot throw, so a failed check traps, as
+		// C++'s aborts.
+		let trap = |body: String| match status {
+			true => format!(
+				"do {{\n\t\t\t{}\n\t\t}} catch {{\n\t\t\tSwift.fatalError(\"\\(error)\")\n\t\t}}",
+				body.replace("\n\t\t", "\n\t\t\t")
+			),
 			false => body,
 		};
 		let text = |r: &str| format!("Native.string({r})");
@@ -1037,24 +1041,20 @@ impl<'a> Gen<'a> {
 		let mut named = Vec::new();
 		if t.display {
 			named.push(("Display", "description"));
-			if !status {
-				protocols.push("CustomStringConvertible");
-			}
+			protocols.push("CustomStringConvertible");
 			members.push("description".to_string());
 			body.push(format!(
 				"\tpublic var description: Swift.String {{\n\t\t{}\n\t}}\n",
-				getter(unary("to_string", &text))
+				trap(unary("to_string", &text))
 			));
 		}
 		if t.debug {
 			named.push(("Debug", "debugDescription"));
-			if !status {
-				protocols.push("CustomDebugStringConvertible");
-			}
+			protocols.push("CustomDebugStringConvertible");
 			members.push("debugDescription".to_string());
 			body.push(format!(
 				"\t/// Rust's `Debug` form.\n\tpublic var debugDescription: Swift.String {{\n\t\t{}\n\t}}\n",
-				getter(unary("debug", &text))
+				trap(unary("debug", &text))
 			));
 		}
 		if object && t.clone {
@@ -1068,23 +1068,22 @@ impl<'a> Gen<'a> {
 		}
 		if t.eq {
 			// `Hash` agrees with `PartialEq`, so a type with both hashes as Rust does.
-			if !status {
-				protocols.push(match t.hash {
-					true => "Hashable",
-					false => "Equatable",
-				});
-			}
+			protocols.push(match t.hash {
+				true => "Hashable",
+				false => "Equatable",
+			});
 			let same = |r: &str| r.to_string();
-			let compare = binary("eq", &same);
+			let compare = trap(binary("eq", &same));
 			body.push(format!(
-				"\tpublic static func == (a: {borrowing}{name}, b: {borrowing}{name}){throws} -> Swift.Bool {{\n\t\t{compare}\n\t}}\n"
+				"\tpublic static func == (a: {borrowing}{name}, b: {borrowing}{name}) -> Swift.Bool {{\n\t\t{compare}\n\t}}\n"
 			));
 		}
 		// `<` and its kin through Rust's `partial_cmp`, as Rust's are: -1, 0, 1, or 2 when
 		// unordered, which none of them is. A total order is `Comparable`, whose other
-		// operators these replace.
+		// operators these replace, and which trap; a partial order's, no protocol's, throw.
 		if t.ord != Order::None {
-			if t.ord == Order::Total && !status {
+			let total = t.ord == Order::Total;
+			if total {
 				protocols.push("Comparable");
 			}
 			let ordering = |r: &str| r.to_string();
@@ -1092,9 +1091,10 @@ impl<'a> Gen<'a> {
 				"\t/// Rust's `partial_cmp`: -1, 0, 1, or 2 when unordered.\n\tstatic func _partialCmp(_ a: {borrowing}{name}, _ b: {borrowing}{name}){throws} -> Swift.Int8 {{\n\t\t{}\n\t}}\n",
 				binary("partial_cmp", &ordering)
 			));
-			let try_ = match status {
-				true => "try ",
-				false => "",
+			let (try_, throws) = match (status, total) {
+				(false, _) => ("", ""),
+				(true, true) => ("try! ", ""),
+				(true, false) => ("try ", " throws"),
 			};
 			for (op, test) in [
 				("<", "c_ == -1"),
@@ -1112,8 +1112,8 @@ impl<'a> Gen<'a> {
 			members.push("hash(into:)".to_string());
 			let combine = |r: &str| format!("hasher.combine({r})");
 			body.push(format!(
-				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher){throws} {{\n\t\t{}\n\t}}\n",
-				unary("hash", &combine)
+				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\t{}\n\t}}\n",
+				trap(unary("hash", &combine))
 			));
 		}
 		if t.default {
