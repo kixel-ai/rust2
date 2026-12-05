@@ -606,7 +606,7 @@ impl<'c, 'tcx> Flow<'c, 'tcx> {
 		};
 		let derived = resolve(eq)
 			.and_then(|f| tcx.impl_of_assoc(f))
-			.is_some_and(|imp| tcx.is_automatically_derived(imp));
+			.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp));
 		// A derived impl leaves `ne` to the trait's, which negates `eq`.
 		if !derived || (def == ne && resolve(ne) != Some(ne)) {
 			return Vec::new();

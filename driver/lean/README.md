@@ -83,7 +83,7 @@ A predicate the precondition names is `@[simp]`, so `rust_arith` sees through it
 
 ## Comparisons
 
-The kio, moq, and fixture comparisons below each run in `just ci`, and so in the merge queue, whenever a diff touches `driver/lean/`; a diff elsewhere, such as the driver's front end, the toolchain, or the flake, reaches them only in the nightly's `just gate`, so it never pays for the Lean shell.
+The kio, moq, and fixture comparisons below each run in `just ci`, and so in the merge queue, whenever a diff touches `driver/lean/`; a diff elsewhere, such as the driver's front end, the toolchain, or the flake, reaches them only in the nightly's gate job (`sh/dispatch.sh ci --only=go,lean`), so it never pays for the Lean shell.
 
 ## kio comparison
 
@@ -93,8 +93,7 @@ The kio, moq, and fixture comparisons below each run in `just ci`, and so in the
 - [compare/Ranked.lean](compare/Ranked.lean) proves kio's `options_rank_below` on it, with the statement kio's Aeneas proof uses, by a triple per helper and loop that `rust_spec` proves. It is checked with warnings as errors, so a `sorry` fails, and pins the axioms the theorem rests on to Lean's `propext`, `Classical.choice`, and `Quot.sound`, so an `axiom` declared anywhere it reaches fails too.
 - [compare/lean_diff.rs](compare/lean_diff.rs) records native Rust's outcomes on every reachable state of kio's seven `SendCredit` configs, sampled, and on random relays and events, panics and their messages included. [compare/Diff.lean](compare/Diff.lean) replays them on the translation and fails on any difference.
 
-[compare/verus-kio.sh](compare/verus-kio.sh) proves two lemmas with Verus on the same machines' Rust, with no extraction step, at kio `8013885`, whose `lab/pure-machine` is identical: `just driver verus-kio`, which enters kio's own `.#verus` shell (Linux only).
-[compare/verus.patch](compare/verus.patch) writes the specs and proofs in Verus's attribute syntax, as kio's `src/log.rs` does, so the files stay plain Rust, which kio's tests and rust2-lean still build; only the `verify/` package it adds depends on `vstd`.
+The Verus column proves two lemmas on the same machines' Rust at kio `8013885`, whose `lab/pure-machine` is identical, with no extraction step, in Verus's attribute syntax so the files stay plain Rust; [#1095](https://github.com/kixel-ai/rust2/pull/1095) holds the patch and its script.
 
 - `WithinCredit`: `Session::step`, from any session that is well formed, within its credit, and has `arrivals` and `opened` below `u8::MAX`, either is refused or keeps both properties, with no panic or overflow, for every `S <= 255` and `G <= 16`. This is kio's Kani harness `keeps_invariant`, generalized from `Session<2, 3>`. The bounds are the machine's own: `poll` and `taken` shift a `u16` by a group's index, and `placed` counts in a `u8`.
 - `options_rank_below`, with [compare/Ranked.lean](compare/Ranked.lean)'s statement: under `Numbered` and `Routed`, `mine` and `options` return without a panic, and every warm copy among the choices ranks below `mine`.

@@ -44,13 +44,9 @@ jobs:
       # runner's store serves every group without a cache key of ours, and each
       # group warms it for the next. The host's ci-runners.nix supplies the
       # store's environment and job-boundary GC.
-      # 1.31.0 is the floor: 1.28.0 prints no real paths for files in a build
-      # script's OUT_DIR (jdx/mr-boxington#896); 1.30 bypasses every target crate
-      # the ffi export checks, whose -Zalways-encode-mir, -Zmir-opt-level, and
-      # -Zinline-mir it did not model (jdx/mr-boxington#1003); and before 1.31.0
-      # target seeding recreated a donor's nested target directory, such as
-      # target/rust2-ffi, without the CACHEDIR.TAG `cargo clean --target-dir`
-      # needs (jdx/mr-boxington#993).
+      # 1.31.0 is the floor: older versions mishandle build-script outputs, the ffi
+      # export's MIR flags, and nested target directories (jdx/mr-boxington#896,
+      # jdx/mr-boxington#1003, jdx/mr-boxington#993).
       - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         id: mbx
         with:

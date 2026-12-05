@@ -872,6 +872,30 @@ int futures() {
 		check(got == 7, "a wake during the poll polls again");
 	}
 
+	// A future whose error is an object: pending, then the handle its poll wrote, whose kind
+	// reads where it was caught and which Rust then takes back by value.
+	{
+		api::waker waker([]() {});
+		api::found_later_future found = api::found_later(4);
+		check(!found.poll(waker), "a fallible future pends");
+		auto ok = found.poll(waker);
+		while (!ok) {
+			ok = found.poll(waker);
+		}
+		check(*ok && ok->value() == 8, "a fallible future returns Ok");
+		api::found_later_future missing = api::found_later(0);
+		check(!missing.poll(waker), "a future failing with an object pends");
+		auto failed = missing.poll(waker);
+		while (!failed) {
+			failed = missing.poll(waker);
+		}
+		check(!*failed, "a future fails with an object");
+		api::IoError error = std::move(failed->error());
+		check(error.kind() == api::attempt_io(0, "", false).error().kind() && error.kind().debug().str() == "NotFound",
+			"a future's object error reads its kind");
+		check(api::failure_kind(std::move(error)).str() == "NotFound", "a future's object error goes back to Rust");
+	}
+
 	// A value that is not Send stays on the thread that made it, whose executor polls its
 	// futures; destroyed on another thread, it drops on its own, posted to the executor of
 	// its thread's latest task, or else at its next call.

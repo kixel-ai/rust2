@@ -63,7 +63,8 @@ its source's URL.
 A `[replace]` from the source it replaces, which no `[patch]` can carry, is an error.
 Beside the C header, `include/<prefix>.hpp` holds the same API in C++, over a header per crate,
 `kotlin/<prefix>.kt` holds it in Kotlin, over JNI functions the crate builds with
-`--features kotlin`, beside `kotlin/FastNative.kt`, an annotation a build may need with it, and
+`--features kotlin`, beside `kotlin/rust2/std/`, the `rust2.std` package's sources it imports
+and `FastNative.kt`, an annotation a build may need with it, and
 `kotlin/<prefix>.pro` the R8 and ProGuard rules keeping what those functions look up by
 name. `python/<prefix>.py` holds it in Python, over a CPython
 extension the crate builds with `--features python`, `swift/<prefix>.swift` holds it in
@@ -661,7 +662,8 @@ ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#
 items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
-in. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
+in, named relative to the export like any other path, so two checkouts write the same
+manifest. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
 its export may build from another checkout.
 
 ## Every binding
@@ -767,10 +769,10 @@ operations carry what the executor needs of its library's threads.
   would contend for; borrowed mutably by no export, through `&mut self`, a `&mut`
   parameter, or a closure lent one; and its clone owns no state that changes behind `&`.
   For that last, what a field reaches through an `Arc`, an `Rc`, or a shared reference,
-  the clone shares, and any other field must clone by a derived `Clone` or std's, with no
+  the clone shares, and any other field must clone by a built-in derived `Clone` or std's, with no
   `Drop` of its own, and hold only such values. So a `Mutex`, `OnceLock`, or atomic it
   owns, even behind a `Box`, keeps copies apart, as does a raw pointer, or a `Clone` or
-  `Drop` written by hand, which may count clones. std's `Clone` of a `Copy` type copies
+  `Drop` written by hand or by another macro, even one marked `#[automatically_derived]`, which may count clones. std's `Clone` of a `Copy` type copies
   it. The one difference: every C++ copy of a shared object is one Rust value, so
   `Arc::strong_count`, `Rc::strong_count`, or a weak count of what it holds counts one for
   all of them, where Rust's clones would count one each. Of moq's types, `path`, `timestamp`, and `url`
@@ -870,11 +872,11 @@ Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field
 `equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
 caller sets ([`Abi::leaf`](src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
-method by its name only from Android 12, and the rules keep each. `FastNative.kt`
+method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK
 below API 34, where it became public. An Android build against SDK 34 or later leaves the
-file out, as android.jar's own class serves, and so does every build after its first of
-two exports in one app, whose two copies D8 refuses as one class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
+file out, as android.jar's own class serves, and a build from source of two exports in one
+app compiles one copy of `rust2/std/`, as D8 refuses a class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
 in as a `ByteArray`, bytes returned as their owner, a block of numbers as its primitive
 array, and anything else encoded into a `ByteArray` as its C struct holds it. A record a
 call takes or returns directly, or in an `Option`, crosses as its scalars, a nested
@@ -941,13 +943,23 @@ the rest cross encoded.
   `toString()`, `Debug` `debug()`, and `Default` a companion's `default()`. An **opaque
   value** is a class with an internal constructor, so only Rust makes one: of no more than
   8 bytes on every target, with no padding, fields of integers, `bool`s, and `char`s alone, nested or not, and a
-  derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
+  built-in derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
   allocates nothing unless Kotlin boxes it, as in a `List` or a nullable; otherwise a class of a `Long` for each 64-bit word of its bytes, which allocates
   nothing where the JIT sees it does not escape, whose `==` is Rust's, and whose `hashCode` is Rust's `Hash`, or 0
   without one, since none Kotlin computes agrees with its `==`. Either is shared by reference, so it never changes: a `&mut
   self` method, a field's setter included, returns the value as the call left it,
   `x = x.add(o)`, and beside Rust's own return, a `Pair`, or each element of its tuple,
   `val (y, n) = x.take()`.
+- **Shared types.** `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values below are the
+  `rust2.std` package's, which every export's file imports, so two exports in one app agree
+  on them: one export takes the `Bytes` another returned. Each export writes its sources
+  under `kotlin/rust2/std/`, and its Maven package requires the published one,
+  `ai.kixel:rust2-std`. `_Native`'s first call registers the native methods a `Bytes` reads
+  Rust's buffer through, alike from every export's library, as each reads through the
+  buffer's owner, and frees a lent one through the library that lent it, whose budget below
+  it counts against. `_Native` refuses to load beside a package of another std ABI, its
+  `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
+  `rust2.std.RuntimeApi` and hidden from Java.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
   into a buffer Rust takes, at a call's top level or in a record; those Rust lends a
@@ -963,8 +975,8 @@ the rest cross encoded.
   a `MediaCodec` input's. Up to 1 KiB are copied, which costs less than the GC's cleanup;
   longer ones stay in Rust's buffer, each read a JNI call that passes the buffer's owner,
   which JNI keeps reachable until the call returns, and are freed once the GC finds no
-  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so at most
-  64 MiB are lent at once, freed or not; past that, longer ones are copied too, and that
+  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so each
+  library lends at most 64 MiB at once, freed or not; past that, longer ones are copied too, and that
   garbage in Kotlin's heap runs the GC, which frees them. On ART, which puts each copy of
   12 KiB or more in its large-object space at several times a lend's cost, Rust asks the
   GC to collect, from a thread of its own, once 32 MiB are lent, and again only after
@@ -1103,7 +1115,7 @@ so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&sel
 `&mut self` method, or a read or write of a `pub` field, of a `Send` object, taking and
 returning only scalars, whose body and each `Deref`'s on the way the export proves, from
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
-`PartialEq` or `Hash` derived, or std's, down to primitives. A leaf waits on no lock and
+`PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
 argument, and `src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
@@ -1417,19 +1429,37 @@ copy it in, as [the release builder](release/README.md) does, without the LLVM b
 names. A crate's package is its name without the prefix and its
 `_`: moq-mux's is `mux`, and serde_json's `serdejson`, but keeps the prefix where its
 strip leaves no leading letter (`moq_2d` is `moq2d`). One that a Go keyword, `C`, `main`,
-the runtime, or an earlier crate's package takes gains a trailing `_`, as a crate `rt` is
-`rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
+the runtime, rust2-std's `std`, or an earlier crate's package takes gains a trailing `_`,
+as a crate `rt` is `rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
 never import each other in one, as Go requires,
 while Rust's modules may, so a package per module could not hold moq. An instance of a
 generic type, or a function naming one, belongs to the last of its own and its arguments'
 crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
-which the export keeps as it is, as a release's names its module path, or else of the
-`go.mod` above `--out`, with the path to `go/`, each as `go mod edit -json` reads it; or else
+which the export keeps as it is, as a release's names its module path, but for one in its
+own form, which it brings to its checkout's rust2-std requirement, and one requiring no
+version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
+above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
+(`go get rust2.kixel.ai/std@v<version>`, as Go's error says), each as `go mod edit -json`
+reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
-replaces with that directory. The export needs `go` on PATH whenever it reads a go.mod
-other than one in its own form, `module <path>` and `go 1.24`.
+replaces with that directory, requiring rust2-std's Go module. The export needs `go` on
+PATH whenever it reads a go.mod other than one in its own form, `module <path>` and
+`go 1.24`, perhaps with a requirement of rust2-std's Go module.
+
+What every export shares, whatever its prefix, is rust2-std's package `std`, the pure-Go
+module [`rust2.kixel.ai/std`](runtime/go/std/std.go):
+the errors a call returns, the `Bytes` Rust returns, and Rust's standard types below, so two
+exports in one program agree on `std.Bytes` and the rest. Its major version is the std ABI,
+`v1.<patch>.0` at `rust2.kixel.ai/std` and `vN.<patch>.0` at `rust2.kixel.ai/std/vN` past it,
+as Go's semantic import versioning has it, so no `go get -u` moves a binding onto another
+ABI's, while patch versions within one flow. It makes no cgo call: the runtime of whichever export loads
+first registers what frees and shares a buffer through its owner's vtable, which serves any
+library's alike, and each export keeps its own runtime, `go/rt`, holding its handles and the
+`#cgo` line linking its library. A release's module requires at least the `std` version its
+builder's checkout holds ([std packages](release/README.md#std-packages)); a checkout's tests
+take this one through a `go.work`.
 
 - **Names** are the C names without the prefix and the segments outside the item's crate,
   such as the facade's module re-exporting it, in Pascal case: `moq_track_Producer` is
@@ -1458,7 +1488,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Objects** are pointers to structs owning their handle, each an `io.Closer`, which
   each call holds until it returns, so the handle is freed only once no call holds it. Of
   a checked type, `Close()` drops the value through Rust's own `_drop`, as Rust's `drop`
-  would, and returns an error matching `rt.ErrBorrowed` instead while a call on another
+  would, and returns an error matching `std.ErrBorrowed` instead while a call on another
   goroutine borrows the value, as Rust refuses that drop, leaving the value to a later
   `Close()`; one no call holds, as soon after its return, drops and frees in one crossing.
   A `Close()` meeting that crossing waits until Rust commits or refuses the drop, then
@@ -1467,7 +1497,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   commits, so a `Drop` that calls back into Go finds it closed. Only a value's home runs
   other code meanwhile, as it does before any call queued there: so a `Close()` from a
   goroutine the home waits on blocks, as a call on that value from it does. Of any other
-  type, `Close()` frees the handle, and returns an error matching `rt.ErrBorrowed` while a
+  type, `Close()` frees the handle, and returns an error matching `std.ErrBorrowed` while a
   call holds it. A second `Close()` does nothing. A returned object waits
   in a nursery of the last 64 its P returned, where `Close()` frees it without the GC's
   registration (`runtime.AddCleanup` and its `Stop`), which costs more than the rest of a
@@ -1475,13 +1505,13 @@ other than one in its own form, `module <path>` and `go 1.24`.
   with its nursery once the GC drops that from its `sync.Pool`, and freed once the GC
   collects it after. A call that meets
   a closed object, as its receiver or anywhere in its arguments, returns an error matching
-  `rt.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
+  `std.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
   which return none, return the error's text. A `self` method, or passing the object by
   value, moves its value out and closes it once the call returns. `Clone` is `Clone()`, and a `pub` field a getter, `FirstGet()`,
   and a setter, `FirstSet(v)`.
 - **Checks**: a borrow or move Rust's rules refuse returns an error naming the function
-  and the rule, before any Rust code runs, so the call changed nothing: one matching `rt.ErrClosed` for a value moved out, or a lent
-  object that outlived the one it borrows from, and `rt.ErrBorrowed` for any other. So
+  and the rule, before any Rust code runs, so the call changed nothing: one matching `std.ErrClosed` for a value moved out, or a lent
+  object that outlived the one it borrows from, and `std.ErrBorrowed` for any other. So
   every function whose objects can fail a check returns an `error`. `String()` and
   `GoString()` return a failed check's text, having no error to return; what a closure
   returns has no caller to return one to, so it aborts with the message. A checked call
@@ -1509,7 +1539,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
-  holds, are an `rt.Bytes`, made from Go's with `rt.NewBytes`. One of 512 B or more from Rust
+  holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
   reads its buffer in place through `Len`, `At`, `Slice`, `CopyTo`, `Read`, and
   `WriteTo`, and frees it once the GC finds no `Bytes` reaching it, so no Go code holds a
   slice of freed memory; a smaller one is copied, which costs less than lending it. Up to
@@ -1529,22 +1559,22 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Lossless types**: each holds every value of its Rust type, so one passed in and
   returned is the same value, and none panics. Where Go's own type does not, the
   runtime's crosses, with conversions to and from Go's that return an error matching
-  `rt.ErrInvalid` for a value the other has no room for. A `u128` is an `rt.U128{Hi, Lo}`,
-  converted by `Big()` and `rt.U128Of(*big.Int)`. A `Duration` is an `rt.Duration`, whose
-  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `rt.NewDuration(secs,
+  `std.ErrInvalid` for a value the other has no room for. A `u128` is a `std.U128{Hi, Lo}`,
+  converted by `Big()` and `std.U128Of(*big.Int)`. A `Duration` is a `std.Duration`, whose
+  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `std.NewDuration(secs,
   nanos)` carries nanoseconds past a second into the seconds, as Rust's `Duration::new`
-  does, `rt.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
+  does, `std.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
   `time.Duration`'s 292 years. An address is the runtime's mirror of `std::net`'s:
-  `rt.Ipv4Addr` and `rt.Ipv6Addr` their octets, `rt.SocketAddrV4` and `rt.SocketAddrV6`
-  structs of their fields, flow label and scope too, and `rt.IpAddr` and `rt.SocketAddr`
-  one of either family, made by `rt.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
+  `std.Ipv4Addr` and `std.Ipv6Addr` their octets, `std.SocketAddrV4` and `std.SocketAddrV6`
+  structs of their fields, flow label and scope too, and `std.IpAddr` and `std.SocketAddr`
+  one of either family, made by `std.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
-  `Netip()` and `rt.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
+  `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
   number, and a zone converts by its number or its interface's name. Every one compares
   with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
   a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
-  anywhere in its arguments, before it is made, with an error matching `rt.ErrInvalid`, so
+  anywhere in its arguments, before it is made, with an error matching `std.ErrInvalid`, so
   every such call returns an `error`, on every target for a path too, `Equal` of a value
   holding text too, and `String()` and `GoString()` the error's text; what a closure or
   trait Go implements returns Rust has no caller to return one to, so it aborts.
@@ -1571,7 +1601,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   Rust's `Read` takes one or the other; `io.EOF` ends it, and a read of nothing and no
   error reads again, giving up with `io.ErrNoProgress` after 100. A seek from the start
   past `math.MaxInt64`, as Rust's `SeekFrom::Start` takes a `uint64`, calls `SeekStart` of
-  a reader that is also an `rt.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
+  a reader that is also a `std.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
   in any other. Their errors cross as their messages.
 - **Futures** are calls taking a `context.Context` first, which block until the future is
   ready. The call makes and polls it in one crossing, `_start`, before it waits, and
@@ -1859,7 +1889,9 @@ names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
 agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
+include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
+Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
+[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 [`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
 Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
@@ -2260,7 +2292,7 @@ checks that bytes cross both ways, that a `Bytes` keeps Rust's buffer while only
 or a reader reaches it and that the GC frees it once none does, that the GC frees an object
 never closed once 64 later returns push it out of its nursery, that each object of many
 goroutines' returns, closes, and drops is freed once, and that each kind of call meeting a closed object, including one racing
-`Close`, returns `rt.ErrClosed`, and breaks
+`Close`, returns `std.ErrClosed`, and breaks
 each runtime check, which must panic with its message; a runtime package from another
 build must fail its contract check. `tests/api.cs` runs the script through the C# on .NET, built with warnings as errors, then
 compiles the binding again at C# 9 against .NET Standard 2.1 with `UNITY_5_3_OR_NEWER`

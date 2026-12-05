@@ -36,8 +36,9 @@ name: Release @NAME@ bindings
 # Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ and its
 # per-target archive modules, each with its own .info, .mod, .zip, and list. On a
 # host you control, a go-import tag of type `mod` names it, but Go resolves a github.com path
-# by git alone, so its consumers set GOPROXY to the proxy. A git mirror holds no library
-# over GitHub's 100 MiB.
+# by git alone, so its consumers set GOPROXY to the proxy, then Go's default,
+# https://proxy.golang.org,direct, which serves rust2-std's Go module. A git mirror holds no
+# library over GitHub's 100 MiB.
 #
 # To release, push the tag @NAME@-v<version>, naming the crate's version. Without a tag, as
 # from a nightly's workflow_call, every job up to publication runs. If publishing fails, use

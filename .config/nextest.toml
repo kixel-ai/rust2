@@ -23,8 +23,7 @@ filter = "package(rust2-ffi) & (binary(future) | binary(hold) | binary(thread) |
 priority = 50
 
 # The slowest healthy ffi tests outside fixtures, the loom models, take up to 10 seconds on a
-# developer host; under the coverage job's strace on a 4-vCPU hosted runner, beside the
-# fixtures' builds, they took up to 92 seconds before loom was optimized (Cargo.toml).
+# developer host, and longer under the coverage job's strace on a 4-vCPU hosted runner.
 [[profile.default.overrides]]
 filter = "package(rust2-ffi)"
 slow-timeout = { period = "60s", terminate-after = 2 }
