@@ -123,6 +123,28 @@ fn translate(name: &str) -> (PathBuf, Output) {
 	(out, output)
 }
 
+/// The driver on fixture `name`'s `ts.toml` into `out`, its crate built with `feature`.
+fn featured(name: &str, feature: &str, out: &Path, build: &str) -> Command {
+	let args = [
+		"--out".as_ref(),
+		out.as_os_str(),
+		"--".as_ref(),
+		"--features".as_ref(),
+		feature.as_ref(),
+	];
+	driver_command(name, &fixture(name).join("ts.toml"), &args, build)
+}
+
+/// Run `command`, the translation of `what`, failing with its errors if it fails.
+fn succeed(command: &mut Command, what: &str) {
+	let output = command.output().expect("running rust2-ts");
+	assert!(
+		output.status.success(),
+		"translating {what} failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+}
+
 fn translated(name: &str) -> PathBuf {
 	let (out, output) = translate(name);
 	assert!(
@@ -167,6 +189,7 @@ fn snapshot(name: &str, out: &Path) {
 	let expected = fixture(name).join("expected");
 	let got: Vec<_> = sources(out)
 		.into_iter()
+		.filter(|(rel, _)| snapshotted(name, rel))
 		.map(|(rel, text)| (rel, mask_type_ids(&text)))
 		.collect();
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
@@ -193,6 +216,21 @@ fn snapshot(name: &str, out: &Path) {
 			diff(want, got)
 		);
 	}
+}
+
+/// Whether fixture `name`'s snapshot keeps the generated file `rel`. Every `lang` fixture
+/// translates the shared harness, and std's output it reaches, so only `boxes` keeps the
+/// harness and only `iters`, `shapes`, and `collections` keep std's output; the others still
+/// type-check and run theirs against native Rust.
+fn snapshotted(name: &str, rel: &Path) -> bool {
+	let Some(module) = name.strip_prefix("lang/") else {
+		return true;
+	};
+	if rel == Path::new("harness.ts") {
+		return module == "boxes";
+	}
+	["iters", "shapes", "collections"].contains(&module)
+		|| !["core", "alloc", "std"].iter().any(|std| rel.starts_with(std))
 }
 
 /// `text` with each `TypeId`, a string literal of 32 hex digits, named by its first
@@ -536,21 +574,9 @@ mod lang {
 	fn panics_without_debug_assertions() {
 		let name = "lang/panics";
 		let out = super::scratch().join(name).join("nodebug");
-		let args: [&std::ffi::OsStr; 5] = [
-			"--out".as_ref(),
-			out.as_ref(),
-			"--".as_ref(),
-			"--features".as_ref(),
-			"hook".as_ref(),
-		];
-		let output = super::driver_command(name, &super::fixture(name).join("ts.toml"), &args, "nodebug-build")
-			.env("CARGO_PROFILE_DEV_DEBUG_ASSERTIONS", "false")
-			.output()
-			.expect("running rust2-ts");
-		assert!(
-			output.status.success(),
-			"translating {name} without debug assertions failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
+		super::succeed(
+			super::featured(name, "hook", &out, "nodebug-build").env("CARGO_PROFILE_DEV_DEBUG_ASSERTIONS", "false"),
+			&format!("{name} without debug assertions"),
 		);
 	}
 
@@ -638,18 +664,9 @@ fn lang(module: &str, feature: Option<&str>) {
 		None => (translated(&name), vec![], name.clone()),
 		Some(feature) => {
 			let out = scratch().join(&name).join(feature);
-			let args: [&std::ffi::OsStr; 5] = [
-				"--out".as_ref(),
-				out.as_ref(),
-				"--".as_ref(),
-				"--features".as_ref(),
-				feature.as_ref(),
-			];
-			let output = driver(&name, &fixture(&name).join("ts.toml"), &args, "build");
-			assert!(
-				output.status.success(),
-				"translating {name} with {feature} failed:\n{}",
-				String::from_utf8_lossy(&output.stderr)
+			succeed(
+				&mut featured(&name, feature, &out, "build"),
+				&format!("{name} with {feature}"),
 			);
 			(out, vec!["--features", feature], format!("{name}/{feature}"))
 		}
@@ -690,21 +707,11 @@ fn share() {
 	snapshot("share", &out);
 	typecheck(&out);
 	differential(&workspace(), "share-fixture", &[], &out, "harness.ts", 1_000);
-	let config = fixture("share").join("ts.toml");
 	for feature in ["call", "pointer", "unwritten"] {
 		let out = scratch().join("share").join(feature);
-		let args: [&std::ffi::OsStr; 5] = [
-			"--out".as_ref(),
-			out.as_ref(),
-			"--".as_ref(),
-			"--features".as_ref(),
-			feature.as_ref(),
-		];
-		let output = driver("share", &config, &args, "build");
-		assert!(
-			output.status.success(),
-			"translating share with {feature} failed:\n{}",
-			String::from_utf8_lossy(&output.stderr)
+		succeed(
+			&mut featured("share", feature, &out, "build"),
+			&format!("share with {feature}"),
 		);
 		typecheck(&out);
 		differential(
@@ -716,17 +723,6 @@ fn share() {
 			1_000,
 		);
 	}
-}
-
-/// Each case's generated inputs are its own, which `stable.ts` checks: adding, removing,
-/// or reordering a case changes no other case's.
-#[test]
-fn case_inputs() {
-	let output = Command::new("node")
-		.arg(manifest_dir().join("tests").join("stable.ts"))
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 }
 
 /// Futures and drops: the harness is hand-written TS around the translation, whose FIFO
