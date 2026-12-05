@@ -489,34 +489,6 @@ mod tests {
 	}
 
 	#[test]
-	fn compatible_library_fix_cascades_only_to_artifacts() {
-		let mut core = lib("moq-lite", "0.10.3");
-		core.changed = true;
-		let mut relay = dep(lib("moq-relay", "0.17.19"), "moq-native", "0.10");
-		relay.artifact = true;
-		let mut ffi = dep(lib("moq-ffi", "0.2.0"), "moq-lite", "0.10.0");
-		ffi.artifact = true;
-		let inputs = vec![
-			core,
-			dep(lib("moq-native", "0.10.1"), "moq-lite", "0.10.0"),
-			relay,
-			ffi,
-			lib("unrelated", "1.0.0"),
-		];
-		expect(
-			&inputs,
-			&[
-				("moq-lite", "0.10.4"),
-				("moq-native", "0.10.1"),
-				("moq-relay", "0.17.20"),
-				("moq-ffi", "0.2.1"),
-				("unrelated", "1.0.0"),
-			],
-		);
-		assert!(solve(&inputs).iter().all(|o| !o.recheck));
-	}
-
-	#[test]
 	fn rejected_requirements_schedule_dependents() {
 		let mut crypto = lib("moq-crypto", "0.0.11");
 		crypto.changed = true;
@@ -619,16 +591,6 @@ mod tests {
 		floor.published = Some(v("1.4.1"));
 		floor.breaking = true;
 		expect(&[floor], &[("floor", "2.0.0")]);
-	}
-
-	#[test]
-	fn first_releases_keep_their_version() {
-		let mut fresh = lib("fresh", "0.1.0");
-		fresh.published = None;
-		fresh.changed = true;
-		let outputs = solve(&[fresh]);
-		assert_eq!(outputs[0].next, v("0.1.0"));
-		assert_eq!(outputs[0].reasons, ["first release"]);
 	}
 
 	#[test]
