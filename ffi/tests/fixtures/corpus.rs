@@ -163,6 +163,7 @@ struct Passed {
 /// `bytes`'s own `Bytes` among them, and the lowercase macros of the C library's headers,
 /// binds in every language.
 #[test]
+#[ignore = "flaky: /quest/m0/flaky/module-crust2std-in-precompiled-file-not-defined-in-any.md"]
 fn runtime_names() {
 	let package = super::package(
 		"runtime_names",

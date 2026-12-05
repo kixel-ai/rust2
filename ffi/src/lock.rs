@@ -280,8 +280,9 @@ pub(crate) struct Break {
 	pub(crate) what: String,
 }
 
-/// Every break of `base`, the baseline, by `now`, the export's API, both prefixed `prefix`.
-pub(crate) fn breaks(base: &Api, now: &Api, prefix: &str) -> Vec<Break> {
+/// Every break of `base`, the baseline exported under the C ABI's rules `rules` (see
+/// [`crate::abi::RULES`]), by `now`, the export's API, both prefixed `prefix`.
+pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Break> {
 	// Every path starts with the facade's root, which prefixes every C name.
 	let root = (base.records.iter().map(|r| &r.shown))
 		.chain(base.enums.iter().map(|e| &e.shown))
@@ -338,16 +339,24 @@ pub(crate) fn breaks(base: &Api, now: &Api, prefix: &str) -> Vec<Break> {
 		}
 		changes.extend(changed(&base, &now, &maps, &ours.item, &theirs.item));
 		if let (Item::Object(i), Item::Object(j)) = (ours.item, theirs.item) {
-			match (base.checked[i], now.checked[j]) {
-				(false, true) => changes.push(
-					"its handle is now checked at run time, so each call taking it gains a status, and throws in Swift"
+			// Before rules 1, a call took a status only for a handle checked at run time.
+			if rules < 1 && !base.checked[i] {
+				changes.push(
+					"the baseline predates a status on every call taking a handle, so each call taking it gains one, and throws in Swift"
 						.to_string(),
-				),
-				(true, false) => changes.push(
-					"its handle is no longer checked at run time, so each call taking it loses its status".to_string(),
-				),
-				_ => {}
+				);
 			}
+			// One newly checked only gains `_drop`, an addition.
+			if base.checked[i] && !now.checked[j] {
+				changes.push("its handle is no longer checked at run time, so it loses `_drop`".to_string());
+			}
+		}
+		// Before rules 1, Swift's members a protocol requires threw where a check could fail.
+		if rules < 1 && traps(&base, &ours.item, &now, &theirs.item) {
+			changes.push(
+				"the baseline predates Swift trapping in a protocol's member, so its `==`, `hash(into:)`, `<`, `description`, or `debugDescription` may trap on a failed check instead of throwing"
+					.to_string(),
+			);
 		}
 		if ours.c != theirs.c {
 			let mut renamed = format!("its C name `{}` is now `{}`", ours.c, theirs.c);
@@ -377,6 +386,22 @@ pub(crate) fn breaks(base: &Api, now: &Api, prefix: &str) -> Vec<Break> {
 		}
 	}
 	breaks
+}
+
+/// Whether a Swift member of `ours`, which threw on a failed check before rules 1 as it
+/// held a checked handle, now witnesses a protocol as `now`'s `theirs` and traps: `==` (and
+/// `hash(into:)` with it), and on a copyable type `description`, `debugDescription`, and a
+/// total order's `<`. The baseline decides only what threw, since a type the export starts
+/// throwing as an error turns from a noncopyable struct into a class.
+fn traps(base: &Index<'_>, ours: &Item<'_>, now: &Index<'_>, theirs: &Item<'_>) -> bool {
+	let (Some((was, _)), Some((t, unique))) = (base.swift(ours, true), now.swift(theirs, false)) else {
+		return false;
+	};
+	(was.eq && t.eq)
+		|| (!unique
+			&& ((was.display && t.display)
+				|| (was.debug && t.debug)
+				|| (was.ord != Order::None && t.ord == Order::Total)))
 }
 
 /// An item of an API.
@@ -409,14 +434,35 @@ struct Index<'a> {
 	/// Each tuple's struct by its Rust spelling: its C name, and a function that takes or
 	/// returns it.
 	tuples: BTreeMap<String, (String, SourceSpan)>,
-	/// Whether a call can fail a check of each object's handle, which gives each call
-	/// taking it a status.
+	/// Whether each object's handle is checked at run time, which gives it `_drop`, and
+	/// before rules 1 gave each call taking it a status.
 	checked: Vec<bool>,
+	/// The objects Swift holds as noncopyable structs, which conform to no protocol but
+	/// `Equatable` and `Hashable`.
+	structs: BTreeSet<usize>,
 }
 
 impl<'a> Index<'a> {
 	fn new(api: &'a Api, prefix: &str) -> Self {
 		Self::with(&Abi::new(api, prefix))
+	}
+
+	/// `item`'s traits and whether Swift holds it as a noncopyable struct, if it holds a
+	/// handle, and one checked at run time where `checked`.
+	fn swift(&self, item: &Item, checked: bool) -> Option<(Traits, bool)> {
+		let (ty, t, unique) = match *item {
+			Item::Record(i) => (Type::Record(i), self.api.records[i].traits, false),
+			Item::Enum(i) => (Type::Enum(i), self.api.enums[i].traits, false),
+			Item::Object(i) => (Type::Object(i), self.api.objects[i].traits, self.structs.contains(&i)),
+			_ => return None,
+		};
+		let mut handles = Vec::new();
+		self.api.handles(&ty, &mut handles, &mut Vec::new());
+		let held = match checked {
+			true => handles.iter().any(|&i| self.checked[i]),
+			false => !handles.is_empty(),
+		};
+		held.then_some((t, unique))
 	}
 
 	/// The index of `abi`'s API, reusing its C names.
@@ -557,6 +603,7 @@ impl<'a> Index<'a> {
 			entries,
 			tuples,
 			checked: abi.checked.clone(),
+			structs: crate::swift::structs(abi),
 		}
 	}
 
@@ -1035,17 +1082,20 @@ mod tests {
 		}];
 		let mut now = base.clone();
 		now.targets.push("b".into());
-		assert!(breaks(&base, &now, "lock").is_empty(), "a target with it passes");
+		assert!(
+			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			"a target with it passes"
+		);
 		now.constants[0].on = On(0b01);
 		let whats = |found: Vec<Break>| found.into_iter().map(|b| b.what).collect::<Vec<_>>();
-		let found = whats(breaks(&base, &now, "lock"));
+		let found = whats(breaks(&base, crate::abi::RULES, &now, "lock"));
 		assert!(
 			found
 				.iter()
 				.any(|w| w.contains("it is now on a, so a binding declares it as a getter")),
 			"{found:?}"
 		);
-		let found = whats(breaks(&now, &base, "lock"));
+		let found = whats(breaks(&now, crate::abi::RULES, &base, "lock"));
 		assert!(
 			found
 				.iter()
@@ -1059,7 +1109,7 @@ mod tests {
 		let mut now = base.clone();
 		now.targets.insert(0, "a".into());
 		now.constants[0].on = On(0b010);
-		let found = whats(breaks(&base, &now, "lock"));
+		let found = whats(breaks(&base, crate::abi::RULES, &now, "lock"));
 		assert!(
 			found
 				.iter()
@@ -1083,9 +1133,12 @@ mod tests {
 		base.functions[0].err = Some(Type::Object(0));
 		let mut now = base.clone();
 		now.objects[0].variants.push(variant("Late"));
-		assert!(breaks(&base, &now, "lock").is_empty(), "an added variant passes");
+		assert!(
+			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			"an added variant passes"
+		);
 		now.objects[0].variants.remove(1);
-		let found = breaks(&base, &now, "lock");
+		let found = breaks(&base, crate::abi::RULES, &now, "lock");
 		assert!(
 			found.iter().any(|b| b.what.contains("variant `Lost` is removed")),
 			"{:?}",
@@ -1114,7 +1167,7 @@ mod tests {
 		now.objects[0].variants.push(variant("FooBar"));
 
 		assert!(
-			breaks(&base, &now, "lock").is_empty(),
+			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
 			"an added variant passes structurally"
 		);
 		let abi = Abi::new(&now, "lock");
@@ -1169,7 +1222,7 @@ mod tests {
 		now.enums[0].traits.default = true;
 		now.enums[0].traits.debug = true;
 		assert!(
-			breaks(&base, &now, "lock").is_empty(),
+			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
 			"an added trait passes structurally"
 		);
 		let names = |api: &Api, language: &str| {
@@ -1218,7 +1271,7 @@ mod tests {
 		let mut now = base.clone();
 		now.objects[0].methods.insert(0, method("wait_"));
 		assert!(
-			breaks(&base, &now, "lock").is_empty(),
+			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
 			"an added method passes structurally"
 		);
 		let names = |api: &Api| {
@@ -1288,7 +1341,7 @@ mod tests {
 		let new = crate::swift::generate(&abi, "lock", 0).unwrap();
 		let key = "tuple (A_B, u64)";
 		assert_ne!(old.names[key], new.names[key]);
-		let structural = breaks(&base, &now, "lock");
+		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
 		assert_eq!(structural.len(), 1);
 		assert!(structural[0].what.contains("its C name"));
 		let extra = name_breaks(
@@ -1324,7 +1377,7 @@ mod tests {
 		};
 		assert_eq!(wrapper(&old.files), "b/b.go");
 		assert_eq!(wrapper(&new.files), "a/a.go");
-		assert!(breaks(&base, &now, "lock").is_empty());
+		assert!(breaks(&base, crate::abi::RULES, &now, "lock").is_empty());
 		let changes = name_breaks(
 			&BTreeMap::from([("Go".into(), old.names)]),
 			&BTreeMap::from([("Go".into(), new.names)]),
@@ -1336,11 +1389,32 @@ mod tests {
 		assert!(changes[0].what.contains("lock_a"));
 	}
 
+	/// Against an unstamped baseline, a checked noncopyable type's `debugDescription` threw;
+	/// once the export throws the type as an error, Swift makes it a class whose
+	/// `debugDescription` witnesses `CustomDebugStringConvertible` and traps, which breaks.
+	#[test]
+	fn legacy_throw_becoming_a_trap_breaks() {
+		let mut base = api();
+		let mut gauge = object("Gauge");
+		gauge.sync = false;
+		gauge.traits.debug = true;
+		base.objects.push(gauge);
+		let trap = |found: Vec<Break>| found.iter().any(|b| b.what.contains("predates Swift trapping"));
+		assert!(
+			!trap(breaks(&base, 0, &base, "lock")),
+			"a noncopyable struct's text throws still"
+		);
+		let mut now = base.clone();
+		now.functions[0].err = Some(Type::Object(0));
+		assert!(trap(breaks(&base, 0, &now, "lock")));
+		assert!(!trap(breaks(&base, crate::abi::RULES, &now, "lock")));
+	}
+
 	#[test]
 	fn ties_is_not_a_break() {
 		let base = api();
 		let mut now = base.clone();
 		now.functions[0].ties = true;
-		assert!(breaks(&base, &now, "lock").is_empty());
+		assert!(breaks(&base, crate::abi::RULES, &now, "lock").is_empty());
 	}
 }

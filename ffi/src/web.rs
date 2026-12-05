@@ -3260,7 +3260,7 @@ impl Gen<'_> {
 			},
 			false => Ty::In(Box::new(c_ty.clone())),
 		};
-		let status = abi.traits_status_of(ty);
+		let status = abi.value_status(ty);
 		// The signature of the trait's C function `what`, taking `params`, then a status if
 		// its receiver's handles are checked.
 		let sig = |what: &str, params: &[&Ty], ret: Ty, status: bool| Sig {
