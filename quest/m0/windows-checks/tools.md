@@ -18,7 +18,7 @@ On a Windows host with `mise`, `mise install` at the repository root gets every 
     - `NETSTANDARD_REF`, which the default C# fixture reads;
     - `RUST2_CLANG`, which names Clang 23's `clang++` for the C wasm header and C++ lifetime checks;
     - `RUST2_TS_SYSROOT`, the driver shells' MIR sysroot.
-    Where a test passes while its input is unset, as the TypeScript sysroot test does today, make it fail instead, so a missing input can never pass as coverage.
+    Dispatch's Windows environment check requires all three to be set. The fixtures keep their behavior for an unset `RUST2_TS_SYSROOT`, because the nightly's "Fixtures without the sysroot" step clears it on purpose to build std from source.
   - Leave out nixfmt and Lean, which have no native Windows build. Dispatch refuses the lanes that need them.
 - **Drift lint**: give `flake.nix` an output listing each mirrored tool's version. Have `sh/check-toolchains.py`, which already compares the Rust pins, compare that output with the mise config too. Run it where Nix is, which includes the merge queue. On Windows, dispatch refuses it when `flake.lock`, `flake.nix` or the mise config changed.
 - Exclusions such as nixfmt and Lean live in that one lint as named exceptions with a reason, so each refusal has one source.
