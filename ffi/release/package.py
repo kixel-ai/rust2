@@ -1292,7 +1292,8 @@ def std_released(language, version):
         return index is not None and version.lower() in json.loads(index)["versions"]
     if language == "kotlin":
         path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
-        return fetch_found(f"{CENTRAL}/{path}") is not None
+        # Central itself too, as Google's mirror lags it by hours.
+        return any(fetch_found(f"{host}/{path}") is not None for host in (CENTRAL, "https://repo1.maven.org/maven2"))
     if language == "python":
         return any(name.startswith(f"rust2_std-{version}-") for name in pypi_files(STD_PYTHON))
     raise SystemExit(f"no registry is known for the {language} std package")

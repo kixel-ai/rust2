@@ -1449,7 +1449,8 @@ class Std(unittest.TestCase):
             return f"0000\t{args[4]}\n" if args[4] in tags else ""
 
         nuget = "https://api.nuget.org/v3-flatcontainer/rust2.std/index.json"
-        pom = f"{package.CENTRAL}/ai/kixel/rust2-std/0.1.2/rust2-std-0.1.2.pom"
+        # Central serves it before Google's mirror does.
+        pom = "https://repo1.maven.org/maven2/ai/kixel/rust2-std/0.1.2/rust2-std-0.1.2.pom"
         with (mock.patch.object(package, "output", ls_remote), mock.patch.object(package, "fetch_found", urls.get),
               mock.patch.object(package, "pypi_files", lambda _: {"rust2_std-0.1.2-py3-none-any.whl": ("0", True)})):
             for language in ("c", "dart", "go", "csharp", "kotlin"):
