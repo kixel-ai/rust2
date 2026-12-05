@@ -2356,6 +2356,7 @@ export declare function localsDropped(): number;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;
+export declare function withLocal(f: (a0: Local) => number): number;
 export declare function localAfter(): std.Call<Local>;
 export declare function localLater(n: number): std.Call<number>;
 export declare function foundLater(n: number): std.Call<std.Result<number, IoError>>;

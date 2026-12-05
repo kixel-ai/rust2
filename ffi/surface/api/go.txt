@@ -312,6 +312,7 @@ func Wexitstatus(status int32) int32
 func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
+func WithLocal(f func(*Local) uint32) uint32
 func Within(ctx context.Context, polls uint32, future func(context.Context)) error
 func WithinAt(ctx context.Context, now Stamp, deadline Stamp, future func(context.Context)) error
 func Words(text string) ([]string, error)
