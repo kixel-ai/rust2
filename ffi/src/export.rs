@@ -45,6 +45,7 @@ impl Backend for Ffi {
 			reuse,
 			baseline,
 		} = job;
+		target.rules = crate::abi::RULES;
 		let lib = &cargo.facade.lib;
 		let prefix = crate::abi::prefix(lib).expect("checked before collecting");
 		let (reuse, go) = match (reuse, &baseline) {
@@ -104,6 +105,16 @@ impl Backend for Ffi {
 			None => None,
 			Some((_, Err(err))) => {
 				diagnostics.push(Diagnostic::new(None, format!("rust2-ffi: the baseline: {err}")));
+				return Ok(());
+			}
+			Some((path, Ok(base))) if base.rules > target.rules => {
+				let what = format!(
+					"rust2-ffi: the baseline {} follows the C ABI's rules {}, which a later rust2-ffi wrote; this one follows {}",
+					path.display(),
+					base.rules,
+					target.rules
+				);
+				diagnostics.push(Diagnostic::new(None, what));
 				return Ok(());
 			}
 			Some((path, Ok(base))) if base.package != target.package => {
@@ -190,7 +201,7 @@ fn locked(
 	names: Option<(&Names, &Names)>,
 ) -> bool {
 	let breaks = match names {
-		None => crate::lock::breaks(&base.api, abi.api, lib),
+		None => crate::lock::breaks(&base.api, base.rules, abi.api, lib),
 		Some((then, now)) => crate::lock::name_breaks(then, now, &base.api, abi),
 	};
 	let help = format!(

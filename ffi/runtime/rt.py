@@ -121,24 +121,24 @@ class _Pollable:
 	closes it once it drops it, which cancels the task or a supplied future, started or not,
 	or closes a coroutine never started. A call that fails before Rust takes it discards it,
 	which closes a coroutine but leaves a supplied future alone. A task cancelled otherwise
-	reaches `ended`, which aborts on it as on any raise."""
+	reaches `ended` as any raise does, which a payload carries and any other aborts on."""
 
 	__slots__ = ("_awaitable", "_loop", "_supplied", "_task", "_closed")
 
-	def __init__(self, awaitable: _typing.Awaitable[None]) -> None:
+	def __init__(self, awaitable: _typing.Awaitable[_object]) -> None:
 		self._loop = _get_running_loop()
 		# Refused at the call, before Rust takes it, rather than stranding Rust once started.
 		if not _inspect.isawaitable(awaitable):
 			raise _TypeError(f"{_type(awaitable).__name__} is not awaitable")
 		# A supplied future may already be running when Rust drops it without polling.
-		self._supplied: _asyncio.Future[None] | None = awaitable if _asyncio.isfuture(awaitable) else None
+		self._supplied: _asyncio.Future[_object] | None = awaitable if _asyncio.isfuture(awaitable) else None
 		if self._supplied is not None and self._supplied.get_loop() is not self._loop:
 			raise _ValueError("a future of another event loop")
 		self._awaitable = awaitable
-		self._task: _asyncio.Future[None] | None = None
+		self._task: _asyncio.Future[_object] | None = None
 		self._closed = False
 
-	def start(self, ended: _typing.Callable[[_asyncio.Future[None]], _object]) -> None:
+	def start(self, ended: _typing.Callable[[_asyncio.Future[_object]], _object]) -> None:
 		# A completed future on this loop wins even at an expired Rust deadline.
 		# Only its own loop may inspect it. A coroutine still starts on a later turn.
 		if self._supplied is not None:
@@ -151,13 +151,13 @@ class _Pollable:
 				return
 		self._loop.call_soon_threadsafe(self._run, ended)
 
-	def _run(self, ended: _typing.Callable[[_asyncio.Future[None]], _object]) -> None:
+	def _run(self, ended: _typing.Callable[[_asyncio.Future[_object]], _object]) -> None:
 		if self._closed:
 			return
 		try:
 			self._task = _asyncio.ensure_future(self._awaitable, loop=self._loop)
 		except _BaseException as e:
-			# `ended` aborts on it, as on a task that raised.
+			# `ended` takes it as it takes a task that raised.
 			failed = self._loop.create_future()
 			failed.set_exception(e)
 			ended(failed)

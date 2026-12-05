@@ -154,15 +154,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "codec"
-version = "0.0.0"
-dependencies = [
- "bytes",
- "thiserror",
- "tracing",
-]
-
-[[package]]
 name = "codec-fixture"
 version = "0.0.0"
 dependencies = [
@@ -269,10 +260,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
-name = "enums"
-version = "0.0.0"
-
-[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -304,10 +291,6 @@ name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
-
-[[package]]
-name = "fmt"
-version = "0.0.0"
 
 [[package]]
 name = "foldhash"
@@ -379,10 +362,6 @@ dependencies = [
  "r-efi",
  "rand_core",
 ]
-
-[[package]]
-name = "hand"
-version = "0.0.0"
 
 [[package]]
 name = "hashbrown"
@@ -569,21 +548,6 @@ dependencies = [
  "equivalent",
  "hashbrown",
 ]
-
-[[package]]
-name = "ints"
-version = "0.0.0"
-
-[[package]]
-name = "items"
-version = "0.0.0"
-dependencies = [
- "items-dep",
-]
-
-[[package]]
-name = "items-dep"
-version = "0.0.0"
 
 [[package]]
 name = "itertools"
@@ -1094,10 +1058,6 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
-
-[[package]]
-name = "order"
-version = "0.0.0"
 
 [[package]]
 name = "outref"
@@ -1670,10 +1630,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "reject"
-version = "0.0.0"
-
-[[package]]
 name = "reject-fixture"
 version = "0.0.0"
 dependencies = [
@@ -1723,22 +1679,6 @@ dependencies = [
  "syn 3.0.10",
  "toml",
  "wasmparser",
-]
-
-[[package]]
-name = "rust2-go"
-version = "0.0.0"
-dependencies = [
- "codec",
- "enums",
- "fmt",
- "hand",
- "ints",
- "items",
- "order",
- "rust2-driver",
- "toml",
- "vecs",
 ]
 
 [[package]]
@@ -2273,10 +2213,6 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
-
-[[package]]
-name = "vecs"
-version = "0.0.0"
 
 [[package]]
 name = "vsimd"

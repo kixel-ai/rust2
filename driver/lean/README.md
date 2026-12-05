@@ -83,7 +83,7 @@ A predicate the precondition names is `@[simp]`, so `rust_arith` sees through it
 
 ## Comparisons
 
-The kio, moq, and fixture comparisons below each run in `just ci`, and so in the merge queue, whenever a diff touches `driver/lean/`; a diff elsewhere, such as the driver's front end, the toolchain, or the flake, reaches them only in the nightly's gate job (`sh/dispatch.sh ci --only=go,lean`), so it never pays for the Lean shell.
+The kio, moq, and fixture comparisons below each run in `just ci`, and so in the merge queue, whenever a diff touches `driver/lean/`; a diff elsewhere, such as the driver's front end, the toolchain, or the flake, reaches them only in the nightly's gate job (`sh/dispatch.sh ci --only=lean`), so it never pays for the Lean shell.
 
 ## kio comparison
 

@@ -1860,6 +1860,13 @@ pub fn starts() -> u32 {
 	STARTS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// What `future` produces, under `label`, which the call lends: an infallible `async fn`
+/// whose output is its input's, beside an argument a binding wraps for the call.
+pub async fn labeled<F: IntoFuture>(label: &str, future: F) -> F::Output {
+	let _ = label.len();
+	future.await
+}
+
 /// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
 /// outputs of their own.
 pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
@@ -2606,7 +2613,7 @@ pub fn log_released(log: Box<dyn Log>, line: String) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-/// Let each [`log_released`] thread log: a leaf, which serves no call into the binding.
+/// Let each [`log_released`] thread log.
 pub fn release_logs() {
 	RELEASED.store(true, std::sync::atomic::Ordering::Release);
 }
@@ -5696,6 +5703,21 @@ pub mod clash {
 	pub enum Change {
 		Set { new_: u8, new: u8 },
 		Clear,
+	}
+
+	/// A tank with a variant named as C#'s type parameter of a call generic over its input's
+	/// output, which `awaited`, written inside the enum's class, names apart.
+	#[derive(Clone, Copy, Debug, PartialEq)]
+	pub enum Tank {
+		TOutput(u8),
+		Empty,
+	}
+
+	impl Tank {
+		/// What `future` produces, awaited.
+		pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+			future.await
+		}
 	}
 
 	/// `underscored`'s fields as decimal digits, from `new_` up, after `op`'s and `change`'s,
