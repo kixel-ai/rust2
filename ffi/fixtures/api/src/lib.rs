@@ -2606,7 +2606,7 @@ pub fn log_released(log: Box<dyn Log>, line: String) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-/// Let each [`log_released`] thread log: a leaf, which serves no call into the binding.
+/// Let each [`log_released`] thread log.
 pub fn release_logs() {
 	RELEASED.store(true, std::sync::atomic::Ordering::Release);
 }

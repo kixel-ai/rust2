@@ -1346,6 +1346,25 @@ Future<void> leaf() async {
   print('leaf ok');
 }
 
+/// Hold a log in another isolate, which exits as a thread calls it: the call fails, rather
+/// than wait forever, whether the thread queues it before the exit or after. This isolate
+/// releases the thread, since a call from the isolate holding the log serves that isolate,
+/// so would run a call the thread queues meanwhile; that isolate calls nothing after it says
+/// it holds the log, so never runs it. Its `sleep` only makes the queueing before the exit,
+/// which the exit abandons, the likelier order.
+Future<void> orphan() async {
+  final held = ReceivePort();
+  final port = held.sendPort;
+  final exited = Isolate.run(() {
+    api.logReleased(CountLog(), 'orphaned');
+    port.send(null);
+    sleep(const Duration(milliseconds: 200));
+  });
+  await held.first;
+  api.releaseLogs();
+  await exited;
+}
+
 /// Each breaks a contract, which must fail with a message naming it.
 Future<void> broken(String which) async {
   if (Platform.isLinux) {
@@ -1391,15 +1410,8 @@ Future<void> broken(String which) async {
     // Only an Exception fails a reader.
     case 'reader threw':
       api.tail(Thrower(), api.U64(1));
-    // A call another thread queued for an isolate that exits before running it fails,
-    // rather than wait forever: `sleep` holds the isolate, serving nothing, as the thread
-    // queues it.
     case 'isolate exited':
-      await Isolate.run(() {
-        api.logReleased(CountLog(), 'orphaned');
-        api.releaseLogs();
-        sleep(const Duration(milliseconds: 200));
-      });
+      await orphan();
       await Future<void>.delayed(const Duration(seconds: 60));
       check(false, 'a call queued for an exited isolate was abandoned');
     default:
