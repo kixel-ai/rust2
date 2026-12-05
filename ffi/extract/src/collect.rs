@@ -5274,11 +5274,17 @@ impl<'tcx> Collector<'_, 'tcx> {
 			tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
 			ty::List::<ty::GenericArg<'tcx>>::empty(),
 		);
-		let preds = tcx.mk_poly_existential_predicates(&[
+		let mut preds = [
 			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
 			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
 			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
-		]);
+		];
+		// In rustc's order, which sorts auto traits by their hash, which std's build decides.
+		preds.sort_by(|a, b| {
+			use rustc_middle::ty::ExistentialPredicateStableCmpExt as _;
+			a.skip_binder().stable_cmp(tcx, &b.skip_binder())
+		});
+		let preds = tcx.mk_poly_existential_predicates(&preds);
 		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
 	}
 
