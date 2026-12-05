@@ -7014,10 +7014,14 @@ fn remapped_spans() {
 			assert!(block.contains(source), "{block}");
 		}
 	};
-	for (name, session) in [("remapped", root.as_path()), ("session", scratch.as_path())] {
+	for (name, session) in [
+		("plain", None),
+		("remapped", Some(root.as_path())),
+		("session", Some(scratch.as_path())),
+	] {
 		diagnostics(
 			&format!("{name}-refusal"),
-			Some(session),
+			session,
 			&["--", "--features", "refuse"],
 			&[
 				(
@@ -7029,7 +7033,7 @@ fn remapped_spans() {
 		);
 		diagnostics(
 			&format!("{name}-break"),
-			Some(session),
+			session,
 			&[
 				"--baseline",
 				root.join("plain/api.json").to_str().unwrap(),

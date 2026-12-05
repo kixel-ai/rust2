@@ -1612,6 +1612,9 @@ fun clash() {
 		Clash.Stamp(5L),
 		Clash.Moment(Moment.new(3u, 1000u)!!),
 	)
+	for (c in all) {
+		check(c.debug().isNotEmpty(), "clash $c debug")
+	}
 	check(Clash.Double(1.5).debug() == "Double(1.5)", "clash Double debug")
 	check(Clash.String("s").debug() == "String(\"s\")", "clash String debug")
 	check(Clash.Native(7u).debug() == "Native(7)", "clash Native debug")
