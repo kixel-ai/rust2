@@ -65,7 +65,7 @@ modules=(lint quest sh package release kla driver ffi go ts lean)
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|sh/check-toolchains\.py$|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
 selected=()
 if [[ "$base" == --all ]]; then

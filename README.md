@@ -24,6 +24,7 @@ Use `nix develop .#kla`, `nix develop .#release`, or `nix develop .#ts` for one 
 `.#ffi` carries the exporter and all binding tools. Use a shell such as `.#ffi-python`
 for one binding and run its tests with `just ffi test -- --exact api_python`.
 `nix flake show` lists the language shells.
+Put Just flags for a project after its name, as in `just ffi --list`.
 
 `rust-toolchain-stable.toml` pins stable Rust for Nix. When bumping it, update
 the rustup pins in `kla`, `release`, and `ffi/runtime/std` to match.

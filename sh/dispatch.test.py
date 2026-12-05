@@ -270,6 +270,7 @@ class SelectTests(unittest.TestCase):
             "bench/ffi/run.sh",
             "bench/generation/README.md",
             "bench/generation/run.py",
+            "sh/check-toolchains.py",
             "README.md",
             ".claude/settings.json",
         ):

@@ -415,6 +415,7 @@
             bun
             esbuild
           ];
+          denoTools.packages = jsTools.packages ++ [ pkgs.deno ];
           # The CLI's JS glue must match the TS fixture's locked wasm-bindgen.
           tsTools = [
             jsTools
@@ -423,7 +424,10 @@
           ffiTools = {
             cpp.env.RUST2_CLANG = "${pkgs.llvmPackages_23.clang}/bin/clang++";
             kotlin = {
-              packages = [ pkgs.kotlin ];
+              packages = with pkgs; [
+                kotlin
+                python3
+              ];
               env = {
                 KOTLINX_COROUTINES = "${kotlinx-coroutines}";
                 XZ_JAVA = "${xz-java}";
@@ -447,14 +451,17 @@
             go.packages = [ pkgs.go ];
             dart.packages = [ pkgs.dart ];
             csharp = {
-              packages = [ pkgs.dotnet-sdk_10 ];
+              packages = with pkgs; [
+                dotnet-sdk_10
+                python3
+              ];
               env = {
                 NETSTANDARD_REF = "${netstandard-ref}/ref/netstandard2.1";
                 DOTNET_CLI_TELEMETRY_OPTOUT = "1";
                 DOTNET_NOLOGO = "1";
               };
             };
-            web.packages = jsTools.packages ++ [ pkgs.deno ];
+            web.packages = denoTools.packages ++ [ pkgs.python3 ];
           };
           driverShell =
             tools:
@@ -519,13 +526,13 @@
           devShells.driver = driverShell [ ];
           devShells.ts = driverShell tsTools;
           devShells.ffi = driverShell (builtins.attrValues ffiTools);
-          devShells.ffi-c = driverShell [ ];
+          devShells.ffi-c = self.devShells.${system}.driver;
           devShells.ffi-cpp = driverShell [ ffiTools.cpp ];
           devShells.ffi-csharp = driverShell [ ffiTools.csharp ];
           devShells.ffi-dart = driverShell [ ffiTools.dart ];
           devShells.ffi-go = driverShell [ ffiTools.go ];
           devShells.ffi-kotlin = driverShell [ ffiTools.kotlin ];
-          devShells.ffi-node = driverShell [ jsTools ];
+          devShells.ffi-node = driverShell [ denoTools ];
           devShells.ffi-python = driverShell [ ffiTools.python ];
           devShells.ffi-react-native = driverShell [ jsTools ];
           devShells.ffi-swift = driverShell [ ffiTools.swift ];
