@@ -268,8 +268,8 @@ struct Api {
 	native: Vec<String>,
 	/// The fixture's script, run natively.
 	transcript: String,
-	/// `within` over futures of several outputs, run natively, which C++'s `payloads` case
-	/// prints too.
+	/// `within` over futures of several outputs, run natively, which each binding's
+	/// `payloads` case prints too, some without the `drop` lines.
 	payloads: String,
 }
 
@@ -768,7 +768,7 @@ fn api_go_checked() {
 		api.transcript,
 		"the Go transcript under the race detector and cgocheck2 differs from the native one"
 	);
-	for case in ["futures", "owned", "closed", "bytes", "closures", "checks"] {
+	for case in ["futures", "owned", "closed", "bytes", "closures", "checks", "payloads"] {
 		run(Command::new(&exe).arg(case).envs(env));
 	}
 }
@@ -1596,6 +1596,22 @@ fn api_kotlin() {
 		&api.transcript,
 		&|args| java(&[&classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
+	);
+	// Each output `within` and its kin hand back, as native Rust prints it but for the drops,
+	// which a lambda that returned or never started cannot print.
+	let payloads = replayed(
+		"kotlin/payloads",
+		&reads,
+		&mut java(&[&classes], &["payloads"]),
+		true,
+		true,
+	);
+	jni_checked(&payloads, "payloads");
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Kotlin payloads differ from the native ones"
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
@@ -2716,6 +2732,12 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		api.transcript,
 		"the Python transcript differs from the native one"
 	);
+	let payloads = python(dir, &["payloads"], true);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Python payloads differ from the native ones"
+	);
 	for case in [
 		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
 	] {
@@ -3023,6 +3045,12 @@ fn api_swift() {
 	);
 	run(Command::new(&exe).arg("checks"));
 	run(Command::new(&exe).arg("futures"));
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Swift payloads differ from the native ones"
+	);
 	run(Command::new(&exe).arg("owned"));
 	run(Command::new(&exe).arg("shared"));
 	// What only wasm32 has, a program of its own, which the test leaves out so that it
@@ -3518,6 +3546,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		let run = ran(Some(case));
 		assert!(run.ok, "{runtime}'s {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = ran(Some("payloads"));
+	assert!(payloads.ok, "{runtime}'s payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api().payloads),
+		"{runtime}'s payloads differ from the native ones"
+	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3535,6 +3570,15 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 			);
 		}
 	}
+}
+
+/// The lines of `payloads`, native Rust's, but the drop of each input: a promise JavaScript
+/// passes has no hook that says when Rust drops it.
+fn undropped(payloads: &str) -> String {
+	(payloads.lines())
+		.filter(|line| !line.starts_with("drop "))
+		.map(|line| format!("{line}\n"))
+		.collect()
 }
 
 /// `tests/api.ts`'s script on `runtime`, Node, Deno, or Bun, with `case`, from beside the
@@ -3877,6 +3921,11 @@ fn api_node() {
 		for case in NODE_CASES {
 			ran(Some(case), true);
 		}
+		assert_eq!(
+			ran(Some("payloads"), true).stdout,
+			undropped(&api().payloads),
+			"{runtime}'s payloads differ from the native ones"
+		);
 		for (case, message) in WEB_BROKEN {
 			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3960,6 +4009,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
+			// The payloads case, which `web_checks` runs apart from `cases`.
+			.chain(["payloads"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))
@@ -4106,6 +4157,13 @@ fn api_react_native_host() {
 		let run = script(Some(case));
 		assert!(run.ok, "Hermes's {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = script(Some("payloads"));
+	assert!(payloads.ok, "Hermes's payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api.payloads),
+		"Hermes's payloads differ from the native ones"
+	);
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
 	let reload = hermes(&["--reload", "bundle.js"], "reload");
@@ -4724,6 +4782,15 @@ fn api_dart() {
 	for case in ["checks", "futures", "owned", "closed", "bytes", "bounds", "leaf"] {
 		run(&mut dart_run(&exe, &[case]));
 	}
+	// What `within` and the others make of Dart futures: the native lines, but the drops,
+	// which a Dart future cannot observe.
+	let payloads = run(&mut dart_run(&exe, &["payloads"]));
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Dart payloads differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
@@ -5083,6 +5150,12 @@ fn api_csharp() {
 		for case in ["checks", "futures"] {
 			run(&mut csharp_run(exe, &[case]));
 		}
+		let payloads = run(&mut csharp_run(exe, &["payloads"]));
+		assert_eq!(
+			String::from_utf8_lossy(&payloads.stdout),
+			api.payloads,
+			"the C# payloads differ from the native ones"
+		);
 	}
 	for (case, message) in [
 		(
@@ -5545,6 +5618,13 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	run(Command::new(&exe).arg("bytes"));
 	run(Command::new(&exe).arg("closures"));
 	run(Command::new(&exe).arg("checks"));
+	// But for the drop of an input Rust gave up on, which may never have started.
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads.replace("drop late\n", ""),
+		"the Go payloads differ from the native ones"
+	);
 	for (case, message) in [
 		(
 			"lent moved",

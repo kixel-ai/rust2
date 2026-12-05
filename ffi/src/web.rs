@@ -115,6 +115,8 @@ const TAKEN: &[&str] = &[
 	"Uint16Array",
 	"Uint32Array",
 	"WebAssembly",
+	// The type parameter of a function generic over its input future's output.
+	"T",
 ];
 
 /// Words no parameter may be, which take a trailing `_`: TypeScript's reserved words and
@@ -417,6 +419,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		kind_frees: Vec::new(),
 		framed: true,
 		holding: false,
+		payload: "T",
 		classes: classes(abi),
 		module: String::new(),
 		modules: BTreeMap::new(),
@@ -830,6 +833,9 @@ struct Gen<'a> {
 	/// after the rest, refusing a closed one, and each 64-bit integer checked, so the addon's
 	/// conversion cannot fail after a give.
 	holding: bool,
+	/// The TypeScript type of a [`Type::Payload`] where it is written: the function's type
+	/// parameter `T`, or `unknown` in the glue's poll, which the function casts to it.
+	payload: &'static str,
 	/// The namespace of the glue's C names, apart from the export's.
 	space: String,
 	/// Each exported type's name, by its C name.
@@ -992,9 +998,8 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
-			// A payload crosses TypeScript as nothing: it passes promises of nothing, whose payload
-			// is empty.
-			Type::Unit | Type::Payload => "void".to_string(),
+			Type::Unit => "void".to_string(),
+			Type::Payload => self.payload.to_string(),
 			Type::Bool => "boolean".to_string(),
 			Type::Int(Int::U64) | Type::NonZero(Int::U64) => "std.u64".to_string(),
 			Type::Int(Int::I64) | Type::NonZero(Int::I64) => "std.i64".to_string(),
@@ -1025,7 +1030,8 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => "() => void".to_string(),
 			Type::Reader => "std.Reader".to_string(),
-			Type::Future | Type::PayloadFuture(_) => "Promise<unknown>".to_string(),
+			Type::Future | Type::PayloadFuture(false) => "Promise<unknown>".to_string(),
+			Type::PayloadFuture(true) => format!("Promise<{}>", self.payload),
 			Type::Option(inner) => {
 				let none = match undefinable(inner) {
 					true => "std.None",
@@ -1440,6 +1446,9 @@ impl<'a> Gen<'a> {
 				let r = self.reader(ty);
 				format!("{r}({p}, {o})")
 			}
+			// What the promise a payload future of this runtime settled to: its value, or a
+			// throw of its rejection.
+			Type::Payload => format!("rt.payloadGet({p})"),
 			other => unreachable!("{other:?} is never read"),
 		}
 	}
@@ -3719,36 +3728,37 @@ impl Gen<'_> {
 				}
 				(Type::Future, _) => {
 					let l = self.layout(&Ty::ForeignFuture);
-					let put = if self.node {
-						// Subscribing can run an overridden `then`: do it before reading
-						// handles and before any give, so a refused call transfers nothing.
-						lines.push(format!("const f{k}$ = rt.futurePrepare({name});"));
-						format!("rt.futurePut({a}, f{k}$);")
-					} else {
-						format!("rt.futureOf({a}, {name});")
-					};
-					gives.push(format!("const {a} = rt.alloc({}, {});\n{put}", l.size, l.align));
+					// Subscribing can run an overridden `then`, which can throw: do it before
+					// reading handles and before any give, so a refused call transfers nothing.
+					lines.push(format!("const f{k}$ = rt.futurePrepare({name});"));
+					gives.push(format!(
+						"const {a} = rt.alloc({}, {});\nrt.futurePut({a}, f{k}$);",
+						l.size, l.align
+					));
 					args.push(a);
 				}
-				// A promise of nothing, as the empty payload's future.
+				// A promise whose value or rejection, kept with its future, becomes the payload.
 				(Type::PayloadFuture(_), _) => {
 					let l = self.layout(&Ty::ForeignFuture);
 					let f = format!("f{k}$");
-					let put = if self.node {
-						lines.push(format!("const fp{k}$ = rt.futurePrepare({name});"));
-						format!("rt.futurePut({f}, fp{k}$);")
-					} else {
-						format!("rt.futureOf({f}, {name});")
-					};
-					gives.push(format!("const {f} = rt.alloc({}, {});\n{put}", l.size, l.align));
+					lines.push(format!("const fp{k}$ = rt.futurePrepare({name}, true);"));
+					gives.push(format!(
+						"const {f} = rt.alloc({}, {});\nrt.futurePut({f}, fp{k}$);",
+						l.size, l.align
+					));
 					let of = Sig {
-						name: abi.rt("payload_future_of"),
+						name: abi.rt("payload_future_from"),
 						params: vec![("future".to_string(), Ty::ForeignFuture)],
 						ret: Ty::PayloadFuture,
 					};
 					let Ret::At(at) = self.invoke_at(&of, vec![f], &mut gives, &a) else {
 						unreachable!("a payload future returns through a pointer")
 					};
+					// It runs among the gives, after the handles are read, so Node's addon
+					// calls it at once, serving no JavaScript that could close one of them.
+					if let Some(sig) = self.calls.get_mut(&of.name) {
+						sig.direct = true;
+					}
 					args.push(at);
 				}
 				(ty, c) => {
@@ -3771,11 +3781,8 @@ impl Gen<'_> {
 		lines.extend(gives);
 		self.holding = false;
 
-		// The empty payload of a promise of nothing TypeScript passed returns nothing.
-		let ok = match strip_refs(&function.ok) {
-			Type::Payload => Type::Unit,
-			ok => ok,
-		};
+		let ok = strip_refs(&function.ok);
+		let payload = ok == Type::Payload;
 		let err = function.err.as_ref().map(strip_refs);
 		let ok_t = self.returned_t(&ok);
 		let value_t = match &err {
@@ -3824,6 +3831,7 @@ impl Gen<'_> {
 			cases.push("default:\n\treturn [false, undefined as never];".to_string());
 			poll_lines.push(format!("switch ({r}) {{\n{}\n}}", indent(&cases.join("\n"))));
 			let module_ = std::mem::replace(&mut self.module, "glue".to_string());
+			self.payload = "unknown";
 			let value_g = match &err {
 				Some(err) => {
 					let err_t = self.tt(err);
@@ -3832,6 +3840,7 @@ impl Gen<'_> {
 				}
 				None => self.returned_t(&ok),
 			};
+			self.payload = "T";
 			self.module = module_;
 			self.helpers.insert(
 				poll_name.clone(),
@@ -3857,12 +3866,21 @@ impl Gen<'_> {
 			let Ret::Value(r) = started else {
 				unreachable!("a start returns its state")
 			};
-			let mut cases = vec![format!("case 1:\n\treturn std.ready({ready});")];
+			// A payload's read throws what its promise rejected with, which the call rejects with,
+			// and is `unknown` in the glue's poll, which the call casts to `T`.
+			let cast = match payload {
+				true => format!(" as {ret_t}"),
+				false => String::new(),
+			};
+			let mut cases = vec![match payload {
+				true => format!("case 1:\n\treturn rt.readyWith(() => {ready}){cast};"),
+				false => format!("case 1:\n\treturn std.ready({ready});"),
+			}];
 			if let Some(failed) = &failed {
-				cases.push(format!("case 2:\n\treturn std.ready({failed});"));
+				cases.push(format!("case 2:\n\treturn std.ready({failed}){cast};"));
 			}
 			cases.push(format!(
-				"default:\n\treturn rt.pending({future}, g.{poll_name}, \"{}\");",
+				"default:\n\treturn rt.pending({future}, g.{poll_name}, \"{}\"){cast};",
 				free.name
 			));
 			lines.push(format!("switch ({r}) {{\n{}\n}}", indent(&cases.join("\n"))));
@@ -3960,8 +3978,13 @@ impl Gen<'_> {
 			Some(check) => format!("\t{check}\n{body}"),
 			None => body,
 		};
+		// Generic over what the inputs whose output it returns produce.
+		let generic = match function.params.iter().any(|p| p.ty == Type::PayloadFuture(true)) {
+			true => "<T>",
+			false => "",
+		};
 		Some(format!(
-			"{}export function {local}({}): {ret_t} {{\n{body}\n}}\n",
+			"{}export function {local}{generic}({}): {ret_t} {{\n{body}\n}}\n",
 			docs(&text, function.deprecated.as_deref(), ""),
 			params.join(", "),
 		))

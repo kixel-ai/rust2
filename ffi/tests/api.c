@@ -139,7 +139,7 @@ static bool foreign_futures(void) {
 	/* Cancelling before the first poll still releases everything owned by the input. */
 	uint32_t before = api_dropped();
 	foreign unpolled = {.ready = 1, .result = api_Token_new(1)};
-	api_within_future_free(api_within(1, api_payload_future_of(foreign_future(&unpolled))));
+	api_within_future_free(api_within(1, api_payload_future_from(foreign_future(&unpolled))));
 	ok = ok && unpolled.freed && unpolled.polls == 0 && api_dropped() == before + 1;
 
 	/* Pending once: its wake reaches the waker Rust was polled with. */
@@ -155,7 +155,7 @@ static bool foreign_futures(void) {
 
 	/* Never ready: Rust gives up on it, freeing it and the waker it held once it finishes. */
 	foreign never = {.ready = 1000};
-	api_within_future *within = api_within(0, api_payload_future_of(foreign_future(&never)));
+	api_within_future *within = api_within(0, api_payload_future_from(foreign_future(&never)));
 	api_Error err;
 	api_payload got = {0};
 	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
@@ -175,12 +175,16 @@ static bool foreign_futures(void) {
 	got.free(got.data);
 	ok = ok && released == 1;
 
-	/* A future of nothing, through the adapter: its payload is empty. */
-	foreign empty = {.ready = 1};
-	within = api_within(0, api_payload_future_of(foreign_future(&empty)));
+	/* A plain future, through the adapter: once ready, its own data is the payload, released
+	 * through its free and tagged with its poll, which only the caller's release frees. */
+	foreign whole = {.ready = 1};
+	within = api_within(0, api_payload_future_from(foreign_future(&whole)));
 	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_READY;
-	ok = ok && !got.data && !got.free && !got.tag && empty.freed;
+	ok = ok && got.data == &whole && got.free == foreign_free && got.tag == (const void *)(uintptr_t)foreign_poll;
 	api_within_future_free(within);
+	ok = ok && !whole.freed;
+	got.free(got.data);
+	ok = ok && whole.freed;
 
 	/* A poll of a waiter, made of each poll's waker, of a future C implements, which the
 	 * future owns and lends it pinned: freed once it finishes. */
@@ -238,7 +242,7 @@ static bool started_futures(void) {
 	api_within_future *within = (api_within_future *)&out;
 	api_Error err;
 	api_payload got = {0};
-	ok = ok && api_within_start(0, api_payload_future_of(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
+	ok = ok && api_within_start(0, api_payload_future_from(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
 	ok = ok && err.tag == API_ERROR_OVERFLOW && !within && never.freed;
 	api_Error_free(&err);
 	return ok;

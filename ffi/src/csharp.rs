@@ -273,6 +273,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	let mut g = Gen {
 		abi,
 		classes,
+		payload: String::new(),
 		locked: BTreeMap::new(),
 		types: String::new(),
 		natives: String::new(),
@@ -304,6 +305,18 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		g.top.insert(name.clone(), "the runtime".to_string());
 	}
 	g.plan();
+	// The type parameter of a call generic over its input tasks' output, named apart from
+	// every exported type and every data enum's variant class, either of which it would
+	// shadow or be shadowed by.
+	let variants = (g.variant_names.iter().zip(&abi.api.enums))
+		.filter(|(_, e)| !e.plain())
+		.flat_map(|(names, _)| names);
+	let taken: BTreeSet<&String> = g.classes.values().chain(variants).collect();
+	let mut payload = "TOutput".to_string();
+	while taken.contains(&payload) {
+		payload.push('_');
+	}
+	g.payload = payload;
 	g.write();
 	let errors = g.errors.take();
 	if !errors.is_empty() {
@@ -369,6 +382,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t/// library throws before any is allocated, rather than leaking it.\n\
 		\tinternal static global::Rust2.Std.Ffi.CWaker Waker(Action wake) => global::Rust2.Std.Ffi.Waker(wake);\n\n\
 		\tinternal static global::Rust2.Std.Ffi.CForeignFuture Future(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.Future(run);\n\n\
+		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.PayloadFuture(run);\n\n\
 		\tinternal static void* Give(object target) => global::Rust2.Std.Ffi.Give(target);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -476,6 +490,8 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Each exported type's C# name, by its C name.
 	classes: HashMap<String, String>,
+	/// The type parameter of a call generic over its input tasks' output, which Rust hands back.
+	payload: String,
 	locked: BTreeMap<String, String>,
 	/// The public types.
 	types: String,
@@ -574,8 +590,9 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
-			// A payload crosses C# as nothing: C# passes futures of nothing, whose payload is empty.
-			Type::Unit | Type::Payload => "void".to_string(),
+			Type::Unit => "void".to_string(),
+			// What the call's own input tasks produce, which Rust hands back.
+			Type::Payload => self.payload.clone(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) => cs_int(*int).to_string(),
 			Type::NonZero(int) => {
@@ -599,7 +616,8 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V6) => "Ipv6Addr".to_string(),
 			Type::List(_, inner) => format!("{}[]", self.cs(inner)),
 			Type::Waker => "Waker".to_string(),
-			Type::Future | Type::PayloadFuture(_) => "Func<CancellationToken, Task>".to_string(),
+			Type::Future | Type::PayloadFuture(false) => "Func<CancellationToken, Task>".to_string(),
+			Type::PayloadFuture(true) => format!("Func<CancellationToken, Task<{}>>", self.payload),
 			Type::Reader => "ISeekableReader".to_string(),
 			Type::Option(inner) => {
 				if matches!(inner.base(), Type::Option(_)) {
@@ -675,8 +693,8 @@ impl<'a> Gen<'a> {
 			Ty::Handle { .. } | Ty::Future(_) => "IntPtr".to_string(),
 			Ty::Waker => "global::Rust2.Std.Ffi.CWaker".to_string(),
 			Ty::ForeignFuture => "global::Rust2.Std.Ffi.CForeignFuture".to_string(),
-			Ty::PayloadFuture => "Native.CPayloadFuture".to_string(),
-			Ty::Payload => "Native.CPayload".to_string(),
+			Ty::PayloadFuture => "global::Rust2.Std.Ffi.CPayloadFuture".to_string(),
+			Ty::Payload => "global::Rust2.Std.Ffi.CPayload".to_string(),
 			Ty::ForeignReader => "global::Rust2.Std.Ffi.CForeignReader".to_string(),
 			Ty::Poll | Ty::Status => "int".to_string(),
 			Ty::Out(inner) | Ty::In(inner) | Ty::InOut(inner) => format!("{}*", self.raw(inner)),
@@ -724,47 +742,10 @@ impl<'a> Gen<'a> {
 		);
 	}
 
-	/// The C payload future of the C# future `e`, which produces an empty payload.
-	fn payload_future(&mut self, e: &str) -> String {
-		let of = self.abi.rt("payload_future_of");
-		self.declare_raw(
-			&of,
-			&[("future", "global::Rust2.Std.Ffi.CForeignFuture".to_string())],
-			"CPayloadFuture",
-		);
-		self.c_struct(&Ty::Payload);
-		format!("Native.{of}(Native.Future({e}))")
-	}
-
-	/// Declares the C struct of `ty`, if it is one, after those it holds.
+	/// Declares the C struct of `ty`, if it is one, after those it holds: Rust2.Std declares
+	/// the payload's own.
 	fn c_struct(&mut self, ty: &Ty) {
 		let abi = self.abi;
-		if matches!(ty, Ty::Payload | Ty::PayloadFuture) {
-			if self.structs.insert("payload".to_string()) {
-				self.natives.push_str(
-					"	/// `&lt;prefix&gt;_payload`: what a future produced, which C# passes empty.
-	[StructLayout(LayoutKind.Sequential)]
-	internal struct CPayload
-	{
-		public void* data;
-		public IntPtr free;
-		public void* tag;
-	}
-
-	/// `&lt;prefix&gt;_payload_future`: a future of a payload.
-	[StructLayout(LayoutKind.Sequential)]
-	internal struct CPayloadFuture
-	{
-		public IntPtr poll;
-		public IntPtr free;
-		public void* data;
-	}
-
-",
-				);
-			}
-			return;
-		}
 		let Ty::Struct(name) = ty else {
 			if let Ty::Out(inner) | Ty::In(inner) | Ty::InOut(inner) = ty {
 				self.c_struct(inner);
@@ -939,7 +920,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => format!("global::Rust2.Std.Ffi.Lower({e})"),
 			Type::Future => format!("Native.Future({e})"),
-			Type::PayloadFuture(_) => self.payload_future(e),
+			Type::PayloadFuture(_) => format!("Native.PayloadFuture({e})"),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
 				format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -967,7 +948,8 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::Unit | Type::Payload => "default".to_string(),
+			Type::Unit => "default".to_string(),
+			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Bool => format!("({e} != 0)"),
 			Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
 			Type::NonZero(int) => {
@@ -2523,7 +2505,7 @@ impl<'a> Gen<'a> {
 				let give = match ty {
 					Type::Waker => format!("Native.Waker({e})"),
 					Type::Future => format!("Native.Future({e})"),
-					Type::PayloadFuture(_) => self.payload_future(e),
+					Type::PayloadFuture(_) => format!("Native.PayloadFuture({e})"),
 					Type::Callback(i, _) => {
 						self.vtable(*i);
 						format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -2812,11 +2794,7 @@ impl<'a> Gen<'a> {
 		}
 		let exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
 		let afters: Vec<String> = args.iter().flat_map(|a| a.after.clone()).collect();
-		// The empty payload of a future of nothing C# passed returns nothing.
-		let ok = match crate::c::strip_refs(&function.ok) {
-			Type::Payload => Type::Unit,
-			ok => ok,
-		};
+		let ok = crate::c::strip_refs(&function.ok);
 		let err = function.err.as_ref().map(crate::c::strip_refs);
 		let exception = err.as_ref().map(|e| self.exception(e));
 
@@ -2845,7 +2823,7 @@ impl<'a> Gen<'a> {
 				ref ok => Some(self.cs(ok)),
 			};
 			let ready = match &ok {
-				Type::Unit => String::new(),
+				Type::Unit | Type::Payload => String::new(),
 				ok => self.lift_outs(&function.ok, ok),
 			};
 			let class = self.future_class(&export, function, &ok, err.as_ref(), exception.as_deref(), &poll_outs);
@@ -2859,8 +2837,13 @@ impl<'a> Gen<'a> {
 			match &output {
 				Some(output) => {
 					ret_cs = format!("ValueTask<{output}>");
+					// A payload holds its task's output or exception, which the call returns.
+					let ready = match ok {
+						Type::Payload => format!("global::Rust2.Std.Ffi.Payload<{}>(o_out)", self.payload),
+						_ => format!("new ValueTask<{output}>({ready})"),
+					};
 					result.push(format!(
-						"if (p_ == global::Rust2.Std.Ffi.PollReady)\n\t\t{{\n\t\t\treturn new ValueTask<{output}>({ready});\n\t\t}}"
+						"if (p_ == global::Rust2.Std.Ffi.PollReady)\n\t\t{{\n\t\t\treturn {ready};\n\t\t}}"
 					));
 					if err.is_some() {
 						result.push(format!(
@@ -2997,7 +2980,11 @@ impl<'a> Gen<'a> {
 			docs: docs(&text, "\t"),
 			modifiers: modifiers.to_string(),
 			ret: ret_cs,
-			name: name.to_string(),
+			// Generic over what its input tasks produce, which Rust hands back.
+			name: match ok {
+				Type::Payload => format!("{name}<{}>", self.payload),
+				_ => name.to_string(),
+			},
 			params: all_params,
 			body,
 		}
@@ -3040,7 +3027,11 @@ impl<'a> Gen<'a> {
 		outs: &[(String, Ty)],
 	) -> String {
 		let future = export.future.as_ref().expect("a future");
-		let class = format!("Future_{}", export.call.name);
+		// Generic as its call is, over what the input tasks produce.
+		let class = match ok {
+			Type::Payload => format!("Future_{}<{}>", export.call.name, self.payload),
+			_ => format!("Future_{}", export.call.name),
+		};
 		if !self.futures.insert(class.clone()) {
 			return class;
 		}
@@ -3064,8 +3055,10 @@ impl<'a> Gen<'a> {
 			false => String::new(),
 		};
 		let ready = match ok {
-			Type::Unit => "0".to_string(),
-			ok => self.lift_outs(&function.ok, ok),
+			Type::Unit => "value = 0;".to_string(),
+			// The task's output, or its exception as the error, which no Rust error follows.
+			Type::Payload => "return global::Rust2.Std.Ffi.TakePayload(o_out, out value, out error);".to_string(),
+			ok => format!("value = {};", self.lift_outs(&function.ok, ok)),
 		};
 		let error = match (err, exception) {
 			(Some(err), Some(exception)) => {
@@ -3078,7 +3071,7 @@ impl<'a> Gen<'a> {
 		};
 		let _ = write!(
 			self.natives,
-			"\tinternal sealed class {class} : global::Rust2.Std.Ffi.Pending<{output}>\n\t{{\n\t\tprotected override int Poll(IntPtr f, global::Rust2.Std.Ffi.CWaker w, out {output} value, out Exception? error)\n\t\t{{\n{}\t\t\tvar p = {}({});{check}\n\t\t\tvalue = default!;\n\t\t\terror = null;\n\t\t\tif (p == global::Rust2.Std.Ffi.PollReady)\n\t\t\t{{\n\t\t\t\tvalue = {ready};\n\t\t\t}}{error}\n\t\t\treturn p;\n\t\t}}\n\n\t\tprotected override void Free(IntPtr f) => {}(f);\n\t}}\n\n",
+			"\tinternal sealed class {class} : global::Rust2.Std.Ffi.Pending<{output}>\n\t{{\n\t\tprotected override int Poll(IntPtr f, global::Rust2.Std.Ffi.CWaker w, out {output} value, out Exception? error)\n\t\t{{\n{}\t\t\tvar p = {}({});{check}\n\t\t\tvalue = default!;\n\t\t\terror = null;\n\t\t\tif (p == global::Rust2.Std.Ffi.PollReady)\n\t\t\t{{\n\t\t\t\t{ready}\n\t\t\t}}{error}\n\t\t\treturn p;\n\t\t}}\n\n\t\tprotected override void Free(IntPtr f) => {}(f);\n\t}}\n\n",
 			decls.iter().map(|d| format!("\t\t\t{d}\n")).collect::<String>(),
 			future.poll.name,
 			args.join(", "),

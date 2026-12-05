@@ -191,6 +191,15 @@ final class _Pull<T extends Object> implements _Sink<T?> {
   }
 }
 
+/// An error a future given to Rust completed with, which a poll throws again where it was
+/// first: `Error.throwWithStackTrace` would do, but an export may name a type `Error`.
+final class _Rethrown {
+  final Object error;
+  final StackTrace stack;
+
+  const _Rethrown(this.error, this.stack);
+}
+
 /// A [Cancelable]'s future in Rust, from when its start pended until it finishes.
 final class _Call<T> {
   /// The future in Rust, until it finishes.
@@ -231,6 +240,11 @@ final class _Call<T> {
     final bool ready;
     try {
       ready = _poll(_f, waker, this);
+    } on _Rethrown catch (e) {
+      _polling = false;
+      _finish();
+      _error(e.error, e.stack);
+      return;
     } catch (e, s) {
       _polling = false;
       _finish();
