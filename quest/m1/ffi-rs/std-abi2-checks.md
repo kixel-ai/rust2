@@ -17,10 +17,6 @@ At ABI 2:
 - Add a Rust API semver check alongside the ABI check, comparing against the version on the same ABI line that is released (the one `release` holds, once [the freeze](/quest/m1/release-branch/freeze.md) lands; until then, the newest published patch, as `ffi/release/std.py`'s ABI guard does), with the feature and target combinations exposed to generated glue (not comparing ABI 2 to ABI 1 as patch-compatible).
 - Cover a changed enum discriminant, a private layout change on an exposed type, and a Rust-only signature break that the binary ABI snapshot would miss.
 
-## Required
-
-- [Cross std values between two exports' WebAssembly instances](/quest/m1/ffi-rs/std-web-instances.md) - lands ABI 2 on `main` ([#1358](https://github.com/kixel-ai/rust2/pull/1358))
-
 ## Closes
 
 - [#1253](https://github.com/kixel-ai/rust2/issues/1253)
