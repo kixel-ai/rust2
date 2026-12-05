@@ -9,7 +9,7 @@ import 'dart:typed_data' as typed;
 
 /// The std ABI these layouts are, `STD_ABI` in `rust2/std.h`: a binding checks its library
 /// was built with it.
-const stdAbi = 1;
+const stdAbi = 2;
 
 /// Rust's `u64` or `usize`: an `int`'s 64 bits read unsigned, so it holds every value
 /// exactly, at no cost over the `int`. Its operators compare unsigned, but as an extension

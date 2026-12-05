@@ -4,7 +4,7 @@ name = "rust2-std"
 # is the ABI: a change to the layout of what it shares between libraries, or a breaking change
 # to its Rust API, bumps both; any other change to the crate bumps the patch version, and the
 # release workflow publishes it.
-version = "0.1.4"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.87"
 description = "The runtime every rust2-ffi export's glue shares"

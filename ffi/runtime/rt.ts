@@ -680,9 +680,6 @@ export function typedBytes(v: unknown, kind: string, size: number): Uint8Array {
 
 // Text and bytes.
 
-/** `Bytes`' own `slice`, taken at load, so no `slice` a caller defines on bytes reaches a call. */
-const bytesSlice = Function.prototype.call.bind(Bytes.prototype.slice) as (b: Bytes) => Uint8Array<ArrayBuffer>;
-
 const encoder = new TextEncoder();
 // A leading U+FEFF is text Rust holds, not a mark to drop.
 const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -711,17 +708,17 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
-		if (bytesIsLent(data, lender)) {
-			const l = bytesRead(data, lender, true) as Lent;
+		// This runtime's own buffer, or else a copy: of copied bytes, or of another library's
+		// buffer, which this one's memory may not hold, as another web instance's does not.
+		const read = bytesRead(data, lender, true);
+		if (read instanceof Lent) {
 			held.push(data);
-			addrPut(dst, l.ptr);
-			lenPut(dst + WORD, l.length);
+			addrPut(dst, read.ptr);
+			lenPut(dst + WORD, read.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
-		// Another library's buffer, which this one's memory may not hold, as another web
-		// instance's does not: copied out under its lender's hold, which still frees it.
-		data = bytesIsLent(data) ? bytesSlice(data) : (bytesRead(data, lender, true) as Uint8Array);
+		data = read as Uint8Array;
 	}
 	// `set` copies as many bytes as the engine keeps, which no getter changes.
 	const n = typedLength(data, "Uint8Array");
@@ -738,7 +735,8 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes) || !bytesIsLent(data, lender)) return;
+	// Bytes the call holds are the buffers this runtime lent that [putBytes] viewed in place.
+	if (!(data instanceof Bytes) || !bytesIsLent(data) || held.lastIndexOf(data) < 0) return;
 	const l = bytesRead(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
