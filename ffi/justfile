@@ -1080,6 +1080,8 @@ moq-export checkout="" features="python dart kotlin node": (moq-write checkout)
                 ;;
             dart)
                 # The library C links, and the shared one Dart and C# load.
+                # tee opens the log before Cargo creates the target directory.
+                mkdir -p "$out/target"
                 cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee "$out/target/moq-build.log"
                 sed -n 's/^note: native-static-libs: //p' "$out/target/moq-build.log" > "$out/target/moq-native"
                 ;;
