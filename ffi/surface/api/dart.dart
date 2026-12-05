@@ -1068,6 +1068,20 @@ final class ClashChangeSet extends ClashChange {
 final class ClashChangeClear extends ClashChange {
 	const ClashChangeClear();
 }
+sealed class ClashTank {
+	const ClashTank();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	static Cancelable<T> awaited<T>(Future<T> future);
+}
+final class ClashTankTOutput extends ClashTank {
+	final int $0;
+	const ClashTankTOutput(this.$0);
+}
+final class ClashTankEmpty extends ClashTank {
+	const ClashTankEmpty();
+}
 sealed class ClashShift {
 	const ClashShift();
 	String debug();
@@ -1918,14 +1932,15 @@ U64 seekTo(SeekableReader file, U64 at);
 Cancelable<int?> halved(int n);
 Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
-Cancelable<void> awaited(Future<void> future);
-Cancelable<void> awaitedSend(Future<void> future);
-Cancelable<void> started(Future<void> future);
+Cancelable<T> awaited<T>(Future<T> future);
+Cancelable<T> awaitedSend<T>(Future<T> future);
+Cancelable<T> started<T>(Future<T> future);
 int starts();
-Cancelable<void> both(Future<void> first, Future<void> second);
+Cancelable<T> labeled<T>(String label, Future<T> future);
+Cancelable<T> both<T>(Future<Object?> first, Future<T> second);
 Cancelable<int> consume(Future<void> future);
-Cancelable<void> within(int polls, Future<void> future);
-Cancelable<void> withinAt(Stamp now, Stamp deadline, Future<void> future);
+Cancelable<T> within<T>(int polls, Future<T> future);
+Cancelable<T> withinAt<T>(Stamp now, Stamp deadline, Future<T> future);
 Stamp past(Stamp at, Stamp deadline);
 int odd(int n);
 Moment momentAt(U64 ticks, U64 rate);

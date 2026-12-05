@@ -8520,8 +8520,8 @@ namespace Moq {
 		public static ClockInterval ClockIntervalAt(ClockInstant start, Duration period);
 		public static ValueTask ClockSleep(Duration duration, CancellationToken cancellationToken = default);
 		public static ValueTask ClockSleepUntil(ClockInstant at, CancellationToken cancellationToken = default);
-		public static ValueTask ClockTimeout(Duration duration, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask ClockTimeoutAt(ClockInstant deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput> ClockTimeout<TOutput>(Duration duration, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput> ClockTimeoutAt<TOutput>(ClockInstant deadline, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
 		public static Str PathEscape(Str content);
 		public static Str PathUnescape(Str segment);
 		public static Duration server_DEFAULT_TIMEOUT { get; }
@@ -8574,6 +8574,16 @@ namespace Rust2.Std {
 			public void* data;
 		}
 		[StructLayout(LayoutKind.Sequential)] public struct CForeignFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayload {
+			public void* data;
+			public IntPtr free;
+			public void* tag;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayloadFuture {
 			public IntPtr poll;
 			public IntPtr free;
 			public void* data;
@@ -8674,6 +8684,10 @@ namespace Rust2.Std {
 		public static void Drop(CWaker w);
 		public static CWaker Waker(Action wake);
 		public static CForeignFuture Future(Func<CancellationToken, Task> run);
+		public static readonly void* PayloadTag;
+		public static CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run);
+		public static int TakePayload<T>(CPayload payload, out T value, out Exception? error);
+		public static ValueTask<T> Payload<T>(CPayload payload);
 		public static CForeignReader Reader(ISeekableReader reader);
 		public static int HashBytes(ReadOnlySpan<byte> bytes);
 		[MethodImpl(MethodImplOptions.AggressiveInlining)] public static IntPtr Enter(RustObject o, out int slot);
