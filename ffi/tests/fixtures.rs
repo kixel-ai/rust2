@@ -1065,19 +1065,34 @@ fn std_swift_unsafe_bridge() {
 		let file = dir.join(name);
 		step::write(&file, source(mark));
 		let mut cmd = swiftc(&std_swift_dir(), 13);
-		cmd.args(["-swift-version", "6", "-parse-as-library", "-strict-memory-safety", "-typecheck"])
-			.arg("-I")
-			.arg(manifest_dir().join("runtime"))
-			.arg(&file);
+		cmd.args([
+			"-swift-version",
+			"6",
+			"-parse-as-library",
+			"-strict-memory-safety",
+			"-typecheck",
+		])
+		.arg("-I")
+		.arg(manifest_dir().join("runtime"))
+		.arg(&file);
 		cmd
 	};
 	let mut cmd = typecheck("unmarked.swift", "");
 	let output = output(&mut cmd);
 	assert!(!output.status.success(), "{cmd:?} let the unmarked bridge pass");
 	let stderr = String::from_utf8_lossy(&output.stderr);
-	for entry in ["unsafeStorage", "unsafeOwner", "unsafeShare", "init(unsafeBuf:)", "init(unsafeUnchecked:)", "init(unsafeC:)"] {
+	for entry in [
+		"unsafeStorage",
+		"unsafeOwner",
+		"unsafeShare",
+		"init(unsafeBuf:)",
+		"init(unsafeUnchecked:)",
+		"init(unsafeC:)",
+	] {
 		assert!(
-			stderr.lines().any(|line| line.contains("unsafe") && line.contains(&format!("'{entry}"))),
+			stderr
+				.lines()
+				.any(|line| line.contains("unsafe") && line.contains(&format!("'{entry}"))),
 			"-strict-memory-safety let {entry} pass unmarked:\n{stderr}"
 		);
 	}
