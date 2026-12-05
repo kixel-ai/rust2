@@ -277,6 +277,8 @@ impl Repo<'_> {
 			"log",
 			"--no-renames",
 			"--diff-merges=first-parent",
+			// Signature checks print outside the NUL-delimited records.
+			"--no-show-signature",
 			"--format=%x00%H%x00%s%x00%b",
 			"--name-only",
 			"-z",
@@ -637,70 +639,147 @@ fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<
 
 /// Each non-doc `include_str!` or `include_bytes!` path literal in `source`, and whether it is
 /// relative to the crate root (`concat!(env!("CARGO_MANIFEST_DIR"), ...)`) rather than the file.
-/// A comment or string naming one counts too, which at worst ships a Markdown file as code.
+/// A light lexer skips comments and literals and tracks brackets, so an include anywhere inside
+/// a `#[...]` attribute setting `doc = ...` is documentation however deeply it nests.
 fn data_includes(source: &str) -> Vec<(bool, String)> {
+	let bytes = source.as_bytes();
+	let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || !b.is_ascii();
 	let mut found = Vec::new();
-	for (at, _) in source.match_indices("include_") {
-		let rest = &source[at..];
-		let Some(rest) = rest
-			.strip_prefix("include_str!")
-			.or_else(|| rest.strip_prefix("include_bytes!"))
-		else {
-			continue;
-		};
-		if in_doc_attribute(&source[..at]) {
-			continue;
-		}
-		let Some(arg) = rest.trim_start().strip_prefix(['(', '[', '{']) else {
-			continue;
-		};
-		let arg = arg.trim_start();
-		if let Some(path) = literal(arg) {
-			found.push((false, path));
-		} else if let Some(inner) = arg.strip_prefix("concat!") {
-			// `concat!(env!("CARGO_MANIFEST_DIR"), "/data.md")`.
-			let inner = inner.trim_start().trim_start_matches(['(', '[', '{']).trim_start();
-			let Some(inner) = inner.strip_prefix("env!") else {
-				continue;
-			};
-			let inner = inner.trim_start().trim_start_matches(['(', '[', '{']).trim_start();
-			let Some(inner) = inner.strip_prefix("\"CARGO_MANIFEST_DIR\"") else {
-				continue;
-			};
-			let inner = inner.trim_start().trim_start_matches([')', ']', '}']).trim_start();
-			let Some(inner) = inner.strip_prefix(',') else { continue };
-			if let Some(path) = literal(inner.trim_start()) {
-				found.push((true, path));
+	// Each open bracket: whether it opened an attribute, and whether that attribute sets `doc`.
+	let mut open: Vec<(bool, bool)> = Vec::new();
+	let mut i = 0;
+	while i < bytes.len() {
+		let rest = &source[i..];
+		match bytes[i] {
+			b'/' if rest.starts_with("//") => i += rest.find('\n').unwrap_or(rest.len()),
+			b'/' if rest.starts_with("/*") => i += block_comment(rest),
+			b'"' => i += quoted(rest),
+			b'\'' => i += char_or_lifetime(rest),
+			b'#' => {
+				let after = rest[1..].strip_prefix('!').unwrap_or(&rest[1..]).trim_start();
+				if after.starts_with('[') {
+					open.push((true, false));
+					i = source.len() - after.len() + 1;
+				} else {
+					i += 1;
+				}
 			}
+			b'[' | b'(' | b'{' => {
+				open.push((false, false));
+				i += 1;
+			}
+			b']' | b')' | b'}' => {
+				open.pop();
+				i += 1;
+			}
+			b if ident(b) => {
+				let len = rest.bytes().position(|b| !ident(b)).unwrap_or(rest.len());
+				let (word, after) = rest.split_at(len);
+				i += len;
+				// A raw, byte, or C string literal's prefix.
+				if matches!(word, "r" | "br" | "cr") && after.trim_start_matches('#').starts_with('"') {
+					i += raw(after);
+				} else if matches!(word, "b" | "c") && after.starts_with('"') {
+					i += quoted(after);
+				} else if word == "b" && after.starts_with('\'') {
+					i += char_or_lifetime(after);
+				} else if word == "doc" && after.trim_start().starts_with('=') && !after.trim_start().starts_with("==")
+				{
+					if let Some(attribute) = open.iter_mut().rev().find(|(attribute, _)| *attribute) {
+						attribute.1 = true;
+					}
+				} else if matches!(word, "include_str" | "include_bytes")
+					&& let Some(args) = after.trim_start().strip_prefix('!')
+					&& !open.iter().any(|&(_, doc)| doc)
+				{
+					found.extend(include_path(args));
+				}
+			}
+			_ => i += 1,
 		}
 	}
 	found
 }
 
-/// Whether source ending in `before` is inside a `#[...]` or `#![...]` attribute whose
-/// arguments set `doc = ...`, however deeply the include sits in macro calls there.
-fn in_doc_attribute(before: &str) -> bool {
-	let mut depth = 0usize;
-	for (i, c) in before.char_indices().rev() {
-		match c {
-			']' => depth += 1,
-			'[' if depth > 0 => depth -= 1,
-			'[' => {
-				let head = before[..i].trim_end();
-				if head.strip_suffix('!').unwrap_or(head).ends_with('#') {
-					let attribute = &before[i + 1..];
-					return attribute.match_indices("doc").any(|(at, _)| {
-						let ident_before = attribute[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
-						!ident_before && attribute[at + 3..].trim_start().starts_with('=')
-					});
-				}
+/// The path an include's arguments (after its `!`) name, and whether it is crate-relative.
+fn include_path(args: &str) -> Option<(bool, String)> {
+	let arg = args.trim_start().strip_prefix(['(', '[', '{'])?.trim_start();
+	if let Some(path) = literal(arg) {
+		return Some((false, path));
+	}
+	// `concat!(env!("CARGO_MANIFEST_DIR"), "/data.md")`.
+	let open = |s: &str| {
+		s.trim_start()
+			.trim_start_matches(['(', '[', '{'])
+			.trim_start()
+			.to_string()
+	};
+	let inner = open(arg.strip_prefix("concat!")?);
+	let inner = open(inner.strip_prefix("env!")?);
+	let inner = inner.strip_prefix("\"CARGO_MANIFEST_DIR\"")?;
+	let inner = inner.trim_start().trim_start_matches([')', ']', '}']).trim_start();
+	let path = literal(inner.strip_prefix(',')?.trim_start())?;
+	Some((true, path))
+}
+
+/// The length of the (possibly nested) block comment `text` starts with.
+fn block_comment(text: &str) -> usize {
+	let bytes = text.as_bytes();
+	let (mut depth, mut i) = (0usize, 0);
+	while i < bytes.len() {
+		if bytes[i..].starts_with(b"/*") {
+			depth += 1;
+			i += 2;
+		} else if bytes[i..].starts_with(b"*/") {
+			depth -= 1;
+			i += 2;
+			if depth == 0 {
+				return i;
 			}
-			// Attributes hold no statements, so the search ends at the last one.
-			';' if depth == 0 => return false,
-			_ => {}
+		} else {
+			i += 1;
 		}
 	}
-	false
+	text.len()
+}
+
+/// The length of the escaped string literal `text` starts with, quotes included.
+fn quoted(text: &str) -> usize {
+	let bytes = text.as_bytes();
+	let mut i = 1;
+	while i < bytes.len() {
+		match bytes[i] {
+			b'\\' => i += 2,
+			b'"' => return i + 1,
+			_ => i += 1,
+		}
+	}
+	text.len()
+}
+
+/// The length of the raw string literal `text` starts with, after its `r`.
+fn raw(text: &str) -> usize {
+	let hashes = text.len() - text.trim_start_matches('#').len();
+	let close = format!("\"{}", "#".repeat(hashes));
+	text[hashes + 1..]
+		.find(&close)
+		.map_or(text.len(), |end| hashes + 1 + end + close.len())
+}
+
+/// The length of the character literal `text` starts with, or 1 for a lifetime's quote.
+fn char_or_lifetime(text: &str) -> usize {
+	let rest = &text[1..];
+	if rest.starts_with('\\') {
+		return rest
+			.bytes()
+			.skip(2)
+			.position(|b| b == b'\'')
+			.map_or(text.len(), |end| 1 + 2 + end + 1);
+	}
+	match rest.chars().next() {
+		Some(c) if rest[c.len_utf8()..].starts_with('\'') => 1 + c.len_utf8() + 1,
+		_ => 1,
+	}
 }
 
 /// The value of the string literal `text` starts with, plain or raw.
@@ -1123,6 +1202,11 @@ const C: &str = include_str! { "esc\"aped.md" };
 const D: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/list.md"));
 const E: &str = include_str!(some_macro!());
 fn undocumented() -> &'static str { include_str!("doc.md") }
+#[doc = concat!("Usage; see [below]\n", include_str!("g3.md"))]
+// include_str!("comment.md")
+const G: &str = "include_str!(\"string.md\")";
+const H: char = ']';
+/* nested /* é */ include_str!("block.md") */
 #[doc = concat!("# Guide\n", include_str!("guide.md"))]
 #[cfg_attr(docsrs, doc = concat!(include_str!("g2.md")))]
 const F: [&str; 1] = [include_str!("list.md")];
