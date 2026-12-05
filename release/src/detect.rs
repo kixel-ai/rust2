@@ -79,6 +79,11 @@ pub struct Repo<'a> {
 
 impl Repo<'_> {
 	fn git(&self, args: &[&str]) -> Result<String> {
+		String::from_utf8(self.git_bytes(args)?).context("git printed non-UTF-8")
+	}
+
+	/// `git` output as raw bytes, for listings that may name non-UTF-8 paths.
+	fn git_bytes(&self, args: &[&str]) -> Result<Vec<u8>> {
 		let output = Command::new("git")
 			.arg("-C")
 			.arg(self.root)
@@ -93,7 +98,7 @@ impl Repo<'_> {
 			args.join(" "),
 			String::from_utf8_lossy(&output.stderr)
 		);
-		String::from_utf8(output.stdout).context("git printed non-UTF-8")
+		Ok(output.stdout)
 	}
 
 	/// A file at `rev`, or none if it did not exist there.
@@ -163,28 +168,17 @@ impl Repo<'_> {
 		// Where the crate lived when it shipped, as Cargo recorded it, so commits from before a
 		// move still count.
 		let shipped_from = path_in_vcs(&baseline.dir)?.filter(|old| *old != dir);
-		let within = |dir: &str, path: &str| -> Option<String> {
-			let inner = if dir.is_empty() {
-				path
-			} else {
-				path.strip_prefix(dir)?.strip_prefix('/')?
-			};
-			Some(inner.to_string())
-		};
-		// A path of the crate while it lived in `at`, relative to the crate.
-		let ours_in = |at: &str, path: &str| -> Option<String> {
-			let inner = within(at, path)?;
-			let nested = nested.iter().any(|n| krate.dir.join(&inner).starts_with(n));
-			(!inner.is_empty() && !nested).then_some(inner)
-		};
-		let ours = |path: &str| ours_in(&dir, path);
+		// Workspace members inside the crate now, relative to it.
+		let nested_now: Vec<String> = nested.iter().map(|n| relative(&krate.dir, n)).collect::<Result<_>>()?;
 		let mut changes = Changes::default();
 
 		// Each shipped file against the archive's copy. Cargo copies a `readme` or
 		// `license-file` from outside the crate into its root; the crate never holds those.
 		let copied = copied_in(&baseline.dir.join("Cargo.toml"))?;
+		// Markdown that code compiles in as data ships like code; documentation does not.
+		let compiled = compiled_inputs(&[&baseline.dir, &krate.dir], &baseline.files)?;
 		let mut files = BTreeSet::new();
-		let shipped_code = |f: &String| !generated(f) && code(f) && !copied.contains(f);
+		let shipped_code = |f: &str| !generated(f) && (code(f) || compiled.contains(f)) && !copied.contains(f);
 		for inner in baseline.files.iter().filter(|f| shipped_code(f)) {
 			match std::fs::read(krate.dir.join(inner)) {
 				Ok(now) => {
@@ -207,17 +201,20 @@ impl Repo<'_> {
 			}
 		}
 		// The set of shipped files moves only with a new file, or an edit to the manifest or a
-		// `.gitignore` that widens or narrows it: only then does listing the package pay off.
-		let mut touched: Vec<String> = self
-			.git(&["diff", "--name-only", "--no-renames", &base, "--", &spec])?
-			.lines()
-			.map(str::to_string)
+		// `.gitignore` in or above the crate that widens or narrows it: only then does listing
+		// the package pay off.
+		let above = ignores_above(&dir);
+		let specs = std::iter::once(spec.as_str()).chain(above.iter().map(String::as_str));
+		let diff: Vec<&str> = ["diff", "--name-only", "--no-renames", &base, "--"]
+			.into_iter()
+			.chain(specs.clone())
 			.collect();
-		touched.extend(
-			self.git(&["ls-files", "--others", "--exclude-standard", "--", &spec])?
-				.lines()
-				.map(str::to_string),
-		);
+		let untracked: Vec<&str> = ["ls-files", "--others", "--exclude-standard", "--"]
+			.into_iter()
+			.chain(specs)
+			.collect();
+		let mut touched: Vec<String> = self.git(&diff)?.lines().map(str::to_string).collect();
+		touched.extend(self.git(&untracked)?.lines().map(str::to_string));
 		let manifest = manifest_path(&dir);
 		let root = manifest_path(&relative(self.root, self.workspace)?);
 		let current = inherited(&std::fs::read_to_string(krate.dir.join("Cargo.toml"))?)?;
@@ -230,10 +227,10 @@ impl Repo<'_> {
 		};
 		let relist = inherited_packaging
 			|| touched.iter().any(|path| {
-				let inner = ours(path);
+				let inner = ours_in(&dir, &nested_now, path);
 				inner.as_deref().is_some_and(|inner| {
-					(code(inner) && !generated(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
-				}) || path.ends_with(".gitignore")
+					(shipped_code(inner) && !baseline.files.contains(inner)) || inner == "Cargo.toml"
+				}) || gitignore(path)
 			});
 		// Whether what ships differs from the archive's listing, which a manifest or `.gitignore`
 		// edit can move.
@@ -263,34 +260,48 @@ impl Repo<'_> {
 		let follow_root = root != manifest && !differ.is_empty();
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let range = format!("{base}..HEAD");
-		let mut args = vec![
+		// Every commit in the range, a merge diffed against its first parent: a pathspec would let
+		// Git's history simplification drop a merge whose files came unchanged from one parent,
+		// and with it a `BREAKING CHANGE:` only that merge's message carries.
+		let log = self.git_bytes(&[
 			"log",
 			"--no-renames",
+			"--diff-merges=first-parent",
 			"--format=%x1e%H%x1f%s%x1f%b%x1f",
 			"--name-only",
+			"-z",
 			&range,
-			"--",
-			&spec,
-		];
-		let old_spec = shipped_from
-			.as_deref()
-			.map(|old| if old.is_empty() { "." } else { old });
-		if let Some(old) = old_spec {
-			args.push(old);
-		}
-		if follow_root {
-			args.push(&root);
-		}
-		let log = self.git(&args)?;
-		for record in log.split('\x1e').skip(1) {
-			let mut fields = record.splitn(4, '\x1f');
-			let (sha, subject, body, files) = (fields.next(), fields.next(), fields.next(), fields.next());
-			let (Some(sha), Some(subject), Some(body), Some(files)) = (sha, subject, body, files) else {
-				anyhow::bail!("unexpected git log record: {record:?}");
+		])?;
+		// Whether a path could be the crate's in any of its directories, compared as bytes so a
+		// non-UTF-8 name elsewhere in the repository never matters.
+		let homes: Vec<&str> = std::iter::once(dir.as_str()).chain(shipped_from.as_deref()).collect();
+		let ignores: BTreeSet<String> = homes.iter().flat_map(|at| ignores_above(at)).collect();
+		let relevant = |path: &[u8]| {
+			homes
+				.iter()
+				.any(|at| at.is_empty() || path.strip_prefix(at.as_bytes()).is_some_and(|p| p.starts_with(b"/")))
+				|| (follow_root && path == root.as_bytes())
+				|| ignores.iter().any(|i| path == i.as_bytes())
+		};
+		for record in log.split(|&b| b == 0x1e).skip(1) {
+			let mut fields = record.splitn(4, |&b| b == 0x1f);
+			let (sha, subject, body, paths) = (fields.next(), fields.next(), fields.next(), fields.next());
+			let (Some(sha), Some(subject), Some(body), Some(paths)) = (sha, subject, body, paths) else {
+				anyhow::bail!("unexpected git log record: {:?}", String::from_utf8_lossy(record));
 			};
-			let from_root = follow_root
-				&& files.lines().any(|path| path == root)
-				&& self.inherits_moved(sha, &root, &manifest, &differ, &current)?;
+			// The format ends in a NUL, and a commit naming files then starts them on a new line.
+			let paths = paths.strip_prefix(b"\0").unwrap_or(paths);
+			let paths = paths.strip_prefix(b"\n").unwrap_or(paths);
+			// A path Cargo could ship is UTF-8, so a lossy name matches nothing shipped.
+			let paths: Vec<String> = paths
+				.split(|&b| b == 0)
+				.filter(|p| !p.is_empty() && relevant(p))
+				.map(|p| String::from_utf8_lossy(p).into_owned())
+				.collect();
+			if paths.is_empty() {
+				continue;
+			}
+			let sha = std::str::from_utf8(sha).context("git printed a non-UTF-8 commit hash")?;
 			// Each commit's paths count from the directory the crate held at that commit, so a
 			// move into a parent or child, or another crate taking over the old directory, maps
 			// nothing onto the wrong file. Each commit decides alone, so a branch forked before
@@ -302,26 +313,53 @@ impl Repo<'_> {
 				Some(old) if !self.holds(sha, &dir, &krate.name)? => old.as_str(),
 				_ => dir.as_str(),
 			};
-			let files: Vec<String> = files.lines().filter_map(|path| ours_in(at, path)).collect();
+			let from_root = follow_root
+				&& paths.contains(&root)
+				&& self.inherits_moved(sha, &root, &manifest_path(at), &differ, &current)?;
+			// Packages nested in the crate where it lived then, which ship on their own.
+			let nested_then = if at == dir {
+				nested_now.clone()
+			} else {
+				self.packages_under(sha, at)?
+			};
+			let files: Vec<String> = paths
+				.iter()
+				.filter_map(|path| ours_in(at, &nested_then, path))
+				.collect();
+			let above = ignores_above(at);
+			let from_ignore = listing_moved && paths.iter().any(|path| above.contains(path));
 			// A commit touching only a nested member belongs to that member.
-			if files.is_empty() && !from_root {
+			if files.is_empty() && !from_root && !from_ignore {
 				continue;
 			}
 			// A breaking marker counts only where the commit's change still ships.
 			let touches_code = from_root
+				|| from_ignore
 				|| files.iter().any(|inner| {
 					shipped.contains(inner.as_str())
 						|| (inner == "Cargo.toml" && !changes.manifest.is_empty())
-						|| ((inner == "Cargo.toml" || inner.ends_with(".gitignore")) && listing_moved)
+						|| ((inner == "Cargo.toml" || gitignore(inner)) && listing_moved)
 				});
+			let (subject, body) = (String::from_utf8_lossy(subject), String::from_utf8_lossy(body));
 			changes.commits.push(Commit {
 				sha: sha.to_string(),
 				subject: subject.to_string(),
-				pr: pr(subject),
-				breaking: touches_code && breaking(subject, body),
+				pr: pr(&subject),
+				breaking: touches_code && breaking(&subject, &body),
 			});
 		}
 		Ok(changes)
+	}
+
+	/// Directories under `at` at `commit` that hold a package of their own, relative to `at`.
+	fn packages_under(&self, commit: &str, at: &str) -> Result<Vec<String>> {
+		let spec = if at.is_empty() { "." } else { at };
+		let listing = self.git_bytes(&["ls-tree", "-r", "-z", "--name-only", commit, "--", spec])?;
+		Ok(listing
+			.split(|&b| b == 0)
+			.filter_map(|p| std::str::from_utf8(p).ok())
+			.filter_map(|p| within(at, p)?.strip_suffix("/Cargo.toml").map(str::to_string))
+			.collect())
 	}
 
 	/// Whether the manifest in `dir` at `commit` is the package `name`.
@@ -452,6 +490,172 @@ fn range(req: &VersionReq) -> String {
 	let lower = lower.map_or_else(|| "*".to_string(), |l| format!(">={l}"));
 	let upper = upper.map_or_else(String::new, |u| format!(", <{u}"));
 	format!("{lower}{upper}")
+}
+
+/// `path` relative to the crate directory `dir`, both relative to the repository; empty for
+/// `dir` itself.
+fn within<'a>(dir: &str, path: &'a str) -> Option<&'a str> {
+	if dir.is_empty() {
+		return Some(path);
+	}
+	match path.strip_prefix(dir)? {
+		"" => Some(""),
+		rest => rest.strip_prefix('/'),
+	}
+}
+
+/// A repository path as a file of the crate in `at`, relative to it: none outside it, or in a
+/// package `nested` (relative to `at`) inside it.
+fn ours_in(at: &str, nested: &[String], path: &str) -> Option<String> {
+	let inner = within(at, path)?;
+	let in_nested = nested.iter().any(|n| Path::new(inner).starts_with(n));
+	(!inner.is_empty() && !in_nested).then(|| inner.to_string())
+}
+
+/// The `.gitignore` files strictly above the crate directory `dir`, which `cargo package` also
+/// reads.
+fn ignores_above(dir: &str) -> Vec<String> {
+	if dir.is_empty() {
+		return Vec::new();
+	}
+	let parts: Vec<&str> = dir.split('/').collect();
+	(0..parts.len())
+		.map(|n| manifest_path(&parts[..n].join("/")).replace("Cargo.toml", ".gitignore"))
+		.collect()
+}
+
+fn gitignore(path: &str) -> bool {
+	path.rsplit('/').next() == Some(".gitignore")
+}
+
+/// The Markdown files, relative to the crate, that a shipped source in `dirs` (the archive and
+/// the working crate) compiles in as data with `include_str!` or `include_bytes!`. An include
+/// in a `doc = ...` attribute is documentation, as `README.md` included into rustdoc is.
+fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<String>> {
+	let mut found = BTreeSet::new();
+	for file in files.iter().filter(|f| f.ends_with(".rs") && code(f)) {
+		for dir in dirs {
+			let text = match std::fs::read(dir.join(file)) {
+				Ok(text) => text,
+				Err(e)
+					if matches!(
+						e.kind(),
+						std::io::ErrorKind::NotFound
+							| std::io::ErrorKind::IsADirectory
+							| std::io::ErrorKind::NotADirectory
+					) =>
+				{
+					continue;
+				}
+				Err(e) => return Err(e).with_context(|| format!("reading {}", dir.join(file).display())),
+			};
+			// Not UTF-8 is not Rust source that compiles.
+			let Ok(text) = String::from_utf8(text) else { continue };
+			let from = file.rsplit_once('/').map_or("", |(parent, _)| parent);
+			found.extend(
+				data_includes(&text)
+					.into_iter()
+					.filter_map(|(crate_relative, path)| match crate_relative {
+						true => normalize("", &path),
+						// An absolute path is outside the package.
+						false if path.starts_with('/') => None,
+						false => normalize(from, &path),
+					})
+					.filter(|path| path.ends_with(".md")),
+			);
+		}
+	}
+	Ok(found)
+}
+
+/// Each non-doc `include_str!` or `include_bytes!` path literal in `source`, and whether it is
+/// relative to the crate root (`concat!(env!("CARGO_MANIFEST_DIR"), ...)`) rather than the file.
+/// A comment or string naming one counts too, which at worst ships a Markdown file as code.
+fn data_includes(source: &str) -> Vec<(bool, String)> {
+	let mut found = Vec::new();
+	for (at, _) in source.match_indices("include_") {
+		let rest = &source[at..];
+		let Some(rest) = rest
+			.strip_prefix("include_str!")
+			.or_else(|| rest.strip_prefix("include_bytes!"))
+		else {
+			continue;
+		};
+		let before = source[..at].trim_end();
+		let ident = before
+			.strip_suffix('=')
+			.map(str::trim_end)
+			.and_then(|b| b.strip_suffix("doc"))
+			.is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+		if ident {
+			continue;
+		}
+		let Some(arg) = rest.trim_start().strip_prefix(['(', '[', '{']) else {
+			continue;
+		};
+		let arg = arg.trim_start();
+		if let Some(path) = literal(arg) {
+			found.push((false, path));
+		} else if let Some(inner) = arg.strip_prefix("concat!") {
+			// `concat!(env!("CARGO_MANIFEST_DIR"), "/data.md")`.
+			let inner = inner.trim_start().trim_start_matches(['(', '[', '{']).trim_start();
+			let Some(inner) = inner.strip_prefix("env!") else {
+				continue;
+			};
+			let inner = inner.trim_start().trim_start_matches(['(', '[', '{']).trim_start();
+			let Some(inner) = inner.strip_prefix("\"CARGO_MANIFEST_DIR\"") else {
+				continue;
+			};
+			let inner = inner.trim_start().trim_start_matches([')', ']', '}']).trim_start();
+			let Some(inner) = inner.strip_prefix(',') else { continue };
+			if let Some(path) = literal(inner.trim_start()) {
+				found.push((true, path));
+			}
+		}
+	}
+	found
+}
+
+/// The value of the string literal `text` starts with, plain or raw.
+fn literal(text: &str) -> Option<String> {
+	if let Some(raw) = text.strip_prefix('r') {
+		let hashes = raw.len() - raw.trim_start_matches('#').len();
+		let body = raw[hashes..].strip_prefix('"')?;
+		let end = body.find(&format!("\"{}", "#".repeat(hashes)))?;
+		return Some(body[..end].to_string());
+	}
+	let mut chars = text.strip_prefix('"')?.chars();
+	let mut value = String::new();
+	loop {
+		match chars.next()? {
+			'"' => return Some(value),
+			'\\' => match chars.next()? {
+				'n' => value.push('\n'),
+				't' => value.push('\t'),
+				'0' => value.push('\0'),
+				// A Unicode, byte, or line-continuation escape is no path anyone writes.
+				'u' | 'x' | '\n' => return None,
+				c => value.push(c),
+			},
+			c => value.push(c),
+		}
+	}
+}
+
+/// `path`, written relative to the crate directory `from`, as a path relative to the crate; none
+/// outside it.
+fn normalize(from: &str, path: &str) -> Option<String> {
+	let mut parts: Vec<&str> = from.split('/').filter(|p| !p.is_empty()).collect();
+	for part in path.split('/') {
+		match part {
+			"" | "." => {}
+			".." => {
+				parts.pop()?;
+			}
+			part => parts.push(part),
+		}
+	}
+	Some(parts.join("/"))
 }
 
 /// The manifest in `dir`, both relative to the repository.
@@ -818,6 +1022,33 @@ mod tests {
 		assert_ne!(r("^1.2.3, <2.0.0-rc.2"), r(">=1.2.3, <2.0.0-rc.2"));
 		assert_eq!(r("<=18446744073709551615"), r("*"));
 		assert_eq!(r(">18446744073709551615"), ">18446744073709551615");
+	}
+
+	#[test]
+	fn data_includes_skip_doc_attributes() {
+		let source = r###"
+#![doc = include_str!("../README.md")]
+#![cfg_attr(docsrs, doc = include_str!("../docs/a.md"))]
+#[doc=include_str!("b.md")]
+const A: &str = include_str!("table.md");
+const B: &[u8] = include_bytes!(r#"raw "x".md"#);
+const C: &str = include_str! { "esc\"aped.md" };
+const D: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/list.md"));
+const E: &str = include_str!(some_macro!());
+fn undocumented() -> &'static str { include_str!("doc.md") }
+"###;
+		assert_eq!(
+			data_includes(source),
+			[
+				(false, "table.md".to_string()),
+				(false, "raw \"x\".md".to_string()),
+				(false, "esc\"aped.md".to_string()),
+				(true, "/data/list.md".to_string()),
+				(false, "doc.md".to_string()),
+			]
+		);
+		assert_eq!(normalize("src/a", "../b/./c.md").as_deref(), Some("src/b/c.md"));
+		assert_eq!(normalize("src", "../../c.md"), None);
 	}
 
 	#[test]
