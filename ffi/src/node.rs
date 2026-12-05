@@ -12,8 +12,9 @@ use crate::ir::Int;
 use crate::web::{Cross, NodeSig};
 
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
-/// Rust `rust` the web's generator wrote for them; `frees` free the future each takes first,
-/// and `kinds` are each object type's free, which the addon calls by its index.
+/// Rust `rust` the web's generator wrote for them, its `holder` among them; `frees` free the
+/// future each takes first, and `kinds` are each object type's free, which the addon calls by
+/// its index.
 pub(crate) fn glue(
 	prefix: &str,
 	space: &str,
@@ -22,7 +23,6 @@ pub(crate) fn glue(
 	externs: &BTreeMap<String, NodeSig>,
 	frees: &BTreeSet<String>,
 	kinds: &[String],
-	holders: &BTreeMap<String, String>,
 ) -> String {
 	// The glue's own C functions, `{space}_*`, which the web's wasm exports for its host to
 	// call, are reached here through the tables below, so the addon exports none of them.
@@ -82,8 +82,7 @@ pub(crate) fn glue(
 		\t\tSome(holder) => format!(\"{{what}}: {{why}} by {{holder}}\"),\n\
 		\t\tNone => format!(\"{{what}}: {{why}}\"),\n\
 		\t}}\n\
-		}}\n{holder}\n{rust}",
-		holder = crate::abi::holder_fn(holders),
+		}}\n\n{rust}"
 	);
 	let mut table = Vec::new();
 	for (i, (name, sig)) in calls.iter().enumerate() {

@@ -645,16 +645,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		});
 	}
 	if node {
-		let glue = crate::node::glue(
-			p,
-			&space,
-			&g.rust,
-			&g.calls,
-			&g.externs,
-			&g.frees,
-			&g.kind_frees,
-			&g.holders,
-		);
+		let rust = format!("{}{}", g.rust, crate::abi::holder_fn(&g.holders));
+		let glue = crate::node::glue(p, &space, &rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
 		return Ok(Output {
 			names: g.locked,
 			files,

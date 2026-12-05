@@ -2878,15 +2878,8 @@ impl<'a> Gen<'a> {
 				Type::Unit => String::new(),
 				ok => self.lift_outs(&function.ok, ok),
 			};
-			let class = self.future_class(
-				&export,
-				function,
-				&ok,
-				err.as_ref(),
-				exception.as_deref(),
-				&poll_outs,
-				&host,
-			);
+			let thrown = err.as_ref().zip(exception.as_deref());
+			let class = self.future_class(&export, function, &ok, thrown, &poll_outs, &host);
 			let error = match (&err, &exception) {
 				(Some(err), Some(exception)) => {
 					let lifted = self.lift(err, "o_err");
@@ -3074,8 +3067,7 @@ impl<'a> Gen<'a> {
 		export: &abi::Export,
 		function: &Function,
 		ok: &Type,
-		err: Option<&Type>,
-		exception: Option<&str>,
+		thrown: Option<(&Type, &str)>,
 		outs: &[(String, Ty)],
 		host: &str,
 	) -> String {
@@ -3107,14 +3099,14 @@ impl<'a> Gen<'a> {
 			Type::Unit => "0".to_string(),
 			ok => self.lift_outs(&function.ok, ok),
 		};
-		let error = match (err, exception) {
-			(Some(err), Some(exception)) => {
+		let error = match thrown {
+			Some((err, exception)) => {
 				let lifted = self.lift(err, "o_err");
 				format!(
 					"\n\t\t\tif (p == global::Rust2.Std.Ffi.PollError)\n\t\t\t{{\n\t\t\t\terror = new {exception}({lifted});\n\t\t\t}}"
 				)
 			}
-			_ => String::new(),
+			None => String::new(),
 		};
 		let _ = write!(
 			self.natives,
