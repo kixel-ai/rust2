@@ -286,6 +286,24 @@ function pends(pending: boolean): void {
 }
 // #endregion node hooks
 
+// #region node token
+/** How many tokens a block holds, as the addon's `TOKENS` hands them. */
+const TOKENS = 2 ** 20;
+/** The last token of the block the addon handed this environment last. */
+let last = 0;
+
+/**
+ * A new token: the next of this environment's block, or the first of a new block the addon
+ * hands it, so each token names the environment whose JavaScript Rust calls through it.
+ */
+function next(): number {
+	if (token !== last) return ++token;
+	token = w.$tokens() as number;
+	last = token + TOKENS - 1;
+	return token;
+}
+// #endregion node token
+
 // #region node natives
 /** The library's target, by its index in the API's targets. */
 let target = 0n;
@@ -382,9 +400,8 @@ type Process = {
 
 /**
  * Load the addon at `path`, a URL or a path from the working directory, checking it is the
- * build `glue` was generated with, for a target it serves, before any call. The first
- * environment to load it keeps it for the process's life: any other's load throws, even
- * once the first has exited.
+ * build `glue` was generated with, for a target it serves, before any call. Each environment,
+ * such as a worker's, loads its own: a second copy of the binding in one throws.
  */
 export async function load(path: string | URL, glue: Glue): Promise<void> {
 	if (loading || loaded) throw new Error(`${glue.file}: the addon is loaded already`);

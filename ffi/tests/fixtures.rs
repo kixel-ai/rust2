@@ -3838,9 +3838,11 @@ fn node_protocol_script() -> String {
 		.replace(load, "await api.load(\"node/api.node\");")
 }
 
-/// The cases of `tests/node.ts` that must pass, after its transcript: `threads`, then
-/// `tests/api.ts`'s but `grown`, as the addon's memory never grows.
-const NODE_CASES: [&str; 7] = ["threads", "futures", "owned", "closed", "bytes", "bounds", "checks"];
+/// The cases of `tests/node.ts` that must pass, after its transcript: `threads` and
+/// `workers`, then `tests/api.ts`'s but `grown`, as the addon's memory never grows.
+const NODE_CASES: [&str; 8] = [
+	"threads", "workers", "futures", "owned", "closed", "bytes", "bounds", "checks",
+];
 
 /// The api fixture's Node binding runs `tests/node.ts` on Node, Deno, and Bun, over the
 /// addon the crate's `node` feature builds: it prints what native Rust prints, then passes

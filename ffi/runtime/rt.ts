@@ -1029,7 +1029,15 @@ export function socketPut(p: number, v: SocketAddr): void {
 /** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 const tokens = new Map<number, unknown>();
 const drops = new Map<number, () => void>();
+/** The last token handed out. */
 let token = 0;
+
+// #region web token
+/** A new token. */
+function next(): number {
+	return ++token;
+}
+// #endregion web token
 
 // #region web hooks
 /** Tell Rust how many tokens JavaScript holds, once that changes: the module has no other thread to call them. */
@@ -1041,7 +1049,7 @@ function pends(_pending: boolean): void {}
 
 /** A token for `value`, which Rust frees through `free`, calling `drop` then. */
 export function give(value: unknown, drop?: () => void): number {
-	const t = ++token;
+	const t = next();
 	tokens.set(t, value);
 	relayed();
 	if (drop) drops.set(t, drop);
@@ -1058,7 +1066,7 @@ export function callbackPut(p: number, vtable: Addr, value: { close?(): void }):
 
 /** A token for `value`, forgotten once the running call returns. */
 export function lend(value: unknown): number {
-	const t = ++token;
+	const t = next();
 	tokens.set(t, value);
 	relayed();
 	lent.push(t);
@@ -1110,7 +1118,7 @@ const wakes = new Map<number, () => void>();
 
 /** Write at `dst` a waker Rust holds until it drops it, calling `wake` on a microtask. */
 export function wakerOf(dst: number, wake: () => void): void {
-	const t = ++token;
+	const t = next();
 	wakes.set(t, wake);
 	drops.set(t, () => wakes.delete(t));
 	putWaker(dst, t);
