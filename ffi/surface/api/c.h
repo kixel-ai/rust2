@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x20d5ea21d4052019ULL)
+#define API_CONTRACT ((uint64_t)0x6e564a3d5051d173ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
