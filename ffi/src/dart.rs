@@ -481,8 +481,9 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 }
 
 /// What the runtime and the generated code name unqualified, which an exported item of
-/// the same name would shadow. They import Dart's libraries under prefixes ending in `$`, such as
-/// `ffi$`, which no name lowered from Rust can take.
+/// the same name would shadow. Dart's libraries are imported under prefixes ending in `$`,
+/// such as `ffi$`, which no name lowered from Rust can take: the names those prefixes once
+/// had stay here only so no existing binding's name changes.
 const TAKEN: &[&str] = &[
 	"ArgumentError",
 	"BigInt",
@@ -519,10 +520,17 @@ const TAKEN: &[&str] = &[
 	"UnsupportedError",
 	"Waker",
 	"bool",
+	"convert",
+	"dasync",
 	"double",
+	"ffi",
 	"identical",
 	"int",
+	"io",
+	"isolate",
 	"override",
+	"std",
+	"typed",
 ];
 
 /// Dart's reserved words, which no identifier may be, and its built-in identifiers, which
@@ -533,6 +541,8 @@ const RESERVED: &[&str] = &[
 	"switch", "this", "throw", "true", "try", "var", "void", "while", "with", "yield",
 	// The core types the binding names unqualified, which a member of the class would hide.
 	"bool", "double", "dynamic", "int", "num",
+	// rust2-std's former import prefix, kept so no existing binding's name changes.
+	"std",
 ];
 
 const BUILT_IN: &[&str] = &[
@@ -4028,13 +4038,16 @@ mod tests {
 		assert_eq!(counts[&("Foo", "_")], 2);
 	}
 
-	/// A member or parameter keeps the name of an import prefix, as each prefix ends in `$`.
+	/// A member or parameter keeps the name of an import prefix, as each prefix ends in `$`,
+	/// but `std`, which rust2-std's prefix once was, keeps the `_` it took then.
 	#[test]
 	fn names_keep_prefix_names() {
-		for name in ["ffi", "typed", "convert", "dasync", "isolate", "std"] {
+		for name in ["ffi", "typed", "convert", "dasync", "isolate"] {
 			assert_eq!(super::param_name(name), name);
 			assert_eq!(super::field_name(name), name);
 		}
+		assert_eq!(super::param_name("std"), "std_");
+		assert_eq!(super::field_name("std"), "std_");
 	}
 
 	/// A binding takes rust2-std's Dart package from the checkout's version through the std ABI's line.
