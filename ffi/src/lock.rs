@@ -348,7 +348,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			}
 		}
 		// Before rules 1, Swift's members a protocol requires threw where a check could fail.
-		if rules < 1 && base.traps(&ours.item) {
+		if rules < 1 && traps(&base, &ours.item, &now, &theirs.item) {
 			changes.push(
 				"the baseline predates Swift trapping in a protocol's member, so its `==`, `hash(into:)`, `<`, `description`, or `debugDescription` may trap on a failed check instead of throwing"
 					.to_string(),
@@ -382,6 +382,22 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		}
 	}
 	breaks
+}
+
+/// Whether a Swift member of `ours`, which threw on a failed check before rules 1 as it
+/// held a checked handle, now witnesses a protocol as `now`'s `theirs` and traps: `==` (and
+/// `hash(into:)` with it), and on a copyable type `description`, `debugDescription`, and a
+/// total order's `<`. The baseline decides only what threw, since a type the export starts
+/// throwing as an error turns from a noncopyable struct into a class.
+fn traps(base: &Index<'_>, ours: &Item<'_>, now: &Index<'_>, theirs: &Item<'_>) -> bool {
+	let (Some((was, _)), Some((t, unique))) = (base.swift(ours, true), now.swift(theirs, false)) else {
+		return false;
+	};
+	(was.eq && t.eq)
+		|| (!unique
+			&& ((was.display && t.display)
+				|| (was.debug && t.debug)
+				|| (was.ord != Order::None && t.ord == Order::Total)))
 }
 
 /// An item of an API.
@@ -427,20 +443,22 @@ impl<'a> Index<'a> {
 		Self::with(&Abi::new(api, prefix))
 	}
 
-	/// Whether `item` holds a checked handle and has a Swift protocol's member, which threw
-	/// on a failed check before rules 1 and now traps: `==` (and `hash(into:)` with it), and
-	/// on a copyable type `description`, `debugDescription`, and a total order's `<`.
-	fn traps(&self, item: &Item) -> bool {
+	/// `item`'s traits and whether Swift holds it as a noncopyable struct, if it holds a
+	/// handle, and one checked at run time where `checked`.
+	fn swift(&self, item: &Item, checked: bool) -> Option<(Traits, bool)> {
 		let (ty, t, unique) = match *item {
 			Item::Record(i) => (Type::Record(i), self.api.records[i].traits, false),
 			Item::Enum(i) => (Type::Enum(i), self.api.enums[i].traits, false),
 			Item::Object(i) => (Type::Object(i), self.api.objects[i].traits, self.structs.contains(&i)),
-			_ => return false,
+			_ => return None,
 		};
 		let mut handles = Vec::new();
 		self.api.handles(&ty, &mut handles, &mut Vec::new());
-		let protocol = t.eq || (!unique && (t.display || t.debug || t.ord == Order::Total));
-		protocol && handles.iter().any(|&i| self.checked[i])
+		let held = match checked {
+			true => handles.iter().any(|&i| self.checked[i]),
+			false => !handles.is_empty(),
+		};
+		held.then_some((t, unique))
 	}
 
 	/// The index of `abi`'s API, reusing its C names.
@@ -1360,6 +1378,27 @@ mod tests {
 		assert_eq!(changes.len(), 1);
 		assert!(changes[0].what.contains("lock_b"));
 		assert!(changes[0].what.contains("lock_a"));
+	}
+
+	/// Against an unstamped baseline, a checked noncopyable type's `debugDescription` threw;
+	/// once the export throws the type as an error, Swift makes it a class whose
+	/// `debugDescription` witnesses `CustomDebugStringConvertible` and traps, which breaks.
+	#[test]
+	fn legacy_throw_becoming_a_trap_breaks() {
+		let mut base = api();
+		let mut gauge = object("Gauge");
+		gauge.sync = false;
+		gauge.traits.debug = true;
+		base.objects.push(gauge);
+		let trap = |found: Vec<Break>| found.iter().any(|b| b.what.contains("predates Swift trapping"));
+		assert!(
+			!trap(breaks(&base, 0, &base, "lock")),
+			"a noncopyable struct's text throws still"
+		);
+		let mut now = base.clone();
+		now.functions[0].err = Some(Type::Object(0));
+		assert!(trap(breaks(&base, 0, &now, "lock")));
+		assert!(!trap(breaks(&base, crate::abi::RULES, &now, "lock")));
 	}
 
 	#[test]
