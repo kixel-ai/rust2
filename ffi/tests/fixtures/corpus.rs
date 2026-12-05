@@ -542,6 +542,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			Command::new("go")
 				.args(["vet", "./..."])
 				.current_dir(&go)
+				.env("GOWORK", super::go_work(&go))
 				.env("CGO_ENABLED", "1")
 				.env("GOFLAGS", "-buildvcs=false")
 				.env("GOTOOLCHAIN", "local"),
@@ -549,19 +550,21 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	}
 	// The kernel names the library by path, so neither it nor the C++ compiles, with `-c`,
 	// read the glue's libraries.
-	let dart_reads: [&Path; 5] = [
+	let dart_reads: [&Path; 6] = [
 		&out.join("dart"),
 		&main,
+		&written.std,
 		&written.config,
 		&written.assets,
 		&written.version,
 	];
 	checked("Dart", "dart", &dart_reads, &mut kernel)?;
 	let csharp = out.join("csharp").join(format!("{lib}.cs"));
+	// Each compile references Rust2.Std.dll, which a change to `runtime/std.cs` rebuilds.
 	checked(
 		"C#",
 		"csharp",
-		&[&csharp],
+		&[&csharp, super::std_dll(super::Dotnet::Library)],
 		&mut super::csc_command(
 			super::Dotnet::Library,
 			&dir.join("csharp").join(format!("{lib}.dll")),
@@ -571,7 +574,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"C# for Unity",
 		"csharp-unity",
-		&[&csharp, &unity],
+		&[&csharp, &unity, super::std_dll(super::Dotnet::Unity)],
 		&mut super::csc_command(
 			super::Dotnet::Unity,
 			&dir.join("csharp-unity").join(format!("{lib}.dll")),

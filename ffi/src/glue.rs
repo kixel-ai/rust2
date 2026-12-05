@@ -25,7 +25,7 @@ const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
 
 /// The `key` of `rust2-std`'s `[package]`: its `version`, `0.<ABI>.<patch>`, which the glue
 /// depends on, so any release of the runtime's ABI at least as new; or its `rust-version`.
-fn runtime(key: &str) -> String {
+pub(crate) fn runtime(key: &str) -> String {
 	let manifest: toml::Table = RUNTIME.parse().expect("rust2-std's manifest is TOML");
 	let value = manifest["package"][key].as_str();
 	value
@@ -1079,12 +1079,15 @@ pub(crate) fn join<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 	handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The path the module directive of the `go.mod` at `path` declares, as the go command reads it.
-fn module_path(path: &Path) -> Result<String, String> {
+/// The path the module directive of the `go.mod` at `path` declares, and the paths of the
+/// modules it requires, as the go command reads them.
+fn module_path(path: &Path) -> Result<(String, Vec<String>), String> {
 	#[derive(serde::Deserialize)]
 	struct GoMod {
 		#[serde(rename = "Module")]
 		module: Option<Module>,
+		#[serde(rename = "Require", default)]
+		require: Option<Vec<Module>>,
 	}
 	#[derive(serde::Deserialize)]
 	struct Module {
@@ -1113,9 +1116,10 @@ fn module_path(path: &Path) -> Result<String, String> {
 	}
 	let go_mod: GoMod = serde_json::from_slice(&output.stdout)
 		.map_err(|err| format!("reading go mod edit -json {}: {err}", path.display()))?;
+	let requires = go_mod.require.into_iter().flatten().map(|module| module.path).collect();
 	go_mod
 		.module
-		.map(|module| module.path)
+		.map(|module| (module.path, requires))
 		.ok_or_else(|| format!("{} declares no module", path.display()))
 }
 
@@ -1299,30 +1303,65 @@ pub(crate) struct GoModule {
 }
 
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
-/// its own, which the export keeps as it is, or one above it; or else the module `prefix`,
-/// with the `go.mod` declaring it there. The `go.mod` to write in `go/` comes with it.
+/// its own, which the export keeps as it is but for one in its own form, which it brings to
+/// this checkout's requirement of rust2-std's Go module, and one requiring no version of it,
+/// which gains that requirement; or one above it, which its caller has require it; or else the
+/// module `prefix`, with the `go.mod` declaring it there and requiring rust2-std's Go module.
+/// The `go.mod` to write in `go/` comes with it.
 pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
-	let default = format!("module {prefix}\n\ngo 1.24\n");
+	// rust2-std's Go module, which the packages import, at least at this checkout's version.
+	let require = format!("\nrequire {} {}\n", crate::go::std_module(), crate::go::std_version());
+	let default = format!("module {prefix}\n\ngo 1.24\n{require}");
 	let own = out.join("go").join("go.mod");
 	if own.is_file() {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
-		// go command to read.
-		let plain = (text.strip_prefix("module "))
+		// go command to read, and requires at least this checkout's std version: a newer patch
+		// on its ABI's line stays, as a caller's pin of a fix.
+		let requires = format!("\nrequire {} ", crate::go::std_module());
+		let mut require = require;
+		let bare = match text.split_once(&requires) {
+			None => Some(text.as_str()),
+			Some((head, version)) => {
+				let patch = |version: &str| {
+					let rest = version.strip_prefix(&format!("v{STD_ABI}."))?.strip_suffix(".0")?;
+					rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
+				};
+				let theirs = version.strip_suffix('\n').and_then(patch);
+				let ours = patch(&crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
+				if theirs.is_some_and(|theirs| theirs > ours) {
+					require = format!("{requires}{}", version);
+				}
+				theirs.map(|_| head)
+			}
+		};
+		let plain = (bare.and_then(|bare| bare.strip_prefix("module ")))
 			.and_then(|rest| rest.strip_suffix("\n\ngo 1.24\n"))
 			.filter(|path| {
 				!path.is_empty()
 					&& !path.contains("//")
 					&& path.chars().all(|c| c.is_ascii_alphanumeric() || "._~/-".contains(c))
 			});
-		let module = match plain {
-			Some(path) => path.to_string(),
-			None => module_path(&own)?,
-		};
-		return Ok(GoModule {
-			module,
-			go_mod: Some(text),
+		return Ok(match plain {
+			Some(path) => GoModule {
+				module: path.to_string(),
+				go_mod: Some(format!("module {path}\n\ngo 1.24\n{require}")),
+			},
+			// The packages import rust2-std's Go module, which a caller's go.mod requiring no
+			// version of it gains, at this checkout's version.
+			None => {
+				let (module, requires) = module_path(&own)?;
+				let go_mod = if requires.contains(&crate::go::std_module()) {
+					text
+				} else {
+					format!("{}\n{require}", text.trim_end_matches('\n'))
+				};
+				GoModule {
+					module,
+					go_mod: Some(go_mod),
+				}
+			}
 		});
 	}
 	for dir in out.ancestors() {
@@ -1330,7 +1369,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		if !path.is_file() {
 			continue;
 		}
-		let module = module_path(&path)?;
+		let (module, _) = module_path(&path)?;
 		let rest = out.join("go");
 		let rest = rest.strip_prefix(dir).expect("an ancestor holds it");
 		let rest: Vec<String> = rest

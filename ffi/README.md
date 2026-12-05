@@ -371,7 +371,7 @@ where it was while its file is unchanged.
 The lock compares the API and the names each generator gives it, not the signatures each
 language renders, so a generator change alone, such as a Kotlin type for a Rust one, passes
 it. rust2 locks those too: [`surface/`](surface) holds each binding's API as its language
-renders it, for the api fixture and moq's stand-in, and `just ci` fails where a generator
+renders it, for the api fixture, moq's stand-in, and the std packages, and `just ci` fails where a generator
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
 the diff. Each is the language's own reading where one needs no build: Python's `ast` for
 the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web
@@ -464,8 +464,14 @@ in the [generation benchmark](../bench/generation/README.md).
   `value` Rust's write replaces, before any error raises.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
-  moved out, or freed, which Rust's borrow checker would refuse. Borrowing a lent handle
-  exclusively, or moving it out, fails with `STD_STATUS_LENT`, as Rust lent it.
+  moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
+  pins a lender that is not `Sync` instead, as its uses and futures may run on other
+  threads: any number of them share the pin, while borrowing the lender directly fails with
+  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
+  `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
+  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
+  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  `STD_STATUS_LENT`, as Rust lent it.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
@@ -533,8 +539,8 @@ in the [generation benchmark](../bench/generation/README.md).
   from any thread, one call at a time. `read` writes at most the length it was given,
   `seek` takes `SEEK_SET`, whose offset's bits are a `uint64_t` that may pass
   `INT64_MAX`, `SEEK_CUR`, or `SEEK_END`, and either fails by returning false
-  with a buffer `<prefix>_buf_copy` made, which Rust raises as an `io::Error` of that
-  message. A null function, or a read past the length, aborts.
+  with an owned buffer, such as one `<prefix>_buf_copy` made or one its own `std_vtable`
+  frees, which Rust raises as an `io::Error` of that message. A null function, or a read past the length, aborts.
 - **The contract** is a hash of the header's declarations, its docs included: the header
   defines it as `<PREFIX>_CONTRACT`, and `<prefix>_contract()` returns it from the library
   built with the header. A binding checks the two match before any other call, so a header
@@ -1411,19 +1417,37 @@ copy it in, as [the release builder](release/README.md) does, without the LLVM b
 names. A crate's package is its name without the prefix and its
 `_`: moq-mux's is `mux`, and serde_json's `serdejson`, but keeps the prefix where its
 strip leaves no leading letter (`moq_2d` is `moq2d`). One that a Go keyword, `C`, `main`,
-the runtime, or an earlier crate's package takes gains a trailing `_`, as a crate `rt` is
-`rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
+the runtime, rust2-std's `std`, or an earlier crate's package takes gains a trailing `_`,
+as a crate `rt` is `rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
 never import each other in one, as Go requires,
 while Rust's modules may, so a package per module could not hold moq. An instance of a
 generic type, or a function naming one, belongs to the last of its own and its arguments'
 crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
-which the export keeps as it is, as a release's names its module path, or else of the
-`go.mod` above `--out`, with the path to `go/`, each as `go mod edit -json` reads it; or else
+which the export keeps as it is, as a release's names its module path, but for one in its
+own form, which it brings to its checkout's rust2-std requirement, and one requiring no
+version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
+above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
+(`go get rust2.kixel.ai/std@v<version>`, as Go's error says), each as `go mod edit -json`
+reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
-replaces with that directory. The export needs `go` on PATH whenever it reads a go.mod
-other than one in its own form, `module <path>` and `go 1.24`.
+replaces with that directory, requiring rust2-std's Go module. The export needs `go` on
+PATH whenever it reads a go.mod other than one in its own form, `module <path>` and
+`go 1.24`, perhaps with a requirement of rust2-std's Go module.
+
+What every export shares, whatever its prefix, is rust2-std's package `std`, the pure-Go
+module [`rust2.kixel.ai/std`](runtime/go/std/std.go):
+the errors a call returns, the `Bytes` Rust returns, and Rust's standard types below, so two
+exports in one program agree on `std.Bytes` and the rest. Its major version is the std ABI,
+`v1.<patch>.0` at `rust2.kixel.ai/std` and `vN.<patch>.0` at `rust2.kixel.ai/std/vN` past it,
+as Go's semantic import versioning has it, so no `go get -u` moves a binding onto another
+ABI's, while patch versions within one flow. It makes no cgo call: the runtime of whichever export loads
+first registers what frees and shares a buffer through its owner's vtable, which serves any
+library's alike, and each export keeps its own runtime, `go/rt`, holding its handles and the
+`#cgo` line linking its library. A release's module requires at least the `std` version its
+builder's checkout holds ([std packages](release/README.md#std-packages)); a checkout's tests
+take this one through a `go.work`.
 
 - **Names** are the C names without the prefix and the segments outside the item's crate,
   such as the facade's module re-exporting it, in Pascal case: `moq_track_Producer` is
@@ -1452,7 +1476,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Objects** are pointers to structs owning their handle, each an `io.Closer`, which
   each call holds until it returns, so the handle is freed only once no call holds it. Of
   a checked type, `Close()` drops the value through Rust's own `_drop`, as Rust's `drop`
-  would, and returns an error matching `rt.ErrBorrowed` instead while a call on another
+  would, and returns an error matching `std.ErrBorrowed` instead while a call on another
   goroutine borrows the value, as Rust refuses that drop, leaving the value to a later
   `Close()`; one no call holds, as soon after its return, drops and frees in one crossing.
   A `Close()` meeting that crossing waits until Rust commits or refuses the drop, then
@@ -1461,7 +1485,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   commits, so a `Drop` that calls back into Go finds it closed. Only a value's home runs
   other code meanwhile, as it does before any call queued there: so a `Close()` from a
   goroutine the home waits on blocks, as a call on that value from it does. Of any other
-  type, `Close()` frees the handle, and returns an error matching `rt.ErrBorrowed` while a
+  type, `Close()` frees the handle, and returns an error matching `std.ErrBorrowed` while a
   call holds it. A second `Close()` does nothing. A returned object waits
   in a nursery of the last 64 its P returned, where `Close()` frees it without the GC's
   registration (`runtime.AddCleanup` and its `Stop`), which costs more than the rest of a
@@ -1469,13 +1493,13 @@ other than one in its own form, `module <path>` and `go 1.24`.
   with its nursery once the GC drops that from its `sync.Pool`, and freed once the GC
   collects it after. A call that meets
   a closed object, as its receiver or anywhere in its arguments, returns an error matching
-  `rt.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
+  `std.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
   which return none, return the error's text. A `self` method, or passing the object by
   value, moves its value out and closes it once the call returns. `Clone` is `Clone()`, and a `pub` field a getter, `FirstGet()`,
   and a setter, `FirstSet(v)`.
 - **Checks**: a borrow or move Rust's rules refuse returns an error naming the function
-  and the rule, before any Rust code runs, so the call changed nothing: one matching `rt.ErrClosed` for a value moved out, or a lent
-  object that outlived the one it borrows from, and `rt.ErrBorrowed` for any other. So
+  and the rule, before any Rust code runs, so the call changed nothing: one matching `std.ErrClosed` for a value moved out, or a lent
+  object that outlived the one it borrows from, and `std.ErrBorrowed` for any other. So
   every function whose objects can fail a check returns an `error`. `String()` and
   `GoString()` return a failed check's text, having no error to return; what a closure
   returns has no caller to return one to, so it aborts with the message. A checked call
@@ -1503,7 +1527,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
-  holds, are an `rt.Bytes`, made from Go's with `rt.NewBytes`. One of 512 B or more from Rust
+  holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
   reads its buffer in place through `Len`, `At`, `Slice`, `CopyTo`, `Read`, and
   `WriteTo`, and frees it once the GC finds no `Bytes` reaching it, so no Go code holds a
   slice of freed memory; a smaller one is copied, which costs less than lending it. Up to
@@ -1523,22 +1547,22 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Lossless types**: each holds every value of its Rust type, so one passed in and
   returned is the same value, and none panics. Where Go's own type does not, the
   runtime's crosses, with conversions to and from Go's that return an error matching
-  `rt.ErrInvalid` for a value the other has no room for. A `u128` is an `rt.U128{Hi, Lo}`,
-  converted by `Big()` and `rt.U128Of(*big.Int)`. A `Duration` is an `rt.Duration`, whose
-  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `rt.NewDuration(secs,
+  `std.ErrInvalid` for a value the other has no room for. A `u128` is a `std.U128{Hi, Lo}`,
+  converted by `Big()` and `std.U128Of(*big.Int)`. A `Duration` is a `std.Duration`, whose
+  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `std.NewDuration(secs,
   nanos)` carries nanoseconds past a second into the seconds, as Rust's `Duration::new`
-  does, `rt.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
+  does, `std.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
   `time.Duration`'s 292 years. An address is the runtime's mirror of `std::net`'s:
-  `rt.Ipv4Addr` and `rt.Ipv6Addr` their octets, `rt.SocketAddrV4` and `rt.SocketAddrV6`
-  structs of their fields, flow label and scope too, and `rt.IpAddr` and `rt.SocketAddr`
-  one of either family, made by `rt.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
+  `std.Ipv4Addr` and `std.Ipv6Addr` their octets, `std.SocketAddrV4` and `std.SocketAddrV6`
+  structs of their fields, flow label and scope too, and `std.IpAddr` and `std.SocketAddr`
+  one of either family, made by `std.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
-  `Netip()` and `rt.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
+  `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
   number, and a zone converts by its number or its interface's name. Every one compares
   with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
   a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
-  anywhere in its arguments, before it is made, with an error matching `rt.ErrInvalid`, so
+  anywhere in its arguments, before it is made, with an error matching `std.ErrInvalid`, so
   every such call returns an `error`, on every target for a path too, `Equal` of a value
   holding text too, and `String()` and `GoString()` the error's text; what a closure or
   trait Go implements returns Rust has no caller to return one to, so it aborts.
@@ -1565,7 +1589,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   Rust's `Read` takes one or the other; `io.EOF` ends it, and a read of nothing and no
   error reads again, giving up with `io.ErrNoProgress` after 100. A seek from the start
   past `math.MaxInt64`, as Rust's `SeekFrom::Start` takes a `uint64`, calls `SeekStart` of
-  a reader that is also an `rt.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
+  a reader that is also a `std.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
   in any other. Their errors cross as their messages.
 - **Futures** are calls taking a `context.Context` first, which block until the future is
   ready. The call makes and polls it in one crossing, `_start`, before it waits, and
@@ -1775,8 +1799,20 @@ call rather than at load, so a `DllImportResolver` set first finds the library, 
 mismatch throws from every call after. A callback
 Rust calls into C# is an `UnmanagedCallersOnly` method's address on .NET, and under Unity,
 whose IL2CPP has none, a kept delegate's, whose method is `MonoPInvokeCallback`; one that
-throws aborts, naming the call. The runtime every file includes is
-[`runtime/rt.cs`](runtime/rt.cs).
+throws aborts, naming the call. The runtime every file shares, whose namespace `Rust2.Std`
+it imports, is the NuGet package `Rust2.Std`: the assembly of
+[`runtime/std.cs`](runtime/std.cs) for .NET 10 and for .NET Standard 2.1, whose callbacks
+are kept delegates, as Unity's IL2CPP needs, which NuGet also gives .NET 5 to 9, past
+their support, whose `U128` therefore lacks its `UInt128` conversions. It names no
+export's C function, so two exports in one program share its types: a buffer frees and
+shares through its owner's vtable, one the runtime copies for Rust, such as a reader's
+error, is owned by the runtime's own vtable, and what only an export's library can do,
+such as copying what a callback returns into a buffer Rust takes as a `Vec` without
+calling back into C#, or draining a closing handle's calls, the generated file does. What
+the generated file calls of it is the class `Ffi`, hidden from editors, which no other
+code may call. The file's header names the package versions it takes, and `Native`'s
+static constructor checks the package's std ABI as it does the library's
+([release/README.md's std packages](release/README.md#std-packages)).
 
 - **Names** are the C names without the prefix, in Pascal case: `moq_track_Producer` is
   `TrackProducer`, its method `moq_track_Producer_append_group` is
@@ -1848,8 +1884,9 @@ Python importing what every export shares from `rust2_std`, [`runtime/std.py`](r
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include
-[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), and the
-one the C# includes [`runtime/rt.cs`](runtime/rt.cs).
+[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), with the package it
+imports, `rust2_std`, [`runtime/rust2_std/`](runtime/rust2_std/rust2_std.dart), and the
+one the C# references, [`runtime/std.cs`](runtime/std.cs).
 
 ## Census
 
@@ -1887,6 +1924,29 @@ ships the JavaScript and declarations with the module `cargo build` puts beside 
 [The release builder](release/README.md) packs it for npm and JSR. `tests/fixtures.rs`
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
+
+What every export shares is the npm package `@rust2/std`, which each module imports as
+`std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+was generated with. A peer asks for one copy, but does not guarantee it: npm resolves a
+conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
+parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
+reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
+`std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
+and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
+value one returns has the type another takes. The web, Node, and React Native bindings
+import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
+its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
+`std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
+to a call into another export's library throws, as that library cannot read the memory of
+the one that lent it; a copy crosses. Its version, `0.<ABI>.<patch>`, is its own, in
+[`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
+compatible change bumps the patch ([std packages](release/README.md#std-packages)).
+rust2 publishes each version once, from main, through
+[`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
+`<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
+`node_modules`, as npm would, and the release builder packs beside a binding for its
+consumers, so neither waits on a registry.
 
 - **The platform** is the web's: the module's std is `wasm32-wasip1`'s, whose imports are a
   detail between the generated module and its binding, which implements each with the web
@@ -1926,25 +1986,25 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.
 - **Values**: a record is a plain object of its fields in camel case, positional ones `_0`,
-  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only Rust makes. A plain
+  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only this export's Rust makes, so no other export's value of the same name passes. A plain
   enum is a union of its variants' names, and an enum with data a union of objects tagged
-  by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | rt.None` where `T`
-  can already be `undefined`, `Result<T, E>` an `rt.Result`, `{ ok: true, value }` or `{ ok:
+  by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | std.None` where `T`
+  can already be `undefined`, `Result<T, E>` a `std.Result`, `{ ok: true, value }` or `{ ok:
   false, error }`, and an error is that value, never thrown. `u8` through `u32`, `usize`,
   `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
-  `rt.f32` and `rt.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
+  `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
   once it optimizes, canonicalizes a NaN in any number it converts. A NaN's form follows
   its bits, which wasm leaves arithmetic to choose by host: Rust's `0.0 / 0.0` is `NaN` on
   ARM, but on x86 it has its sign set, so it is `{ bits: 0xffc00000 }`. A number passed for an
-  `f32` must be one exactly, and `rt.f32Number` or `rt.f64Number` give a plain number,
+  `f32` must be one exactly, and `std.f32Number` or `std.f64Number` give a plain number,
   dropping a NaN's bits. `u64`, `i64`,
-  and `u128` are rust2-ts's `rt.u64` and so on, a number while a safe integer and 32-bit
+  and `u128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
   getter 9% over returning that `bigint` as it is. `String` and `&str` are strings, bytes a
-  `Uint8Array`, or an `rt.Bytes` where a call returns them (below), a `Vec` of numbers the
-  typed array holding them exactly, any other `Vec` an array, a path an `rt.PathBuf` of its
-  bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is an `rt.Place`, whose `v` the call writes back, and a
+  `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
+  typed array holding them exactly, any other `Vec` an array, a path a `std.PathBuf` of its
+  bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
   value's `&mut self` method returns it first, as Dart's does.
 - **Memory**: each call lowers what it passes onto a stack of the binding's in linear
   memory, which it gives back once the call returns, and reads what Rust returns at the
@@ -1956,8 +2016,8 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   Text Rust returns is copied out, and its buffer freed at once, so no view outlives a
   growth of memory, which detaches it; what Rust lends a closure or trait is copied before
   any call it makes can grow memory.
-- **Bytes** a call returns, its own result or inside an `Option`, `rt.Result`, or `rt.Call`,
-  are an `rt.Bytes`, the runtime's own type: `length`, `at(i)`, iteration, and `slice()`,
+- **Bytes** a call returns, its own result or inside an `Option`, `std.Result`, or `std.Call`,
+  are a `std.Bytes`, `@rust2/std`'s: `length`, `at(i)`, iteration, and `slice()`,
   which copies them into the idiomatic `Uint8Array`. Past 64 bytes it lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
@@ -1969,7 +2029,7 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   past a quarter of memory lent and not yet freed, or once memory has grown by a third
   since none were, a call copies instead, so bytes nobody disposes grow memory by no more
   than a third, even a slice keeping a larger buffer whole. Held lent bytes therefore
-  turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, an `rt.Bytes` crosses
+  turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, a `std.Bytes` crosses
   in place for one that reads it, as a second owner of Rust's buffer for one that takes a
   `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone. Bytes
   inside another value, such as a record's field or a list's item, are copied into a
@@ -1979,7 +2039,7 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at
   1 KiB, and 97 µs at 1 MiB; [the benchmark](../bench/ffi/README.md#lending-returned-bytes)
   has each engine's.
-- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `rt` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. Of a
+- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `@rust2/std` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. Of a
   checked type, disposing it drops the value through Rust's own `_drop`, which fails while
   a call borrows it; of any other, it throws while a call holds it. The handle is freed once
   disposed and no call holds it, so one disposed while a later argument lowers fails the
@@ -1998,13 +2058,13 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   module: `toString`, `debug`, an object's `clone`, `eq`, with `Hash` `hash`, `partialCmp`
   from `PartialOrd`, undefined when unordered, `cmp` from `Ord`, the shape
   `Array.prototype.sort` takes, and `default`.
-- **Futures** are an `rt.Call`, a `Promise` with `cancel()`: the call polls once as it is
+- **Futures** are a `std.Call`, a `Promise` with `cancel()`: the call polls once as it is
   made, and each wake polls again on a microtask, never inside the wake. Cancelling frees
-  the future in Rust, losing nothing, and rejects with `rt.Cancelled`. A future JavaScript
-  implements is any promise, a waker a function, and a reader an `rt.Reader`.
+  the future in Rust, losing nothing, and rejects with `std.Cancelled`. A future JavaScript
+  implements is any promise, a waker a function, and a reader a `std.Reader`.
 - **Streams** are an `AsyncIterableIterator` from the type's `values(self)`, as a
   `ReadableStream`'s `values()` is, which `for await` takes: of `T` for `Option<T>`, and for
-  `Result<Option<T>, E>` of `rt.Result<T, E>`, whose `Err` comes last, since an error is a
+  `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
   still gives its item.
@@ -2038,10 +2098,10 @@ the header's wrappers would, and it needs only `jsi.h`.
   without React Native installed it, then checks the contract and target as the web's
   does. The module installs once in a runtime, and checks each value its runtime's helpers
   return, so no JavaScript that installs it first with a kit of its own reaches memory.
-- **Values** are the web's, but for `usize` and `isize`, which are `rt.u64` and `rt.i64`,
+- **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
   since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
   fails as it crosses in. A constant only some of the package's targets have is a function
-  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). An `rt.Bytes` past 4 KiB holds Rust's own
+  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). A `std.Bytes` past 4 KiB holds Rust's own
   buffer, which disposing or the collector frees, and passed back crosses in place, as the
   web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
   cost, as [the benchmark](../bench/ffi/README.md#react-native) measures. JavaScript reads Rust's buffer only through the module, by `at` and `slice`, which check
@@ -2082,7 +2142,7 @@ target but wasm32's, whose layouts its TypeScript reads.
   or give Rust a value, reads its handles' ids after that lowering, refusing a closed
   one, and checks its 64-bit integers before it gives Rust anything, so no check the addon
   makes after can fail and leave a value given in vain. A 64-bit
-  integer crosses as a number while it is a safe integer, else as `rt.u64`'s or `rt.i64`'s
+  integer crosses as a number while it is a safe integer, else as `std.u64`'s or `std.i64`'s
   limbs. A compound value lowers into the addon's scratch memory, one reservation as large
   as wasm32's memory, committed as the stack reaches it and viewed by one `ArrayBuffer`, as
   the web's lowers into the module's memory, but at the native C ABI's layouts: a Node-API
@@ -2091,9 +2151,9 @@ target but wasm32's, whose layouts its TypeScript reads.
   it: its slot's index and the slot's generation, which each free bumps, so the addon
   refuses an id read before its handle closed as closed, whatever JavaScript ran before it
   held it, rather than take it for the object in its slot now.
-- **Values** are React Native's: `usize` and `isize` are `rt.u64` and `rt.i64`, and a
+- **Values** are React Native's: `usize` and `isize` are `std.u64` and `std.i64`, and a
   constant only some targets have fails the export. A function only some targets have
-  throws, naming it, on the others. An `rt.Bytes` past 64 bytes is Rust's own buffer,
+  throws, naming it, on the others. A `std.Bytes` past 64 bytes is Rust's own buffer,
   which `at` and `slice` read through the addon, so no view of it reaches JavaScript; the
   addon tells the collector of the bytes lent.
 - **Threads**: JavaScript runs on its own thread alone, while Rust calls a trait, closure,
@@ -2218,7 +2278,7 @@ checks that bytes cross both ways, that a `Bytes` keeps Rust's buffer while only
 or a reader reaches it and that the GC frees it once none does, that the GC frees an object
 never closed once 64 later returns push it out of its nursery, that each object of many
 goroutines' returns, closes, and drops is freed once, and that each kind of call meeting a closed object, including one racing
-`Close`, returns `rt.ErrClosed`, and breaks
+`Close`, returns `std.ErrClosed`, and breaks
 each runtime check, which must panic with its message; a runtime package from another
 build must fail its contract check. `tests/api.cs` runs the script through the C# on .NET, built with warnings as errors, then
 compiles the binding again at C# 9 against .NET Standard 2.1 with `UNITY_5_3_OR_NEWER`

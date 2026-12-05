@@ -40,8 +40,8 @@ declare -A scope=(
     # dispatch's tests copy the root manifest, whose globbed members it reads.
     [sh]='^(sh/(dispatch|coverage)\.test\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
-    # packages' files beside it (`runtime/std.h`, `std.hpp`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/std)|LICENSE-)'
+    # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
+    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]="^(release/|$justs)"
     # The model checker, on the repo's stable toolchain.
@@ -49,8 +49,9 @@ declare -A scope=(
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly|$justs)"
-    # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose.
-    [ffi]="^(ffi/|driver/|$nightly|$justs)"
+    # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
+    # and `--std` packs the licenses.
+    [ffi]="^(LICENSE-|ffi/|driver/|$nightly|$justs)"
     # The parked go translator runs on its own diff only; its shared inputs
     # (the driver, ts's toolchain and codec fixture) reach it in the nightly's
     # `just gate`, whose failure issue reports a break.

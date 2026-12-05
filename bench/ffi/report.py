@@ -101,6 +101,9 @@ def written(path):
 # count, and Android's, which neither the desktop nor the wasm build compiles.
 STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
 RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "thread.rs", "future.rs"]]
+# `@rust2/std`, which every web, Node, and React Native app installs beside its bindings, as
+# C's row counts the std header.
+STD_TS = os.path.join(STD, "..", "std.ts")
 
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
@@ -114,13 +117,13 @@ BINDINGS = [
 	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", os.path.join(STD, "dart.rs")]),
 	("C#", ["csharp/moq.cs"], None, []),
 	# Its TypeScript and JSI module, and the TurboModule's package around them.
-	("React Native", ["react-native"], written, []),
+	("React Native", ["react-native", STD_TS], written, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
-	("Node", ["node"], typescript, ["src/node", os.path.join(STD, "node.rs")]),
+	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs")]),
 ]
 
 # The TypeScript, under the wasm32 stand-in's export, and the glue its module builds with.
-WEB_BINDING = ("TypeScript", ["web"], typescript, ["src/lib.rs", *RUNTIME, "src/web"])
+WEB_BINDING = ("TypeScript", ["web", STD_TS], typescript, ["src/lib.rs", *RUNTIME, "src/web"])
 
 # Brotli at its densest, as a host precompresses what it serves; Python's standard library
 # lacks it, so Node's.

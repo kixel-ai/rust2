@@ -57,7 +57,9 @@ Decided with the maintainer on 2026-10-27, from a census of the model's 22 publi
 - The end-to-end work stays here: the model's roots, its differential harness, and the
   `frames.ts` workload. moq writes the binding files `model.toml` names, in its own tree.
 
-The census at the pin on 2026-11-29 (moq `860db61`): 47 refusals, all moq's, for its research quest.
+The census at the pin on 2026-12-04 (moq `16d03a8`): 47 refusals, all moq's, for its research quest.
+moq-net's auth now reads the wall clock through `kio::clock::wall`, outside the model's own
+clock module, so `model.toml` binds that too, as the rest of the clock.
 `Timestamp` alone refuses nothing, and the [model fixture](/ts/README.md#tests)'s harness
 runs it against native moq-net at the pin; each case it adds as a type translates. Every
 other root reaches the rest of the model: kio's `log.rs` casts pointers to bytes and back as its segments (4 refusals), and retires
