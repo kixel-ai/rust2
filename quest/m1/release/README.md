@@ -27,3 +27,4 @@ Candidate directions from #1395, to settle with the maintainer before building:
 
 - [Catch binding signature breaks and exhaustive enum additions in the FFI baseline](/quest/m1/ffi-baseline-signatures.md) - per-language `rust2-ffi` breaking-change detection that plugs in via the external checker hook
 - [Extend rust2-release for multi-workspace repos and migrate rust2's crates](/quest/m2/ts-release/release-multi-workspace.md) - adds `--manifest-path` support so `rust2` dogfoods `rust2-release`
+- [Publish every bump directly, and plan an unmerged promotion](/quest/m1/release-direct-publish.md) - drops `run`'s gated Release PR for Kixel Quest's shared contract
