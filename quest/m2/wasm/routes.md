@@ -8,7 +8,7 @@ beside rust2-wasm's TypeScript column there, in Node, Chromium, and Firefox, eac
 result matching the export's first. Following the 2026-12-04 reframe in
 [the gate](/quest/m2/wasm/README.md), these cases serve as supporting measurements beside
 the primary DOM/Web-API boundary pipeline in
-[dom-boundary-bench](/quest/m2/ts-simplify/dom-boundary-bench.md).
+[dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md).
 
 ## Plan
 

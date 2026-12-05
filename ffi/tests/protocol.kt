@@ -7,6 +7,7 @@
 // the call returned.
 
 import api.*
+import rust2.std.*
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit

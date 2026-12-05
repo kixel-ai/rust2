@@ -390,6 +390,12 @@ public struct Extent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public func end() -> Swift.UInt64
 	@inlinable public mutating func slide(_ by: Swift.UInt64) -> Swift.UInt64
 }
+public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
+	@inlinable public static func new(_ n: Swift.UInt32, _ tag: Swift.UInt32) -> Loose
+	@inlinable public func tag() -> Swift.UInt32
+}
 public struct PairSizeU8: Sendable, CustomDebugStringConvertible, Equatable {
 	public var left: Size
 	public var right: Swift.UInt8
@@ -1408,6 +1414,12 @@ public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public func first() throws -> Tally
 	@inlinable public func meters() throws -> Meters
 }
+public struct Fudged: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() -> Fudged
+	@inlinable public static func new(_ n: Swift.UInt64) -> Fudged
+	@inlinable public func n() -> Swift.UInt64
+}
 public struct Plain: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Plain, b: borrowing Plain) throws -> Swift.Bool
@@ -1820,6 +1832,7 @@ public let WORD: Swift.UInt
 @inlinable public func bumpEither(first: borrowing Local, _ second: borrowing Local) throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func localAfter() async throws -> Local
 @inlinable nonisolated(nonsending) public func localLater(_ n: Swift.UInt32) async throws -> Swift.UInt32
+@inlinable nonisolated(nonsending) public func foundLater(_ n: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func pollTripled(_ n: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable public func watch(_ gauge: borrowing Gauge, _ watch: @Sendable (borrowing Gauge) -> Swift.UInt64) throws -> Swift.UInt64
 @inlinable public func tokenBytes(_ id: Swift.UInt32, _ len: Swift.UInt32) -> Bytes

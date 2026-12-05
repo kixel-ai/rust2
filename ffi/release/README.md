@@ -37,7 +37,8 @@ either, the lines that would are written commented out. Then, outside the reposi
   tags may deploy to;
 - serve the build's `<crate>-go` artifact, the binding and archive modules laid out as a GOPROXY serves them, from a
   module proxy: on a host you control, a `go-import` tag of type `mod` names it, but Go
-  resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy. No
+  resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy, then
+  Go's default, `https://proxy.golang.org,direct`, which serves rust2-std's Go module. No
   job publishes it: a git mirror holds no library over GitHub's 100 MiB, and a proxy is the
   caller's to run.
 - for the Dart package, publish its first version by hand, the `<crate>-pub` artifact's
@@ -82,8 +83,10 @@ The builder takes the crate's `Cargo.toml`, the `go-module` path, which without 
 export's own `<prefix>` that no proxy serves, and optional inputs the caller's tests own:
 `features` to ship, an `example` whose stdout is native Rust's transcript, and the
 `python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, `dart-check`, and
-`react-native-check` programs that must print it through the installed packages, and `reproduce`, which builds
-everything twice, from two checkouts. Without a check, a consumer only imports the module,
+`react-native-check` programs that must print it through the installed packages, `reproduce`, which builds
+everything twice, from two checkouts, and `checkout-std`, which builds the glue with the
+checkout's own `ffi/runtime/std` rather than the published `rust2-std`, as rust2's own tests
+do, since a branch that bumps it publishes only once it merges. Without a check, a consumer only imports the module,
 links a function of each C and C++ header, or loads the Kotlin library. A `c-check` is C
 or C++ by its extension. A `dart-check` prints through `print`, which a Flutter app on
 Android passes to its log, not through `stdout`. The Kotlin library takes `maven-group`,
@@ -262,10 +265,16 @@ the builder unpacks over its checkout before reading the checks.
    them building it, is hidden as the C archive's static library is, and loses its debug
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
    on Windows cannot also link a Rust static library another toolchain built. Each archive
-   module has the binding's version, under `internal/<goos>_<goarch>` before any `/vN` suffix.
+   module has the binding's version, under `internal/v<version>/<goos>_<goarch>` before any
+   `/vN` suffix: a module per release, so a binding requires exactly its own archives, and
+   `go get` of an older binding links that release's, never the newer ones minimum version
+   selection would keep for a module the two releases share.
+   The binding also requires rust2-std's Go module ([std packages](#std-packages)), which a
+   tagged build checks std.yml has tagged (`package.py std --published <rust2> --language go`),
+   and which the consumer check takes from the builder's checkout.
    Each module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
-   serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
+   serving earlier releases appends to the binding's own, are laid out as a GOPROXY serves them, under Go's 500 MiB
    limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)).
    A build links only its target's archive. [`go get`](https://github.com/golang/go/blob/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)
    and [`go mod tidy`](https://go.dev/ref/mod#go-mod-tidy) resolve imports across build constraints
@@ -329,8 +338,8 @@ the builder unpacks over its checkout before reading the checks.
     attributes Kotlin Multiplatform publishes them with, so an app names one dependency
     either way; the POM with the crate's name, Cargo's description, homepage or else repository, each of its license's
     alternatives, its authors or else its repository's owner, and source control, each a
-    field whose absence fails the build, and the Kotlin standard library and
-    kotlinx-coroutines as dependencies, with XZ for Java (`org.tukaani:xz`) at run time,
+    field whose absence fails the build, and the Kotlin standard library,
+    kotlinx-coroutines, and the [Kotlin std package](#std-packages) as dependencies, with XZ for Java (`org.tukaani:xz`) at run time,
     which the module metadata gives the JVM's runtime variant alone, so Android never pulls it; a sources jar, a javadoc jar pointing at it, as the
     KDoc an IDE shows is the sources'; a CycloneDX SBOM of the JNI build's crates; and each
     file's MD5 and SHA-1. The caller's release signs each and uploads the bundle.
@@ -437,7 +446,9 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Versions.** Each language's std package has its own version, `0.<ABI>.<patch>`, in
   [`std.json`](std.json). It shares only the line, `0.<ABI>`, with the
   [`rust2-std`](../runtime/std/Cargo.toml) crate, whose 0.x minor is `rust2_std::ABI` too, and
-  advances its patch for its own fixes, with no crate release. `package.py std --check`, which
+  advances its patch for its own fixes, with no crate release. Go's is `<ABI>.<patch>.0`
+  instead: its major version is the ABI, as Go's semantic import versioning bounds a
+  requirement by its major alone. `package.py std --check`, which
   `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
   declares, one older than the base's, and, at the base's version, which may already be
   published, a package other than the one the base's own builder writes: a change to what a
@@ -450,23 +461,48 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
   environment, publishes each language's package whenever main holds a version of it not yet
   released, with `package.py std`, which writes each package from the checkout's runtime. A
-  language's package goes where its exports' packages are found.
+  language's package goes where its exports' packages are found, but Go's: an export's Go
+  modules are on a proxy its caller runs, while the std module is this public repository's
+  directory [`ffi/runtime/go/std`](../runtime/go/std/std.go), tagged, which Go's module mirror
+  serves, so a consumer's `GOPROXY` lists the caller's proxy before Go's default. Its path is
+  `rust2.kixel.ai/std`, which rust2.kixel.ai names with a `go-import` meta tag carrying that
+  subdirectory (Go 1.25), from [`site/`](site): one page per module path, the path below the
+  host with `.html`, which `package.py std --check` holds to the module, so a new ABI's
+  `std/v<N>.html` lands with it. The page's host serves `site/` as it is on main. A go
+  command older than 1.25 cannot read that field, so it fetches the module only through a
+  proxy such as Go's default, not directly (`GOPROXY=direct`, or `rust2.kixel.ai` in
+  `GOPRIVATE`). The Kotlin package's classes, which a newer kotlinc
+  compiles to other bytes, are compiled and published only for a version Central does not
+  serve yet (`package.py std --central`), so its sources stand for it in `--check`. Central
+  has no trusted publishing, so rust2's `release` environment, not an export's `publish`,
+  holds the `ai.kixel` namespace's Portal user token and signing key, under the names the
+  Kotlin library's setup above gives them.
 - **Depending.** An export's package requires at least the version of its language's std
-  package the builder's checkout holds, up to the next ABI's first version. That version merged
+  package the builder's checkout holds, up to the next ABI's first version, which Gradle's
+  module metadata makes strict, so two exports on different ABIs fail to resolve rather than
+  at run time. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
-  (`package.py std --published`), since its publish may still be queued, or have failed.
+  (`package.py std --published`, and `--central-published` for the Kotlin package beside the
+  Maven repository), since its publish may still be queued, or have failed. Go's
+  requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
+  reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
+  export's `go.mod` pinning a newer one: bump the rust2 pin instead.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C and Python consumers install the package
   `package.py std` writes beside the export's, the Dart consumers override `rust2_std` with the
-  package `package.py std` writes, rust2's own Dart tests import it from
-  [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), and the export writes the runtime's headers
-  under `include/rust2/` for rust2's tests and for the packages that carry them until their
-  language has a std package (Swift, Go, React Native), and writes `rust2_std` beside its
-  Python module for rust2's tests. rust2's C# tests compile `runtime/std.cs` as the package
-  builds it, and the nightly's NativeAOT test restores the package
-  `package.py std --language csharp` writes. C# has no export package yet, so the generated
+  package `package.py std` writes, the JVM and Android consumers resolve the Kotlin package from
+  the Maven repository `package.py std --maven --local` writes, rust2's own Dart tests import it
+  from [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), the Go consumer replaces the
+  Go module with the checkout's directory, and the export writes the runtime's headers under
+  `include/rust2/` for rust2's tests and for the packages that carry them until their language
+  has a std package (Swift, React Native), or whose cgo includes them (Go), writes the
+  `rust2.std` sources under `kotlin/rust2/std/` for rust2's tests and a build from source, and
+  writes `rust2_std` beside its Python module for rust2's tests. rust2's C# tests compile
+  `runtime/std.cs` as the package builds it, and the nightly's NativeAOT test restores the
+  package `package.py std --language csharp` writes. C# has no export package yet, so the generated
   file's header names the `Rust2.Std` versions it takes, for its consumer's `PackageReference`.
+  No test needs the Go module published.
 
 `@rust2/std`, which the web, Node, and React Native bindings import, their JSR packages through
 `npm:` ([TypeScript (web)](/ffi/README.md#typescript-web)), differs where the exporter
@@ -497,6 +533,8 @@ compiles it:
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
 | C# | `Rust2.Std`: the assembly of `std.cs` for .NET 10 and for .NET Standard 2.1, Unity's | `Rust2.Std.<version>.nupkg` on nuget.org, by trusted publishing |
 | Dart | `rust2_std`: `package:rust2_std/rust2_std.dart`, the types an app uses, and `ffi.dart`, the C layouts and conversions a binding uses | pub.dev, from the tag `rust2-std-dart-v<version>`, which `std.yml` pushes and [`std-pub.yml`](/.github/workflows/std-pub.yml) publishes from, as pub.dev takes a package by OIDC only from a run on a tag |
+| Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through its page in `site/`, `std.html`, or `std/v<ABI>.html` past ABI 1; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
+| Kotlin | the package `rust2.std`: `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values, whose native methods each export's library registers | `ai.kixel:rust2-std` on Maven Central, a jar for the JVM and Android, with sources and javadoc jars |
 | TypeScript (web, Node, React Native) | `@rust2/std`: `std.js` and `std.d.ts` | npm |
 | Python | `rust2_std`, a typed pure package of `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, which each export's extension takes and returns | the PyPI project `rust2-std`, as `rust2_std-<version>-py3-none-any.whl` |
 

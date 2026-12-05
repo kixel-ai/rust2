@@ -1342,7 +1342,8 @@ just ts census                # census moq-net and kio at the same revision
 ```
 
 Each fixture under `fixtures/` is translated and compared with its `expected/` snapshot,
-then type-checked with `tsc`. A fixture with a `harness::run(&[u8]) -> Vec<u8>` is also
+then type-checked with `tsc`. Of the `lang` fixtures, only `boxes` snapshots the shared
+harness, and only `iters`, `shapes`, and `collections` snapshot std's output. A fixture with a `harness::run(&[u8]) -> Vec<u8>` is also
 built natively for wasm32 and run beside its translation on the same inputs by
 `tests/differential.ts`, which fails on any difference in output or panic messages. A
 harness that names its cases draws each case's inputs from a stream seeded by its name,
@@ -1434,9 +1435,9 @@ so adding, removing, or reordering a case changes no other case's inputs.
   through a raw pointer behind a safe twin under `rust2_ts` and in a function
   `bind/last.ts` stands in for. `bind/slots.ts` stands in for a type whose method alone
   writes into an array the package copies. Its differential test runs them against native Rust.
-  `refused.toml` drops the binding, its `rev` feature makes the dependency's iterator run
-  from either end, and its `shared` feature adds a module of the dependency's name, with
-  the errors in `refused.txt`, `rev.txt`, and `shared.txt`.
+  `refused.toml` drops the binding, its `shared` feature adds a module of the dependency's
+  name, and `alike.toml`, with its `alike` feature, roots two instances whose suffixes are
+  alike, with the errors in `refused.txt`, `shared.txt`, and `alike.txt`.
 - `bindgen` imports JS through `wasm-bindgen`, `js-sys`, and `web-sys`, a workspace of
   its own whose lockfile pins wasm-bindgen 0.2.129. Its harness calls imports of each kind
   and shape, its own and js-sys's and web-sys's, against JS's globals and what `caller.ts`

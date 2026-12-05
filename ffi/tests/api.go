@@ -30,10 +30,13 @@ import (
 	"unsafe"
 
 	"api/api"
+	"api/core"
 	"api/rt"
 	"api/serdejson"
 	"api/tls"
 	"api/url"
+
+	"rust2.kixel.ai/std/v2"
 )
 
 // Print is the transcript's: it keeps even levels.
@@ -99,7 +102,7 @@ func f64Bits(floats []float64) []uint64 {
 
 // hex is bytes, a slice or an array of them, in lowercase hex, two digits each.
 func hex(bytes any) string {
-	if b, ok := bytes.(rt.Bytes); ok {
+	if b, ok := bytes.(std.Bytes); ok {
 		bytes = b.Copy()
 	}
 	return fmt.Sprintf("%x", bytes)
@@ -111,12 +114,12 @@ func pathHex(path string) string {
 }
 
 // seconds is a duration as its seconds and nine digits of nanoseconds.
-func seconds(d rt.Duration) string {
+func seconds(d std.Duration) string {
 	return fmt.Sprintf("%d.%09d", d.Secs(), d.Nanos())
 }
 
 // millis is a duration in whole milliseconds, as Rust's `as u64` truncates them.
-func millis(d rt.Duration) uint64 {
+func millis(d std.Duration) uint64 {
 	return d.Secs()*1000 + uint64(d.Nanos())/1_000_000
 }
 
@@ -145,11 +148,11 @@ func unspelled() string {
 // IPv6's alone, its flow label and scope, apart by colons.
 func socketHex(addr any) string {
 	switch a := addr.(type) {
-	case rt.SocketAddrV4:
+	case std.SocketAddrV4:
 		return fmt.Sprintf("%x:%d", a.IP, a.Port)
-	case rt.SocketAddrV6:
+	case std.SocketAddrV6:
 		return fmt.Sprintf("%x:%d:%d:%d", a.IP, a.Port, a.FlowInfo, a.ScopeID)
-	case rt.SocketAddr:
+	case std.SocketAddr:
 		if v4, ok := a.V4(); ok {
 			return socketHex(v4)
 		}
@@ -162,11 +165,11 @@ func socketHex(addr any) string {
 // ipHex is an IP address of any family's octets in hex, so the length shows its family.
 func ipHex(ip any) string {
 	switch a := ip.(type) {
-	case rt.Ipv4Addr:
+	case std.Ipv4Addr:
 		return fmt.Sprintf("%x", a)
-	case rt.Ipv6Addr:
+	case std.Ipv6Addr:
 		return fmt.Sprintf("%x", a)
-	case rt.IpAddr:
+	case std.IpAddr:
 		if v4, ok := a.V4(); ok {
 			return ipHex(v4)
 		}
@@ -261,12 +264,12 @@ func channel() {
 	go func() { got <- must(c.Recv(watching)).Copy() }()
 	<-watching.waiting
 	fmt.Println("recv pending true")
-	c.Send(rt.NewBytes([]byte("hi")))
+	c.Send(std.NewBytes([]byte("hi")))
 	payload := <-got
 	wakes := 1
 	fmt.Printf("woken %d\n", wakes)
 	fmt.Printf("recv %s\n", payload)
-	c.Send(rt.Bytes{})
+	c.Send(std.Bytes{})
 	if nonempty, err := c.RecvNonempty(ctx); err != nil {
 		fmt.Printf("nonempty err %s\n", err)
 	} else {
@@ -280,26 +283,26 @@ func channel() {
 	// The send happens at the call: the future is cancelled before its first poll.
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	check(errors.Is(c.SendLater(cancelled, rt.NewBytes([]byte("eager"))), context.Canceled), "a cancelled call returns its context's error")
+	check(errors.Is(c.SendLater(cancelled, std.NewBytes([]byte("eager"))), context.Canceled), "a cancelled call returns its context's error")
 	fmt.Printf("recv %s\n", must(c.Recv(ctx)).Copy())
 	// The send happens at the call, and the future borrows the channel and the tag.
 	fmt.Printf("tagged %s\n", must(c.Tagged(ctx, "tag")))
 	fmt.Printf("itemized %d\n", must(c.Itemized(ctx, &[]uint32{1, 2, 3})))
-	fmt.Printf("byte_len %d\n", must(api.ByteLen(ctx, rt.NewBytes([]byte("abc")))))
-	c.Send(rt.NewBytes([]byte("sized")))
+	fmt.Printf("byte_len %d\n", must(api.ByteLen(ctx, std.NewBytes([]byte("abc")))))
+	c.Send(std.NewBytes([]byte("sized")))
 	sized, size := must2(c.RecvSized(ctx))
 	fmt.Printf("sized %s %d\n", sized.Copy(), size)
 	// The waker moves into Rust, which keeps it until the send wakes it.
 	c.Notify(func() { wakes++ })
-	c.Send(rt.NewBytes([]byte("rung")))
+	c.Send(std.NewBytes([]byte("rung")))
 	fmt.Printf("woken %d\n", wakes)
 	// A poll with no async twin is a future.
 	fmt.Printf("take %s\n", must(c.PollTake(ctx)).Copy())
-	c.Send(rt.NewBytes([]byte("measured")))
+	c.Send(std.NewBytes([]byte("measured")))
 	fmt.Printf("measure %d\n", must(c.PollMeasure(ctx, 2)))
 	// A context is made of the waker, which Rust keeps until the send wakes it.
 	c.Listen(func() { wakes++ })
-	c.Send(rt.NewBytes([]byte("heard")))
+	c.Send(std.NewBytes([]byte("heard")))
 	fmt.Printf("woken %d\n", wakes)
 	// A returned waker wakes the waiter's task through Rust until the GC collects it.
 	waiter := api.NewWaiter(func() { wakes++ })
@@ -332,7 +335,7 @@ func streams() {
 	feed := must(c.Feed())
 	replies := map[string]string{"a": "b", "b": "!"}
 	for _, first := range []string{"a", "c"} {
-		c.Send(rt.NewBytes([]byte(first)))
+		c.Send(std.NewBytes([]byte(first)))
 		failed := false
 		for payload, err := range feed.All(ctx) {
 			check(!failed, "a stream yields nothing past its error")
@@ -342,7 +345,7 @@ func streams() {
 				continue
 			}
 			fmt.Printf("feed %s\n", payload.Copy())
-			c.Send(rt.NewBytes([]byte(replies[string(payload.Copy())])))
+			c.Send(std.NewBytes([]byte(replies[string(payload.Copy())])))
 		}
 		if !failed {
 			fmt.Println("feed end")
@@ -426,7 +429,7 @@ func checks() {
 	{
 		inner, cancel := context.WithCancel(ctx)
 		log := &cancelLog{cancel: cancel}
-		_, err := api.EmitLater(inner, log, rt.NewBytes([]byte{1, 2}))
+		_, err := api.EmitLater(inner, log, std.NewBytes([]byte{1, 2}))
 		check(errors.Is(err, context.Canceled), "an eager call cancelled as it makes its future returns its context's error")
 		check(log.lines.Load() == 2, "an eager call cancelled as it makes its future is never polled")
 	}
@@ -438,7 +441,7 @@ func checks() {
 		tag := api.ClashTagPrivate{Number: 3}
 		check(tag.Number == 3 && tag.Number_() == 13, "a method named as its variants' field")
 		check(api.ClashMalformed{At: 2}.Is_(2), "an error's method named as errors.Is")
-		reader := api.NewClashReader(rt.NewBytes([]byte{7}))
+		reader := api.NewClashReader(std.NewBytes([]byte{7}))
 		check(must(reader.ReadByte_()) == 7, "a method named as io.ByteReader's")
 		_, err := reader.ReadByte_()
 		var malformed api.ClashMalformed
@@ -502,7 +505,7 @@ func checks() {
 		draft := must(ledger.Edit())
 		_, exclusive := ledger.Published()
 		check(
-			errors.Is(exclusive, rt.ErrBorrowed) && exclusive.Error() == "api_Ledger_published: a handle is borrowed exclusively",
+			errors.Is(exclusive, std.ErrBorrowed) && exclusive.Error() == "api_Ledger_published: a handle is borrowed exclusively",
 			fmt.Sprintf("a lent ledger refuses a read: %v", exclusive),
 		)
 		// Two closes under the draft's borrow both fail: one meeting the other's crossing
@@ -522,7 +525,7 @@ func checks() {
 			first := ledger.Close()
 			late := <-second
 			check(
-				errors.Is(first, rt.ErrBorrowed) && errors.Is(late, rt.ErrBorrowed),
+				errors.Is(first, std.ErrBorrowed) && errors.Is(late, std.ErrBorrowed),
 				fmt.Sprintf("racing closes under a borrow both fail: %v, %v", first, late),
 			)
 		}
@@ -548,7 +551,7 @@ func checks() {
 // Cursor does.
 type farReader struct{ brokenReader }
 
-var _ rt.StartSeeker = farReader{}
+var _ std.StartSeeker = farReader{}
 
 func (farReader) SeekStart(offset uint64) (uint64, error) {
 	return offset, nil
@@ -666,7 +669,7 @@ func closures() {
 		gone := must(api.NewCounter("gone", 1))
 		check(gone.Close() == nil, "Close passes")
 		_, err := api.LogCounts(markedLog{marker}, 0, must(api.NewCounter("c", 1)), []*api.Counter{gone})
-		check(errors.Is(err, rt.ErrClosed), "a closed object a list holds fails the call")
+		check(errors.Is(err, std.ErrClosed), "a closed object a list holds fails the call")
 		released(freed, "a call a check failed releases its callback")
 	}
 
@@ -714,7 +717,7 @@ func futures() {
 	channel := api.NewChannel()
 
 	// The send lands from another goroutine's thread while the receive waits.
-	go channel.Send(rt.NewBytes([]byte("blocked")))
+	go channel.Send(std.NewBytes([]byte("blocked")))
 	check(string(must(channel.Recv(ctx)).Copy()) == "blocked", "recv returns the payload another goroutine sent")
 
 	// A stream's range ends with ctx's error once ctx is done while its Next pends, which
@@ -735,14 +738,14 @@ func futures() {
 		<-watching.waiting
 		cancel()
 		check(errors.Is(<-ended, context.Canceled), "a range whose context ends yields its error")
-		channel.Send(rt.NewBytes([]byte("kept")))
+		channel.Send(std.NewBytes([]byte("kept")))
 		check(string(must(feed.Next(ctx)).Copy()) == "kept", "a cancelled range loses nothing")
 		// A break takes nothing past its item: the payload sent after it is the next call's.
-		channel.Send(rt.NewBytes([]byte("first")))
+		channel.Send(std.NewBytes([]byte("first")))
 		for payload, err := range feed.All(ctx) {
 			ok(err)
 			check(string(payload.Copy()) == "first", "a range yields the payload sent")
-			channel.Send(rt.NewBytes([]byte("second")))
+			channel.Send(std.NewBytes([]byte("second")))
 			break
 		}
 		check(string(must(feed.Next(ctx)).Copy()) == "second", "a range reads nothing ahead")
@@ -751,6 +754,23 @@ func futures() {
 	// A wake that lands while the future polls, before it returns pending, is kept: the
 	// call polls again rather than waiting for a wake that already happened.
 	check(must(api.Yielded(ctx, 7)) == 7, "a wake during the poll polls again")
+
+	// A future whose error is an object: the handle its poll wrote, whose kind reads where it
+	// was caught and which Rust then takes back by value, closing it.
+	check(must(api.FoundLater(ctx, 4)) == 8, "a fallible future returns Ok")
+	_, err := api.FoundLater(ctx, 0)
+	var missing *core.IoError
+	check(errors.As(err, &missing), "a future fails with an object")
+	_, err = api.AttemptIo(0, "", false)
+	var direct *core.IoError
+	check(errors.As(err, &direct), "attempt_io fails")
+	kind := must(missing.Kind())
+	check(kind.Equal(must(direct.Kind())) && kind.GoString() == "NotFound", "a future's object error reads its kind")
+	ok(direct.Close())
+	check(must(api.FailureKind(missing)) == "NotFound", "a future's object error goes back to Rust")
+	_, err = missing.Kind()
+	check(errors.Is(err, std.ErrClosed), "a future's object error moved back is closed")
+	ok(missing.Close())
 
 	// A value that is not Send lives on a home, a thread Rust owns, which runs each call on
 	// it from any goroutine, and drops it there once closed or collected.
@@ -820,7 +840,7 @@ func futures() {
 		// Hold the call between the wake and its next poll, where it reads its context.
 		gate := make(chan struct{})
 		watching.gate.Store(&gate)
-		channel.Send(rt.NewBytes([]byte("kept")))
+		channel.Send(std.NewBytes([]byte("kept")))
 		cancel()
 		close(gate)
 		check(errors.Is(<-done, context.Canceled), "a receive cancelled after its wake returns its context's error")
@@ -829,7 +849,7 @@ func futures() {
 
 	// A context done before the call takes nothing, even a payload ready at the first poll.
 	{
-		channel.Send(rt.NewBytes([]byte("ready")))
+		channel.Send(std.NewBytes([]byte("ready")))
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
 		_, err := channel.Recv(cancelled)
@@ -855,12 +875,12 @@ func futures() {
 		<-watching.waiting
 		sender := must(other.Clone())
 		err := other.Close()
-		check(errors.Is(err, rt.ErrBorrowed) && err.Error() == "api_Channel_drop: a handle is already borrowed", "Close under a waiting call fails")
-		sender.Send(rt.NewBytes([]byte("held")))
+		check(errors.Is(err, std.ErrBorrowed) && err.Error() == "api_Channel_drop: a handle is already borrowed", "Close under a waiting call fails")
+		sender.Send(std.NewBytes([]byte("held")))
 		check(<-got == "held", "the waiting call ends as it would")
 		check(other.Close() == nil, "Close passes once no call borrows it")
 		_, err = other.Recv(ctx)
-		check(errors.Is(err, rt.ErrClosed) && err.Error() == "Channel is closed", "a call after Close fails")
+		check(errors.Is(err, std.ErrClosed) && err.Error() == "Channel is closed", "a call after Close fails")
 		sender.Close()
 	}
 
@@ -986,7 +1006,7 @@ func owned() {
 		for i := range payload {
 			payload[i] = byte(i)
 		}
-		packet := api.NextPacket(api.Packet{Seq: 1, Payload: rt.NewBytes(payload)})
+		packet := api.NextPacket(api.Packet{Seq: 1, Payload: std.NewBytes(payload)})
 		check(packet.Seq == 2 && string(packet.Payload.Copy()) == string(payload), fmt.Sprintf("a record's %d bytes cross both ways", n))
 	}
 	before := api.Dropped()
@@ -1105,7 +1125,7 @@ func forward() {
 }
 
 // addr is where b's bytes start, as an io.Writer sees them.
-func addr(b rt.Bytes) uintptr {
+func addr(b std.Bytes) uintptr {
 	var w addrWriter
 	_, _ = b.WriteTo(&w)
 	return uintptr(w)
@@ -1155,7 +1175,7 @@ func closed() {
 		return nil
 	}
 	isClosed := func(err error, want, what string) {
-		check(errors.Is(err, rt.ErrClosed) && err.Error() == want, fmt.Sprintf("%s: %v", what, err))
+		check(errors.Is(err, std.ErrClosed) && err.Error() == want, fmt.Sprintf("%s: %v", what, err))
 	}
 	// A method, a trait's, and a field's accessors.
 	c := must(api.NewCounter("c", 1))
@@ -1247,7 +1267,7 @@ func race(c interface{ Close() error }, call func() (bool, error), closed []stri
 			for {
 				live, err := call()
 				if err != nil {
-					check(errors.Is(err, rt.ErrClosed) && slices.Contains(closed, err.Error()), fmt.Sprintf("a call racing Close: %v", err))
+					check(errors.Is(err, std.ErrClosed) && slices.Contains(closed, err.Error()), fmt.Sprintf("a call racing Close: %v", err))
 					failed.Add(1)
 					return
 				}
@@ -1264,7 +1284,7 @@ func race(c interface{ Close() error }, call func() (bool, error), closed []stri
 		if err == nil {
 			break
 		}
-		check(errors.Is(err, rt.ErrBorrowed) && err.Error() == borrowed, fmt.Sprintf("Close racing a call: %v", err))
+		check(errors.Is(err, std.ErrBorrowed) && err.Error() == borrowed, fmt.Sprintf("Close racing a call: %v", err))
 	}
 	wg.Wait()
 	check(failed.Load() == 8, "every call after Close fails")
@@ -1304,7 +1324,7 @@ func bytes() {
 	view := subView(2)
 	uncollected(before+1, "a sub-view keeps Rust's buffer")
 	check(view.Len() == 10 && view.At(9) == 2, "a sub-view reads Rust's buffer after its parent is gone")
-	view = rt.Bytes{}
+	view = std.Bytes{}
 	collected(before+2, "the GC frees bytes no view reaches")
 
 	// Kept alive by a reader alone.
@@ -1331,7 +1351,7 @@ func bytes() {
 	// Bytes an object returns outlive its Close: no Bytes depends on an object.
 	body := strings.Repeat("b", 2048)
 	stamp := api.StampFromMillis(1)
-	message := api.NewMessage(&stamp, rt.NewBytes([]byte(body)))
+	message := api.NewMessage(&stamp, std.NewBytes([]byte(body)))
 	payload := must(message.PayloadGet())
 	message.Close()
 	runtime.GC()
@@ -1340,14 +1360,14 @@ func bytes() {
 }
 
 // invalid checks that err is a checked conversion's or a refused value's error, matching
-// rt.ErrInvalid.
+// std.ErrInvalid.
 func invalid(err error, what string) {
-	check(errors.Is(err, rt.ErrInvalid), what)
+	check(errors.Is(err, std.ErrInvalid), what)
 }
 
 // checked checks that each value Go's type holds and Rust's does not fails the call taking
 // it, before it is made, and that each conversion to or from the runtime's types fails on a
-// value the other has no room for: each with an error matching rt.ErrInvalid, never a panic.
+// value the other has no room for: each with an error matching std.ErrInvalid, never a panic.
 func checked() {
 	// Text that is not UTF-8, alone, optional, and inside a record, a list, and a receiver.
 	_, err := api.SameString("\xff")
@@ -1375,46 +1395,46 @@ func checked() {
 	invalid(second(api.FartherHop(api.PairNonZeroU16{Left: 0, Right: 1})), "a record's zero NonZero fails the call")
 
 	// Durations: built exactly, and converted to and from time.Duration where it holds them.
-	invalid(second(rt.NewDuration(math.MaxUint64, 1e9)), "a duration past Rust's longest fails")
-	carried := must(rt.NewDuration(1, 2_500_000_000))
+	invalid(second(std.NewDuration(math.MaxUint64, 1e9)), "a duration past Rust's longest fails")
+	carried := must(std.NewDuration(1, 2_500_000_000))
 	check(carried.Secs() == 3 && carried.Nanos() == 500_000_000, "nanoseconds past a second carry")
-	invalid(second(rt.DurationOf(-time.Nanosecond)), "a negative duration fails")
-	check(must(must(rt.DurationOf(math.MaxInt64)).Std()) == math.MaxInt64, "time.Duration's longest crosses")
-	longest := api.SameDuration(must(rt.NewDuration(math.MaxUint64, 999_999_999)))
+	invalid(second(std.DurationOf(-time.Nanosecond)), "a negative duration fails")
+	check(must(must(std.DurationOf(math.MaxInt64)).Std()) == math.MaxInt64, "time.Duration's longest crosses")
+	longest := api.SameDuration(must(std.NewDuration(math.MaxUint64, 999_999_999)))
 	invalid(second(longest.Std()), "a duration past time.Duration's longest fails")
-	extended := api.Extended(must(rt.NewDuration(math.MaxInt64, 0)), must(rt.NewDuration(1, 0)))
+	extended := api.Extended(must(std.NewDuration(math.MaxInt64, 0)), must(std.NewDuration(1, 0)))
 	check(extended != nil && extended.Secs() == 1<<63, "a duration past time.Duration's longest crosses")
-	check(api.SameDuration(rt.Duration{}) == rt.Duration{}, "the zero duration is zero")
+	check(api.SameDuration(std.Duration{}) == std.Duration{}, "the zero duration is zero")
 
 	// u128s: converted to and from big.Int within u128's range.
-	invalid(second(rt.U128Of(big.NewInt(-1))), "a negative int is no u128")
+	invalid(second(std.U128Of(big.NewInt(-1))), "a negative int is no u128")
 	past := new(big.Int).Lsh(big.NewInt(1), 128)
-	invalid(second(rt.U128Of(past)), "an int past u128 fails")
+	invalid(second(std.U128Of(past)), "an int past u128 fails")
 	most := new(big.Int).Sub(past, big.NewInt(1))
-	check(must(rt.U128Of(most)) == rt.U128{Hi: math.MaxUint64, Lo: math.MaxUint64}, "u128's most converts")
-	check(api.SameU128(must(rt.U128Of(most))).Big().Cmp(most) == 0, "a u128 converts back")
+	check(must(std.U128Of(most)) == std.U128{Hi: math.MaxUint64, Lo: math.MaxUint64}, "u128's most converts")
+	check(api.SameU128(must(std.U128Of(most))).Big().Cmp(most) == 0, "a u128 converts back")
 
 	// Addresses: each family converted from netip only where it fits, and back.
-	invalid(second(rt.SocketAddrV4Of(netip.MustParseAddrPort("[::]:1"))), "an IPv6 address is no SocketAddrV4")
-	invalid(second(rt.SocketAddrV6Of(netip.MustParseAddrPort("1.2.3.4:1"))), "an IPv4 address is no SocketAddrV6")
-	invalid(second(rt.SocketAddrV6Of(netip.MustParseAddrPort("[fe80::1%no-such-interface]:1"))), "a zone naming no interface fails")
-	invalid(second(rt.SocketAddrOf(netip.AddrPort{})), "an invalid address is no SocketAddr")
-	invalid(second(rt.Ipv4AddrOf(netip.IPv6Unspecified())), "an IPv6 address is no Ipv4Addr")
-	invalid(second(rt.Ipv6AddrOf(netip.MustParseAddr("1.2.3.4"))), "an IPv4 address is no Ipv6Addr")
-	invalid(second(rt.Ipv6AddrOf(netip.MustParseAddr("fe80::1%3"))), "an Ipv6Addr has no zone")
-	invalid(second(rt.IpAddrOf(netip.MustParseAddr("fe80::1%3"))), "an IpAddr has no zone")
-	invalid(second(rt.IpAddrOf(netip.Addr{})), "an invalid address is no IpAddr")
-	flowing := api.SameSocketAddrV6(rt.SocketAddrV6{FlowInfo: 1})
+	invalid(second(std.SocketAddrV4Of(netip.MustParseAddrPort("[::]:1"))), "an IPv6 address is no SocketAddrV4")
+	invalid(second(std.SocketAddrV6Of(netip.MustParseAddrPort("1.2.3.4:1"))), "an IPv4 address is no SocketAddrV6")
+	invalid(second(std.SocketAddrV6Of(netip.MustParseAddrPort("[fe80::1%no-such-interface]:1"))), "a zone naming no interface fails")
+	invalid(second(std.SocketAddrOf(netip.AddrPort{})), "an invalid address is no SocketAddr")
+	invalid(second(std.Ipv4AddrOf(netip.IPv6Unspecified())), "an IPv6 address is no Ipv4Addr")
+	invalid(second(std.Ipv6AddrOf(netip.MustParseAddr("1.2.3.4"))), "an IPv4 address is no Ipv6Addr")
+	invalid(second(std.Ipv6AddrOf(netip.MustParseAddr("fe80::1%3"))), "an Ipv6Addr has no zone")
+	invalid(second(std.IpAddrOf(netip.MustParseAddr("fe80::1%3"))), "an IpAddr has no zone")
+	invalid(second(std.IpAddrOf(netip.Addr{})), "an invalid address is no IpAddr")
+	flowing := api.SameSocketAddrV6(std.SocketAddrV6{FlowInfo: 1})
 	invalid(second(flowing.Netip()), "a flow label has no netip form")
-	invalid(second(rt.SocketAddrFromV6(flowing).Netip()), "a socket address's flow label has no netip form")
-	scoped := api.SameSocketAddr(must(rt.SocketAddrOf(netip.MustParseAddrPort("[fe80::1%3]:443"))))
+	invalid(second(std.SocketAddrFromV6(flowing).Netip()), "a socket address's flow label has no netip form")
+	scoped := api.SameSocketAddr(must(std.SocketAddrOf(netip.MustParseAddrPort("[fe80::1%3]:443"))))
 	check(must(scoped.Netip()) == netip.MustParseAddrPort("[fe80::1%3]:443"), "a scope crosses as its zone")
 	mapped := netip.MustParseAddr("::ffff:1.2.3.4")
-	check(api.SameIpAddr(must(rt.IpAddrOf(mapped))).Netip() == mapped, "an IPv4-mapped IPv6 address stays IPv6")
-	zero, isV4 := api.SameSocketAddr(rt.SocketAddr{}).V4()
-	check(isV4 && zero == rt.SocketAddrV4{}, "the zero socket address is IPv4's unspecified, port 0")
-	zeroIp, isV4 := api.SameIpAddr(rt.IpAddr{}).V4()
-	check(isV4 && zeroIp == rt.Ipv4Addr{}, "the zero IP address is IPv4's unspecified")
+	check(api.SameIpAddr(must(std.IpAddrOf(mapped))).Netip() == mapped, "an IPv4-mapped IPv6 address stays IPv6")
+	zero, isV4 := api.SameSocketAddr(std.SocketAddr{}).V4()
+	check(isV4 && zero == std.SocketAddrV4{}, "the zero socket address is IPv4's unspecified, port 0")
+	zeroIp, isV4 := api.SameIpAddr(std.IpAddr{}).V4()
+	check(isV4 && zeroIp == std.Ipv4Addr{}, "the zero IP address is IPv4's unspecified")
 }
 
 // second is a pair's second value, the error a conversion returns.
@@ -1438,7 +1458,7 @@ func budgeted() {
 //go:noinline
 func lentToBudget(before uint32) {
 	const mib = 1 << 20
-	held := make([]rt.Bytes, 64)
+	held := make([]std.Bytes, 64)
 	for i := range held {
 		held[i] = api.TokenBytes(1, mib)
 	}
@@ -1451,7 +1471,7 @@ func lentToBudget(before uint32) {
 // subView is a sub-view of returned bytes, whose Bytes nothing else keeps.
 //
 //go:noinline
-func subView(id uint32) rt.Bytes {
+func subView(id uint32) std.Bytes {
 	return api.TokenBytes(id, 64<<10).Slice(64<<10-10, 64<<10)
 }
 
@@ -1466,8 +1486,8 @@ func bufferedReader(id uint32) io.Reader {
 // batched lends 40 Bytes, more than a batch holds, keeping only every tenth.
 //
 //go:noinline
-func batched() []rt.Bytes {
-	var kept []rt.Bytes
+func batched() []std.Bytes {
+	var kept []std.Bytes
 	for i := range 40 {
 		b := api.TokenBytes(uint32(i), 512)
 		if i%10 == 0 {
@@ -1486,16 +1506,16 @@ func broken(which string) {
 		first := must(meters.First())
 		ok(meters.Clear())
 		_, err := first.Count()
-		check(errors.Is(err, rt.ErrClosed), "a handle that outlived its lender is closed")
+		check(errors.Is(err, std.ErrClosed), "a handle that outlived its lender is closed")
 		panic(err)
 	case "lent moved":
 		must(api.NewRegistry(must(api.NewCounter("c", 0)))).Edit(func(counter *api.Counter) bool {
 			_, err := counter.IntoLabel(nil)
-			check(errors.Is(err, rt.ErrBorrowed), "a lent handle moved out is borrowed")
+			check(errors.Is(err, std.ErrBorrowed), "a lent handle moved out is borrowed")
 			panic(err)
 		})
 	case "callback panicked":
-		api.Emit(panicking{}, rt.NewBytes([]byte{1}))
+		api.Emit(panicking{}, std.NewBytes([]byte{1}))
 	case "nil reader":
 		api.Tail(nil, 1)
 	// A moment Go made, which Rust cannot read.

@@ -28,12 +28,21 @@ pub struct Baseline {
 	pub files: BTreeSet<String>,
 	/// Where the archive is unpacked.
 	pub dir: PathBuf,
+	/// The archive's verified SHA-256, in hex.
+	pub cksum: String,
 }
 
 /// The unpacked baselines, which live as long as this does.
 pub struct Baselines {
-	_scratch: tempfile::TempDir,
+	scratch: tempfile::TempDir,
 	pub crates: BTreeMap<String, Baseline>,
+}
+
+impl Baselines {
+	/// The synthetic workspace holding every unpacked archive.
+	pub fn root(&self) -> &Path {
+		self.scratch.path()
+	}
 }
 
 /// Fetch, verify, and unpack each `(name, entry)` under one synthetic workspace, and read
@@ -42,7 +51,7 @@ pub fn load(index: &Index, root: &Path, cache: &Path, published: &[(String, Entr
 	let scratch = tempfile::tempdir().context("creating a scratch directory")?;
 	if published.is_empty() {
 		return Ok(Baselines {
-			_scratch: scratch,
+			scratch,
 			crates: BTreeMap::new(),
 		});
 	}
@@ -89,12 +98,18 @@ pub fn load(index: &Index, root: &Path, cache: &Path, published: &[(String, Entr
 		let (dir, listed) = files
 			.remove(&krate.name)
 			.context("cargo metadata named a crate no archive holds")?;
+		let cksum = published
+			.iter()
+			.find(|(name, _)| *name == krate.name)
+			.map(|(_, entry)| entry.cksum.clone())
+			.expect("every baseline was published");
 		baselines.insert(
 			krate.name.clone(),
 			Baseline {
 				krate,
 				files: listed,
 				dir: scratch.path().join(dir),
+				cksum,
 			},
 		);
 	}
@@ -104,7 +119,7 @@ pub fn load(index: &Index, root: &Path, cache: &Path, published: &[(String, Entr
 		files.keys().collect::<Vec<_>>()
 	);
 	Ok(Baselines {
-		_scratch: scratch,
+		scratch,
 		crates: baselines,
 	})
 }
