@@ -1521,10 +1521,10 @@ extension Quantity: Equatable {}
 public struct Pass: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Pass, b: borrowing Pass) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Pass, b: borrowing Pass) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Pass, b: borrowing Pass) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Pass, b: borrowing Pass) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Pass, b: borrowing Pass) -> Swift.Bool
+	@inlinable public static func < (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
 	@inlinable public static func new(_ number: Swift.UInt32) -> Pass
 	@inlinable public consuming func redeem() throws -> Swift.UInt32
 }
@@ -1575,10 +1575,10 @@ public struct ClashNotch: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> ClashNotch
 	@inlinable public static func == (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func < (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func > (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
+	@inlinable public static func < (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> ClashNotch
 	@inlinable public static func new(_ count: Swift.UInt32) -> ClashNotch
@@ -1596,10 +1596,10 @@ public struct Url: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Url
 	@inlinable public static func == (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) -> Swift.Bool
+	@inlinable public static func < (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func parse(_ input: Swift.String) throws -> Url
 }

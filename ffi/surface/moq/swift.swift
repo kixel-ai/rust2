@@ -1823,10 +1823,10 @@ public struct Identity: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Identity
 	@inlinable public static func == (a: borrowing Identity, b: borrowing Identity) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Identity, b: borrowing Identity) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Identity, b: borrowing Identity) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Identity, b: borrowing Identity) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Identity, b: borrowing Identity) -> Swift.Bool
+	@inlinable public static func < (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Identity, b: borrowing Identity) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func random() -> Identity
 	@inlinable public func asStr() throws -> Swift.String
@@ -1840,10 +1840,10 @@ public struct Path: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Path
 	@inlinable public static func == (a: borrowing Path, b: borrowing Path) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Path, b: borrowing Path) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Path, b: borrowing Path) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Path, b: borrowing Path) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Path, b: borrowing Path) -> Swift.Bool
+	@inlinable public static func < (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Path, b: borrowing Path) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Path
 	@inlinable public static func new(_ s: Swift.String) throws -> Path
@@ -1868,10 +1868,10 @@ public struct Prefix: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Prefix
 	@inlinable public static func == (a: borrowing Prefix, b: borrowing Prefix) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Prefix, b: borrowing Prefix) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Prefix, b: borrowing Prefix) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Prefix, b: borrowing Prefix) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Prefix, b: borrowing Prefix) -> Swift.Bool
+	@inlinable public static func < (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Prefix, b: borrowing Prefix) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Prefix
 	@inlinable public static func all() -> Prefix
@@ -8455,10 +8455,10 @@ public struct Url: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Url
 	@inlinable public static func == (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) -> Swift.Bool
+	@inlinable public static func < (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func parse(_ input: Swift.String) throws -> Url
 }

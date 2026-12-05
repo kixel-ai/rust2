@@ -444,7 +444,7 @@ func checks() {
 	// Items whose Rust names end in `_`, so every C name joined to them keeps one `_`.
 	let notch = ClashNotch.new(3)
 	check(try! (notch.count() == 3 && notch.clone() == notch && ClashNotch.default() < notch), "a class named with a trailing underscore")
-	check(notch.description == "notch 3" && notch.debugDescription == "Notch_ { count: 3 }", "a class named with a trailing underscore prints")
+	check(try! (notch.description == "notch 3" && notch.debugDescription == "Notch_ { count: 3 }"), "a class named with a trailing underscore prints")
 	check(clashNotches(2).count == 2, "a list of a class named with a trailing underscore")
 	check(clashShifted(1, .up(2)) == 3 && clashShifted(1, .down) == 0, "an enum named with a trailing underscore")
 	check(clashShifted(5, .tag(2)) == 3, "a variant named as the tag")

@@ -399,7 +399,7 @@ func script() throws {
 	let versions = Versions.default()
 	let dialed = try Client.new().withUrl(url.clone()).url()!
 	expect(dialed == url, "a client keeps its URL")
-	expect(dialed.description == "https://relay.example:4443/demo", "a URL prints as Rust's")
+	expect(try dialed.description == "https://relay.example:4443/demo", "a URL prints as Rust's")
 	// A `Vec<String>`, as an array.
 	expect(!ALPNS.isEmpty, "a constant slice crosses as an array")
 	let alpns = try versions.alpns()
