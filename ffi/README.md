@@ -464,8 +464,14 @@ in the [generation benchmark](../bench/generation/README.md).
   `value` Rust's write replaces, before any error raises.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
-  moved out, or freed, which Rust's borrow checker would refuse. Borrowing a lent handle
-  exclusively, or moving it out, fails with `STD_STATUS_LENT`, as Rust lent it.
+  moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
+  pins a lender that is not `Sync` instead, as its uses and futures may run on other
+  threads: any number of them share the pin, while borrowing the lender directly fails with
+  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
+  `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
+  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
+  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  `STD_STATUS_LENT`, as Rust lent it.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
@@ -1878,7 +1884,8 @@ Python importing what every export shares from `rust2_std`, [`runtime/std.py`](r
 the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include
-[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), and the
+[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), with the package it
+imports, `rust2_std`, [`runtime/rust2_std/`](runtime/rust2_std/rust2_std.dart), and the
 one the C# references, [`runtime/std.cs`](runtime/std.cs).
 
 ## Census

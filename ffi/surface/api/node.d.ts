@@ -1139,6 +1139,7 @@ export type Meter = rt.Handle<"Meter">;
 export declare function default$(): Meter;
 export declare function add(self: Meter, n: std.u64): std.u64;
 export declare function count(self: Meter): std.u64;
+export declare function sumLater(self: Meter, other: Meter): std.Call<std.u64>;
 export declare function reset(self: Meter): void;
 export { default$ as default };
 
@@ -1843,11 +1844,13 @@ export { default$ as default, new$ as new };
 
 // Tallies.ts
 import * as rt from "./rt.ts";
+import type { Meters } from "./Meters.ts";
 import type { Tally } from "./Tally.ts";
 export type Tallies = rt.Handle<"Tallies">;
 export declare function default$(): Tallies;
 export declare function new$(): Tallies;
 export declare function first(self: Tallies): Tally;
+export declare function meters(self: Tallies): Meters;
 export { default$ as default, new$ as new };
 
 // Tally.ts
@@ -2319,6 +2322,7 @@ export declare function p_Handle_later(f: number, w$: number): [boolean, Handle]
 export declare function p_LocalWaiter_poll_ready_homed(f: number, w$: number): [boolean, number];
 export declare function p_Local_later(f: number, w$: number): [boolean, number];
 export declare function p_Local_poll_count(f: number, w$: number): [boolean, number];
+export declare function p_Meter_sum_later(f: number, w$: number): [boolean, std.u64];
 export declare function p_Retired_next(f: number, w$: number): [boolean, number | undefined];
 export declare function p_Tally_bump_later_homed(f: number, w$: number): [boolean, number];
 export declare function p_Waiter_poll_future(f: number, w$: number): [boolean, void];

@@ -12,9 +12,12 @@
 //! enum, or with data a sealed class of a final class per variant; a tuple a record; a
 //! trait an abstract class, whose `close` Rust calls once it drops an implementation; a
 //! closure a function type; a reader a `SeekableReader`; a future a `Cancelable`, a
-//! `Future` that cancels; an error a thrown exception. The runtime they share, [`runtime/rt.dart`](../runtime/rt.dart), holds
-//! the handles, the stack a call lowers its values into, and the port the isolate hears
-//! Rust through.
+//! `Future` that cancels; an error a thrown exception. The runtime each file includes,
+//! [`runtime/rt.dart`](../runtime/rt.dart), holds the handles, the stack a call lowers its values
+//! into, and the port the isolate hears Rust through. What is the same in every export, Rust's
+//! values no Dart type holds, `Cancelable`, and the C layouts of `rust2/std.h`, is rust2-std's
+//! package `rust2_std`, [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), which the file
+//! imports and exports, so two exports in one program share it.
 //!
 //! Dart runs code only on its isolate's thread, so Rust reaches Dart from any other through
 //! [`runtime/std/dart.rs`](../runtime/std/dart.rs): a waker posts to the isolate's port, and a call
@@ -37,7 +40,8 @@ const RUNTIME: &str = include_str!("../runtime/rt.dart");
 pub(crate) const HOOK: &str = include_str!("../runtime/hook.dart");
 
 /// The package's `pubspec.yaml`: `lib`, the library's prefix, as its name, at the facade's
-/// version, depending on what the hook imports; or why pub takes no package of that name.
+/// version, depending on what the hook imports and on rust2-std's Dart package; or why pub
+/// takes no package of that name.
 pub(crate) fn pubspec(facade: &crate::config::Package, lib: &str) -> Result<String, String> {
 	package_name(lib)?;
 	// The SDK floor is the one whose build hooks are stable, 3.10.
@@ -49,10 +53,22 @@ pub(crate) fn pubspec(facade: &crate::config::Package, lib: &str) -> Result<Stri
 		 \n\
 		 environment:\n  sdk: ^3.10.0\n\
 		 \n\
-		 dependencies:\n  code_assets: ^2.2.0\n  crypto: ^3.0.7\n  hooks: ^2.2.0\n",
+		 dependencies:\n  code_assets: ^2.2.0\n  crypto: ^3.0.7\n  hooks: ^2.2.0\n  rust2_std: \"{std}\"\n",
 		name = facade.name,
 		version = facade.version,
+		std = std_requirement(),
 	))
+}
+
+/// The versions of rust2-std's Dart package a binding takes: from the one this checkout holds,
+/// whose helpers it uses, up to the next std ABI's first (ffi/release/README.md's std packages).
+fn std_requirement() -> String {
+	let versions = include_str!("../release/std.json");
+	let version = (versions.split_once("\"dart\": \""))
+		.and_then(|(_, rest)| rest.split_once('"'))
+		.map(|(version, _)| version)
+		.expect("std.json names the Dart package's version");
+	format!(">={version} <0.{}.0", crate::abi::std_abi() + 1)
 }
 
 /// Why pub takes no package named `lib`, if it doesn't: pub's own rules, which are not
@@ -96,6 +112,7 @@ const HOOK_PACKAGES: &[&str] = &[
 	"path",
 	"pub_semver",
 	"record_use",
+	"rust2_std",
 	"source_span",
 	"string_scanner",
 	"term_glyph",
@@ -190,7 +207,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	}
 	let p = &abi.prefix;
 	let (contract_fn, target_fn) = (private(&format!("{p}_contract")), private(&format!("{p}_target")));
-	let (std_abi_fn, std_abi) = (private(&format!("{p}_std_abi")), crate::glue::STD_ABI);
+	let std_abi_fn = private(&format!("{p}_std_abi"));
 	// A library whose every item is on every target never checks one.
 	let checks = {
 		let code: String = [&g.types, &g.top]
@@ -234,14 +251,16 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		import 'dart:async' as dasync;\n\
 		import 'dart:convert' as convert;\n\
 		import 'dart:ffi' as ffi;\n\
-		import 'dart:io' as io;\n\
 		import 'dart:isolate' as isolate;\n\
 		import 'dart:typed_data' as typed;\n\n\
+		import 'package:rust2_std/ffi.dart' as std;\n\
+		import 'package:rust2_std/rust2_std.dart';\n\n\
+		export 'package:rust2_std/rust2_std.dart';\n\n\
 		const _file = '{p}.dart';\n\n\
 		/// Bytes Rust returns past this long are lent to Dart rather than copied.\n\
 		const _lend = {LEND};\n\n\
 		bool _contract() => {contract_fn}() == 0x{contract:016x};\n\n\
-		bool _stdAbi() => {std_abi_fn}() == {std_abi};\n\n\
+		bool _stdAbi() => {std_abi_fn}() == std.stdAbi;\n\n\
 		{on_fn}\
 		{proven}\
 		/// Throws unless [status], which the call [what] wrote, is zero: a run-time check failed.\n\
@@ -508,6 +527,7 @@ const TAKEN: &[&str] = &[
 	"io",
 	"isolate",
 	"override",
+	"std",
 	"typed",
 ];
 
@@ -519,6 +539,8 @@ const RESERVED: &[&str] = &[
 	"switch", "this", "throw", "true", "try", "var", "void", "while", "with", "yield",
 	// The core types the binding names unqualified, which a member of the class would hide.
 	"bool", "double", "dynamic", "int", "num",
+	// rust2-std's import prefix, which a member or parameter would hide.
+	"std",
 ];
 
 const BUILT_IN: &[&str] = &[
@@ -1384,21 +1406,19 @@ impl<'a> Gen<'a> {
 		}
 		match ty.base() {
 			Type::Str | Type::String => format!("a_.string({dst}, {e}, {take});"),
-			Type::Path | Type::PathBuf => format!("a_.bytes({dst}, {e}._bytes, {take});"),
+			Type::Path | Type::PathBuf => format!("a_.bytes({dst}, std.pathBytes({e}), {take});"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("a_.bytes({dst}, {e}, {take});"),
 			Type::U128 => format!("_n.u128({dst}, {e});"),
-			Type::Duration => format!("{e}._put({dst});"),
+			Type::Duration => format!("std.putDuration({dst}, {e});"),
 			Type::Array(n) => {
 				self.written.insert(Abi::array_class(*n));
 				format!("{e}._write({dst});")
 			}
-			// The sealed class of either family writes which it is, and each family itself.
-			Type::SocketAddr(Family::Any) => format!("SocketAddr._put({dst}, {e});"),
-			Type::IpAddr(Family::Any) => format!("IpAddr._put({dst}, {e});"),
-			Type::SocketAddr(_) | Type::IpAddr(_) => format!("{e}._put({dst});"),
+			Type::SocketAddr(family) => format!("std.put{}({dst}, {e});", addr_class(true, *family)),
+			Type::IpAddr(family) => format!("std.put{}({dst}, {e});", addr_class(false, *family)),
 			Type::Option(inner) => match inner.base() {
 				Type::Str | Type::String => format!("a_.string({dst}, {e}, {take});"),
-				Type::Path | Type::PathBuf => format!("a_.bytes({dst}, {e}?._bytes, {take});"),
+				Type::Path | Type::PathBuf => format!("a_.bytes({dst}, std.pathBytesOrNull({e}), {take});"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("a_.bytes({dst}, {e}, {take});"),
 				Type::List(..) => {
 					let c = self.c_name(inner);
@@ -1730,24 +1750,24 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		match ty {
 			Type::Str | Type::String => format!("_n.string({e})"),
-			Type::Path | Type::PathBuf => format!("PathBuf._(_n.bytes({e}))"),
+			Type::Path | Type::PathBuf => format!("std.pathOf(_n.bytes({e}))"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("_n.bytes({e})"),
 			Type::Int(Int::U64 | Int::Usize) | Type::NonZero(Int::U64 | Int::Usize) => format!("U64.fromBits({e})"),
 			Type::F32 => format!("_n.f32Of({e})"),
 			Type::Bool | Type::F64 | Type::Int(_) | Type::NonZero(_) => e.to_string(),
 			Type::Char => format!("_n.scalar({e})"),
 			Type::U128 => format!("_n.u128Of({e})"),
-			Type::Duration => format!("RustDuration._of({e})"),
+			Type::Duration => format!("std.durationOf({e})"),
 			Type::Array(n) => format!("{}._of({e})", Abi::array_class(*n)),
-			Type::SocketAddr(family) => format!("{}._of({e})", addr_class(true, *family)),
-			Type::IpAddr(family) => format!("{}._of({e})", addr_class(false, *family)),
+			Type::SocketAddr(family) => format!("std.{}Of({e})", lower_first(addr_class(true, *family))),
+			Type::IpAddr(family) => format!("std.{}Of({e})", lower_first(addr_class(false, *family))),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => {
 					let dt = self.dt(inner);
 					format!("({e} == ffi.nullptr ? null : {dt}._({e}))")
 				}
 				Type::Str | Type::String => format!("_n.stringOrNull({e})"),
-				Type::Path | Type::PathBuf => format!("({e}.ptr == ffi.nullptr ? null : PathBuf._(_n.bytes({e})))"),
+				Type::Path | Type::PathBuf => format!("({e}.ptr == ffi.nullptr ? null : std.pathOf(_n.bytes({e})))"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("_n.bytesOrNull({e})"),
 				Type::List(..) => {
 					let lifted = self.lift(inner, e);
@@ -1761,7 +1781,7 @@ impl<'a> Gen<'a> {
 			},
 			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
 			Type::Object(_) => format!("{}._({e})", self.dt(ty)),
-			Type::Waker => format!("Waker._({e})"),
+			Type::Waker => format!("_RustWaker({e})"),
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::List(..)
@@ -1785,12 +1805,12 @@ impl<'a> Gen<'a> {
 	fn lift_lent(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
 			Type::Str | Type::String => format!("_n.stringLent({e})"),
-			Type::Path | Type::PathBuf => format!("PathBuf._(_n.bytesLent({e}))"),
+			Type::Path | Type::PathBuf => format!("std.pathOf(_n.bytesLent({e}))"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("_n.bytesLent({e})"),
 			Type::Option(inner) => match inner.base() {
 				Type::Str | Type::String => format!("_n.stringLentOrNull({e})"),
 				Type::Path | Type::PathBuf => {
-					format!("({e}.ptr == ffi.nullptr ? null : PathBuf._(_n.bytesLent({e})))")
+					format!("({e}.ptr == ffi.nullptr ? null : std.pathOf(_n.bytesLent({e})))")
 				}
 				Type::Slice | Type::Vec | Type::Bytes => format!("_n.bytesLentOrNull({e})"),
 				_ => self.lift(ty, e),
@@ -3118,7 +3138,7 @@ impl<'a> Gen<'a> {
 			// A start that finished returns a future of its own, complete already if ready:
 			// only one that pended makes a call to poll it again.
 			let mut started = vec![format!(
-				"case 1:\n\treturn Cancelable._(Future<{ok_dt}>.syncValue({ready}));"
+				"case 1:\n\treturn std.cancelable(Future<{ok_dt}>.syncValue({ready}));"
 			)];
 			if let (Some(err), Some(thrown)) = (&err, &thrown) {
 				let lifted = self.lift(err, &self.out_value("err", poll_outs.last().map(|(_, t)| t)));
@@ -3127,7 +3147,7 @@ impl<'a> Gen<'a> {
 				// Never complete already: a future that fails with no listener reports its
 				// error as uncaught.
 				started.push(format!(
-					"case 2:\n\treturn Cancelable._(Future<{ok_dt}>.error({error}));"
+					"case 2:\n\treturn std.cancelable(Future<{ok_dt}>.error({error}));"
 				));
 			}
 			started.push("default:\n\tf_ = o$f_.value;".to_string());
@@ -3638,6 +3658,11 @@ fn addr_class(socket: bool, family: Family) -> &'static str {
 	}
 }
 
+/// `name` with its first letter lowercase: rust2-std's conversion of a class's C layout.
+fn lower_first(name: &str) -> String {
+	name[..1].to_lowercase() + &name[1..]
+}
+
 /// The `dart:ffi` type of a C integer.
 fn native_int(int: Int) -> &'static str {
 	match int {
@@ -4009,6 +4034,32 @@ mod tests {
 			);
 		}
 		assert_eq!(counts[&("Foo", "_")], 2);
+	}
+
+	/// A member or parameter named `std` takes a `_`, so it hides no call through rust2-std's
+	/// import prefix.
+	#[test]
+	fn names_hide_no_std_prefix() {
+		assert_eq!(super::param_name("std"), "std_");
+		assert_eq!(super::field_name("std"), "std_");
+	}
+
+	/// A binding takes rust2-std's Dart package from the checkout's version through the std ABI's line.
+	#[test]
+	fn std_requirement_is_the_abi_line() {
+		let abi = crate::abi::std_abi();
+		let requirement = super::std_requirement();
+		assert!(requirement.starts_with(&format!(">=0.{abi}.")), "{requirement}");
+		assert!(requirement.ends_with(&format!(" <0.{}.0", abi + 1)), "{requirement}");
+	}
+
+	/// rust2-std's Dart package is of the runtime's std ABI, which each binding checks its
+	/// library against.
+	#[test]
+	fn std_package_is_the_runtime() {
+		let std = include_str!("../runtime/rust2_std/src/std.dart");
+		let abi = format!("\nconst stdAbi = {};\n", crate::abi::std_abi());
+		assert!(std.contains(&abi), "std.dart defines {abi}");
 	}
 
 	/// Every type the runtime names unqualified is its own or [`TAKEN`], so no exported
