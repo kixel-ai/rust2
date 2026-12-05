@@ -1500,10 +1500,16 @@ fn run_never_forces_over_a_concurrent_push() {
 	let other = base.join("other");
 	git_in(
 		base,
-		&["clone", "-q", fixture.origin.to_str().unwrap(), other.to_str().unwrap()],
+		&[
+			"clone",
+			"-q",
+			"-b",
+			"main",
+			fixture.origin.to_str().unwrap(),
+			other.to_str().unwrap(),
+		],
 	);
-	write(&other.join("docs.txt"), "more docs\n");
-	git_in(&other, &["commit", "-q", "-am", "docs: more"]);
+	git_in(&other, &["commit", "-q", "--allow-empty", "-m", "docs: more"]);
 	let moved = git_in(&other, &["rev-parse", "HEAD"]).trim().to_string();
 	write(
 		&base.join("gate.sh"),
