@@ -946,16 +946,23 @@ def stub(body, level, out, aliased):
 # Go: `go doc -all` of each package, without its documentation.
 
 
+# rust2-std's Go module in this checkout, which every export's packages import, last.
+GO_STD = Path(__file__).resolve().parent.parent / "runtime" / "go" / "std"
+
+
 def go_doc(root):
     packages = sorted({p.parent for p in root.rglob("*.go")})
     parts = []
-    for package in packages:
-        rel = package.relative_to(root).as_posix()
-        result = subprocess.run(["go", "doc", "-all", f"./{rel}"], cwd=root, capture_output=True, text=True,
-                                env={**os.environ, "GOFLAGS": "-mod=mod", "GOWORK": "off"})
-        if result.returncode != 0:
-            raise Malformed(f"go doc ./{rel}: {result.stderr.strip()}")
-        parts.append(undocumented(result.stdout))
+    with tempfile.TemporaryDirectory() as tmp:
+        # A workspace with the checkout's std module, which the proxy may not hold yet.
+        work = Path(tmp) / "go.work"
+        work.write_text(f"go 1.24\n\nuse (\n\t{root.resolve()}\n\t{GO_STD}\n)\n", encoding="utf-8")
+        for cwd, package in [(root, f"./{p.relative_to(root).as_posix()}") for p in packages] + [(GO_STD, ".")]:
+            result = subprocess.run(["go", "doc", "-all", package], cwd=cwd, capture_output=True, text=True,
+                                    env={**os.environ, "GOWORK": str(work), "GOTOOLCHAIN": "local"})
+            if result.returncode != 0:
+                raise Malformed(f"go doc {package}: {result.stderr.strip()}")
+            parts.append(undocumented(result.stdout))
     return "".join(parts)
 
 
@@ -1039,8 +1046,12 @@ def files(export, std=None):
     hpp = sorted(p for p in include.glob("*/*.hpp") if p.parent != runtime) + sorted(runtime.glob("*.hpp"))
     if hpp:
         surfaces["cpp.hpp"] = lambda: joined(hpp, lambda t: braced(t, "cpp"), "// {}", shown)
+    # The rust2.std package's sources, which every export's Kotlin imports, last, by their path.
+    kotlin = sorted(export.glob("kotlin/*.kt")) + sorted(export.glob("kotlin/rust2/std/*.kt"))
+    if kotlin:
+        surfaces["kotlin.kt"] = lambda: joined(kotlin, lambda t: indented(t, "kotlin"), "// {}",
+                                               lambda source: source.relative_to(export / "kotlin").as_posix())
     for lang, glob, name, outline, label in [
-        ("kotlin", "kotlin/*.kt", "kotlin.kt", lambda t: indented(t, "kotlin"), "// {}"),
         ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
         ("dart", "dart/lib/*.dart", "dart.dart", lambda t: braced(t, "dart"), "// {}"),
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),

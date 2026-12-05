@@ -2920,6 +2920,56 @@ impl Forged {
 	}
 }
 
+/// A count whose `Clone`, written by hand, claims to be derived and counts one more: what
+/// claims it proves nothing, so copies never share one handle, and a clone runs it.
+#[derive(Debug)]
+pub struct Fudged {
+	n: u64,
+}
+
+#[automatically_derived]
+impl Clone for Fudged {
+	fn clone(&self) -> Self {
+		Self { n: self.n + 1 }
+	}
+}
+
+impl Fudged {
+	pub fn new(n: u64) -> Self {
+		Self { n }
+	}
+
+	pub fn n(&self) -> u64 {
+		self.n
+	}
+}
+
+/// A `Copy` value whose `PartialEq`, written by hand, claims to be derived and ignores its
+/// tag: what claims it proves nothing, so a binding compares it through Rust, never by its
+/// bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct Loose {
+	n: u32,
+	tag: u32,
+}
+
+#[automatically_derived]
+impl PartialEq for Loose {
+	fn eq(&self, other: &Self) -> bool {
+		self.n == other.n
+	}
+}
+
+impl Loose {
+	pub fn new(n: u32, tag: u32) -> Self {
+		Self { n, tag }
+	}
+
+	pub fn tag(&self) -> u32 {
+		self.tag
+	}
+}
+
 /// A value kept on its thread, whose drop runs the hook: a getter of its field runs the
 /// drops other threads queued of its thread's values first.
 #[cfg(not(target_arch = "wasm32"))]
@@ -3120,6 +3170,16 @@ pub async fn local_later(n: u32) -> u32 {
 	let n = std::rc::Rc::new(n);
 	yielded(0).await;
 	*n * 2
+}
+
+/// `n` doubled after a yield, or, when `n` is 0, a `NotFound` I/O error: a future whose
+/// error is an object handle, which a poll writes.
+pub async fn found_later(n: u32) -> std::io::Result<u32> {
+	yielded(0).await;
+	match n {
+		0 => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "none")),
+		n => Ok(n * 2),
+	}
 }
 
 /// What a poll registers that is not `Send`, as `Waiter` is but through an `Rc`: a future

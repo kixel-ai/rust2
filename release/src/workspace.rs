@@ -64,8 +64,6 @@ pub struct Config {
 	pub groups: BTreeMap<String, Vec<String>>,
 	/// Run after the bumper edits manifests.
 	pub post_bump: Option<Vec<String>>,
-	/// Gates a direct patch push and every publish.
-	pub pre_release: Option<Vec<String>>,
 	/// An external semver checker.
 	pub check: Option<Vec<String>>,
 }
@@ -274,11 +272,7 @@ impl Workspace {
 
 	fn validate(&self) -> Result<()> {
 		let config = &self.config;
-		for (key, command) in [
-			("post-bump", &config.post_bump),
-			("pre-release", &config.pre_release),
-			("check", &config.check),
-		] {
+		for (key, command) in [("post-bump", &config.post_bump), ("check", &config.check)] {
 			if let Some(command) = command {
 				ensure!(
 					command.first().is_some_and(|program| !program.is_empty()),
@@ -383,7 +377,6 @@ mod tests {
 		let w = workspace(serde_json::json!({
 			"groups": {"kuic": ["kuic", "kongest"]},
 			"post-bump": ["just", "rs", "cargo-nix"],
-			"pre-release": ["quest", "check", "--release"],
 			"check": ["just", "api-diff", "--json"],
 		}))
 		.unwrap();

@@ -20,8 +20,8 @@ use rustc_infer::traits::util::elaborate;
 use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_middle::ty::fast_reject::{TreatParams, simplify_type};
 use rustc_middle::ty::{
-	self, CallerBoundsIterator as _, ExistentialPredicateStableCmpExt as _, GenericArgKind, Ty, TyCtxt,
-	TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingEnv,
+	self, CallerBoundsIterator as _, GenericArgKind, Ty, TyCtxt, TypeSuperVisitable, TypeVisitable, TypeVisitableExt,
+	TypeVisitor, TypingEnv,
 };
 use rustc_span::{DUMMY_SP, Ident, Span, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
@@ -3427,7 +3427,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// std's own impls of these, written by hand, run their elements' alone, never
 				// their allocator's: unlike a map's, which hashes through its hasher parameter.
 				let std = |name: &str| tcx.is_diagnostic_item(rustc_span::Symbol::intern(name), did);
-				let leaf = if self.builtin_derived(imp.impl_def_id) {
+				let leaf = if builtin_derived(tcx, &self.sysroot, imp.impl_def_id) {
 					adt.all_fields()
 						.all(|field| self.leaf_impl(field.ty(tcx, *args).skip_norm_wip(), tr, seen, sized))
 				} else if !self.sysroot.contains(&imp.impl_def_id.krate) {
@@ -3450,25 +3450,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 			_ => false,
 		}
-	}
-
-	/// Whether `imp` is the expansion of one of core's built-in derives. The
-	/// `#[automatically_derived]` it carries proves nothing alone: a procedural macro or a
-	/// hand-written impl may carry it too. So its expansion must be a derive whose macro is
-	/// built in and of the sysroot this compiles against, as rustc's own check has it, which
-	/// answers for a local impl alone; a span of another crate's keeps its expansion all the
-	/// same.
-	fn builtin_derived(&self, imp: DefId) -> bool {
-		use rustc_span::hygiene::{ExpnKind, MacroKind};
-		let tcx = self.tcx;
-		if !tcx.is_automatically_derived(imp) {
-			return false;
-		}
-		let outer = tcx.def_span(imp).ctxt().outer_expn_data();
-		matches!(outer.kind, ExpnKind::Macro(MacroKind::Derive, _))
-			&& outer.macro_def_id.is_some_and(|m| {
-				self.sysroot.contains(&m.krate) && rustc_attr_ir::find_attr!(tcx, m, RustcBuiltinMacro { .. })
-			})
 	}
 
 	/// A type's inherent `pub` methods and constants, each with
@@ -5331,14 +5312,16 @@ impl<'tcx> Collector<'_, 'tcx> {
 			ty::List::<ty::GenericArg<'tcx>>::empty(),
 		);
 		let mut preds = [
-			ty::ExistentialPredicate::Trait(any),
-			ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?),
-			ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?),
+			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
 		];
-		// rustc takes them in its stable order, which ranks auto traits by their DefPathHash, and
-		// that hash differs with how the sysroot's core was built.
-		preds.sort_by(|a, b| a.stable_cmp(tcx, b));
-		let preds = tcx.mk_poly_existential_predicates(&preds.map(ty::Binder::dummy));
+		// In rustc's order, which sorts auto traits by their hash, which std's build decides.
+		preds.sort_by(|a, b| {
+			use rustc_middle::ty::ExistentialPredicateStableCmpExt as _;
+			a.skip_binder().stable_cmp(tcx, &b.skip_binder())
+		});
+		let preds = tcx.mk_poly_existential_predicates(&preds);
 		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
 	}
 
@@ -6287,7 +6270,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 							.ok()
 							.flatten()
 							.and_then(|instance| tcx.impl_of_assoc(instance.def_id()))
-							.is_some_and(|imp| tcx.is_automatically_derived(imp))
+							.is_some_and(|imp| builtin_derived(tcx, &self.sysroot, imp))
 					});
 					derived
 						&& tcx.adt_destructor(did).is_none()
@@ -7372,6 +7355,24 @@ fn mentions<'tcx>(clause: ty::Clause<'tcx>, param: Ty<'tcx>) -> bool {
 	args.iter().any(|arg| arg.walk().any(|arg| arg == param.into()))
 }
 
+/// Whether `imp` is the expansion of one of core's built-in derives. The
+/// `#[automatically_derived]` it carries proves nothing alone: a procedural macro or a
+/// hand-written impl may carry it too. So its expansion must be a derive whose macro is
+/// built in and of the sysroot this compiles against, as rustc's own check has it, which
+/// answers for a local impl alone; a span of another crate's keeps its expansion all the
+/// same.
+fn builtin_derived(tcx: TyCtxt<'_>, sysroot: &[CrateNum], imp: DefId) -> bool {
+	use rustc_span::hygiene::{ExpnKind, MacroKind};
+	if !tcx.is_automatically_derived(imp) {
+		return false;
+	}
+	let outer = tcx.def_span(imp).ctxt().outer_expn_data();
+	matches!(outer.kind, ExpnKind::Macro(MacroKind::Derive, _))
+		&& outer
+			.macro_def_id
+			.is_some_and(|m| sysroot.contains(&m.krate) && rustc_attr_ir::find_attr!(tcx, m, RustcBuiltinMacro { .. }))
+}
+
 fn marker(tcx: TyCtxt<'_>, tr: DefId) -> bool {
 	[sym::Send, sym::Sync]
 		.iter()
@@ -7400,7 +7401,7 @@ fn opaque<'tcx>(
 	let eq = (tcx.get_diagnostic_item(sym::PartialEq))
 		.and_then(|tr| (tcx.associated_item_def_ids(tr).iter().copied()).find(|&f| tcx.item_name(f) == sym::eq));
 	// Whether every byte of `ty` belongs to an integer, `bool`, or `char` in it, and its
-	// `PartialEq`, if any, is derived or std's, so equal values have equal bytes.
+	// `PartialEq`, if any, is a built-in derive or std's, so equal values have equal bytes.
 	fn dense<'tcx>(
 		tcx: TyCtxt<'tcx>,
 		sysroot: &[CrateNum],
@@ -7418,7 +7419,7 @@ fn opaque<'tcx>(
 					let Some(eq) = eq else { return true };
 					match ty::Instance::try_resolve(tcx, env, eq, tcx.mk_args(&[ty.into(), ty.into()])) {
 						Ok(Some(instance)) => {
-							(tcx.impl_of_assoc(instance.def_id())).is_none_or(|imp| tcx.is_automatically_derived(imp))
+							(tcx.impl_of_assoc(instance.def_id())).is_none_or(|imp| builtin_derived(tcx, sysroot, imp))
 						}
 						_ => true,
 					}
