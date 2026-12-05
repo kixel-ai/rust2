@@ -10,7 +10,7 @@ from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
 EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "go", "ts", "lean"]
-# A shared input runs everything but go and lean, which only `just gate` and
+# A shared input runs everything but go and lean, which only the nightly's gate job and
 # their own diff select.
 SHARED = [m for m in EVERYTHING if m not in ("go", "lean")]
 
@@ -19,7 +19,7 @@ class SelectTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.repo = Path(self.temp.name)
+        self.repo = Path(self.temp.name).resolve()
         (self.repo / "sh").mkdir()
         shutil.copy(DISPATCH, self.repo / "sh" / "dispatch.sh")
         # The nightly workspace's members, which dispatch reads from the root manifest.
@@ -250,9 +250,16 @@ class SelectTests(unittest.TestCase):
         self.change("Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "sh", "driver", "ffi", "ts"])
 
-    def test_the_stable_toolchain_selects_everything(self):
-        self.change("kla/rust-toolchain.toml")
-        self.assertEqual(self.select(), SHARED)
+    def test_project_stable_toolchains_select_their_projects(self):
+        for project, expected in (
+            ("kla", ["kla"]),
+            ("release", ["release"]),
+            ("ffi/runtime/std", ["package", "ffi"]),
+        ):
+            with self.subTest(project=project):
+                self.change(f"{project}/rust-toolchain.toml")
+                self.assertEqual(self.select(), ["lint", "quest", *expected])
+                self.reset()
 
     def test_a_go_diff_with_a_shared_input_still_selects_go(self):
         self.change("go/src/lib.rs", "flake.nix")
@@ -263,6 +270,7 @@ class SelectTests(unittest.TestCase):
             "bench/ffi/run.sh",
             "bench/generation/README.md",
             "bench/generation/run.py",
+            "sh/check-toolchains.py",
             "README.md",
             ".claude/settings.json",
         ):
@@ -284,22 +292,39 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), expected)
                 self.reset()
 
-    def test_what_loading_the_justfiles_reads_selects_each_module_running_just(self):
-        for path in (
-            "ffi/justfile",
-            "ts/justfile",
-            "driver/justfile",
-            "kla/justfile",
-            "release/justfile",
-            "ts/fixtures/model/Cargo.toml",
-        ):
-            with self.subTest(path=path):
-                self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "release", "kla", "driver", "ffi", "ts"])
+    def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
+        for project in ("ffi", "ts", "driver", "kla", "release", "go"):
+            with self.subTest(project=project):
+                self.change(f"{project}/justfile")
+                self.assertEqual(self.select(), ["lint", "quest", project])
                 self.reset()
-        # The parked go's own still selects it.
-        self.change("go/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "release", "kla", "driver", "ffi", "go", "ts"])
+        # The moq pin is in a workspace of its own.
+        model = "ts/fixtures/model/Cargo.toml"
+        self.add(model)
+        (self.repo / model).write_text("[workspace]\n")
+        self.git("add", model)
+        self.git("commit", "-qm", "model workspace")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.change(model)
+        self.assertEqual(self.select(), ["lint", "quest", "ts"])
+
+    def test_root_just_opens_only_the_requested_project(self):
+        shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
+        self.add("kla/justfile", "ts/justfile")
+        (self.repo / "ts/justfile").write_text("this justfile cannot be parsed\n")
+        (self.repo / "kla/justfile").write_text(
+            '[positional-arguments]\n'
+            'probe first second third:\n'
+            '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
+            'next:\n'
+            '    @echo next\n'
+        )
+        caller = self.repo / "sh"
+        result = subprocess.run(
+            ["just", "kla", "probe", "with space", "", "--flag", "next"],
+            cwd=caller, env=self.env, text=True, capture_output=True, check=True,
+        )
+        self.assertEqual(result.stdout.splitlines(), [str(self.repo / "kla"), str(caller), "with space", "", "--flag", "next"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
@@ -324,6 +349,7 @@ class SelectTests(unittest.TestCase):
         for path in (
             "flake.nix",
             "flake.lock",
+            "rust-toolchain-stable.toml",
             "justfile",
             ".github/workflows/nightly.yml",
             "sh/dispatch.sh",

@@ -778,11 +778,6 @@ struct frame {
 		return c_buf{reinterpret_cast<const ::std::uint8_t *>(s.data()), s.size(), nullptr};
 	}
 
-	// Rust's own copy of `text`, as a closure returns it.
-	c_buf utf8_owned(const jsi::Value &v) {
-		return c_buf_copy(utf8(v));
-	}
-
 	// A view of the bytes of a `Uint8Array`, or of a `std.Bytes` a call returned, held until
 	// the call returns.
 	c_buf view(const jsi::Value &v) {
@@ -886,11 +881,6 @@ struct frame {
 		::std::memcpy(out, b.ptr, n);
 	}
 };
-
-// What a call returns as text or bytes, as Rust's own copy: what JavaScript returns Rust.
-inline c_buf owned_bytes(frame &f, const jsi::Value &v) {
-	return c_buf_copy(f.view(v));
-}
 
 // Opaque values.
 

@@ -303,6 +303,13 @@ final class Extent {
 	U64 end();
 	(Extent, U64) slide(U64 by);
 }
+final class Loose {
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Loose(int n, int tag);
+	int tag();
+}
 final class PairSizeU8 {
 	final Size left;
 	final int right;
@@ -1516,6 +1523,12 @@ final class Tallies extends _Object {
 	Tally first();
 	Meters meters();
 }
+final class Fudged extends _Object {
+	String debug();
+	Fudged clone();
+	factory Fudged(U64 n);
+	U64 n();
+}
 final class Plain extends _Object {
 	String debug();
 	@override bool operator ==(Object other);
@@ -1927,6 +1940,7 @@ Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);
 Cancelable<Local> localAfter();
 Cancelable<int> localLater(int n);
+Cancelable<int> foundLater(int n);
 Cancelable<int> pollTripled(int n);
 U64 watch(Gauge gauge, U64 Function(Gauge) watch);
 typed$.Uint8List tokenBytes(int id, int len);

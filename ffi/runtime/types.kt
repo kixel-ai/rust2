@@ -1,13 +1,19 @@
-// The runtime's public types, which every generated Kotlin file declares at its top level:
-// Rust's std values no Kotlin or Java type holds exactly, each exact by construction, with
-// checked conversions to and from the idiomatic type that throw `IllegalArgumentException`
-// for a value the other cannot hold. Every free function is qualified, as an export may
-// take its name.
+// rust2-std's Kotlin types, beside std.kt in its package: Rust's std values no Kotlin or Java
+// type holds exactly, each exact by construction, with checked conversions to and from the
+// idiomatic type that throw `IllegalArgumentException` for a value the other cannot hold.
 //
 // Plain Java reaches each as Kotlin does: a getter Kotlin would mangle for an unsigned
 // integer is pinned to its own name, and the internal statics named `*-java`, public on the
 // JVM, stand in for what Java cannot call, a constructor taking an unsigned integer or a
 // value class's member. Java holds a value class as its class.
+
+@file:kotlin.jvm.JvmName("Types")
+@file:kotlin.OptIn(RuntimeApi::class)
+
+package rust2.std
+
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Plain Java's conversions between each unsigned integer, boxed, as a nullable or generic
@@ -73,7 +79,7 @@ class Duration(@get:kotlin.jvm.JvmName("getSecs") val secs: ULong, @get:kotlin.j
 	fun toKotlinDuration(): kotlin.time.Duration {
 		val d = when {
 			secs > Long.MAX_VALUE.toULong() -> kotlin.time.Duration.INFINITE
-			else -> secs.toLong().toDuration(kotlin.time.DurationUnit.SECONDS) + nanos.toInt().toDuration(kotlin.time.DurationUnit.NANOSECONDS)
+			else -> secs.toLong().seconds + nanos.toInt().nanoseconds
 		}
 		val exact = d.isFinite() && d.toComponents { s, n -> s.toULong() == secs && n.toUInt() == nanos }
 		kotlin.require(exact) { "$this has no exact kotlin.time.Duration" }
@@ -174,7 +180,12 @@ value class Ipv4Addr(val bits: UInt) : IpAddr {
 }
 
 /** A Rust `Ipv6Addr`: its 16 octets. */
-class Ipv6Addr internal constructor(internal val hi: Long, internal val lo: Long) : IpAddr {
+class Ipv6Addr private constructor(
+	/** Its first 8 octets, the first highest. */
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val hi: Long,
+	/** Its last 8 octets, the first highest. */
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val lo: Long,
+) : IpAddr {
 	/** The address of [octets], which throws `IllegalArgumentException` unless there are 16. */
 	constructor(octets: ByteArray) : this(java.nio.ByteBuffer.wrap(_octets(octets, 16)))
 
@@ -209,6 +220,13 @@ class Ipv6Addr internal constructor(internal val hi: Long, internal val lo: Long
 		}
 		val hex = { from: Int, until: Int -> (from until until).joinToString(":") { segments[it].toString(16) } }
 		return if (len > 1) "${hex(0, start)}::${hex(start + len, 8)}" else hex(0, 8)
+	}
+
+	companion object {
+		/** The address of its first 8 octets [hi] and its last 8 [lo], each the first highest. */
+		@RuntimeApi
+		@kotlin.jvm.JvmSynthetic
+		fun of(hi: Long, lo: Long): Ipv6Addr = Ipv6Addr(hi, lo)
 	}
 }
 
@@ -325,8 +343,10 @@ class SocketAddrV6(
  * so it holds every path exactly, where a `String` holds only one that is UTF-8.
  */
 class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
-	// Rust's own bytes are kept as they are; a caller's are copied, so it never changes.
-	internal val bytes: ByteArray = if (given) bytes.copyOf() else bytes
+	/** Its bytes, uncopied: Rust's own are kept as they are, and a caller's copied, so they never change. */
+	@RuntimeApi
+	@get:kotlin.jvm.JvmSynthetic
+	val bytes: ByteArray = if (given) bytes.copyOf() else bytes
 
 	init {
 		kotlin.require(!given || !_windows || _wtf8(bytes)) { "a path that is not WTF-8 has no Windows form" }
@@ -358,8 +378,10 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
 	/** Its text, as Rust's `display` shows it: what is not UTF-8 as U+FFFD. */
 	override fun toString(): String = bytes.decodeToString()
 
-	internal companion object {
+	companion object {
 		/** The path of bytes Rust returned, kept without a copy. */
+		@RuntimeApi
+		@kotlin.jvm.JvmSynthetic
 		fun of(bytes: ByteArray): PathBuf = PathBuf(bytes, false)
 	}
 }
@@ -381,7 +403,9 @@ internal fun _unscoped(address: java.net.Inet6Address): java.net.Inet6Address {
 }
 
 /** [text]'s UTF-8, throwing `IllegalArgumentException` for a lone surrogate, which UTF-8 has no form of. */
-internal fun _utf8(text: String): ByteArray = try {
+@RuntimeApi
+@kotlin.jvm.JvmSynthetic
+fun _utf8(text: String): ByteArray = try {
 	text.encodeToByteArray(throwOnInvalidSequence = true)
 } catch (e: java.nio.charset.CharacterCodingException) {
 	throw kotlin.IllegalArgumentException("a String with a lone surrogate has no UTF-8", e)
