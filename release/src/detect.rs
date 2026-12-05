@@ -640,13 +640,16 @@ fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<
 /// Each non-doc `include_str!` or `include_bytes!` path literal in `source`, and whether it is
 /// relative to the crate root (`concat!(env!("CARGO_MANIFEST_DIR"), ...)`) rather than the file.
 /// A light lexer skips comments and literals and tracks brackets, so an include anywhere inside
-/// a `#[...]` attribute setting `doc = ...` is documentation however deeply it nests.
+/// a `doc = ...` attribute entry is documentation however deeply it nests. `doc =` is an entry
+/// only at an attribute's top level or a top-level entry of its `cfg_attr(...)`, so a `doc`
+/// binding inside, say, a procedural attribute's expression hides nothing.
 fn data_includes(source: &str) -> Vec<(bool, String)> {
 	let bytes = source.as_bytes();
 	let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || !b.is_ascii();
 	let mut found = Vec::new();
-	// Each open bracket: whether it opened an attribute, and whether that attribute sets `doc`.
-	let mut open: Vec<(bool, bool)> = Vec::new();
+	// Each open bracket, and whether it is inside a `doc = ...` entry it holds.
+	let mut open: Vec<(Frame, bool)> = Vec::new();
+	let metadata = |open: &[(Frame, bool)]| matches!(open.last(), Some((Frame::Attribute | Frame::CfgAttr, _)));
 	let mut i = 0;
 	while i < bytes.len() {
 		let rest = &source[i..];
@@ -658,14 +661,21 @@ fn data_includes(source: &str) -> Vec<(bool, String)> {
 			b'#' => {
 				let after = rest[1..].strip_prefix('!').unwrap_or(&rest[1..]).trim_start();
 				if after.starts_with('[') {
-					open.push((true, false));
+					open.push((Frame::Attribute, false));
 					i = source.len() - after.len() + 1;
 				} else {
 					i += 1;
 				}
 			}
 			b'[' | b'(' | b'{' => {
-				open.push((false, false));
+				open.push((Frame::Other, false));
+				i += 1;
+			}
+			// The next `cfg_attr` entry starts outside the last one's `doc`.
+			b',' => {
+				if let Some((Frame::CfgAttr, doc)) = open.last_mut() {
+					*doc = false;
+				}
 				i += 1;
 			}
 			b']' | b')' | b'}' => {
@@ -683,10 +693,19 @@ fn data_includes(source: &str) -> Vec<(bool, String)> {
 					i += quoted(after);
 				} else if word == "b" && after.starts_with('\'') {
 					i += char_or_lifetime(after);
-				} else if word == "doc" && after.trim_start().starts_with('=') && !after.trim_start().starts_with("==")
+				} else if word == "cfg_attr"
+					&& metadata(&open)
+					&& let Some(args) = after.trim_start().strip_prefix('(')
 				{
-					if let Some(attribute) = open.iter_mut().rev().find(|(attribute, _)| *attribute) {
-						attribute.1 = true;
+					open.push((Frame::CfgAttr, false));
+					i = source.len() - args.len();
+				} else if word == "doc"
+					&& metadata(&open)
+					&& after.trim_start().starts_with('=')
+					&& !after.trim_start().starts_with("==")
+				{
+					if let Some((_, doc)) = open.last_mut() {
+						*doc = true;
 					}
 				} else if matches!(word, "include_str" | "include_bytes")
 					&& let Some(args) = after.trim_start().strip_prefix('!')
@@ -701,6 +720,16 @@ fn data_includes(source: &str) -> Vec<(bool, String)> {
 	found
 }
 
+/// A bracket `data_includes` tracks.
+#[derive(Clone, Copy)]
+enum Frame {
+	/// The `[` of `#[` or `#![`.
+	Attribute,
+	/// The `(` of a `cfg_attr` in attribute metadata.
+	CfgAttr,
+	Other,
+}
+
 /// The path an include's arguments (after its `!`) name, and whether it is crate-relative.
 fn include_path(args: &str) -> Option<(bool, String)> {
 	let arg = args.trim_start().strip_prefix(['(', '[', '{'])?.trim_start();
@@ -708,12 +737,9 @@ fn include_path(args: &str) -> Option<(bool, String)> {
 		return Some((false, path));
 	}
 	// `concat!(env!("CARGO_MANIFEST_DIR"), "/data.md")`.
-	let open = |s: &str| {
-		s.trim_start()
-			.trim_start_matches(['(', '[', '{'])
-			.trim_start()
-			.to_string()
-	};
+	fn open(s: &str) -> &str {
+		s.trim_start().trim_start_matches(['(', '[', '{']).trim_start()
+	}
 	let inner = open(arg.strip_prefix("concat!")?);
 	let inner = open(inner.strip_prefix("env!")?);
 	let inner = inner.strip_prefix("\"CARGO_MANIFEST_DIR\"")?;
@@ -1210,6 +1236,8 @@ const H: char = ']';
 #[doc = concat!("# Guide\n", include_str!("guide.md"))]
 #[cfg_attr(docsrs, doc = concat!(include_str!("g2.md")))]
 const F: [&str; 1] = [include_str!("list.md")];
+#[command(long_about = { let doc = include_str!("a.md"); if cfg!(x) { include_str!("help.md") } else { doc } })]
+#[cfg_attr(feature = "x", doc = include_str!("g4.md"), command(about = include_str!("about.md")))]
 "###;
 		assert_eq!(
 			data_includes(source),
@@ -1220,6 +1248,9 @@ const F: [&str; 1] = [include_str!("list.md")];
 				(true, "/data/list.md".to_string()),
 				(false, "doc.md".to_string()),
 				(false, "list.md".to_string()),
+				(false, "a.md".to_string()),
+				(false, "help.md".to_string()),
+				(false, "about.md".to_string()),
 			]
 		);
 		assert_eq!(normalize("src/a", "../b/./c.md").as_deref(), Some("src/b/c.md"));
