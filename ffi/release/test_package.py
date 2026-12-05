@@ -10,6 +10,7 @@ import os
 import plistlib
 import queue
 import re
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -866,11 +867,15 @@ class Go(unittest.TestCase):
                 package.go_modules(facts, built, root / "libs", root / "third")
 
     def test_a_downgrade_links_its_own_releases_archive(self):
-        go_env = {**os.environ, "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
-        host = subprocess.run(["go", "env", "GOHOSTOS", "GOHOSTARCH"], env=go_env, capture_output=True, text=True, check=True)
-        host = "_".join(host.stdout.split())
-        if host not in package.GO_TARGETS.values() or host.startswith("windows") or shutil.which("cc") is None:
-            self.skipTest(f"builds a C archive for {host} with cc")
+        # A host build, so no inherited target or cgo settings.
+        go_env = {**{k: v for k, v in os.environ.items() if k not in ("GOOS", "GOARCH") and not k.startswith("CGO_")},
+                  "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
+        goos, goarch, cc = subprocess.run(["go", "env", "GOHOSTOS", "GOHOSTARCH", "CC"], env=go_env,
+                                          capture_output=True, text=True, check=True).stdout.splitlines()
+        host, cc = f"{goos}_{goarch}", shlex.split(cc)
+        if (host not in package.GO_TARGETS.values() or host.startswith("windows") or not cc
+                or shutil.which(cc[0]) is None or shutil.which("ar") is None):
+            self.skipTest(f"builds a C archive for {host} with Go's C compiler and ar")
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
             proxy = root / "proxy"
@@ -884,7 +889,7 @@ class Go(unittest.TestCase):
                     "*/", "int moq_answer(void);\n*/") + "\nfunc Answer() int { return int(C.moq_answer()) }\n")
                 libs = go_libs(release)
                 (release / "answer.c").write_text(f"int moq_answer(void) {{ return {answer}; }}\n")
-                subprocess.run(["cc", "-c", "-fPIC", "-o", release / "answer.o", release / "answer.c"], check=True)
+                subprocess.run([*cc, "-c", "-fPIC", "-o", release / "answer.o", release / "answer.c"], check=True)
                 (libs / f"libmoq_{host}.a").unlink()
                 subprocess.run(["ar", "rcs", libs / f"libmoq_{host}.a", release / "answer.o"], check=True)
                 (release / "LICENSE-MIT").write_text("MIT\n")
@@ -918,7 +923,8 @@ class Go(unittest.TestCase):
             go("mod", "tidy")
             selected = go("list", "-m", "all")
             self.assertIn(f"{module}/internal/v1.0.0/{host} v1.0.0", selected)
-            self.assertNotIn("v1.1.0", selected)
+            self.assertIn(f"{module} v1.0.0", selected.splitlines())
+            self.assertNotIn(f"{module}/internal/v1.1.0/", selected)
             self.assertEqual(go("run", "."), "1\n")
 
     def test_refuses_names_a_case_folds_together(self):
