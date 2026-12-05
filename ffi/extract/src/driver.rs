@@ -546,6 +546,7 @@ impl Callbacks for Export {
 			names: None,
 			package: self.cargo.facade.name.clone(),
 			features: self.cargo.facade.features.clone(),
+			rules: 0,
 			api: collected.api,
 		};
 		let written = match &self.output {
