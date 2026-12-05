@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 KIO = "83330d603dbf330eee226e95672456e012776d57"
 MOQ = "6287d5a4e501103ea420583381a78dd3e3da0389"
-CASES = {"spans": None, "abp": None, "credit-live": 41_622, "credit-streams": 296_373, "credit-four": None}
+CASES = {"spans": None, "abp": 810_000, "credit-live": 41_622, "credit-streams": 296_373, "credit-four": None}
 STRATEGIES = ("128", "exact")
 CHECKERS = ("check", "live")
 

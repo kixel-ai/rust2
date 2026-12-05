@@ -37,7 +37,7 @@ pub trait Fair: Explore {
 
 	/// The promise covering `event` offered in `self`, if any. A class is enabled where one of
 	/// its events steps to another state, and taken by such a step. A class is weakly or
-	/// strongly fair throughout: [`live`](Checker::live) panics if one event promises it
+	/// strongly fair throughout: [`live`](Checker::live) panics if one such step promises it
 	/// [`Weak`](Fairness::Weak) and another [`Strong`](Fairness::Strong).
 	fn fairness(&self, event: &Self::Event) -> Option<Fairness<Self::Class>>;
 }
@@ -109,7 +109,8 @@ impl<M: Fair> Checker<M> {
 	/// # Panics
 	///
 	/// If [`step`](crate::Machine::step) changes a machine it refuses an event in, or
-	/// [`fairness`](Fair::fairness) promises one class both weak and strong fairness.
+	/// [`fairness`](Fair::fairness) promises one class both weak and strong fairness on steps
+	/// between different states.
 	///
 	/// ```
 	/// use kla::{Disabled, Explore, Fair, Fairness, Machine, Property};

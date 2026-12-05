@@ -6,55 +6,43 @@
 //! in flight, so receiving is only strongly fair: losses can disable it infinitely often, and
 //! with weakly fair receives the receiver can starve. Checking that the receiver keeps
 //! advancing removes the states enabling a starved class and splits what remains, 20 times
-//! before the property holds.
+//! before the property holds. The channels live on the heap, as a production machine's queues
+//! do, so cloning a state allocates.
 
 use kla::{Disabled, Explore, Fair, Fairness, Machine};
 
 /// How many messages the sender cycles through.
 const DATA: u8 = 3;
 
-/// A FIFO channel holding at most `C` items, unused slots left at their default so equal
-/// contents compare and hash equal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A FIFO channel holding at most `C` items, on the heap.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Channel<T, const C: usize> {
-	len: u8,
-	items: [T; C],
+	items: Vec<T>,
 }
 
-impl<T: Copy + Default, const C: usize> Channel<T, C> {
+impl<T: Copy, const C: usize> Channel<T, C> {
 	fn new() -> Self {
-		Self {
-			len: 0,
-			items: [T::default(); C],
-		}
+		Self { items: Vec::new() }
 	}
 
 	fn push(&mut self, item: T) -> Result<(), Disabled> {
-		let len = usize::from(self.len);
-		if len == C {
+		if self.items.len() == C {
 			return Err(Disabled);
 		}
-		self.items[len] = item;
-		self.len += 1;
+		self.items.push(item);
 		Ok(())
 	}
 
-	/// Remove the item at `index`, the head for a receive.
 	fn remove(&mut self, index: usize) -> Result<T, Disabled> {
-		let len = usize::from(self.len);
-		if index >= len {
+		if index >= self.items.len() {
 			return Err(Disabled);
 		}
-		let item = self.items[index];
-		self.items.copy_within(index + 1..len, index);
-		self.items[len - 1] = T::default();
-		self.len -= 1;
-		Ok(item)
+		Ok(self.items.remove(index))
 	}
 }
 
 /// Both ends of one link and the channels between them, each holding up to `C` items.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Link<const C: usize> {
 	/// The message the sender repeats, and its bit.
 	sending: u8,
@@ -82,7 +70,7 @@ impl<const C: usize> Link<C> {
 }
 
 /// `N` links, each channel holding up to `C` items.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Abp<const N: usize, const C: usize> {
 	links: [Link<C>; N],
 }
@@ -90,7 +78,7 @@ pub struct Abp<const N: usize, const C: usize> {
 impl<const N: usize, const C: usize> Abp<N, C> {
 	pub fn new() -> Self {
 		Self {
-			links: [Link::new(); N],
+			links: std::array::from_fn(|_| Link::new()),
 		}
 	}
 }

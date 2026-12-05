@@ -83,49 +83,40 @@ collision risk. [Choice of default](https://github.com/kixel-ai/rust2/pull/1234#
 
 ## Cyclic liveness
 
-The alternating bit workload reaches 810,000 distinct states through 12,744,000 steps, 36 inline
-bytes each. Its `Progress` property, that the first link's receiver advances each time it waits,
-holds only after the liveness analysis prunes and re-splits components 20 times for a strongly
-fair class enabled but never taken, and drops 4 that starve a weakly fair one: 21 Tarjan passes.
-Promising receives only weak fairness breaks it.
+The alternating bit workload reaches 810,000 distinct states through 12,744,000 steps, 112 inline
+bytes each plus four channel allocations. Its `Progress` property, that the first link's
+receiver advances each time it waits, holds only after the liveness analysis prunes and
+re-splits components 20 times for a strongly fair class enabled but never taken, and drops 4
+that starve a weakly fair one: 21 Tarjan passes. Promising receives only weak fairness breaks it.
 
-Three sequential runs on the same host, shared with other work at the time, gave medians, in
-128-bit / exact order, of:
-
-| Checker | States/s | Peak bytes/state |
-| --- | ---: | ---: |
-| Safety | 738,562 / 345,618 | 58.2 / 94.5 |
-| Liveness | 484,800 / 288,548 | 238.7 / 260.9 |
+One run each, on a host shared with other work, used peak bytes per state of 64.6 / 309.8
+(128-bit / exact) for safety and 243.1 / 474.8 for liveness. Load made its throughput unreliable.
 
 ## Refusals without a clone
 
 The search used to clone a state before offering it each event, even one `step` refused. It now
-keeps one copy across refusals, which [`Machine::step`] must leave unchanged, and asserts that
-they did. A step into a state already visited restores the copy with `clone_from`, which reuses
-its allocations.
+keeps one copy across refusals, which [`Machine::step`] must leave unchanged and a debug build
+asserts did. A copy a step changed is restored before the next event with `clone_from`, which
+reuses allocations where the type's `Clone` implements it, as `Vec` does and `#[derive(Clone)]`
+does not.
 
 Load on the shared host made wall-clock comparisons unreliable, so the table counts millions of
 user-space instructions (`perf stat -e instructions:u`) for one 128-bit run of each binary, built
-against `main`'s kla and this one. The heap row swaps the alternating bit channels' arrays for a
-`Vec` each, four allocations per clone.
+against `main`'s kla and this one.
 
 | Workload | Checker | Before | After |
 | --- | --- | ---: | ---: |
 | Group spans | Safety | 1,943 | 1,930 |
-| SendCreditStreams | Safety | 2,133 | 2,204 |
-| SendCreditStreams | Liveness | 3,050 | 3,075 |
-| Alternating bit | Safety | 13,571 | 15,839 |
-| Alternating bit | Liveness | 16,996 | 18,942 |
-| Alternating bit, heap channels | Safety | 23,344 | 21,775 |
-| Alternating bit, heap channels | Liveness | 27,273 | 25,013 |
+| Group spans | Liveness | 1,950 | 1,940 |
+| SendCreditStreams | Safety | 2,133 | 2,158 |
+| SendCreditStreams | Liveness | 3,050 | 3,005 |
+| Alternating bit | Safety | 22,334 | 19,975 |
+| Alternating bit | Liveness | 26,263 | 23,246 |
 
-A heap-backed state with a cheap `step` saves 7 to 8%. Group spans does not change: its cost is
-its own `step`, which replays the whole history through moq's real producers, so cloning was
-never what made it about 35 times slower per state than the send-credit workloads. On the inline
-alternating bit state the count rises 11 to 17%. The assertion's `Eq` accounts for about 700
-million of that. Most of the rest also appears in a build that keeps the old clone per event, and
-its profile shows the model's `Hash` no longer inlined into the fingerprint, so it comes from code
-generation rather than the refusal path.
+The heap-backed alternating bit state, offered mostly refused events, saves 11%. Group spans
+does not change: its cost is its own `step`, which replays the whole history through moq's real
+producers, so cloning was never what made it about 35 times slower per state than the
+send-credit workloads.
 
 [`Machine::step`]: https://docs.rs/kla/latest/kla/trait.Machine.html#tymethod.step
 
