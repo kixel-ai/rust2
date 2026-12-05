@@ -542,9 +542,6 @@ impl Owned {
 		Self {
 			stale: vec![
 				out.join("include").join(prefix),
-				// The shared std's C module, whose `module.modulemap` clang would otherwise
-				// find implicitly while building the export's own module.
-				out.join("include").join("rust2"),
 				out.join("go"),
 				out.join("web"),
 				out.join("src").join("web"),
@@ -562,8 +559,11 @@ impl Owned {
 			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
 			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
 			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
+			// And a shared std's C module map, which clang finds implicitly while building the
+			// export's own module.
 			obsolete: [
 				"kotlin/FastNative.kt",
+				"include/rust2/module.modulemap",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
